@@ -4,6 +4,7 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
@@ -641,5 +642,95 @@ class PrivacyShieldTest {
                 rlvaCanReceiveChat = true,
             ),
         )
+    }
+
+    @Test
+    fun notificationPrivacyPolicyResolvesPrivacyShieldAndRlvaRestrictions() {
+        val unrestricted = PrivacyShieldPolicy.resolveNotificationPrivacy(
+            privacyShieldActive = false,
+            canShowNames = true,
+            canShowLocation = true,
+        )
+        assertEquals(NotificationPrivacyPolicy.UNRESTRICTED, unrestricted)
+        assertFalse(unrestricted.hideNames)
+        assertFalse(unrestricted.hideLocation)
+        assertFalse(unrestricted.requiresPrivateVisibility)
+
+        val shieldOnly = PrivacyShieldPolicy.resolveNotificationPrivacy(
+            privacyShieldActive = true,
+            canShowNames = true,
+            canShowLocation = true,
+        )
+        assertTrue(shieldOnly.hideNames)
+        assertTrue(shieldOnly.hideLocation)
+        assertTrue(shieldOnly.requiresPrivateVisibility)
+
+        val rlvaNamesOnly = PrivacyShieldPolicy.resolveNotificationPrivacy(
+            privacyShieldActive = false,
+            canShowNames = false,
+            canShowLocation = true,
+        )
+        assertTrue(rlvaNamesOnly.hideNames)
+        assertFalse(rlvaNamesOnly.hideLocation)
+        assertTrue(rlvaNamesOnly.requiresPrivateVisibility)
+
+        val rlvaLocationOnly = PrivacyShieldPolicy.resolveNotificationPrivacy(
+            privacyShieldActive = false,
+            canShowNames = true,
+            canShowLocation = false,
+        )
+        assertFalse(rlvaLocationOnly.hideNames)
+        assertTrue(rlvaLocationOnly.hideLocation)
+        assertTrue(rlvaLocationOnly.requiresPrivateVisibility)
+
+        assertEquals("Voice Call", PrivacyShieldPolicy.redactName("Alice Resident", hideNames = true, fallback = "Voice Call"))
+        assertEquals("Alice Resident", PrivacyShieldPolicy.redactName("Alice Resident", hideNames = false, fallback = "Voice Call"))
+        assertEquals("Voice Call", PrivacyShieldPolicy.redactName("   ", hideNames = false, fallback = "Voice Call"))
+        assertNull(PrivacyShieldPolicy.redactLocation("Secret Island", hideLocation = true))
+        assertEquals("Secret Island", PrivacyShieldPolicy.redactLocation("Secret Island", hideLocation = false))
+        assertNull(PrivacyShieldPolicy.redactLocation("   ", hideLocation = false))
+        assertEquals(
+            androidx.core.app.NotificationCompat.VISIBILITY_PRIVATE,
+            PrivacyShieldPolicy.resolveNotificationVisibility(shouldRedact = true),
+        )
+        assertNull(PrivacyShieldPolicy.resolveNotificationVisibility(shouldRedact = false))
+    }
+
+    @Test
+    fun connectionNotificationInfoRedactsRegionNameWhenLocationHidden() {
+        val connectedRedacted = ConnectionNotificationInfo(
+            connectionState = ConnectionState.CONNECTED,
+            regionName = "Secret Skybox",
+            gridName = "Second Life",
+            hideLocation = true,
+        )
+        assertEquals("Connected", connectedRedacted.formatContentText())
+        assertFalse(connectedRedacted.formatContentText().contains("Secret Skybox"))
+
+        val connectingRedacted = ConnectionNotificationInfo(
+            connectionState = ConnectionState.CONNECTING,
+            regionName = "Secret Skybox",
+            gridName = "Second Life",
+            hideLocation = true,
+        )
+        assertEquals("Connecting to grid…", connectingRedacted.formatContentText())
+        assertFalse(connectingRedacted.formatContentText().contains("Secret Skybox"))
+
+        val reconnectingRedacted = ConnectionNotificationInfo(
+            connectionState = ConnectionState.RECONNECTING,
+            regionName = "Secret Skybox",
+            gridName = "Second Life",
+            hideLocation = true,
+        )
+        assertEquals("Reconnecting…", reconnectingRedacted.formatContentText())
+        assertFalse(reconnectingRedacted.formatContentText().contains("Secret Skybox"))
+
+        val connectedVisible = ConnectionNotificationInfo(
+            connectionState = ConnectionState.CONNECTED,
+            regionName = "Secret Skybox",
+            gridName = "Second Life",
+            hideLocation = false,
+        )
+        assertEquals("Region: Secret Skybox", connectedVisible.formatContentText())
     }
 }

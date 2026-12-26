@@ -250,6 +250,21 @@ class RenderThreadTrimDispatcher(
 }
 
 /**
+ * Opt-in GPU cache invalidation contract for Second Life renderers registered with
+ * [ActiveRenderEngineRegistry] so [app.linkpoint.viewer.ViewerHost] cache clears and grid
+ * switches flush uploaded textures and geometry across primary and secondary renderers
+ * without coupling non-SL [RenderMemoryTrimmable] surfaces (such as Linkpoint Worlds
+ * `PlanetRenderSurface`) to SL asset caches.
+ */
+interface GpuCacheInvalidatable {
+    fun invalidateGpuCaches(
+        flushTextures: Boolean = true,
+        flushGeometry: Boolean = true,
+        flushMedia: Boolean = false,
+    )
+}
+
+/**
  * Lightweight memory-trim contract implemented by both Second Life [WorldRenderEngine]
  * backends and Linkpoint Worlds [PlanetRenderSurface] renderers so [app.linkpoint.viewer.ViewerHost]
  * can forward Android `onTrimMemory` / `onLowMemory` signals without coupling Worlds to SL.
@@ -443,7 +458,7 @@ class ActiveRenderEngineRegistry {
         flushMedia: Boolean = false,
     ): Boolean {
         if (!flushTextures && !flushGeometry && !flushMedia) return false
-        val engines = liveWorldEnginesSnapshot()
+        val engines = liveEnginesSnapshot().filterIsInstance<GpuCacheInvalidatable>()
         if (engines.isEmpty()) return false
         for (engine in engines) {
             engine.invalidateGpuCaches(
@@ -488,6 +503,25 @@ class ActiveRenderEngineRegistry {
         if (engines.isEmpty()) return false
         for (engine in engines) {
             engine.evictLocalTextures()
+        }
+        return true
+    }
+
+    fun dispatchEvictMeshes(ids: Collection<java.util.UUID>): Boolean {
+        if (ids.isEmpty()) return false
+        val engines = liveWorldEnginesSnapshot()
+        if (engines.isEmpty()) return false
+        for (engine in engines) {
+            engine.evictMeshes(ids)
+        }
+        return true
+    }
+
+    fun dispatchEvictLocalMeshes(): Boolean {
+        val engines = liveWorldEnginesSnapshot()
+        if (engines.isEmpty()) return false
+        for (engine in engines) {
+            engine.evictLocalMeshes()
         }
         return true
     }
@@ -693,6 +727,29 @@ class BoundedGpuGeometryCache<K, F>(
             }
         }
         return destroyed
+    }
+
+    /**
+     * Evict every cached entry whose key matches [predicate] into [pendingRetirement] and invoke
+     * [onEvictKey]. Callers must invoke [sweepPending] on the owning render/GL thread to destroy
+     * detached faces.
+     */
+    fun evictMatching(predicate: (K) -> Boolean): Int {
+        if (lru.isEmpty()) return 0
+        var evicted = 0
+        val it = lru.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            if (predicate(entry.key)) {
+                totalEstimatedBytes = (totalEstimatedBytes - entry.value.estimatedBytes).coerceAtLeast(0L)
+                pendingRetirement.addAll(entry.value.faces)
+                val evictedKey = entry.key
+                it.remove()
+                onEvictKey?.invoke(evictedKey)
+                evicted++
+            }
+        }
+        return evicted
     }
 
     /**

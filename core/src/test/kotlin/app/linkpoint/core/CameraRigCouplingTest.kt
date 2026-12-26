@@ -1294,7 +1294,12 @@ class CameraRigCouplingTest {
         val freshSitRig = seatedRig()
         freshSitRig.orbit(deltaYaw = 0.3f, deltaPitch = 0f)
         assertTrue(freshSitRig.scriptedCameraSuspended)
-        freshSitRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false)
+        freshSitRig.applySitCamera(
+            eyeOffset,
+            atOffset,
+            forceMouselook = false,
+            targetId = UUID.fromString("11111111-2222-3333-4444-555555555555"),
+        )
         assertFalse(freshSitRig.scriptedCameraSuspended)
         freshSitRig.clearSitCamera()
         assertSitCleared(freshSitRig, "clearSitCamera")
@@ -2249,6 +2254,91 @@ class CameraRigCouplingTest {
         assertEquals(CameraMode.FOCUS, swappedRig.mode)
         assertEquals(0.25f, swappedRig.pitch, 1e-4f)
         assertTrue("Expected distance >= 4.5f after clearSitCamera on copied rig", swappedRig.distance >= 4.5f)
+    }
+
+    @Test
+    fun applySitCameraRedundantReplayAfterCopyFromPreservesManualOverridesAndAppliesChanges() {
+        val eyeOffset = Vec3(0f, -3f, 1.2f)
+        val atOffset = Vec3(0f, 2f, 0.5f)
+        val seatId = UUID.fromString("aaaaaaaa-1111-2222-3333-bbbbbbbbbbbb")
+
+        // 1. Manual orbit override preserved across backend swap + redundant applySitCamera
+        val orbitRig = CameraRig()
+        orbitRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        orbitRig.orbit(deltaYaw = 0.45f, deltaPitch = -0.2f)
+        orbitRig.distance = 6.2f
+        assertTrue(orbitRig.scriptedCameraSuspended)
+
+        val swappedOrbitRig = CameraRig()
+        swappedOrbitRig.copyFrom(orbitRig)
+        swappedOrbitRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        assertTrue(
+            "Redundant applySitCamera after copyFrom must preserve scriptedCameraSuspended for manual orbit",
+            swappedOrbitRig.scriptedCameraSuspended,
+        )
+        assertEquals(CameraMode.ORBIT, swappedOrbitRig.mode)
+        assertEquals(orbitRig.yaw, swappedOrbitRig.yaw, 1e-5f)
+        assertEquals(orbitRig.pitch, swappedOrbitRig.pitch, 1e-5f)
+        assertEquals(6.2f, swappedOrbitRig.distance, 1e-5f)
+
+        // 2. Manual FOCUS override preserved across backend swap + redundant applySitCamera
+        val focusPoint = Vec3(132f, 129f, 26f)
+        val focusRig = CameraRig()
+        focusRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        focusRig.focusOn(focusPoint, focusDistance = 5.0f)
+        assertEquals(CameraMode.FOCUS, focusRig.mode)
+        assertTrue(focusRig.scriptedCameraSuspended)
+
+        val swappedFocusRig = CameraRig()
+        swappedFocusRig.copyFrom(focusRig)
+        swappedFocusRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        assertEquals(CameraMode.FOCUS, swappedFocusRig.mode)
+        assertEquals(focusPoint, swappedFocusRig.focusTarget?.fallbackPosition)
+        assertTrue(swappedFocusRig.scriptedCameraSuspended)
+
+        // 3. Manual FREE_PAN override preserved across backend swap + redundant applySitCamera
+        val panRig = CameraRig()
+        panRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        panRig.handleTwoFingerPan(deltaXPx = 30f, deltaYPx = -18f)
+        assertEquals(CameraMode.FREE_PAN, panRig.mode)
+        val expectedFreeOffset = panRig.freeOffset
+        assertTrue(panRig.scriptedCameraSuspended)
+
+        val swappedPanRig = CameraRig()
+        swappedPanRig.copyFrom(panRig)
+        swappedPanRig.applySitCamera(eyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        assertEquals(CameraMode.FREE_PAN, swappedPanRig.mode)
+        assertEquals(expectedFreeOffset, swappedPanRig.freeOffset)
+        assertTrue(swappedPanRig.scriptedCameraSuspended)
+
+        // 4. Manual mouselook exit preserved across backend swap + redundant forced-mouselook applySitCamera
+        val mouselookRig = CameraRig()
+        mouselookRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true, targetId = seatId)
+        assertEquals(CameraMode.MOUSELOOK, mouselookRig.mode)
+        mouselookRig.toggleMouselook()
+        assertEquals(CameraMode.ORBIT, mouselookRig.mode)
+
+        val swappedMouselookRig = CameraRig()
+        swappedMouselookRig.copyFrom(mouselookRig)
+        swappedMouselookRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true, targetId = seatId)
+        assertEquals(
+            "Redundant forceMouselook applySitCamera after copyFrom must not re-force MOUSELOOK",
+            CameraMode.ORBIT,
+            swappedMouselookRig.mode,
+        )
+
+        // 5. Changed sit config still applies and clears scriptedCameraSuspended
+        val updatedEyeOffset = Vec3(0f, -4f, 1.5f)
+        swappedFocusRig.applySitCamera(updatedEyeOffset, atOffset, forceMouselook = false, targetId = seatId)
+        assertFalse(swappedFocusRig.scriptedCameraSuspended)
+        assertEquals(CameraMode.ORBIT, swappedFocusRig.mode)
+        assertNull(swappedFocusRig.focusTarget)
+        assertEquals(updatedEyeOffset, swappedFocusRig.sitEyeOffset)
+
+        // 6. Standing up via clearSitCamera clears snapshot so re-sitting on the same seat applies fresh
+        swappedMouselookRig.clearSitCamera()
+        swappedMouselookRig.applySitCamera(Vec3.ZERO, Vec3.ZERO, forceMouselook = true, targetId = seatId)
+        assertEquals(CameraMode.MOUSELOOK, swappedMouselookRig.mode)
     }
 
     @Test

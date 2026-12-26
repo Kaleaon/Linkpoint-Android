@@ -288,6 +288,7 @@ class CoreLitMaterialSwapTest {
 
         val boundSamplers = mutableMapOf<String, String>()
         val floatParams = mutableMapOf<String, Float>()
+        val float2Params = mutableMapOf<String, FloatArray>()
         val float3Params = mutableMapOf<String, FloatArray>()
         val float4Params = mutableMapOf<String, FloatArray>()
 
@@ -306,6 +307,8 @@ class CoreLitMaterialSwapTest {
             defaultEmissiveArray = "default-emissive",
             isTextureAlive = { true },
             triplanarEnabled = true,
+            triplanarFadeStartMeters = 96f,
+            triplanarFadeEndMeters = 144f,
             causticsStrength = 0.42f,
             causticsTimeSeconds = 12.5f,
             causticsColorR = 0.2f,
@@ -314,6 +317,7 @@ class CoreLitMaterialSwapTest {
             bindComposition = { tex -> boundSamplers["uComposition"] = tex },
             bindArraySampler = { name, tex -> boundSamplers[name] = tex },
             setFloat = { name, v -> floatParams[name] = v },
+            setFloat2 = { name, x, y -> float2Params[name] = floatArrayOf(x, y) },
             setFloat3 = { name, x, y, z -> float3Params[name] = floatArrayOf(x, y, z) },
             setFloat4 = { name, x, y, z, w -> float4Params[name] = floatArrayOf(x, y, z, w) },
         )
@@ -324,6 +328,17 @@ class CoreLitMaterialSwapTest {
         assertEquals("default-mr", boundSamplers["uMrArray"])
         assertEquals("emissive-array", boundSamplers["uEmissiveArray"])
         assertEquals(1f, floatParams["uUseTriplanar"]!!, 1e-6f)
+        assertArrayEquals(floatArrayOf(96f, 144f), float2Params["uTriplanarFadeParams"], 1e-6f)
+        assertEquals(0f to 0f, sanitizeTerrainTriplanarFade(enabled = false, fadeStartMeters = 96f, fadeEndMeters = 144f))
+        assertEquals(
+            DEFAULT_TERRAIN_TRIPLANAR_FADE_START_METERS to DEFAULT_TERRAIN_TRIPLANAR_FADE_END_METERS,
+            sanitizeTerrainTriplanarFade(enabled = true, fadeStartMeters = 0f, fadeEndMeters = 0f),
+        )
+        assertEquals(100f to 101f, sanitizeTerrainTriplanarFade(enabled = true, fadeStartMeters = 100f, fadeEndMeters = 50f))
+        assertEquals(
+            DEFAULT_TERRAIN_TRIPLANAR_FADE_START_METERS to DEFAULT_TERRAIN_TRIPLANAR_FADE_END_METERS,
+            sanitizeTerrainTriplanarFade(enabled = true, fadeStartMeters = Float.NaN, fadeEndMeters = Float.NaN),
+        )
         assertEquals(256f / TerrainComposition.DETAIL_TILE_METRES, floatParams["uTileScale"]!!, 1e-6f)
         assertEquals(0.42f, floatParams["uUnderwaterCausticsStrength"]!!, 1e-6f)
         assertEquals(12.5f, floatParams["uUnderwaterCausticsTime"]!!, 1e-6f)

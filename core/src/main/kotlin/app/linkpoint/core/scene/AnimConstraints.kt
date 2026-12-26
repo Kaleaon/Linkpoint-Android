@@ -300,6 +300,76 @@ object AnimConstraints {
     private fun volumePos(jointIdx: Int, worldPositions: Array<Vec3>, worldRotations: Array<Quat>, offset: Vec3): Vec3 = worldPositions[jointIdx] + worldRotations[jointIdx].rotate(offset)
 
     /**
+     * Validate [collisionPlane] and [avatarWorldPos], enforce [MAX_GROUND_PLANE_DISTANCE], and rotate
+     * the unit normal into avatar-local space by the conjugate of [avatarWorldRot]. Invokes [onPrepared]
+     * with the five primitive results so callers stay allocation-free.
+     */
+    private inline fun prepareGroundPlane(
+        collisionPlane: Vec4?,
+        avatarWorldPos: Vec3?,
+        avatarWorldRot: Quat?,
+        onPrepared: (groundValid: Boolean, gUnx: Float, gUny: Float, gUnz: Float, gUDLocal: Float) -> Unit,
+    ) {
+        var groundValid = false
+        var gUnx = 0f
+        var gUny = 0f
+        var gUnz = 1f
+        var gUDLocal = 0f
+        if (collisionPlane != null && avatarWorldPos != null) {
+            val pnx = collisionPlane.x
+            val pny = collisionPlane.y
+            val pnz = collisionPlane.z
+            val pd = collisionPlane.w
+            if (pnx.isFinite() && pny.isFinite() && pnz.isFinite() && pd.isFinite() &&
+                avatarWorldPos.x.isFinite() && avatarWorldPos.y.isFinite() && avatarWorldPos.z.isFinite()
+            ) {
+                val nLen = collisionPlane.normalLength()
+                if (nLen.isFinite() && nLen >= 1e-4f && pnz / nLen >= 0.2f) {
+                    val dLocal = pnx * avatarWorldPos.x + pny * avatarWorldPos.y + pnz * avatarWorldPos.z + pd
+                    val groundLocalZ = -dLocal / pnz
+                    if (groundLocalZ.isFinite() && kotlin.math.abs(groundLocalZ) <= MAX_GROUND_PLANE_DISTANCE) {
+                        val invN = 1f / nLen
+                        var unx = pnx * invN
+                        var uny = pny * invN
+                        var unz = pnz * invN
+                        if (avatarWorldRot != null) {
+                            val qx = avatarWorldRot.x
+                            val qy = avatarWorldRot.y
+                            val qz = avatarWorldRot.z
+                            val qw = avatarWorldRot.w
+                            if (qx.isFinite() && qy.isFinite() && qz.isFinite() && qw.isFinite()) {
+                                val qLen = kotlin.math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+                                if (qLen.isFinite() && qLen > 1e-6f) {
+                                    val invQ = 1f / qLen
+                                    val iqx = -qx * invQ
+                                    val iqy = -qy * invQ
+                                    val iqz = -qz * invQ
+                                    val iqw = qw * invQ
+                                    val rtx = 2f * (iqy * unz - iqz * uny)
+                                    val rty = 2f * (iqz * unx - iqx * unz)
+                                    val rtz = 2f * (iqx * uny - iqy * unx)
+                                    val rx = unx + iqw * rtx + (iqy * rtz - iqz * rty)
+                                    val ry = uny + iqw * rty + (iqz * rtx - iqx * rtz)
+                                    val rz = unz + iqw * rtz + (iqx * rty - iqy * rtx)
+                                    unx = rx
+                                    uny = ry
+                                    unz = rz
+                                }
+                            }
+                        }
+                        gUnx = unx
+                        gUny = uny
+                        gUnz = unz
+                        gUDLocal = dLocal * invN
+                        groundValid = true
+                    }
+                }
+            }
+        }
+        onPrepared(groundValid, gUnx, gUny, gUnz, gUDLocal)
+    }
+
+    /**
      * Apply [applications] to the posed skeleton.
      *
      * [joints] is the rig (parent-before-child order); [localOffsets] the
@@ -369,56 +439,12 @@ object AnimConstraints {
         var gUny = 0f
         var gUnz = 1f
         var gUDLocal = 0f
-        if (collisionPlane != null && avatarWorldPos != null) {
-            val pnx = collisionPlane.x
-            val pny = collisionPlane.y
-            val pnz = collisionPlane.z
-            val pd = collisionPlane.w
-            if (pnx.isFinite() && pny.isFinite() && pnz.isFinite() && pd.isFinite() &&
-                avatarWorldPos.x.isFinite() && avatarWorldPos.y.isFinite() && avatarWorldPos.z.isFinite()
-            ) {
-                val nLen = collisionPlane.normalLength()
-                if (nLen.isFinite() && nLen >= 1e-4f && pnz / nLen >= 0.2f) {
-                    val dLocal = pnx * avatarWorldPos.x + pny * avatarWorldPos.y + pnz * avatarWorldPos.z + pd
-                    val groundLocalZ = -dLocal / pnz
-                    if (groundLocalZ.isFinite() && kotlin.math.abs(groundLocalZ) <= MAX_GROUND_PLANE_DISTANCE) {
-                        val invN = 1f / nLen
-                        var unx = pnx * invN
-                        var uny = pny * invN
-                        var unz = pnz * invN
-                        if (avatarWorldRot != null) {
-                            val qx = avatarWorldRot.x
-                            val qy = avatarWorldRot.y
-                            val qz = avatarWorldRot.z
-                            val qw = avatarWorldRot.w
-                            if (qx.isFinite() && qy.isFinite() && qz.isFinite() && qw.isFinite()) {
-                                val qLen = kotlin.math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-                                if (qLen.isFinite() && qLen > 1e-6f) {
-                                    val invQ = 1f / qLen
-                                    val iqx = -qx * invQ
-                                    val iqy = -qy * invQ
-                                    val iqz = -qz * invQ
-                                    val iqw = qw * invQ
-                                    val rtx = 2f * (iqy * unz - iqz * uny)
-                                    val rty = 2f * (iqz * unx - iqx * unz)
-                                    val rtz = 2f * (iqx * uny - iqy * unx)
-                                    val rx = unx + iqw * rtx + (iqy * rtz - iqz * rty)
-                                    val ry = uny + iqw * rty + (iqz * rtx - iqx * rtz)
-                                    val rz = unz + iqw * rtz + (iqx * rty - iqy * rtx)
-                                    unx = rx
-                                    uny = ry
-                                    unz = rz
-                                }
-                            }
-                        }
-                        gUnx = unx
-                        gUny = uny
-                        gUnz = unz
-                        gUDLocal = dLocal * invN
-                        groundValid = true
-                    }
-                }
-            }
+        prepareGroundPlane(collisionPlane, avatarWorldPos, avatarWorldRot) { valid, unx, uny, unz, udLocal ->
+            groundValid = valid
+            gUnx = unx
+            gUny = uny
+            gUnz = unz
+            gUDLocal = udLocal
         }
 
         for (app in orderedApps) {
@@ -704,56 +730,12 @@ object AnimConstraints {
         var gUny = 0f
         var gUnz = 1f
         var gUDLocal = 0f
-        if (collisionPlane != null && avatarWorldPos != null) {
-            val pnx = collisionPlane.x
-            val pny = collisionPlane.y
-            val pnz = collisionPlane.z
-            val pd = collisionPlane.w
-            if (pnx.isFinite() && pny.isFinite() && pnz.isFinite() && pd.isFinite() &&
-                avatarWorldPos.x.isFinite() && avatarWorldPos.y.isFinite() && avatarWorldPos.z.isFinite()
-            ) {
-                val nLen = collisionPlane.normalLength()
-                if (nLen.isFinite() && nLen >= 1e-4f && pnz / nLen >= 0.2f) {
-                    val dLocal = pnx * avatarWorldPos.x + pny * avatarWorldPos.y + pnz * avatarWorldPos.z + pd
-                    val groundLocalZ = -dLocal / pnz
-                    if (groundLocalZ.isFinite() && kotlin.math.abs(groundLocalZ) <= MAX_GROUND_PLANE_DISTANCE) {
-                        val invN = 1f / nLen
-                        var unx = pnx * invN
-                        var uny = pny * invN
-                        var unz = pnz * invN
-                        if (avatarWorldRot != null) {
-                            val qx = avatarWorldRot.x
-                            val qy = avatarWorldRot.y
-                            val qz = avatarWorldRot.z
-                            val qw = avatarWorldRot.w
-                            if (qx.isFinite() && qy.isFinite() && qz.isFinite() && qw.isFinite()) {
-                                val qLen = kotlin.math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
-                                if (qLen.isFinite() && qLen > 1e-6f) {
-                                    val invQ = 1f / qLen
-                                    val iqx = -qx * invQ
-                                    val iqy = -qy * invQ
-                                    val iqz = -qz * invQ
-                                    val iqw = qw * invQ
-                                    val rtx = 2f * (iqy * unz - iqz * uny)
-                                    val rty = 2f * (iqz * unx - iqx * unz)
-                                    val rtz = 2f * (iqx * uny - iqy * unx)
-                                    val rx = unx + iqw * rtx + (iqy * rtz - iqz * rty)
-                                    val ry = uny + iqw * rty + (iqz * rtx - iqx * rtz)
-                                    val rz = unz + iqw * rtz + (iqx * rty - iqy * rtx)
-                                    unx = rx
-                                    uny = ry
-                                    unz = rz
-                                }
-                            }
-                        }
-                        gUnx = unx
-                        gUny = uny
-                        gUnz = unz
-                        gUDLocal = dLocal * invN
-                        groundValid = true
-                    }
-                }
-            }
+        prepareGroundPlane(collisionPlane, avatarWorldPos, avatarWorldRot) { valid, unx, uny, unz, udLocal ->
+            groundValid = valid
+            gUnx = unx
+            gUny = uny
+            gUnz = unz
+            gUDLocal = udLocal
         }
 
         if (applications != null) {

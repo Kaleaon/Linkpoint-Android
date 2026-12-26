@@ -47,6 +47,15 @@ class TerrainMaterialTest {
                 File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
             )
 
+            "Materials.kt" -> listOf(
+                f,
+                File(f.parentFile, "MaterialBindingLogic.kt"),
+                File(f.parentFile, "MaterialLightingAndFog.kt"),
+                File(f.parentFile, "MaterialLifecycleLogic.kt"),
+                File(f.parentFile, "MaterialsFaceInstances.kt"),
+                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
+            )
+
             else -> listOf(f)
         }
         return files.joinToString("\n") { it.readText() }
@@ -82,6 +91,7 @@ class TerrainMaterialTest {
             "{ type : float3, name : uEmissiveFactor2 }",
             "{ type : float3, name : uEmissiveFactor3 }",
             "{ type : float,  name : uUseTriplanar }",
+            "{ type : float2, name : uTriplanarFadeParams }",
             "reflections : screenspace,",
             "material.normal = safeNormalize(mix(lowerNormal, upperNormal, f), vec3(0.0, 0.0, 1.0));",
             "textureGrad(materialParams_uMrArray, vec3(occuv, layer), occddx, occddy).a",
@@ -431,6 +441,7 @@ class TerrainMaterialTest {
             "uEmissiveOffset01",
             "uEmissiveOffset23",
             "uUseTriplanar",
+            "uTriplanarFadeParams",
         )
         ) {
             assertTrue(
@@ -470,5 +481,26 @@ class TerrainMaterialTest {
             val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
             assertEquals("$fileName must keep exactly 7 user samplers", 7, samplerCount)
         }
+    }
+
+    @Test
+    fun terrainAndTerrainLowDeclareIdenticalParametersIncludingTriplanarFadeParams() {
+        for (fileName in listOf("terrain.mat", "terrain_low.mat")) {
+            val source = mat(fileName)
+            assertTrue("$fileName must use ordered smoothstep edges", "smoothstep(0.0, 0.15, linearF) * (1.0 - smoothstep(0.85, 1.0, linearF))" in source)
+            assertFalse("$fileName must not use reversed smoothstep edges", "smoothstep(1.0, 0.85, linearF)" in source)
+        }
+        val terrainParsed = MatFileParser.parse(mat("terrain.mat"))
+        val terrainLowParsed = MatFileParser.parse(mat("terrain_low.mat"))
+        assertEquals(
+            "terrain.mat and terrain_low.mat must keep identical parameter blocks",
+            terrainParsed.parameters,
+            terrainLowParsed.parameters,
+        )
+        val fadeParam = terrainParsed.parameters.firstOrNull { it.name == "uTriplanarFadeParams" }
+        assertTrue("terrain.mat must declare uTriplanarFadeParams", fadeParam != null)
+        assertEquals("uTriplanarFadeParams must be float2", "float2", fadeParam?.type)
+        val samplerCount = terrainParsed.parameters.count { it.type.startsWith("sampler") }
+        assertEquals("terrain.mat must keep exactly 7 user samplers", 7, samplerCount)
     }
 }

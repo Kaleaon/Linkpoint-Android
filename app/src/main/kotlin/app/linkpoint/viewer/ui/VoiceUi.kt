@@ -101,6 +101,7 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -117,7 +118,6 @@ import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.voice.VoiceAudioRoute
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
@@ -565,7 +565,7 @@ fun IncomingVoiceCallBanner(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.primary.copy(alpha = 0.5f),
+        borderColor = cs.primary,
         modifier = modifier
             .fillMaxWidth()
             .testTag("voice_incoming_call_banner"),
@@ -659,7 +659,7 @@ fun IncomingVoiceCallBanner(
                     enabled = !busy,
                     variant = ThemedButtonVariant.OUTLINED,
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
-                    border = LocalLinkpointLook.current.borderStroke(cs.error.copy(alpha = 0.6f)),
+                    border = LocalLinkpointLook.current.borderStroke(cs.error),
                     contentPadding = actionButtonPadding,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -847,7 +847,7 @@ internal fun VoiceAudioFocusSuspendedBanner(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        borderColor = cs.tertiary.copy(alpha = 0.6f),
+        borderColor = cs.tertiary,
         modifier = modifier
             .fillMaxWidth()
             .testTag("voice_audio_focus_suspended_banner"),
@@ -1466,17 +1466,16 @@ fun VoiceControlsSheet(
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
         // Push-to-Talk switch & Hold/Toggle mode selector
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
             ThemedSwitchRow(
                 title = stringResource(R.string.social_voice_ptt_label),
                 checked = pttEnabled,
                 onCheckedChange = { host.setVoicePttEnabled(it) },
                 modifier = Modifier
-                    .weight(1f)
+                    .fillMaxWidth()
                     .testTag("voice_ptt_switch"),
             )
             ThemedFlowActionRow(
@@ -1484,7 +1483,6 @@ fun VoiceControlsSheet(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
-                fillMaxWidth = false,
             ) {
                 ThemedChip(
                     selected = !pttToggleMode,
@@ -1754,7 +1752,7 @@ private fun ParticipantMixerRow(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerLow,
         shape = MaterialTheme.shapes.small,
-        borderColor = if (participant.speaking) cs.primary.copy(alpha = 0.5f) else cs.outlineVariant,
+        borderColor = if (participant.speaking) cs.primary else cs.outlineVariant,
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1769,26 +1767,22 @@ private fun ParticipantMixerRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val initialsBadgeShape = LocalLinkpointLook.current.badgeShape
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(initialsBadgeShape)
-                        .background(
-                            if (participant.speaking) {
-                                cs.subtleContainerTint(ContainerTone.PRIMARY)
-                            } else {
-                                cs.surfaceContainerHigh
-                            },
-                        )
-                        .themedBorder(color = if (participant.speaking) cs.primary else cs.outlineVariant, width = if (participant.speaking) 2.dp else 1.dp, shape = initialsBadgeShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = initials,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
-                    )
-                }
+                ThemedInitialsBadge(
+                    text = initials,
+                    baseSize = 36.dp,
+                    containerColor = if (participant.speaking) {
+                        cs.subtleContainerTint(ContainerTone.PRIMARY)
+                    } else {
+                        cs.surfaceContainerHigh
+                    },
+                    contentColor = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
+                    shape = initialsBadgeShape,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    border = LocalLinkpointLook.current.borderStroke(
+                        color = if (participant.speaking) cs.primary else cs.outlineVariant,
+                        width = if (participant.speaking) 2.dp else 1.dp,
+                    ),
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
@@ -1865,7 +1859,7 @@ private fun ParticipantMixerRow(
                         entityName = displayName,
                         onClick = { onModeratorToggleMute(!participant.muted) },
                         enabled = !moderationBusy,
-                        modifier = Modifier.testTag("voice_moderate_speaker_${participant.agentId}"),
+                        modifier = Modifier.testTagForPersonId("voice_moderate_speaker", participant.agentId),
                         tint = if (participant.muted) cs.error else cs.onSurfaceVariant,
                         iconSize = 18.dp,
                     )
@@ -2229,9 +2223,9 @@ fun ChatVoiceBar(
         else -> cs.surfaceContainerHigh
     }
     val modeBorderColor = when {
-        moderatorMuted -> cs.error.copy(alpha = 0.6f)
-        mode == ChatVoiceMode.PTT_READY -> cs.secondary.copy(alpha = 0.45f)
-        mode == ChatVoiceMode.SPEAKING -> cs.primary.copy(alpha = 0.5f)
+        moderatorMuted -> cs.error
+        mode == ChatVoiceMode.PTT_READY -> cs.secondary
+        mode == ChatVoiceMode.SPEAKING -> cs.primary
         else -> cs.outlineVariant
     }
     val modeIcon = when {

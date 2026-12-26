@@ -634,4 +634,68 @@ class MapTileLoaderTest {
             MapTileLoader.bytesPerPixel(alphaDecoded.bitmap.config)
         assertEquals(expectedAlphaBytes, alphaDecoded.byteSize)
     }
+
+    @Test
+    fun loadTileDistinguishesLoadedNotFoundAndUnavailableWithoutNegativeCaching() = runBlocking {
+        val tileBytes = testPngBytes()
+        val requestCounts = mutableMapOf<String, Int>()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                requestCounts[url] = (requestCounts[url] ?: 0) + 1
+                return when {
+                    url.endsWith("/ok.jpg") -> HttpResponse(200, tileBytes)
+                    url.endsWith("/water.jpg") -> HttpResponse(404, ByteArray(0))
+                    url.endsWith("/server-error.jpg") -> HttpResponse(503, ByteArray(0))
+                    url.endsWith("/io-error.jpg") -> throw java.io.IOException("simulated network outage")
+                    else -> HttpResponse(500, ByteArray(0))
+                }
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+
+        val cacheBaseRoot = File(tempRoot, "typed-result-cache").apply { val _ = mkdirs() }
+        val manager = AssetCacheManager(
+            initialRootDir = cacheBaseRoot,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = "grid-typed",
+        )
+        val loader = MapTileLoader(
+            http = http,
+            diskCacheProvider = manager::activeMapTileDiskCache,
+            bitmapDecoder = { _, _ -> DecodedMapTile(fakeBitmap(), byteSize = 512L) },
+        )
+
+        val loaded = loader.loadTile("https://map.secondlife.com/ok.jpg")
+        assertTrue("Expected HTTP 200 to map to Loaded", loaded is MapTileLoadResult.Loaded)
+        assertSame((loaded as MapTileLoadResult.Loaded).bitmap, loader.peekMemory("https://map.secondlife.com/ok.jpg"))
+
+        val notFound = loader.loadTile("https://map.secondlife.com/water.jpg")
+        assertEquals(MapTileLoadResult.NotFound, notFound)
+        // 404 water tiles must not be negatively cached and remain retryable.
+        assertEquals(MapTileLoadResult.NotFound, loader.loadTile("https://map.secondlife.com/water.jpg"))
+        assertEquals(2, requestCounts["https://map.secondlife.com/water.jpg"])
+
+        assertEquals(
+            MapTileLoadResult.Unavailable,
+            loader.loadTile("https://map.secondlife.com/server-error.jpg"),
+        )
+        assertEquals(
+            MapTileLoadResult.Unavailable,
+            loader.loadTile("https://map.secondlife.com/io-error.jpg"),
+        )
+        assertEquals(MapTileLoadResult.Unavailable, loader.loadTile(""))
+    }
 }

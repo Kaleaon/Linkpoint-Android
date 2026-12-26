@@ -566,43 +566,49 @@ class OxpExportCoordinator(
                 val existing = seenAssets[matId]
                 if (existing != null && existing.eligibility.allowed) continue
                 val invItem = inventoryByAssetId[matId]
-                val elig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
+                val baseElig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
                     primEligibility = entry.eligibility,
                     matchingInventoryItem = invItem,
                     agentId = agentId,
                     gridPlatform = platform,
                 )
+                val effectiveElig = if (!baseElig.allowed) {
+                    baseElig
+                } else {
+                    val matBytes = fetchedPbrMaterialBytes[matId]
+                    val parsedMaterial = matBytes?.takeIf { it.isNotEmpty() }?.let(::parseGltfMaterialForExport)
+                    if (parsedMaterial == null) {
+                        ObjectPermissionsLogic.ExportEligibility.denied(
+                            ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA,
+                        )
+                    } else {
+                        var firstDeniedReason: ObjectPermissionsLogic.ExportDenyReason? = null
+                        for (embeddedTexId in collectMaterialEmbeddedTextureIds(parsedMaterial)) {
+                            val texAudit = auditTextureAsset(
+                                texId = embeddedTexId,
+                                primEligibility = entry.eligibility,
+                                fallbackPrefix = "Material Texture",
+                            )
+                            if (!texAudit.eligibility.allowed && firstDeniedReason == null) {
+                                firstDeniedReason = texAudit.eligibility.denyReason
+                                    ?: ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA
+                            }
+                        }
+                        if (firstDeniedReason != null) {
+                            ObjectPermissionsLogic.ExportEligibility.denied(firstDeniedReason)
+                        } else {
+                            baseElig
+                        }
+                    }
+                }
                 val audited = OxpAssetAuditEntry(
                     assetId = matId,
                     assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
                     label = invItem?.name?.takeIf { it.isNotBlank() } ?: "Material ${matId.toString().take(8)}",
-                    eligibility = elig,
+                    eligibility = effectiveElig,
                 )
-                if (existing == null || elig.allowed) {
+                if (existing == null || effectiveElig.allowed) {
                     seenAssets[matId] = audited
-                }
-                if (elig.allowed) {
-                    val matBytes = fetchedPbrMaterialBytes[matId]
-                    val parsedMaterial = matBytes?.takeIf { it.isNotEmpty() }?.let(::parseGltfMaterialForExport)
-                    if (parsedMaterial != null) {
-                        for (embeddedTexId in collectMaterialEmbeddedTextureIds(parsedMaterial)) {
-                            if (embeddedTexId == Llsd.NIL_UUID || embeddedTexId in seenAssets) continue
-                            val texInvItem = inventoryByAssetId[embeddedTexId]
-                            val texElig = ObjectPermissionsLogic.evaluateReferencedAssetExportEligibility(
-                                primEligibility = entry.eligibility,
-                                matchingInventoryItem = texInvItem,
-                                agentId = agentId,
-                                gridPlatform = platform,
-                            )
-                            seenAssets[embeddedTexId] = OxpAssetAuditEntry(
-                                assetId = embeddedTexId,
-                                assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
-                                label = texInvItem?.name?.takeIf { it.isNotBlank() }
-                                    ?: "Material Texture ${embeddedTexId.toString().take(8)}",
-                                eligibility = texElig,
-                            )
-                        }
-                    }
                 }
             }
             for (legacyMatId in collectReferencedLegacyMaterials(prim)) {
@@ -1244,6 +1250,8 @@ class OxpExportCoordinator(
         }
         material.specularTextureId?.takeIf { !isUnfetchableTextureId(it) }?.let { val _ = out.add(it) }
         material.specularColorTextureId?.takeIf { !isUnfetchableTextureId(it) }?.let { val _ = out.add(it) }
+        material.transmissionTextureId?.takeIf { !isUnfetchableTextureId(it) }?.let { val _ = out.add(it) }
+        material.thicknessTextureId?.takeIf { !isUnfetchableTextureId(it) }?.let { val _ = out.add(it) }
         return out.toList()
     }
 

@@ -96,6 +96,39 @@ class LandscapeScrollAndSheetLayoutRobolectricTest {
         }
     }
 
+    @Test
+    fun compactLayoutPrimitivesActivateAtLargeFontScaleOnStandardPhones() {
+        val windowSize = mutableStateOf(IntSize(412, 915))
+        val fontScale = mutableStateOf(1.0f)
+        var compact: Pair<Boolean, Boolean>? = null
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 1f, fontScale = fontScale.value),
+                LocalWindowInfo provides LandscapeWindowInfo(windowSize.value),
+            ) {
+                val widthCompact = rememberIsUltraCompactWidth()
+                val viewportCompact = rememberIsCompactViewport()
+                SideEffect { compact = widthCompact to viewportCompact }
+            }
+        }
+        composeRule.runOnIdle {
+            assertEquals(false to false, compact)
+            fontScale.value = 1.49f
+        }
+        composeRule.runOnIdle {
+            assertEquals(false to false, compact)
+            fontScale.value = 1.5f
+        }
+        composeRule.runOnIdle {
+            assertEquals(true to true, compact)
+            fontScale.value = 2.0f
+            windowSize.value = IntSize(360, 800)
+        }
+        composeRule.runOnIdle {
+            assertEquals(true to true, compact)
+        }
+    }
+
     @Composable
     private fun LandscapeViewport(
         fontScale: Float,

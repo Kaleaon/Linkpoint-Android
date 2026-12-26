@@ -11,9 +11,13 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.core.cache.AssetCacheManager
+import app.linkpoint.core.env.DynamicCubemap
+import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.audio.AndroidSoundBackend
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
@@ -63,6 +67,9 @@ class RuntimeTierPropagationAppTest {
     @After
     fun tearDown() {
         RenderBackendProbe.resetGpuRendererCacheForTests()
+        WorldPicker.configureForTier(DeviceTier.STANDARD)
+        WorldPicker.trimMemory(aggressive = true)
+        DynamicCubemap.trimMemory(aggressive = true)
     }
 
     private fun freshSharedPreferences(name: String): SharedPreferences {
@@ -142,12 +149,31 @@ class RuntimeTierPropagationAppTest {
         )
         assertEquals(350, host.session.chat.value.size)
 
+        // Seed WorldPicker past CONSTRAINED cap and DynamicCubemap 64x64 static tables.
+        assertEquals(WorldPicker.PRIM_CACHE_MAX_STANDARD, WorldPicker.primFaceCacheLimit)
+        for (i in 0 until 80) {
+            val _ = WorldPicker.primFaces(PrimParams(profileHollow = i.toFloat() * 0.01f))
+        }
+        assertEquals(80, WorldPicker.primFaceCacheSize)
+        val skySample = RegionEnvironment.FALLBACK.sample(7200.0)
+        val _ = DynamicCubemap.generate(skySample.sky, skySample.state, DynamicCubemap.BASE_SIZE)
+        assertTrue(DynamicCubemap.hasBaseLevel0Table)
+        assertTrue(DynamicCubemap.hasBaseTangentBasis)
+
         // Trigger runtime tier downgrade to CONSTRAINED in place.
         host.applyRuntimeDeviceTierReclassification(DeviceTier.CONSTRAINED)
         runBlocking {
             host.lastCacheLimitReconfigureJob?.join()
             host.awaitGridCacheIdle()
         }
+
+        // Core singleton caches tightened to CONSTRAINED caps and 64x64 cubemap tables dropped.
+        assertEquals(WorldPicker.PRIM_CACHE_MAX_CONSTRAINED, WorldPicker.primFaceCacheLimit)
+        assertEquals(WorldPicker.FOLIAGE_CACHE_MAX_CONSTRAINED, WorldPicker.foliageFaceCacheLimit)
+        assertEquals(WorldPicker.PRIM_CACHE_MAX_CONSTRAINED, WorldPicker.primFaceCacheSize)
+        assertFalse("CONSTRAINED downgrade must drop 64x64 DynamicCubemap baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+        assertFalse("CONSTRAINED downgrade must drop 64x64 DynamicCubemap baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+        assertFalse("CONSTRAINED downgrade must drop 64x64 DynamicCubemap GGX table", DynamicCubemap.cachedGgxTableSizes.contains(64))
 
         // 1. Disk caches & streaming cache updated to CONSTRAINED 512 MiB without persisting cache_total_limit_mb.
         assertEquals(

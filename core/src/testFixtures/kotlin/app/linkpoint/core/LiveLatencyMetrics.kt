@@ -433,6 +433,16 @@ class LiveLatencyRecorder(
         return value
     }
 
+    /** Record both connection stages without truncating fast, already-ready handshakes to zero. */
+    fun recordSessionConnection(loginNanos: Long, handshakeNanos: Long, relogin: Boolean = false) {
+        recordOperationNanos(if (relogin) "relogin" else "login", loginNanos, budgets.loginMs)
+        recordOperationNanos(
+            if (relogin) "relogin_region_handshake" else "region_handshake",
+            handshakeNanos,
+            budgets.regionHandshakeMs,
+        )
+    }
+
     fun recordCircuit(circuit: Circuit?) {
         if (circuit == null) return
         recordCircuitMetrics(
@@ -614,6 +624,11 @@ class LiveLatencyRecorder(
             if (elapsedNanos <= 0L) return 0.0
             val roundedMicrosMs = round(elapsedNanos / 1_000.0) / 1_000.0
             return if (roundedMicrosMs > 0.0) roundedMicrosMs else 0.001
+        }
+
+        fun nanosToSampleMs(elapsedNanos: Long): Long {
+            if (elapsedNanos <= 0L) return 0L
+            return ceil(elapsedNanos / 1_000_000.0).toLong().coerceAtLeast(1L)
         }
 
         private fun formatDurationMs(elapsedMs: Double): String = if (elapsedMs == elapsedMs.toLong().toDouble()) {

@@ -33,8 +33,8 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         }
     }
     // Ensure rapid hardware nav-key taps (ACTION_DOWN + ACTION_UP between ticks) always produce a crisp step/turn.
-    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
-        if (!isWorldResumed) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldInputActive, renderer) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.movementPulses.collect { action ->
             when (remapHardwareMovementPulseForCameraMode(renderer.cameraRig.mode, action)) {
                 WorldAction.MOVE_FORWARD -> pulseForwardStep(1, durationMs = KEY_TAP_PULSE_MS)
@@ -50,17 +50,17 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
         }
     }
 
-    // Mouse scroll-wheel camera zoom gated on lifecycle resume.
-    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
-        if (!isWorldResumed) return@LaunchedEffect
+    // Mouse scroll-wheel camera zoom gated on active world input.
+    LaunchedEffect(host.worldInput, isWorldInputActive, renderer) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.mouseScrollZoom.collect { deltaMeters ->
             renderer.cameraRig.zoom(deltaMeters)
         }
     }
 
     // Hardware keypad escape requests (Menu, Soft Left, Soft Right) release 3D viewport focus to the HUD.
-    LaunchedEffect(host.worldInput, isWorldResumed) {
-        if (!isWorldResumed) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldInputActive) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.viewportFocusEscapeRequests.collect {
             if (shouldReleaseViewportFocusToHud(
                     isActive = latestIsActive,
@@ -78,8 +78,8 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
     }
 
     // Discrete one-shot hardware keyboard & gamepad actions (Standard SL defaults, editable in Settings).
-    LaunchedEffect(host.worldInput, isWorldResumed, renderer) {
-        if (!isWorldResumed) return@LaunchedEffect
+    LaunchedEffect(host.worldInput, isWorldInputActive, renderer) {
+        if (!isWorldInputActive) return@LaunchedEffect
         host.worldInput.actions.collect { action ->
             when (action) {
                 WorldAction.TOGGLE_FLY -> {
@@ -134,10 +134,15 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 }
 
                 WorldAction.INTERACT_RETICLE -> {
-                    if (diagnosticPickMode) {
+                    val executed = if (diagnosticPickMode) {
                         renderer.pickDiagnosticCenter()
-                    } else if (!renderer.activateFocusedHudPrim()) {
-                        renderer.pickCenter()?.let { hit ->
+                    } else if (activeTool == ActiveWorldTool.TERRAIN_SCULPT && !terrainSculptCameraMode) {
+                        renderer.triggerTerrainReticleAction()
+                    } else if (renderer.activateFocusedHudPrim()) {
+                        true
+                    } else {
+                        val hit = renderer.pickCenter()
+                        if (hit != null) {
                             val targetId = hit.fullId ?: hit.obj.fullId
                             if (!hit.isAvatar) {
                                 host.session.requestObjectProperties(hit.obj.localId, targetId)
@@ -145,8 +150,15 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                                 host.session.requestAgentName(targetId)
                             }
                             openPick(hit)
+                            true
+                        } else {
+                            false
                         }
                     }
+                    resolveDiscreteWorldActionSound(
+                        action = action,
+                        executed = executed,
+                    )?.let(performUiAudio)
                 }
 
                 WorldAction.RELEASE_CONTROLS -> {
@@ -255,12 +267,28 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
 
                 WorldAction.FOCUS_CHAT -> {
                     if (diagnosticPickMode) {
-                        renderer.pickDiagnosticCenter()
+                        val executed = renderer.pickDiagnosticCenter()
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = executed,
+                        )?.let(performUiAudio)
                     } else if (!zenMode && selectedPick == null) {
-                        runCatching { worldChatFocusRequester.requestFocus() }
-                            .onFailure { onFocusChat() }
+                        val focusedInline = runCatching { worldChatFocusRequester.requestFocus() }.isSuccess
+                        if (!focusedInline) {
+                            onFocusChat()
+                        }
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = true,
+                            opensDrawer = !focusedInline,
+                        )?.let(performUiAudio)
                     } else {
                         onFocusChat()
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = true,
+                            opensDrawer = true,
+                        )?.let(performUiAudio)
                     }
                 }
 
@@ -578,12 +606,11 @@ internal fun resolveDiscreteWorldActionSound(
         WorldAction.RESET_CAMERA,
         WorldAction.RELEASE_CONTROLS,
         WorldAction.SIT_ON_GROUND,
-        -> UiInteractionSound.BUTTON_TAP
-
-        WorldAction.OPEN_QUICK_MENU,
         WorldAction.INTERACT_RETICLE,
         WorldAction.FOCUS_CHAT,
-        -> null
+        -> UiInteractionSound.BUTTON_TAP
+
+        WorldAction.OPEN_QUICK_MENU -> null
 
         else -> null
     }

@@ -101,7 +101,7 @@ class AttachmentPickMenuRoutingRobolectricTest {
 
         var selectedNextHit: PickHit? = null
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.AMOLED) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldActionSheet(
                     host = host,
                     hit = promotedHit,
@@ -141,7 +141,7 @@ class AttachmentPickMenuRoutingRobolectricTest {
 
         var selectedNextHit: PickHit? = null
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.AMOLED) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldActionSheet(
                     host = host,
                     hit = interactiveHit,
@@ -178,7 +178,7 @@ class AttachmentPickMenuRoutingRobolectricTest {
         var inspectedAttachmentHit: PickHit? = null
         var inspectedResidentId: UUID? = null
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.AMOLED) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldRadialPieMenu(
                     host = host,
                     hit = promotedHit,
@@ -215,7 +215,7 @@ class AttachmentPickMenuRoutingRobolectricTest {
 
         var switchedHit: PickHit? = null
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.AMOLED) {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 WorldRadialPieMenu(
                     host = host,
                     hit = interactiveHit,

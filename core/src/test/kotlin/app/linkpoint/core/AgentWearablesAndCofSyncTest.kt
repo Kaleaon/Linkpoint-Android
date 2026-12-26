@@ -269,7 +269,7 @@ class AgentWearablesAndCofSyncTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
                 val _ = sim.awaitPacket(Msg.AgentWearablesRequest)
@@ -325,7 +325,7 @@ class AgentWearablesAndCofSyncTest {
             val calls = CopyOnWriteArrayList<HttpCall>()
             val httpSignal = TestSignal()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(buildHttp(includeAis = true, calls = calls, signal = httpSignal), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(buildHttp(includeAis = true, calls = calls, signal = httpSignal), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
@@ -432,7 +432,7 @@ class AgentWearablesAndCofSyncTest {
             }
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 buildHttp(
                     includeAis = false,
                     calls = calls,
@@ -580,7 +580,7 @@ class AgentWearablesAndCofSyncTest {
         FakeSim().use { sim ->
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(buildHttp(includeAis = true, calls = calls), scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(buildLogin(sim))
                 val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
@@ -646,7 +646,7 @@ class AgentWearablesAndCofSyncTest {
             val patchStarted = CompletableDeferred<Unit>()
             val allowPatchFinish = CompletableDeferred<Unit>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,
                     calls = calls,
@@ -808,7 +808,7 @@ class AgentWearablesAndCofSyncTest {
             val login = buildLogin(sim).copy(
                 inventorySkeleton = skeleton() + InventoryFolder(removeFolderId, myOutfitsId, "Base Layer Outfit", -1, 1),
             )
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,
                     calls = calls,
@@ -1058,7 +1058,7 @@ class AgentWearablesAndCofSyncTest {
                     http,
                     LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Mock Resident", "pw", deviceId = "rlv-detach-order-test"),
                 )
-                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                val session = createTestViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
                 session.connect(login)
                 grid.sendAgentWearablesUpdate(
                     listOf(
@@ -1119,7 +1119,7 @@ class AgentWearablesAndCofSyncTest {
             val login = buildLogin(sim).copy(
                 inventorySkeleton = skeleton() + InventoryFolder(stackOutfitFolderId, myOutfitsId, "Stack Outfit", -1, 1),
             )
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,
                     calls = calls,
@@ -1249,7 +1249,7 @@ class AgentWearablesAndCofSyncTest {
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
             val login = buildLogin(sim).copy(secureSessionId = UUID.randomUUID().toString())
             val secureId = UUID.fromString(login.secureSessionId)
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,
                     calls = calls,
@@ -1503,7 +1503,7 @@ class AgentWearablesAndCofSyncTest {
             val pantsPatchStarted = CompletableDeferred<Unit>()
             val allowPantsPatchFinish = CompletableDeferred<Unit>()
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,
                     calls = calls,
@@ -1659,7 +1659,7 @@ class AgentWearablesAndCofSyncTest {
             installDefaultShapeResponder(sim, shapeAssetId)
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,
                     calls = calls,
@@ -1720,7 +1720,7 @@ class AgentWearablesAndCofSyncTest {
             installDefaultShapeResponder(sim, shapeAssetId)
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,
                     calls = calls,
@@ -1781,7 +1781,7 @@ class AgentWearablesAndCofSyncTest {
             installDefaultShapeResponder(sim, shapeAssetId)
             val calls = CopyOnWriteArrayList<HttpCall>()
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,
                     calls = calls,
@@ -1848,7 +1848,7 @@ class AgentWearablesAndCofSyncTest {
             val login = buildLogin(sim).copy(
                 inventorySkeleton = skeleton() + InventoryFolder(stackOutfitFolderId, myOutfitsId, "Layered Shirts", -1, 1),
             )
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,
                     calls = calls,
@@ -1950,7 +1950,7 @@ class AgentWearablesAndCofSyncTest {
             val login = buildLogin(sim).copy(
                 inventorySkeleton = skeleton() + InventoryFolder(stackOutfitFolderId, myOutfitsId, "Double Shirt Addon", -1, 1),
             )
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 buildHttp(
                     includeAis = true,
                     calls = calls,

@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.chat.DiceRollSpec
+
 /** Idle timeout after the last keystroke before sending `STOP_TYPING` / `ImDialog.TYPING_STOP`. */
 internal const val TYPING_IDLE_TIMEOUT_MS = 5_000L
 
@@ -46,6 +48,10 @@ sealed class SlashCommandAction {
         val expression: String,
         val result: Double,
         val formattedResult: String,
+    ) : SlashCommandAction()
+    data class RollDice(
+        val spec: DiceRollSpec,
+        val isPrivate: Boolean = false,
     ) : SlashCommandAction()
     data class SendChat(val message: String, val chatType: Int, val channel: Int) : SlashCommandAction()
 }

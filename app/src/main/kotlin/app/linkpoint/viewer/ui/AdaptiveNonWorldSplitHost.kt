@@ -72,53 +72,27 @@ import java.util.Locale
 
 internal const val NON_WORLD_SPLIT_PRIMARY_WEIGHT = 0.56f
 internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
-internal const val PORTRAIT_STACKED_IME_FOCUSED_WEIGHT = 0.64f
-internal const val PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT = 0.36f
 internal const val PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP = 520f
 internal const val PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP = 180f
 internal const val PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP = 360f
 
-internal data class SplitPaneWeights(
-    val primaryWeight: Float,
-    val secondaryWeight: Float,
-)
-
 /**
- * Resolves live primary/secondary pane weights for [NonWorldSplitHost].
- *
- * When [SplitCockpitMode.PORTRAIT_STACKED] and the soft keyboard (IME) are both active, vertical
- * allocation temporarily shifts in favor of the focused pane so text inputs and action buttons
- * remain unobstructed above the keyboard without altering structural [LocalWindowLayoutClass].
+ * Resolves live primary/secondary pane weights for [NonWorldSplitHost] by delegating to the
+ * shared [resolveSplitPaneWeights] resolver.
  */
 internal fun resolveNonWorldSplitWeights(
     splitMode: SplitCockpitMode,
     imeVisible: Boolean,
     primaryFocused: Boolean,
     secondaryFocused: Boolean,
-): SplitPaneWeights {
-    if (splitMode != SplitCockpitMode.PORTRAIT_STACKED || !imeVisible) {
-        return SplitPaneWeights(
-            primaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
-            secondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
-        )
-    }
-    return when {
-        secondaryFocused -> SplitPaneWeights(
-            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
-            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
-        )
-
-        primaryFocused -> SplitPaneWeights(
-            primaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
-            secondaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
-        )
-
-        else -> SplitPaneWeights(
-            primaryWeight = PORTRAIT_STACKED_IME_UNFOCUSED_WEIGHT,
-            secondaryWeight = PORTRAIT_STACKED_IME_FOCUSED_WEIGHT,
-        )
-    }
-}
+): SplitPaneWeights = resolveSplitPaneWeights(
+    splitMode = splitMode,
+    imeVisible = imeVisible,
+    primaryFocused = primaryFocused,
+    secondaryFocused = secondaryFocused,
+    defaultPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+    defaultSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+)
 
 /** Display mode for the persistent Radar and Map side pane on non-detail destinations. */
 enum class PersistentSidePaneMode {
@@ -383,6 +357,7 @@ internal fun NonWorldSplitHost(
     val dualPaneInventoryEnabled by host.inventoryPaneCoordinator.dualPaneEnabled.collectAsStateWithLifecycle()
     val isDualPaneInventoryActive = splitMode != SplitCockpitMode.NONE &&
         effectiveDestination == NavDestination.INVENTORY &&
+        sidePaneVisible &&
         dualPaneInventoryEnabled
     val canToggleDualPaneInventory = splitMode != SplitCockpitMode.NONE &&
         effectiveDestination == NavDestination.INVENTORY
@@ -391,9 +366,13 @@ internal fun NonWorldSplitHost(
         isDualPaneActive = isDualPaneInventoryActive,
         onToggleDualPane = if (canToggleDualPaneInventory) {
             {
-                val next = host.inventoryPaneCoordinator.toggleDualPane()
-                if (next && !sidePaneVisible) {
-                    onToggleSidePaneVisible()
+                if (isDualPaneInventoryActive) {
+                    host.inventoryPaneCoordinator.setDualPaneEnabled(false)
+                } else {
+                    host.inventoryPaneCoordinator.setDualPaneEnabled(true)
+                    if (!sidePaneVisible) {
+                        onToggleSidePaneVisible()
+                    }
                 }
             }
         } else {
@@ -459,6 +438,7 @@ internal fun NonWorldSplitHost(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.panelSurface,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -518,6 +498,7 @@ internal fun NonWorldSplitHost(
                 colorScheme = cs,
                 cutSize = 5.dp,
                 showTopEdgeTicks = false,
+                highContrast = look.highContrast,
             )
 
             else -> Modifier
@@ -588,6 +569,7 @@ internal fun NonWorldSplitHost(
                 colorScheme = cs,
                 cutSize = 5.dp,
                 showTopEdgeTicks = false,
+                highContrast = look.highContrast,
             )
 
             else -> Modifier
@@ -658,6 +640,7 @@ internal fun NonWorldSplitHost(
             colorScheme = cs,
             cutSize = 4.dp,
             showTopEdgeTicks = false,
+            highContrast = look.highContrast,
         )
 
         else -> Modifier
@@ -733,6 +716,8 @@ internal fun NonWorldSplitHost(
                                 hasMultipleWindows = true,
                                 onOpenNewWindow = { host.openNewInventoryWindow() },
                                 onCloseAllWindows = { host.closeAllInventoryWindows() },
+                                onCollapseSidePane = headerCollapseAction,
+                                collapseIcon = headerCollapseIcon,
                             ),
                         ) {
                             Box(
@@ -782,7 +767,7 @@ internal fun NonWorldSplitHost(
 }
 
 @Composable
-private fun SidePaneCollapseButton(
+internal fun SidePaneCollapseButton(
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
     icon: ImageVector = LinkpointIcons.Nav.ChevronRight,
@@ -852,11 +837,17 @@ internal fun NonWorldDetailSidePane(
         actionCoordinator.onSelectionChanged(activeSelectionKey)
     }
 
+    val nearbySummary = pluralStringResource(
+        R.plurals.shell_non_world_nearby_count,
+        nearby.size,
+        LocaleFormatters.formatInteger(nearby.size),
+    )
+
     val (panelTitle, panelSubtitle, summaryLine) = when (destination) {
         NavDestination.CHAT -> Triple(
             stringResource(R.string.tab_chat),
             region?.name ?: "—",
-            "${nearby.size} nearby",
+            nearbySummary,
         )
 
         NavDestination.INVENTORY -> Triple(
@@ -868,13 +859,13 @@ internal fun NonWorldDetailSidePane(
         NavDestination.RADAR -> Triple(
             stringResource(R.string.tab_radar),
             region?.name ?: "—",
-            "${nearby.size} nearby",
+            nearbySummary,
         )
 
         NavDestination.MAP -> Triple(
             stringResource(R.string.tab_map),
             region?.name ?: "—",
-            "${nearby.size} nearby",
+            nearbySummary,
         )
 
         NavDestination.OUTFITS -> Triple(
@@ -923,92 +914,157 @@ internal fun NonWorldDetailSidePane(
         }
     }
 
+    val overlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding()
     Box(
         modifier = modifier
-            .padding(outerPadding)
+            .padding(
+                start = outerPadding,
+                top = outerPadding,
+                end = outerPadding,
+                bottom = outerPadding + overlayBottom,
+            )
             .testTag("non_world_detail_pane"),
     ) {
-        if (compactChrome && (destination == NavDestination.RADAR || destination == NavDestination.MAP)) {
-            val detailTag = if (destination == NavDestination.RADAR) {
-                "detail_inspector_radar"
-            } else {
-                "detail_inspector_map"
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag(detailTag),
-            ) {
-                PersistentRadarMapPane(
-                    host = host,
-                    paneMode = paneMode,
-                    onCyclePaneMode = onCyclePaneMode,
-                    onSelectPaneMode = onSelectPaneMode,
-                    compactChrome = true,
-                    onCollapseSidePane = onCollapseSidePane,
-                    collapseIcon = collapseIcon,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-        } else {
-            ThemedToolPanel(
-                title = panelTitle,
-                subtitle = panelSubtitle,
-                accentColor = cs.primary,
-                headerActions = headerActions,
-                bodyPaddingOverride = bodyPaddingOverride,
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(bodySpacing),
+        CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+            if (compactChrome && (destination == NavDestination.RADAR || destination == NavDestination.MAP)) {
+                val detailTag = if (destination == NavDestination.RADAR) {
+                    "detail_inspector_radar"
+                } else {
+                    "detail_inspector_map"
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag(detailTag),
                 ) {
-                    if (!hideSummaryChrome) {
-                        Text(
-                            text = summaryLine,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("non_world_detail_summary"),
-                        )
-                        ThemedHorizontalDivider()
-                    }
-                    DetailInspectorStatusBannerHost(
-                        coordinator = actionCoordinator,
-                        modifier = Modifier.fillMaxWidth(),
+                    PersistentRadarMapPane(
+                        host = host,
+                        paneMode = paneMode,
+                        onCyclePaneMode = onCyclePaneMode,
+                        onSelectPaneMode = onSelectPaneMode,
+                        compactChrome = true,
+                        onCollapseSidePane = onCollapseSidePane,
+                        collapseIcon = collapseIcon,
+                        modifier = Modifier.fillMaxSize(),
                     )
-                    CompositionLocalProvider(LocalDetailInspectorActionCoordinator provides actionCoordinator) {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                            if (isDetailHydrating && destination != NavDestination.RADAR && destination != NavDestination.MAP) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .verticalScroll(rememberScrollState()),
-                                ) {
-                                    SkeletonDetail(modifier = Modifier.fillMaxWidth())
-                                }
-                            } else {
-                                when (destination) {
-                                    NavDestination.CHAT -> ChatDetailInspector(
-                                        host = host,
-                                        selectionState = selectionState,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-
-                                    NavDestination.INVENTORY -> InventoryDetailInspector(
-                                        host = host,
-                                        selectionState = selectionState,
-                                        actionCoordinator = actionCoordinator,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-
-                                    NavDestination.RADAR -> Box(
+                }
+            } else {
+                ThemedToolPanel(
+                    title = panelTitle,
+                    subtitle = panelSubtitle,
+                    accentColor = cs.primary,
+                    headerActions = headerActions,
+                    bodyPaddingOverride = bodyPaddingOverride,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(bodySpacing),
+                    ) {
+                        if (!hideSummaryChrome) {
+                            Text(
+                                text = summaryLine,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("non_world_detail_summary"),
+                            )
+                            ThemedHorizontalDivider()
+                        }
+                        DetailInspectorStatusBannerHost(
+                            coordinator = actionCoordinator,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        CompositionLocalProvider(LocalDetailInspectorActionCoordinator provides actionCoordinator) {
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                if (isDetailHydrating && destination != NavDestination.RADAR && destination != NavDestination.MAP) {
+                                    Column(
                                         modifier = Modifier
                                             .fillMaxSize()
-                                            .testTag("detail_inspector_radar"),
+                                            .verticalScroll(rememberScrollState()),
                                     ) {
-                                        PersistentRadarMapPane(
+                                        SkeletonDetail(modifier = Modifier.fillMaxWidth())
+                                    }
+                                } else {
+                                    when (destination) {
+                                        NavDestination.CHAT -> ChatDetailInspector(
+                                            host = host,
+                                            selectionState = selectionState,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+
+                                        NavDestination.INVENTORY -> InventoryDetailInspector(
+                                            host = host,
+                                            selectionState = selectionState,
+                                            actionCoordinator = actionCoordinator,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+
+                                        NavDestination.RADAR -> Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .testTag("detail_inspector_radar"),
+                                        ) {
+                                            PersistentRadarMapPane(
+                                                host = host,
+                                                paneMode = paneMode,
+                                                onCyclePaneMode = onCyclePaneMode,
+                                                onSelectPaneMode = onSelectPaneMode,
+                                                compactChrome = compactChrome,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+
+                                        NavDestination.MAP -> Box(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .testTag("detail_inspector_map"),
+                                        ) {
+                                            PersistentRadarMapPane(
+                                                host = host,
+                                                paneMode = paneMode,
+                                                onCyclePaneMode = onCyclePaneMode,
+                                                onSelectPaneMode = onSelectPaneMode,
+                                                compactChrome = compactChrome,
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+
+                                        NavDestination.OUTFITS -> OutfitsDetailInspector(
+                                            host = host,
+                                            selectionState = selectionState,
+                                            actionCoordinator = actionCoordinator,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+
+                                        NavDestination.OBJECTS -> ObjectsDetailInspector(
+                                            host = host,
+                                            selectionState = selectionState,
+                                            actionCoordinator = actionCoordinator,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+
+                                        NavDestination.PARCEL -> ParcelDetailInspector(
+                                            host = host,
+                                            selectionState = selectionState,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+
+                                        NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
+                                            host = host,
+                                            selectionState = selectionState,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+
+                                        NavDestination.MUTE_LIST -> MuteListDetailInspector(
+                                            host = host,
+                                            selectionState = selectionState,
+                                            actionCoordinator = actionCoordinator,
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+
+                                        else -> PersistentRadarMapPane(
                                             host = host,
                                             paneMode = paneMode,
                                             onCyclePaneMode = onCyclePaneMode,
@@ -1017,71 +1073,14 @@ internal fun NonWorldDetailSidePane(
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                     }
-
-                                    NavDestination.MAP -> Box(
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .testTag("detail_inspector_map"),
-                                    ) {
-                                        PersistentRadarMapPane(
-                                            host = host,
-                                            paneMode = paneMode,
-                                            onCyclePaneMode = onCyclePaneMode,
-                                            onSelectPaneMode = onSelectPaneMode,
-                                            compactChrome = compactChrome,
-                                            modifier = Modifier.fillMaxSize(),
-                                        )
-                                    }
-
-                                    NavDestination.OUTFITS -> OutfitsDetailInspector(
-                                        host = host,
-                                        selectionState = selectionState,
-                                        actionCoordinator = actionCoordinator,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-
-                                    NavDestination.OBJECTS -> ObjectsDetailInspector(
-                                        host = host,
-                                        selectionState = selectionState,
-                                        actionCoordinator = actionCoordinator,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-
-                                    NavDestination.PARCEL -> ParcelDetailInspector(
-                                        host = host,
-                                        selectionState = selectionState,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-
-                                    NavDestination.TRANSACTIONS -> TransactionsDetailInspector(
-                                        host = host,
-                                        selectionState = selectionState,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-
-                                    NavDestination.MUTE_LIST -> MuteListDetailInspector(
-                                        host = host,
-                                        selectionState = selectionState,
-                                        actionCoordinator = actionCoordinator,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-
-                                    else -> PersistentRadarMapPane(
-                                        host = host,
-                                        paneMode = paneMode,
-                                        onCyclePaneMode = onCyclePaneMode,
-                                        onSelectPaneMode = onSelectPaneMode,
-                                        compactChrome = compactChrome,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
                                 }
                             }
                         }
                     }
                 }
             }
+            DetailInspectorConfirmationDialogHost(coordinator = actionCoordinator)
         }
-        DetailInspectorConfirmationDialogHost(coordinator = actionCoordinator)
     }
 }
 
@@ -1276,124 +1275,134 @@ internal fun PersistentRadarMapPane(
                 }
             }
             ThemedHorizontalDivider()
-            when (effectiveMode) {
-                PersistentSidePaneMode.BOTH -> {
-                    BoxWithConstraints(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    ) {
-                        val contentPadding = if (compactChrome) 6.dp else 8.dp
-                        if (shouldStackPersistentBothHorizontally(
-                                availableWidthDp = maxWidth.value,
-                                availableHeightDp = maxHeight.value,
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .shellOverlayBottomPadding(),
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .shellOverlayBottomPadding(),
+            ) {
+                CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
+                    when (effectiveMode) {
+                        PersistentSidePaneMode.BOTH -> {
+                            BoxWithConstraints(
+                                modifier = Modifier.fillMaxSize(),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .testTag("persistent_pane_radar_section")
-                                        .padding(contentPadding),
+                                val contentPadding = if (compactChrome) 6.dp else 8.dp
+                                val useScrollableHorizontalMap = maxHeight.value < PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP
+                                if (shouldStackPersistentBothHorizontally(
+                                        availableWidthDp = maxWidth.value,
+                                        availableHeightDp = maxHeight.value,
+                                    )
                                 ) {
-                                    RadarScope(
-                                        host = host,
-                                        selectedAvatarId = selectionState.selectedRadarAvatarId,
-                                        onSelectAvatar = { avatarId -> selectionState.selectRadarAvatar(avatarId) },
+                                    Row(
                                         modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                                ThemedVerticalDivider()
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .fillMaxHeight()
-                                        .testTag("persistent_pane_map_section")
-                                        .padding(contentPadding),
-                                    contentAlignment = Alignment.TopCenter,
-                                ) {
-                                    MapMiniReadout(
-                                        host = host,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
-                                }
-                            }
-                        } else {
-                            val useScrollableVerticalBoth = maxHeight.value < PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .then(
-                                        if (useScrollableVerticalBoth) {
-                                            Modifier.verticalScroll(rememberScrollState())
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .testTag("persistent_pane_radar_section")
+                                                .padding(contentPadding),
+                                        ) {
+                                            RadarScope(
+                                                host = host,
+                                                selectedAvatarId = selectionState.selectedRadarAvatarId,
+                                                onSelectAvatar = { avatarId -> selectionState.selectRadarAvatar(avatarId) },
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+                                        ThemedVerticalDivider()
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .testTag("persistent_pane_map_section")
+                                                .then(
+                                                    if (useScrollableHorizontalMap) {
+                                                        Modifier.verticalScroll(rememberScrollState())
+                                                    } else {
+                                                        Modifier
+                                                    },
+                                                )
+                                                .padding(contentPadding),
+                                            contentAlignment = Alignment.TopCenter,
+                                        ) {
+                                            MapMiniReadout(
+                                                host = host,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    val useScrollableVerticalBoth = maxHeight.value < PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .then(
+                                                if (useScrollableVerticalBoth) {
+                                                    Modifier.verticalScroll(rememberScrollState())
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .padding(contentPadding),
+                                        verticalArrangement = Arrangement.spacedBy(contentPadding),
+                                    ) {
+                                        val radarSectionModifier = if (useScrollableVerticalBoth) {
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP.dp)
+                                                .testTag("persistent_pane_radar_section")
                                         } else {
                                             Modifier
-                                        },
-                                    )
-                                    .shellOverlayBottomPadding()
-                                    .padding(contentPadding),
-                                verticalArrangement = Arrangement.spacedBy(contentPadding),
-                            ) {
-                                val radarSectionModifier = if (useScrollableVerticalBoth) {
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .height(PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP.dp)
-                                        .testTag("persistent_pane_radar_section")
-                                } else {
-                                    Modifier
-                                        .weight(1f)
-                                        .fillMaxWidth()
-                                        .testTag("persistent_pane_radar_section")
-                                }
-                                Box(
-                                    modifier = radarSectionModifier,
-                                ) {
-                                    RadarScope(
-                                        host = host,
-                                        selectedAvatarId = selectionState.selectedRadarAvatarId,
-                                        onSelectAvatar = { avatarId -> selectionState.selectRadarAvatar(avatarId) },
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("persistent_pane_map_section"),
-                                ) {
-                                    MapMiniReadout(
-                                        host = host,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    )
+                                                .weight(1f)
+                                                .fillMaxWidth()
+                                                .testTag("persistent_pane_radar_section")
+                                        }
+                                        Box(
+                                            modifier = radarSectionModifier,
+                                        ) {
+                                            RadarScope(
+                                                host = host,
+                                                selectedAvatarId = selectionState.selectedRadarAvatarId,
+                                                onSelectAvatar = { avatarId -> selectionState.selectRadarAvatar(avatarId) },
+                                                modifier = Modifier.fillMaxSize(),
+                                            )
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("persistent_pane_map_section"),
+                                        ) {
+                                            MapMiniReadout(
+                                                host = host,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                }
 
-                PersistentSidePaneMode.RADAR -> {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("persistent_pane_radar_section"),
-                    ) {
-                        RadarScreen(host = host)
-                    }
-                }
+                        PersistentSidePaneMode.RADAR -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("persistent_pane_radar_section"),
+                            ) {
+                                RadarScreen(host = host)
+                            }
+                        }
 
-                PersistentSidePaneMode.MAP -> {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .testTag("persistent_pane_map_section"),
-                    ) {
-                        MapScreen(host = host)
+                        PersistentSidePaneMode.MAP -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .testTag("persistent_pane_map_section"),
+                            ) {
+                                MapScreen(host = host)
+                            }
+                        }
                     }
                 }
             }

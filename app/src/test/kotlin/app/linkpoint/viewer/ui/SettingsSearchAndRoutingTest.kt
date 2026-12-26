@@ -1001,11 +1001,11 @@ class SettingsSearchAndRoutingTest {
         assertEquals(0.45f, app.host.audioSettings.value.masterVolume, 0.02f)
 
         // Toggling switches updates host.audioSettings
-        val _ = composeRule.onNodeWithTag("settings_audio_voice_3d_ambient_switch").performClick()
-        val _ = composeRule.onNodeWithTag("settings_audio_voice_spatial_camera_switch").performClick()
-        val _ = composeRule.onNodeWithTag("settings_audio_voice_head_tracked_switch").performClick()
-        val _ = composeRule.onNodeWithTag("settings_audio_voice_parcel_music_switch").performClick()
-        val _ = composeRule.onNodeWithTag("settings_audio_voice_parcel_media_switch").performClick()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_3d_ambient_switch").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_spatial_camera_switch").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_head_tracked_switch").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_parcel_music_switch").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("settings_audio_voice_parcel_media_switch").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         val updated = app.host.audioSettings.value

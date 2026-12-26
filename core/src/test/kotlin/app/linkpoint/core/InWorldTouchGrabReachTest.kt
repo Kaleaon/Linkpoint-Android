@@ -10,17 +10,16 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
-import java.util.concurrent.CopyOnWriteArrayList
 
 class InWorldTouchGrabReachTest {
 
@@ -28,12 +27,9 @@ class InWorldTouchGrabReachTest {
     fun updateTouchObjectAbortsWithDeGrabAndNoticeWhenMovingOutOfRlvaReach() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-            val notices = CopyOnWriteArrayList<ViewerNotice>()
-            val noticeJob = launch(Dispatchers.Unconfined) {
-                session.notices.collect { notices += it }
-            }
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
+            val notices = session.notices.recordIn(scope)
             try {
                 val login = LoginClient.login(
                     http,
@@ -103,12 +99,15 @@ class InWorldTouchGrabReachTest {
                 assertTrue("RLVa violation must send ObjectDeGrab", touches[2].isDeGrab)
                 assertEquals(pillar.localId, touches[2].localId)
 
-                val rlvaNotices = notices.filterIsInstance<ViewerNotice.Error>()
-                    .filter { it.typedReason is SessionNoticeReason.RlvaTouchDistanceExceeded }
+                val rlvaNotices = notices.awaitStateValue(what = "RLVa reach violation notice") { events ->
+                    events.filterIsInstance<ViewerNotice.Error>()
+                        .filter { it.typedReason is SessionNoticeReason.RlvaTouchDistanceExceeded }
+                        .takeIf { it.isNotEmpty() }
+                }
                 assertEquals("RLVa violation must emit RlvaTouchDistanceExceeded notice", 1, rlvaNotices.size)
 
                 // Subsequent updateTouchObject after abort is a clean no-op.
-                val noticeCountBefore = notices.size
+                val noticeCountBefore = notices.value.size
                 assertFalse(
                     session.updateTouchObject(
                         localId = pillar.localId,
@@ -121,9 +120,9 @@ class InWorldTouchGrabReachTest {
                         nowMs = 1_200L,
                     ),
                 )
-                assertEquals(noticeCountBefore, notices.size)
+                yield() // Drain notice collectors on the same runBlocking event loop.
+                assertEquals(noticeCountBefore, notices.value.size)
             } finally {
-                noticeJob.cancel()
                 session.logout()
                 scope.cancel()
             }
@@ -134,8 +133,8 @@ class InWorldTouchGrabReachTest {
     fun logoutReleasesActiveTouchGrabWithDeGrabBeforeClosingCircuit() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
-            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-            val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = createTestViewerSession(http, scope)
             try {
                 val login = LoginClient.login(
                     http,
@@ -165,7 +164,11 @@ class InWorldTouchGrabReachTest {
                 assertTrue("Session disconnect must send ObjectDeGrab", touches[1].isDeGrab)
                 assertEquals(pillar.localId, touches[1].localId)
             } finally {
-                scope.cancel()
+                try {
+                    session.logout()
+                } finally {
+                    scope.cancel()
+                }
             }
         }
     }

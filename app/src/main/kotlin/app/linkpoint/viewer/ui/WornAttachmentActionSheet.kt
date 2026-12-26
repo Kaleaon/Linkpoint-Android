@@ -15,7 +15,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -31,6 +30,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,6 +49,7 @@ internal fun WornAttachmentActionSheet(
     onFindOriginal: (UUID) -> Unit,
     onTakeOff: () -> Unit,
     onDrop: (() -> Unit)? = null,
+    attachToBlockReason: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val subtitle = if (slotLabel != fallbackSlotLabel) {
@@ -100,7 +101,7 @@ internal fun WornAttachmentActionSheet(
                 },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .alpha(if (canActInScene) 1f else 0.5f)
+                    .themedEnabledState(canActInScene)
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(touchLabel, entry.name)
                     }
@@ -129,7 +130,7 @@ internal fun WornAttachmentActionSheet(
                 },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .alpha(if (canActInScene) 1f else 0.5f)
+                    .themedEnabledState(canActInScene)
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(editLabel, entry.name)
                     }
@@ -139,10 +140,14 @@ internal fun WornAttachmentActionSheet(
                     .testTag("worn_attachment_action_edit"),
             )
             if (inventoryItem != null) {
+                val canAttachTo = canMutate && attachToBlockReason == null
                 SafeListItem(
                     headlineContent = { Text(attachToLabel) },
                     supportingContent = {
-                        Text(stringResource(R.string.outfits_worn_attachment_attach_to_desc))
+                        Text(
+                            attachToBlockReason
+                                ?: stringResource(R.string.outfits_worn_attachment_attach_to_desc),
+                        )
                     },
                     leadingContent = {
                         Icon(
@@ -153,12 +158,12 @@ internal fun WornAttachmentActionSheet(
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .alpha(if (canMutate) 1f else 0.5f)
+                        .themedEnabledState(canAttachTo)
                         .semantics(mergeDescendants = true) {
                             contentDescription =
                                 AccessibleControlsDefaults.formatEntityActionLabel(attachToLabel, entry.name)
                         }
-                        .audioClickable(enabled = canMutate, role = Role.Button) {
+                        .audioClickable(enabled = canAttachTo, role = Role.Button) {
                             onAttachTo(inventoryItem)
                         }
                         .testTag("worn_attachment_action_attach_to"),
@@ -211,7 +216,7 @@ internal fun WornAttachmentActionSheet(
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .alpha(if (canActInScene) 1f else 0.5f)
+                        .themedEnabledState(canActInScene)
                         .semantics(mergeDescendants = true) {
                             contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(dropLabel, entry.name)
                         }
@@ -238,7 +243,7 @@ internal fun WornAttachmentActionSheet(
                 },
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
-                    .alpha(if (canDetach) 1f else 0.5f)
+                    .themedEnabledState(canDetach)
                     .semantics(mergeDescendants = true) {
                         contentDescription = AccessibleControlsDefaults.formatEntityActionLabel(takeOffLabel, entry.name)
                     }

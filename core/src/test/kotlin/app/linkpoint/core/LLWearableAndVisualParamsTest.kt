@@ -821,12 +821,13 @@ class LLWearableAndVisualParamsTest {
             )
         }
 
-        // Curated UI slider catalog (83 shape + 71 non-shape, including 4 socks sliders).
+        // Curated UI slider catalog (83 shape + 98 non-shape, including 33 physics and 4 socks sliders).
         assertEquals(83, VisualParams.slidersFor(WearableType.SHAPE).size)
         val curatedNonShapeCount = WearableType.entries
             .filter { it != WearableType.SHAPE }
             .sumOf { VisualParams.slidersFor(it).size }
-        assertEquals(71, curatedNonShapeCount)
+        assertEquals(98, curatedNonShapeCount)
+        assertEquals(33, VisualParams.slidersFor(WearableType.PHYSICS).size)
         assertEquals(4, VisualParams.slidersFor(WearableType.SOCKS).size)
     }
 

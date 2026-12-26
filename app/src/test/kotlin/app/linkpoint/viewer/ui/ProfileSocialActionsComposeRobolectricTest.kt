@@ -27,7 +27,6 @@ import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Packet
-import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -36,7 +35,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -168,19 +166,7 @@ class ProfileSocialActionsComposeRobolectricTest {
         setConnectionState(session, connectionState)
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun drainQueuedPackets(): List<Packet> {
-        val circuit = activeCircuit ?: return emptyList()
-        val queueField = Circuit::class.java.getDeclaredField("sendQueue")
-        queueField.isAccessible = true
-        val queue = queueField.get(circuit) as Channel<ByteArray>
-        val packets = mutableListOf<Packet>()
-        while (true) {
-            val raw = queue.tryReceive().getOrNull() ?: break
-            packets += PacketCodec.decode(raw, raw.size)
-        }
-        return packets
-    }
+    private fun drainQueuedPackets(): List<Packet> = activeCircuit?.let(::drainProfileTestPackets).orEmpty()
 
     @Test
     fun nonFriendResidentProfileExposesRequestTpInviteToGroupAndGroupsTabInvite() {

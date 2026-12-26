@@ -23,20 +23,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DesktopAdaptationCameraHudTokens
 import app.linkpoint.viewer.theme.DesktopCameraHudTokens
@@ -57,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.desktopShadow
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
@@ -66,6 +73,7 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 internal const val DESKTOP_CAMERA_ORBIT_YAW_STEP_RAD: Float = 0.22f
 internal const val DESKTOP_CAMERA_ORBIT_PITCH_STEP_RAD: Float = 0.14f
 internal val DESKTOP_CAMERA_HUD_WIDTH: Dp = 200.dp
+internal val DESKTOP_CAMERA_HUD_MAX_WIDTH: Dp = 320.dp
 internal val DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT: Dp = 172.dp
 internal val DESKTOP_TASKBAR_HEIGHT: Dp = 48.dp
 internal val DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH: Dp = 108.dp
@@ -168,13 +176,83 @@ internal fun resolveDesktopCameraHudBorder(
 
 /**
  * Resolves the minimum panel width for [DesktopCameraHud] so that the 3x2 grid always preserves
- * [HUD_MIN_TOUCH_TARGET] width per control even on spacious layout packs whose
- * `densityTokens.listSpacing` exceeds the compact 4dp gap.
+ * scaled [HUD_MIN_TOUCH_TARGET] width per control even on spacious layout packs whose
+ * `densityTokens.listSpacing` exceeds the compact 4dp gap, while preserving the exact 200dp
+ * default width at 1.0x scale on standard packs.
  */
-internal fun resolveDesktopCameraHudMinWidth(gridSpacing: Dp): Dp = maxOf(
-    DESKTOP_CAMERA_HUD_WIDTH,
-    16.dp + HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2,
+internal fun resolveDesktopCameraHudMinWidth(
+    gridSpacing: Dp,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    horizontalPadding: Dp = 8.dp,
+): Dp {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val scaledBaseWidth = (DESKTOP_CAMERA_HUD_WIDTH.value * clampedScale).dp
+    val buttonMinSize = computeScaledTouchTargetDp(scale = clampedScale)
+    return maxOf(
+        scaledBaseWidth,
+        // +2.dp for the panel surface border inset so weighted buttons keep the
+        // full scaled touch target instead of landing 1dp short at 0.75x.
+        horizontalPadding * 2 + buttonMinSize * 3 + gridSpacing * 2 + 2.dp,
+    )
+}
+
+/**
+ * Scaled fallback dimensions for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
+ * derived from clamped `desktopCameraHudScale` (`0.75f..1.40f`).
+ */
+internal data class DesktopCameraHudScaledFallbackDimensions(
+    val panelWidthDp: Dp,
+    val panelHeightDp: Dp,
+    val taskbarToggleWidthDp: Dp,
+    val taskbarToggleReservedWidthDp: Dp,
+    val taskbarToggleHeightDp: Dp,
 )
+
+/**
+ * Computes scaled fallback dimensions for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
+ * from [desktopCameraHudScale], clamping out-of-range scales via
+ * [HudOverlayLayoutSettings.clampClusterScale] and preserving exact 1.0x constants at default scale.
+ */
+internal fun resolveDesktopCameraHudScaledFallbackDimensions(
+    desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): DesktopCameraHudScaledFallbackDimensions {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(desktopCameraHudScale)
+    val fallbackPanelSpacing = computeScaledHudSpacingDp(
+        baseSpacing = 10.dp,
+        scale = clampedScale,
+        maxSpacing = 14.dp,
+    )
+    val panelWidthDp = resolveDesktopCameraHudMinWidth(
+        gridSpacing = fallbackPanelSpacing,
+        hudScale = clampedScale,
+    )
+    val panelHeightDp = (DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value * clampedScale).dp
+        .coerceAtLeast(DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT)
+    val taskbarToggleWidthDp = if (clampedScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) {
+        (DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * clampedScale).dp
+    } else {
+        DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH
+    }
+    val taskbarToggleReservedWidthDp = if (clampedScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) {
+        maxOf(
+            (DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH.value * clampedScale).dp,
+            taskbarToggleWidthDp,
+        )
+    } else {
+        DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH
+    }
+    val taskbarToggleHeightDp = computeScaledTouchTargetDp(
+        scale = clampedScale,
+        baseDp = DESKTOP_TASKBAR_HEIGHT,
+    )
+    return DesktopCameraHudScaledFallbackDimensions(
+        panelWidthDp = panelWidthDp,
+        panelHeightDp = panelHeightDp,
+        taskbarToggleWidthDp = taskbarToggleWidthDp,
+        taskbarToggleReservedWidthDp = taskbarToggleReservedWidthDp,
+        taskbarToggleHeightDp = taskbarToggleHeightDp,
+    )
+}
 
 /**
  * Resolves the button [CornerBasedShape] for [DesktopCameraHud] and [DesktopCameraHudTaskbarToggle]
@@ -199,11 +277,14 @@ internal fun DesktopCameraHud(
     onAction: (DesktopCameraHudAction) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    maxWidthDp: Dp = DESKTOP_CAMERA_HUD_MAX_WIDTH,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val performHaptic = rememberHapticPerformer()
+    val performUiAudio = rememberUiAudioPerformer()
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isChamfer = look.look.card == CardStyle.CHAMFER
     val hudChrome = LookResolver.resolveDesktopCameraHudChrome(
@@ -225,13 +306,37 @@ internal fun DesktopCameraHud(
         stringResource(R.string.desktop_camera_hud_mode_orb)
     }
     val modeToggleCd = stringResource(R.string.desktop_camera_hud_mode_toggle_cd)
-    val minHudWidth = resolveDesktopCameraHudMinWidth(LocalLinkpointLook.current.densityTokens.listSpacing)
+    val clampedHudScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val baseGridSpacing = look.densityTokens.listSpacing
+    val gridSpacing = computeScaledHudSpacingDp(
+        baseSpacing = baseGridSpacing,
+        scale = clampedHudScale,
+        maxSpacing = maxOf(14.dp, baseGridSpacing),
+    )
+    val buttonMinSize = computeScaledTouchTargetDp(scale = clampedHudScale)
+    val scaledMinWidth = resolveDesktopCameraHudMinWidth(
+        gridSpacing = gridSpacing,
+        hudScale = clampedHudScale,
+        horizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+    )
+    val hardMinWidth = LocalLinkpointDensity.current.textButtonHorizontalPadding * 2 +
+        HUD_MIN_TOUCH_TARGET * 3 + gridSpacing * 2 + 2.dp
+    val effectiveMaxWidth = if (maxWidthDp.isSpecified) {
+        maxOf(maxWidthDp, hardMinWidth)
+    } else {
+        Dp.Unspecified
+    }
+    val boundedMinWidth = if (effectiveMaxWidth.isSpecified) {
+        minOf(scaledMinWidth, effectiveMaxWidth)
+    } else {
+        scaledMinWidth
+    }
     val panelWidthModifier = if (currentEffectiveFontScale() > 1.0f) {
         Modifier
-            .widthIn(min = minHudWidth)
+            .widthIn(min = boundedMinWidth, max = effectiveMaxWidth)
             .width(IntrinsicSize.Max)
     } else {
-        Modifier.width(minHudWidth)
+        Modifier.width(boundedMinWidth)
     }
     val panelModifier = modifier
         .then(panelWidthModifier)
@@ -251,14 +356,23 @@ internal fun DesktopCameraHud(
                 Modifier.desktopShadow(spec = hudChrome.shadow, shape = hudChrome.panelShape)
             },
         )
-        .semantics { paneTitle = hudTitle }
+        .accessibleOverlayPane(hudTitle)
+        .onKeyEvent { event ->
+            if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                performUiAudio(UiInteractionSound.DRAWER_CLOSE)
+                onClose()
+                true
+            } else {
+                false
+            }
+        }
         .consumeUnconsumedOverlayPointerEvents()
         .testTag("desktop_camera_hud")
 
     ThemedHudSurface(
         modifier = panelModifier,
         shapeOverride = hudChrome.panelShape,
-        shadowElevationOverride = if (isSharpBevel) null else hudChrome.shadowElevation,
+        shadowElevationOverride = if (isSharpBevel) null else 0.dp,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -292,8 +406,8 @@ internal fun DesktopCameraHud(
                             onClose()
                         },
                         modifier = Modifier.testTag("desktop_camera_hud_close"),
-                        minWidth = HUD_MIN_TOUCH_TARGET,
-                        minHeight = HUD_MIN_TOUCH_TARGET,
+                        minWidth = buttonMinSize,
+                        minHeight = buttonMinSize,
                         chromeTestTag = "desktop_camera_hud_close_orb",
                         sound = UiInteractionSound.DRAWER_CLOSE,
                     )
@@ -318,13 +432,13 @@ internal fun DesktopCameraHud(
                         },
                         sound = UiInteractionSound.DRAWER_CLOSE,
                         modifier = Modifier
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_close"),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Action.Close,
                             contentDescription = stringResource(R.string.desktop_camera_hud_close_cd),
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(16.dp * clampedHudScale),
                         )
                     }
                 }
@@ -334,12 +448,12 @@ internal fun DesktopCameraHud(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = 6.dp, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(gridSpacing),
             ) {
                 // Row 1: Orbit Up | ORB/LOOK Mode Toggle | Orbit Down
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedFilledTonalIconButton(
@@ -350,7 +464,7 @@ internal fun DesktopCameraHud(
                         shape = buttonShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_orbit_up"),
                     ) {
                         Icon(
@@ -373,7 +487,7 @@ internal fun DesktopCameraHud(
                         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .semantics { contentDescription = modeToggleCd }
                             .testTag("desktop_camera_hud_mode_toggle"),
                     ) {
@@ -395,7 +509,7 @@ internal fun DesktopCameraHud(
                         shape = buttonShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_orbit_down"),
                     ) {
                         Icon(
@@ -408,7 +522,7 @@ internal fun DesktopCameraHud(
                 // Row 2: Orbit Left | Reset View | Orbit Right
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedFilledTonalIconButton(
@@ -419,7 +533,7 @@ internal fun DesktopCameraHud(
                         shape = buttonShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_orbit_left"),
                     ) {
                         Icon(
@@ -436,7 +550,7 @@ internal fun DesktopCameraHud(
                         shape = buttonShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_reset"),
                     ) {
                         Icon(
@@ -453,7 +567,7 @@ internal fun DesktopCameraHud(
                         shape = buttonShape,
                         modifier = Modifier
                             .weight(1f)
-                            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
                             .testTag("desktop_camera_hud_orbit_right"),
                     ) {
                         Icon(
@@ -476,11 +590,19 @@ internal fun DesktopCameraHudTaskbarToggle(
     visible: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    hudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     testTag: String = "desktop_taskbar_cam_hud_toggle",
     onSizeMeasured: ((widthPx: Int, heightPx: Int) -> Unit)? = null,
 ) {
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(hudScale)
+    val minHeight = computeScaledTouchTargetDp(scale = clampedScale)
+    val minWidth = if (clampedScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) {
+        (DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * clampedScale).dp
+    } else {
+        HUD_MIN_TOUCH_TARGET
+    }
     val isSharpBevel = LookResolver.isSharpBevel(layout)
     val isChamfer = look.look.card == CardStyle.CHAMFER
     val buttonShape = if (isSharpBevel) {
@@ -510,7 +632,7 @@ internal fun DesktopCameraHudTaskbarToggle(
         shape = buttonShape,
         playInteractionSound = false,
         modifier = modifier
-            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+            .defaultMinSize(minWidth = minWidth, minHeight = minHeight)
             .then(
                 if (onSizeMeasured != null) {
                     Modifier.onSizeChanged { size ->

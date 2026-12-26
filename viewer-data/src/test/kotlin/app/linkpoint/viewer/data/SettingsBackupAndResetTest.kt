@@ -1240,4 +1240,47 @@ class SettingsBackupAndResetTest {
         targetPrefs.restoreSettingsRollback(rollback)
         assertEquals(rules, targetPrefs.loadMediaFilterRules(agniAliceScope))
     }
+
+    @Test
+    fun groupPosePresetsAreRegisteredBackedUpRestoredResetAndRolledBackUnderGraphicsPhototools() {
+        val resolved = PrefsKeyRegistry.resolve("avatar_group_pose_presets_json")
+        assertNotNull(resolved)
+        assertEquals(SettingsCategory.GRAPHICS_PHOTOTOOLS, resolved!!.category)
+        assertEquals(PrefValueType.STRING, resolved.valueType)
+
+        val samplePresetsJson = """[{"id":"duo-1","name":"Duo Sunset","slots":[]}]"""
+        val sourceSp = BackupTestSharedPreferences()
+        val sourcePrefs = Prefs(sourceSp)
+        sourcePrefs.savedGroupPosePresetsJson = samplePresetsJson
+
+        val exported = sourcePrefs.exportSettingsBackup(
+            appVersion = "2.5.0",
+            categories = setOf(SettingsCategory.GRAPHICS_PHOTOTOOLS),
+            now = Instant.parse("2026-12-24T12:00:00Z"),
+        )
+        val json = SettingsBackupCodec.encode(exported)
+        val parsed = SettingsBackupCodec.decode(json)
+        assertTrue("Expected valid backup parse, got $parsed", parsed is SettingsBackupParseResult.Success)
+        val decoded = (parsed as SettingsBackupParseResult.Success).document
+        val graphicsEntries = decoded.categories[SettingsCategory.GRAPHICS_PHOTOTOOLS].orEmpty()
+        assertTrue("avatar_group_pose_presets_json" in graphicsEntries)
+        assertEquals(
+            TypedPrefValue.StringVal(samplePresetsJson),
+            graphicsEntries["avatar_group_pose_presets_json"],
+        )
+
+        val targetSp = BackupTestSharedPreferences()
+        val targetPrefs = Prefs(targetSp)
+        assertEquals("[]", targetPrefs.savedGroupPosePresetsJson)
+
+        val importResult = targetPrefs.importSettingsBackup(decoded, setOf(SettingsCategory.GRAPHICS_PHOTOTOOLS))
+        assertTrue(importResult.appliedEntryCount >= 1)
+        assertEquals(samplePresetsJson, targetPrefs.savedGroupPosePresetsJson)
+
+        val rollback = targetPrefs.resetSettingsCategories(setOf(SettingsCategory.GRAPHICS_PHOTOTOOLS))
+        assertEquals("[]", targetPrefs.savedGroupPosePresetsJson)
+
+        targetPrefs.restoreSettingsRollback(rollback)
+        assertEquals(samplePresetsJson, targetPrefs.savedGroupPosePresetsJson)
+    }
 }

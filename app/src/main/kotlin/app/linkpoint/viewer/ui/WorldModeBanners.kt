@@ -151,7 +151,7 @@ internal fun DiagnosticPickModeBanner(
     val look = LocalLinkpointLook.current
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,
@@ -227,7 +227,10 @@ internal fun RenderFallbackModeBanner(
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
     val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val compactBanner = currentEffectiveFontScale() >= 1.5f || containerWidthDp < 340.dp
+    val containerHeightDp = with(density) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val compactBanner = currentEffectiveFontScale() >= 1.5f ||
+        containerWidthDp < 340.dp ||
+        (containerHeightDp > 0.dp && containerHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT)
     val bannerColors = cs.opaqueContainerColors(ContainerTone.TERTIARY)
     val dismissButton: @Composable () -> Unit = {
         ThemedIconButton(
@@ -244,7 +247,7 @@ internal fun RenderFallbackModeBanner(
         }
     }
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = MaterialTheme.shapes.medium,
         containerColor = bannerColors.container,
         contentColor = bannerColors.content,

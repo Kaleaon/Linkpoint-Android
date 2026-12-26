@@ -8,11 +8,16 @@ import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.DefaultCreationPermissions
 import app.linkpoint.core.model.PrimPreset
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.SimObject
@@ -45,11 +50,14 @@ internal fun BuildStudioCreateTab(
     canQueueOfflineBuild: Boolean = false,
     gridSettings: BuildGridSettings? = null,
     onUpdateGridSettings: (((BuildGridSettings) -> BuildGridSettings) -> Unit)? = null,
+    defaultCreationPermissions: DefaultCreationPermissions? = null,
+    onUpdateDefaultCreationPermissions: (((DefaultCreationPermissions) -> DefaultCreationPermissions) -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val resources = LocalContext.current.resources
     val canRez = isConnected && rlvaAllowsRez
+    var showDefaultPermissionsDialog by remember { mutableStateOf(false) }
     if (!rlvaAllowsRez) {
         ThemedInlineStatusBanner(
             message = stringResource(R.string.core_notice_rlva_rez_restricted),
@@ -192,6 +200,16 @@ internal fun BuildStudioCreateTab(
                     .testTag("build_filter_limit_distance_chip"),
             )
         }
+        if (defaultCreationPermissions != null && onUpdateDefaultCreationPermissions != null) {
+            ThemedHudChip(
+                label = stringResource(R.string.world_build_default_perms_chip),
+                icon = LinkpointIcons.System.PermissionsShield,
+                onClick = { showDefaultPermissionsDialog = true },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("build_default_permissions_chip"),
+            )
+        }
         if (canLink) {
             ThemedHudChip(
                 label = stringResource(R.string.world_build_studio_link),
@@ -230,6 +248,18 @@ internal fun BuildStudioCreateTab(
                     ).testTag("build_clear_multiselect"),
             )
         }
+    }
+    if (showDefaultPermissionsDialog && defaultCreationPermissions != null && onUpdateDefaultCreationPermissions != null) {
+        val savedStatus = stringResource(R.string.world_build_default_perms_saved_status)
+        DefaultCreationPermissionsDialog(
+            permissions = defaultCreationPermissions,
+            onDismiss = { showDefaultPermissionsDialog = false },
+            onSave = { updated ->
+                onUpdateDefaultCreationPermissions { updated }
+                showDefaultPermissionsDialog = false
+                onStatus(savedStatus, false)
+            },
+        )
     }
     if (selectedObject != null) {
         ThemedHorizontalDivider()

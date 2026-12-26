@@ -1,0 +1,4 @@
+teleport_modal_sheet|overlay_catalog_font_scale_1.5x|text_mid_word_wrap|text='Establishing region circuit…'
+teleport_modal_sheet|overlay_catalog_font_scale_1.5x|text_mid_word_wrap|text='Teleporting to Ahern'
+teleport_modal_sheet|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='Establishing region circuit…'
+teleport_modal_sheet|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='Teleporting to Ahern'

@@ -631,6 +631,7 @@ internal fun TransactionLedgerCard(
                 horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
             ) {
                 ThemedButton(
                     onClick = onViewReceipt,

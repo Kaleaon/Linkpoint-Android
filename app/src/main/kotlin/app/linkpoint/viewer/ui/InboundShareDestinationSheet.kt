@@ -167,6 +167,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
 
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
+    val residentFallback = stringResource(R.string.notif_fallback_resident)
+    val teleportOfferFallback = stringResource(R.string.social_chat_teleport_offer)
     val conversations = remember(
         chat,
         offers,
@@ -179,6 +181,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
         selfId,
         activeLocaleTags,
         defaultLocale,
+        residentFallback,
+        teleportOfferFallback,
     ) {
         val ims = chat.filter { it.kind == ChatKind.IM }
         val imsBySession = ims.mapNotNull { entry -> entry.sessionId?.let { it to entry } }
@@ -189,6 +193,8 @@ internal fun InboundShareDestinationSheet(host: ViewerHost) {
             openPeerId = null,
             openPeerName = "",
             selfId = selfId,
+            residentFallback = residentFallback,
+            teleportOfferFallback = teleportOfferFallback,
         )
         buildInboundShareConversations(
             imThreads = imThreads,
@@ -293,7 +299,7 @@ internal fun InboundShareDestinationSheetContent(
                     title = stringResource(R.string.inbound_share_dest_local_chat),
                     subtitle = stringResource(R.string.inbound_share_dest_local_chat_subtitle),
                     badgeBackground = cs.subtleContainerTint(ContainerTone.PRIMARY),
-                    badgeBorder = cs.primary.copy(alpha = 0.4f),
+                    badgeBorder = cs.primary,
                     badgeContent = {
                         Icon(
                             imageVector = Icons.Filled.ChatBubbleOutline,
@@ -323,9 +329,9 @@ internal fun InboundShareDestinationSheetContent(
                             cs.subtleContainerTint(ContainerTone.SECONDARY)
                         }
                         val badgeBorder = if (isGroup) {
-                            cs.primary.copy(alpha = 0.45f)
+                            cs.primary
                         } else {
-                            cs.secondary.copy(alpha = 0.45f)
+                            cs.secondary
                         }
                         val badgeTextColor = if (isGroup) cs.primary else cs.secondary
                         val subtitle = if (isGroup) {

@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -67,6 +68,7 @@ import kotlinx.coroutines.launch
 import java.util.UUID
 
 private fun buildBomAttachmentSummaries(
+    context: android.content.Context,
     host: ViewerHost,
     cofItems: List<InventoryItem>,
     inv: InventoryState,
@@ -92,6 +94,7 @@ private fun buildBomAttachmentSummaries(
     hasPbrOverrides = { obj -> !host.session.scene.overridesFor(obj.localId).isNullOrEmpty() },
     wornAttachmentIds = wornAttachmentIds,
     resolveTrackedPointId = host.session::resolveAttachmentPointId,
+    context = context,
     faceCountLookup = { obj -> resolveBomAttachmentFaceCount(obj, host.meshes::peekFaceCount) },
 )
 
@@ -130,6 +133,7 @@ fun BomLayerManagerTab(
     val activeBomBindings by host.session.localTextures.activeBomBindings.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val cs = MaterialTheme.colorScheme
 
     var categoryFilter by remember { mutableStateOf(LayerManagerCategory.ALL) }
@@ -195,13 +199,14 @@ fun BomLayerManagerTab(
         )
     }
 
-    val mergedLayers = remember(liveMap, cofItems, inv) {
+    val mergedLayers = remember(liveMap, cofItems, inv, activeLocaleTags) {
         BomLayerManagerLogic.mergeWornLayers(
             liveMap = liveMap,
             cofItems = cofItems,
             inv = inv,
             resolveSlot = host.session::resolveWearableSlot,
             isWearable = host.session::isWearableItem,
+            slotLabelResolver = { slot -> context.getString(slot.labelRes()) },
         )
     }
 
@@ -220,11 +225,12 @@ fun BomLayerManagerTab(
         )
     }
 
-    val slotStacks = remember(mergedLayers, categoryFilter, selectedBakeSlot) {
+    val slotStacks = remember(mergedLayers, categoryFilter, selectedBakeSlot, activeLocaleTags) {
         BomLayerManagerLogic.buildSlotStacks(
             wornLayers = mergedLayers,
             category = categoryFilter,
             selectedBakedSlot = selectedBakeSlot,
+            channelShortLabelResolver = { bakedSlot -> bomChannelShortLabel(context, bakedSlot) },
         )
     }
 
@@ -248,8 +254,10 @@ fun BomLayerManagerTab(
         selfAttachmentRevision,
         materialRevision,
         meshDecodeRevision,
+        activeLocaleTags,
     ) {
         buildBomAttachmentSummaries(
+            context,
             host,
             cofItems,
             inv,
@@ -504,10 +512,11 @@ fun BomLayerManagerTab(
                         for (diag in bomDiagnostics) {
                             val slotCode = diag.spec.bakedSlot
                             val selected = selectedBakeSlot == slotCode
+                            val shortLabel = stringResource(diag.spec.shortLabelRes())
                             val layerCountLabel = if (diag.contributingLayers.isNotEmpty()) {
-                                "${diag.spec.shortLabel} · ${diag.contributingLayers.size}"
+                                "$shortLabel · ${diag.contributingLayers.size}"
                             } else {
-                                diag.spec.shortLabel
+                                shortLabel
                             }
                             ThemedHudChip(
                                 label = layerCountLabel,
@@ -570,7 +579,11 @@ fun BomLayerManagerTab(
                 val totalLayers = slotStacks.sumOf { it.layers.size }
                 ThemedSectionTitle(
                     selectedChannelDiag?.let {
-                        stringResource(R.string.bom_layer_active_stacks_filtered, totalLayers, it.spec.label)
+                        stringResource(
+                            R.string.bom_layer_active_stacks_filtered,
+                            totalLayers,
+                            stringResource(it.spec.labelRes()),
+                        )
                     } ?: stringResource(R.string.bom_layer_active_stacks, totalLayers),
                 )
             }
@@ -581,7 +594,8 @@ fun BomLayerManagerTab(
                         text = if (selectedBakeSlot != null) {
                             stringResource(
                                 R.string.bom_layer_empty_channel_stacks,
-                                selectedChannelDiag?.spec?.label ?: stringResource(R.string.bom_layer_this_channel),
+                                selectedChannelDiag?.spec?.let { stringResource(it.labelRes()) }
+                                    ?: stringResource(R.string.bom_layer_this_channel),
                             )
                         } else {
                             stringResource(R.string.bom_layer_empty_category_stacks)
@@ -754,7 +768,8 @@ fun BomLayerManagerTab(
         val channelSpec = remember(targetSlot) {
             AvatarTextureSlots.BOM_CHANNELS.firstOrNull { it.bakedSlot == targetSlot }
         }
-        val channelLabel = channelSpec?.label ?: stringResource(R.string.bom_layer_this_channel)
+        val channelLabel = channelSpec?.let { stringResource(it.labelRes()) }
+            ?: stringResource(R.string.bom_layer_this_channel)
         val maxTierDim = host.session.localTextures.maxDimension
         val canvasDim = resolveSketchpadCanvasDimension(maxTierDim)
         val initialOverlay = SecondLifeUvOverlay.fromBakedSlot(targetSlot).let {

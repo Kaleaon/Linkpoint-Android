@@ -2,9 +2,9 @@
 """CI guardrail enforcing static Kotlin production source invariants.
 
 Runs fast static checks across app/src/main/kotlin/, world/src/main/kotlin/,
-viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/, and
-media-audio/src/main/kotlin/ that previously lived as source-scraping unit tests
-under app/src/test/kotlin/:
+viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/,
+media-audio/src/main/kotlin/, and viewer-host/src/main/kotlin/ that previously
+lived as source-scraping unit tests under app/src/test/kotlin/:
 
   1. Raw androidx.compose.ui.window.Dialog imports and Dialog(...) calls under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ outside
@@ -20,9 +20,9 @@ under app/src/test/kotlin/:
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
   5. References to Build.VERSION_CODES.O, O_MR1, P, or Q under
      app/src/main/kotlin/, world/src/main/kotlin/,
-     viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/, and
-     media-audio/src/main/kotlin/ (enforcing the Android 10 / minSdk >= 29
-     baseline).
+     viewer-contracts/src/main/kotlin/, viewer-data/src/main/kotlin/,
+     media-audio/src/main/kotlin/, and viewer-host/src/main/kotlin/ (enforcing
+     the Android 10 / minSdk >= 29 baseline).
   6. Direct localized enum .label/.shortLabel reads and hardcoded
      "${routine.name} Copy" suffixes under
      app/src/main/kotlin/app/linkpoint/viewer/ui/.
@@ -51,12 +51,12 @@ under app/src/test/kotlin/:
      allowlisted file's site budget, or leaving stale zero-count shard files
      behind.
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
-     :viewer-contracts, :viewer-data, and :media-audio): forbids package-level
-     wildcards, forbids excluded mutable, Bitmap-backed, or array-backed
-     classes, and requires every immutable :world, :viewer-contracts,
-     :viewer-data, and :media-audio data/sealed model referenced as a direct
-     parameter in :app @Composable functions to be allowlisted (including
-     `Type.*` for sealed types).
+     :viewer-contracts, :viewer-data, :media-audio, and :viewer-host): forbids
+     package-level wildcards, forbids excluded mutable, Bitmap-backed, or
+     array-backed classes, and requires every immutable :world,
+     :viewer-contracts, :viewer-data, :media-audio, and :viewer-host
+     data/sealed model referenced as a direct parameter in :app @Composable
+     functions to be allowlisted (including `Type.*` for sealed types).
  15. Parameterless hudOverlaySurface() declarations or calls under
      app/src/main/kotlin/ (enforcing look-aware hudOverlaySurface(look) usage
      so Brutalist overlays stay opaque).
@@ -64,6 +64,23 @@ under app/src/test/kotlin/:
      ActiveWorldTool branch embedded in the non-menu WorldModalToolSheet host
      must explicitly declare a vertical scroll strategy (ThemedToolPanel
      scrollableBody = true, verticalScroll(...), or a weighted LazyColumn).
+ 17. Filament delegate effectiveDrawDistanceMeters() wiring:
+     WorldRendererParticleDelegate.kt, WorldRendererSceneSyncDelegate.kt, and
+     WorldRendererEnvironmentDelegate.kt must pass effectiveDrawDistanceMeters()
+     (directly or via a local binding) rather than raw drawDistanceMeters to
+     particleStepCoordinator.step(), gizmoController.updateFrame(),
+     predictivePreloadCoordinator.scheduleAsync()/run(), and
+     FilamentRenderPolicy.resolveViewFog()/resolveAerialFog().
+ 18. CREATIVE_STUDIO ThemedBottomSheet(...) calls under app/src/main/kotlin/
+     must either read LocalAdaptiveSheetSpec.current or appear on the explicit
+     CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST (preventing single-column
+     action pickers like ChangeThumbnailSheet from stretching to studio widths).
+ 19. Branded loading-state contracts: only the skin-aware shared controls may
+     import/call the Material fallback; inventory, profile and recovery
+     adoption remains wired to the localized, accessible loading states.
+ 20. Direct LocalConfiguration.current.screenWidthDp / screenHeightDp reads
+     under app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing
+     currentLinkpointWindowClass() / LocalWindowInfo / BoxWithConstraints).
 """
 
 from __future__ import annotations
@@ -80,11 +97,13 @@ WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
 VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH = Path("viewer-contracts/src/main/kotlin")
 VIEWER_DATA_MAIN_KOTLIN_REL_PATH = Path("viewer-data/src/main/kotlin")
 MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH = Path("media-audio/src/main/kotlin")
+VIEWER_HOST_MAIN_KOTLIN_REL_PATH = Path("viewer-host/src/main/kotlin")
 NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS = (
     WORLD_MAIN_KOTLIN_REL_PATH,
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
+    VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
 )
 MAIN_KOTLIN_REL_PATHS = (
     MAIN_KOTLIN_REL_PATH,
@@ -95,6 +114,7 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
     (":viewer-contracts", VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH),
     (":viewer-data", VIEWER_DATA_MAIN_KOTLIN_REL_PATH),
     (":media-audio", MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH),
+    (":viewer-host", VIEWER_HOST_MAIN_KOTLIN_REL_PATH),
 )
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 COLLECT_AS_STATE_ALLOWLIST_REL_PATH = Path("tools/ci/collect_as_state_allowlist.txt")
@@ -164,6 +184,9 @@ _OPT_OUT_RE = re.compile(r"\bplayInteractionSound\s*=\s*false\b")
 _FILL_START_RE = re.compile(r"\b(?:fillMaxSize|fillMaxWidth)\s*\(")
 _WIDTH_IN_CALL_RE = re.compile(r"\bwidthIn\s*\(")
 _MAX_ARG_RE = re.compile(r"\bmax\s*=")
+_LOCAL_CONFIG_SCREEN_DIM_RE = re.compile(
+    r"\bLocalConfiguration\.current\.screen(?:Width|Height)Dp\b"
+)
 
 _FORBIDDEN_ANDROID10_VERSION_CODES_RE = re.compile(
     r"\bBuild\.VERSION_CODES\.(?:O(?:_MR1)?|P|Q)\b"
@@ -313,6 +336,16 @@ _ARCHETYPE_ARG_RE = re.compile(r"\barchetype\s*=\s*([^,]+)")
 _DEFAULT_ARCHETYPE_VALUE_RE = re.compile(
     r"(?:\bAdaptiveSheetArchetype\s*\.\s*DEFAULT\b|\bDEFAULT\b)"
 )
+_CREATIVE_STUDIO_ARCHETYPE_VALUE_RE = re.compile(
+    r"(?:\bAdaptiveSheetArchetype\s*\.\s*CREATIVE_STUDIO\b|\bCREATIVE_STUDIO\b)"
+)
+_LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\s*current\b")
+
+# Explicit allowlist of wide CREATIVE_STUDIO sheets that do not yet read
+# LocalAdaptiveSheetSpec.current directly (e.g. wide studio workspaces/rosters/tables).
+# Single-column pickers and readers (such as ChangeThumbnailSheet) must use CONTENT_READER
+# or WORLD_HUD_DRAWER instead of being added here.
+CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset()
 
 _PACKAGE_DECL_RE = re.compile(r"^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)", re.MULTILINE)
 _IMPORT_DECL_RE = re.compile(
@@ -808,6 +841,86 @@ def find_themed_bottom_sheet_archetype_violations(source: str, repo_rel_path: st
                 f"ThemedBottomSheet(...) must not use AdaptiveSheetArchetype.DEFAULT "
                 f"(use WORLD_HUD_DRAWER, CONTENT_READER, or CREATIVE_STUDIO)"
             )
+
+    return violations
+
+
+def find_creative_studio_sheet_spec_usage_violations(
+    main_sources: Mapping[str, str],
+    allowlist: frozenset[str] = CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
+) -> list[str]:
+    """Ensure CREATIVE_STUDIO ThemedBottomSheet files read LocalAdaptiveSheetSpec or are allowlisted."""
+    violations: list[str] = []
+    observed_allowlisted: set[str] = set()
+    app_prefix = f"{MAIN_KOTLIN_REL_PATH.as_posix()}/"
+
+    for rel_repo in sorted(main_sources):
+        if not rel_repo.startswith(app_prefix):
+            continue
+        source = main_sources[rel_repo]
+        masked = mask_kotlin_strings_and_comments(source)
+        n = len(masked)
+        search_from = 0
+        creative_studio_lines: list[int] = []
+
+        while search_from < n:
+            match = _THEMED_BOTTOM_SHEET_CALL_RE.search(masked, search_from)
+            if match is None:
+                break
+            search_from = match.end()
+            prefix_start = max(0, match.start() - 12)
+            if _DECL_PREFIX_RE.search(masked[prefix_start : match.start()]) is not None:
+                continue
+
+            open_paren_idx = match.end() - 1
+            call_end = _skip_balanced_parens(masked, open_paren_idx)
+            args = (
+                masked[open_paren_idx + 1 : call_end - 1]
+                if call_end > open_paren_idx
+                else masked[open_paren_idx + 1 :]
+            )
+            top_level_args = _strip_nested_groups(args)
+            archetype_match = _ARCHETYPE_ARG_RE.search(top_level_args)
+            if (
+                archetype_match is not None
+                and _CREATIVE_STUDIO_ARCHETYPE_VALUE_RE.search(archetype_match.group(1))
+                is not None
+            ):
+                creative_studio_lines.append(source.count("\n", 0, match.start()) + 1)
+
+        if not creative_studio_lines:
+            continue
+
+        reads_spec = _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE.search(masked) is not None
+        if reads_spec:
+            if rel_repo in allowlist:
+                violations.append(
+                    f"{rel_repo}: stale CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST entry "
+                    f"(file now reads LocalAdaptiveSheetSpec.current; remove it from the allowlist)"
+                )
+            continue
+
+        if rel_repo in allowlist:
+            observed_allowlisted.add(rel_repo)
+            continue
+
+        for line in creative_studio_lines:
+            violations.append(
+                f"{rel_repo}:{line}: ThemedBottomSheet(..., archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO) "
+                f"does not read LocalAdaptiveSheetSpec.current and is not in "
+                f"CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST "
+                f"(use AdaptiveSheetArchetype.CONTENT_READER for single-column pickers/readers, "
+                f"adapt via LocalAdaptiveSheetSpec.current, or explicitly allowlist wide studios)"
+            )
+
+    for rel_repo in sorted(allowlist):
+        if rel_repo in main_sources and rel_repo not in observed_allowlisted:
+            already_reported = any(v.startswith(f"{rel_repo}: stale ") for v in violations)
+            if not already_reported:
+                violations.append(
+                    f"{rel_repo}: stale CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST entry "
+                    f"(no CREATIVE_STUDIO ThemedBottomSheet call found; remove it from the allowlist)"
+                )
 
     return violations
 
@@ -1770,6 +1883,171 @@ def find_world_modal_tool_sheet_scroll_contract_violations(
     return violations
 
 
+_FILAMENT_EFFECTIVE_DRAW_DISTANCE_CALL_SPECS: tuple[tuple[str, str, str], ...] = (
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererParticleDelegate.kt",
+        "particleStepCoordinator.step",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "gizmoController.updateFrame",
+        "farPlane",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "predictivePreloadCoordinator.scheduleAsync",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "predictivePreloadCoordinator.run",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt",
+        "FilamentRenderPolicy.resolveViewFog",
+        "drawDistanceMeters",
+    ),
+    (
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererEnvironmentDelegate.kt",
+        "FilamentRenderPolicy.resolveAerialFog",
+        "drawDistanceMeters",
+    ),
+)
+
+_EFFECTIVE_DRAW_DISTANCE_LOCAL_RE = re.compile(
+    r"\bval\s+([A-Za-z_][A-Za-z0-9_]*)\s*=\s*effectiveDrawDistanceMeters\s*\(\s*\)"
+)
+
+
+def find_filament_effective_draw_distance_violations(
+    main_sources: Mapping[str, str],
+) -> list[str]:
+    """Verify Filament delegates pass effectiveDrawDistanceMeters() instead of raw drawDistanceMeters."""
+    violations: list[str] = []
+    for rel_path, call_name, arg_name in _FILAMENT_EFFECTIVE_DRAW_DISTANCE_CALL_SPECS:
+        source = main_sources.get(rel_path)
+        if source is None:
+            continue
+        masked = mask_kotlin_strings_and_comments(source)
+        effective_locals = set(_EFFECTIVE_DRAW_DISTANCE_LOCAL_RE.findall(masked))
+        call_re = re.compile(rf"\b{re.escape(call_name)}\s*\(")
+        matches = list(call_re.finditer(masked))
+        if not matches:
+            violations.append(
+                f"{rel_path}: expected call to {call_name}(...) passing "
+                f"{arg_name} = effectiveDrawDistanceMeters()"
+            )
+            continue
+        arg_re = re.compile(
+            rf"\b{re.escape(arg_name)}\s*=\s*([A-Za-z_][A-Za-z0-9_]*(?:\s*\(\s*\))?)"
+        )
+        for match in matches:
+            open_idx = match.end() - 1
+            close_idx = _skip_balanced_parens(masked, open_idx)
+            raw_args = masked[open_idx + 1 : close_idx - 1]
+            top_level_args = _strip_nested_groups(raw_args)
+            arg_match = arg_re.search(top_level_args)
+            line = source.count("\n", 0, match.start()) + 1
+            if arg_match is None:
+                violations.append(
+                    f"{rel_path}:{line}: {call_name}(...) must pass "
+                    f"{arg_name} = effectiveDrawDistanceMeters()"
+                )
+                continue
+            rhs_raw = raw_args[arg_match.start(1) :]
+            if re.match(r"effectiveDrawDistanceMeters\s*\(\s*\)", rhs_raw):
+                continue
+            rhs = re.sub(r"\s+", "", arg_match.group(1))
+            if rhs not in effective_locals:
+                violations.append(
+                    f"{rel_path}:{line}: {call_name}(...) passes {arg_name} = {rhs} "
+                    "instead of effectiveDrawDistanceMeters() (breaks AdaptiveFrameGovernor scaling)"
+                )
+    return violations
+
+
+def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> list[str]:
+    """Migrate the legacy LinkpointLoadingStateTest repository checks without changing policy."""
+    app_prefix = MAIN_KOTLIN_REL_PATH.as_posix() + "/"
+    ui_prefix = UI_KOTLIN_REL_PATH.as_posix() + "/"
+    wrapper = ui_prefix + "components/ThemedControls.kt"
+    permitted_import = (
+        "import androidx.compose.material3.CircularProgressIndicator as MaterialCircularProgressIndicator"
+    )
+    raw_call = re.compile(r"\bCircularProgressIndicator\s*\(")
+    material_import = re.compile(r"(?m)^\s*import\s+[^\s]+\.CircularProgressIndicator\b[^\n]*")
+    alias_call = re.compile(r"\bMaterialCircularProgressIndicator\s*\(")
+    errors: list[str] = []
+    for path, source in main_sources.items():
+        if not path.startswith(app_prefix):
+            continue
+        is_wrapper = path == wrapper
+        if raw_call.search(source):
+            errors.append(f"{path}: unbranded CircularProgressIndicator call")
+        imports = [m.group(0).strip() for m in material_import.finditer(source)]
+        if imports != ([permitted_import] if is_wrapper else []):
+            errors.append(f"{path}: only ThemedControls may import the Material loading fallback")
+        if len(alias_call.findall(source)) != (2 if is_wrapper else 0):
+            errors.append(f"{path}: only the two shared Material loading fallback calls are permitted")
+
+    info_paths = [
+        ui_prefix + name for name in (
+            "InfoScreens.kt", "InventoryScreen.kt", "GroupsScreen.kt", "InventoryHeaderAndBreadcrumbs.kt"
+        )
+    ]
+    profile = ui_prefix + "ProfileScreen.kt"
+    profile_extras = ui_prefix + "ProfileExtrasDialog.kt"
+    recovery = ui_prefix + "ErrorRecoveryComponents.kt"
+    secondary_paths = [*info_paths, profile, profile_extras, recovery]
+    # A synthetic or sparse module fixture may contain none of these screens.
+    # Once any is present, require the entire original secondary-view contract.
+    if any(path in main_sources for path in secondary_paths):
+        for path in [wrapper, *secondary_paths]:
+            if path not in main_sources:
+                errors.append(f"{path}: missing required loading contract source")
+        info = "\n".join(main_sources.get(path, "") for path in info_paths)
+        required_groups = [
+            ("inventory/people screens", info, (
+                "LinkpointLoadingState(", "R.string.loading_folder_contents",
+                "R.plurals.inventory_folder_item_count", "LiveRegionMode.Polite",
+            )),
+            (profile, main_sources.get(profile, ""), (
+                "R.string.loading_profile", "AsyncLoadState.Loading(loadingProfileLabel)",
+            )),
+            (profile_extras, main_sources.get(profile_extras, ""), (
+                "R.string.loading_profile", "LinkpointLoadingState(",
+            )),
+            (recovery, main_sources.get(recovery, ""), (
+                "LinkpointLoadingState(", "LinkpointLoadingLayout.Inline",
+                "R.string.error_recovery_reconnecting", "R.string.error_recovery_retrying",
+            )),
+        ]
+        for path, source, tokens in required_groups:
+            for token in tokens:
+                if token not in source:
+                    errors.append(f"{path}: required loading contract missing {token!r}")
+    return errors
+
+
+def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str) -> list[str]:
+    """Invariant 20: reject direct LocalConfiguration.current.screenWidthDp/screenHeightDp reads."""
+    masked = mask_kotlin_strings_and_comments(source)
+    lines = source.splitlines()
+    violations: list[str] = []
+    for line_idx, masked_line in enumerate(masked.splitlines()):
+        if _LOCAL_CONFIG_SCREEN_DIM_RE.search(masked_line):
+            raw_line = lines[line_idx].strip() if line_idx < len(lines) else ""
+            violations.append(
+                f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui_path}:{line_idx + 1}: "
+                f"direct LocalConfiguration.current.screenWidthDp/screenHeightDp read "
+                f"(use currentLinkpointWindowClass(), LocalWindowInfo.current.containerSize, "
+                f"or BoxWithConstraints instead): {raw_line}"
+            )
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
@@ -1777,7 +2055,7 @@ def check_repo(
     raw_material_icons_allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
 ) -> tuple[list[str], int, int]:
-    """Run all fourteen static Kotlin source invariants.
+    """Run all static Kotlin source invariants.
 
     Returns (violations, ui_files_scanned, main_files_scanned).
     """
@@ -1854,6 +2132,7 @@ def check_repo(
         violations.extend(find_raw_enum_label_or_routine_copy_violations(source, rel_ui))
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
+        violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
             source,
             rel_repo,
@@ -1907,6 +2186,9 @@ def check_repo(
     violations.extend(
         find_compose_stability_config_violations(repo_root, main_sources=main_sources)
     )
+    violations.extend(find_filament_effective_draw_distance_violations(main_sources))
+    violations.extend(find_creative_studio_sheet_spec_usage_violations(main_sources))
+    violations.extend(find_branded_loading_state_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
 
@@ -1931,7 +2213,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 16 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 20 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

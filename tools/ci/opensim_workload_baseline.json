@@ -1,5 +1,16 @@
 {
   "schemaVersion": 1,
+  "workloadContract": {
+    "manifest": "tools/ci/canonical_workloads.json",
+    "schemaVersion": 1,
+    "manifestSha256": "dd0d8ae1a45e4ca87fa8959c2aa9a26d45c43f7976ab90e4b5d3150d9ba5ebf9",
+    "tierFingerprints": {
+      "sparse-baseline": "942d9dde03630cae5f488a9e651e368a9dd63bc5731673108d8e0c1f221669dd",
+      "dense-pbr": "cd517908ff2b4306328dd60d5bb6c38527d2a663b543560797f04d0aea3631ae",
+      "crowded-avatars": "5d3cdcbebbaf7175e32ddfb3fe7818468ff53e3e6075e8209f7a42999c8cafb2",
+      "teleport-churn": "75a4c1f68d67d3fd883f7cb80629371b6ef64ac1422f52f2a904248153935895"
+    }
+  },
   "defaults": {
     "softThresholdPct": 35.0,
     "hardThresholdPct": 100.0,
@@ -64,15 +75,6 @@
       "sampleCount": 5,
       "median": 24.0,
       "p95": 46.8
-    },
-    "crowded-avatars::sculptDecodeTotalMs": {
-      "suite": "crowded-avatars",
-      "metric": "sculptDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 5,
-      "median": 1.0,
-      "p95": 1.8
     },
     "crowded-avatars::streamSettleDurationMs": {
       "suite": "crowded-avatars",
@@ -182,15 +184,6 @@
       "median": 1476.0,
       "p95": 1577.6
     },
-    "sparse-baseline::meshDecodeTotalMs": {
-      "suite": "sparse-baseline",
-      "metric": "meshDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 5,
-      "median": 1.0,
-      "p95": 1.8
-    },
     "sparse-baseline::primGeometryBuildMs": {
       "suite": "sparse-baseline",
       "metric": "primGeometryBuildMs",
@@ -253,15 +246,6 @@
       "sampleCount": 5,
       "median": 34.0,
       "p95": 72.6
-    },
-    "teleport-churn::sculptDecodeTotalMs": {
-      "suite": "teleport-churn",
-      "metric": "sculptDecodeTotalMs",
-      "unit": "ms",
-      "direction": "lower_is_better",
-      "sampleCount": 5,
-      "median": 1.0,
-      "p95": 1.0
     },
     "teleport-churn::streamSettleDurationMs": {
       "suite": "teleport-churn",

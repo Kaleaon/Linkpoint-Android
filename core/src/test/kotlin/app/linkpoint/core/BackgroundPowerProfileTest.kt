@@ -25,6 +25,7 @@ import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1199,7 +1200,7 @@ class BackgroundPowerProfileTest {
     @Test
     fun foregroundBandwidthCapUpdatesLiveCircuitAndRespectsBackgroundAndPocketPrecedence(): Unit = runBlocking {
         FakeSim("BandwidthCapSim", 1000, 1000).use { sim ->
-            val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            val sc = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
             val fakeMono = FakeMonotonicClock(5_000L)
             val session = ViewerSession(
                 http = FakeHttp { _, _ -> HttpResponse(404, ByteArray(0)) },

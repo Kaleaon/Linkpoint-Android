@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -28,12 +29,16 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.tools.ActiveGesture
+import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.JoystickHorizontalMode
 import app.linkpoint.viewer.handleWindowFocusChanged
+import app.linkpoint.viewer.input.CapturedInput
 import app.linkpoint.viewer.input.InputConfig
+import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -58,6 +63,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.UUID
 
 /**
  * Behavioral JVM + Robolectric Compose tests verifying that OS window focus loss clears active
@@ -247,13 +253,32 @@ class WindowFocusMovementComposeRobolectricTest {
         assertFalse(shouldDispatchWorldInput(isWorldResumed = false, isWindowFocused = false))
 
         // Under translucent overlay or multi-resume split-screen focus loss, lifecycle stays RESUMED
-        // so viewport rendering stays active even though world input dispatch is gated off.
+        // or moves to STARTED (paused, still visible) so viewport rendering stays active even though
+        // world input dispatch is gated off.
         assertTrue(
             "3D viewport must continue rendering while RESUMED even when window focus is lost",
             PictureInPicturePolicy.shouldRenderWorldViewport(
                 isActive = true,
                 isResumed = true,
                 isStarted = true,
+                isInPictureInPictureMode = false,
+            ),
+        )
+        assertTrue(
+            "3D viewport must continue rendering while STARTED (paused, still visible) outside PiP",
+            PictureInPicturePolicy.shouldRenderWorldViewport(
+                isActive = true,
+                isResumed = false,
+                isStarted = true,
+                isInPictureInPictureMode = false,
+            ),
+        )
+        assertFalse(
+            "3D viewport must stop rendering once the activity reaches STOPPED",
+            PictureInPicturePolicy.shouldRenderWorldViewport(
+                isActive = true,
+                isResumed = false,
+                isStarted = false,
                 isInPictureInPictureMode = false,
             ),
         )
@@ -548,5 +573,340 @@ class WindowFocusMovementComposeRobolectricTest {
         composeRule.waitForIdle()
         assertTrue("Fresh input after overlay closes must dispatch movement", dispatchedMoves.size > movesAtOverlayOpen)
         assertEquals(-1, dispatchedMoves.last().first)
+    }
+
+    @Test
+    fun unfocusedWindowRejectsAllHardwareWorldInputsPreservesSettingsCaptureAndResumesOnFocusGain() {
+        val controller = WorldInputController(InputConfig.DEFAULT).apply {
+            worldActive = true
+            viewportFocused = true
+        }
+        val hapticBackend = MinimalHapticBackend()
+        val haptics = WorldHapticEngine(
+            backend = hapticBackend,
+            settingsProvider = { WorldHapticSettings() },
+        )
+        val gesture = ActiveGesture(
+            itemId = UUID.randomUUID(),
+            assetId = UUID.randomUUID(),
+            name = "Wave",
+            loaded = true,
+            key = GestureEngine.KEY_F2,
+            mask = GestureEngine.MASK_CONTROL,
+        )
+
+        val collectedActions = mutableListOf<WorldAction>()
+        val collectedPulses = mutableListOf<WorldAction>()
+        val collectedScrolls = mutableListOf<Float>()
+        var escapeRequestCount = 0
+
+        composeRule.setContent {
+            LaunchedEffect(controller) {
+                launch { controller.actions.collect { collectedActions += it } }
+                launch { controller.movementPulses.collect { collectedPulses += it } }
+                launch { controller.mouseScrollZoom.collect { collectedScrolls += it } }
+                launch { controller.viewportFocusEscapeRequests.collect { escapeRequestCount++ } }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Hold forward before focus loss.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue("Expected forward axis active while W is held", controller.axes.value.moveForward > 0f)
+        composeRule.waitForIdle()
+        assertEquals(listOf(WorldAction.MOVE_FORWARD), collectedPulses)
+
+        // Lose OS window focus.
+        handleWindowFocusChanged(
+            hasFocus = false,
+            worldInput = controller,
+            worldHaptics = haptics,
+            releasePointerCapture = {},
+            haltMovement = {},
+        )
+        assertFalse(controller.windowHasFocus.value)
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+
+        collectedActions.clear()
+        collectedPulses.clear()
+        collectedScrolls.clear()
+        escapeRequestCount = 0
+        val triggeredGestures = mutableListOf<ActiveGesture>()
+
+        // Every hardware world input path must return false, leave axes zero, and emit nothing while unfocused.
+        assertFalse(
+            "Keyboard movement press must be rejected while window is unfocused",
+            controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true),
+        )
+        assertFalse(
+            "Keyboard discrete action press must be rejected while window is unfocused",
+            controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true),
+        )
+        assertFalse(
+            "Gamepad button press must be rejected while window is unfocused",
+            controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true),
+        )
+        assertFalse(
+            "Keypad viewport escape press must be rejected while window is unfocused",
+            controller.dispatchKeyDirect(KeyEvent.KEYCODE_MENU, down = true),
+        )
+        assertFalse(
+            "Gamepad analog/HAT/trigger motion must be rejected while window is unfocused",
+            controller.dispatchMotionDirect(
+                rawLeftX = 0.8f,
+                rawLeftY = -1.0f,
+                rawRightX = 0.7f,
+                rawRightY = -0.6f,
+                rawLeftTrigger = 0.9f,
+                rawRightTrigger = 0.9f,
+                hatY = -1.0f,
+            ),
+        )
+        assertFalse(
+            "Gesture hotkey must be rejected while window is unfocused",
+            controller.dispatchGestureHotkeyDirect(
+                keyCode = KeyEvent.KEYCODE_F2,
+                action = KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                ctrl = true,
+                activeGestures = listOf(gesture),
+                onTriggered = { triggeredGestures += it },
+            ),
+        )
+        assertFalse(
+            "Mouse scroll zoom must be rejected while window is unfocused",
+            controller.dispatchMouseScrollDirect(1.0f),
+        )
+
+        composeRule.waitForIdle()
+        val axesWhileUnfocused = controller.axes.value
+        assertEquals(0f, axesWhileUnfocused.moveForward, 1e-4f)
+        assertEquals(0f, axesWhileUnfocused.moveStrafe, 1e-4f)
+        assertEquals(0f, axesWhileUnfocused.turnYaw, 1e-4f)
+        assertEquals(0f, axesWhileUnfocused.lookYaw, 1e-4f)
+        assertEquals(0f, axesWhileUnfocused.lookPitch, 1e-4f)
+        assertEquals(0f, axesWhileUnfocused.zoomDelta, 1e-4f)
+        assertTrue("No discrete actions may emit while unfocused", collectedActions.isEmpty())
+        assertTrue("No movement pulses may emit while unfocused", collectedPulses.isEmpty())
+        assertTrue("No mouse scroll zoom may emit while unfocused", collectedScrolls.isEmpty())
+        assertEquals("No viewport focus escape requests may emit while unfocused", 0, escapeRequestCount)
+        assertTrue("No gesture hotkeys may trigger while unfocused", triggeredGestures.isEmpty())
+
+        // Settings visual controller mapper and key-rebind capture remain intact when world is inactive.
+        controller.worldActive = false
+        controller.visualMapperActive = true
+        assertFalse(controller.dispatchMotionDirect(rawLeftX = 0.9f, rawLeftY = -0.5f))
+        assertTrue("Visual mapper live stick X must still update", controller.gamepadLive.value.leftStickX > 0.5f)
+        val captured = mutableListOf<CapturedInput>()
+        controller.captureListener = { captured += it }
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_J, down = true))
+        assertEquals(1, captured.size)
+        controller.captureListener = null
+        controller.visualMapperActive = false
+        controller.worldActive = true
+
+        // Regain OS window focus: cleared inputs must not replay, and fresh inputs resume immediately.
+        handleWindowFocusChanged(
+            hasFocus = true,
+            worldInput = controller,
+            worldHaptics = haptics,
+            releasePointerCapture = {},
+            haltMovement = {},
+        )
+        composeRule.waitForIdle()
+        assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
+        assertTrue(collectedActions.isEmpty())
+        assertTrue(collectedPulses.isEmpty())
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(controller.axes.value.moveForward > 0f)
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true))
+        assertTrue(controller.dispatchMotionDirect(rawLeftY = -1.0f))
+        assertTrue(controller.axes.value.moveForward > 0f)
+        assertTrue(
+            controller.dispatchGestureHotkeyDirect(
+                keyCode = KeyEvent.KEYCODE_F2,
+                action = KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                ctrl = true,
+                activeGestures = listOf(gesture),
+                onTriggered = { triggeredGestures += it },
+            ),
+        )
+        assertTrue(controller.dispatchMouseScrollDirect(1.0f))
+
+        // Uncaptured mouse wheel zoom over the 3D viewport remains allowed when window is focused even if viewportFocused is false.
+        controller.viewportFocused = false
+        assertTrue(controller.dispatchMouseScrollDirect(-1.0f))
+
+        composeRule.waitForIdle()
+        assertEquals(listOf(WorldAction.TOGGLE_FLY), collectedActions)
+        assertEquals(listOf(WorldAction.MOVE_FORWARD), collectedPulses)
+        assertEquals(listOf(gesture), triggeredGestures)
+        assertEquals(2, collectedScrolls.size)
+    }
+
+    @Test
+    fun windowFocusLossClearsViewportHoldsFocusAndSyncsWorldInputViewportFocused() {
+        assertFalse(
+            "Standard mode resolveViewportHoldsFocus must return false when windowHasFocus is false",
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = false,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = true,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+                windowHasFocus = false,
+            ),
+        )
+        assertFalse(
+            "Theater Mode resolveViewportHoldsFocus must return false when windowHasFocus is false",
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = false,
+                anyOverlayOpen = false,
+                textInputFocused = false,
+                imeVisible = false,
+                windowHasFocus = false,
+            ),
+        )
+
+        val fakeWindowInfo = FakeWindowInfo(initialFocused = true)
+        val controller = WorldInputController(InputConfig.DEFAULT).apply {
+            worldActive = true
+        }
+        var latestViewportHoldsFocus by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowInfo provides fakeWindowInfo) {
+                val windowHasFocusVal by controller.windowHasFocus.collectAsState()
+                val windowInfo = LocalWindowInfo.current
+                val viewportHoldsFocus = resolveViewportHoldsFocus(
+                    theaterCockpitActive = false,
+                    theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                    composeHudFocused = false,
+                    surfaceHasViewFocus = true,
+                    anyOverlayOpen = false,
+                    textInputFocused = false,
+                    imeVisible = false,
+                    windowHasFocus = windowHasFocusVal && windowInfo.isWindowFocused,
+                )
+                latestViewportHoldsFocus = viewportHoldsFocus
+                LaunchedEffect(viewportHoldsFocus) {
+                    controller.viewportFocused = viewportHoldsFocus
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        assertTrue(latestViewportHoldsFocus)
+        assertTrue(controller.viewportFocused)
+
+        // Transitioning WorldInputController.windowHasFocus to false clears viewportHoldsFocus and viewportFocused immediately.
+        controller.setWindowHasFocus(false)
+        composeRule.waitForIdle()
+        assertFalse("viewportHoldsFocus must become false when windowHasFocus becomes false", latestViewportHoldsFocus)
+        assertFalse("worldInput.viewportFocused must become false when windowHasFocus becomes false", controller.viewportFocused)
+
+        controller.setWindowHasFocus(true)
+        composeRule.waitForIdle()
+        assertTrue(latestViewportHoldsFocus)
+        assertTrue(controller.viewportFocused)
+
+        // Transitioning LocalWindowInfo.isWindowFocused to false also clears viewportHoldsFocus and viewportFocused.
+        fakeWindowInfo.focusedState = false
+        composeRule.waitForIdle()
+        assertFalse("viewportHoldsFocus must become false when windowInfo.isWindowFocused becomes false", latestViewportHoldsFocus)
+        assertFalse("worldInput.viewportFocused must become false when windowInfo.isWindowFocused becomes false", controller.viewportFocused)
+    }
+
+    @Test
+    fun discreteCollectorsDoNotExecuteWhileResumedWithUnfocusedWindow() {
+        val fakeWindowInfo = FakeWindowInfo(initialFocused = true)
+        val controller = WorldInputController(InputConfig.DEFAULT).apply {
+            worldActive = true
+            viewportFocused = true
+        }
+        val cameraRig = CameraRig()
+        val executedActions = mutableListOf<WorldAction>()
+        val executedPulses = mutableListOf<WorldAction>()
+        var executedEscapes = 0
+        val initialDistance = cameraRig.distance
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowInfo provides fakeWindowInfo) {
+                val windowHasFocusVal by controller.windowHasFocus.collectAsState()
+                val isWorldResumed = true
+                val isWorldInputActive = shouldDispatchWorldInput(
+                    isWorldResumed = isWorldResumed,
+                    isWindowFocused = LocalWindowInfo.current.isWindowFocused && windowHasFocusVal,
+                )
+
+                // Mirrors WorldInputHandlerEffects discrete collectors gated on isWorldInputActive.
+                LaunchedEffect(controller, isWorldInputActive) {
+                    if (!isWorldInputActive) return@LaunchedEffect
+                    controller.movementPulses.collect { executedPulses += it }
+                }
+                LaunchedEffect(controller, isWorldInputActive, cameraRig) {
+                    if (!isWorldInputActive) return@LaunchedEffect
+                    controller.mouseScrollZoom.collect { deltaMeters -> cameraRig.zoom(deltaMeters) }
+                }
+                LaunchedEffect(controller, isWorldInputActive) {
+                    if (!isWorldInputActive) return@LaunchedEffect
+                    controller.viewportFocusEscapeRequests.collect { executedEscapes++ }
+                }
+                LaunchedEffect(controller, isWorldInputActive) {
+                    if (!isWorldInputActive) return@LaunchedEffect
+                    controller.actions.collect { executedActions += it }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // While resumed and focused, discrete events execute normally.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true))
+        assertTrue(controller.dispatchMouseScrollDirect(1.0f))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_MENU, down = true))
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(WorldAction.MOVE_FORWARD), executedPulses)
+        assertEquals(listOf(WorldAction.TOGGLE_FLY), executedActions)
+        assertEquals(1, executedEscapes)
+        val zoomedDistance = cameraRig.distance
+        assertTrue("Focused mouse scroll must change camera distance", zoomedDistance < initialDistance)
+
+        // Lose window focus in Compose WindowInfo while activity stays RESUMED.
+        fakeWindowInfo.focusedState = false
+        composeRule.waitForIdle()
+
+        // Even if raw controller events fire before setWindowHasFocus arrives, unfocused collectors must not execute them.
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = false))
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true))
+        assertTrue(controller.dispatchMouseScrollDirect(1.0f))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_MENU, down = true))
+        composeRule.waitForIdle()
+
+        assertEquals("Unfocused collector must not execute movementPulses", 1, executedPulses.size)
+        assertEquals("Unfocused collector must not execute actions", 1, executedActions.size)
+        assertEquals("Unfocused collector must not execute viewportFocusEscapeRequests", 1, executedEscapes)
+        assertEquals("Unfocused collector must not apply mouseScrollZoom", zoomedDistance, cameraRig.distance, 1e-4f)
+
+        // Regain window focus: fresh events execute normally.
+        fakeWindowInfo.focusedState = true
+        composeRule.waitForIdle()
+
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_F, down = true))
+        assertTrue(controller.dispatchMouseScrollDirect(1.0f))
+        composeRule.waitForIdle()
+
+        assertEquals(2, executedActions.size)
+        assertTrue("Mouse scroll must resume zooming after focus returns", cameraRig.distance < zoomedDistance)
     }
 }

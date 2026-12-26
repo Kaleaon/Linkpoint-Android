@@ -794,7 +794,7 @@ private fun resolvePausedAiThreadLabel(
 
     threadKey.startsWith(GROUP_THREAD_PREFIX) -> {
         val rawId = threadKey.removePrefix(GROUP_THREAD_PREFIX)
-        val groupId = runCatching { UUID.fromString(rawId) }.getOrNull()
+        val groupId = storedIdentityUuid(rawId)
         val cachedName = groupId?.let { id ->
             groups.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
                 ?: knownGroupNames[id]?.takeIf { it.isNotBlank() }
@@ -807,7 +807,7 @@ private fun resolvePausedAiThreadLabel(
 
     threadKey.startsWith(IM_THREAD_PREFIX) -> {
         val rawId = threadKey.removePrefix(IM_THREAD_PREFIX)
-        val peerId = runCatching { UUID.fromString(rawId) }.getOrNull()
+        val peerId = storedIdentityUuid(rawId)
         val cachedName = peerId?.let { id ->
             friends.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() }
                 ?: knownNames[id]?.takeIf { it.isNotBlank() }

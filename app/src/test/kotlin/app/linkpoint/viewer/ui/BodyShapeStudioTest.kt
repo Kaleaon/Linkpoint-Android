@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -112,6 +113,8 @@ class BodyShapeStudioTest {
             File("viewer-data/$relativePath"),
             File("../media-audio/$relativePath"),
             File("media-audio/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         ).firstOrNull { it.exists() } ?: File("app/$relativePath")
         assertTrue("Expected source file to exist: ${file.path}", file.exists())
         val files = when (file.name) {
@@ -129,6 +132,14 @@ class BodyShapeStudioTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)
@@ -699,7 +710,7 @@ class BodyShapeStudioTest {
         assertEquals(
             "Saving Shape must NOT copy unsaved Skin bytes into baselineParams",
             originalSkinByte,
-            state.baselineParams[skinParamIdx],
+            state.baselineParams!![skinParamIdx],
         )
         assertEquals(
             "Saving Shape must preserve unsaved Skin live preview bytes",
@@ -2738,7 +2749,7 @@ class BodyShapeStudioTest {
             val expectedSavedSkinByte = host.appearanceDraft.state.value.params[skinSpec.paramIndex]
             assertTrue("SHAPE must have undo history before save", host.appearanceDraft.state.value.canUndo)
 
-            var focusShapeSlotNonce by mutableStateOf(0)
+            var focusShapeSlotNonce by mutableIntStateOf(0)
             val saveGate = CompletableDeferred<UUID>()
             var recordedSlot: WearableType? = null
             var recordedWearable: LLWearable? = null
@@ -2870,7 +2881,7 @@ class BodyShapeStudioTest {
             )
             assertTrue("SHAPE must have undo history before copy", host.appearanceDraft.state.value.canUndo)
 
-            var focusShapeSlotNonce by mutableStateOf(0)
+            var focusShapeSlotNonce by mutableIntStateOf(0)
             val copyGate = CompletableDeferred<WornWearable>()
             var recordedSlot: WearableType? = null
             var recordedItemId: UUID? = null

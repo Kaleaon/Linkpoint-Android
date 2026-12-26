@@ -48,6 +48,8 @@ class WorldToolsMenuRobolectricTest {
 
     @Test
     fun resolveWorldToolsGridColumnsFallsBackToTwoColumnsWhenNarrowOrLargeFont() {
+        assertEquals(1, resolveWorldToolsGridColumns(239.dp, 1.0f))
+        assertEquals(2, resolveWorldToolsGridColumns(240.dp, 1.0f))
         assertEquals(2, resolveWorldToolsGridColumns(328.dp, 1.0f))
         assertEquals(2, resolveWorldToolsGridColumns(359.dp, 1.0f))
         assertEquals(3, resolveWorldToolsGridColumns(360.dp, 1.0f))
@@ -55,6 +57,10 @@ class WorldToolsMenuRobolectricTest {
         assertEquals(3, resolveWorldToolsGridColumns(411.dp, 1.14f))
         assertEquals(2, resolveWorldToolsGridColumns(411.dp, 1.15f))
         assertEquals(2, resolveWorldToolsGridColumns(411.dp, 1.3f))
+        assertEquals(2, resolveWorldToolsGridColumns(411.dp, 1.5f))
+        assertEquals(2, resolveWorldToolsGridColumns(411.dp, 1.74f))
+        assertEquals(1, resolveWorldToolsGridColumns(411.dp, 1.75f))
+        assertEquals(1, resolveWorldToolsGridColumns(411.dp, 2.0f))
     }
 
     @Test

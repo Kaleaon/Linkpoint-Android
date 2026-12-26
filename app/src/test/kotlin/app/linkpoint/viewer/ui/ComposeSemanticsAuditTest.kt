@@ -187,7 +187,10 @@ class ComposeSemanticsAuditTest {
                         // .semantics(properties = ...) block plus a tap
                         // .pointerInput block can sit ~75 lines above a second
                         // drag .pointerInput on the same element (minimap).
-                        val semWindow = lines.subList(maxOf(0, idx - 90), minOf(lines.size, idx + 45)).joinToString("\n")
+                        // Forward window matches the backward span: a drag modifier defined
+                        // as a val can carry its .semantics/customActions ~85 lines below
+                        // on the handle element that consumes it (HUD layout controls).
+                        val semWindow = lines.subList(maxOf(0, idx - 90), minOf(lines.size, idx + 90)).joinToString("\n")
                         val hasSemantics = "semantics" in semWindow ||
                             "customActions" in semWindow ||
                             "buildRadarCanvasSemantics" in semWindow ||

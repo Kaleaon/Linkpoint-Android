@@ -307,6 +307,7 @@ internal fun BackupRestoreResetSection(
             onDismissRequest = { showExportSheet = false },
             sheetState = sheetState,
             paneTitleText = stringResource(R.string.settings_backup_export_sheet_title),
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("settings_backup_export_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
@@ -402,6 +403,7 @@ internal fun BackupRestoreResetSection(
             onDismissRequest = { pendingRestoreDoc = null },
             sheetState = sheetState,
             paneTitleText = stringResource(R.string.settings_backup_restore_sheet_title),
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("settings_backup_restore_preview_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
@@ -522,6 +524,7 @@ internal fun BackupRestoreResetSection(
             onDismissRequest = { showResetSheet = false },
             sheetState = sheetState,
             paneTitleText = stringResource(R.string.settings_backup_reset_sheet_title),
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("settings_backup_reset_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {

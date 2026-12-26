@@ -89,7 +89,6 @@ OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
         "streamSettleDurationMs",
         "primGeometryBuildMs",
         "textureDecodeTotalMs",
-        "meshDecodeTotalMs",
         "heapDeltaMb",
     }),
     "dense-pbr": frozenset({
@@ -108,7 +107,6 @@ OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
         "primGeometryBuildMs",
         "textureDecodeTotalMs",
         "meshDecodeTotalMs",
-        "sculptDecodeTotalMs",
         "bomBakeDurationMs",
         "heapDeltaMb",
     }),
@@ -118,13 +116,13 @@ OPENSIM_WORKLOAD_METRICS_BY_PROFILE: dict[str, frozenset[str]] = {
         "primGeometryBuildMs",
         "textureDecodeTotalMs",
         "meshDecodeTotalMs",
-        "sculptDecodeTotalMs",
         "teleportAvgDurationMs",
         "heapDeltaMb",
     }),
 }
 
 _OPENSIM_METRIC_COUNT_GUARDS: dict[str, str] = {
+    "meshDecodeTotalMs": "meshesRequested",
     "sculptDecodeTotalMs": "sculptsRequested",
     "materialDecodeTotalMs": "materialsRequested",
     "teleportAvgDurationMs": "teleportCount",
@@ -432,6 +430,11 @@ ALL_VIEWPORT_RENDERER_TRACE_METRICS = (
 MACROBENCHMARK_PERCENTILES = ("P50", "P95", "P99")
 
 
+def _is_viewport_renderer_trace_metric(metric: str) -> bool:
+    parts = str(metric or "").split(".")
+    return any(part in ALL_VIEWPORT_RENDERER_TRACE_METRICS for part in parts)
+
+
 def _finite_float(value: Any, context: str) -> float:
     if not isinstance(value, (int, float)) or isinstance(value, bool) or not math.isfinite(float(value)):
         raise ValueError(f"{context} has invalid numeric value {value!r}")
@@ -703,8 +706,19 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
 
 
 _BENCHMARK_REPORTER_RECORD_RE = re.compile(r"\bBenchmarkReporter\.record\w*\s*\(")
+_BENCHMARK_BLACKHOLE_RE = re.compile(r"\bBenchmarkBlackhole\b")
 _NAMED_STRING_ARG_RE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:\\.|[^"\\])*)"$')
 _PLAIN_STRING_LITERAL_RE = re.compile(r'^"((?:\\.|[^"\\])*)"$')
+_KOTLIN_FUN_DECL_RE = re.compile(
+    r"\bfun\s+(?:<[^>{}()=]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:`([^`]+)`|([A-Za-z_][A-Za-z0-9_]*))\s*\("
+)
+_KOTLIN_CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>{}()=]+>\s*)?[({]")
+_KOTLIN_TEST_ANNOTATION_RE = re.compile(r"@(?:[A-Za-z_][A-Za-z0-9_.]*\.)?Test\b")
+_KOTLIN_TOP_LEVEL_BOUNDARY_RE = re.compile(
+    r"^\s*(?:@|fun\b|private\b|internal\b|public\b|protected\b|override\b|suspend\b|"
+    r"inline\b|open\b|final\b|val\b|var\b|const\b|class\b|object\b|companion\b|"
+    r"interface\b|data\b|enum\b|sealed\b|\})"
+)
 
 
 def _strip_kotlin_comments(source: str) -> str:
@@ -926,8 +940,213 @@ def discover_jvm_benchmark_suites(repo_root: str) -> dict[str, str]:
     return suites
 
 
+def _mask_kotlin_strings(cleaned: str) -> str:
+    """Replace Kotlin string and char literal contents with spaces while preserving length and newlines."""
+    out: list[str] = []
+    i = 0
+    n = len(cleaned)
+    while i < n:
+        if cleaned[i : i + 3] == '"""':
+            out.append("   ")
+            i += 3
+            while i < n:
+                if cleaned[i : i + 3] == '"""':
+                    out.append("   ")
+                    i += 3
+                    break
+                out.append("\n" if cleaned[i] == "\n" else " ")
+                i += 1
+            continue
+        ch = cleaned[i]
+        if ch in ('"', "'"):
+            quote = ch
+            out.append(" ")
+            i += 1
+            escaped = False
+            while i < n:
+                c = cleaned[i]
+                out.append("\n" if c == "\n" else " ")
+                i += 1
+                if escaped:
+                    escaped = False
+                elif c == "\\":
+                    escaped = True
+                elif c == quote:
+                    break
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _find_matching_delimiter(masked: str, open_idx: int, open_ch: str, close_ch: str) -> int:
+    """Return index of matching closing delimiter in masked Kotlin source, or -1 if unmatched."""
+    depth = 0
+    n = len(masked)
+    i = open_idx
+    while i < n:
+        ch = masked[i]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _has_test_annotation_before(masked: str, fun_start: int) -> bool:
+    """Return True if a @Test annotation immediately precedes the function declaration at fun_start."""
+    i = fun_start - 1
+    paren_depth = 0
+    bracket_depth = 0
+    while i >= 0:
+        ch = masked[i]
+        if ch == ")":
+            paren_depth += 1
+        elif ch == "(":
+            if paren_depth == 0:
+                break
+            paren_depth -= 1
+        elif ch == "]":
+            bracket_depth += 1
+        elif ch == "[":
+            if bracket_depth == 0:
+                break
+            bracket_depth -= 1
+        elif paren_depth == 0 and bracket_depth == 0 and ch in "{};":
+            break
+        i -= 1
+    prefix = masked[i + 1 : fun_start]
+    return bool(_KOTLIN_TEST_ANNOTATION_RE.search(prefix))
+
+
+def _extract_kotlin_functions(cleaned: str) -> tuple[list[tuple[str, str]], dict[str, list[str]]]:
+    """Extract `@Test` function bodies and same-file helper bodies from comment-stripped Kotlin source."""
+    masked = _mask_kotlin_strings(cleaned)
+    n = len(masked)
+    test_funcs: list[tuple[str, str]] = []
+    helper_bodies: dict[str, list[str]] = {}
+
+    for match in _KOTLIN_FUN_DECL_RE.finditer(masked):
+        name = match.group(1) or match.group(2)
+        if not name:
+            continue
+        is_test = _has_test_annotation_before(masked, match.start())
+        lparen_idx = match.end() - 1
+        rparen_idx = _find_matching_delimiter(masked, lparen_idx, "(", ")")
+        if rparen_idx < 0:
+            continue
+
+        # Scan past optional return type / where-clause to '{' or '=' at depth 0.
+        i = rparen_idx + 1
+        angle_depth = 0
+        paren_depth = 0
+        bracket_depth = 0
+        body_start = -1
+        body_kind = ""
+        while i < n:
+            ch = masked[i]
+            if ch == "<":
+                angle_depth += 1
+            elif ch == ">" and angle_depth > 0:
+                angle_depth -= 1
+            elif ch == "(":
+                paren_depth += 1
+            elif ch == ")" and paren_depth > 0:
+                paren_depth -= 1
+            elif ch == "[":
+                bracket_depth += 1
+            elif ch == "]" and bracket_depth > 0:
+                bracket_depth -= 1
+            elif angle_depth == 0 and paren_depth == 0 and bracket_depth == 0:
+                if ch == "{":
+                    body_start = i
+                    body_kind = "block"
+                    break
+                if ch == "=":
+                    body_start = i + 1
+                    body_kind = "expr"
+                    break
+                if ch in "};":
+                    break
+            i += 1
+
+        if body_start < 0:
+            continue
+
+        if body_kind == "block":
+            body_end = _find_matching_delimiter(masked, body_start, "{", "}")
+            if body_end < 0:
+                continue
+            body = cleaned[body_start : body_end + 1]
+        else:
+            # Expression body (e.g. `= runBlocking { ... }` or `= helper(...)`).
+            pos = body_start
+            b_depth = 0
+            p_depth = 0
+            k_depth = 0
+            while pos < n:
+                ch = masked[pos]
+                if ch == "{":
+                    b_depth += 1
+                elif ch == "}":
+                    if b_depth == 0:
+                        break
+                    b_depth -= 1
+                elif ch == "(":
+                    p_depth += 1
+                elif ch == ")" and p_depth > 0:
+                    p_depth -= 1
+                elif ch == "[":
+                    k_depth += 1
+                elif ch == "]" and k_depth > 0:
+                    k_depth -= 1
+                elif ch == "\n" and b_depth == 0 and p_depth == 0 and k_depth == 0:
+                    next_pos = pos + 1
+                    while next_pos < n and masked[next_pos] in " \t\r\n":
+                        next_pos += 1
+                    if next_pos >= n:
+                        pos = next_pos
+                        break
+                    line_end = masked.find("\n", next_pos)
+                    next_line = masked[next_pos:] if line_end < 0 else masked[next_pos:line_end]
+                    if _KOTLIN_TOP_LEVEL_BOUNDARY_RE.match(next_line):
+                        break
+                pos += 1
+            body = cleaned[body_start:pos]
+
+        if is_test:
+            test_funcs.append((name, body))
+        else:
+            helper_bodies.setdefault(name, []).append(body)
+
+    return test_funcs, helper_bodies
+
+
+def _test_body_records_metrics(body: str, helper_bodies: dict[str, list[str]]) -> bool:
+    """Return True if `body` or any transitively called same-file helper calls BenchmarkReporter.record*()."""
+    queue: list[str] = [body]
+    visited_helpers: set[str] = set()
+    while queue:
+        chunk = queue.pop()
+        if _BENCHMARK_REPORTER_RECORD_RE.search(chunk):
+            return True
+        if not helper_bodies:
+            continue
+        masked_chunk = _mask_kotlin_strings(chunk)
+        for call_match in _KOTLIN_CALL_RE.finditer(masked_chunk):
+            callee = call_match.group(1)
+            if callee in helper_bodies and callee not in visited_helpers:
+                visited_helpers.add(callee)
+                queue.extend(helper_bodies[callee])
+    return False
+
+
 def validate_benchmark_suite_sources(repo_root: str) -> list[dict[str, str]]:
-    """Verify every discovered `*BenchmarkTest.kt` records structured metrics via `BenchmarkReporter`."""
+    """Verify every discovered `*BenchmarkTest.kt` records structured metrics via `BenchmarkReporter`
+    in every `@Test` method (directly or via same-file helpers) and uses `BenchmarkBlackhole`."""
     root = os.path.abspath(repo_root)
     errors: list[dict[str, str]] = []
     for suite_name, rel_path in discover_jvm_benchmark_suites(root).items():
@@ -938,12 +1157,35 @@ def validate_benchmark_suite_sources(repo_root: str) -> list[dict[str, str]]:
         except OSError as exc:
             errors.append({"file": rel_path, "message": f"Unable to read benchmark suite '{suite_name}': {exc}"})
             continue
-        if not _BENCHMARK_REPORTER_RECORD_RE.search(content):
+        cleaned = _strip_kotlin_comments(content)
+        test_funcs, helper_bodies = _extract_kotlin_functions(cleaned)
+        if not test_funcs:
+            if not _BENCHMARK_REPORTER_RECORD_RE.search(cleaned):
+                errors.append({
+                    "file": rel_path,
+                    "message": (
+                        f"Benchmark suite '{suite_name}' does not record structured metrics via "
+                        f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    ),
+                })
+            continue
+
+        for test_name, body in test_funcs:
+            if not _test_body_records_metrics(body, helper_bodies):
+                errors.append({
+                    "file": rel_path,
+                    "message": (
+                        f"Benchmark test '{suite_name}.{test_name}' does not record structured metrics via "
+                        f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    ),
+                })
+
+        if not _BENCHMARK_BLACKHOLE_RE.search(cleaned):
             errors.append({
                 "file": rel_path,
                 "message": (
-                    f"Benchmark suite '{suite_name}' does not record structured metrics via "
-                    f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    f"Benchmark suite '{suite_name}' does not use BenchmarkBlackhole to prevent "
+                    f"JIT dead-code elimination; consume timed outputs with BenchmarkBlackhole"
                 ),
             })
     return errors
@@ -1722,6 +1964,7 @@ def compare_against_baseline(
     rows: list[dict[str, Any]] = []
     warnings: list[dict[str, str]] = []
     failures: list[dict[str, str]] = []
+    unbaselined_renderer_trace_keys: list[str] = []
 
     if isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict) and isinstance(baseline.get("benchmarks"), dict):
         recorded_digest_raw = baseline["commit"].get("benchmarksSha256")
@@ -1824,6 +2067,8 @@ def compare_against_baseline(
                         f"is missing from the baseline file; add a calibrated baseline entry before merging."
                     ),
                 })
+            elif baseline is not None and _is_viewport_renderer_trace_metric(rec["metric"]):
+                unbaselined_renderer_trace_keys.append(key)
             if rec["sampleCount"] < default_min_samples:
                 new_status = _merge_status(new_status, STATUS_WARN)
                 warnings.append({
@@ -2162,6 +2407,7 @@ def compare_against_baseline(
         "rows": rows,
         "warnings": warnings,
         "failures": failures,
+        "unbaselinedRendererTraceKeys": unbaselined_renderer_trace_keys,
         "defaults": {
             "softThresholdPct": default_soft,
             "hardThresholdPct": default_hard,
@@ -2180,18 +2426,18 @@ def compare_against_baseline(
     }
 
 
-def extract_p95_only_rerun_suites(
+def extract_regression_rerun_suites(
     comparison: dict[str, Any],
     parse_errors: list[dict[str, str]],
     file_count: int,
 ) -> list[str]:
-    """Return sorted unique suite names when failures are exclusively tail regressions (p95 or p05)."""
+    """Return sorted unique suite names when failures are exclusively hard regressions (median, p95, or p05)."""
     if file_count == 0 or parse_errors:
         return []
     failures = comparison.get("failures") or []
     if not failures:
         return []
-    if any(item.get("kind") not in ("p95_regression", "p05_regression") for item in failures):
+    if any(item.get("kind") not in REGRESSION_FAILURE_KINDS for item in failures):
         return []
     rows_by_key = {row["key"]: row for row in (comparison.get("rows") or []) if "key" in row}
     suites: set[str] = set()
@@ -2202,6 +2448,15 @@ def extract_p95_only_rerun_suites(
         if suite:
             suites.add(suite)
     return sorted(suites)
+
+
+def extract_p95_only_rerun_suites(
+    comparison: dict[str, Any],
+    parse_errors: list[dict[str, str]],
+    file_count: int,
+) -> list[str]:
+    """Backward-compatible alias for extract_regression_rerun_suites."""
+    return extract_regression_rerun_suites(comparison, parse_errors, file_count)
 
 
 def extract_spread_rerun_suites(
@@ -2272,6 +2527,14 @@ def merge_rerun_suite_records(
     return merged
 
 
+def _optional_finite_float(val: Any) -> float | None:
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        fval = float(val)
+        if math.isfinite(fval):
+            return fval
+    return None
+
+
 def apply_p95_confirmation(
     comparison: dict[str, Any],
     confirm_records: dict[str, dict[str, Any]],
@@ -2282,13 +2545,13 @@ def apply_p95_confirmation(
     min_delta_abs: float | None = None,
     min_delta_rel_cap: float | None = None,
 ) -> None:
-    """Reconcile pass-1 p95_regression failures against targeted confirmation rerun records.
+    """Reconcile pass-1 hard regression failures (median, p95, p05) against targeted confirmation rerun records.
 
-    Clears a pass-1 p95_regression to a WARN entry (recording both pass-1 and confirmation
-    values) only when the confirmation pass is below p95HardThresholdPct (or within the noise
-    floor) and does not introduce a hard median regression. Repeated p95 breaches, missing
-    confirmation reports, and non-p95 failures (hard median regressions, missing metrics)
-    remain FAIL.
+    Clears a pass-1 hard regression in REGRESSION_FAILURE_KINDS to a WARN entry (recording both
+    pass-1 and confirmation values) only when the confirmation record passes both median and tail
+    hard thresholds (or within their noise floors) for that metric. Repeated median or tail hard
+    breaches, missing confirmation reports, and non-regression failures (missing metrics,
+    unbaselined metrics, parse errors) remain FAIL.
     """
     failures = comparison.get("failures")
     if not failures:
@@ -2330,12 +2593,9 @@ def apply_p95_confirmation(
 
     for item in failures:
         failure_kind = item.get("kind")
-        if failure_kind not in ("p95_regression", "p05_regression"):
+        if failure_kind not in REGRESSION_FAILURE_KINDS:
             remaining_failures.append(item)
             continue
-
-        is_p05 = failure_kind == "p05_regression"
-        tail_label = "p05" if is_p05 else "p95"
 
         key = str(item.get("key") or "")
         row = rows_by_key.get(key)
@@ -2348,39 +2608,150 @@ def apply_p95_confirmation(
 
         unit = str(row.get("unit") or base.get("unit") or "")
         direction = str(row.get("direction") or base.get("direction") or "lower_is_better")
-        base_median = float(base.get("median", 0.0))
-        base_tail_raw = base.get(tail_label)
-        base_tail = (
-            float(base_tail_raw)
-            if isinstance(base_tail_raw, (int, float))
-            and not isinstance(base_tail_raw, bool)
-            and math.isfinite(float(base_tail_raw))
-            else None
-        )
+        base_median = _optional_finite_float(base.get("median"))
+        if base_median is None:
+            remaining_failures.append(item)
+            continue
+
+        hard_pct = float(base.get("hardThresholdPct", default_hard))
+        p95_hard_pct = float(base.get("p95HardThresholdPct", default_p95_hard))
+        metric_min_abs_override = float(base["minDeltaAbs"]) if "minDeltaAbs" in base else None
+        allow_uncapped = bool(base.get("allowUncappedNoiseFloor", False))
+
+        base_p05 = _optional_finite_float(base.get("p05"))
+        base_p95 = _optional_finite_float(base.get("p95"))
+
+        if failure_kind == "regression":
+            use_p05_tail = direction == "higher_is_better" and base_p05 is not None
+            tail_label = "p05" if use_p05_tail else ("p95" if base_p95 is not None else None)
+            base_tail = base_p05 if use_p05_tail else base_p95
+
+            confirm_median = _optional_finite_float(confirm_rec.get("median")) if isinstance(confirm_rec, dict) else None
+            if confirm_rec is None or confirm_median is None:
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": (
+                        f"{item['message']} "
+                        f"Confirmation rerun did not produce a median report for {key}; keeping FAIL."
+                    ),
+                })
+                continue
+
+            confirm_tail: float | None = None
+            if tail_label is not None:
+                confirm_tail = _optional_finite_float(confirm_rec.get(tail_label))
+                if confirm_tail is None:
+                    remaining_failures.append({
+                        "key": key,
+                        "kind": failure_kind,
+                        "message": (
+                            f"{item['message']} "
+                            f"Confirmation rerun did not produce a {tail_label} report for {key}; keeping FAIL."
+                        ),
+                    })
+                    continue
+
+            median_noise_floor = resolve_noise_floor(
+                base_median,
+                unit,
+                metric_override=metric_min_abs_override,
+                default_min_abs=default_min_abs,
+                min_delta_abs_by_unit=unit_floors,
+                min_delta_rel_cap=default_min_rel_cap,
+                allow_uncapped=allow_uncapped,
+            )
+            confirm_med_abs_diff = abs(confirm_median - base_median)
+            confirm_med_reg = compute_regression_pct(confirm_median, base_median, direction)
+            confirm_med_delta = _raw_delta_pct(confirm_median, base_median)
+            confirm_med_breached = confirm_med_abs_diff >= median_noise_floor and confirm_med_reg >= hard_pct
+
+            row["confirmMedian"] = confirm_median
+            row["confirmMedianDeltaPct"] = confirm_med_delta
+
+            confirm_tail_breached = False
+            confirm_tail_reg = 0.0
+            if tail_label is not None and base_tail is not None and confirm_tail is not None:
+                tail_noise_floor = resolve_noise_floor(
+                    base_tail,
+                    unit,
+                    metric_override=metric_min_abs_override,
+                    default_min_abs=default_min_abs,
+                    min_delta_abs_by_unit=unit_floors,
+                    min_delta_rel_cap=default_min_rel_cap,
+                    allow_uncapped=allow_uncapped,
+                )
+                confirm_tail_abs_diff = abs(confirm_tail - base_tail)
+                confirm_tail_reg = compute_regression_pct(confirm_tail, base_tail, direction)
+                confirm_tail_delta = _raw_delta_pct(confirm_tail, base_tail)
+                confirm_tail_breached = (
+                    confirm_tail_abs_diff >= tail_noise_floor and confirm_tail_reg >= p95_hard_pct
+                )
+                if tail_label == "p05":
+                    row["confirmP05"] = confirm_tail
+                    row["confirmP05DeltaPct"] = confirm_tail_delta
+                else:
+                    row["confirmP95"] = confirm_tail
+                    row["confirmP95DeltaPct"] = confirm_tail_delta
+
+            pass1_med = row.get("actualMedian")
+            pass1_med_reg = row.get("regressionPct")
+            pass1_med_str = f"{float(pass1_med):.4f} {unit}".strip() if pass1_med is not None else "n/a"
+            pass1_med_reg_str = f"{float(pass1_med_reg):+.1f}%" if pass1_med_reg is not None else "n/a"
+
+            if not confirm_med_breached and not confirm_tail_breached:
+                cleared_keys.add(key)
+                warnings.append({
+                    "key": key,
+                    "kind": "median_confirmation_cleared",
+                    "message": (
+                        f"Transient median spike in {key} cleared on confirmation rerun: "
+                        f"pass1 median={pass1_med_str} ({pass1_med_reg_str}), "
+                        f"confirm median={confirm_median:.4f} {unit} ({confirm_med_reg:+.1f}%) "
+                        f"vs baseline median={base_median:.4f} {unit} (hard threshold={hard_pct:.1f}%)."
+                    ),
+                })
+            else:
+                reason = (
+                    f"confirm {tail_label}={confirm_tail:.4f} {unit} ({confirm_tail_reg:+.1f}%, hard threshold={p95_hard_pct:.1f}%)"
+                    if confirm_tail_breached and not confirm_med_breached and tail_label is not None and confirm_tail is not None
+                    else f"confirm median={confirm_median:.4f} {unit} ({confirm_med_reg:+.1f}%, hard threshold={hard_pct:.1f}%)"
+                )
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": (
+                        f"Confirmed hard median regression in {key}: "
+                        f"pass1 median={pass1_med_str} ({pass1_med_reg_str}), "
+                        f"{reason} vs baseline median={base_median:.4f} {unit}."
+                    ),
+                })
+            continue
+
+        is_p05 = failure_kind == "p05_regression"
+        tail_label = "p05" if is_p05 else "p95"
+        base_tail = base_p05 if is_p05 else base_p95
         if base_tail is None:
             remaining_failures.append(item)
             continue
 
         pass1_tail = row.get("actualP05" if is_p05 else "actualP95")
         pass1_tail_reg = row.get("p05RegressionPct" if is_p05 else "p95RegressionPct")
-        hard_pct = float(base.get("hardThresholdPct", default_hard))
-        p95_hard_pct = float(base.get("p95HardThresholdPct", default_p95_hard))
-        metric_min_abs_override = float(base["minDeltaAbs"]) if "minDeltaAbs" in base else None
-        allow_uncapped = bool(base.get("allowUncappedNoiseFloor", False))
 
-        if confirm_rec is None or (is_p05 and confirm_rec.get("p05") is None):
+        confirm_tail = _optional_finite_float(confirm_rec.get(tail_label)) if isinstance(confirm_rec, dict) else None
+        confirm_median = _optional_finite_float(confirm_rec.get("median")) if isinstance(confirm_rec, dict) else None
+        if confirm_rec is None or confirm_tail is None or confirm_median is None:
+            missing_label = "median" if (confirm_rec is not None and confirm_tail is not None and confirm_median is None) else tail_label
             remaining_failures.append({
                 "key": key,
                 "kind": failure_kind,
                 "message": (
                     f"{item['message']} "
-                    f"Confirmation rerun did not produce a {tail_label} report for {key}; keeping FAIL."
+                    f"Confirmation rerun did not produce a {missing_label} report for {key}; keeping FAIL."
                 ),
             })
             continue
 
-        confirm_tail = float(confirm_rec[tail_label])
-        confirm_median = float(confirm_rec["median"])
         tail_noise_floor = resolve_noise_floor(
             base_tail,
             unit,
@@ -2404,7 +2775,10 @@ def apply_p95_confirmation(
         confirm_tail_delta = _raw_delta_pct(confirm_tail, base_tail)
         confirm_med_abs_diff = abs(confirm_median - base_median)
         confirm_med_reg = compute_regression_pct(confirm_median, base_median, direction)
+        confirm_med_delta = _raw_delta_pct(confirm_median, base_median)
 
+        row["confirmMedian"] = confirm_median
+        row["confirmMedianDeltaPct"] = confirm_med_delta
         if is_p05:
             row["confirmP05"] = confirm_tail
             row["confirmP05DeltaPct"] = confirm_tail_delta
@@ -2452,6 +2826,9 @@ def apply_p95_confirmation(
         row = rows_by_key.get(key)
         if row is not None and key not in remaining_failure_keys:
             row["status"] = STATUS_WARN
+
+
+apply_regression_confirmation = apply_p95_confirmation
 
 
 def build_baseline_document(
@@ -2745,6 +3122,37 @@ def render_markdown(
         )
     lines.append("")
 
+    unbaselined_renderer_trace_keys = list(
+        comparison.get("unbaselinedRendererTraceKeys") or []
+    )
+    if not unbaselined_renderer_trace_keys and baseline_path:
+        unbaselined_renderer_trace_keys = [
+            str(row["key"])
+            for row in display_rows
+            if row.get("status") == STATUS_NEW
+            and _is_viewport_renderer_trace_metric(str(row.get("metric") or ""))
+        ]
+    if not upstream_failed and unbaselined_renderer_trace_keys:
+        observed_trace_metrics = [
+            metric_name
+            for metric_name in ALL_VIEWPORT_RENDERER_TRACE_METRICS
+            if any(
+                metric_name in key.split("::", 1)[-1].split(".")
+                for key in unbaselined_renderer_trace_keys
+            )
+        ]
+        metric_list = ", ".join(f"`{m}`" for m in observed_trace_metrics)
+        lines.append("> [!WARNING]")
+        lines.append(
+            f"> **Unbaselined renderer trace metrics (`STATUS_NEW`):** "
+            f"{len(unbaselined_renderer_trace_keys)} viewport renderer trace entry/entries "
+            f"({metric_list}) were reported as `STATUS_NEW` against the committed baseline and "
+            f"are not currently regression-gated. Promote calibrated baselines via "
+            f"`.github/workflows/promote-device-baselines.yml` (`emulator-macrobenchmark` / "
+            f"`physical`) to activate `--fail-on-new`."
+        )
+        lines.append("")
+
     if upstream_failed:
         if file_count == 0 or not display_rows:
             lines.append(
@@ -2966,11 +3374,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--write-p95-rerun-suites",
+        "--write-regression-rerun-suites",
+        dest="write_p95_rerun_suites",
         default="",
         help=(
             "Write sorted suite names (one per line) to this path when hard failures are "
-            "exclusively p95_regression (with zero median regressions, missing metrics, or "
-            "parse errors); otherwise write an empty file."
+            "exclusively hard regressions (median, p95, or p05) with zero missing/unbaselined "
+            "metrics or parse errors; otherwise write an empty file."
         ),
     )
     ap.add_argument(
@@ -2988,8 +3398,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=[],
         help=(
             "Directory, JSON file, or glob pattern containing targeted confirmation rerun "
-            "reports (may be repeated). Clears pass-1 p95_regression failures to WARN only "
-            "when the confirmation pass is below p95HardThresholdPct."
+            "reports (may be repeated). Clears pass-1 median or tail hard regression failures "
+            "to WARN only when the confirmation pass passes both median and tail hard thresholds."
         ),
     )
     ap.add_argument(

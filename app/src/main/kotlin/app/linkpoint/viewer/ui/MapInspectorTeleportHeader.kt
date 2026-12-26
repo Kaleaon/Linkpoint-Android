@@ -31,6 +31,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -181,7 +182,14 @@ internal fun MapInspectorTeleportHeader(
                                     friendDisplayName,
                                 )
 
-                                TrackedFriendLocation.Status.LOCATED -> "$friendRegionName (${friendLoc.localX.toInt()}, ${friendLoc.localY.toInt()}) · grid ${friendLoc.gridX}, ${friendLoc.gridY}"
+                                TrackedFriendLocation.Status.LOCATED -> stringResource(
+                                    R.string.world_map_friend_located_coords,
+                                    LocaleFormatters.isolateBidi(friendRegionName),
+                                    LocaleFormatters.formatInteger(friendLoc.localX.toInt()),
+                                    LocaleFormatters.formatInteger(friendLoc.localY.toInt()),
+                                    LocaleFormatters.formatInteger(friendLoc.gridX),
+                                    LocaleFormatters.formatInteger(friendLoc.gridY),
+                                )
                             }
                             Text(
                                 text = statusText,

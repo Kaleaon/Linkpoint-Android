@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,7 +81,7 @@ internal fun OfflineGridIarPanel(
     var inspectedIar by remember { mutableStateOf<IarInspectResult?>(null) }
     var selectedFolderIds by remember { mutableStateOf<Set<UUID>>(emptySet()) }
     var iarNotice by remember { mutableStateOf<String?>(null) }
-    var inspectionGeneration by remember { mutableStateOf(0L) }
+    var inspectionGeneration by remember { mutableLongStateOf(0L) }
     var inspectionJob by remember { mutableStateOf<Job?>(null) }
 
     fun releaseInspection() {

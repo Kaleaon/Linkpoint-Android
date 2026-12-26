@@ -1402,14 +1402,16 @@ internal class ViewerSessionNotificationMuteHandler(
                 isMuted(speakerId, speakerName, MuteFlags.TEXT_CHAT) ||
                     (ownerId != null && isMuted(ownerId, "", MuteFlags.TEXT_CHAT))
             }
-            val mutedLocalTypers = _localTypingPeers.value
-                .filter { (peerId, peerName) ->
-                    !MuteListCodec.isLinden(peerName) && isMuted(peerId, peerName, MuteFlags.TEXT_CHAT)
+            synchronized(localTypingLock) {
+                val mutedLocalTypers = _localTypingPeers.value
+                    .filter { (peerId, peerName) ->
+                        !MuteListCodec.isLinden(peerName) && isMuted(peerId, peerName, MuteFlags.TEXT_CHAT)
+                    }
+                    .keys
+                if (mutedLocalTypers.isNotEmpty()) {
+                    mutedLocalTypers.forEach { localTypingPeerTracker.noteStop(it) }
+                    _localTypingPeers.update { it - mutedLocalTypers }
                 }
-                .keys
-            if (mutedLocalTypers.isNotEmpty()) {
-                mutedLocalTypers.forEach { localTypingPeerTracker.noteStop(it) }
-                _localTypingPeers.update { it - mutedLocalTypers }
             }
         }
     }
@@ -1656,8 +1658,10 @@ internal class ViewerSessionNotificationMuteHandler(
         description: String = "Uploaded from Linkpoint",
         expectedCost: Int? = null,
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         assetResources: Map<String, Any?>? = null,
+        groupMask: Int? = null,
+        everyoneMask: Int? = null,
     ): AssetUploadQuote {
         with(session) {
             requireConnected()
@@ -1677,15 +1681,19 @@ internal class ViewerSessionNotificationMuteHandler(
                 ?: Messages.NULL_UUID
             val cleanName = name.take(63)
             val cleanDesc = description.take(127)
+            val categoryDefaults = defaultCreationPermissions().forUploadAssetType(assetType, inventoryType)
+            val resolvedNextOwnerMask = nextOwnerMask ?: categoryDefaults.nextOwnerMask.toInt()
+            val resolvedGroupMask = groupMask ?: categoryDefaults.groupMask.toInt()
+            val resolvedEveryoneMask = everyoneMask ?: categoryDefaults.everyoneMask.toInt()
             val reqMap = linkedMapOf<String, Any?>(
                 "asset_type" to assetType,
                 "inventory_type" to inventoryType,
                 "folder_id" to targetFolder,
                 "name" to cleanName,
                 "description" to cleanDesc,
-                "everyone_mask" to 0,
-                "group_mask" to 0,
-                "next_owner_mask" to nextOwnerMask,
+                "everyone_mask" to resolvedEveryoneMask,
+                "group_mask" to resolvedGroupMask,
+                "next_owner_mask" to resolvedNextOwnerMask,
             )
             if (expectedCost != null) {
                 reqMap["expected_upload_cost"] = expectedCost
@@ -1728,7 +1736,7 @@ internal class ViewerSessionNotificationMuteHandler(
                 folderId = targetFolder,
                 name = cleanName,
                 description = cleanDesc,
-                nextOwnerMask = nextOwnerMask,
+                nextOwnerMask = resolvedNextOwnerMask,
                 uploaderUrl = uploader,
                 uploadPrice = quotedPrice.coerceAtLeast(0),
                 state = state,
@@ -1749,12 +1757,15 @@ internal class ViewerSessionNotificationMuteHandler(
         wearable: LLWearable,
         description: String = wearable.description.ifBlank { "Uploaded from Linkpoint" },
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): UUID {
         with(session) {
             requireConnected()
             val wearableType = wearable.wearableType
             val isBodyPart = wearableType?.isBodyPart == true
+            val wearableDefaults = defaultCreationPermissions().wearables
+            val resolvedNextOwnerMask = nextOwnerMask?.let { it.toLong() and 0xFFFFFFFFL }
+                ?: wearableDefaults.nextOwnerMask
             val (_, assetId, _) = persistWearableCopyViaUdp(
                 wearableType = wearableType,
                 wearableTypeCode = wearable.typeCode,
@@ -1763,7 +1774,9 @@ internal class ViewerSessionNotificationMuteHandler(
                 name = name,
                 description = description,
                 targetFolderId = targetFolderId,
-                nextOwnerMask = nextOwnerMask.toLong() and 0xFFFFFFFFL,
+                nextOwnerMask = resolvedNextOwnerMask,
+                groupMask = wearableDefaults.groupMask,
+                everyoneMask = wearableDefaults.everyoneMask,
             )
             return assetId
         }
@@ -1791,7 +1804,7 @@ internal class ViewerSessionNotificationMuteHandler(
             val step2 = http.post(
                 quote.uploaderUrl,
                 payload,
-                "application/octet-stream",
+                quote.uploadContentType,
                 mapOf("Accept" to "application/llsd+xml"),
                 60_000,
             )
@@ -1893,7 +1906,7 @@ internal class ViewerSessionNotificationMuteHandler(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = with(session) {
         requestAssetUploadQuote(
             assetType = "texture",
@@ -1916,7 +1929,7 @@ internal class ViewerSessionNotificationMuteHandler(
         name: String,
         description: String = "Snapshot from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = with(session) {
         requestAssetUploadQuote(
             assetType = "texture",
@@ -1941,7 +1954,7 @@ internal class ViewerSessionNotificationMuteHandler(
         assetResources: Map<String, Any?>,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = with(session) {
         requestAssetUploadQuote(
             assetType = "mesh",
@@ -1957,33 +1970,37 @@ internal class ViewerSessionNotificationMuteHandler(
         )
     }
 
+    private fun buildDefaultMeshAssetResources(
+        name: String,
+        llMeshBytes: ByteArray,
+    ): Map<String, Any?> = linkedMapOf(
+        "metric" to "MUT_Unspecified",
+        "mesh_list" to listOf(llMeshBytes),
+        "texture_list" to emptyList<ByteArray>(),
+        "instance_list" to listOf(
+            linkedMapOf(
+                "mesh" to 0,
+                "mesh_name" to name.take(63),
+                "position" to listOf(0.0, 0.0, 0.0),
+                "rotation" to listOf(0.0, 0.0, 0.0, 1.0),
+                "scale" to listOf(1.0, 1.0, 1.0),
+                "physics_shape_type" to 2,
+            ),
+        ),
+    )
+
     /** Convenience overload for requesting a mesh upload quote directly from encoded LLMesh bytes. */
     suspend fun requestMeshUploadQuote(
         name: String,
         llMeshBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote {
         with(session) {
-            val resources = linkedMapOf<String, Any?>(
-                "metric" to "MUT_Unspecified",
-                "mesh_list" to listOf(llMeshBytes),
-                "texture_list" to emptyList<ByteArray>(),
-                "instance_list" to listOf(
-                    linkedMapOf(
-                        "mesh" to 0,
-                        "mesh_name" to name.take(63),
-                        "position" to listOf(0.0, 0.0, 0.0),
-                        "rotation" to listOf(0.0, 0.0, 0.0, 1.0),
-                        "scale" to listOf(1.0, 1.0, 1.0),
-                        "physics_shape_type" to 2,
-                    ),
-                ),
-            )
             return requestMeshUploadQuote(
                 name = name,
-                assetResources = resources,
+                assetResources = buildDefaultMeshAssetResources(name, llMeshBytes),
                 description = description,
                 targetFolderId = targetFolderId,
                 nextOwnerMask = nextOwnerMask,
@@ -1996,7 +2013,7 @@ internal class ViewerSessionNotificationMuteHandler(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = with(session) {
         requestAssetUploadQuote(
             assetType = "sound",
@@ -2016,7 +2033,7 @@ internal class ViewerSessionNotificationMuteHandler(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = with(session) {
         requestAssetUploadQuote(
             assetType = "animation",
@@ -2036,7 +2053,7 @@ internal class ViewerSessionNotificationMuteHandler(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = with(session) {
         requestAssetUploadQuote(
             assetType = "material",
@@ -2057,7 +2074,7 @@ internal class ViewerSessionNotificationMuteHandler(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = with(session) {
         requestAssetUploadQuote(
             assetType = "notecard",
@@ -2078,7 +2095,7 @@ internal class ViewerSessionNotificationMuteHandler(
         name: String,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
     ): AssetUploadQuote = with(session) {
         requestAssetUploadQuote(
             assetType = "lsltext",
@@ -2103,7 +2120,7 @@ internal class ViewerSessionNotificationMuteHandler(
         imageBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult {
         with(session) {
@@ -2123,17 +2140,21 @@ internal class ViewerSessionNotificationMuteHandler(
         llMeshBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
         assetResources: Map<String, Any?>? = null,
     ): UploadedAssetResult {
         with(session) {
-            val activeQuote = quote ?: if (assetResources != null) {
-                requestMeshUploadQuote(name, assetResources, description, targetFolderId, nextOwnerMask)
-            } else {
-                requestMeshUploadQuote(name, llMeshBytes, description, targetFolderId, nextOwnerMask)
-            }
-            val res = confirmAssetUpload(activeQuote, llMeshBytes)
+            val effectiveResources = assetResources ?: buildDefaultMeshAssetResources(name, llMeshBytes)
+            val activeQuote = quote ?: requestMeshUploadQuote(
+                name = name,
+                assetResources = effectiveResources,
+                description = description,
+                targetFolderId = targetFolderId,
+                nextOwnerMask = nextOwnerMask,
+            )
+            val step2Payload = Llsd.toXml(effectiveResources).toByteArray(Charsets.UTF_8)
+            val res = confirmAssetUpload(activeQuote, step2Payload)
             return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
         }
     }
@@ -2144,7 +2165,7 @@ internal class ViewerSessionNotificationMuteHandler(
         wavBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult {
         with(session) {
@@ -2177,7 +2198,7 @@ internal class ViewerSessionNotificationMuteHandler(
         animBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult {
         with(session) {
@@ -2194,7 +2215,7 @@ internal class ViewerSessionNotificationMuteHandler(
         gltfMaterialBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult {
         with(session) {
@@ -2210,7 +2231,7 @@ internal class ViewerSessionNotificationMuteHandler(
         notecardBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult {
         with(session) {
@@ -2227,7 +2248,7 @@ internal class ViewerSessionNotificationMuteHandler(
         scriptBytes: ByteArray,
         description: String = "Uploaded from Linkpoint",
         targetFolderId: UUID? = null,
-        nextOwnerMask: Int = 581632,
+        nextOwnerMask: Int? = null,
         quote: AssetUploadQuote? = null,
     ): UploadedAssetResult {
         with(session) {

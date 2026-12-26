@@ -216,7 +216,7 @@ internal data class CopiedFaceParameters(
 }
 
 /** Typed status banner state for Build Studio (distinguishes error vs success styling). */
-internal data class BuildStudioStatus(
+data class BuildStudioStatus(
     val message: String,
     val isError: Boolean = false,
 )

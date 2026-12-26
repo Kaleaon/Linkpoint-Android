@@ -979,7 +979,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.55f),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_error_banner"),
@@ -1037,7 +1037,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-                borderColor = cs.error.copy(alpha = 0.45f),
+                borderColor = cs.error,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_disconnected_banner"),
@@ -1072,7 +1072,7 @@ private fun BodyShapeStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerLow,
-                borderColor = cs.primary.copy(alpha = 0.45f),
+                borderColor = cs.primary,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("shape_sync_success_banner"),
@@ -1104,7 +1104,7 @@ private fun BodyShapeStatusBanner(
         ThemedSurface(
             shape = MaterialTheme.shapes.small,
             containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
-            borderColor = cs.error.copy(alpha = 0.55f),
+            borderColor = cs.error,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("shape_xml_error_banner"),
@@ -1273,5 +1273,9 @@ internal fun shapeCategoryLabel(category: String): String = when (category) {
     "Mouth" -> stringResource(R.string.settings_outfits_appearance_shape_category_mouth)
     "Nose" -> stringResource(R.string.settings_outfits_appearance_shape_category_nose)
     "Torso" -> stringResource(R.string.settings_outfits_appearance_shape_category_torso)
+    VisualParams.PHYSICS_CAT_BREAST_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_bounce)
+    VisualParams.PHYSICS_CAT_BREAST_CLEAVAGE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_breast_cleavage_sway)
+    VisualParams.PHYSICS_CAT_BELLY_BOUNCE -> stringResource(R.string.settings_outfits_appearance_physics_cat_belly_bounce)
+    VisualParams.PHYSICS_CAT_BUTT_BOUNCE_SWAY -> stringResource(R.string.settings_outfits_appearance_physics_cat_butt_bounce_sway)
     else -> category
 }

@@ -74,6 +74,15 @@
       "composable": "SoundScreen"
     },
     {
+      "id": "performance_deck",
+      "name": "Performance Deck",
+      "tier": "android_only",
+      "routeType": "more_screen",
+      "moreScreenEnum": "PERFORMANCE_DECK",
+      "sourceFile": "PerformanceDeckScreen.kt",
+      "composable": "PerformanceDeckScreen"
+    },
+    {
       "id": "asset_blacklist",
       "name": "Asset Blacklist",
       "tier": "android_only",

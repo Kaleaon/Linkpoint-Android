@@ -1,3 +1,4 @@
+import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.llsd.LlsdBinary
@@ -46,15 +47,27 @@ internal enum class OarWorkloadProfile(
     val description: String,
 ) {
     DEFAULT("default", "Legacy 15-object protocol verification OAR"),
-    SPARSE_BASELINE("sparse-baseline", "Low-object baseline region with basic prims, minimal textures, and one parcel"),
-    DENSE_PBR("dense-pbr", "High-density region with multi-LOD meshes, complex prims, linksets, and glTF PBR materials"),
-    CROWDED_AVATARS("crowded-avatars", "Avatar gathering region with rigged meshes, BoM wearables, and Animesh objects"),
-    TELEPORT_CHURN("teleport-churn", "Multi-region teleport workload with region-disjoint textures for cache turnover"),
+    SPARSE_BASELINE(
+        CanonicalWorkloads.SPARSE_BASELINE_ID,
+        CanonicalWorkloads.tierById(CanonicalWorkloads.SPARSE_BASELINE_ID).description,
+    ),
+    DENSE_PBR(
+        CanonicalWorkloads.DENSE_PBR_ID,
+        CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID).description,
+    ),
+    CROWDED_AVATARS(
+        CanonicalWorkloads.CROWDED_AVATARS_ID,
+        CanonicalWorkloads.tierById(CanonicalWorkloads.CROWDED_AVATARS_ID).description,
+    ),
+    TELEPORT_CHURN(
+        CanonicalWorkloads.TELEPORT_CHURN_ID,
+        CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID).description,
+    ),
     ;
 
     companion object {
         val CANONICAL: List<OarWorkloadProfile> =
-            listOf(SPARSE_BASELINE, DENSE_PBR, CROWDED_AVATARS, TELEPORT_CHURN)
+            CanonicalWorkloads.tierIds.map { fromCliName(it) }
 
         fun fromCliName(raw: String): OarWorkloadProfile = entries.firstOrNull { it.cliName.equals(raw.trim(), ignoreCase = true) }
             ?: throw IllegalArgumentException(
@@ -153,7 +166,33 @@ private class Prim(
     val materialIds: List<UUID> = emptyList(),
     /** When true, emits ExtraParams PARAMS_EXTENDED_MESH (0x70) with FLAG_ANIMESH. */
     val isAnimesh: Boolean = false,
-)
+) {
+    fun withParticles(
+        particles: ByteArray?,
+        children: List<Prim> = this.children,
+    ): Prim = Prim(
+        name = name,
+        x = x,
+        y = y,
+        z = z,
+        sx = sx,
+        sy = sy,
+        sz = sz,
+        profileCurve = profileCurve,
+        pathCurve = pathCurve,
+        hollow = hollow,
+        twist = twist,
+        taper = taper,
+        faces = faces,
+        sculpt = sculpt,
+        text = text,
+        particles = particles,
+        children = children,
+        sound = sound,
+        materialIds = materialIds,
+        isAnimesh = isAnimesh,
+    )
+}
 
 private fun b64(b: ByteArray) = Base64.Default.encode(b)
 
@@ -673,27 +712,67 @@ private fun buildDefaultWorkloadSpec(): WorkloadSpec {
     )
 }
 
+private fun applyCanonicalParticleEmitters(
+    prims: List<Prim>,
+    particleEmitterCount: Int,
+    texIds: List<UUID>,
+): List<Prim> {
+    if (particleEmitterCount <= 0 || texIds.isEmpty()) return prims
+    var remaining = particleEmitterCount
+    var texCursor = 0
+    fun nextParticleBlock(): ByteArray? = if (remaining > 0) {
+        remaining--
+        val texId = texIds[texCursor % texIds.size]
+        texCursor++
+        Wire.particleBlock(textureId = texId)
+    } else {
+        null
+    }
+    return prims.map { prim ->
+        val updatedParticles = prim.particles ?: nextParticleBlock()
+        val updatedChildren =
+            if (prim.children.isEmpty() || remaining <= 0) {
+                prim.children
+            } else {
+                prim.children.map { child ->
+                    val childParticles = child.particles ?: nextParticleBlock()
+                    if (childParticles != null && child.particles == null) {
+                        child.withParticles(particles = childParticles)
+                    } else {
+                        child
+                    }
+                }
+            }
+        if (updatedParticles !== prim.particles || updatedChildren !== prim.children) {
+            prim.withParticles(particles = updatedParticles, children = updatedChildren)
+        } else {
+            prim
+        }
+    }
+}
+
 private fun buildSparseBaselineSpec(
     seed: Long,
     regionIndex: Int,
 ): WorkloadSpec {
-    val ns = "sparse-baseline-$seed-$regionIndex"
+    val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.SPARSE_BASELINE_ID)
+    val ns = "${tier.id}-$seed-$regionIndex"
     val assets = LinkedHashMap<String, ByteArray>()
     val texIds =
-        List(3) { i ->
+        List(tier.textureBudgetPerRegion) { i ->
             val u = deterministicUuid("$ns-tex-$i")
             val size = if (i == 0) 512 else 256
             assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-tex-$i", size = size)
             u
         }
     val face0 = Wire.textureEntry(FaceSpec(texIds[0], repeatU = 2f, repeatV = 2f))
-    val face1 = Wire.textureEntry(FaceSpec(texIds[1]))
-    val face2 = Wire.textureEntry(FaceSpec(texIds[2], color = floatArrayOf(0.9f, 0.95f, 1f, 1f)))
+    val face1 = Wire.textureEntry(FaceSpec(texIds[1 % texIds.size]))
+    val face2 = Wire.textureEntry(FaceSpec(texIds[2 % texIds.size], color = floatArrayOf(0.9f, 0.95f, 1f, 1f)))
 
     val cx = 128f
     val cy = 128f
     val z = 28f
-    val prims =
+    val baseStandalone =
         listOf(
             Prim("Baseline Floor", cx, cy, z - 2f, 24f, 24f, 0.5f, faces = face0),
             Prim("Baseline Box A", cx - 6f, cy - 4f, z, 2f, 2f, 2f, faces = face1),
@@ -705,25 +784,63 @@ private fun buildSparseBaselineSpec(
             Prim("Baseline Pillar NE", cx + 10f, cy + 10f, z + 1f, 1f, 1f, 4f, faces = face0),
             Prim("Baseline Pillar SW", cx - 10f, cy - 10f, z + 1f, 1f, 1f, 4f, faces = face0),
             Prim("Baseline Pillar SE", cx + 10f, cy - 10f, z + 1f, 1f, 1f, 4f, faces = face0),
+            Prim("Baseline Sign", cx, cy, z + 3f, 2f, 0.2f, 1f, text = "Sparse Baseline (seed=$seed)", faces = face2),
+        )
+    val prims = ArrayList<Prim>(tier.rootPrimCount)
+    for (i in 0 until tier.standaloneRootPrimCount) {
+        prims +=
+            if (i < baseStandalone.size) {
+                baseStandalone[i]
+            } else {
+                val extra = i - baseStandalone.size
+                Prim(
+                    "Baseline Extra $extra",
+                    cx - 12f + (extra % 6) * 4f,
+                    cy - 12f - (extra / 6) * 4f,
+                    z,
+                    1.5f,
+                    1.5f,
+                    1.5f,
+                    faces = Wire.textureEntry(FaceSpec(texIds[i % texIds.size])),
+                )
+            }
+    }
+    for (linkIdx in 0 until tier.linksetCount) {
+        val childCount = (tier.primsPerLinkset - 1).coerceAtLeast(0)
+        val children =
+            List(childCount) { childIdx ->
+                when (childIdx) {
+                    0 -> Prim("Baseline Linkset Top", 0f, 0f, 1.2f, 2f, 1f, 1f, faces = face2)
+
+                    1 -> Prim("Baseline Linkset Cap", 0f, 0f, 2.2f, 1f, 1f, 0.5f, profileCurve = 0, faces = face0)
+
+                    else -> Prim(
+                        "Baseline Linkset Child $childIdx",
+                        0f,
+                        0f,
+                        2.2f + (childIdx - 1) * 0.8f,
+                        1f,
+                        1f,
+                        0.5f,
+                        faces = face1,
+                    )
+                }
+            }
+        prims +=
             Prim(
-                "Baseline Linkset",
-                cx,
+                if (linkIdx == 0) "Baseline Linkset" else "Baseline Linkset $linkIdx",
+                cx + linkIdx * 4f,
                 cy - 8f,
                 z,
                 3f,
                 1.5f,
                 1f,
                 faces = face1,
-                children =
-                listOf(
-                    Prim("Baseline Linkset Top", 0f, 0f, 1.2f, 2f, 1f, 1f, faces = face2),
-                    Prim("Baseline Linkset Cap", 0f, 0f, 2.2f, 1f, 1f, 0.5f, profileCurve = 0, faces = face0),
-                ),
-            ),
-            Prim("Baseline Sign", cx, cy, z + 3f, 2f, 0.2f, 1f, text = "Sparse Baseline (seed=$seed)", faces = face2),
-        )
+                children = children,
+            )
+    }
     return WorkloadSpec(
-        prims = prims,
+        prims = applyCanonicalParticleEmitters(prims, tier.particleEmitterCount, texIds),
         assets = assets,
         parcelId = deterministicUuid("$ns-parcel"),
         parcelName = "Sparse Baseline Parcel",
@@ -736,12 +853,13 @@ private fun buildDensePbrSpec(
     seed: Long,
     regionIndex: Int,
 ): WorkloadSpec {
-    val ns = "dense-pbr-$seed-$regionIndex"
+    val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.DENSE_PBR_ID)
+    val ns = "${tier.id}-$seed-$regionIndex"
     val assets = LinkedHashMap<String, ByteArray>()
 
-    // 18 procedural J2K textures (realistic 256x256 and 512x512 across TextureEntry and PBR material slots)
+    // Procedural J2K textures (realistic 256x256 and 512x512 across TextureEntry and PBR material slots)
     val texIds =
-        List(18) { i ->
+        List(tier.textureBudgetPerRegion) { i ->
             val u = deterministicUuid("$ns-tex-$i")
             val comps = if (i % 6 == 5) 4 else 3
             val size = if (i % 3 == 0) 512 else 256
@@ -749,21 +867,27 @@ private fun buildDensePbrSpec(
             u
         }
 
-    // 4 distinct multi-LOD LLMesh assets
+    // Distinct multi-LOD LLMesh assets
     val meshIds =
-        List(4) { variant ->
+        List(tier.staticMeshVariantCount) { variant ->
             val u = deterministicUuid("$ns-mesh-$variant")
             assets["assets/${u}_mesh.llmesh"] = multiLodMesh(variant)
             u
         }
 
-    // 1 sculpt map
-    val sculptId = deterministicUuid("$ns-sculpt-0")
-    assets["assets/${sculptId}_texture.jp2"] = bundledResource("sculpt_sphere.j2k")
+    // Sculpt map (embedded when sculptCount > 0)
+    val sculptId =
+        if (tier.sculptCount > 0) {
+            val u = deterministicUuid("$ns-sculpt-0")
+            assets["assets/${u}_texture.jp2"] = bundledResource("sculpt_sphere.j2k")
+            u
+        } else {
+            null
+        }
 
-    // 6 glTF 2.0 PBR materials referencing embedded textures
+    // glTF 2.0 PBR materials referencing embedded textures
     val materialIds =
-        List(6) { m ->
+        List(tier.pbrMaterialCount) { m ->
             val u = deterministicUuid("$ns-pbr-mat-$m")
             val baseTex = texIds[(m * 3) % texIds.size]
             val normalTex = texIds[(m * 3 + 1) % texIds.size]
@@ -785,114 +909,168 @@ private fun buildDensePbrSpec(
             u
         }
 
-    val prims = ArrayList<Prim>()
+    val prims = ArrayList<Prim>(tier.rootPrimCount)
     val startX = 92f
     val startY = 92f
     val baseZ = 28f
+    val gridRootCount = tier.rootPrimCount - tier.linksetCount
+    var remainingMeshes = tier.rootMeshCount
+    var remainingSculpts = tier.sculptCount
+    var remainingPlain = tier.standaloneRootPrimCount
 
-    // 10x10 dense grid = 100 root objects (mix of multi-LOD meshes, complex prims, sculpts, and PBR materials)
-    for (row in 0 until 10) {
-        for (col in 0 until 10) {
-            val idx = row * 10 + col
-            val x = startX + col * 7.5f
-            val y = startY + row * 7.5f
-            val z = baseZ + (idx % 3) * 1.5f
-            val texA = texIds[idx % texIds.size]
-            val texB = texIds[(idx + 5) % texIds.size]
-            val matId = materialIds[idx % materialIds.size]
-            val faceEntry =
-                Wire.textureEntry(
-                    FaceSpec(texA, repeatU = 2f, repeatV = 2f),
-                    mapOf(1 to FaceSpec(texB)),
-                )
-            val prim =
-                when (idx % 5) {
-                    0 ->
-                        Prim(
-                            name = "DenseMesh_${row}_$col",
-                            x = x,
-                            y = y,
-                            z = z,
-                            sx = 2.2f,
-                            sy = 2.2f,
-                            sz = 3.2f,
-                            profileCurve = 0,
-                            sculpt = meshIds[idx % meshIds.size] to 5,
-                            faces = faceEntry,
-                            materialIds = listOf(matId),
-                        )
-
-                    1 ->
-                        Prim(
-                            name = "DenseTwisted_${row}_$col",
-                            x = x,
-                            y = y,
-                            z = z,
-                            sx = 1.8f,
-                            sy = 1.8f,
-                            sz = 3.5f,
-                            hollow = 40000,
-                            twist = 60,
-                            taper = 30,
-                            faces = faceEntry,
-                            materialIds = listOf(matId),
-                        )
-
-                    2 ->
-                        Prim(
-                            name = "DenseTorus_${row}_$col",
-                            x = x,
-                            y = y,
-                            z = z,
-                            sx = 2.4f,
-                            sy = 2.4f,
-                            sz = 1.0f,
-                            profileCurve = 0,
-                            pathCurve = 32,
-                            faces = faceEntry,
-                            materialIds = listOf(matId),
-                        )
-
-                    3 ->
-                        Prim(
-                            name = "DenseSculpt_${row}_$col",
-                            x = x,
-                            y = y,
-                            z = z,
-                            sx = 2.0f,
-                            sy = 2.0f,
-                            sz = 2.0f,
-                            profileCurve = 0,
-                            sculpt = sculptId to 1,
-                            faces = faceEntry,
-                        )
-
-                    else ->
-                        Prim(
-                            name = "DensePbrBox_${row}_$col",
-                            x = x,
-                            y = y,
-                            z = z,
-                            sx = 2.0f,
-                            sy = 2.0f,
-                            sz = 2.0f,
-                            faces = faceEntry,
-                            materialIds = listOf(matId),
-                        )
+    // Dense grid of root objects (exact counts of multi-LOD meshes, sculpts, and complex PBR prims)
+    for (idx in 0 until gridRootCount) {
+        val row = idx / 10
+        val col = idx % 10
+        val x = startX + col * 7.5f
+        val y = startY + row * 7.5f
+        val z = baseZ + (idx % 3) * 1.5f
+        val texA = texIds[idx % texIds.size]
+        val texB = texIds[(idx + 5) % texIds.size]
+        val matList = if (materialIds.isNotEmpty()) listOf(materialIds[idx % materialIds.size]) else emptyList()
+        val faceEntry =
+            Wire.textureEntry(
+                FaceSpec(texA, repeatU = 2f, repeatV = 2f),
+                mapOf(1 to FaceSpec(texB)),
+            )
+        val kind =
+            when {
+                idx % 5 == 0 && remainingMeshes > 0 -> 0
+                idx % 5 == 3 && remainingSculpts > 0 -> 3
+                remainingPlain > 0 -> idx % 5
+                remainingMeshes > 0 -> 0
+                else -> 3
+            }
+        val prim =
+            when (kind) {
+                0 -> {
+                    remainingMeshes--
+                    Prim(
+                        name = "DenseMesh_${row}_$col",
+                        x = x,
+                        y = y,
+                        z = z,
+                        sx = 2.2f,
+                        sy = 2.2f,
+                        sz = 3.2f,
+                        profileCurve = 0,
+                        sculpt = meshIds[idx % meshIds.size] to 5,
+                        faces = faceEntry,
+                        materialIds = matList,
+                    )
                 }
-            prims += prim
-        }
+
+                3 -> {
+                    remainingSculpts--
+                    Prim(
+                        name = "DenseSculpt_${row}_$col",
+                        x = x,
+                        y = y,
+                        z = z,
+                        sx = 2.0f,
+                        sy = 2.0f,
+                        sz = 2.0f,
+                        profileCurve = 0,
+                        sculpt = sculptId!! to 1,
+                        faces = faceEntry,
+                    )
+                }
+
+                1 -> {
+                    remainingPlain--
+                    Prim(
+                        name = "DenseTwisted_${row}_$col",
+                        x = x,
+                        y = y,
+                        z = z,
+                        sx = 1.8f,
+                        sy = 1.8f,
+                        sz = 3.5f,
+                        hollow = 40000,
+                        twist = 60,
+                        taper = 30,
+                        faces = faceEntry,
+                        materialIds = matList,
+                    )
+                }
+
+                2 -> {
+                    remainingPlain--
+                    Prim(
+                        name = "DenseTorus_${row}_$col",
+                        x = x,
+                        y = y,
+                        z = z,
+                        sx = 2.4f,
+                        sy = 2.4f,
+                        sz = 1.0f,
+                        profileCurve = 0,
+                        pathCurve = 32,
+                        faces = faceEntry,
+                        materialIds = matList,
+                    )
+                }
+
+                else -> {
+                    remainingPlain--
+                    Prim(
+                        name = "DensePbrBox_${row}_$col",
+                        x = x,
+                        y = y,
+                        z = z,
+                        sx = 2.0f,
+                        sy = 2.0f,
+                        sz = 2.0f,
+                        faces = faceEntry,
+                        materialIds = matList,
+                    )
+                }
+            }
+        prims += prim
     }
 
-    // 20 multi-child linksets (3 prims each = 60 more prims, total 160 prims across 120 root objects)
-    for (i in 0 until 20) {
+    // Multi-child linksets (exact linksetCount and primsPerLinkset from contract)
+    val childCountPerLinkset = (tier.primsPerLinkset - 1).coerceAtLeast(0)
+    var remainingLinksetMeshes = tier.linksetMeshChildCount
+    for (i in 0 until tier.linksetCount) {
         val x = 84f + (i % 10) * 9f
-        val y = if (i < 10) 82f else 172f
+        val y = if (i < 10) 82f else 172f + ((i - 10) / 10) * 9f
         val z = baseZ
         val texA = texIds[(i * 2) % texIds.size]
         val texB = texIds[(i * 2 + 1) % texIds.size]
-        val matId = materialIds[i % materialIds.size]
-        val meshId = meshIds[i % meshIds.size]
+        val matList = if (materialIds.isNotEmpty()) listOf(materialIds[i % materialIds.size]) else emptyList()
+        val children =
+            List(childCountPerLinkset) { childIdx ->
+                if (childIdx == 0 && remainingLinksetMeshes > 0 && meshIds.isNotEmpty()) {
+                    remainingLinksetMeshes--
+                    Prim(
+                        name = "DenseLinkset_${i}_MeshChild",
+                        x = 0f,
+                        y = 0f,
+                        z = 1.8f,
+                        sx = 1.6f,
+                        sy = 1.6f,
+                        sz = 2.0f,
+                        profileCurve = 0,
+                        sculpt = meshIds[i % meshIds.size] to 5,
+                        faces = Wire.textureEntry(FaceSpec(texB)),
+                        materialIds = matList,
+                    )
+                } else {
+                    Prim(
+                        name = "DenseLinkset_${i}_SphereChild_$childIdx",
+                        x = 0f,
+                        y = 0f,
+                        z = 1.8f + childIdx * 1.6f,
+                        sx = 1.0f,
+                        sy = 1.0f,
+                        sz = 1.0f,
+                        profileCurve = 5,
+                        pathCurve = 32,
+                        faces = Wire.textureEntry(FaceSpec(texA, fullbright = true, glow = 0.25f)),
+                    )
+                }
+            }
         prims +=
             Prim(
                 name = "DenseLinkset_$i",
@@ -903,40 +1081,13 @@ private fun buildDensePbrSpec(
                 sy = 2.5f,
                 sz = 1.0f,
                 faces = Wire.textureEntry(FaceSpec(texA)),
-                materialIds = listOf(matId),
-                children =
-                listOf(
-                    Prim(
-                        name = "DenseLinkset_${i}_MeshChild",
-                        x = 0f,
-                        y = 0f,
-                        z = 1.8f,
-                        sx = 1.6f,
-                        sy = 1.6f,
-                        sz = 2.0f,
-                        profileCurve = 0,
-                        sculpt = meshId to 5,
-                        faces = Wire.textureEntry(FaceSpec(texB)),
-                        materialIds = listOf(matId),
-                    ),
-                    Prim(
-                        name = "DenseLinkset_${i}_SphereChild",
-                        x = 0f,
-                        y = 0f,
-                        z = 3.4f,
-                        sx = 1.0f,
-                        sy = 1.0f,
-                        sz = 1.0f,
-                        profileCurve = 5,
-                        pathCurve = 32,
-                        faces = Wire.textureEntry(FaceSpec(texA, fullbright = true, glow = 0.25f)),
-                    ),
-                ),
+                materialIds = matList,
+                children = children,
             )
     }
 
     return WorkloadSpec(
-        prims = prims,
+        prims = applyCanonicalParticleEmitters(prims, tier.particleEmitterCount, texIds),
         assets = assets,
         parcelId = deterministicUuid("$ns-parcel"),
         parcelName = "Dense PBR & Mesh Benchmark Parcel",
@@ -949,19 +1100,20 @@ private fun buildCrowdedAvatarsSpec(
     seed: Long,
     regionIndex: Int,
 ): WorkloadSpec {
-    val ns = "crowded-avatars-$seed-$regionIndex"
+    val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.CROWDED_AVATARS_ID)
+    val ns = "${tier.id}-$seed-$regionIndex"
     val assets = LinkedHashMap<String, ByteArray>()
 
-    // 10 deterministic textures (realistic 256x256 and 512x512 plaza surfaces + BoM/wearable skin/clothing bake textures)
+    // Deterministic textures (realistic 256x256 and 512x512 plaza surfaces + BoM/wearable skin/clothing bake textures)
     val texIds =
-        List(10) { i ->
+        List(tier.textureBudgetPerRegion) { i ->
             val u = deterministicUuid("$ns-bom-tex-$i")
             val size = if (i % 2 == 0) 512 else 256
             assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed, "$ns-bom-tex-$i", size = size)
             u
         }
 
-    // 4 deterministic LLWearable v22 BoM wearable assets (skin bodypart + shirt, pants, tattoo clothing layers)
+    // Deterministic LLWearable v22 BoM wearable assets (skin bodypart + shirt, pants, tattoo clothing layers)
     val bomWearables =
         listOf(
             Triple(
@@ -973,9 +1125,9 @@ private fun buildCrowdedAvatarsSpec(
                     description = "Deterministic BoM skin wearable for crowded-avatars workload",
                     creatorId = OWNER,
                     ownerId = OWNER,
-                ).withTexture(AvatarTextureSlots.HEAD_BODYPAINT, texIds[4])
-                    .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, texIds[5])
-                    .withTexture(AvatarTextureSlots.LOWER_BODYPAINT, texIds[6]),
+                ).withTexture(AvatarTextureSlots.HEAD_BODYPAINT, texIds[4 % texIds.size])
+                    .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, texIds[5 % texIds.size])
+                    .withTexture(AvatarTextureSlots.LOWER_BODYPAINT, texIds[6 % texIds.size]),
             ),
             Triple(
                 "$ns-bom-shirt",
@@ -986,7 +1138,7 @@ private fun buildCrowdedAvatarsSpec(
                     description = "Deterministic BoM shirt wearable for crowded-avatars workload",
                     creatorId = OWNER,
                     ownerId = OWNER,
-                ).withTexture(AvatarTextureSlots.UPPER_SHIRT, texIds[7]),
+                ).withTexture(AvatarTextureSlots.UPPER_SHIRT, texIds[7 % texIds.size]),
             ),
             Triple(
                 "$ns-bom-pants",
@@ -997,7 +1149,7 @@ private fun buildCrowdedAvatarsSpec(
                     description = "Deterministic BoM pants wearable for crowded-avatars workload",
                     creatorId = OWNER,
                     ownerId = OWNER,
-                ).withTexture(AvatarTextureSlots.LOWER_PANTS, texIds[8]),
+                ).withTexture(AvatarTextureSlots.LOWER_PANTS, texIds[8 % texIds.size]),
             ),
             Triple(
                 "$ns-bom-tattoo",
@@ -1008,17 +1160,17 @@ private fun buildCrowdedAvatarsSpec(
                     description = "Deterministic BoM tattoo overlay for crowded-avatars workload",
                     creatorId = OWNER,
                     ownerId = OWNER,
-                ).withTexture(AvatarTextureSlots.HEAD_TATTOO, texIds[2])
-                    .withTexture(AvatarTextureSlots.UPPER_TATTOO, texIds[3])
-                    .withTexture(AvatarTextureSlots.LOWER_TATTOO, texIds[9]),
+                ).withTexture(AvatarTextureSlots.HEAD_TATTOO, texIds[2 % texIds.size])
+                    .withTexture(AvatarTextureSlots.UPPER_TATTOO, texIds[3 % texIds.size])
+                    .withTexture(AvatarTextureSlots.LOWER_TATTOO, texIds[9 % texIds.size]),
             ),
         )
-    for ((key, suffix, wearable) in bomWearables) {
+    for ((key, suffix, wearable) in bomWearables.take(tier.bomWearableCount)) {
         val u = deterministicUuid(key)
         assets["assets/${u}_$suffix"] = wearable.serializeBytes()
     }
 
-    // 4 rigged LLMesh assets using standard Second Life skeleton joints
+    // Rigged LLMesh assets using standard Second Life skeleton joints
     val jointSets =
         listOf(
             listOf("mShoulderLeft", "mElbowLeft", "mWristLeft", "mHandThumb1Left"),
@@ -1027,7 +1179,8 @@ private fun buildCrowdedAvatarsSpec(
             listOf("mHipLeft", "mKneeLeft", "mAnkleLeft", "mFootLeft"),
         )
     val riggedMeshIds =
-        jointSets.mapIndexed { i, joints ->
+        List(tier.riggedMeshVariantCount) { i ->
+            val joints = jointSets[i % jointSets.size]
             val u = if (i == 0) Wire.RIGGED_LIMB_ID else deterministicUuid("$ns-rigged-mesh-$i")
             assets["assets/${u}_mesh.llmesh"] = Wire.riggedLimbMesh(jointNames = joints)
             u
@@ -1040,30 +1193,86 @@ private fun buildCrowdedAvatarsSpec(
     val cx = 128f
     val cy = 128f
     val z = 28f
-    val prims = ArrayList<Prim>()
+    val prims = ArrayList<Prim>(tier.rootPrimCount)
 
-    // Gathering plaza floor & stage linkset
-    prims += Prim("Crowd Plaza Deck", cx, cy, z - 2f, 36f, 36f, 0.5f, faces = Wire.textureEntry(FaceSpec(texIds[0], repeatU = 6f, repeatV = 6f)))
-    prims +=
-        Prim(
-            name = "Crowd Stage",
-            x = cx,
-            y = cy + 12f,
-            z = z - 1f,
-            sx = 12f,
-            sy = 6f,
-            sz = 1f,
-            faces = Wire.textureEntry(FaceSpec(texIds[1])),
-            children =
-            listOf(
-                Prim("Stage Backdrop", 0f, 2.5f, 3f, 12f, 0.3f, 5f, faces = Wire.textureEntry(FaceSpec(texIds[2]))),
-                Prim("Stage Banner", 0f, 2.2f, 5.8f, 8f, 0.2f, 1f, text = "Crowded Avatar & Animesh Benchmark", faces = Wire.textureEntry(FaceSpec(texIds[3]))),
+    // Gathering plaza floor & stage linksets
+    val baseProps =
+        listOf(
+            Prim("Crowd Plaza Deck", cx, cy, z - 2f, 36f, 36f, 0.5f, faces = Wire.textureEntry(FaceSpec(texIds[0], repeatU = 6f, repeatV = 6f))),
+            Prim("Plaza Bench 0", cx - 12f, cy - 10f, z - 1f, 3.5f, 1f, 0.7f, faces = Wire.textureEntry(FaceSpec(texIds[6 % texIds.size]))),
+            Prim("Plaza Bench 1", cx + 12f, cy - 10f, z - 1f, 3.5f, 1f, 0.7f, faces = Wire.textureEntry(FaceSpec(texIds[7 % texIds.size]))),
+            Prim("Plaza Bench 2", cx - 12f, cy + 4f, z - 1f, 3.5f, 1f, 0.7f, faces = Wire.textureEntry(FaceSpec(texIds[8 % texIds.size]))),
+            Prim("Plaza Bench 3", cx + 12f, cy + 4f, z - 1f, 3.5f, 1f, 0.7f, faces = Wire.textureEntry(FaceSpec(texIds[9 % texIds.size]))),
+            Prim(
+                name = "Plaza Ambient Speaker",
+                x = cx,
+                y = cy + 12f,
+                z = z + 2f,
+                sx = 0.8f,
+                sy = 0.8f,
+                sz = 0.8f,
+                faces = Wire.textureEntry(FaceSpec(texIds[9 % texIds.size], fullbright = true, glow = 0.2f)),
+                sound = Triple(soundId, 0.5f, 1 to 25f),
             ),
         )
+    for (i in 0 until tier.standaloneRootPrimCount) {
+        prims +=
+            if (i < baseProps.size) {
+                baseProps[i]
+            } else {
+                val extra = i - baseProps.size
+                Prim(
+                    "Plaza Prop $extra",
+                    cx - 14f + (extra % 6) * 5f,
+                    cy - 14f,
+                    z - 1f,
+                    1.5f,
+                    1.5f,
+                    1f,
+                    faces = Wire.textureEntry(FaceSpec(texIds[i % texIds.size])),
+                )
+            }
+    }
 
-    // 8 Animesh rigged figures arranged around the plaza
-    for (i in 0 until 8) {
-        val angle = (2.0 * PI * i / 8.0).toFloat()
+    for (linkIdx in 0 until tier.linksetCount) {
+        val childCount = (tier.primsPerLinkset - 1).coerceAtLeast(0)
+        val children =
+            List(childCount) { childIdx ->
+                when (childIdx) {
+                    0 -> Prim("Stage Backdrop", 0f, 2.5f, 3f, 12f, 0.3f, 5f, faces = Wire.textureEntry(FaceSpec(texIds[2 % texIds.size])))
+
+                    1 -> Prim(
+                        "Stage Banner",
+                        0f,
+                        2.2f,
+                        5.8f,
+                        8f,
+                        0.2f,
+                        1f,
+                        text = "Crowded Avatar & Animesh Benchmark",
+                        faces = Wire.textureEntry(FaceSpec(texIds[3 % texIds.size])),
+                    )
+
+                    else -> Prim("Stage Accent $childIdx", 0f, 2.0f, 1.5f + childIdx, 2f, 0.4f, 1f, faces = Wire.textureEntry(FaceSpec(texIds[childIdx % texIds.size])))
+                }
+            }
+        prims +=
+            Prim(
+                name = if (linkIdx == 0) "Crowd Stage" else "Crowd Stage $linkIdx",
+                x = cx + linkIdx * 14f,
+                y = cy + 12f,
+                z = z - 1f,
+                sx = 12f,
+                sy = 6f,
+                sz = 1f,
+                faces = Wire.textureEntry(FaceSpec(texIds[1 % texIds.size])),
+                children = children,
+            )
+    }
+
+    // Animesh rigged figures arranged around the plaza
+    for (i in 0 until tier.animeshCount) {
+        val angle = (2.0 * PI * i / tier.animeshCount.coerceAtLeast(1).toDouble()).toFloat()
         val ax = cx + cos(angle) * 9f
         val ay = cy + sin(angle) * 9f
         val meshId = riggedMeshIds[i % riggedMeshIds.size]
@@ -1085,9 +1294,10 @@ private fun buildCrowdedAvatarsSpec(
             )
     }
 
-    // 8 rigged attachment display mannequins (BoM/wearable texture sets + rigged meshes)
-    for (i in 0 until 8) {
-        val angle = (2.0 * PI * (i + 0.5) / 8.0).toFloat()
+    // Rigged attachment display mannequins (BoM/wearable texture sets + rigged meshes)
+    val riggedStandCount = (tier.rootMeshCount - tier.animeshCount).coerceAtLeast(0)
+    for (i in 0 until riggedStandCount) {
+        val angle = (2.0 * PI * (i + 0.5) / riggedStandCount.coerceAtLeast(1).toDouble()).toFloat()
         val rx = cx + cos(angle) * 14f
         val ry = cy + sin(angle) * 14f
         val meshId = riggedMeshIds[i % riggedMeshIds.size]
@@ -1107,27 +1317,8 @@ private fun buildCrowdedAvatarsSpec(
             )
     }
 
-    // Seating benches & ambient sound emitter
-    for (i in 0 until 4) {
-        val bx = cx + (if (i % 2 == 0) -12f else 12f)
-        val by = cy + (if (i < 2) -10f else 4f)
-        prims += Prim("Plaza Bench $i", bx, by, z - 1f, 3.5f, 1f, 0.7f, faces = Wire.textureEntry(FaceSpec(texIds[(i + 6) % texIds.size])))
-    }
-    prims +=
-        Prim(
-            name = "Plaza Ambient Speaker",
-            x = cx,
-            y = cy + 12f,
-            z = z + 2f,
-            sx = 0.8f,
-            sy = 0.8f,
-            sz = 0.8f,
-            faces = Wire.textureEntry(FaceSpec(texIds[9], fullbright = true, glow = 0.2f)),
-            sound = Triple(soundId, 0.5f, 1 to 25f),
-        )
-
     return WorkloadSpec(
-        prims = prims,
+        prims = applyCanonicalParticleEmitters(prims, tier.particleEmitterCount, texIds),
         assets = assets,
         parcelId = deterministicUuid("$ns-parcel"),
         parcelName = "Crowded Avatars & Animesh Plaza",
@@ -1140,33 +1331,37 @@ private fun buildTeleportChurnSpec(
     seed: Long,
     regionIndex: Int,
 ): WorkloadSpec {
-    val ns = "teleport-churn-$seed-r$regionIndex"
+    val tier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID)
+    val ns = "${tier.id}-$seed-r$regionIndex"
     val assets = LinkedHashMap<String, ByteArray>()
 
-    // 28 distinct region-disjoint procedural J2K textures per region (realistic 256x256 and 512x512)
+    // Region-disjoint procedural J2K textures per region (realistic 256x256 and 512x512)
     val texIds =
-        List(28) { i ->
+        List(tier.textureBudgetPerRegion) { i ->
             val u = deterministicUuid("$ns-tex-$i")
             val size = if (i % 4 == 0) 512 else 256
             assets["assets/${u}_texture.jp2"] = proceduralJ2kTexture(seed + regionIndex * 9973L, "$ns-tex-$i", size = size)
             u
         }
 
-    // 2 region-specific multi-LOD meshes
+    // Region-specific multi-LOD meshes
     val meshIds =
-        List(2) { m ->
+        List(tier.staticMeshVariantCount) { m ->
             val u = deterministicUuid("$ns-mesh-$m")
-            assets["assets/${u}_mesh.llmesh"] = multiLodMesh(regionIndex * 2 + m)
+            assets["assets/${u}_mesh.llmesh"] = multiLodMesh(regionIndex * tier.staticMeshVariantCount + m)
             u
         }
 
-    val prims = ArrayList<Prim>()
+    val prims = ArrayList<Prim>(tier.rootPrimCount)
     val cx = 128f
     val cy = 128f
     val z = 28f
+    val galleryCount = (tier.rootPrimCount - 1).coerceAtLeast(0)
+    val meshStride = if (tier.rootMeshCount > 0) (galleryCount / tier.rootMeshCount).coerceAtLeast(1) else Int.MAX_VALUE
+    var emittedMeshes = 0
 
-    // 28 textured gallery billboards/pillars around the landing pad so every region texture is streamed immediately
-    for (i in texIds.indices) {
+    // Textured gallery billboards/pillars around the landing pad so every region texture is streamed immediately
+    for (i in 0 until galleryCount) {
         val ring = i / 14
         val slot = i % 14
         val angle = (2.0 * PI * slot / 14.0).toFloat()
@@ -1174,14 +1369,18 @@ private fun buildTeleportChurnSpec(
         val px = cx + cos(angle) * radius
         val py = cy + sin(angle) * radius
         val pz = z + ring * 1.5f
+        val texA = texIds[i % texIds.size]
         val nextTex = texIds[(i + 1) % texIds.size]
         val faceEntry =
             Wire.textureEntry(
-                FaceSpec(texIds[i]),
+                FaceSpec(texA),
                 mapOf(1 to FaceSpec(nextTex)),
             )
+        val shouldBeMesh = emittedMeshes < tier.rootMeshCount && meshIds.isNotEmpty() && (i % meshStride == 0)
         prims +=
-            if (i % 7 == 0) {
+            if (shouldBeMesh) {
+                val meshAsset = meshIds[emittedMeshes % meshIds.size]
+                emittedMeshes++
                 Prim(
                     name = "ChurnMesh_R${regionIndex}_$i",
                     x = px,
@@ -1191,7 +1390,7 @@ private fun buildTeleportChurnSpec(
                     sy = 2f,
                     sz = 3f,
                     profileCurve = 0,
-                    sculpt = meshIds[(i / 7) % meshIds.size] to 5,
+                    sculpt = meshAsset to 5,
                     faces = faceEntry,
                 )
             } else {
@@ -1222,7 +1421,7 @@ private fun buildTeleportChurnSpec(
         )
 
     return WorkloadSpec(
-        prims = prims,
+        prims = applyCanonicalParticleEmitters(prims, tier.particleEmitterCount, texIds),
         assets = assets,
         parcelId = deterministicUuid("$ns-parcel"),
         parcelName = "Teleport Churn Parcel R$regionIndex",

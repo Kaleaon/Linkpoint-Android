@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -421,10 +422,10 @@ class MultiTeleportPssSoakInstrumentationTest {
             ?.takeIf { it.isNotBlank() }
         val localGrid = if (externalLoginUrl == null) {
             AndroidLoopbackMultiRegionGrid(
+                workloadTier = CanonicalWorkloads.tierById(CanonicalWorkloads.TELEPORT_CHURN_ID),
                 regionCount = TELEPORT_COUNT + 2,
                 textureSizePx = SOAK_TEXTURE_SIZE_PX,
                 primTexturesPerRegion = soakPrimTexturesPerRegion,
-                meshesPerRegion = SOAK_MESHES_PER_REGION,
             ).start()
         } else {
             null
@@ -497,12 +498,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                 scenario.onActivity { activity ->
                     try {
                         val surfaceView = WorldSurfaceView(activity).apply {
-                            layoutParams = ViewGroup.LayoutParams(512, 512)
+                            layoutParams = ViewGroup.LayoutParams(TEST_SURFACE_SIZE_PX, TEST_SURFACE_SIZE_PX)
                         }
                         val holder = surfaceView.holder
                         val readyCallback = object : SurfaceHolder.Callback {
                             override fun surfaceCreated(h: SurfaceHolder) {
-                                surfaceReady.countDown()
+                                val frame = h.surfaceFrame
+                                if (frame.width() > 0 && frame.height() > 0) {
+                                    surfaceReady.countDown()
+                                }
                             }
 
                             override fun surfaceChanged(h: SurfaceHolder, format: Int, width: Int, height: Int) {
@@ -515,8 +519,14 @@ class MultiTeleportPssSoakInstrumentationTest {
                         }
                         holder.addCallback(readyCallback)
                         surfaceReadyCallbackRef.set(holder to readyCallback)
-                        activity.setContentView(surfaceView)
-                        if (holder.surface?.isValid == true) {
+                        activity.setContentView(
+                            surfaceView,
+                            ViewGroup.LayoutParams(TEST_SURFACE_SIZE_PX, TEST_SURFACE_SIZE_PX),
+                        )
+                        if (holder.surface?.isValid == true &&
+                            holder.surfaceFrame.width() > 0 &&
+                            holder.surfaceFrame.height() > 0
+                        ) {
                             surfaceReady.countDown()
                         }
                         if (useGles) {
@@ -567,6 +577,21 @@ class MultiTeleportPssSoakInstrumentationTest {
                 assertTrue("Timed out attaching $backendName renderer", surfaceAttached.await(15, TimeUnit.SECONDS))
                 attachError.get()?.let { throw AssertionError("Failed attaching $backendName renderer", it) }
                 assertTrue("Timed out waiting for $backendName SurfaceView creation", surfaceReady.await(15, TimeUnit.SECONDS))
+                val realizedFrame = requireNotNull(surfaceReadyCallbackRef.get()?.first?.surfaceFrame) {
+                    "Missing SurfaceHolder for $backendName surface size verification"
+                }
+                assertEquals(
+                    "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder width " +
+                        "(actual=${realizedFrame.width()}x${realizedFrame.height()}); surface must not expand to MATCH_PARENT",
+                    TEST_SURFACE_SIZE_PX,
+                    realizedFrame.width(),
+                )
+                assertEquals(
+                    "Expected square ${TEST_SURFACE_SIZE_PX}x$TEST_SURFACE_SIZE_PX $backendName SurfaceHolder height " +
+                        "(actual=${realizedFrame.width()}x${realizedFrame.height()}); surface must not expand to MATCH_PARENT",
+                    TEST_SURFACE_SIZE_PX,
+                    realizedFrame.height(),
+                )
                 if (!useGles && requestedFilamentApi == FilamentBackendApi.VULKAN) {
                     assertEquals(
                         "Expected Filament renderer to initialize with Vulkan backend",
@@ -675,7 +700,9 @@ class MultiTeleportPssSoakInstrumentationTest {
                     if (localGrid != null) {
                         markStage("await-assets")
                         val minTextureRequests = TELEPORT_COUNT * soakPrimTexturesPerRegion
-                        val minMeshRequests = TELEPORT_COUNT * SOAK_MESHES_PER_REGION
+                        val minMeshRequests = localGrid.regions
+                            .take(TELEPORT_COUNT)
+                            .sumOf { it.meshAssetIds.size }
                         val assetsRequested = awaitCondition(timeoutMs = 5_000L) {
                             localGrid.textureRequests.size >= minTextureRequests &&
                                 localGrid.meshRequests.size >= minMeshRequests
@@ -1174,13 +1201,13 @@ class MultiTeleportPssSoakInstrumentationTest {
 
     companion object {
         private const val LOG_TAG = "PssSoakSuite"
+        private const val TEST_SURFACE_SIZE_PX = 512
         private const val TELEPORT_COUNT = 10
         private const val WARMUP_CYCLES = 2
         internal const val SOAK_TEXTURE_SIZE_PX = 512
         internal const val SOAK_PRIM_TEXTURES_PER_REGION = 24
         private const val SOAK_TERRAIN_TEXTURES_PER_REGION = 4
         private const val MAX_SOAK_PRIM_TEXTURES_PER_REGION = 56
-        private const val SOAK_MESHES_PER_REGION = AndroidLoopbackMultiRegionGrid.DEFAULT_MESHES_PER_REGION
         private const val SCENARIO_CLOSE_TIMEOUT_MS = 15_000L
         internal const val ARG_BASELINE_CAPTURE_MODE = BaselineCaptureGate.ARG_BASELINE_CAPTURE_MODE
 
