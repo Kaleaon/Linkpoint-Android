@@ -555,6 +555,8 @@ class Materials(
     internal val failedInstancedTintMaterials = HashSet<String>()
     internal val lazyProjectorMaterials = HashMap<String, Material>()
     internal val failedLazyProjectorMaterials = HashSet<String>()
+    internal var depthOnlyMaterial: Material? = null
+    internal var depthOnlyLoadFailed: Boolean = false
 
     /** True when a valid planar mirror reflection texture, matrix, and active mirror ID are currently bound. */
     val hasBoundPlanarMirror: Boolean get() = mirrorBindingState.hasBoundMirror
@@ -1555,9 +1557,13 @@ class Materials(
         pulsePhase: Float,
     ) = updateAvatarSilhouetteInstanceImpl(mi, revealHeight, lightweightMode, normalOffset, pulsePhase)
 
+    /** Lazily load `depth_only` and return its shared [MaterialInstance], or `null` on failure. */
+    fun getOrLoadDepthOnlyInstance(): MaterialInstance? = getOrLoadDepthOnlyInstanceImpl()
+
     fun destroy() = destroyImpl()
 
     companion object {
+        const val MATERIAL_DEPTH_ONLY: String = "depth_only"
         const val MATERIAL_PRIM_LIT: String = "prim_lit"
         const val MATERIAL_PRIM_LIT_LOW: String = "prim_lit_low"
         const val MATERIAL_PRIM_LIT_MASK: String = "prim_lit_mask"
