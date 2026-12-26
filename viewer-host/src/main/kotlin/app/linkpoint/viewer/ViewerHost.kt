@@ -5955,6 +5955,9 @@ class ViewerHost(
 
     private val lslFolders = LslLocalIncludeFolderController(app, prefs)
     val lslPreprocessorConfig = lslFolders.lslPreprocessorConfig
+    internal val safUriGrantReleaser = SafUriGrantReleaser(this)
+
+    fun releaseUnreferencedSafReadGrant(uriString: String?): Boolean = safUriGrantReleaser.releaseIfUnreferenced(uriString)
 
     fun captureLslFolderSelectionVersion(): Long = lslFolders.captureLslFolderSelectionVersion()
 
@@ -14801,10 +14804,12 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
+            var persisted = false
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.setNotificationToneUri(channel.channelId, cleanUri)
                     notificationToneUris.update { it + (channel to cleanUri) }
+                    persisted = true
                 }
             }
             val result = NotificationChannelRotationCoordinator.rotateBackgroundChannel(
@@ -14817,6 +14822,11 @@ class ViewerHost(
                 onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
             notificationChannelRevisions.update { it + (channel to result.newRevision) }
+            if (persisted && currentUri != cleanUri) {
+                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
+            } else if (!persisted && cleanUri != currentUri) {
+                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
+            }
         }
     }
 
@@ -14861,10 +14871,12 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
+            var persisted = false
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.incomingVoiceCallRingtoneUri = cleanUri
                     incomingVoiceCallRingtoneUri.value = cleanUri
+                    persisted = true
                 }
             }
             val result = NotificationChannelRotationCoordinator.rotateIncomingVoiceCallChannel(
@@ -14875,6 +14887,11 @@ class ViewerHost(
                 onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
             incomingVoiceCallChannelRevision.value = result.newRevision
+            if (persisted && currentUri != cleanUri) {
+                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
+            } else if (!persisted && cleanUri != currentUri) {
+                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
+            }
         }
     }
 
@@ -14919,10 +14936,12 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
+            var persisted = false
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.missedVoiceCallToneUri = cleanUri
                     missedVoiceCallToneUri.value = cleanUri
+                    persisted = true
                 }
             }
             val result = NotificationChannelRotationCoordinator.rotateMissedVoiceCallChannel(
@@ -14933,6 +14952,11 @@ class ViewerHost(
                 onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
             missedVoiceCallChannelRevision.value = result.newRevision
+            if (persisted && currentUri != cleanUri) {
+                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
+            } else if (!persisted && cleanUri != currentUri) {
+                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
+            }
         }
     }
 
@@ -14977,10 +15001,12 @@ class ViewerHost(
                 }
                 return@enqueueToneRotation
             }
+            var persisted = false
             synchronized(toneRotationLock) {
                 if (toneRequestSeq[channelKey] == seq) {
                     prefs.appUpdatesToneUri = cleanUri
                     appUpdatesToneUri.value = cleanUri
+                    persisted = true
                 }
             }
             val result = NotificationChannelRotationCoordinator.rotateAppUpdatesChannel(
@@ -14991,6 +15017,11 @@ class ViewerHost(
                 onDndOverrideLost = ::recordDndOverrideLostChannelIds,
             )
             appUpdatesChannelRevision.value = result.newRevision
+            if (persisted && currentUri != cleanUri) {
+                val _ = safUriGrantReleaser.releaseIfUnreferenced(currentUri)
+            } else if (!persisted && cleanUri != currentUri) {
+                val _ = safUriGrantReleaser.releaseIfUnreferenced(cleanUri)
+            }
         }
     }
 
