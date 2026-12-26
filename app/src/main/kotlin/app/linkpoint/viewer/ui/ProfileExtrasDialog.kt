@@ -57,11 +57,11 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
@@ -1700,7 +1700,7 @@ private fun ProfileExtrasDialogState.ClassifiedsTabContent(
                 horizontalSpacing = 6.dp,
             ) {
                 for (cat in ClassifiedCategory.entries) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(cat.labelRes),
                         selected = adCategory == cat,
                         role = Role.RadioButton,

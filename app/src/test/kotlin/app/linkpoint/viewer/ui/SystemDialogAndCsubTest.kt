@@ -1515,13 +1515,7 @@ class SystemDialogAndCsubTest {
             )
         }
 
-        val uiRoot = uiSourceRootDir()
-        val uiSources = uiRoot.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .associate { file ->
-                val relPath = file.relativeTo(uiRoot).invariantSeparatorsPath
-                relPath to readAppSource("app/linkpoint/viewer/ui/$relPath")
-            }
+        val uiSources = loadUiSources()
 
         val violations = findUnapprovedCustomTabStripFiles(uiSources)
         assertTrue(
@@ -1554,6 +1548,16 @@ class SystemDialogAndCsubTest {
             "Stale BORDERED_ROLE_RADIO_ALLOWLIST entries no longer trigger the scanner (remove them): $staleRadioAllowlist",
             staleRadioAllowlist.isEmpty(),
         )
+    }
+
+    private fun loadUiSources(): Map<String, String> {
+        val uiRoot = uiSourceRootDir()
+        return uiRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .associate { file ->
+                val relPath = file.relativeTo(uiRoot).invariantSeparatorsPath
+                relPath to readAppSource("app/linkpoint/viewer/ui/$relPath")
+            }
     }
 
     @Test
@@ -1628,6 +1632,43 @@ class SystemDialogAndCsubTest {
         )
     }
 
+    private fun findNonHudThemedHudChipFiles(
+        uiSources: Map<String, String>,
+        approvedHudFiles: Set<String> = APPROVED_FLOATING_HUD_CHIP_FILES,
+    ): List<String> {
+        val callRegex = Regex("""(?<![A-Za-z0-9_.])ThemedHudChip\s*\(""")
+        return uiSources.entries
+            .sortedBy { it.key }
+            .filter { (relPath, source) ->
+                relPath !in approvedHudFiles && callRegex.find(source) != null
+            }
+            .map { it.key }
+    }
+
+    @Test
+    fun `non-HUD UI files must not call ThemedHudChip outside approved floating 3D HUD overlays`() {
+        val violations = findNonHudThemedHudChipFiles(loadUiSources())
+        assertTrue(
+            "Non-HUD UI files must use ThemedChip or ThemedSegmentedSelector instead of ThemedHudChip: $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun `non-HUD ThemedHudChip scanner rejects synthetic non-HUD fixture and allows approved HUD files`() {
+        val fixtureSources = mapOf(
+            "WorldHudTopOverlay.kt" to "ThemedHudChip(label = \"Stats\", checked = true, onClick = {})",
+            "WorldCamFlyActionCluster.kt" to "ThemedHudChip(label = \"Fly\", selected = false, onClick = {})",
+            "GridSearchScreen.kt" to "ThemedChip(label = \"G\", checked = true, onClick = {})",
+            "SyntheticSettingsScreen.kt" to "ThemedHudChip(label = \"VSync\", selected = true, role = Role.RadioButton, onClick = {})",
+        )
+        val violations = findNonHudThemedHudChipFiles(fixtureSources)
+        assertEquals(
+            listOf("SyntheticSettingsScreen.kt"),
+            violations,
+        )
+    }
+
     companion object {
         private val THEMED_SEGMENTED_SELECTOR_REGEX = Regex("""\bThemedSegmentedSelector\s*\(""")
         private val ROLE_TAB_REGEX = Regex("""\bRole\.Tab\b""")
@@ -1635,6 +1676,25 @@ class SystemDialogAndCsubTest {
         private val CONTAINER_CALL_REGEX = Regex("""\b(?:ThemedSurface|Box|Row|Column)\s*\(""")
         private val BORDER_TOKEN_REGEX = Regex("""(?:\b(?:border|borderColor)\s*=|\.\s*(?:themedBorder|border)\s*\(|\bborderStroke\s*\()""")
         private const val BORDERED_RADIO_WRAPPER_MAX_CHARS = 1800
+
+        private val APPROVED_FLOATING_HUD_CHIP_FILES = setOf(
+            "components/ThemedToolChrome.kt",
+            "DesktopCameraHud.kt",
+            "DesktopFloatersHost.kt",
+            "LookCompareOverlay.kt",
+            "McpHudOverlays.kt",
+            "ViewportGizmoOverlay.kt",
+            "WorldCamFlyActionCluster.kt",
+            "WorldHudTopOverlay.kt",
+            "WorldInlineSubViewOverlay.kt",
+            "WorldMinimapOverlay.kt",
+            "WorldScriptDebugAndGyro.kt",
+            "WorldStatusBanners.kt",
+            "WorldTouchCockpit.kt",
+            "WorldZenToggleAndRenderReasons.kt",
+            "lens/VisualLensCropOverlay.kt",
+            "poser/LiveFaceHudChip.kt",
+        )
 
         private val CUSTOM_ROLE_TAB_COMPONENT_FILES = setOf(
             "ShellChromePrimitives.kt",
@@ -1663,7 +1723,6 @@ class SystemDialogAndCsubTest {
             // Frozen legacy call sites tracked for future migration
             "ChatScreen.kt",
             "EepEditorDialog.kt",
-            "GraphicsSettingsSection.kt",
             "GroupChatPanels.kt",
             "LoginAuthAndLayoutHelpers.kt",
             "LoginFormSections.kt",

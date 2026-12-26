@@ -986,6 +986,7 @@ class UiLocalizationCoverageTest {
         WrapperSpec("ThemedSwitchRow", setOf("title", "summary"), setOf(0)),
         WrapperSpec("ThemedRadioRow", setOf("title", "summary"), setOf(0)),
         WrapperSpec("ThemedSectionTitle", setOf("title"), setOf(0)),
+        WrapperSpec("ThemedChip", setOf("label"), setOf(0)),
         WrapperSpec("ThemedHudChip", setOf("label"), setOf(0)),
         WrapperSpec("showSnackbar", setOf("message", "actionLabel"), setOf(0)),
         WrapperSpec("ThemedLabeledSlider", setOf("label", "summary"), setOf(0)),
