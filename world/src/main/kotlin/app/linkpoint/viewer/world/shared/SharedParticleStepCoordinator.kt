@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.env.WeatherFrame
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AttachmentPoint
@@ -330,5 +331,20 @@ class SharedParticleStepCoordinator(
         const val FAR_STEP_DIVISOR_DIST_SQ = 256f
         const val MIN_FRUSTUM_RADIUS = 2f
         private val ZERO_UUID = UUID(0L, 0L)
+
+        /**
+         * Resolve the world-space particle wind velocity vector from an evaluated [WeatherFrame].
+         *
+         * Returns [Vec3.ZERO] when the frame is null, has zero wind drift, or contains non-finite
+         * components so clear-weather frames allocate nothing.
+         */
+        fun resolveParticleWind(weatherFrame: WeatherFrame?): Vec3 {
+            if (weatherFrame == null) return Vec3.ZERO
+            val dx = weatherFrame.windDriftX
+            val dy = weatherFrame.windDriftY
+            if (!dx.isFinite() || !dy.isFinite()) return Vec3.ZERO
+            if (dx == 0f && dy == 0f) return Vec3.ZERO
+            return Vec3(dx, dy, 0f)
+        }
     }
 }

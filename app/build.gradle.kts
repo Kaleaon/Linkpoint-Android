@@ -2,6 +2,7 @@ import app.linkpoint.buildlogic.BenchmarkNativeJ2kTask
 import app.linkpoint.buildlogic.BenchmarkNativeTexcompTask
 import app.linkpoint.buildlogic.BenchmarkNativeVorbisTask
 import app.linkpoint.buildlogic.BenchmarkReportDirArgProvider
+import app.linkpoint.buildlogic.CcacheExecutableValueSource
 import app.linkpoint.buildlogic.CompileFilamentMaterialsTask
 import app.linkpoint.buildlogic.CompileNativeOpenJpegHostTask
 import app.linkpoint.buildlogic.CompileNativeVorbisHostTask
@@ -53,6 +54,34 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
 }
 
+val disableCcache =
+    providers
+        .gradleProperty("linkpoint.disableCcache")
+        .map { it.trim().equals("true", ignoreCase = true) }
+        .orElse(false)
+        .get()
+val pathCcacheProvider =
+    providers.of(CcacheExecutableValueSource::class) {
+        parameters.pathEnv.set(providers.environmentVariable("PATH").orElse(""))
+        parameters.osName.set(providers.systemProperty("os.name").orElse(""))
+    }
+val resolvedCcachePathProvider =
+    if (disableCcache) {
+        providers.provider { "" }
+    } else {
+        providers
+            .gradleProperty("linkpoint.ccachePath")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .orElse(
+                providers
+                    .environmentVariable("CCACHE_PATH")
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() },
+            )
+            .orElse(pathCcacheProvider.map { it.trim() })
+            .orElse("")
+    }
 val isImportBuild = isImportBuild(project)
 
 if (!isImportBuild) {
@@ -307,12 +336,8 @@ android {
         buildConfigField("String", "BUG_REPORT_ENDPOINT", escapeBuildConfigString(bugReportEndpoint))
 
         if (!skipNativeBuild) {
-            val ccachePath =
-                (
-                    providers.gradleProperty("linkpoint.ccachePath").orNull?.takeIf { it.isNotBlank() }
-                        ?: providers.environmentVariable("CCACHE_PATH").orNull?.takeIf { it.isNotBlank() }
-                    )?.trim()
-            if (!ccachePath.isNullOrEmpty()) {
+            val ccachePath = resolvedCcachePathProvider.orNull?.trim().orEmpty()
+            if (ccachePath.isNotEmpty()) {
                 externalNativeBuild {
                     cmake {
                         arguments +=
@@ -998,14 +1023,15 @@ if (!isImportBuild) {
         if (hasNativeJ2kTestSource) {
             tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHost") {
                 group = "verification"
-                description = "Compiles host OpenJPEG amalgamated C object (-O2) for linkpoint_j2k tests using CC or cc."
+                description = "Compiles host OpenJPEG sharded C objects (-O2) for linkpoint_j2k tests using CC or cc."
                 openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+                ccacheExecutable.set(resolvedCcachePathProvider)
                 cCompilerExecutable.set(hostCCompilerProvider)
                 cCompilerVersion.set(hostCCompilerVersionProvider)
                 optimizationFlag.set("-O2")
                 hostOsName.set(hostOsNameProvider)
                 hostOsArch.set(hostOsArchProvider)
-                objectFile.set(layout.buildDirectory.file("native-tests/j2k-obj/openjp2_amalgam.o"))
+                objectFilesDir.set(layout.buildDirectory.dir("native-tests/j2k-obj"))
             }
         } else {
             null
@@ -1020,7 +1046,7 @@ if (!isImportBuild) {
                 sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_j2k.cpp"))
                 testSourceFile.set(nativeJ2kTestSource)
                 openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
-                openjpegObjectFile.set(compileNativeOpenJpegHost.flatMap { it.objectFile })
+                openjpegObjectFilesDir.set(compileNativeOpenJpegHost.flatMap { it.objectFilesDir })
                 corpusDir.set(nativeJ2kCorpusDir)
                 cxxCompilerExecutable.set(hostCxxCompilerProvider)
                 cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
@@ -1037,16 +1063,17 @@ if (!isImportBuild) {
         if (hasNativeVorbisTestSource) {
             tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHost") {
                 group = "verification"
-                description = "Compiles host libogg/libvorbisenc amalgamated C objects (-O2) for linkpoint_vorbis tests using CC or cc."
+                description = "Compiles host libogg/libvorbisenc sharded C objects (-O2) for linkpoint_vorbis tests using CC or cc."
                 oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
                 vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
+                ccacheExecutable.set(resolvedCcachePathProvider)
                 cCompilerExecutable.set(hostCCompilerProvider)
                 cCompilerVersion.set(hostCCompilerVersionProvider)
                 optimizationFlag.set("-O2")
                 hostOsName.set(hostOsNameProvider)
                 hostOsArch.set(hostOsArchProvider)
                 oggObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/ogg_amalgam.o"))
-                vorbisObjectFile.set(layout.buildDirectory.file("native-tests/vorbis-obj/vorbis_amalgam.o"))
+                vorbisObjectFilesDir.set(layout.buildDirectory.dir("native-tests/vorbis-obj/vorbis-shards"))
             }
         } else {
             null
@@ -1063,7 +1090,7 @@ if (!isImportBuild) {
                 oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
                 vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
                 oggObjectFile.set(compileNativeVorbisHost.flatMap { it.oggObjectFile })
-                vorbisObjectFile.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFile })
+                vorbisObjectFilesDir.set(compileNativeVorbisHost.flatMap { it.vorbisObjectFilesDir })
                 cxxCompilerExecutable.set(hostCxxCompilerProvider)
                 cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
                 hostOsName.set(hostOsNameProvider)
@@ -1114,14 +1141,15 @@ if (!isImportBuild) {
         if (nativeJ2kBenchmarkSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory) {
             tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHostBenchmark") {
                 group = "verification"
-                description = "Compiles host OpenJPEG amalgamated C object (-O3) for linkpoint_j2k benchmarks using CC or cc."
+                description = "Compiles host OpenJPEG sharded C objects (-O3) for linkpoint_j2k benchmarks using CC or cc."
                 openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
+                ccacheExecutable.set(resolvedCcachePathProvider)
                 cCompilerExecutable.set(hostCCompilerProvider)
                 cCompilerVersion.set(hostCCompilerVersionProvider)
                 optimizationFlag.set("-O3")
                 hostOsName.set(hostOsNameProvider)
                 hostOsArch.set(hostOsArchProvider)
-                objectFile.set(layout.buildDirectory.file("native-benchmarks/j2k-obj/openjp2_amalgam.o"))
+                objectFilesDir.set(layout.buildDirectory.dir("native-benchmarks/j2k-obj"))
             }
         } else {
             null
@@ -1136,7 +1164,7 @@ if (!isImportBuild) {
             benchmarkHeaderFile.set(nativeBenchmarkJsonHeader)
             benchmarkSourceFile.set(nativeJ2kBenchmarkSource)
             openjpegDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/openjpeg"))
-            openjpegObjectFile.set(compileNativeOpenJpegHostBenchmark.flatMap { it.objectFile })
+            openjpegObjectFilesDir.set(compileNativeOpenJpegHostBenchmark.flatMap { it.objectFilesDir })
             corpusDir.set(nativeJ2kCorpusDir)
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
             cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
@@ -1153,16 +1181,17 @@ if (!isImportBuild) {
         if (nativeVorbisBenchmarkSource.asFile.isFile) {
             tasks.register<CompileNativeVorbisHostTask>("compileNativeVorbisHostBenchmark") {
                 group = "verification"
-                description = "Compiles host libogg/libvorbisenc amalgamated C objects (-O3) for linkpoint_vorbis benchmarks using CC or cc."
+                description = "Compiles host libogg/libvorbisenc sharded C objects (-O3) for linkpoint_vorbis benchmarks using CC or cc."
                 oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
                 vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
+                ccacheExecutable.set(resolvedCcachePathProvider)
                 cCompilerExecutable.set(hostCCompilerProvider)
                 cCompilerVersion.set(hostCCompilerVersionProvider)
                 optimizationFlag.set("-O3")
                 hostOsName.set(hostOsNameProvider)
                 hostOsArch.set(hostOsArchProvider)
                 oggObjectFile.set(layout.buildDirectory.file("native-benchmarks/vorbis-obj/ogg_amalgam.o"))
-                vorbisObjectFile.set(layout.buildDirectory.file("native-benchmarks/vorbis-obj/vorbis_amalgam.o"))
+                vorbisObjectFilesDir.set(layout.buildDirectory.dir("native-benchmarks/vorbis-obj/vorbis-shards"))
             }
         } else {
             null
@@ -1179,7 +1208,7 @@ if (!isImportBuild) {
             oggDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/ogg"))
             vorbisDir.set(layout.projectDirectory.dir("src/main/cpp/third_party/vorbis"))
             oggObjectFile.set(compileNativeVorbisHostBenchmark.flatMap { it.oggObjectFile })
-            vorbisObjectFile.set(compileNativeVorbisHostBenchmark.flatMap { it.vorbisObjectFile })
+            vorbisObjectFilesDir.set(compileNativeVorbisHostBenchmark.flatMap { it.vorbisObjectFilesDir })
             cxxCompilerExecutable.set(hostCxxCompilerProvider)
             cxxCompilerVersion.set(hostCxxCompilerVersionProvider)
             hostOsName.set(hostOsNameProvider)
