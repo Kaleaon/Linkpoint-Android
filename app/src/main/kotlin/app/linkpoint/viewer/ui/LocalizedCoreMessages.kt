@@ -666,6 +666,7 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
             InventoryCreationKind.SCRIPT -> R.string.core_notice_cannot_create_in_library_script
             InventoryCreationKind.WEARABLE -> R.string.core_notice_cannot_create_in_library_wearable
             InventoryCreationKind.GESTURE -> R.string.core_notice_cannot_create_in_library_gesture
+            InventoryCreationKind.MATERIAL -> R.string.core_notice_cannot_create_in_library_material
             InventoryCreationKind.UPLOAD -> R.string.core_notice_cannot_create_in_library_upload
             InventoryCreationKind.LANDMARK -> R.string.core_notice_cannot_create_in_library_landmark
         },
@@ -772,6 +773,7 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
             InventoryMutationOp.DELETE_ITEM -> R.string.core_notice_inv_delete_item_failed
             InventoryMutationOp.EMPTY_FOLDER -> R.string.core_notice_inv_empty_folder_failed
             InventoryMutationOp.REMOVE_OUTFIT_ITEM -> R.string.core_notice_inv_remove_outfit_item_failed
+            InventoryMutationOp.UPDATE_ITEM_PERMISSIONS -> R.string.core_notice_inv_update_item_permissions_failed
         },
     )
 

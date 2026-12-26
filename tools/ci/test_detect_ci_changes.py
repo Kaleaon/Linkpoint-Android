@@ -695,11 +695,12 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ViewerHostCacheMaintenance.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/ViewerReconnect.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/data/OfflineInventorySnapshotStore.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt",
+            "app/src/main/kotlin/app/linkpoint/viewer/host/AppViewerHostBridge.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/input/WorldInput.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/mediaaudio/AppMediaAudioHostBridge.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/net/AndroidHttpTransport.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/search/WorldSearchIndex.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/xr/XrSessionController.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/net/OkHttpViewerHttp.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/search/AppSearchIndexManager.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/xr/OpenXrSessionManager.kt",
         )
         for path in app_paths:
             with self.subTest(app_path=path):
@@ -741,8 +742,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "core/src/main/kotlin/app/linkpoint/core/diagnostics/FutureDiagnosticsProbe.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/data/StreamingCacheController.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/data/FutureAssetCacheController.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/BugReportExporter.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/FutureDiagnosticsExporter.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/BugReportExporter.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/FutureDiagnosticsExporter.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/ui/DiagnosticsBreakdownPanels.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/ui/GraphicsSettingsSection.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioViewport.kt",
@@ -767,13 +768,13 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/notifications/ChatDirectReplyReceiver.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/tiles/LinkpointQuickSettingsTiles.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/notifications/ChatDirectReplyReceiver.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/tiles/LinkpointQuickSettingsTiles.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallActionReceiver.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/VoiceCallNotifications.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/chat/MlKitChatTranslationEngine.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/data/OfflineInventorySnapshotStore.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
             "app/src/debug/res/xml/network_security_config.xml",
             "app/src/main/kotlin/app/linkpoint/viewer/world/NativeTextureCompressor.kt",
@@ -783,8 +784,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesContextManager.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesGeometryCache.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedRenderResourcePool.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/voice/NativeVoiceApmBridge.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/voice/LinkpointAudioProcessingFactory.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/NativeVoiceApmBridge.kt",
+            "media-audio/src/main/kotlin/app/linkpoint/viewer/voice/AndroidWebRtcVoiceEngine.kt",
         ]
         for path in instrumentation_paths:
             with self.subTest(path=path):
@@ -2019,7 +2020,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
             "gradle/wrapper/gradle-wrapper.jar",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
-            "gradle/signing.gradle.kts",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "macrobenchmark/build.gradle.kts",
@@ -2032,11 +2033,11 @@ class SensitivePathClassificationTest(unittest.TestCase):
             "app/src/main/res/xml/file_paths.xml",
             "app/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt",
             "core/src/main/kotlin/app/linkpoint/core/net/EndpointPolicy.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt",
-            "app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
+            "viewer-data/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt",
             "core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt",
             "core/src/main/kotlin/app/linkpoint/core/mcp/McpLocalServer.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/McpBridgeService.kt",
@@ -2062,7 +2063,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
                 if entry.strip() and entry.strip().endswith((".gradle", ".gradle.kts"))
             }
         )
-        self.assertIn("gradle/signing.gradle.kts", tracked_gradle_scripts)
+        self.assertIn("build-logic/build.gradle.kts", tracked_gradle_scripts)
         for path in tracked_gradle_scripts:
             with self.subTest(gradle_script=path):
                 result = detector.classify_sensitive_paths([path])
@@ -3516,6 +3517,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
+        # app-compile-debug compiles debug artifacts and runs an opt-in Gradle Project Isolation
+        # dry-run configuration check (-Dorg.gradle.unsafe.isolated-projects=true --dry-run);
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
         # inputs.instrumentation_non_blocking is true) plus managed-device tests that combine
         # those tasks on standard runs; benchmarks has pass 1 plus a conditional single-pass
@@ -3523,6 +3526,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # single-invocation runs and reuses a job-scoped --daemon (stopped before cache save)
         # across separate debug and release ./gradlew invocations on non-PR runs.
         expected_no_daemon_counts = {
+            "app-compile-debug": 2,
             "app-macrobenchmark": 2,
             "benchmarks": 2,
             "wear-test-and-lint": 2,
@@ -4416,7 +4420,7 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
         re.M,
     )
     _STABILITY_FILE_ARG_RE = re.compile(
-        r"(rootProject\s*\.\s*)?(?:layout\s*\.\s*projectDirectory\s*\.\s*)?file\s*\(\s*\"([^\"]+)\"\s*\)",
+        r"((?:(?:isolated\s*\.\s*)?rootProject\s*\.\s*|rootProjectDir\s*\.\s*))?(?:(?:layout\s*\.\s*)?projectDirectory\s*\.\s*)?file\s*\(\s*\"([^\"]+)\"\s*\)",
     )
 
     @classmethod

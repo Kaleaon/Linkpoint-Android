@@ -1120,6 +1120,7 @@
     <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
     <string name="world_action_backup_object_chip">Резервная копия объекта</string>
+    <string name="world_action_block_particle_owner">Заблокировать владельца частиц</string>
     <string name="world_action_build_chip">Строить</string>
     <string name="world_action_buy_linden">Купить за L$%1$d</string>
     <string name="world_action_buy_linden_price">Купить за L$%1$d</string>
@@ -1133,6 +1134,8 @@
     <string name="world_action_object_blocked">Объект заблокирован</string>
     <string name="world_action_object_unblocked">Объект разблокирован</string>
     <string name="world_action_owner_fallback">Владелец</string>
+    <string name="world_action_particle_owner_blocked">Частицы от %1$s будут скрыты</string>
+    <string name="world_action_particle_owner_unblocked">Частицы от %1$s разрешены</string>
     <string name="world_action_render_override_always_render">Всегда рендерить</string>
     <string name="world_action_render_override_auto">Авто</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1187,6 +1190,7 @@
     <string name="world_action_texture_refresh">Обновить текстуры</string>
     <string name="world_action_touch_fallback">Коснуться</string>
     <string name="world_action_touched_object">Объект затронут</string>
+    <string name="world_action_unblock_particle_owner">Разблокировать владельца частиц</string>
     <string name="world_action_unpack_chip">Распаковать</string>
     <string name="world_always_run_locked_cd">Постоянный бег заблокирован RLVa</string>
     <string name="world_always_run_off_cd">Постоянный бег выключен. Нажмите для бега</string>
@@ -1682,6 +1686,7 @@
     <string name="world_build_edit_kind_legacy_material">Материал</string>
     <string name="world_build_edit_kind_object_flags">Флаги объекта</string>
     <string name="world_build_edit_kind_object_sale">Параметры продажи</string>
+    <string name="world_build_edit_kind_pbr_material">PBR-материал</string>
     <string name="world_build_edit_kind_shape">Форма</string>
     <string name="world_build_edit_kind_texture">Текстура</string>
     <string name="world_build_edit_kind_transform">Трансформация</string>
@@ -1918,6 +1923,24 @@
     <string name="world_build_rez_studio_plan_title">Создать план студии здесь</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Загрузить используемые локальные текстуры</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Преобразует локальные текстуры в ассеты сети перед созданием; иначе синтетические локальные UUID будут удалены.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">Пропущен %1$d набор связей, так как прим всё ещё связан с другим корнем.</item>
+        <item quantity="few">Пропущены %1$d набора связей, так как прим всё ещё связан с другим корнем.</item>
+        <item quantity="many">Пропущено %1$d наборов связей, так как прим всё ещё связан с другим корнем.</item>
+        <item quantity="other">Пропущено %1$d наборов связей, так как прим всё ещё связан с другим корнем.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">Не удалось подтвердить разъединение %1$d прима.</item>
+        <item quantity="few">Не удалось подтвердить разъединение %1$d примов.</item>
+        <item quantity="many">Не удалось подтвердить разъединение %1$d примов.</item>
+        <item quantity="other">Не удалось подтвердить разъединение %1$d примов.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">Симулятор не подтвердил связывание %1$d набора связей.</item>
+        <item quantity="few">Симулятор не подтвердил связывание %1$d наборов связей.</item>
+        <item quantity="many">Симулятор не подтвердил связывание %1$d наборов связей.</item>
+        <item quantity="other">Симулятор не подтвердил связывание %1$d наборов связей.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Множественный выбор и связывание</string>
     <string name="world_build_section_prim_flags">Флаги примитива</string>
     <string name="world_build_section_prim_type_preset">Заготовка типа примитива</string>
@@ -2012,6 +2035,7 @@
     <string name="world_build_studio_copy_face">Копировать грань</string>
     <string name="world_build_studio_copy_position_cd">Копировать позицию</string>
     <string name="world_build_studio_copy_rotation_cd">Копировать вращение</string>
+    <string name="world_build_studio_copy_shape">Копировать форму</string>
     <string name="world_build_studio_copy_size_cd">Копировать размер</string>
     <string name="world_build_studio_copy_to_inventory_failed">Не удалось скопировать %1$s в инвентарь.</string>
     <string name="world_build_studio_copying_and_moving_items">Копирование %1$s и перемещение %2$s в инвентарь…</string>
@@ -2222,6 +2246,15 @@
     <string name="world_build_studio_max_select_distance_label">Макс. дистанция выбора (м)</string>
     <string name="world_build_studio_max_select_distance_range_error">Введите значение от 1 до 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Диапазон: от 1 до 256 м от аватара</string>
+    <string name="world_build_studio_measure_avatar_height_cd">Высота прохода для стоящего аватара</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">Недостаточная высота: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">Аватар</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">Измерить</string>
+    <string name="world_build_studio_measure_pin_a_hint">Точка A закреплена — коснитесь точки B</string>
+    <string name="world_build_studio_measure_reset">Сбросить</string>
+    <string name="world_build_studio_measure_swap">Поменять</string>
     <string name="world_build_studio_media_active_title">Активное медиа · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Активное медиа · Авторазмер</string>
     <string name="world_build_studio_media_align_uv">Выровнять UV</string>
@@ -2307,6 +2340,7 @@
     <string name="world_build_studio_paste_face">Вставить грань</string>
     <string name="world_build_studio_paste_position_cd">Вставить позицию</string>
     <string name="world_build_studio_paste_rotation_cd">Вставить вращение</string>
+    <string name="world_build_studio_paste_shape">Вставить форму</string>
     <string name="world_build_studio_paste_size_cd">Вставить размер</string>
     <string name="world_build_studio_path_cut_begin">Начало среза пути</string>
     <string name="world_build_studio_path_cut_end">Конец среза пути</string>
@@ -2571,7 +2605,11 @@
         <item quantity="other">Выбрано %1$d прима · Корень #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Настроить продажу</string>
+    <string name="world_build_studio_shape_copied_status">Параметры формы скопированы</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Введите корректный UUID карты скульпта перед копированием формы скульпта</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Нельзя копировать параметры формы из загруженных меш-объектов</string>
     <string name="world_build_studio_shape_mesh_read_only">Геометрия загруженных меш-объектов доступна только для чтения и не может быть изменена здесь.</string>
+    <string name="world_build_studio_shape_pasted_status">Параметры формы вставлены</string>
     <string name="world_build_studio_shininess">Блеск</string>
     <string name="world_build_studio_shininess_high">Высокий</string>
     <string name="world_build_studio_shininess_low">Низкий</string>
@@ -3361,6 +3399,7 @@
     <string name="world_lag_meter_hidden_state">Индикатор лага скрыт</string>
     <string name="world_lag_meter_network_chip">Сеть %1$s</string>
     <string name="world_lag_meter_network_chip_simple">Соединение %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">Соединение: %1$s</string>
     <string name="world_lag_meter_network_summary">Пинг %1$s · Потери %2$s</string>
     <string name="world_lag_meter_region_fallback">этом регионе</string>
     <string name="world_lag_meter_section_causes">Причина лага</string>
@@ -3374,6 +3413,8 @@
     <string name="world_lag_meter_severity_unknown">Неизвестно</string>
     <string name="world_lag_meter_severity_warning">Предупреждение</string>
     <string name="world_lag_meter_sim_counts">Агенты %1$s · Скрипты %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">Основное замедление: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">Состояние региона: %1$s</string>
     <string name="world_lag_meter_sim_summary">Сим к/с %1$s · Замедление %2$s · Физика %3$s</string>
     <string name="world_lag_meter_status_healthy">Все системы в норме.</string>
     <string name="world_lag_meter_status_live_label">Актуально (%1$s)</string>
@@ -4269,6 +4310,13 @@
     <string name="world_phototools_vignette_title">Виньетирование объектива</string>
     <string name="world_phototools_white_balance">Баланс белого</string>
     <string name="world_phototools_wind_strength">Сила ветра</string>
+    <string name="world_physics_legend_convex_hull">Выпуклая оболочка</string>
+    <string name="world_physics_legend_none">Нет</string>
+    <string name="world_physics_legend_prim">Примитив</string>
+    <string name="world_physics_opacity_label">Непрозрачность физики</string>
+    <string name="world_physics_range_label">Дальность физики</string>
+    <string name="world_physics_shapes_summary">Загружать и показывать точные оболочки столкновений в пределах дальности</string>
+    <string name="world_physics_shapes_title">Физические формы</string>
     <string name="world_places_action_copy_slurl">Копировать SLurl</string>
     <string name="world_places_action_delete">Удалить</string>
     <string name="world_places_action_edit">Изменить</string>
@@ -4782,6 +4830,17 @@
     <string name="world_sound_bookmark_stream">Сохранить поток</string>
     <string name="world_sound_bookmarks_empty">Сохранённых потоков пока нет. Сохраните поток участка или собственный URL для быстрого воспроизведения.</string>
     <string name="world_sound_bookmarks_title">Сохранённые потоки</string>
+    <string name="world_sound_cast_casting_to">Трансляция на %1$s</string>
+    <string name="world_sound_cast_connected_cd">Трансляция подключена</string>
+    <string name="world_sound_cast_default_device">Устройство трансляции</string>
+    <string name="world_sound_cast_disconnect">Отключиться</string>
+    <string name="world_sound_cast_open_routes_cd">Транслировать на устройство</string>
+    <string name="world_sound_cast_pause_cd">Приостановить удалённое воспроизведение</string>
+    <string name="world_sound_cast_play_cd">Возобновить удалённое воспроизведение</string>
+    <string name="world_sound_cast_stop_cd">Остановить удалённое воспроизведение</string>
+    <string name="world_sound_cast_video_button">Транслировать видео</string>
+    <string name="world_sound_cast_voice_stays_on_phone">Голос остаётся на телефоне</string>
+    <string name="world_sound_cast_volume_label">Громкость трансляции</string>
     <string name="world_sound_clear_sounds">Очистить звуки</string>
     <string name="world_sound_clear_streams">Очистить потоки</string>
     <string name="world_sound_close_player">Закрыть плеер</string>
@@ -5073,7 +5132,7 @@
     <string name="world_tp_history_teleport_to_cd">Телепортироваться в %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Безымянный объект</string>
-    <string name="world_upload_convert_z_up_summary">Поворачивает координаты Collada Z-Up в правостороннее пространство glTF 2.0 Y-Up</string>
+    <string name="world_upload_convert_z_up_summary">Поворачивает Collada Z-Up / X-Up в glTF 2.0 Y-Up для экспортируемого .glb; загружаемый LLMesh остаётся в Z-Up</string>
     <string name="world_upload_convert_z_up_title">Преобразовать Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Непрерывно повторяет воспроизведение от начала до конца</string>
     <string name="world_upload_loop_animation_title">Зациклить анимацию</string>
@@ -5102,6 +5161,8 @@
     <string name="world_video_error_storage_record">Недостаточно свободного места для записи видео (требуется не менее %1$d МБ)</string>
     <string name="world_video_error_storage_save_replay">Недостаточно свободного места для сохранения повтора (требуется не менее %1$d МБ)</string>
     <string name="world_viewport_3d_cd">3D-окно мира</string>
+    <string name="world_wireframe_mode_summary">Рисовать рёбра треугольников для мешей и примитивов</string>
+    <string name="world_wireframe_mode_title">Каркасный режим</string>
     <string name="world_world_action_beacon">Маяк</string>
     <string name="world_world_action_cancel">Отмена</string>
     <string name="world_world_action_creator_profile">Профиль создателя</string>

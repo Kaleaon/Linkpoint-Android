@@ -7,6 +7,7 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCopyBatchResult
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryLinkBatchRequest
@@ -24,8 +25,10 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.PriorityQueue
@@ -117,6 +120,7 @@ enum class InventoryPrimaryTapDecision {
     OPEN_TEXTURE_PREVIEW,
     OPEN_LINKED_FOLDER,
     OPEN_SCRIPT_EDITOR,
+    OPEN_MATERIAL_EDITOR,
     OPEN_SOUND_PREVIEW,
     OPEN_ANIMATION_PREVIEW,
     OPEN_ACTION_SHEET,
@@ -333,6 +337,7 @@ data class InventoryActionCapabilities(
     val canFindAllLinks: Boolean = false,
     val canReplaceLinks: Boolean = false,
     val canCleanupBrokenLinks: Boolean = false,
+    val canUngroup: Boolean = false,
 )
 
 /**
@@ -445,6 +450,7 @@ data class InventorySelectionState(
 data class InventoryBulkCapabilities(
     val selectedCount: Int = 0,
     val canMove: Boolean = false,
+    val canCreateFolderFromSelection: Boolean = false,
     val canMoveToTrash: Boolean = false,
     val canRestoreFromTrash: Boolean = false,
     val canRestoreToLastPosition: Boolean = false,
@@ -461,6 +467,7 @@ data class InventoryBulkCapabilities(
 ) {
     val hasAnyAction: Boolean
         get() = canMove ||
+            canCreateFolderFromSelection ||
             canMoveToTrash ||
             canRestoreFromTrash ||
             canRestoreToLastPosition ||
@@ -1246,6 +1253,38 @@ object InventoryActionLogic {
         else -> 0L
     }
 
+    /** Default maximum item count for the quick-recents strip. */
+    const val DEFAULT_QUICK_RECENTS_LIMIT: Int = 12
+
+    /**
+     * Resolves the bounded quick-recents strip off the main thread on [dispatcher]
+     * (defaults to [Dispatchers.Default]) with optional crawl coalescing delay.
+     */
+    suspend fun resolveQuickRecentItemsOffMainThread(
+        state: InventoryState,
+        minCreationDateSec: Int,
+        limit: Int = DEFAULT_QUICK_RECENTS_LIMIT,
+        isCrawling: Boolean = false,
+        hasPreviousResult: Boolean = false,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ): List<InventoryItem> {
+        val debounceMs = queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = isCrawling,
+            hasPreviousResult = hasPreviousResult,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        return withContext(dispatcher) {
+            state.recentItems(
+                minCreationDateSec = minCreationDateSec,
+                sortOrder = InventorySortOrder.NEWEST_FIRST,
+                limit = limit,
+            )
+        }
+    }
+
     /** Runs [resolveVisibleEntries] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
     suspend fun resolveVisibleEntriesOffMainThread(
         state: InventoryState,
@@ -1291,6 +1330,17 @@ object InventoryActionLogic {
      * whose contents have not yet been loaded. Returns `0` when the grid provides no Library tree.
      */
     fun unloadedLibraryFolderCount(state: InventoryState): Int = state.unloadedLibraryFolderCount
+
+    /**
+     * Returns `true` when no background inventory folder crawl is actively running and every known
+     * personal and Library folder in [state] has been loaded.
+     */
+    fun isFullCrawlComplete(
+        state: InventoryState,
+        crawlProgress: InventoryCrawlProgress = InventoryCrawlProgress(),
+    ): Boolean = !crawlProgress.isCrawling &&
+        state.unloadedFolderCount == 0 &&
+        unloadedLibraryFolderCount(state) == 0
 
     /**
      * Projects loaded inventory items matching [assetType], deduplicated by [InventoryItem.id]
@@ -2452,10 +2502,14 @@ object InventoryActionLogic {
         ASSET_NOTECARD -> InventoryPrimaryTapDecision.OPEN_NOTECARD_READER
         ASSET_TEXTURE -> InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW
         ASSET_SCRIPT -> InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR
+        ASSET_MATERIAL -> InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR
         ASSET_SOUND -> InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW
         ASSET_ANIMATION -> InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW
         else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
     }
+
+    /** True when the current region advertises `UpdateMaterialAgentInventory` for standalone PBR material authoring. */
+    fun hasUpdateMaterialCapability(capabilities: Map<String, String>): Boolean = !capabilities["UpdateMaterialAgentInventory"].isNullOrBlank()
 
     /** Formats an audio duration in milliseconds as `m:ss`, or `"—"` if unknown or non-positive. */
     fun formatAudioDuration(durationMs: Long): String {
@@ -2570,6 +2624,21 @@ object InventoryActionLogic {
                 }
                 val canShareFolder =
                     rlvaAllowsShare && !mutationBlocked && !inTrash && !isTrashRoot && !inCurrentOutfit && !hasUnshareableDescendant && !hasWornNoCopyDescendant
+                val myOutfitsId = state.personalSystemFolderId(FOLDER_TYPE_MY_OUTFITS)
+                val inMyOutfits = myOutfitsId != null && state.isInSubtree(folder.id, myOutfitsId)
+                val isOutfitFolder = folder.typeDefault == FOLDER_TYPE_OUTFIT
+                val parentId = folder.parentId
+                val hasValidUngroupParent = parentId != null &&
+                    folder.id != state.rootId &&
+                    state.isValidDestinationFolder(destinationFolderId = parentId, allowTrash = false)
+                val canUngroupFolder =
+                    !mutationBlocked &&
+                        !inTrashSubtree &&
+                        !inCurrentOutfit &&
+                        !isOutfitFolder &&
+                        !inMyOutfits &&
+                        trashId != null &&
+                        hasValidUngroupParent
                 InventoryActionCapabilities(
                     isProtectedSystemFolder = isSystemProtected,
                     isUserProtectedFolder = isUserProtected,
@@ -2595,6 +2664,7 @@ object InventoryActionLogic {
                     canFindAllLinks = !isTrashRoot && !isLostAndFoundRoot && !inTrash && !inCurrentOutfit && folder.id != state.rootId,
                     canReplaceLinks = false,
                     canCleanupBrokenLinks = !isTrashRoot && !isLostAndFoundRoot && !inTrash && !inCurrentOutfit,
+                    canUngroup = canUngroupFolder,
                 )
             }
 
@@ -2678,7 +2748,7 @@ object InventoryActionLogic {
     fun resolveFindOriginal(
         state: InventoryState,
         item: InventoryItem,
-        isCrawlComplete: Boolean = state.unloadedFolderCount == 0 && unloadedLibraryFolderCount(state) == 0,
+        isCrawlComplete: Boolean = isFullCrawlComplete(state),
     ): FindOriginalResolution = when (item.assetType) {
         ASSET_LINK_FOLDER -> {
             val targetFolderId = state.resolveLinkedFolderId(item)
@@ -2747,7 +2817,7 @@ object InventoryActionLogic {
     fun resolveRevealTargetById(
         state: InventoryState,
         itemId: UUID,
-        isCrawlComplete: Boolean = state.unloadedFolderCount == 0 && unloadedLibraryFolderCount(state) == 0,
+        isCrawlComplete: Boolean = isFullCrawlComplete(state),
     ): FindOriginalResolution {
         if (itemId == ZERO_UUID) {
             return FindOriginalResolution.Broken(targetId = itemId, isFolder = false)
@@ -2763,9 +2833,270 @@ object InventoryActionLogic {
         }
     }
 
-    /** Folder type constants for Trash (`FT_TRASH`) and Lost And Found (`FT_LOST_AND_FOUND`). */
+    /** Folder type constants for Trash, Lost and Found, Outfits, Received Items, and Marketplace Listings. */
     const val FOLDER_TYPE_TRASH = 14
     const val FOLDER_TYPE_LOST_AND_FOUND = 16
+    const val FOLDER_TYPE_OUTFIT = 47
+    const val FOLDER_TYPE_MY_OUTFITS = 48
+    const val FOLDER_TYPE_RECEIVED_ITEMS = 50
+    const val FOLDER_TYPE_MARKETPLACE_LISTINGS = 53
+
+    /**
+     * Returns the single shared parent folder ID for [targets] when all selected entries reside in
+     * the same personal folder outside Trash, Current Outfit, Received Items, Marketplace Listings,
+     * and Library; returns `null` otherwise.
+     */
+    fun commonParentFolderIdForSelection(
+        state: InventoryState,
+        targets: List<InventoryTarget>,
+    ): UUID? {
+        if (targets.isEmpty()) return null
+        var sharedParentId: UUID? = null
+        for (target in targets) {
+            val parentId = when (target) {
+                is InventoryTarget.Folder -> target.folder.parentId
+                is InventoryTarget.Item -> target.item.parentId
+            } ?: return null
+            if (sharedParentId == null) {
+                sharedParentId = parentId
+            } else if (sharedParentId != parentId) {
+                return null
+            }
+        }
+        val parentId = sharedParentId ?: return null
+        val parentFolder = state.folders[parentId] ?: return null
+        if (state.isLibraryFolder(parentId)) return null
+        val trashId = state.trashFolderId()
+        if (parentId == trashId || parentFolder.typeDefault == FOLDER_TYPE_TRASH || state.isFolderInTrash(parentId)) {
+            return null
+        }
+        if (state.isCurrentOutfitFolder(parentId)) return null
+        val receivedItemsId = state.receivedItemsFolderId()
+        if (
+            parentFolder.typeDefault == FOLDER_TYPE_RECEIVED_ITEMS ||
+            (receivedItemsId != null && state.isInSubtree(parentId, receivedItemsId))
+        ) {
+            return null
+        }
+        val marketplaceId = state.marketplaceListingsFolderId()
+        if (
+            parentFolder.typeDefault == FOLDER_TYPE_MARKETPLACE_LISTINGS ||
+            (marketplaceId != null && state.isInSubtree(parentId, marketplaceId))
+        ) {
+            return null
+        }
+        return parentId
+    }
+
+    /** Result of creating a new folder from a bulk selection and moving the selected entries into it. */
+    data class CreateFolderFromSelectionResult(
+        val createdFolderId: UUID,
+        val moveResult: BulkInventoryResult,
+        val cleanedUpEmptyFolder: Boolean,
+        val undoCommand: InventoryUndoCommand.Move?,
+    )
+
+    /**
+     * Creates a new subfolder named [folderName] inside [parentId], moves [targets] into it,
+     * trashes the newly created empty folder if every move fails, and builds an
+     * [InventoryUndoCommand.Move] for the entries that moved successfully.
+     */
+    suspend fun executeCreateFolderFromSelection(
+        parentId: UUID,
+        folderName: String,
+        targets: List<InventoryTarget>,
+        createFolder: suspend (parentId: UUID, name: String) -> UUID,
+        moveTargetsBulk: suspend (
+            folderIds: List<UUID>,
+            itemIds: List<UUID>,
+            destinationFolderId: UUID,
+            onProgress: (Int, Int) -> Unit,
+        ) -> BulkInventoryResult,
+        trashFolder: suspend (folderId: UUID) -> Unit,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+    ): CreateFolderFromSelectionResult {
+        val trimmedName = folderName.trim()
+        val newFolderId = createFolder(parentId, trimmedName)
+        val folderIds = targets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
+        val itemIds = targets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
+        val snapshotEntries = targets.mapNotNull { target ->
+            when (target) {
+                is InventoryTarget.Folder -> target.folder.parentId?.let { prevParent ->
+                    InventoryUndoCommand.MovedEntry(
+                        id = target.folder.id,
+                        isFolder = true,
+                        name = target.folder.name,
+                        previousParentId = prevParent,
+                    )
+                }
+
+                is InventoryTarget.Item -> InventoryUndoCommand.MovedEntry(
+                    id = target.item.id,
+                    isFolder = false,
+                    name = target.item.name,
+                    previousParentId = target.item.parentId,
+                )
+            }
+        }
+        val moveResult = try {
+            moveTargetsBulk(folderIds, itemIds, newFolderId, onProgress)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            try {
+                trashFolder(newFolderId)
+            } catch (cleanupCancelled: CancellationException) {
+                throw cleanupCancelled
+            } catch (_: Exception) {
+                // Best-effort cleanup of empty wrapper folder before rethrowing original error.
+            }
+            throw e
+        }
+        if (moveResult.succeeded == 0 && moveResult.failed > 0) {
+            var cleanedUp = false
+            try {
+                trashFolder(newFolderId)
+                cleanedUp = true
+            } catch (cleanupCancelled: CancellationException) {
+                throw cleanupCancelled
+            } catch (_: Exception) {
+                // Preserve move failure summary even if cleanup fails.
+            }
+            return CreateFolderFromSelectionResult(
+                createdFolderId = newFolderId,
+                moveResult = moveResult,
+                cleanedUpEmptyFolder = cleanedUp,
+                undoCommand = null,
+            )
+        }
+        val succeededEntries = snapshotEntries.filter { it.id !in moveResult.failedIds }
+        val undoCommand = if (succeededEntries.isNotEmpty()) {
+            InventoryUndoCommand.Move(
+                entries = succeededEntries,
+                destinationFolderId = newFolderId,
+                destinationName = trimmedName,
+            )
+        } else {
+            null
+        }
+        return CreateFolderFromSelectionResult(
+            createdFolderId = newFolderId,
+            moveResult = moveResult,
+            cleanedUpEmptyFolder = false,
+            undoCommand = undoCommand,
+        )
+    }
+
+    /** Outcome of ungrouping a folder's direct children into its parent folder. */
+    sealed interface UngroupFolderOutcome {
+        /** The folder had no direct child folders or items after ensuring it was loaded. */
+        data object Empty : UngroupFolderOutcome
+
+        /** Direct children were processed; [wrapperTrashed] is true only when zero child moves failed. */
+        data class Completed(
+            val moveResult: BulkInventoryResult,
+            val wrapperTrashed: Boolean,
+            val undoCommand: InventoryUndoCommand?,
+        ) : UngroupFolderOutcome
+    }
+
+    /**
+     * Fetches [folder] if not yet loaded, aborts with [UngroupFolderOutcome.Empty] when it has no
+     * direct children, moves direct child folders and items into `folder.parentId`, trashes
+     * [folder] only when zero child moves fail, and builds a reversible [InventoryUndoCommand]
+     * (`Batch(Move, Trash)` on full success, or `Move` on partial success).
+     */
+    suspend fun executeUngroupFolder(
+        folder: InventoryFolder,
+        currentState: () -> InventoryState,
+        fetchFolder: suspend (UUID) -> Unit,
+        moveTargetsBulk: suspend (
+            folderIds: List<UUID>,
+            itemIds: List<UUID>,
+            destinationFolderId: UUID,
+            onProgress: (Int, Int) -> Unit,
+        ) -> BulkInventoryResult,
+        trashFolder: suspend (UUID) -> Unit,
+        onProgress: (Int, Int) -> Unit = { _, _ -> },
+    ): UngroupFolderOutcome {
+        val parentId = folder.parentId ?: return UngroupFolderOutcome.Empty
+        if (folder.id !in currentState().loaded) {
+            fetchFolder(folder.id)
+        }
+        val refreshed = currentState()
+        val childFolders = refreshed.folders.values.filter { it.parentId == folder.id }
+        val childItems = refreshed.items[folder.id].orEmpty()
+        if (childFolders.isEmpty() && childItems.isEmpty()) {
+            return UngroupFolderOutcome.Empty
+        }
+        val snapshotEntries = buildList(childFolders.size + childItems.size) {
+            for (childFolder in childFolders) {
+                add(
+                    InventoryUndoCommand.MovedEntry(
+                        id = childFolder.id,
+                        isFolder = true,
+                        name = childFolder.name,
+                        previousParentId = folder.id,
+                    ),
+                )
+            }
+            for (childItem in childItems) {
+                add(
+                    InventoryUndoCommand.MovedEntry(
+                        id = childItem.id,
+                        isFolder = false,
+                        name = childItem.name,
+                        previousParentId = folder.id,
+                    ),
+                )
+            }
+        }
+        val moveResult = moveTargetsBulk(
+            childFolders.map { it.id },
+            childItems.map { it.id },
+            parentId,
+            onProgress,
+        )
+        val succeededEntries = snapshotEntries.filter { it.id !in moveResult.failedIds }
+        val parentName = refreshed.folders[parentId]?.name.orEmpty()
+        val moveUndo = if (succeededEntries.isNotEmpty()) {
+            InventoryUndoCommand.Move(
+                entries = succeededEntries,
+                destinationFolderId = parentId,
+                destinationName = parentName,
+            )
+        } else {
+            null
+        }
+        if (moveResult.hasFailures) {
+            return UngroupFolderOutcome.Completed(
+                moveResult = moveResult,
+                wrapperTrashed = false,
+                undoCommand = moveUndo,
+            )
+        }
+        trashFolder(folder.id)
+        val trashUndo = InventoryUndoCommand.Trash(
+            entries = listOf(
+                InventoryUndoCommand.TrashedEntry(
+                    id = folder.id,
+                    isFolder = true,
+                    name = folder.name,
+                    previousParentId = parentId,
+                ),
+            ),
+        )
+        val batchUndo = if (moveUndo != null) {
+            InventoryUndoCommand.Batch(listOf(moveUndo, trashUndo))
+        } else {
+            trashUndo
+        }
+        return UngroupFolderOutcome.Completed(
+            moveResult = moveResult,
+            wrapperTrashed = true,
+            undoCommand = batchUndo,
+        )
+    }
 
     /**
      * Returns true when [folder] is a protected system folder, user-protected folder, ancestor of a
@@ -3042,9 +3373,13 @@ object InventoryActionLogic {
             }
         }
 
+        val canCreateFolderFromSelection =
+            canMove && !hasProtected && commonParentFolderIdForSelection(state, targets) != null
+
         return InventoryBulkCapabilities(
             selectedCount = targets.size,
             canMove = canMove,
+            canCreateFolderFromSelection = canCreateFolderFromSelection,
             canMoveToTrash = canMoveToTrash,
             canRestoreFromTrash = canRestoreFromTrash,
             canRestoreToLastPosition = canRestoreToLastPosition,

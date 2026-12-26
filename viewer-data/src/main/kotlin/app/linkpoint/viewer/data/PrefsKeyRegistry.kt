@@ -382,6 +382,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED, SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec(Prefs.KEY_CHAT_RECENT_EMOJIS, SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("hide_self_in_mouselook", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("mouselook_self_visibility", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("show_huds_in_mouselook", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))

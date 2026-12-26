@@ -2128,6 +2128,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">区画の自動返却タイマーを更新しました（シミュレーター確認済み）。</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 または正の分数を入力してください。</string>
     <string name="settings_parcel_admin_auto_return_label">自動返却時間（分、0 = オフ）</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">アバターのプライバシー</string>
     <string name="settings_parcel_admin_ban_duration_always">無期限</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">手動で解除するまで永久に禁止します</string>
     <string name="settings_parcel_admin_ban_duration_expired">期限切れ</string>
@@ -2242,6 +2243,10 @@
     <string name="settings_parcel_admin_search_show_directory">検索に場所を表示</string>
     <string name="settings_parcel_admin_search_snapshot">場所のスナップショット</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">場所のスナップショットを選択</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">プライベート区画：隣接区画から非表示</string>
+    <string name="settings_parcel_admin_see_avatars_summary">オフにすると、隣接する区画からアバターとローカルチャットが非表示になります</string>
+    <string name="settings_parcel_admin_see_avatars_title">他の区画のアバターがこの区画のアバターを見たりチャットしたりできる</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">このリージョンは区画のアバタープライバシーに対応していません。</string>
     <string name="settings_parcel_admin_selected_resident">選択: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">ジェスチャーやオブジェクトの音をパーセル境界内に限定します</string>
     <string name="settings_parcel_admin_sound_local_title">サウンドをこのパーセルに制限</string>

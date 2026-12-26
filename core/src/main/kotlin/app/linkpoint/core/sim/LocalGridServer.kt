@@ -176,6 +176,12 @@ class LocalGridServer(
             )
         }
 
+        fun incrementFolderVersion(folderId: UUID) {
+            folders[folderId]?.let { folder ->
+                folders[folderId] = folder.copy(version = folder.version + 1)
+            }
+        }
+
         fun subtreeIds(rootFolderId: UUID): Set<UUID> {
             val result = LinkedHashSet<UUID>()
             val queue = ArrayDeque<UUID>()
@@ -273,6 +279,28 @@ class LocalGridServer(
             val copies = assets.mapValues { (_, asset) -> asset.data.copyOf() }
             entries.putAll(copies)
             totalBytes = resultingBytes
+        }
+
+        /**
+         * Stores as many entries from [assets] as fit within [maxBytes] and [maxCount], making
+         * defensive byte copies under [lock] and returning the set of committed asset UUIDs.
+         */
+        fun putWithinBudget(assets: Map<UUID, ByteArray>): Set<UUID> = synchronized(lock) {
+            if (assets.isEmpty()) return@synchronized emptySet()
+            val committed = LinkedHashSet<UUID>(assets.size)
+            for ((id, raw) in assets) {
+                if (raw.isEmpty()) continue
+                val prior = entries[id]
+                val nextCount = if (prior == null) entries.size + 1 else entries.size
+                if (nextCount > maxCount) continue
+                val priorSize = prior?.size?.toLong() ?: 0L
+                val size = raw.size.toLong()
+                if (size > maxBytes || (totalBytes - priorSize) > maxBytes - size) continue
+                entries[id] = raw.copyOf()
+                totalBytes = totalBytes - priorSize + size
+                committed += id
+            }
+            committed
         }
 
         fun get(assetId: UUID): ByteArray? = synchronized(lock) {
@@ -458,23 +486,82 @@ class LocalGridServer(
     /** Returns a snapshot of the local region's hosted scene prims. */
     fun sceneObjectsSnapshot(): List<LocalScenePrim> = sceneObjects.toList()
 
-    /** Exports the local region's current scene prims into a `.oar` archive stream. */
-    fun exportOar(output: OutputStream): OarExportResult = LocalGridOarCodec.exportOar(
-        regionName = REGION_NAME,
-        prims = sceneObjects.toList(),
-        output = output,
-    )
+    /**
+     * Exports the local region's current scene prims and referenced bundled assets into a `.oar`
+     * archive stream.
+     */
+    fun exportOar(
+        output: OutputStream,
+        additionalAssets: Map<UUID, OarArchiveAsset> = emptyMap(),
+    ): OarExportResult {
+        val prims = sceneObjects.toList()
+        val referencedTypes = LocalGridOarCodec.collectReferencedAssetTypes(prims)
+        val bundledAssets = LinkedHashMap<UUID, OarArchiveAsset>(referencedTypes.size + additionalAssets.size)
+        for ((assetId, assetType) in referencedTypes) {
+            val extra = additionalAssets[assetId]
+            if (extra != null && extra.data.isNotEmpty()) {
+                bundledAssets[assetId] = extra
+                continue
+            }
+            val stored = importedAssets.get(assetId)
+            if (stored != null && stored.isNotEmpty()) {
+                val suffix = LocalGridOarCodec.assetFileSuffixForType(assetType)
+                bundledAssets[assetId] = OarArchiveAsset(
+                    assetId = assetId,
+                    assetType = assetType,
+                    extension = suffix,
+                    path = "assets/${assetId}_$suffix",
+                    data = stored.copyOf(),
+                )
+            }
+        }
+        // Include any additional assets that were explicitly supplied (e.g. textures referenced by retained PBR materials).
+        for ((assetId, extra) in additionalAssets) {
+            if (assetId !in bundledAssets && extra.data.isNotEmpty()) {
+                bundledAssets[assetId] = extra
+            }
+        }
+        return LocalGridOarCodec.exportOar(
+            regionName = REGION_NAME,
+            prims = prims,
+            output = output,
+            assets = bundledAssets,
+        )
+    }
 
-    /** Imports scene prims from a `.oar` archive stream and broadcasts them to connected peers. */
+    /**
+     * Imports scene prims and bundled `assets/` payloads from a `.oar` archive stream, committing
+     * admitted assets into [importedAssets] before replacing hosted scene objects and broadcasting
+     * updates to connected peers.
+     */
     fun importOar(
         input: InputStream,
         limits: OarReadLimits = OarReadLimits(),
     ): OarImportResult {
-        val result = LocalGridOarCodec.importOar(input, limits)
-        if (result.prims.isNotEmpty()) {
-            replaceSceneObjects(result.prims)
+        val effectiveLimits = limits.copy(
+            maxAssetBytes = minOf(limits.maxAssetBytes, config.maxImportedAssetBytes),
+            maxAssetCount = minOf(limits.maxAssetCount, config.maxImportedAssetCount),
+        )
+        val parsed = LocalGridOarCodec.importOar(input, effectiveLimits)
+        val committedIds = if (parsed.assets.isNotEmpty()) {
+            importedAssets.putWithinBudget(parsed.assets.mapValues { (_, asset) -> asset.data })
+        } else {
+            emptySet()
         }
-        return result
+        val committedAssets = if (committedIds.size == parsed.assets.size) {
+            parsed.assets
+        } else {
+            parsed.assets.filterKeys { it in committedIds }
+        }
+        val storeSkipped = parsed.assets.size - committedAssets.size
+        if (parsed.prims.isNotEmpty()) {
+            replaceSceneObjects(parsed.prims)
+        }
+        return parsed.copy(
+            assets = committedAssets,
+            loadedAssetCount = committedAssets.size,
+            skippedAssetCount = parsed.skippedAssetCount + storeSkipped,
+        )
     }
 
     /**
@@ -750,13 +837,15 @@ class LocalGridServer(
 
     /**
      * Replaces the local region's scene prims, unseats peers whose seated prim was removed or
-     * replaced, clears stale pending sit targets, sends `KillObject` for removed local IDs, and
-     * broadcasts updated `ObjectUpdate` packets to peers.
+     * replaced, syncs seated peers whose occupied prim moved, rotated, or scaled, clears stale
+     * pending sit targets, sends `KillObject` for removed local IDs, and broadcasts updated
+     * `ObjectUpdate` packets to peers.
      */
     fun replaceSceneObjects(prims: List<LocalScenePrim>) {
         val nextPrims = prims.toList()
         val newByLocalId = nextPrims.associateBy { it.localId }
         val newColliders = nextPrims.map { toPrimCollider(it, newByLocalId) }
+        val newCollidersByLocalId = newColliders.associateBy { it.localId }
         val previousPrims = synchronized(sceneLock) {
             val prev = sceneObjects
             sceneObjects = nextPrims
@@ -779,9 +868,9 @@ class LocalGridServer(
             .toHashSet()
 
         val peers = peerByAgent.values.toList()
-        val unseatedUpdates = ArrayList<Pair<Outgoing, Outgoing?>>()
+        val avatarUpdates = ArrayList<Pair<Outgoing, Outgoing?>>()
         for (peer in peers) {
-            val unseated = synchronized(peer) {
+            val updated = synchronized(peer) {
                 val pending = peer.pendingSitTargetId
                 if (pending != null && pending !in newFullIds) {
                     peer.pendingSitTargetId = null
@@ -803,20 +892,29 @@ class LocalGridServer(
                     val nextAnims = animationsFor(next)
                     val animsChanged = if (nextAnims != prevAnims) nextAnims else null
                     next to animsChanged
+                } else if (seatedId != 0L) {
+                    val seatCollider = newCollidersByLocalId[seatedId]
+                    val next = seatCollider?.let { LocalSimPhysics.syncSeatedPrim(prev, it) }
+                    if (next != null && next != prev) {
+                        peer.physics = next
+                        next to null
+                    } else {
+                        null
+                    }
                 } else {
                     null
                 }
             }
-            if (unseated != null) {
-                val (state, animsChanged) = unseated
-                unseatedUpdates += avatarUpdate(peer, state) to animsChanged?.let { avatarAnimation(peer.account.id, it) }
+            if (updated != null) {
+                val (state, animsChanged) = updated
+                avatarUpdates += avatarUpdate(peer, state) to animsChanged?.let { avatarAnimation(peer.account.id, it) }
             }
         }
 
         val killPackets = killObjects(removedLocalIds)
         val primUpdates = nextPrims.map(::primitiveUpdate)
         for (peer in peers) {
-            for ((avatarMsg, animMsg) in unseatedUpdates) {
+            for ((avatarMsg, animMsg) in avatarUpdates) {
                 send(peer, avatarMsg)
                 if (animMsg != null) {
                     send(peer, animMsg)
@@ -1238,6 +1336,12 @@ class LocalGridServer(
         "desc" to item.description,
         "asset_id" to (item.assetId ?: Messages.NULL_UUID),
         "owner_id" to item.ownerId,
+        "flags" to item.flags,
+        "created_at" to item.creationDate,
+        "sale_info" to mapOf(
+            "sale_type" to item.saleType,
+            "sale_price" to item.salePrice,
+        ),
         "permissions" to mapOf(
             "creator_id" to item.creatorId,
             "owner_id" to item.ownerId,
@@ -1250,6 +1354,24 @@ class LocalGridServer(
             "everyone_mask" to item.everyoneMask,
             "next_owner_mask" to item.nextOwnerMask,
         ),
+    )
+
+    private fun rejectedInventoryItem(
+        ownerId: UUID,
+        parentId: UUID,
+        itemId: UUID = Messages.NULL_UUID,
+        assetType: Int = 0,
+        invType: Int = 0,
+    ): InventoryItem = InventoryItem(
+        id = itemId,
+        parentId = parentId,
+        name = "",
+        assetType = assetType,
+        invType = invType,
+        description = "",
+        assetId = null,
+        ownerId = ownerId,
+        creatorId = ownerId,
     )
 
     private fun serveAsset(request: HttpRequest, remoteAddress: InetAddress): HttpResponse {
@@ -1573,6 +1695,7 @@ class LocalGridServer(
             Msg.RemoveInventoryFolder,
             Msg.PurgeInventoryDescendents,
             Msg.MoveInventoryItem,
+            Msg.UpdateInventoryItem,
             Msg.CopyInventoryItem,
             Msg.RemoveInventoryItem,
             Msg.LinkInventoryItem,
@@ -1861,33 +1984,200 @@ class LocalGridServer(
                 }
             }
 
+            Msg.UpdateInventoryItem -> {
+                val r = WireReader(body)
+                r.uuid()
+                r.uuid() // AgentID, SessionID
+                val headerTransactionId = try {
+                    r.uuid()
+                } catch (_: IllegalArgumentException) {
+                    return
+                }
+                val count = if (r.remaining >= 1) r.u8() else 0
+                val inv = peer.account.inventory
+                val replies = ArrayList<Outgoing>(count)
+                for (i in 0 until count) {
+                    val itemId: UUID
+                    val parentId: UUID
+                    val callbackId: Long
+                    val groupId: UUID
+                    val baseMask: Long
+                    val ownerMask: Long
+                    val groupMask: Long
+                    val everyoneMask: Long
+                    val nextOwnerMask: Long
+                    val groupOwned: Boolean
+                    val itemTransactionId: UUID
+                    val assetType: Int
+                    val invType: Int
+                    val flags: Int
+                    val saleType: Int
+                    val salePrice: Int
+                    val name: String
+                    val description: String
+                    val creationDate: Int
+                    try {
+                        itemId = r.uuid()
+                        parentId = r.uuid()
+                        callbackId = r.u32()
+                        r.uuid() // CreatorID
+                        r.uuid() // OwnerID
+                        groupId = r.uuid()
+                        baseMask = r.u32()
+                        ownerMask = r.u32()
+                        groupMask = r.u32()
+                        everyoneMask = r.u32()
+                        nextOwnerMask = r.u32()
+                        groupOwned = r.bool()
+                        itemTransactionId = r.uuid()
+                        assetType = r.s8()
+                        invType = r.s8()
+                        flags = r.u32().toInt()
+                        saleType = r.u8()
+                        salePrice = r.s32()
+                        name = r.str1()
+                        description = r.str1()
+                        creationDate = r.s32()
+                        r.u32() // CRC
+                    } catch (_: IllegalArgumentException) {
+                        break
+                    }
+                    val effectiveTxId = if (itemTransactionId != Messages.NULL_UUID) {
+                        itemTransactionId
+                    } else {
+                        headerTransactionId
+                    }
+                    val updatedItem = synchronized(inv.lock) {
+                        val existing = inv.items[itemId]
+                        if (existing == null || existing.ownerId != peer.account.id) {
+                            null
+                        } else {
+                            val nextParentId = if (parentId != Messages.NULL_UUID && parentId in inv.folders) {
+                                parentId
+                            } else {
+                                existing.parentId
+                            }
+                            val updated = existing.copy(
+                                parentId = nextParentId,
+                                name = name,
+                                description = description,
+                                groupId = groupId,
+                                groupOwned = groupOwned,
+                                baseMask = baseMask,
+                                ownerMask = ownerMask,
+                                groupMask = groupMask,
+                                everyoneMask = everyoneMask,
+                                nextOwnerMask = nextOwnerMask,
+                                flags = flags,
+                                saleType = saleType,
+                                salePrice = salePrice,
+                                creationDate = if (creationDate != 0) creationDate else existing.creationDate,
+                            ).withRecomputedCrc32()
+                            inv.items[itemId] = updated
+                            inv.incrementFolderVersion(existing.parentId)
+                            if (nextParentId != existing.parentId) {
+                                inv.incrementFolderVersion(nextParentId)
+                            }
+                            updated
+                        }
+                    }
+                    if (updatedItem != null) {
+                        replies += Messages.updateCreateInventoryItem(
+                            agentId = peer.account.id,
+                            simApproved = true,
+                            transactionId = effectiveTxId,
+                            items = listOf(updatedItem),
+                            callbackIds = listOf(callbackId),
+                        )
+                    } else {
+                        replies += Messages.updateCreateInventoryItem(
+                            agentId = peer.account.id,
+                            simApproved = false,
+                            transactionId = effectiveTxId,
+                            items = listOf(
+                                rejectedInventoryItem(
+                                    ownerId = peer.account.id,
+                                    parentId = parentId,
+                                    itemId = itemId,
+                                    assetType = assetType,
+                                    invType = invType,
+                                ),
+                            ),
+                            callbackIds = listOf(callbackId),
+                        )
+                    }
+                }
+                for (reply in replies) {
+                    send(peer, reply)
+                }
+            }
+
             Msg.CopyInventoryItem -> {
                 val r = WireReader(body)
                 r.uuid()
                 r.uuid()
-                val count = r.u8()
+                val count = if (r.remaining >= 1) r.u8() else 0
                 val inv = peer.account.inventory
-                repeat(count) {
-                    r.u32() // CallbackID
-                    val oldAgentId = r.uuid() // OldAgentID
-                    val oldItemId = r.uuid()
-                    val newFolderId = r.uuid()
-                    val newName = r.str1()
-                    val existing = if (oldAgentId == LIBRARY_OWNER_ID) {
-                        synchronized(libraryInventory.lock) { libraryInventory.items[oldItemId] }
-                    } else {
-                        synchronized(inv.lock) { inv.items[oldItemId] }
+                for (i in 0 until count) {
+                    val callbackId: Long
+                    val oldAgentId: UUID
+                    val oldItemId: UUID
+                    val newFolderId: UUID
+                    val newName: String
+                    try {
+                        callbackId = r.u32()
+                        oldAgentId = r.uuid()
+                        oldItemId = r.uuid()
+                        newFolderId = r.uuid()
+                        newName = r.str1()
+                    } catch (_: IllegalArgumentException) {
+                        break
+                    }
+                    val existing = when (oldAgentId) {
+                        LIBRARY_OWNER_ID -> synchronized(libraryInventory.lock) { libraryInventory.items[oldItemId] }
+                        peer.account.id, Messages.NULL_UUID -> synchronized(inv.lock) { inv.items[oldItemId] }
+                        else -> null
                     }
                     if (existing != null) {
                         val copiedId = UUID.randomUUID()
-                        synchronized(inv.lock) {
-                            inv.items[copiedId] = existing.copy(
+                        val copiedItem = synchronized(inv.lock) {
+                            val copied = existing.copy(
                                 id = copiedId,
                                 parentId = newFolderId,
                                 name = newName.ifBlank { existing.name },
                                 ownerId = peer.account.id,
-                            )
+                                lastOwnerId = existing.ownerId,
+                            ).withRecomputedCrc32()
+                            inv.items[copiedId] = copied
+                            inv.incrementFolderVersion(newFolderId)
+                            copied
                         }
+                        send(
+                            peer,
+                            Messages.updateCreateInventoryItem(
+                                agentId = peer.account.id,
+                                simApproved = true,
+                                transactionId = Messages.NULL_UUID,
+                                items = listOf(copiedItem),
+                                callbackIds = listOf(callbackId),
+                            ),
+                        )
+                    } else {
+                        send(
+                            peer,
+                            Messages.updateCreateInventoryItem(
+                                agentId = peer.account.id,
+                                simApproved = false,
+                                transactionId = Messages.NULL_UUID,
+                                items = listOf(
+                                    rejectedInventoryItem(
+                                        ownerId = peer.account.id,
+                                        parentId = newFolderId,
+                                    ),
+                                ),
+                                callbackIds = listOf(callbackId),
+                            ),
+                        )
                     }
                 }
             }
@@ -1910,27 +2200,82 @@ class LocalGridServer(
                 val r = WireReader(body)
                 r.uuid()
                 r.uuid()
-                r.u32() // CallbackID
-                val folderId = r.uuid()
-                r.uuid() // TransactionID
-                val oldItemId = r.uuid()
-                val assetType = r.s8()
-                val invType = r.s8()
-                val name = r.str1()
-                val desc = r.str1()
+                val callbackId: Long
+                val folderId: UUID
+                val transactionId: UUID
+                val oldItemId: UUID
+                val assetType: Int
+                val invType: Int
+                val name: String
+                val desc: String
+                try {
+                    callbackId = r.u32()
+                    folderId = r.uuid()
+                    transactionId = r.uuid()
+                    oldItemId = r.uuid()
+                    assetType = r.s8()
+                    invType = r.s8()
+                    name = r.str1()
+                    desc = r.str1()
+                } catch (_: IllegalArgumentException) {
+                    return
+                }
+                val isFolderLink = assetType == 25
+                val targetExistsInLibrary = synchronized(libraryInventory.lock) {
+                    if (isFolderLink) oldItemId in libraryInventory.folders else oldItemId in libraryInventory.items
+                }
                 val inv = peer.account.inventory
-                synchronized(inv.lock) {
-                    val linkId = UUID.randomUUID()
-                    inv.items[linkId] = InventoryItem(
-                        id = linkId,
-                        parentId = folderId,
-                        name = name,
-                        assetType = assetType,
-                        invType = invType,
-                        description = desc,
-                        assetId = oldItemId,
-                        ownerId = peer.account.id,
-                        creatorId = peer.account.id,
+                val createdLink = synchronized(inv.lock) {
+                    val targetExists = targetExistsInLibrary ||
+                        if (isFolderLink) oldItemId in inv.folders else oldItemId in inv.items
+                    if (!targetExists) {
+                        null
+                    } else {
+                        val linkId = UUID.randomUUID()
+                        val link = InventoryItem(
+                            id = linkId,
+                            parentId = folderId,
+                            name = name,
+                            assetType = assetType,
+                            invType = invType,
+                            description = desc,
+                            assetId = oldItemId,
+                            ownerId = peer.account.id,
+                            creatorId = peer.account.id,
+                        ).withRecomputedCrc32()
+                        inv.items[linkId] = link
+                        inv.incrementFolderVersion(folderId)
+                        link
+                    }
+                }
+                if (createdLink != null) {
+                    send(
+                        peer,
+                        Messages.updateCreateInventoryItem(
+                            agentId = peer.account.id,
+                            simApproved = true,
+                            transactionId = transactionId,
+                            items = listOf(createdLink),
+                            callbackIds = listOf(callbackId),
+                        ),
+                    )
+                } else {
+                    send(
+                        peer,
+                        Messages.updateCreateInventoryItem(
+                            agentId = peer.account.id,
+                            simApproved = false,
+                            transactionId = transactionId,
+                            items = listOf(
+                                rejectedInventoryItem(
+                                    ownerId = peer.account.id,
+                                    parentId = folderId,
+                                    assetType = assetType,
+                                    invType = invType,
+                                ),
+                            ),
+                            callbackIds = listOf(callbackId),
+                        ),
                     )
                 }
             }

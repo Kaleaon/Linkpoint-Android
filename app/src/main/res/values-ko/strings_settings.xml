@@ -2128,6 +2128,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">토지 자동 반환 타이머가 업데이트되었습니다(시뮬레이터 확인 완료).</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 또는 양의 분 수를 입력하세요.</string>
     <string name="settings_parcel_admin_auto_return_label">자동 반환 시간(분, 0 = 끔)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">아바타 개인정보 보호</string>
     <string name="settings_parcel_admin_ban_duration_always">영구</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">수동으로 해제할 때까지 영구 차단</string>
     <string name="settings_parcel_admin_ban_duration_expired">만료됨</string>
@@ -2242,6 +2243,10 @@
     <string name="settings_parcel_admin_search_show_directory">검색에 장소 표시</string>
     <string name="settings_parcel_admin_search_snapshot">장소 스냅샷</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">장소 스냅샷 선택</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">비공개 구획: 이웃 구획에서 숨겨짐</string>
+    <string name="settings_parcel_admin_see_avatars_summary">끄면 인접 구획에서 아바타와 로컬 채팅이 숨겨집니다</string>
+    <string name="settings_parcel_admin_see_avatars_title">다른 구획의 아바타가 이 구획의 아바타를 보고 채팅할 수 있음</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">이 리전은 구획 아바타 개인정보 보호를 지원하지 않습니다.</string>
     <string name="settings_parcel_admin_selected_resident">선택: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">제스처 및 오브젝트 소리를 토지 경계 내로 제한합니다</string>
     <string name="settings_parcel_admin_sound_local_title">이 토지로 소리 제한</string>

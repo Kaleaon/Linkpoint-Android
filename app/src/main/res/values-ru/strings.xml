@@ -340,6 +340,7 @@
     <string name="core_notice_inv_rename_folder_failed">Не удалось переименовать папку инвентаря.</string>
     <string name="core_notice_inv_rename_item_failed">Не удалось переименовать предмет инвентаря.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Не удалось открепить избранную закладку.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Не удалось применить разрешения общего доступа по умолчанию к новому предмету инвентаря.</string>
     <string name="core_notice_inventory_root_unavailable">Корневая папка инвентаря ещё недоступна.</string>
     <string name="core_notice_item_already_rezzing">«%1$s» уже размещается в мире.</string>
     <string name="core_notice_item_cannot_be_rezzed">«%1$s» нельзя разместить в мире.</string>
@@ -1168,6 +1169,13 @@
         <item quantity="many">Переместить %1$d предметов</item>
         <item quantity="other">Переместить %1$d предмета</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">В %1$s · выбран %2$d элемент</item>
+        <item quantity="few">В %1$s · выбрано %2$d элемента</item>
+        <item quantity="many">В %1$s · выбрано %2$d элементов</item>
+        <item quantity="other">В %1$s · выбрано %2$d элемента</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Новая папка из выбранного</string>
     <string name="inventory_bulk_past_copied">Скопировано</string>
     <string name="inventory_bulk_past_deleted">Удалено навсегда</string>
     <string name="inventory_bulk_past_detached">Снято</string>
@@ -1617,6 +1625,12 @@
     <string name="inventory_undo_renamed">Переименовано в %1$s</string>
     <string name="inventory_undo_target_missing">Невозможно отменить: объект или папка больше не существуют.</string>
     <string name="inventory_undo_trashed">Перемещено в корзину: %1$s</string>
+    <string name="inventory_ungroup_folder">Разгруппировать папку</string>
+    <string name="inventory_ungroup_folder_body">Переместить содержимое %1$s в %2$s и отправить %1$s в Корзину?</string>
+    <string name="inventory_ungroup_folder_confirm">Разгруппировать</string>
+    <string name="inventory_ungroup_folder_empty_notice">Папка %1$s пуста, разгруппировать нечего.</string>
+    <string name="inventory_ungroup_folder_past">Разгруппировано</string>
+    <string name="inventory_ungroup_folder_verb">разгруппировка</string>
     <string name="inventory_unprotect_folder">Снять защиту с папки</string>
     <string name="inventory_window_numbered_title">Инвентарь #%1$d</string>
     <string name="link_manager_action_clean_up">Очистить</string>

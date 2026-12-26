@@ -365,7 +365,8 @@ internal class ViewerSessionMediaVoiceHandler(
             autoPilotLastProgressAtMs = 0L
             autoPilotBestVerticalDist = Float.POSITIVE_INFINITY
             autoPilotLastVerticalProgressAtMs = 0L
-            autoPilotFlightSuppressed = false
+            autoPilotFlightSuppression = null
+            autoPilotLastParcelAllowsFly = null
             autoPilotTrackedTargetX = Float.NaN
             autoPilotTrackedTargetY = Float.NaN
             autoPilotTrackedTargetZ = Float.NaN
@@ -534,13 +535,16 @@ internal class ViewerSessionMediaVoiceHandler(
     fun updateTypingSettings(settings: OutgoingTypingSettings) {
         with(session) {
             var sendStopLocalChat = false
+            var typingStateChanged = false
             var animToStop: Pair<UUID, Boolean>? = null
             var imPeersToStop: List<UUID> = emptyList()
             synchronized(outgoingTypingLock) {
                 typingSettingsBacking = settings
                 if (!settings.sendLocalTypingIndicators && localTypingIndicatorSent) {
                     localTypingIndicatorSent = false
+                    updateTypingAgentStateLocked(false)
                     sendStopLocalChat = true
+                    typingStateChanged = true
                 }
                 if (!settings.playTypingAnimation) {
                     activeTypingAnimationId?.let { prevAnim ->
@@ -560,6 +564,9 @@ internal class ViewerSessionMediaVoiceHandler(
             animToStop?.let { anim ->
                 c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
             }
+            if (typingStateChanged) {
+                sendAgentUpdate()
+            }
             if (imPeersToStop.isNotEmpty()) {
                 val fromName = login?.fullName
                 if (fromName != null) {
@@ -575,6 +582,7 @@ internal class ViewerSessionMediaVoiceHandler(
         with(session) {
             synchronized(outgoingTypingLock) {
                 localTypingIndicatorSent = false
+                updateTypingAgentStateLocked(false)
                 activeTypingAnimationId = null
                 outgoingImTypingPeers.clear()
             }
@@ -1594,6 +1602,7 @@ internal class ViewerSessionMediaVoiceHandler(
             _estateAccess.value = EstateAccessState()
             _estateSettings.value = EstateSettingsState()
             _telehubState.value = TelehubState()
+            pathfindingHandler.reset()
             _knownGroupNames.value = emptyMap()
             clearLandStatState()
             _offers.value = emptyList()

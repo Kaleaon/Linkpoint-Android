@@ -207,6 +207,7 @@ class ViewerSession(
     private val profileLandMapHandler = ViewerSessionProfileLandMapHandler(this)
     private val shapeAppearanceHandler = ViewerSessionShapeAppearanceHandler(this)
     private val teleportHandler = ViewerSessionTeleportHandler(this)
+    internal val pathfindingHandler = ViewerSessionPathfindingHandler(this)
 
     @Volatile
     internal var chatOutboundOptionsBacking: ChatOutboundOptions = initialChatOutboundOptions
@@ -657,7 +658,8 @@ class ViewerSession(
     internal var autoPilotLastProgressAtMs: Long = 0L
     internal var autoPilotBestVerticalDist: Float = Float.POSITIVE_INFINITY
     internal var autoPilotLastVerticalProgressAtMs: Long = 0L
-    internal var autoPilotFlightSuppressed: Boolean = false
+    internal var autoPilotFlightSuppression: AutoPilotFlightSuppression? = null
+    internal var autoPilotLastParcelAllowsFly: Boolean? = null
     internal var autoPilotTrackedTargetX: Float = Float.NaN
     internal var autoPilotTrackedTargetY: Float = Float.NaN
     internal var autoPilotTrackedTargetZ: Float = Float.NaN
@@ -1141,6 +1143,26 @@ class ViewerSession(
     fun clearAllScriptDebug() {
         _scriptDebugState.value = scriptDebugStore.clearAll()
     }
+
+    internal val regionDebugConsoleStore = RegionDebugConsoleStore()
+    internal val _regionDebugConsoleState = MutableStateFlow(RegionDebugConsoleState())
+
+    /** Bounded, region-scoped transcript and command history for the Region Debug Console (`SimConsoleAsync` / `SimConsole`). */
+    val regionDebugConsoleState: StateFlow<RegionDebugConsoleState> = _regionDebugConsoleState
+
+    /** Returns the active simulator console capability advertised by the current region. */
+    fun activeSimConsoleCapability(): RegionDebugConsoleCapability = activeSimConsoleCapabilityInternal()
+
+    /** True when the current region advertises `SimConsoleAsync` or legacy `SimConsole`. */
+    fun hasSimConsoleCapability(): Boolean = activeSimConsoleCapability() != RegionDebugConsoleCapability.NONE
+
+    /** Sends a simulator console command via `SimConsoleAsync` (falling back to synchronous `SimConsole`). */
+    suspend fun sendRegionDebugConsoleCommand(command: String): Boolean = sendRegionDebugConsoleCommandInternal(command)
+
+    /** Clears the Region Debug Console transcript while preserving command history and region context. */
+    fun clearRegionDebugConsole() {
+        _regionDebugConsoleState.value = regionDebugConsoleStore.clearTranscript()
+    }
     internal val _experiencePermissions = MutableStateFlow<List<ExperiencePermissionPrompt>>(emptyList())
 
     /** Pending Second Life Experience permission requests (UDP `ScriptQuestion` with `Experience.ExperienceID`). */
@@ -1272,8 +1294,19 @@ class ViewerSession(
     internal fun clearTypingPeers() = mediaVoiceHandler.clearTypingPeers()
     internal val outgoingTypingLock = Any()
     internal var localTypingIndicatorSent = false
+
+    @Volatile
+    internal var agentStateFlags: Int = 0
     internal var activeTypingAnimationId: UUID? = null
     internal val outgoingImTypingPeers = mutableSetOf<UUID>()
+
+    internal fun updateTypingAgentStateLocked(typing: Boolean) {
+        agentStateFlags = if (typing) {
+            agentStateFlags or AgentState.TYPING
+        } else {
+            agentStateFlags and AgentState.TYPING.inv()
+        }
+    }
 
     @Volatile
     internal var typingSettingsBacking: OutgoingTypingSettings = initialTypingSettings
@@ -1724,6 +1757,10 @@ class ViewerSession(
 
     /** Reactive region Telehub state from incoming `TelehubInfo` (`Low 10`) replies. */
     val telehubState: StateFlow<TelehubState> = _telehubState.asStateFlow()
+    internal val _pathfindingState = MutableStateFlow(PathfindingState())
+
+    /** Reactive Pathfinding capability availability, navmesh status, linksets, terrain walkability, and characters. */
+    val pathfindingState: StateFlow<PathfindingState> = _pathfindingState.asStateFlow()
     internal val landStatLock = Any()
     internal val landStatEntriesByKey = LinkedHashMap<String, LandStatEntry>()
     internal val _landStatReport = MutableStateFlow(LandStatReportState())
@@ -2255,6 +2292,7 @@ class ViewerSession(
     @Volatile internal var circuit: Circuit? = null
 
     internal val gestureHandler = ViewerSessionGestureHandler(this)
+    internal val materialHandler = ViewerSessionMaterialHandler(this)
     internal val directorySearchHandler = ViewerSessionDirectorySearchHandler(this)
     internal val inventoryFetchHandler = ViewerSessionInventoryFetchHandler(this)
     internal val chatHandler = ViewerSessionChatHandler(this)
@@ -2764,6 +2802,30 @@ class ViewerSession(
         activate: Boolean = false,
     ): InventoryItem = gestureHandler.createGestureAsync(folderId, name, asset, description, activate)
 
+    /**
+     * Upload a binary LLSD glTF 2.0 PBR material payload for an agent inventory material
+     * (`AT_MATERIAL = 57`) using Second Life's two-step `UpdateMaterialAgentInventory` capability,
+     * updating [inventory] with the server-returned `new_asset` UUID and invalidating [materialFetcher].
+     */
+    suspend fun saveMaterialAsset(
+        item: InventoryItem,
+        material: app.linkpoint.core.scene.GltfMaterial,
+        materialFetcher: app.linkpoint.core.scene.MaterialFetcher? = null,
+    ): UUID? = materialHandler.saveMaterialAsset(item, material, materialFetcher)
+
+    /**
+     * Create a new PBR material in [folderId] via `CreateInventoryItem` (`assetType = 57`,
+     * `invType = 26`), await the server-assigned item, and upload [material] via
+     * `UpdateMaterialAgentInventory`.
+     */
+    suspend fun createMaterialAsync(
+        folderId: UUID,
+        name: String,
+        material: app.linkpoint.core.scene.GltfMaterial = app.linkpoint.core.scene.GltfMaterial(),
+        description: String = "",
+        materialFetcher: app.linkpoint.core.scene.MaterialFetcher? = null,
+    ): InventoryItem = materialHandler.createMaterialAsync(folderId, name, material, description, materialFetcher)
+
     fun activateGesture(item: InventoryItem) = gestureHandler.activateGesture(item)
 
     /**
@@ -2916,6 +2978,7 @@ class ViewerSession(
         mediaLoop: Boolean = _parcel.value?.media?.loop ?: false,
         category: Int = _parcel.value?.category ?: 0,
         snapshotId: UUID = _parcel.value?.snapshotId ?: Messages.NULL_UUID,
+        seeAvatars: Boolean = _parcel.value?.seeAvatars ?: true,
     ): Boolean {
         val cur = _parcel.value ?: return false
         if (cur.localId < 0 || !canManageParcel(cur)) return false
@@ -2991,6 +3054,7 @@ class ViewerSession(
                 "media_loop" to mediaLoop,
                 "obscure_media" to obscureMedia,
                 "obscure_music" to obscureMusic,
+                "see_avs" to seeAvatars,
             )
             val bodyBytes = Llsd.toXml(payload).toByteArray(Charsets.UTF_8)
             val _ = scope.launch(Dispatchers.IO) {
@@ -3344,9 +3408,11 @@ class ViewerSession(
         name: String,
         description: String,
         nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
-    ): InventoryItem? = inventoryRlvaHandler.createInventoryItemViaUdp(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, recordSyntheticItemId, rejectNullItemId)
+    ): InventoryItem? = inventoryRlvaHandler.createInventoryItemViaUdp(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, groupMask, everyoneMask, recordSyntheticItemId, rejectNullItemId)
     internal suspend fun createInventoryItemViaUdpWithDiagnostics(
         circuit: Circuit,
         folderId: UUID,
@@ -3356,9 +3422,11 @@ class ViewerSession(
         name: String,
         description: String,
         nextOwnerMask: Long? = null,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
-    ): ViewerSessionInventoryRlvaHandler.UdpInventoryCreationOutcome = inventoryRlvaHandler.createInventoryItemViaUdpWithDiagnostics(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, recordSyntheticItemId, rejectNullItemId)
+    ): ViewerSessionInventoryRlvaHandler.UdpInventoryCreationOutcome = inventoryRlvaHandler.createInventoryItemViaUdpWithDiagnostics(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, groupMask, everyoneMask, recordSyntheticItemId, rejectNullItemId)
     internal fun matchCreatedInventoryCandidate(
         items: List<InventoryItem>,
         beforeIds: Set<UUID>,
@@ -4704,7 +4772,25 @@ class ViewerSession(
     fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) = buildStudioHandler.updateObjectReflectionProbe(localId, params)
     fun updateObjectAnimesh(localId: Long, enabled: Boolean) = buildStudioHandler.updateObjectAnimesh(localId, enabled)
     suspend fun requestObjectPhysicsData(objectId: UUID): ObjectPhysicsData? = buildStudioHandler.requestObjectPhysicsData(objectId)
+
+    suspend fun requestObjectPhysicsDataBatch(objectIds: List<UUID>): Map<UUID, ObjectPhysicsData> = buildStudioHandler.requestObjectPhysicsDataBatch(objectIds)
     suspend fun requestObjectCostResult(objectId: UUID): CapabilityResourceResult<ObjectCostData> = buildStudioHandler.requestObjectCostResult(objectId)
+
+    suspend fun requestObjectCostsBatch(
+        objectIds: Collection<UUID>,
+        chunkSize: Int = ViewerSessionBuildStudioHandler.DEFAULT_OBJECT_COST_BATCH_CHUNK_SIZE,
+        maxConcurrency: Int = ViewerSessionBuildStudioHandler.DEFAULT_OBJECT_COST_BATCH_CONCURRENCY,
+        interChunkDelayMs: Long = ViewerSessionBuildStudioHandler.DEFAULT_OBJECT_COST_BATCH_DELAY_MS,
+        forceRefresh: Boolean = false,
+        onProgress: (app.linkpoint.core.scene.BatchObjectCostProgress) -> Unit = {},
+    ): CapabilityResourceResult<Map<UUID, ObjectCostData>> = buildStudioHandler.requestObjectCostsBatch(
+        objectIds = objectIds,
+        chunkSize = chunkSize,
+        maxConcurrency = maxConcurrency,
+        interChunkDelayMs = interChunkDelayMs,
+        forceRefresh = forceRefresh,
+        onProgress = onProgress,
+    )
 
     suspend fun requestAttachmentResources(): CapabilityResourceResult<AttachmentResourcesReport> = buildStudioHandler.requestAttachmentResources()
     suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo? = _parcel.value): UUID? = buildStudioHandler.resolveParcelIdForLandResources(parcel)
@@ -5053,7 +5139,36 @@ class ViewerSession(
     internal fun handleEstateOwnerReply(reply: EstateOwnerReply) = profileLandMapHandler.handleEstateOwnerReply(reply)
     internal fun setCapabilitiesForTest(caps: Map<String, String>) {
         _capabilities.value = caps
+        pathfindingHandler.syncCapabilityAvailability(caps)
     }
+
+    /** Refreshes Pathfinding agent state, navmesh status, region linksets, terrain walkability, and characters. */
+    suspend fun refreshPathfinding(): Result<PathfindingState> = pathfindingHandler.refreshRegionPathfinding()
+
+    /** Queries `AgentState` to update `can_modify_navmesh` permission. */
+    suspend fun fetchPathfindingAgentState(): Boolean = pathfindingHandler.fetchAgentState()
+
+    /** Queries `NavMeshGenerationStatus` for the current region. */
+    suspend fun fetchPathfindingNavMeshStatus(): NavMeshStatus? = pathfindingHandler.fetchNavMeshStatus()
+
+    /** Requests a region navmesh rebuild (`POST NavMeshGenerationStatus` with `command: "rebuild"`). */
+    suspend fun requestRebakeNavMesh(): Result<NavMeshStatus> = pathfindingHandler.requestRebakeNavMesh()
+
+    /** Fetches `ObjectNavMeshProperties` for a single object UUID. */
+    suspend fun fetchObjectPathfindingProperties(objectId: UUID): PathfindingLinkset? = pathfindingHandler.fetchObjectNavMeshProperties(objectId)
+
+    /** Updates a linkset's Pathfinding type and optional walkability percentages via `PUT ObjectNavMeshProperties`. */
+    suspend fun updatePathfindingLinkset(
+        objectId: UUID,
+        useType: PathfindingLinksetUseType,
+        walkability: PathfindingWalkability? = null,
+    ): Result<Unit> = pathfindingHandler.updateLinksetProperties(objectId, useType, walkability)
+
+    /** Updates region terrain walkability percentages via `PUT TerrainNavMeshProperties`. */
+    suspend fun updateTerrainWalkability(walkability: PathfindingWalkability): Result<Unit> = pathfindingHandler.updateTerrainWalkability(walkability)
+
+    /** Clears cached Pathfinding state (invoked on region change or disconnect). */
+    fun resetPathfindingState() = pathfindingHandler.reset()
 
     fun buyCurrentParcel(
         buyForGroup: Boolean = false,
@@ -5105,6 +5220,7 @@ class ViewerSession(
     suspend fun commitFacesMaterialEdit(objectId: UUID, sides: Collection<Int>, material: GltfMaterial): Boolean = profileLandMapHandler.commitFacesMaterialEdit(objectId, sides, material)
 
     suspend fun commitLegacyFaceMaterials(localId: Long, faceIndices: Collection<Int>, material: app.linkpoint.core.scene.LegacyMaterial?, legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null): Boolean = profileLandMapHandler.commitLegacyFaceMaterials(localId, faceIndices, material, legacyMaterialFetcher)
+    suspend fun commitLegacyFaceMaterialsBatch(entries: List<app.linkpoint.core.scene.LegacyMaterialPutEntry>, legacyMaterialFetcher: app.linkpoint.core.scene.LegacyMaterialFetcher? = null): Boolean = profileLandMapHandler.commitLegacyFaceMaterialsBatch(entries, legacyMaterialFetcher)
     fun sendInstantMessage(toId: UUID, text: String, peerName: String? = null) = profileLandMapHandler.sendInstantMessage(toId, text, peerName)
     fun setImTyping(toId: UUID, typing: Boolean) = profileLandMapHandler.setImTyping(toId, typing)
     fun markLocalChatRead() = profileLandMapHandler.markLocalChatRead()
@@ -5244,7 +5360,8 @@ class ViewerSession(
         maxConcurrentBatches: Int = 2,
         batchDelayMs: Long = 50L,
         essentialOnly: Boolean? = null,
-    ) = mapLandmarkHandler.startInventoryCrawl(batchSize, maxConcurrentBatches, batchDelayMs, essentialOnly)
+        includeLibrary: Boolean = false,
+    ) = mapLandmarkHandler.startInventoryCrawl(batchSize, maxConcurrentBatches, batchDelayMs, essentialOnly, includeLibrary)
     fun stopInventoryCrawl() = inventoryFetchHandler.stopInventoryCrawl()
 
     internal fun mergeLiveInventoryUpdate(
@@ -5695,7 +5812,8 @@ class ViewerSession(
         identity: SessionIdentity,
         snapshot: AgentCameraSnapshot,
         flags: Long,
-    ): Outgoing = autopilotMovementHandler.buildAgentUpdate(identity, snapshot, flags)
+        state: Int = agentStateFlags,
+    ): Outgoing = autopilotMovementHandler.buildAgentUpdate(identity, snapshot, flags, state)
     internal fun parseLlsdVec3(raw: Any?): FloatArray? = autopilotMovementHandler.parseLlsdVec3(raw)
     internal fun currentRootRegionHandle(): Long = _region.value?.handle ?: 0L
 
@@ -5732,6 +5850,8 @@ class ViewerSession(
         const val AT_GESTURE = 21
         const val AT_LINK = 24
         const val AT_LINK_FOLDER = 25
+        const val AT_MATERIAL = 57
+        const val IT_MATERIAL = 26
 
         /** Delay (ms) before issuing `RequestTaskInventory` after a task inventory mutation. */
         internal const val TASK_INVENTORY_REFRESH_DELAY_MS = 250L
@@ -5975,6 +6095,7 @@ class ViewerSession(
         internal const val AUTOPILOT_YAW_EMIT_THRESHOLD_RAD = 0.01f
         internal const val AUTOPILOT_STALL_TIMEOUT_MS = 5_000L
         internal const val AUTOPILOT_VERTICAL_STALL_TIMEOUT_MS = 2_500L
+        internal const val AUTOPILOT_FLIGHT_SUPPRESSION_COOLDOWN_MS = 500L
         internal const val AUTOPILOT_STALL_MIN_PROGRESS_METERS = 0.25f
 
         /** Maximum time to wait for `AgentCachedTextureResponse` during legacy baking before falling back to local compositing. */
@@ -6137,3 +6258,16 @@ class ViewerSession(
     ): BudgetEviction? = messageSyncHandler.enforceGlobalGroupAndConferenceChatBudget(protectedGroupId, protectedConferenceId)
     internal fun addChat(e: ChatEntry, trackUnread: Boolean = true) = messageSyncHandler.addChat(e, trackUnread)
 }
+
+internal enum class AutoPilotFlightSuppressionReason {
+    SIM_FORCED_LANDING,
+    VERTICAL_STALL,
+}
+
+internal data class AutoPilotFlightSuppression(
+    val reason: AutoPilotFlightSuppressionReason,
+    val suppressedAtMs: Long,
+    val targetX: Float,
+    val targetY: Float,
+    val targetZ: Float,
+)

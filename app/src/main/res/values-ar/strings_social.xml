@@ -2044,9 +2044,13 @@
     <string name="social_voice_call_decline">كانون الأول/ديسمبر</string>
     <string name="social_voice_call_silence">كتم الرنين</string>
     <string name="social_voice_captions_clear_action">مسح</string>
+    <string name="social_voice_captions_clear_confirm_message">هل تريد مسح نص التسميات التوضيحية الصوتية الحالي؟ يمكنك التراجع عن هذا فورًا إذا لزم الأمر.</string>
+    <string name="social_voice_captions_clear_confirm_title">مسح النص؟</string>
+    <string name="social_voice_captions_cleared">تم مسح النص</string>
     <string name="social_voice_captions_copied">تم نسخ النص</string>
     <string name="social_voice_captions_copy_action">نسخ النص</string>
     <string name="social_voice_captions_copy_cd">نسخ نص الصوت</string>
+    <string name="social_voice_captions_copy_failed">تعذر نسخ النص</string>
     <string name="social_voice_captions_display_bilingual">ثنائي اللغة</string>
     <string name="social_voice_captions_display_translated_only">المترجمة فقط</string>
     <string name="social_voice_captions_error_audio_interrupted">انقطع بث الصوت للترجمة المباشرة.</string>

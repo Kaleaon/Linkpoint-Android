@@ -2299,6 +2299,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Таймер автовозврата участка обновлён (подтверждено симулятором).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Введите 0 или положительное число минут.</string>
     <string name="settings_parcel_admin_auto_return_label">Минуты автовозврата (0 = выкл)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Приватность аватаров</string>
     <string name="settings_parcel_admin_ban_duration_always">Всегда</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Постоянный бан до ручного снятия</string>
     <string name="settings_parcel_admin_ban_duration_expired">Истекло</string>
@@ -2413,6 +2414,10 @@
     <string name="settings_parcel_admin_search_show_directory">Показывать место в поиске</string>
     <string name="settings_parcel_admin_search_snapshot">Снимок места</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Выбрать снимок места</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Приватный участок: скрыт от соседей</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Отключите, чтобы скрыть аватаров и локальный чат от соседних участков</string>
+    <string name="settings_parcel_admin_see_avatars_title">Аватары на других участках могут видеть и общаться с аватарами на этом участке</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Этот регион не поддерживает приватность аватаров на участке.</string>
     <string name="settings_parcel_admin_selected_resident">Выбран: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Ограничивает звуки жестов и объектов границами участка</string>
     <string name="settings_parcel_admin_sound_local_title">Ограничить звук этим участком</string>

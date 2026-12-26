@@ -227,6 +227,7 @@ class ViewerHostSettingsBackupController(
         host.syncChatOutboundOptionsToSession()
         host.chatAutoReplaceEnabled.value = prefs.chatAutoReplaceEnabled
         host.chatAutoReplaceLists.value = prefs.loadChatAutoReplaceLists()
+        host.recentEmojiShortcodes.value = prefs.loadChatRecentEmojis()
         val reloadedMouselookVis = prefs.mouselookSelfVisibility
         host.mouselookSelfVisibility.value = reloadedMouselookVis
         host.hideSelfInMouselook.value = reloadedMouselookVis != MouselookSelfVisibility.SHOW_ALL
