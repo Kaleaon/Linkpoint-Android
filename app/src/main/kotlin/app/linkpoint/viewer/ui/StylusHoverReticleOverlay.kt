@@ -11,9 +11,12 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -29,6 +32,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -88,7 +92,10 @@ internal fun StylusHoverReticleOverlay(
     val tickInnerPx = with(density) { 15.dp.toPx() }
     val tickOuterPx = with(density) { 20.dp.toPx() }
     val strokeWidthPx = with(density) { 1.75.dp.toPx() }
-    val haloStrokeWidthPx = strokeWidthPx + with(density) { 2.dp.toPx() }
+    val haloPadPx = with(density) { 2.dp.toPx() }
+    val haloStrokeWidthPx = strokeWidthPx + haloPadPx
+    val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
+    val cyberpunkOctagonPath = remember { Path() }
 
     BoxWithConstraints(
         modifier = modifier
@@ -102,43 +109,107 @@ internal fun StylusHoverReticleOverlay(
 
         Canvas(modifier = Modifier.fillMaxSize()) {
             val center = Offset(cx, cy)
-            drawCircle(
-                color = reticleColor.copy(alpha = 0.24f),
-                radius = ringRadiusPx,
-                center = center,
-            )
-            // Dual-ring reticle halo + foreground ring (matching WorldCenterReticle)
-            drawCircle(
-                color = haloColor,
-                radius = ringRadiusPx,
-                center = center,
-                style = Stroke(width = haloStrokeWidthPx),
-            )
-            drawCircle(
-                color = reticleColor,
-                radius = ringRadiusPx,
-                center = center,
-                style = Stroke(width = strokeWidthPx),
-            )
-            drawCircle(
-                color = haloColor,
-                radius = innerDotRadiusPx + dotHaloPadPx,
-                center = center,
-            )
-            drawCircle(
-                color = reticleColor,
-                radius = innerDotRadiusPx,
-                center = center,
-            )
-            val tickSegments = arrayOf(
-                Offset(cx - tickOuterPx, cy) to Offset(cx - tickInnerPx, cy),
-                Offset(cx + tickInnerPx, cy) to Offset(cx + tickOuterPx, cy),
-                Offset(cx, cy - tickOuterPx) to Offset(cx, cy - tickInnerPx),
-                Offset(cx, cy + tickInnerPx) to Offset(cx, cy + tickOuterPx),
-            )
-            for ((start, end) in tickSegments) {
-                drawLine(color = haloColor, start = start, end = end, strokeWidth = haloStrokeWidthPx)
-                drawLine(color = reticleColor, start = start, end = end, strokeWidth = strokeWidthPx)
+            if (isCyberpunk) {
+                populateCyberpunkOctagonPath(
+                    center = center,
+                    radius = ringRadiusPx,
+                    target = cyberpunkOctagonPath,
+                )
+                drawPath(
+                    path = cyberpunkOctagonPath,
+                    color = reticleColor.copy(alpha = 0.24f),
+                )
+                drawCyberpunkOctagonWireframe(
+                    center = center,
+                    radius = ringRadiusPx,
+                    strokeColor = reticleColor,
+                    haloColor = haloColor,
+                    strokeWidthPx = strokeWidthPx,
+                    haloPadPx = haloPadPx,
+                    cap = StrokeCap.Square,
+                )
+                drawCyberpunkDiamondDot(
+                    center = center,
+                    radius = innerDotRadiusPx,
+                    fillColor = reticleColor,
+                    haloColor = haloColor,
+                    haloPadPx = dotHaloPadPx,
+                )
+                drawCyberpunkDualHaloLine(
+                    start = Offset(cx - tickOuterPx, cy),
+                    end = Offset(cx - tickInnerPx, cy),
+                    strokeColor = reticleColor,
+                    haloColor = haloColor,
+                    strokeWidthPx = strokeWidthPx,
+                    haloPadPx = haloPadPx,
+                    cap = StrokeCap.Square,
+                )
+                drawCyberpunkDualHaloLine(
+                    start = Offset(cx + tickInnerPx, cy),
+                    end = Offset(cx + tickOuterPx, cy),
+                    strokeColor = reticleColor,
+                    haloColor = haloColor,
+                    strokeWidthPx = strokeWidthPx,
+                    haloPadPx = haloPadPx,
+                    cap = StrokeCap.Square,
+                )
+                drawCyberpunkDualHaloLine(
+                    start = Offset(cx, cy - tickOuterPx),
+                    end = Offset(cx, cy - tickInnerPx),
+                    strokeColor = reticleColor,
+                    haloColor = haloColor,
+                    strokeWidthPx = strokeWidthPx,
+                    haloPadPx = haloPadPx,
+                    cap = StrokeCap.Square,
+                )
+                drawCyberpunkDualHaloLine(
+                    start = Offset(cx, cy + tickInnerPx),
+                    end = Offset(cx, cy + tickOuterPx),
+                    strokeColor = reticleColor,
+                    haloColor = haloColor,
+                    strokeWidthPx = strokeWidthPx,
+                    haloPadPx = haloPadPx,
+                    cap = StrokeCap.Square,
+                )
+            } else {
+                drawCircle(
+                    color = reticleColor.copy(alpha = 0.24f),
+                    radius = ringRadiusPx,
+                    center = center,
+                )
+                // Dual-ring reticle halo + foreground ring (matching WorldCenterReticle)
+                drawCircle(
+                    color = haloColor,
+                    radius = ringRadiusPx,
+                    center = center,
+                    style = Stroke(width = haloStrokeWidthPx),
+                )
+                drawCircle(
+                    color = reticleColor,
+                    radius = ringRadiusPx,
+                    center = center,
+                    style = Stroke(width = strokeWidthPx),
+                )
+                drawCircle(
+                    color = haloColor,
+                    radius = innerDotRadiusPx + dotHaloPadPx,
+                    center = center,
+                )
+                drawCircle(
+                    color = reticleColor,
+                    radius = innerDotRadiusPx,
+                    center = center,
+                )
+                val tickSegments = arrayOf(
+                    Offset(cx - tickOuterPx, cy) to Offset(cx - tickInnerPx, cy),
+                    Offset(cx + tickInnerPx, cy) to Offset(cx + tickOuterPx, cy),
+                    Offset(cx, cy - tickOuterPx) to Offset(cx, cy - tickInnerPx),
+                    Offset(cx, cy + tickInnerPx) to Offset(cx, cy + tickOuterPx),
+                )
+                for ((start, end) in tickSegments) {
+                    drawLine(color = haloColor, start = start, end = end, strokeWidth = haloStrokeWidthPx)
+                    drawLine(color = reticleColor, start = start, end = end, strokeWidth = strokeWidthPx)
+                }
             }
         }
 

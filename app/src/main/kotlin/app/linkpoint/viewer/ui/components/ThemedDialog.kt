@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -1110,7 +1111,7 @@ internal fun ThemedDialog(
                                             PaddingValues(
                                                 start = dialogPad,
                                                 end = dialogPad,
-                                                top = (dialogPad * 0.5f).coerceAtLeast(6.dp),
+                                                top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
                                                 bottom = dialogPad,
                                             ),
                                         ),

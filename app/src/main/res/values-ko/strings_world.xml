@@ -211,6 +211,42 @@
     <string name="bom_layer_sketch_bom">BoM 스케치</string>
     <string name="bom_layer_sketch_channel_action">%1$s에 스케치</string>
     <string name="bom_layer_sketch_channel_subtitle">%1$s 실시간 클라이언트 전용 BoM 미리보기 · %2$d×%3$d px (한도 %4$d px)</string>
+    <string name="crowd_diet_active_badge">활성</string>
+    <plurals name="crowd_diet_active_summary">
+        <item quantity="other">목표: %1$s / %2$s ARC · 복원 가능한 분리 아이템 %3$d개</item>
+    </plurals>
+    <plurals name="crowd_diet_active_summary_no_arc">
+        <item quantity="other">복원 가능한 분리 아이템 %1$d개</item>
+    </plurals>
+    <string name="crowd_diet_banner_restore_action">의상 복원</string>
+    <plurals name="crowd_diet_banner_summary">
+        <item quantity="other">%1$d개 분리됨 · %2$s ARC 절감</item>
+    </plurals>
+    <string name="crowd_diet_banner_title">혼잡 경량화 활성</string>
+    <string name="crowd_diet_card_description">혼잡한 장소에 가기 전에 HUD가 아닌 무거운 아이템을 분리합니다. 언제든 복원할 수 있습니다.</string>
+    <string name="crowd_diet_card_title">혼잡 경량화</string>
+    <string name="crowd_diet_notice_already_light">이미 선택한 혼잡 경량화 목표 범위 내에 있습니다.</string>
+    <string name="crowd_diet_notice_not_connected">혼잡 경량화를 사용하려면 먼저 Second Life에 연결하세요.</string>
+    <string name="crowd_diet_notice_restored">혼잡 경량화에서 의상을 복원했습니다.</string>
+    <string name="crowd_diet_notice_rlva_blocked_restore">RLVa가 복원을 차단했습니다: %1$s</string>
+    <string name="crowd_diet_notice_rlva_blocked_shed">RLVa가 잠긴 슬롯을 착용 상태로 유지했습니다: %1$s</string>
+    <string name="crowd_diet_notice_try_on_active">혼잡 경량화를 시작하기 전에 활성 시착 체험을 유지하거나 되돌리세요.</string>
+    <string name="crowd_diet_preset_arc">80k ARC 미만</string>
+    <string name="crowd_diet_preset_scripts">무거운 스크립트 줄이기</string>
+    <plurals name="crowd_diet_preview_arc_summary">
+        <item quantity="other">%1$d개 분리 예정 · 목표: %2$s / %3$s ARC</item>
+    </plurals>
+    <string name="crowd_diet_preview_on_target">목표: %1$s / %2$s ARC · 이미 허용 범위 내</string>
+    <plurals name="crowd_diet_preview_scripts_summary">
+        <item quantity="other">스크립트 아이템 %1$d개 분리 예정 · 약 %2$s KB 절감</item>
+    </plurals>
+    <string name="crowd_diet_restore_button">의상 복원 (%1$d)</string>
+    <string name="crowd_diet_rlva_detach_restricted">RLVa에 의해 분리가 제한되어 있습니다</string>
+    <string name="crowd_diet_row_rlva_locked">RLVa 잠김</string>
+    <string name="crowd_diet_row_shed">분리됨</string>
+    <string name="crowd_diet_shed_row_metrics">%1$s · 복잡도 %2$s · %3$s KB</string>
+    <string name="crowd_diet_shed_row_metrics_no_point">복잡도 %1$s · %2$s KB</string>
+    <string name="crowd_diet_start_button">혼잡 경량화 시작</string>
     <string name="enum_ao_slot_crouch">웅크리는 중</string>
     <string name="enum_ao_slot_crouch_short_label">(주)크라우</string>
     <string name="enum_ao_slot_crouch_walk">앉아서 걷는 중</string>
@@ -776,6 +812,12 @@
     <string name="roleplay_persona_studio_title">페르소나 스튜디오</string>
     <string name="roleplay_persona_switch_action">전환</string>
     <string name="roleplay_persona_switch_done">페르소나 %1$s(으)로 전환됨</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">AO 세트 \"%1$s\"을(를) 찾을 수 없습니다</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">의상을 착용하지 못했습니다</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">연결되지 않아 의상을 착용할 수 없습니다</string>
+    <string name="roleplay_persona_switch_error_titler_failed">타이틀러 명령에 실패했습니다</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">연결되지 않아 타이틀러 명령을 보낼 수 없습니다</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">타이틀러 명령은 0이 아닌 채널을 사용해야 합니다</string>
     <string name="roleplay_persona_switch_partial">%1$s(으)로 전환됨(경고: %2$s)</string>
     <string name="roleplay_persona_titler_channel_label">타이틀러 채널</string>
     <string name="roleplay_persona_titler_command_hint">예: title 캡틴 리라</string>
@@ -875,6 +917,10 @@
     <string name="teleport_readiness_action_skip_retry">건너뛰고 나중에 다시 시도</string>
     <string name="teleport_readiness_badge_busy">지역 내 %1$d명 · 혼잡</string>
     <string name="teleport_readiness_badge_crowded">지역 내 %1$d명 · 과밀</string>
+    <plurals name="teleport_readiness_crowd_diet_toggle_summary">
+        <item quantity="other">무거운 아이템 %1$d개를 일시 분리합니다(~%2$s ARC). 탭 한 번으로 복원할 수 있습니다.</item>
+    </plurals>
+    <string name="teleport_readiness_crowd_diet_toggle_title">무거운 부착물 분리 (혼잡 경량화)</string>
     <string name="teleport_readiness_kicker_busy">혼잡 지역 안내</string>
     <string name="teleport_readiness_kicker_crowded">과밀 지역 경고</string>
     <string name="teleport_readiness_level_busy">혼잡</string>
@@ -896,6 +942,7 @@
     <string name="teleport_recovery_target_label">대상: %1$s</string>
     <string name="teleport_recovery_timed_out_title">텔레포트 시간 초과</string>
     <string name="teleport_safe_arrival_banner_body">64 m 가시 거리 · 군중 임포스터 · 파티클 일시 중지됨</string>
+    <string name="teleport_safe_arrival_banner_body_with_crowd_diet">그리기 거리 64 m · 파티클 끔 · %1$s</string>
     <string name="teleport_safe_arrival_banner_restore">일반 그래픽 복원</string>
     <string name="teleport_safe_arrival_banner_title">안전 도착 활성</string>
     <string name="teleport_screen_agents_in_region">지역 내 %1$d명</string>
@@ -1803,6 +1850,8 @@
     <string name="world_build_studio_eyedropper_swatch_cd">색상 견본 %1$s 적용</string>
     <string name="world_build_studio_f">F%1$s를</string>
     <string name="world_build_studio_face_copied_status">면 외관 매개변수를 복사했습니다</string>
+    <string name="world_build_studio_face_dropper_cancel_cd">면 샘플링 취소</string>
+    <string name="world_build_studio_face_dropper_prompt">아무 면이나 탭하여 머티리얼을 샘플링하세요</string>
     <string name="world_build_studio_face_indexed">면 F%1$d</string>
     <string name="world_build_studio_face_pasted_status">면 매개변수를 붙여넣었습니다 — 적용을 눌러 전송하세요</string>
     <string name="world_build_studio_face_selected">얼굴 F%1$d</string>
@@ -1832,6 +1881,11 @@
     <string name="world_build_studio_features_light_intensity">강도</string>
     <string name="world_build_studio_features_light_radius">반경</string>
     <string name="world_build_studio_features_light_updated">포인트 라이트가 업데이트되었습니다</string>
+    <string name="world_build_studio_features_pathfinding_child_disabled">패스파인딩 유형을 변경하려면 링크셋의 루트 프림을 선택하세요.</string>
+    <string name="world_build_studio_features_pathfinding_current">현재 유형: %1$s</string>
+    <string name="world_build_studio_features_pathfinding_readonly">읽기 전용: 수정 권한과 내비메시 접근 권한이 필요합니다.</string>
+    <string name="world_build_studio_features_pathfinding_unavailable">이 리전에서는 패스파인딩을 사용할 수 없습니다.</string>
+    <string name="world_build_studio_features_pathfinding_updated">패스파인딩 링크셋 유형이 저장되었습니다(내비메시 다시 굽기 대기 중).</string>
     <string name="world_build_studio_features_physics_apply">물리 적용</string>
     <string name="world_build_studio_features_physics_current">현재 형태: %1$s</string>
     <string name="world_build_studio_features_physics_density">밀도 (kg/m³)</string>
@@ -1883,6 +1937,7 @@
     <string name="world_build_studio_features_section_animesh">애니메이션 메시</string>
     <string name="world_build_studio_features_section_flexible">유연한 경로</string>
     <string name="world_build_studio_features_section_light">포인트 라이트</string>
+    <string name="world_build_studio_features_section_pathfinding">패스파인딩 링크셋</string>
     <string name="world_build_studio_features_section_physics">물리</string>
     <string name="world_build_studio_features_section_projector">라이트 프로젝터</string>
     <string name="world_build_studio_features_section_reflection_probe">반사 프로브</string>
@@ -2362,9 +2417,32 @@
     <string name="world_build_studio_status_updated_sale_settings">판매 설정 업데이트됨</string>
     <string name="world_build_studio_status_updated_texture">텍스처 및 외형 업데이트됨</string>
     <string name="world_build_studio_surface_reflectance">표면 반사율</string>
+    <string name="world_build_studio_swatch_applied_status">머티리얼 견본 %1$s 적용됨</string>
+    <string name="world_build_studio_swatch_apply_failed">머티리얼 견본을 적용하지 못했습니다</string>
+    <string name="world_build_studio_swatch_channel_blinn_phong">블린-퐁</string>
+    <string name="world_build_studio_swatch_channel_diffuse">디퓨즈</string>
+    <string name="world_build_studio_swatch_channel_pbr">PBR 머티리얼</string>
+    <string name="world_build_studio_swatch_channel_uv_scale">UV / 배율</string>
+    <string name="world_build_studio_swatch_clear">지우기</string>
     <plurals name="world_build_studio_swatch_count_format">
         <item quantity="other">%1$d / %2$d 견본</item>
     </plurals>
+    <string name="world_build_studio_swatch_default_face_label">면 %1$d</string>
+    <string name="world_build_studio_swatch_delete_cd">견본 삭제</string>
+    <string name="world_build_studio_swatch_empty_hint">면 선택 또는 저장을 탭하여 재사용 가능한 머티리얼을 최대 12개까지 보관하세요</string>
+    <string name="world_build_studio_swatch_missing_caps_status">리전이 필요한 기능을 지원하지 않습니다: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">적용할 머티리얼 채널을 하나 이상 선택하세요</string>
+    <string name="world_build_studio_swatch_object_face_label">%1$s (면 %2$d)</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없습니다</string>
+    <string name="world_build_studio_swatch_pick_face">면 선택</string>
+    <string name="world_build_studio_swatch_pin_cd">견본 고정</string>
+    <string name="world_build_studio_swatch_sampled_status">%1$s 샘플링됨</string>
+    <string name="world_build_studio_swatch_save">저장</string>
+    <string name="world_build_studio_swatch_saved_status">견본 %1$s 저장됨</string>
+    <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
+    <string name="world_build_studio_swatch_tray_full_pinned">12개 견본이 모두 고정되어 있습니다. 더 추가하려면 하나를 고정 해제하거나 삭제하세요</string>
+    <string name="world_build_studio_swatch_tray_title">머티리얼 견본</string>
+    <string name="world_build_studio_swatch_unpin_cd">견본 고정 해제</string>
     <string name="world_build_studio_sync_with_diffuse_uv">디퓨즈 UV와 동기화</string>
     <string name="world_build_studio_tab_align">정렬</string>
     <string name="world_build_studio_tab_contents">의논하기</string>
@@ -4628,6 +4706,34 @@
     </plurals>
     <string name="world_teleport_history_search_cd">최근 텔레포트 위치 검색</string>
     <string name="world_teleporting_to_destination">%1$s(으)로 텔레포트 중</string>
+    <string name="world_terrain_sculpt_blocked_parcel">구획에서 지형 편집이 차단되었습니다</string>
+    <string name="world_terrain_sculpt_blocked_parcel_detail">이 구획에서는 계정의 지형 편집이 비활성화되어 있습니다. 브러시 스트로크를 사용할 수 없습니다.</string>
+    <string name="world_terrain_sculpt_blocked_region">리전에서 지형 편집이 차단되었습니다</string>
+    <string name="world_terrain_sculpt_blocked_region_detail">이 에스테이트 또는 리전에서는 지형 편집이 비활성화되어 있습니다. 브러시 스트로크를 사용할 수 없습니다.</string>
+    <string name="world_terrain_sculpt_close_cd">지형 조각 닫기</string>
+    <string name="world_terrain_sculpt_elevation_unknown">고도 —</string>
+    <string name="world_terrain_sculpt_elevation_z">고도 %1$s m</string>
+    <string name="world_terrain_sculpt_mode_camera">카메라</string>
+    <string name="world_terrain_sculpt_mode_sculpt">조각</string>
+    <string name="world_terrain_sculpt_open_3d_button">3D 뷰포트에서 조각</string>
+    <string name="world_terrain_sculpt_radius_label">반경</string>
+    <string name="world_terrain_sculpt_radius_value">%1$s 미터</string>
+    <string name="world_terrain_sculpt_ring_badge">%1$s · %2$s 미터</string>
+    <string name="world_terrain_sculpt_ring_blocked">지형 편집 차단됨</string>
+    <string name="world_terrain_sculpt_ring_locked_badge">%1$s · %2$s m · 고도 %3$s m</string>
+    <string name="world_terrain_sculpt_ring_sample_badge">고도 샘플 · %1$s m</string>
+    <string name="world_terrain_sculpt_sample_z">고도 샘플</string>
+    <string name="world_terrain_sculpt_sample_z_locked">고도 %1$s m ×</string>
+    <string name="world_terrain_sculpt_sample_z_picking">지면 탭…</string>
+    <string name="world_terrain_sculpt_size_large_short">대</string>
+    <string name="world_terrain_sculpt_size_medium_short">중</string>
+    <string name="world_terrain_sculpt_size_small_short">소</string>
+    <string name="world_terrain_sculpt_strength_label">강도</string>
+    <string name="world_terrain_sculpt_strength_value">%1$d%%</string>
+    <string name="world_terrain_sculpt_title">지형 조각</string>
+    <string name="world_terrain_sculpt_undo">실행 취소</string>
+    <string name="world_terrain_sculpt_undo_cd">마지막 지형 스트로크 실행 취소</string>
+    <string name="world_terrain_sculpt_undo_sent">실행 취소를 요청했습니다</string>
     <string name="world_theater_mode_cd">시어터 모드로 외부 디스플레이에 3D 월드 투사</string>
     <string name="world_theater_mode_chip">시어터</string>
     <string name="world_tool_dock_collapse">Collapse 도구 패널</string>
@@ -4681,6 +4787,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">오프라인이거나 RLVa 제한으로 텔레포트할 수 없습니다</string>
     <string name="world_tools_teleport_history_title">텔레포트 기록</string>
     <string name="world_tools_teleports">텔레포트</string>
+    <string name="world_tools_terrain_sculpt">지형 조각</string>
     <string name="world_tools_world_map">월드맵</string>
     <string name="world_touch_cockpit_disconnected_state">연결 끊김</string>
     <string name="world_touch_cockpit_exit">시어터 종료</string>

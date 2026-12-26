@@ -3278,7 +3278,7 @@ class ViewerHost(
                     localizedContext,
                     ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_PARTIAL,
                     outcome.persona.displayName,
-                    outcome.failures.joinToString("; "),
+                    outcome.failures.joinToString("; ") { it.toUiText().asString(localizedContext) },
                 )
             } else {
                 ViewerHostBridge.getString(
