@@ -877,8 +877,7 @@ class UiSemanticTokenGuardrailTest {
      * skin-native controls only. Zero non-shell UI screens may appear here.
      */
     private val circularBoxAllowlist = mapOf(
-        // Geometric viewport optics (3 files)
-        "VirtualTouchJoystick.kt" to 1,
+        // Geometric viewport optics (2 files)
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
@@ -1702,11 +1701,11 @@ class UiSemanticTokenGuardrailTest {
             rejectedMapPinViolations.size,
         )
         val allowedOpticsBoxViolations = findAdHocCircleShapeViolations(
-            relPath = "VirtualTouchJoystick.kt",
+            relPath = "WorldRadialPieMenu.kt",
             lines = listOf("Box(modifier = Modifier.clip(CircleShape)) {}"),
         )
         assertTrue(
-            "Expected geometric optics CircleShape in VirtualTouchJoystick.kt to remain allowlisted, got: $allowedOpticsBoxViolations",
+            "Expected geometric optics CircleShape in WorldRadialPieMenu.kt to remain allowlisted, got: $allowedOpticsBoxViolations",
             allowedOpticsBoxViolations.isEmpty(),
         )
         val helperExpressionViolations = findNonShellCircleShapeExpressionViolations(
