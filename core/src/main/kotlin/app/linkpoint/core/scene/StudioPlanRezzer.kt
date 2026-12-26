@@ -1243,6 +1243,7 @@ interface StudioPlanRezSession : PrimRezSession {
     fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?)
     fun updateObjectAnimesh(localId: Long, enabled: Boolean)
     fun updateObjectClickAction(localId: Long, clickAction: Int)
+    fun updateObjectMaterial(localId: Long, material: Int) {}
     fun linkObjects(localIds: List<Long>)
     fun delinkObjects(localIds: List<Long>)
     fun deleteObject(localId: Long)
@@ -1380,6 +1381,8 @@ class ViewerSessionStudioPlanAdapter(
     override fun updateObjectAnimesh(localId: Long, enabled: Boolean) = session.updateObjectAnimesh(localId, enabled)
 
     override fun updateObjectClickAction(localId: Long, clickAction: Int) = session.updateObjectClickAction(localId, clickAction)
+
+    override fun updateObjectMaterial(localId: Long, material: Int) = session.updateObjectMaterial(localId, material)
 
     override fun linkObjects(localIds: List<Long>) = session.linkObjects(localIds)
 
@@ -1536,11 +1539,14 @@ class StudioPlanRezCoordinator(
             } else {
                 val liveProps = liveObj.fullId?.let { session.objectProperties.value[it] }
                 val currentLiveHash = computeLiveObjectHash(liveObj, session.scene, liveProps)
-                val matchesLiveV2 = currentLiveHash == record.lastLivePropertyHash
-                val matchesLiveV1 = !matchesLiveV2 &&
+                val matchesLiveV3 = currentLiveHash == record.lastLivePropertyHash
+                val matchesLiveV2 = !matchesLiveV3 &&
+                    record.lastLivePropertyHash != null &&
+                    computeLiveObjectHashV2(liveObj, session.scene, liveProps) == record.lastLivePropertyHash
+                val matchesLiveV1 = !matchesLiveV3 && !matchesLiveV2 &&
                     record.lastLivePropertyHash != null &&
                     computeLiveObjectHashV1(liveObj, session.scene) == record.lastLivePropertyHash
-                val remoteChanged = record.lastLivePropertyHash != null && !matchesLiveV2 && !matchesLiveV1
+                val remoteChanged = record.lastLivePropertyHash != null && !matchesLiveV3 && !matchesLiveV2 && !matchesLiveV1
                 val localChanged = projectHash != record.lastSyncedPropertyHash
                 val kind = when {
                     remoteChanged -> StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT
@@ -2721,6 +2727,10 @@ class StudioPlanRezCoordinator(
         }
         if (prim.isAnimesh || isInPlaceUpdate) {
             session.updateObjectAnimesh(localId, prim.isAnimesh)
+        }
+        val physicalMaterial = prim.physicalMaterial and PhysicalMaterial.MASK
+        if (physicalMaterial != PhysicalMaterial.WOOD || isInPlaceUpdate) {
+            session.updateObjectMaterial(localId, physicalMaterial)
         }
         if (prim.clickAction != ClickAction.TOUCH || isInPlaceUpdate) {
             session.updateObjectClickAction(localId, prim.clickAction)

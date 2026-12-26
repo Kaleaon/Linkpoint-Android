@@ -447,6 +447,12 @@ class StudioPlanRezzerTest {
             callLog += "clickAction:$localId:$clickAction"
         }
 
+        override fun updateObjectMaterial(localId: Long, material: Int) {
+            val normalized = material and PhysicalMaterial.MASK
+            callLog += "material:$localId:$normalized"
+            scene.updateObjectLocal(localId) { it.copy(physicalMaterial = normalized) }
+        }
+
         override fun linkObjects(localIds: List<Long>) {
             callLog += "link:${localIds.joinToString(",")}"
             detailedEvents += "link:${localIds.joinToString(",")}"
@@ -5394,6 +5400,84 @@ class StudioPlanRezzerTest {
         assertNull("Unpromoted bundled legacy map must not reach the simulator", legacy.normMap)
         assertEquals(genuine, legacy.specMap)
         assertEquals(70, legacy.specExp)
+    }
+
+    @Test
+    fun syncAppliesPhysicalMaterialDetectsRemoteDriftAndReconcilesLegacyV2Manifests() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = manifestStore,
+            accountScope = "agni_phys_mat",
+        )
+        val anchor = Vec3(128f, 128f, 25f)
+        val metalPrim = LocalScenePrim(
+            localId = 1L,
+            name = "MetalFrame",
+            x = 0f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            physicalMaterial = 0xF0 or PhysicalMaterial.METAL,
+        )
+        val woodPrim = LocalScenePrim(
+            localId = 2L,
+            name = "WoodDefault",
+            x = 2f,
+            y = 0f,
+            z = 0f,
+            sx = 1f,
+            sy = 1f,
+            sz = 1f,
+            physicalMaterial = PhysicalMaterial.WOOD,
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "phys-mat-sync", projectName = "PhysMat"),
+            prims = listOf(metalPrim, woodPrim),
+        )
+        val firstOutcome = coordinator.rezOrReconcileProject(project, anchorOverride = anchor)
+        assertTrue("Expected Completed, got $firstOutcome", firstOutcome is StudioPlanRezOutcome.Completed)
+        val metalLocalId = requireNotNull(session.scene.objects.values.firstOrNull { it.physicalMaterial == PhysicalMaterial.METAL }?.localId)
+        val woodLocalId = requireNotNull(session.scene.objects.values.firstOrNull { it.localId != metalLocalId }?.localId)
+        assertTrue(session.callLog.contains("material:$metalLocalId:${PhysicalMaterial.METAL}"))
+        assertFalse(session.callLog.any { it.startsWith("material:$woodLocalId:") })
+
+        // In-place update resetting metal back to wood sends updateObjectMaterial(WOOD).
+        session.callLog.clear()
+        val updatedProject = project.copy(prims = listOf(metalPrim.copy(physicalMaterial = PhysicalMaterial.WOOD), woodPrim))
+        val secondOutcome = coordinator.rezOrReconcileProject(updatedProject, anchorOverride = anchor)
+        assertTrue("Expected Completed, got $secondOutcome", secondOutcome is StudioPlanRezOutcome.Completed)
+        assertTrue(session.callLog.contains("material:$metalLocalId:${PhysicalMaterial.WOOD}"))
+        assertEquals(PhysicalMaterial.WOOD, session.scene.get(metalLocalId)?.physicalMaterial)
+
+        // Remote live physicalMaterial edit triggers CONFLICT_REMOTE_DRIFT.
+        session.scene.updateObjectLocal(metalLocalId) { it.copy(physicalMaterial = PhysicalMaterial.RUBBER) }
+        val driftPlan = requireNotNull(coordinator.planReconciliation(updatedProject, anchorOverride = anchor))
+        val metalItem = driftPlan.items.first { it.prim.localId == 1L }
+        assertEquals(StudioBuildReconcileActionKind.CONFLICT_REMOTE_DRIFT, metalItem.kind)
+
+        // Legacy v2 live hash on disk reconciles cleanly via UPDATE_IN_PLACE without false drift.
+        val regionId = canonicalRegionIdentity(session.region.value)
+        val existingManifest = requireNotNull(manifestStore.load("agni_phys_mat", "phys-mat-sync", regionId))
+        val metalLive = requireNotNull(session.scene.get(metalLocalId))
+        val metalLiveProps = metalLive.fullId?.let { session.objectProperties.value[it] }
+        val legacyV2LiveHash = computeLiveObjectHashV2(metalLive, session.scene, metalLiveProps)
+        val metalRecord = existingManifest.prims.getValue(1L)
+        manifestStore.save(
+            existingManifest.copy(
+                prims = existingManifest.prims + (
+                    1L to metalRecord.copy(
+                        lastSyncedPropertyHash = "legacy-v2-project-hash",
+                        lastLivePropertyHash = legacyV2LiveHash,
+                    )
+                    ),
+            ),
+        )
+        val v2Plan = requireNotNull(coordinator.planReconciliation(updatedProject, anchorOverride = anchor))
+        assertEquals(StudioBuildReconcileActionKind.UPDATE_IN_PLACE, v2Plan.items.first { it.prim.localId == 1L }.kind)
     }
 
     private fun assertVec3Equals(expected: Vec3, actual: Vec3, eps: Float) {
