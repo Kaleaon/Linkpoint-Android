@@ -947,6 +947,8 @@ internal fun resolveThemedTabRowStyle(
     glassEnabled: Boolean = true,
     colorScheme: ColorScheme? = null,
 ): ThemedTabRowStyle {
+    val textFloor = ColorContrast.textFloor(look.highContrast)
+    val chromeFloor = ColorContrast.chromeFloor(look.highContrast)
     val showIndicator = !look.usesRetroBevelChrome() &&
         !look.usesSkeuomorphTactileBevel() &&
         look.surfaceTreatment != SurfaceTreatment.AQUA_PORCELAIN &&
@@ -1005,17 +1007,17 @@ internal fun resolveThemedTabRowStyle(
             val contentColor = ColorContrast.ensureMinContrastAgainstAll(
                 look.textButtonContent,
                 nestedEnvelope,
-                ColorContrast.WCAG_AA_TEXT,
+                textFloor,
             )
             val unselectedContentColor = ColorContrast.ensureMinContrastAgainstAll(
                 look.segInactiveContent,
                 nestedEnvelope,
-                ColorContrast.WCAG_AA_TEXT,
+                textFloor,
             )
             val dividerColor = ColorContrast.ensureMinContrastAgainstAll(
                 dividerStyle.color,
                 nestedEnvelope,
-                ColorContrast.WCAG_AA_CHROME,
+                chromeFloor,
             )
             return ThemedTabRowStyle(
                 containerColor = insetContainerColor,
@@ -1040,17 +1042,17 @@ internal fun resolveThemedTabRowStyle(
         val contentColor = ColorContrast.ensureMinContrastAgainstAll(
             look.textButtonContent,
             envelope,
-            ColorContrast.WCAG_AA_TEXT,
+            textFloor,
         )
         val unselectedContentColor = ColorContrast.ensureMinContrastAgainstAll(
             look.segInactiveContent,
             envelope,
-            ColorContrast.WCAG_AA_TEXT,
+            textFloor,
         )
         val dividerColor = ColorContrast.ensureMinContrastAgainstAll(
             dividerStyle.color,
             envelope,
-            ColorContrast.WCAG_AA_CHROME,
+            chromeFloor,
         )
         return ThemedTabRowStyle(
             containerColor = containerColor,
@@ -1073,20 +1075,20 @@ internal fun resolveThemedTabRowStyle(
             highlight = glossHighlight,
             preferred = look.textButtonContent,
             alternate = look.cardContentColor,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val unselectedContentColor = ColorContrast.bestOnGlossedColor(
             base = containerColor,
             highlight = glossHighlight,
             preferred = look.segInactiveContent,
             alternate = look.cardContentColor,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
         val dividerColor = ColorContrast.ensureMinContrastAgainstBoth(
             fg = dividerStyle.color,
             bg1 = containerColor.copy(alpha = 1f),
             bg2 = glossedContainer,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         return ThemedTabRowStyle(
             containerColor = containerColor,
@@ -1101,12 +1103,12 @@ internal fun resolveThemedTabRowStyle(
     val contentColor = ColorContrast.ensureMinContrast(
         look.textButtonContent,
         containerColor,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
     val unselectedContentColor = ColorContrast.ensureMinContrast(
         look.segInactiveContent,
         containerColor,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
     return ThemedTabRowStyle(
         containerColor = containerColor,
@@ -1734,7 +1736,7 @@ internal fun resolveThemedButtonColors(
                     highlight = glossHighlight,
                     preferred = look.primaryButtonContent,
                     alternate = colorScheme.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = ColorContrast.textFloor(stateTokens.highContrast),
                 )
             } else {
                 look.primaryButtonContent
@@ -1751,7 +1753,7 @@ internal fun resolveThemedButtonColors(
                     highlight = glossHighlight,
                     preferred = look.tonalButtonContent,
                     alternate = colorScheme.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                    minRatio = ColorContrast.textFloor(stateTokens.highContrast),
                 )
             } else {
                 look.tonalButtonContent
