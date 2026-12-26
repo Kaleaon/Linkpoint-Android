@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,6 +54,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ChatAnnouncementCoalescer
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -557,6 +556,7 @@ private fun buildMentionCandidates(
 internal fun ChatComposerAssistStrip(
     controller: ChatComposerAssistController,
     modifier: Modifier = Modifier,
+    surfaceRole: ThemedSurfaceRole = ThemedSurfaceRole.TILE,
 ) {
     val showMentions = controller.mentionSuggestions.isNotEmpty()
     val showEmojis = !showMentions && controller.emojiSuggestions.isNotEmpty()
@@ -566,7 +566,7 @@ internal fun ChatComposerAssistStrip(
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
+        role = surfaceRole,
         containerColor = cs.surfaceContainer,
         contentColor = cs.onSurface,
         tonalElevation = 0.dp,
@@ -599,10 +599,9 @@ internal fun ChatComposerAssistStrip(
                     }
                 }
             } else if (showEmojis) {
-                Row(
+                LinkpointHorizontalScrollStrip(
                     modifier = Modifier
                         .weight(1f)
-                        .horizontalScroll(rememberScrollState())
                         .testTag("chat_emoji_strip"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
@@ -897,7 +896,7 @@ internal fun WorldChatBarBanners(
     val cs = MaterialTheme.colorScheme
     commandError?.let { err ->
         ThemedSurface(
-            role = ThemedSurfaceRole.BADGE,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             shape = MaterialTheme.shapes.small,
             containerColor = cs.errorContainer,
             contentColor = cs.onErrorContainer,
@@ -930,5 +929,6 @@ internal fun WorldChatBarBanners(
 
     ChatComposerAssistStrip(
         controller = composerAssist,
+        surfaceRole = ThemedSurfaceRole.VIEWPORT_OVERLAY,
     )
 }

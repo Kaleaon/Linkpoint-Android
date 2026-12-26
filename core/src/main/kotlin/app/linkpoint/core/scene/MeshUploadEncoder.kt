@@ -141,6 +141,8 @@ object MeshUploadEncoder {
         val normals: FloatArray,
         val uvs: FloatArray,
         val indices: IntArray,
+        val skinJoints: IntArray? = null,
+        val skinWeights: FloatArray? = null,
         val materialKey: String = "",
         val diffuseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
         val textureIndex: Int = -1,
@@ -156,9 +158,12 @@ object MeshUploadEncoder {
     data class ParsedModel(
         val name: String,
         val submeshes: List<SubmeshInput>,
+        val skin: LlMesh.MeshSkin? = null,
     ) {
         val totalTriangles: Int get() = submeshes.sumOf { it.indices.size / 3 }
         val totalVertices: Int get() = submeshes.sumOf { it.positions.size / 3 }
+        val isRigged: Boolean
+            get() = skin != null && submeshes.any { it.skinJoints != null && it.skinWeights != null }
     }
 
     /** Full multi-LOD + physics (and optional skin) LLMesh package and per-LOD telemetry. */
@@ -194,6 +199,12 @@ object MeshUploadEncoder {
             else -> parseCollada(bytes, fileName)
         }
     }
+
+    /** Decode all four LOD tiers from an encoded `LLMesh` binary package for Local Mesh rendering. */
+    fun decodeAllLods(llMeshBytes: ByteArray): Map<String, LlMesh.Decoded> = MeshUploadRiggingAndLocalCodec.decodeAllLods(llMeshBytes)
+
+    /** Normalize a DCC / Collada / glTF joint name to a canonical Second Life avatar skeleton joint name. */
+    fun normalizeAvatarJointName(rawName: String): String = MeshUploadRiggingAndLocalCodec.normalizeAvatarJointName(rawName)
 
     /**
      * Encode [ParsedModel] into a Second Life / OpenSim `LLMesh` binary asset containing
@@ -321,7 +332,7 @@ object MeshUploadEncoder {
 
         if (includeSkin) {
             val skinBlock = buildSkinBlock(
-                explicitSkin = options.skin,
+                explicitSkin = options.skin ?: model.skin,
                 includeJointPositions = options.includeJointPositions,
             )
             blocks += "skin" to skinBlock
@@ -566,6 +577,9 @@ object MeshUploadEncoder {
         val outNormals = FloatArray(totalVerts * 3)
         val outUvs = FloatArray(totalVerts * 2)
         val outIndices = IntArray(totalIndices)
+        val hasSkinning = group.any { it.skinJoints != null && it.skinWeights != null }
+        val outSkinJoints = if (hasSkinning) IntArray(totalVerts * 4) else null
+        val outSkinWeights = if (hasSkinning) FloatArray(totalVerts * 4) else null
 
         var vertCursor = 0
         var idxCursor = 0
@@ -577,6 +591,8 @@ object MeshUploadEncoder {
                 startIndex = 0,
                 endIndex = vCount * 3,
             )
+            val srcJ = sm.skinJoints
+            val srcW = sm.skinWeights
             for (v in 0 until vCount) {
                 val dstV = vertCursor + v
                 outNormals[dstV * 3] = sm.normals.getOrElse(v * 3) { 0f }
@@ -584,6 +600,18 @@ object MeshUploadEncoder {
                 outNormals[dstV * 3 + 2] = sm.normals.getOrElse(v * 3 + 2) { 1f }
                 outUvs[dstV * 2] = sm.uvs.getOrElse(v * 2) { 0f }
                 outUvs[dstV * 2 + 1] = sm.uvs.getOrElse(v * 2 + 1) { 0f }
+                if (outSkinJoints != null && outSkinWeights != null) {
+                    val dstBase = dstV * 4
+                    if (srcJ != null && srcW != null && (v * 4 + 3) < srcJ.size && (v * 4 + 3) < srcW.size) {
+                        for (k in 0 until 4) {
+                            outSkinJoints[dstBase + k] = srcJ[v * 4 + k]
+                            outSkinWeights[dstBase + k] = srcW[v * 4 + k]
+                        }
+                    } else {
+                        outSkinJoints[dstBase] = 0
+                        outSkinWeights[dstBase] = 1f
+                    }
+                }
             }
             val alignedIdxCount = sm.indices.size - (sm.indices.size % 3)
             for (i in 0 until alignedIdxCount) {
@@ -597,6 +625,8 @@ object MeshUploadEncoder {
             normals = outNormals,
             uvs = outUvs,
             indices = outIndices,
+            skinJoints = outSkinJoints,
+            skinWeights = outSkinWeights,
             materialKey = matKey,
             diffuseColor = color,
             textureIndex = texIdx,
@@ -935,14 +965,44 @@ object MeshUploadEncoder {
             "TriangleList" to triBytes,
         )
         if (includeDefaultWeights) {
-            // 1 full influence on joint 0 + 0xFF terminator per vertex (4 bytes/vertex)
-            val weightBytes = ByteArray(vertCount * 4)
-            for (i in 0 until vertCount) {
-                weightBytes[i * 4] = 0
-                putU16(weightBytes, i * 4 + 1, 65535)
-                weightBytes[i * 4 + 3] = 0xFF.toByte()
+            val sj = sm.skinJoints
+            val sw = sm.skinWeights
+            if (sj != null && sw != null && sj.size >= vertCount * 4 && sw.size >= vertCount * 4) {
+                val out = ByteArrayOutputStream(vertCount * 12)
+                for (i in 0 until vertCount) {
+                    var written = 0
+                    for (k in 0 until 4) {
+                        val w = sw[i * 4 + k]
+                        val j = sj[i * 4 + k]
+                        if (w.isFinite() && w > 0f && j in 0..254) {
+                            val q = (w.coerceIn(0f, 1f) * 65535f).roundToInt().coerceIn(1, 65535)
+                            out.write(j and 0xFF)
+                            out.write(q and 0xFF)
+                            out.write((q ushr 8) and 0xFF)
+                            written++
+                        }
+                    }
+                    if (written == 0) {
+                        // Fall back to 100% joint 0 so every vertex remains bound
+                        out.write(0)
+                        out.write(0xFF)
+                        out.write(0xFF)
+                        out.write(0xFF)
+                    } else if (written < 4) {
+                        out.write(0xFF)
+                    }
+                }
+                faceMap["Weights"] = out.toByteArray()
+            } else {
+                // 1 full influence on joint 0 + 0xFF terminator per vertex (4 bytes/vertex)
+                val weightBytes = ByteArray(vertCount * 4)
+                for (i in 0 until vertCount) {
+                    weightBytes[i * 4] = 0
+                    putU16(weightBytes, i * 4 + 1, 65535)
+                    weightBytes[i * 4 + 3] = 0xFF.toByte()
+                }
+                faceMap["Weights"] = weightBytes
             }
-            faceMap["Weights"] = weightBytes
         }
         faceMap
     }
@@ -959,158 +1019,7 @@ object MeshUploadEncoder {
      * Collapses nearby vertices within a 3D quantization grid and drops degenerate triangles while
      * preserving at least one valid triangle per submesh.
      */
-    internal fun decimateSubmesh(sm: SubmeshInput, targetRatio: Float, gridCells: Int): SubmeshInput {
-        val triCount = sm.indices.size / 3
-        if (triCount <= 2) return sm
-        val targetTris = max(1, (triCount * targetRatio).roundToInt())
-        val vertCount = sm.positions.size / 3
-
-        var minX = Float.POSITIVE_INFINITY
-        var minY = Float.POSITIVE_INFINITY
-        var minZ = Float.POSITIVE_INFINITY
-        var maxX = Float.NEGATIVE_INFINITY
-        var maxY = Float.NEGATIVE_INFINITY
-        var maxZ = Float.NEGATIVE_INFINITY
-        for (i in 0 until vertCount) {
-            val x = sm.positions[i * 3]
-            val y = sm.positions[i * 3 + 1]
-            val z = sm.positions[i * 3 + 2]
-            if (x < minX) minX = x
-            if (y < minY) minY = y
-            if (z < minZ) minZ = z
-            if (x > maxX) maxX = x
-            if (y > maxY) maxY = y
-            if (z > maxZ) maxZ = z
-        }
-        val spanX = max(maxX - minX, 1e-4f)
-        val spanY = max(maxY - minY, 1e-4f)
-        val spanZ = max(maxZ - minZ, 1e-4f)
-
-        val cellToCluster = LinkedHashMap<Long, Int>()
-        val vertToCluster = IntArray(vertCount)
-        val sumPos = ArrayList<Float>()
-        val sumNorm = ArrayList<Float>()
-        val sumUv = ArrayList<Float>()
-        val counts = ArrayList<Int>()
-
-        for (i in 0 until vertCount) {
-            val x = sm.positions[i * 3]
-            val y = sm.positions[i * 3 + 1]
-            val z = sm.positions[i * 3 + 2]
-            val gx = (((x - minX) / spanX) * gridCells).toInt().coerceIn(0, gridCells)
-            val gy = (((y - minY) / spanY) * gridCells).toInt().coerceIn(0, gridCells)
-            val gz = (((z - minZ) / spanZ) * gridCells).toInt().coerceIn(0, gridCells)
-            val key = (gx.toLong() shl 40) or (gy.toLong() shl 20) or gz.toLong()
-            val cid = cellToCluster.getOrPut(key) {
-                val id = counts.size
-                sumPos += 0f
-                sumPos += 0f
-                sumPos += 0f
-                sumNorm += 0f
-                sumNorm += 0f
-                sumNorm += 0f
-                sumUv += 0f
-                sumUv += 0f
-                counts += 0
-                id
-            }
-            vertToCluster[i] = cid
-            sumPos[cid * 3] += x
-            sumPos[cid * 3 + 1] += y
-            sumPos[cid * 3 + 2] += z
-            sumNorm[cid * 3] += sm.normals.getOrElse(i * 3) { 0f }
-            sumNorm[cid * 3 + 1] += sm.normals.getOrElse(i * 3 + 1) { 0f }
-            sumNorm[cid * 3 + 2] += sm.normals.getOrElse(i * 3 + 2) { 1f }
-            sumUv[cid * 2] += sm.uvs.getOrElse(i * 2) { 0f }
-            sumUv[cid * 2 + 1] += sm.uvs.getOrElse(i * 2 + 1) { 0f }
-            counts[cid] = counts[cid] + 1
-        }
-
-        val keptIndices = ArrayList<Int>(targetTris * 3)
-        val seenTris = HashSet<Long>()
-        var t = 0
-        while (t + 2 < sm.indices.size) {
-            val a = vertToCluster[sm.indices[t].coerceIn(0, vertCount - 1)]
-            val b = vertToCluster[sm.indices[t + 1].coerceIn(0, vertCount - 1)]
-            val c = vertToCluster[sm.indices[t + 2].coerceIn(0, vertCount - 1)]
-            if (a != b && b != c && a != c) {
-                val triKey = (min(a, min(b, c)).toLong() shl 32) or (max(a, max(b, c)).toLong() shl 16) or (a + b + c).toLong()
-                if (seenTris.add(triKey)) {
-                    keptIndices += a
-                    keptIndices += b
-                    keptIndices += c
-                }
-            }
-            t += 3
-        }
-
-        // If clustering didn't reduce enough, stride-subsample remaining triangles down to targetTris.
-        val finalIndices = if (keptIndices.size >= 3) {
-            val keptTriCount = keptIndices.size / 3
-            if (keptTriCount > targetTris) {
-                val step = keptTriCount.toFloat() / targetTris.toFloat()
-                val sub = IntArray(targetTris * 3)
-                for (k in 0 until targetTris) {
-                    val srcTri = (k * step).toInt().coerceIn(0, keptTriCount - 1)
-                    sub[k * 3] = keptIndices[srcTri * 3]
-                    sub[k * 3 + 1] = keptIndices[srcTri * 3 + 1]
-                    sub[k * 3 + 2] = keptIndices[srcTri * 3 + 2]
-                }
-                sub
-            } else {
-                keptIndices.toIntArray()
-            }
-        } else {
-            // Fall back to keeping the first triangle from the original submesh.
-            return SubmeshInput(
-                name = sm.name,
-                positions = sm.positions,
-                normals = sm.normals,
-                uvs = sm.uvs,
-                indices = intArrayOf(sm.indices[0], sm.indices[1], sm.indices[2]),
-                materialKey = sm.materialKey,
-                diffuseColor = sm.diffuseColor.copyOf(),
-                textureIndex = sm.textureIndex,
-            )
-        }
-
-        val clusterCount = counts.size
-        val outPos = FloatArray(clusterCount * 3)
-        val outNorm = FloatArray(clusterCount * 3)
-        val outUv = FloatArray(clusterCount * 2)
-        for (i in 0 until clusterCount) {
-            val inv = 1f / counts[i].coerceAtLeast(1)
-            outPos[i * 3] = sumPos[i * 3] * inv
-            outPos[i * 3 + 1] = sumPos[i * 3 + 1] * inv
-            outPos[i * 3 + 2] = sumPos[i * 3 + 2] * inv
-
-            val nx = sumNorm[i * 3]
-            val ny = sumNorm[i * 3 + 1]
-            val nz = sumNorm[i * 3 + 2]
-            val len = sqrt(nx * nx + ny * ny + nz * nz)
-            if (len > 1e-6f) {
-                outNorm[i * 3] = nx / len
-                outNorm[i * 3 + 1] = ny / len
-                outNorm[i * 3 + 2] = nz / len
-            } else {
-                outNorm[i * 3 + 2] = 1f
-            }
-
-            outUv[i * 2] = sumUv[i * 2] * inv
-            outUv[i * 2 + 1] = sumUv[i * 2 + 1] * inv
-        }
-
-        return SubmeshInput(
-            name = sm.name,
-            positions = outPos,
-            normals = outNorm,
-            uvs = outUv,
-            indices = finalIndices,
-            materialKey = sm.materialKey,
-            diffuseColor = sm.diffuseColor.copyOf(),
-            textureIndex = sm.textureIndex,
-        )
-    }
+    internal fun decimateSubmesh(sm: SubmeshInput, targetRatio: Float, gridCells: Int): SubmeshInput = MeshUploadRiggingAndLocalCodec.decimateSubmesh(sm, targetRatio, gridCells)
 
     /**
      * Collect extremal convex-hull vertices along 26 cardinal/diagonal directions (plus AABB corners
@@ -1425,6 +1334,7 @@ object MeshUploadEncoder {
         val asset = ColladaDomParser.parseAssetMetadata(doc)
         val unitScale = asset.unitMeterScale
         val upAxis = asset.upAxis
+        var parsedSkin: LlMesh.MeshSkin? = null
         val materialTable = ColladaDomParser.parseMaterials(doc)
         val submeshes = ColladaDomParser.parseScenePrimitives(doc).map { prim ->
             val positions = transformVec3ToZUp(prim.positions, upAxis = upAxis, scale = unitScale)
@@ -1439,6 +1349,17 @@ object MeshUploadEncoder {
                     fallbackZ = 1f,
                 )
             }
+            val primSkin = prim.skin
+            if (parsedSkin == null && primSkin != null && primSkin.jointNames.isNotEmpty()) {
+                val mappedNames = primSkin.jointNames.map(::normalizeAvatarJointName)
+                parsedSkin = LlMesh.MeshSkin(
+                    jointNames = mappedNames,
+                    bindShape = primSkin.bindShapeMatrix,
+                    inverseBind = primSkin.inverseBindMatrices,
+                    altInverseBind = null,
+                    pelvisOffset = null,
+                )
+            }
             val matInfo = materialTable.resolveMaterial(prim.materialSymbol)
             val materialKey = matInfo?.name ?: prim.materialSymbol
             val diffuseColor = matInfo?.baseColorFactor?.copyOf() ?: floatArrayOf(1f, 1f, 1f, 1f)
@@ -1449,12 +1370,18 @@ object MeshUploadEncoder {
                 normals = normArr,
                 uvs = prim.uvs,
                 indices = prim.indices,
+                skinJoints = prim.skinJoints,
+                skinWeights = prim.skinWeights,
                 materialKey = materialKey,
                 diffuseColor = diffuseColor,
                 textureIndex = textureIndex,
             )
         }
-        return ParsedModel(fileName.substringAfterLast('/').substringBeforeLast('.').ifBlank { "ColladaMesh" }, submeshes)
+        return ParsedModel(
+            name = fileName.substringAfterLast('/').substringBeforeLast('.').ifBlank { "ColladaMesh" },
+            submeshes = submeshes,
+            skin = parsedSkin,
+        )
     }
 
     /**
@@ -1610,6 +1537,8 @@ object MeshUploadEncoder {
         val normals: FloatArray?,
         val uvs: FloatArray,
         val indices: IntArray,
+        val skinJoints: IntArray? = null,
+        val skinWeights: FloatArray? = null,
         val materialKey: String,
         val diffuseColor: FloatArray,
         val textureIndex: Int,
@@ -1667,6 +1596,7 @@ object MeshUploadEncoder {
         val meshes = root["meshes"]?.jsonArray.orEmpty()
         val nodes = root["nodes"]?.jsonArray.orEmpty()
         val scenes = root["scenes"]?.jsonArray.orEmpty()
+        val skins = root["skins"]?.jsonArray.orEmpty()
         val textures = root["textures"]?.jsonArray.orEmpty()
         val materials = root["materials"]?.jsonArray.orEmpty()
         val parsedMaterials = materials.mapIndexed { matIdx, matElem ->
@@ -1702,6 +1632,7 @@ object MeshUploadEncoder {
             )
         }
         val submeshes = ArrayList<SubmeshInput>()
+        var resolvedSkin: LlMesh.MeshSkin? = null
 
         fun readFloats(accessorIdx: Int, components: Int): FloatArray? {
             val acc = accessors.getOrNull(accessorIdx)?.jsonObject ?: return null
@@ -1755,6 +1686,12 @@ object MeshUploadEncoder {
             return out
         }
 
+        fun readJoints4(accessorIdx: Int): IntArray? = MeshUploadRiggingAndLocalCodec.readGltfJoints4(accessorIdx, accessors, bufferViews, buffers)
+
+        fun readWeights4(accessorIdx: Int): FloatArray? = MeshUploadRiggingAndLocalCodec.readGltfWeights4(accessorIdx, accessors, bufferViews, buffers)
+
+        fun parseGltfSkin(skinIdx: Int): LlMesh.MeshSkin? = MeshUploadRiggingAndLocalCodec.parseGltfSkin(skinIdx, skins, nodes, ::readFloats)
+
         // Pre-decode all meshes so multiple node instances can share decoded accessor arrays.
         val parsedMeshes = ArrayList<List<RawGltfPrimitive>>(meshes.size)
         for ((mIdx, mElem) in meshes.withIndex()) {
@@ -1773,6 +1710,8 @@ object MeshUploadEncoder {
                 val normals = attrs["NORMAL"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 3) }
                 val uvs = attrs["TEXCOORD_0"]?.jsonPrimitive?.intOrNull?.let { readFloats(it, 2) }
                     ?: FloatArray(vertCount * 2)
+                val joints0 = attrs["JOINTS_0"]?.jsonPrimitive?.intOrNull?.let(::readJoints4)
+                val weights0 = attrs["WEIGHTS_0"]?.jsonPrimitive?.intOrNull?.let(::readWeights4)
                 val matBinding = pObj["material"]?.jsonPrimitive?.intOrNull?.let { parsedMaterials.getOrNull(it) }
                 meshPrims += RawGltfPrimitive(
                     name = "$mName #$pIdx",
@@ -1780,6 +1719,8 @@ object MeshUploadEncoder {
                     normals = normals,
                     uvs = uvs,
                     indices = indices,
+                    skinJoints = joints0,
+                    skinWeights = weights0,
                     materialKey = matBinding?.materialKey.orEmpty(),
                     diffuseColor = matBinding?.diffuseColor ?: floatArrayOf(1f, 1f, 1f, 1f),
                     textureIndex = matBinding?.textureIndex ?: -1,
@@ -1790,16 +1731,21 @@ object MeshUploadEncoder {
 
         val budget = ColladaDomParser.SceneGraphBudget()
 
-        fun emitMeshInstance(meshIdx: Int, worldMat: FloatArray) {
+        fun emitMeshInstance(meshIdx: Int, worldMat: FloatArray, skinIdx: Int? = null) {
             val rawPrims = parsedMeshes.getOrNull(meshIdx) ?: return
-            val isIdentity = isIdentityMat4(worldMat)
-            val negDet = !isIdentity && mat4Determinant3x3(worldMat) < 0f
+            val nodeSkin = skinIdx?.let(::parseGltfSkin)
+            if (resolvedSkin == null && nodeSkin != null) {
+                resolvedSkin = nodeSkin
+            }
+            val effectiveMat = if (nodeSkin != null) identityMat4() else worldMat
+            val isIdentity = isIdentityMat4(effectiveMat)
+            val negDet = !isIdentity && mat4Determinant3x3(effectiveMat) < 0f
             for (prim in rawPrims) {
                 budget.recordPrimitiveEmission(prim.positions.size / 3, "glTF")
                 val worldPositions = if (isIdentity) {
                     prim.positions.copyOf()
                 } else {
-                    transformPositions(prim.positions, worldMat)
+                    transformPositions(prim.positions, effectiveMat)
                 }
                 val positions = if (convertYUpToZUp) {
                     rotateYUpToZUpInPlace(worldPositions)
@@ -1815,7 +1761,7 @@ object MeshUploadEncoder {
                     val worldNormals = if (isIdentity) {
                         prim.normals.copyOf()
                     } else {
-                        transformNormals(prim.normals, worldMat)
+                        transformNormals(prim.normals, effectiveMat)
                     }
                     if (convertYUpToZUp) {
                         rotateYUpToZUpInPlace(worldNormals)
@@ -1831,6 +1777,8 @@ object MeshUploadEncoder {
                     normals = normals,
                     uvs = prim.uvs.copyOf(),
                     indices = indices,
+                    skinJoints = prim.skinJoints?.copyOf(),
+                    skinWeights = prim.skinWeights?.copyOf(),
                     materialKey = prim.materialKey,
                     diffuseColor = prim.diffuseColor.copyOf(),
                     textureIndex = prim.textureIndex,
@@ -1884,8 +1832,9 @@ object MeshUploadEncoder {
                         else -> multiplyMat4(parentWorld, localMat)
                     }
                     val meshIdx = nodeObj["mesh"]?.jsonPrimitive?.intOrNull
+                    val skinIdx = nodeObj["skin"]?.jsonPrimitive?.intOrNull
                     if (meshIdx != null) {
-                        emitMeshInstance(meshIdx, worldMat)
+                        emitMeshInstance(meshIdx, worldMat, skinIdx = skinIdx)
                     }
                     val children = nodeObj["children"]?.jsonArray.orEmpty()
                     for (childElem in children) {
@@ -1906,12 +1855,17 @@ object MeshUploadEncoder {
         // Fallback for scene-less glTF files (no `nodes` or no mesh-referencing nodes).
         if (submeshes.isEmpty()) {
             val identity = identityMat4()
+            val fallbackSkinIdx = if (skins.isNotEmpty()) 0 else null
             for (mIdx in parsedMeshes.indices) {
-                emitMeshInstance(mIdx, identity)
+                emitMeshInstance(mIdx, identity, skinIdx = fallbackSkinIdx)
             }
         }
 
-        return ParsedModel(fileName.substringAfterLast('/').substringBeforeLast('.').ifBlank { "GltfMesh" }, submeshes)
+        return ParsedModel(
+            name = fileName.substringAfterLast('/').substringBeforeLast('.').ifBlank { "GltfMesh" },
+            submeshes = submeshes,
+            skin = resolvedSkin,
+        )
     }
 
     private fun quantize(v: Float, minV: Float, maxV: Float): Int {

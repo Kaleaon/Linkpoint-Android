@@ -35,6 +35,13 @@ object Caps {
     const val CAP_PERSISTENT_CHAT_CONVERSATIONS: String = "PersistentChatConversationsRequest"
     const val CAP_PERSISTENT_CHAT_HISTORY: String = "PersistentChatHistoryRequest"
     const val CAP_DIRECT_DELIVERY: String = "DirectDelivery"
+    const val CAP_RETRIEVE_NAV_MESH_SRC: String = "RetrieveNavMeshSrc"
+    const val CAP_NAV_MESH_GENERATION_STATUS: String = "NavMeshGenerationStatus"
+    const val CAP_REGION_OBJECTS: String = "RegionObjects"
+    const val CAP_OBJECT_NAV_MESH_PROPERTIES: String = "ObjectNavMeshProperties"
+    const val CAP_TERRAIN_NAV_MESH_PROPERTIES: String = "TerrainNavMeshProperties"
+    const val CAP_CHARACTER_PROPERTIES: String = "CharacterProperties"
+    const val CAP_AGENT_STATE: String = "AgentState"
     const val CAP_SIM_CONSOLE_ASYNC: String = "SimConsoleAsync"
     const val CAP_SIM_CONSOLE: String = "SimConsole"
 
@@ -57,6 +64,7 @@ object Caps {
         "SpatialVoiceModerationRequest",
         "RenderMaterials",
         "ModifyMaterialParams",
+        "UpdateMaterialAgentInventory",
         "ObjectMedia",
         "ObjectMediaNavigate",
         "NewFileAgentInventory",
@@ -98,6 +106,13 @@ object Caps {
         "FindExperienceByName",
         "EstateChangeInfo",
         "ModifyRegion",
+        CAP_RETRIEVE_NAV_MESH_SRC,
+        CAP_NAV_MESH_GENERATION_STATUS,
+        CAP_REGION_OBJECTS,
+        CAP_OBJECT_NAV_MESH_PROPERTIES,
+        CAP_TERRAIN_NAV_MESH_PROPERTIES,
+        CAP_CHARACTER_PROPERTIES,
+        CAP_AGENT_STATE,
         CAP_SIM_CONSOLE_ASYNC,
         CAP_SIM_CONSOLE,
     )
@@ -128,6 +143,13 @@ object Caps {
         CAP_PERSISTENT_CHAT_CONVERSATIONS,
         CAP_PERSISTENT_CHAT_HISTORY,
         CAP_DIRECT_DELIVERY,
+        CAP_RETRIEVE_NAV_MESH_SRC,
+        CAP_NAV_MESH_GENERATION_STATUS,
+        CAP_REGION_OBJECTS,
+        CAP_OBJECT_NAV_MESH_PROPERTIES,
+        CAP_TERRAIN_NAV_MESH_PROPERTIES,
+        CAP_CHARACTER_PROPERTIES,
+        CAP_AGENT_STATE,
     )
 
     /**
@@ -158,6 +180,7 @@ object Caps {
     // at 1 MiB can break connect/session outright. Still bounded.
     const val MAX_SEED_RESPONSE_BYTES: Int = 8 * 1024 * 1024
     const val MAX_EVENT_QUEUE_RESPONSE_BYTES: Int = 8 * 1024 * 1024
+    const val MAX_PATHFINDING_OBJECTS_RESPONSE_BYTES: Int = 8 * 1024 * 1024
 
     private fun normalizeHost(host: String): String = host.trim().removeSurrounding("[", "]").lowercase()
 

@@ -47,6 +47,7 @@ import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import com.google.android.filament.Texture
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -847,6 +848,99 @@ class OfflineBuildStudioRendererTest {
         session.onGizmoGrabCancel()
 
         val restored = session.scene.get(300L)!!
+        assertEquals(originalPos.x, restored.position.x, 1e-4f)
+        assertEquals(originalPos.y, restored.position.y, 1e-4f)
+        assertEquals(originalPos.z, restored.position.z, 1e-4f)
+    }
+
+    @Test
+    fun offlineSessionGizmoThrottlesLiveCallbacksAtDefaultIntervalAndNotifiesOnCancel() {
+        var nowMs = 1_000L
+        val appliedUpdates = ArrayList<Pair<List<GizmoBuildTransformUpdate>, Boolean>>()
+        var cancelCallbacks = 0
+        val session = OfflineBuildStudioSession(
+            clockMs = { nowMs },
+        )
+        session.setGizmoCallbacks(
+            ViewportGizmoCallbacks(
+                onBuildTransformApply = { updates, isFinal, _ ->
+                    val _ = appliedUpdates.add(updates to isFinal)
+                },
+                onBuildTransformCancel = {
+                    cancelCallbacks++
+                },
+            ),
+        )
+        val originalPos = Vec3(0f, 0f, 0.5f)
+        session.scene.putObject(
+            SimObject(
+                localId = 201L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = originalPos,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                params = PrimParams(),
+            ),
+        )
+        val camera = BuildStudioCameraState(
+            yawDeg = 35f,
+            pitchDeg = 25f,
+            distanceMeters = 5f,
+            target = originalPos,
+        )
+        session.updateGizmoFrame(
+            cameraState = camera,
+            fovDegrees = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
+            nearPlane = OfflineBuildStudioRenderer.NEAR_PLANE_METERS,
+            farPlane = OfflineBuildStudioRenderer.FAR_PLANE_METERS,
+            viewportWidth = 1000,
+            viewportHeight = 800,
+            nowNanos = 1_000_000L,
+        )
+        session.configureGizmo(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                mode = GizmoMode.TRANSLATE,
+                coordFrame = GizmoCoordFrame.WORLD,
+                snapEnabled = false,
+                selectedLocalIds = listOf(201L),
+                density = 2f,
+            ),
+        )
+        val state = session.gizmoState.value
+        val zHandle = state.handles.first { it.axis == GizmoAxis.Z }
+        val dragDx = zHandle.tipX - state.pivotScreenX
+        val dragDy = zHandle.tipY - state.pivotScreenY
+
+        assertTrue(session.onGizmoGrabDown(zHandle.tipX, zHandle.tipY))
+
+        // First move emits immediately.
+        session.onGizmoGrabMove(zHandle.tipX + dragDx * 0.5f, zHandle.tipY + dragDy * 0.5f)
+        assertEquals(1, appliedUpdates.size)
+        assertFalse(appliedUpdates.last().second)
+        val zAfterMove1 = session.scene.get(201L)!!.position.z
+
+        // Second move within DEFAULT_NETWORK_THROTTLE_MS (50 ms) updates scene immediately but throttles callback.
+        nowMs += ViewportGizmoController.DEFAULT_NETWORK_THROTTLE_MS - 10L
+        session.onGizmoGrabMove(zHandle.tipX + dragDx, zHandle.tipY + dragDy)
+        assertEquals(1, appliedUpdates.size)
+        val zAfterMove2 = session.scene.get(201L)!!.position.z
+        assertTrue(
+            "Optimistic scene update must still apply immediately during throttled move ($zAfterMove2 > $zAfterMove1)",
+            zAfterMove2 > zAfterMove1,
+        )
+
+        // Third move at >= DEFAULT_NETWORK_THROTTLE_MS emits the throttled live callback.
+        nowMs += 10L
+        session.onGizmoGrabMove(zHandle.tipX + dragDx * 1.5f, zHandle.tipY + dragDy * 1.5f)
+        assertEquals(2, appliedUpdates.size)
+        assertFalse(appliedUpdates.last().second)
+
+        // Cancelling restores baseline scene transform and fires onBuildTransformCancel.
+        session.onGizmoGrabCancel()
+        assertEquals(1, cancelCallbacks)
+        val restored = session.scene.get(201L)!!
         assertEquals(originalPos.x, restored.position.x, 1e-4f)
         assertEquals(originalPos.y, restored.position.y, 1e-4f)
         assertEquals(originalPos.z, restored.position.z, 1e-4f)
@@ -2642,27 +2736,36 @@ class OfflineBuildStudioRendererTest {
     }
 
     @Test
-    fun asyncAssetResolverSkipsSentinelMaterialMeshAndSculptIds() {
+    fun asyncAssetResolverSkipsSentinelMaterialMeshAndSculptIds() = runTest {
         // BoM/invisible/default-avatar sentinels name no material, mesh, or sculpt map:
         // peek must not consult project providers and collectPendingAssets
         // must not queue them for disk/cache resolution.
         val bom = UUID.fromString("ae2de45c-d252-50b8-5c6e-19f39ce79317")
         val invisible = UUID.fromString("38b86f85-2575-52a9-a531-23108d8da837")
         val realMatId = UUID.randomUUID()
-        val ioDispatcher = StandardTestDispatcher()
-        val mainDispatcher = StandardTestDispatcher()
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val materialRequests = mutableListOf<UUID>()
+        val meshRequests = mutableListOf<UUID>()
+        val sculptRequests = mutableListOf<UUID>()
         val resolver = BuildStudioAsyncAssetResolver(
             projectBaseMaterialProvider = { id ->
+                val _ = materialRequests.add(id)
                 if (id == bom || id == invisible || id == AvatarTextureSlots.IMG_DEFAULT_AVATAR) {
                     GltfMaterial(metallicFactor = 0.9f)
                 } else {
                     null
                 }
             },
-            projectMeshBytesProvider = { byteArrayOf(1, 2, 3) },
-            projectSculptBytesProvider = { byteArrayOf(4, 5, 6) },
-            ioDispatcher = ioDispatcher,
-            mainDispatcher = mainDispatcher,
+            projectMeshBytesProvider = { id ->
+                val _ = meshRequests.add(id)
+                byteArrayOf(1, 2, 3)
+            },
+            projectSculptBytesProvider = { id ->
+                val _ = sculptRequests.add(id)
+                byteArrayOf(4, 5, 6)
+            },
+            ioDispatcher = dispatcher,
+            mainDispatcher = dispatcher,
         )
         assertNull(resolver.peekBaseMaterial(bom))
         assertNull(resolver.peekBaseMaterial(invisible))
@@ -2691,6 +2794,9 @@ class OfflineBuildStudioRendererTest {
         assertEquals(listOf(realMatId), pending.materialIds)
         assertEquals(emptyList<UUID>(), pending.meshIds)
         assertEquals(emptyList<UUID>(), pending.sculptIds)
+        assertEquals(listOf(realMatId), materialRequests)
+        assertTrue(meshRequests.isEmpty())
+        assertTrue(sculptRequests.isEmpty())
     }
 
     @Test

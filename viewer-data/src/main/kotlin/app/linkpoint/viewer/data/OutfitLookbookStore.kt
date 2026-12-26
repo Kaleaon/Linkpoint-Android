@@ -294,6 +294,7 @@ object CachedOutfitMetadataCodec {
     private fun sanitize(entry: CachedOutfitMetadata): CachedOutfitMetadata? {
         val cleanName = entry.name.trim()
         if (cleanName.isEmpty()) return null
+        if (entry.folderId.mostSignificantBits == 0L && entry.folderId.leastSignificantBits == 0L) return null
         return CachedOutfitMetadata(
             folderId = entry.folderId,
             name = cleanName,
@@ -523,7 +524,9 @@ class OutfitLookbookStore(
             val name = file.name
             if (!name.endsWith(APPEARANCE_SNAPSHOT_SUFFIX, ignoreCase = true)) continue
             val stem = name.dropLast(APPEARANCE_SNAPSHOT_SUFFIX.length)
-            runCatching { UUID.fromString(stem) }.getOrNull()?.let { ids.add(it) }
+            runCatching { UUID.fromString(stem) }.getOrNull()
+                ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+                ?.let { ids.add(it) }
         }
         return ids
     }
@@ -995,7 +998,9 @@ class OutfitLookbookStore(
             val name = file.name
             if (!name.endsWith(".webp", ignoreCase = true)) continue
             val stem = name.dropLast(5)
-            runCatching { UUID.fromString(stem) }.getOrNull()?.let { ids.add(it) }
+            runCatching { UUID.fromString(stem) }.getOrNull()
+                ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+                ?.let { ids.add(it) }
         }
         return ids
     }
@@ -1164,6 +1169,7 @@ class OutfitLookbookStore(
                 else -> continue
             }
             val folderId = runCatching { UUID.fromString(stem) }.getOrNull()
+                ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
             entries.add(
                 ManagedLookbookFile(
                     file = file,

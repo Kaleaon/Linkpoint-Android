@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -25,6 +26,8 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.tools.RlvaRestriction
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -126,6 +129,11 @@ class WornAttachmentActionSheetRobolectricTest {
         val reconcilerField = ViewerSession::class.java.getDeclaredField("attachmentStateReconciler")
         reconcilerField.isAccessible = true
         val reconciler = reconcilerField.get(session)
+        val attachedField = reconciler.javaClass.getDeclaredField("attachedItemIds")
+        attachedField.isAccessible = true
+        val attached = attachedField.get(reconciler) as MutableSet<UUID>
+        attached.clear()
+        attached.addAll(ids)
         val idsField = reconciler.javaClass.getDeclaredField("_wornAttachmentIds")
         idsField.isAccessible = true
         (idsField.get(reconciler) as MutableStateFlow<Set<UUID>>).value = ids
@@ -476,10 +484,12 @@ class WornAttachmentActionSheetRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .assertIsEnabled()
         val editNode = composeRule.onNodeWithTag("inventory_sheet_edit_item")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertIsEnabled()
         val detachNode = composeRule.onNodeWithTag("inventory_sheet_detach_item")
+            .performScrollTo()
             .assertIsDisplayed()
 
         // Verify Touch and Edit appear above Detach.
@@ -611,5 +621,210 @@ class WornAttachmentActionSheetRobolectricTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertTrue(takenOff)
+    }
+
+    @Test
+    fun wornAttachmentActionSheetAttachToOpensPickerWithRlvaLockReason() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+        val hairFullId = UUID.fromString("30000000-0000-4000-8000-000000000811")
+
+        try {
+            setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setStateFlow(host.session, "_isOutfitMutationBusy", false)
+            setStateFlow(host.session, "_inventory", buildInventory())
+            setWornAttachmentIds(host.session, setOf(hairItemId))
+
+            host.session.scene.clear()
+            host.session.scene.putForTest(
+                SimObject(
+                    localId = 5501L,
+                    fullId = hairFullId,
+                    parentId = 1L,
+                    attachmentPoint = 2, // Skull
+                    attachItemId = hairItemId,
+                ),
+            )
+
+            host.rlvaEnabled.value = true
+            host.session.setRlvaEnabled(true)
+            val _ = host.session.rlva.processCommand(hairFullId, "Valerie Mesh Hair", "@detach=n")
+            setStateFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    OutfitsAppearanceScreen(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("cof_attachment_row_$hairCofLinkId").performClick()
+            composeRule.waitForIdle()
+
+            val expectedLockReason = app.getString(R.string.core_notice_rlva_detach_locked_restricted)
+            val _ = composeRule.onNodeWithTag("worn_attachment_action_sheet").assertIsDisplayed()
+            // Attach-to entry stays enabled under a detach lock: same-point
+            // re-attach is allowed by AttachmentRlvaGate, and the picker gates
+            // each destination individually (dc7a0d1).
+            val _ = composeRule.onNodeWithTag("worn_attachment_action_attach_to")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+
+            // In Replace mode the current point (Skull) stays enabled:
+            // AttachmentRlvaGate skips the detach check for a same-point
+            // re-attach of the worn item itself and excludes its aliases
+            // from displaced-item checks. Moving it to another point
+            // (Chest) is detach-locked and shows the lock reason.
+            val _ = composeRule.onNodeWithTag("attach_picker_mode_replace")
+                .assertIsDisplayed()
+                .performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("attach_picker_point_2")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("attach_picker_point_1")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+                .assertTextContains(expectedLockReason)
+        } finally {
+            host.session.clearRlvaRestrictions()
+            host.session.setRlvaEnabled(false)
+            host.rlvaEnabled.value = false
+            setStateFlow(host.session, "_rlvaRestrictions", emptyList<RlvaRestriction>())
+            setWornAttachmentIds(host.session, emptySet())
+            host.session.scene.clear()
+        }
+    }
+
+    @Test
+    fun inventoryActionBottomSheetAttachToOpensPickerForDetachLockedWornItem() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.reduceMotionEnabled.value = true
+        val hairFullId = UUID.fromString("30000000-0000-4000-8000-000000000812")
+        var pickerOpened = false
+
+        try {
+            val inv = buildInventory()
+            setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+            setStateFlow(host.session, "_isOutfitMutationBusy", false)
+            setStateFlow(host.session, "_inventory", inv)
+            setWornAttachmentIds(host.session, setOf(hairItemId))
+
+            host.session.scene.clear()
+            host.session.scene.putForTest(
+                SimObject(
+                    localId = 5502L,
+                    fullId = hairFullId,
+                    parentId = 1L,
+                    attachmentPoint = 2, // Skull
+                    attachItemId = hairItemId,
+                ),
+            )
+
+            host.rlvaEnabled.value = true
+            host.session.setRlvaEnabled(true)
+            val _ = host.session.rlva.processCommand(hairFullId, "Valerie Mesh Hair", "@detach=n")
+            setStateFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryActionBottomSheet(
+                        target = InventoryTarget.Item(hairOriginal),
+                        inv = inv,
+                        host = host,
+                        onDismiss = {},
+                        onPrimaryLandmarkTeleport = {},
+                        onPrimaryReadNotecard = {},
+                        onPreviewTexture = {},
+                        onEditNotecard = {},
+                        onNewNotecard = {},
+                        onWearFolderOutfit = { _, _ -> },
+                        onOpenAttachmentPicker = { pickerOpened = true },
+                        onOutfitNotice = {},
+                        onOutfitError = {},
+                        onUnpackBox = {},
+                        onRezItem = {},
+                        onAddAnimationToAo = {},
+                        onCreateSubfolder = {},
+                        onRename = {},
+                        onMove = {},
+                        onCopy = {},
+                        onShare = {},
+                        onProperties = {},
+                        onCreateLink = {},
+                        onRestoreFromTrash = {},
+                        onMoveToTrash = {},
+                        onDeletePermanentlyRequest = {},
+                        onEmptyTrashRequest = {},
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Attach-to entry stays enabled under a detach lock: same-point
+            // re-attach is allowed by AttachmentRlvaGate, and the picker gates
+            // each destination individually (dc7a0d1).
+            val _ = composeRule.onNodeWithTag("inventory_sheet_attach_slot")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .performClick()
+            composeRule.waitForIdle()
+            assertEquals(true, pickerOpened)
+        } finally {
+            host.session.clearRlvaRestrictions()
+            host.session.setRlvaEnabled(false)
+            host.rlvaEnabled.value = false
+            setStateFlow(host.session, "_rlvaRestrictions", emptyList<RlvaRestriction>())
+            host.session.scene.clear()
+        }
+    }
+
+    @Test
+    fun attachmentPointPickerDialogDisablesRestrictedPointsForActiveMode() {
+        var selectedEncoded: Int? = null
+        val addLockReason = "Attaching to Chest is blocked by RLVa restrictions."
+        val replaceLockReason = "Replacing attachments on Skull is blocked by RLVa restrictions."
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                AttachmentPointPickerDialog(
+                    itemName = "Silver Signet Ring",
+                    onDismiss = {},
+                    onSelect = { encoded, _, _ -> selectedEncoded = encoded },
+                    pointBlockReason = { ptId, add ->
+                        when {
+                            ptId == 1 -> addLockReason
+                            !add && ptId == 2 -> replaceLockReason
+                            else -> null
+                        }
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // In default Add mode, Chest (1) is disabled with lock reason, while Skull (2) is enabled.
+        val _ = composeRule.onNodeWithTag("attach_picker_point_1").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(addLockReason).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("attach_picker_point_2").assertIsEnabled()
+
+        // Switching to Replace mode disables Skull (2) and shows its replace-mode lock reason.
+        val _ = composeRule.onNodeWithTag("attach_picker_mode_replace").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("attach_picker_point_2").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithText(replaceLockReason).assertIsDisplayed()
+
+        // Selecting an unlocked point (Default 0) invokes onSelect in Replace mode.
+        val _ = composeRule.onNodeWithTag("attach_picker_point_0").assertIsEnabled().performClick()
+        assertEquals(0, selectedEncoded)
     }
 }

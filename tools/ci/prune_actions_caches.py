@@ -56,6 +56,11 @@ Prunes superseded caches so active repository cache usage stays well below the
    - on ``refs/pull/*/merge``, delete exact-key duplicates whenever a valid
      exact-key ``refs/heads/main`` baseline exists;
    - leave malformed ``ccache-v2-*`` keys untouched.
+8. OpenSim big OAR caches (``opensim-big-oar-*``):
+   - on ``refs/heads/main``, retain only the single newest entry (ordered by
+     ``(created_at, cache_id)``) and delete older entries;
+   - on any non-``main`` ref, delete unconditionally because non-``main`` OAR
+     cache saves are disallowed.
 """
 
 from __future__ import annotations
@@ -93,6 +98,7 @@ SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (
 )
 
 OPENSIM_DIST_PREFIX = "opensim-dist-"
+OPENSIM_BIG_OAR_PREFIX = "opensim-big-oar-"
 CCACHE_BIN_PREFIX = "ccache-bin-"
 CCACHE_V2_PREFIX = "ccache-v2-"
 ANDROID_GMD_PREFIX = "android-gmd-"
@@ -395,6 +401,23 @@ def select_caches_to_delete(
         for entry in entries:
             if entry.key in main_opensim_by_key and PR_MERGE_REF_RE.match(entry.ref):
                 mark(entry, "pr-duplicate-opensim-dist")
+
+    # 4b. opensim-big-oar-* caches: retain only the newest main entry and delete
+    #     older main entries plus all non-main entries unconditionally.
+    main_opensim_big_oar = [
+        e for e in main_entries if e.key.startswith(OPENSIM_BIG_OAR_PREFIX)
+    ]
+    if main_opensim_big_oar:
+        ordered_big_oar = sorted(
+            main_opensim_big_oar,
+            key=lambda e: (e.created_at, e.cache_id),
+        )
+        for entry in ordered_big_oar[:-1]:
+            mark(entry, "superseded-main-opensim-big-oar")
+
+    for entry in entries:
+        if entry.ref != main_ref and entry.key.startswith(OPENSIM_BIG_OAR_PREFIX):
+            mark(entry, "non-main-opensim-big-oar")
 
     # 5. Configuration caches:
     #    - main v3 scopes: group by scope, keep newest entry per scope, prune older entries.

@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -116,11 +117,13 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementTracker
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.PIP_BOY_SHOUT_RING_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_WHISPER_RING_ALPHA
@@ -133,6 +136,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.TransitionPoliteAnnouncer
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.autoPilotAnnouncementLabels
 import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
@@ -826,6 +830,7 @@ fun WorldMinimapOverlay(
     val currentZoom by rememberUpdatedState(state.zoom)
     val currentRotateWithCamera by rememberUpdatedState(state.rotateWithCamera)
     val currentOnTapWalk by rememberUpdatedState(onTapWalk)
+    val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
     val currentOnLongPressTeleport by rememberUpdatedState(onLongPressTeleport)
     val currentOnSelectPin by rememberUpdatedState(onSelectPin)
     val currentOnLongPressDropPin by rememberUpdatedState(onLongPressDropPin)
@@ -882,12 +887,12 @@ fun WorldMinimapOverlay(
         }
     }
 
-    val rawFontScale = LocalDensity.current.fontScale
+    val effectiveFontScaleValue = currentEffectiveFontScale()
     val largeTypeEnabled = LocalLargeTypeEnabled.current
     val overlayWidthDp = widthOverride ?: if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
     val chromeMetrics = computeMinimapChromeMetrics(
         overlayWidthDp = overlayWidthDp,
-        fontScale = rawFontScale,
+        fontScale = effectiveFontScaleValue,
         largeTypeEnabled = largeTypeEnabled,
         densityTokens = look.densityTokens,
         isPanned = state.isPanned,
@@ -930,19 +935,22 @@ fun WorldMinimapOverlay(
                 .semantics { paneTitle = miniMapLabel }
                 .testTag("world_minimap_overlay"),
             accentColor = cs.primary,
-            showTopStrip = true,
+            // Collapsed pill budget has no room for the decorative top strip;
+            // rendering it squeezed the 48dp close button below touch target.
+            showTopStrip = false,
         ) {
             if (stackCollapsedHeader) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     MinimapCoordinateHeader(
                         selfPosState = selfPosState,
                         rlvaCanShowLocation = rlvaCanShowLocation,
                         headerFocusRequester = headerFocusRequester,
+                        compactVerticalPadding = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Row(
@@ -1241,6 +1249,7 @@ fun WorldMinimapOverlay(
                                         null
                                     }
                                     if (hitPin != null && pinHandler != null) {
+                                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                         selectedPipId = null
                                         pinHandler(hitPin)
                                         return@detectTapGestures
@@ -1259,8 +1268,10 @@ fun WorldMinimapOverlay(
                                         hitRadiusPx = currentHitRadiusPx,
                                     )
                                     if (hit != null) {
+                                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                         selectedPipId = hit.id
                                     } else {
+                                        currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                         selectedPipId = null
                                         val u = (offset.x / size.width.toFloat()).coerceIn(0f, 1f)
                                         val v = (offset.y / size.height.toFloat()).coerceIn(0f, 1f)
@@ -1277,6 +1288,7 @@ fun WorldMinimapOverlay(
                                     }
                                 },
                                 onLongPress = { offset ->
+                                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                                     selectedPipId = null
                                     val liveSelfPos = currentSelfPosState.value
                                     val liveCameraYawRad = currentCameraYawRadState.value
@@ -1904,6 +1916,7 @@ private fun MinimapCoordinateHeader(
     rlvaCanShowLocation: Boolean,
     headerFocusRequester: FocusRequester,
     modifier: Modifier = Modifier,
+    compactVerticalPadding: Boolean = false,
 ) {
     LocalMinimapPerfProbe.current?.let { it.headerCompositions++ }
     val miniMapLabel = stringResource(R.string.world_tools_minimap)
@@ -1917,6 +1930,14 @@ private fun MinimapCoordinateHeader(
             }
         }
     }
+    val headerPadding = if (compactVerticalPadding) {
+        PaddingValues(
+            horizontal = AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING,
+            vertical = 0.dp,
+        )
+    } else {
+        AccessibleControlsDefaults.FOCUSABLE_HEADER_CONTENT_PADDING
+    }
     Text(
         text = headerText,
         style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
@@ -1925,7 +1946,7 @@ private fun MinimapCoordinateHeader(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
-            .linkpointFocusableHeader(headerFocusRequester)
+            .linkpointFocusableHeader(headerFocusRequester, contentPadding = headerPadding)
             .testTag("minimap_coords_label"),
     )
 }
@@ -2828,7 +2849,6 @@ fun WaypointAutopilotStrip(
         else -> stringResource(R.string.world_minimap_autopilot_active)
     }
 
-    val autopilotBorderColor = resolveAutopilotStripBorderColor(cs)
     ThemedHudSurface(
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
@@ -2836,7 +2856,10 @@ fun WaypointAutopilotStrip(
         accentColor = cs.tertiary,
         containerColorOverride = cs.tertiaryContainer,
         contentColorOverride = cs.onTertiaryContainer,
-        borderOverride = LocalLinkpointLook.current.borderStroke(color = autopilotBorderColor),
+        borderOverride = resolveAutopilotStripBorder(
+            look = LocalLinkpointLook.current,
+            colorScheme = cs,
+        ),
     ) {
         Row(
             modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 6.dp, top = 4.dp, bottom = 4.dp),
@@ -2863,9 +2886,3 @@ fun WaypointAutopilotStrip(
         }
     }
 }
-
-internal fun resolveAutopilotStripBorderColor(colorScheme: ColorScheme): Color = ColorContrast.ensureMinContrast(
-    fg = colorScheme.tertiary,
-    bg = colorScheme.tertiaryContainer.copy(alpha = 1f),
-    minRatio = ColorContrast.WCAG_AA_CHROME,
-)

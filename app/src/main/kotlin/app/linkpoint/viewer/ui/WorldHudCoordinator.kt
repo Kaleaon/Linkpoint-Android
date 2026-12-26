@@ -447,62 +447,8 @@ internal fun resolveWorldHudFoldableSafePaneMetrics(
     )
 }
 
-/**
- * Computes the maximum width of the Bottom Chat Bar given viewport width, optional viewport height,
- * [scale], active horizontal edge insets, and optional foldable [safePaneWidthDp], ensuring it
- * stays within viewport and hinge-safe pane bounds, caps at
- * [HUD_SHORT_VIEWPORT_CHAT_BAR_MAX_WIDTH] (`360.dp`) on short landscape viewports (`< 480.dp` tall),
- * and reserves space for [DesktopCameraHudTaskbarToggle] plus [HUD_SLOT_HORIZONTAL_GUTTER] on
- * desktop HUD viewports (`>= 840.dp x 480.dp`).
- */
-internal fun computeChatBarMaxWidthDp(
-    viewportWidthDp: Dp,
-    viewportHeightDp: Dp = Dp.Unspecified,
-    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
-    extraHorizontalInsetDp: Dp = 0.dp,
-    hasDesktopTaskbar: Boolean = false,
-    safePaneWidthDp: Dp = Dp.Unspecified,
-    desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
-): Dp {
-    val effectiveWidthDp = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
-        minOf(viewportWidthDp, safePaneWidthDp)
-    } else {
-        viewportWidthDp
-    }
-    val isDesktopViewport = viewportHeightDp != Dp.Unspecified &&
-        isDesktopHudViewport(
-            viewportWidthDp = effectiveWidthDp,
-            viewportHeightDp = viewportHeightDp,
-        )
-    val horizontalReservePerSide = if (isDesktopViewport && !hasDesktopTaskbar) {
-        val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
-            desktopCameraHudScale = desktopCameraHudScale,
-        )
-        HUD_BOTTOM_CLUSTER_EDGE_PADDING +
-            extraHorizontalInsetDp +
-            desktopCameraHudFallback.taskbarToggleReservedWidthDp +
-            HUD_SLOT_HORIZONTAL_GUTTER
-    } else {
-        8.dp + extraHorizontalInsetDp
-    }
-    val available = (effectiveWidthDp - horizontalReservePerSide * 2).coerceAtLeast(0.dp)
-    val maxCap = if (
-        viewportHeightDp != Dp.Unspecified &&
-        viewportHeightDp > 0.dp &&
-        viewportHeightDp < HUD_SHORT_VIEWPORT_MAX_HEIGHT
-    ) {
-        HUD_SHORT_VIEWPORT_CHAT_BAR_MAX_WIDTH
-    } else {
-        HUD_CHAT_BAR_MAX_WIDTH
-    }
-    val base = minOf(available, maxCap)
-    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
-    val minWidth = minOf(HUD_CHAT_BAR_MIN_WIDTH, available)
-    return (base.value * clampedScale).dp.coerceIn(minWidth, available)
-}
-
-internal const val WORLD_CHAT_BAR_BASE_NON_COMPACT_BUTTON_COUNT: Int = 5
-internal const val WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT: Int = 6
+internal const val WORLD_CHAT_BAR_BASE_NON_COMPACT_BUTTON_COUNT: Int = 6
+internal const val WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT: Int = 7
 internal val WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING: Dp = 4.dp
 internal val WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING: Dp = 4.dp
 internal val WORLD_CHAT_BAR_ESTIMATED_CHANNEL_BADGE_BASE_WIDTH: Dp = 44.dp
@@ -511,7 +457,7 @@ internal val WORLD_CHAT_BAR_RETRO_INPUT_WELL_CHROME_WIDTH: Dp = 12.dp
 
 /**
  * Returns the number of interactive buttons rendered directly in the non-compact single-row
- * [WorldChatBar] layout (5 base buttons: history, range, translate, roleplay, send; plus optional
+ * [WorldChatBar] layout (6 base buttons: history, range, emoji, translate, roleplay, send; plus optional
  * voice dictation and sent-history recall triggers).
  */
 internal fun computeNonCompactChatBarButtonCount(
@@ -2487,6 +2433,7 @@ enum class TopCenterBannerKind {
     LOVENSE_CONSENT,
     GRIEF_GUARD,
     SAFE_ARRIVAL,
+    CROWD_DIET,
     RENDER_FALLBACK,
     LAND_WATCHDOG,
     AUTOPILOT,
@@ -2506,6 +2453,7 @@ object WorldHudBannerQueue {
         lovenseConsentPending: Boolean = false,
         griefGuardBannerVisible: Boolean = false,
         safeArrivalActive: Boolean = false,
+        crowdDietActive: Boolean = false,
         renderFallbackVisible: Boolean = false,
         landQuotaBannerVisible: Boolean = false,
         autopilotActive: Boolean = false,
@@ -2521,6 +2469,7 @@ object WorldHudBannerQueue {
         lovenseConsentPending -> TopCenterBannerKind.LOVENSE_CONSENT
         griefGuardBannerVisible -> TopCenterBannerKind.GRIEF_GUARD
         safeArrivalActive -> TopCenterBannerKind.SAFE_ARRIVAL
+        crowdDietActive -> TopCenterBannerKind.CROWD_DIET
         renderFallbackVisible -> TopCenterBannerKind.RENDER_FALLBACK
         landQuotaBannerVisible -> TopCenterBannerKind.LAND_WATCHDOG
         autopilotActive -> TopCenterBannerKind.AUTOPILOT

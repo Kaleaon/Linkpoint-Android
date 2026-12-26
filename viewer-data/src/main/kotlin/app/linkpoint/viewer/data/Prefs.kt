@@ -23,8 +23,11 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.Contacts
+import app.linkpoint.core.tools.RlvaCommandCategory
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
+import app.linkpoint.core.tools.RlvaTrustPolicy
+import app.linkpoint.core.tools.RlvaTrustPreset
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.theme.DeviceHardwareTier
@@ -915,6 +918,7 @@ class Prefs(
         const val KEY_CONTACTS_V2_PREFIX = "contacts_v2_"
         internal const val KEY_RLVA_TRUSTED_OWNERS_LEGACY = "rlva_trusted_owners"
         const val KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX = "rlva_trusted_owners_v2_"
+        const val KEY_RLVA_TRUST_POLICY_V1_PREFIX = "rlva_trust_policy_v1_"
         internal const val KEY_LOVENSE_TRUSTED_OWNERS_LEGACY = "lovense_trusted_owners"
         const val KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX = "lovense_trusted_owners_v2_"
         internal const val KEY_CHAT_TRANSLATION_TARGET_LANG = "chat_translation_target_lang"
@@ -1298,6 +1302,7 @@ class Prefs(
                     storedKey == "avatar_overrides_v2_$scope" ||
                     storedKey == "${KEY_CONTACTS_V2_PREFIX}$scope" ||
                     storedKey == "${KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
+                    storedKey == "${KEY_RLVA_TRUST_POLICY_V1_PREFIX}$scope" ||
                     storedKey == "${KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                     storedKey == "${KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
                     storedKey == "${KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope" ||
@@ -1482,6 +1487,63 @@ class Prefs(
         .map { it.toString() }
         .sorted()
         .joinToString(",")
+
+    /**
+     * Load the grid-scoped [RlvaTrustPolicy], migrating cleanly from [rlvaOwnerVerificationMode]
+     * when no policy key has been saved yet for [gridScope].
+     */
+    fun loadRlvaTrustPolicy(gridScope: String = activeGridCacheKey): RlvaTrustPolicy {
+        val scope = resolveGridScope(gridScope)
+        val canonicalKey = "${KEY_RLVA_TRUST_POLICY_V1_PREFIX}$scope"
+        if (!sp.contains(canonicalKey)) {
+            return RlvaTrustPolicy.fromLegacyOwnerMode(rlvaOwnerVerificationMode)
+        }
+        return decodeRlvaTrustPolicy(sp.getString(canonicalKey, null))
+    }
+
+    /** Persist [policy] scoped to [gridScope]. */
+    fun saveRlvaTrustPolicy(
+        policy: RlvaTrustPolicy,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val canonicalKey = "${KEY_RLVA_TRUST_POLICY_V1_PREFIX}$scope"
+        sp.edit {
+            putString(canonicalKey, encodeRlvaTrustPolicy(policy))
+        }
+    }
+
+    private fun decodeRlvaTrustPolicy(raw: String?): RlvaTrustPolicy {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) {
+            return RlvaTrustPolicy.fromLegacyOwnerMode(rlvaOwnerVerificationMode)
+        }
+        val parts = text.split('|', limit = 3)
+        val preset = RlvaTrustPreset.fromKey(parts.getOrNull(0))
+        if (parts.size < 3) {
+            return RlvaTrustPolicy.forPreset(preset)
+        }
+        val allowNonOwner = parts[1].trim() == "1" || parts[1].trim().equals("true", ignoreCase = true)
+        val categoriesPart = parts[2].trim()
+        val categories = if (categoriesPart.isEmpty()) {
+            emptySet()
+        } else {
+            categoriesPart.split(',')
+                .mapNotNull { RlvaCommandCategory.fromKey(it) }
+                .toSet()
+        }
+        return RlvaTrustPolicy(
+            preset = preset,
+            allowedCategories = categories,
+            allowNonOwnerSafeCategories = allowNonOwner,
+        )
+    }
+
+    private fun encodeRlvaTrustPolicy(policy: RlvaTrustPolicy): String {
+        val allowFlag = if (policy.allowNonOwnerSafeCategories) "1" else "0"
+        val categories = policy.allowedCategories.map { it.name }.sorted().joinToString(",")
+        return "${policy.preset.name}|$allowFlag|$categories"
+    }
 
     // ---- Lovense Standard API local bridge (delegated to PrefsLovense.kt) ----
     var lovenseEnabled: Boolean
@@ -3972,6 +4034,7 @@ class Prefs(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .mapNotNull { token -> runCatching { UUID.fromString(token) }.getOrNull() }
+            .filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
             .toCollection(LinkedHashSet())
     }
 
@@ -3982,11 +4045,12 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         val key = "$KEY_OUTFIT_PINNED_PREFIX$safeScope"
+        val cleaned = ids.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
         sp.edit {
-            if (ids.isEmpty()) {
+            if (cleaned.isEmpty()) {
                 remove(key)
             } else {
-                putString(key, ids.joinToString(",") { it.toString() })
+                putString(key, cleaned.joinToString(",") { it.toString() })
             }
         }
     }
@@ -4008,6 +4072,7 @@ class Prefs(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .mapNotNull { token -> runCatching { UUID.fromString(token) }.getOrNull() }
+            .filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
             .toCollection(LinkedHashSet())
     }
 
@@ -4018,11 +4083,12 @@ class Prefs(
         val safeScope = ChatLogStore.sanitizeKey(accountScope)
         if (safeScope.isEmpty()) return
         val key = "$KEY_PROTECTED_FOLDERS_V1_PREFIX$safeScope"
+        val cleaned = ids.filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
         sp.edit {
-            if (ids.isEmpty()) {
+            if (cleaned.isEmpty()) {
                 remove(key)
             } else {
-                putString(key, ids.joinToString(",") { it.toString() })
+                putString(key, cleaned.joinToString(",") { it.toString() })
             }
         }
     }
@@ -4272,6 +4338,7 @@ class Prefs(
             val trimmed = token.trim()
             if (trimmed.isEmpty()) continue
             val uuid = runCatching { java.util.UUID.fromString(trimmed) }.getOrNull() ?: continue
+            if (uuid == app.linkpoint.core.net.Messages.NULL_UUID) continue
             if (seen.add(uuid)) {
                 result += uuid
             }
@@ -4286,7 +4353,7 @@ class Prefs(
         order: List<java.util.UUID>,
     ) {
         val key = favoriteLandmarkOrderStorageKey(gridKey, residentName) ?: return
-        val distinct = order.distinct()
+        val distinct = order.distinct().filter { it != app.linkpoint.core.net.Messages.NULL_UUID }
         sp.edit {
             if (distinct.isEmpty()) {
                 remove(key)

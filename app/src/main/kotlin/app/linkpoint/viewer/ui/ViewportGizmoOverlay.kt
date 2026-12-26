@@ -61,6 +61,7 @@ import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedJointPin
 import app.linkpoint.viewer.world.shared.ProjectedMeasurePin
 import app.linkpoint.viewer.world.shared.ProjectedMeasureRuler
+import app.linkpoint.viewer.world.shared.ProjectedTerrainBrushRing
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -149,7 +150,22 @@ internal fun ViewportGizmoOverlay(
             val hoveredAxis = (state.hoveredHandle as? GizmoHandleId.Axis)?.axis
             val alphaMultiplier = if (state.locked) 0.4f else 1f
 
-            if (state.mode == GizmoMode.MEASURE && !state.isPoserMode) {
+            val terrainBrush = state.terrainBrush
+            if (terrainBrush != null) {
+                val ringColor = when {
+                    terrainBrush.isBlocked -> cs.error
+                    terrainBrush.isSampleMode -> highlightColor
+                    else -> cs.primary
+                }
+                drawProjectedTerrainBrushRing(
+                    brush = terrainBrush,
+                    ringColor = ringColor,
+                    haloColor = haloColor.copy(alpha = 0.85f),
+                    strokePx = if (terrainBrush.isActiveStroke) activeStrokePx else baseStrokePx,
+                    haloPadPx = haloPadPx,
+                    crosshairArmPx = arrowHeadLenPx * 0.65f,
+                )
+            } else if (state.mode == GizmoMode.MEASURE && !state.isPoserMode) {
                 val measure = state.measureState
                 if (measure != null) {
                     val dashedEffect = PathEffect.dashPathEffect(floatArrayOf(dashLenPx, dashGapPx), 0f)
@@ -263,7 +279,7 @@ internal fun ViewportGizmoOverlay(
             val targetX = state.pivotScreenX
             val targetY = (state.pivotScreenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx)
             ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 modifier = Modifier
                     .clampedFloatingBadgeLayout(
                         targetX = targetX,
@@ -304,7 +320,7 @@ internal fun ViewportGizmoOverlay(
                     deltaZLabel,
                 )
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     modifier = Modifier
                         .clampedFloatingBadgeLayout(
                             targetX = ruler.midpointScreenX,
@@ -343,7 +359,7 @@ internal fun ViewportGizmoOverlay(
             } else if (ruler != null && !ruler.hasSegment && ruler.pointA != null && deltaText == null) {
                 val pinA = ruler.pointA!!
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     modifier = Modifier
                         .clampedFloatingBadgeLayout(
                             targetX = pinA.screenX,
@@ -385,7 +401,7 @@ internal fun ViewportGizmoOverlay(
                         gapFormatted,
                     )
                     ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         modifier = Modifier
                             .clampedFloatingBadgeLayout(
                                 targetX = span.midpointScreenX,
@@ -427,7 +443,7 @@ internal fun ViewportGizmoOverlay(
                         targetHeightFormatted
                     }
                     ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         modifier = Modifier
                             .clampedFloatingBadgeLayout(
                                 targetX = silhouette.headScreenX,
@@ -458,7 +474,66 @@ internal fun ViewportGizmoOverlay(
             }
         }
 
-        if (!state.isPoserMode) {
+        val terrainBrush = state.terrainBrush
+        if (terrainBrush != null) {
+            val radiusFormatted = LocaleFormatters.formatDecimal(terrainBrush.radiusMeters, decimals = 1)
+            val badgeText = when {
+                terrainBrush.isBlocked -> stringResource(R.string.world_terrain_sculpt_ring_blocked)
+
+                terrainBrush.isSampleMode -> stringResource(
+                    R.string.world_terrain_sculpt_ring_sample_badge,
+                    LocaleFormatters.formatDecimal(terrainBrush.centerWorld.z, decimals = 1),
+                )
+
+                terrainBrush.lockedHeightMeters != null -> stringResource(
+                    R.string.world_terrain_sculpt_ring_locked_badge,
+                    terrainBrush.actionLabel,
+                    radiusFormatted,
+                    LocaleFormatters.formatDecimal(terrainBrush.lockedHeightMeters!!, decimals = 1),
+                )
+
+                else -> stringResource(
+                    R.string.world_terrain_sculpt_ring_badge,
+                    terrainBrush.actionLabel,
+                    radiusFormatted,
+                )
+            }
+            val badgeColor = when {
+                terrainBrush.isBlocked -> cs.error
+                terrainBrush.isSampleMode -> highlightColor
+                else -> cs.primary
+            }
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                modifier = Modifier
+                    .clampedFloatingBadgeLayout(
+                        targetX = terrainBrush.centerScreenX,
+                        targetY = (terrainBrush.centerScreenY - badgeOffsetYPx * 1.45f).coerceAtLeast(safeTopPx + marginPx),
+                        safeLeftPx = safeLeftPx,
+                        safeTopPx = safeTopPx,
+                        safeRightPx = safeRightPx,
+                        safeBottomPx = safeBottomPx,
+                        marginPx = marginPx,
+                        maxWidthPx = maxWidthPx,
+                        maxHeightPx = maxHeightPx,
+                    )
+                    .linkpointPoliteStatus(mergeDescendants = true)
+                    .testTag("viewport_terrain_brush_badge"),
+            ) {
+                Text(
+                    text = badgeText,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeColor,
+                    modifier = Modifier.padding(
+                        horizontal = densitySpacing.listSpacing,
+                        vertical = densitySpacing.compactSpacing,
+                    ),
+                )
+            }
+        }
+
+        if (!state.isPoserMode && state.terrainBrush == null) {
             val densityTokens = LocalLinkpointLook.current.densityTokens
             ThemedFlowActionRow(
                 horizontalSpacing = densityTokens.listSpacing,
@@ -963,6 +1038,98 @@ private fun DrawScope.drawProjectedJointPin(
     drawCircle(
         color = fillColor,
         radius = radius,
+        center = center,
+    )
+}
+
+private fun DrawScope.drawProjectedTerrainBrushRing(
+    brush: ProjectedTerrainBrushRing,
+    ringColor: Color,
+    haloColor: Color,
+    strokePx: Float,
+    haloPadPx: Float,
+    crosshairArmPx: Float,
+) {
+    if (brush.outerRingPoints.size >= 3) {
+        val outerPath = Path().apply {
+            val first = brush.outerRingPoints.first()
+            moveTo(first.first, first.second)
+            for (i in 1 until brush.outerRingPoints.size) {
+                val pt = brush.outerRingPoints[i]
+                lineTo(pt.first, pt.second)
+            }
+            close()
+        }
+        drawPath(
+            path = outerPath,
+            color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.14f else 0.08f),
+        )
+        drawPath(
+            path = outerPath,
+            color = haloColor,
+            style = Stroke(width = strokePx + haloPadPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+        drawPath(
+            path = outerPath,
+            color = ringColor,
+            style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+
+    if (brush.innerRingPoints.size >= 3) {
+        val innerPath = Path().apply {
+            val first = brush.innerRingPoints.first()
+            moveTo(first.first, first.second)
+            for (i in 1 until brush.innerRingPoints.size) {
+                val pt = brush.innerRingPoints[i]
+                lineTo(pt.first, pt.second)
+            }
+            close()
+        }
+        drawPath(
+            path = innerPath,
+            color = ringColor.copy(alpha = if (brush.isActiveStroke) 0.16f else 0.09f),
+        )
+        drawPath(
+            path = innerPath,
+            color = ringColor.copy(alpha = 0.55f),
+            style = Stroke(width = (strokePx * 0.6f).coerceAtLeast(1.5f), cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+
+    val center = Offset(brush.centerScreenX, brush.centerScreenY)
+    val crossStroke = (strokePx * 0.7f).coerceAtLeast(1.75f)
+    drawLine(
+        color = haloColor,
+        start = Offset(center.x - crosshairArmPx, center.y),
+        end = Offset(center.x + crosshairArmPx, center.y),
+        strokeWidth = crossStroke + haloPadPx * 0.6f,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = haloColor,
+        start = Offset(center.x, center.y - crosshairArmPx),
+        end = Offset(center.x, center.y + crosshairArmPx),
+        strokeWidth = crossStroke + haloPadPx * 0.6f,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = ringColor,
+        start = Offset(center.x - crosshairArmPx, center.y),
+        end = Offset(center.x + crosshairArmPx, center.y),
+        strokeWidth = crossStroke,
+        cap = StrokeCap.Round,
+    )
+    drawLine(
+        color = ringColor,
+        start = Offset(center.x, center.y - crosshairArmPx),
+        end = Offset(center.x, center.y + crosshairArmPx),
+        strokeWidth = crossStroke,
+        cap = StrokeCap.Round,
+    )
+    drawCircle(
+        color = ringColor,
+        radius = (strokePx * 1.1f).coerceAtLeast(3f),
         center = center,
     )
 }
