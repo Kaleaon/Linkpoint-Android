@@ -2322,7 +2322,10 @@
         <item quantity="one">%1$s · %2$d step</item>
         <item quantity="other">%1$s · %2$d steps</item>
     </plurals>
-    <string name="script_dialog_macro_completed">Macro %1$s finished (%2$d steps).</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Macro %1$s finished (%2$d step).</item>
+        <item quantity="other">Macro %1$s finished (%2$d steps).</item>
+    </plurals>
     <string name="script_dialog_macro_halted_cancelled">Macro %1$s stopped.</string>
     <string name="script_dialog_macro_halted_different_object">Macro %1$s paused: another object opened a dialog.</string>
     <string name="script_dialog_macro_halted_disconnected">Macro %1$s paused: simulator disconnected.</string>
@@ -2338,7 +2341,10 @@
     <string name="script_dialog_pin_action_cd">Pin %1$s</string>
     <string name="script_dialog_pinned_indicator_cd">Pinned</string>
     <string name="script_dialog_record_macro">Record Macro</string>
-    <string name="script_dialog_recording_banner">Recording macro: %1$d / %2$d steps</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Recording macro: %1$d / %2$d step</item>
+        <item quantity="other">Recording macro: %1$d / %2$d steps</item>
+    </plurals>
     <string name="script_dialog_recording_empty_hint">Tap buttons on this object to capture steps.</string>
     <string name="script_dialog_recording_stop_save">Stop &amp; Save (%1$d)</string>
     <string name="script_dialog_shortcuts_heading">Shortcuts for this object</string>

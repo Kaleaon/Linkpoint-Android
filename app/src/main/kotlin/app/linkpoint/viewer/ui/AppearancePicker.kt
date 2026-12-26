@@ -451,16 +451,13 @@ fun AppearanceBottomSheet(
     ) {
         val emitModalCloseAudio = LocalModalTransitionCloseAudio.current
         val adaptiveSpec = LocalAdaptiveSheetSpec.current
-        val sheetMaxWidth = if (adaptiveSpec.maxWidth != androidx.compose.ui.unit.Dp.Unspecified) {
-            adaptiveSpec.maxWidth
-        } else {
-            640.dp
-        }
+        val sheetMaxWidth = adaptiveSpec.maxWidth.takeIf { it != androidx.compose.ui.unit.Dp.Unspecified } ?: 640.dp
         Box(
             modifier = Modifier
                 .widthIn(max = sheetMaxWidth)
                 .fillMaxWidth()
-                .fillMaxHeight(0.88f),
+                .adaptiveSheetFillHeight(0.88f)
+                .testTag("appearance_sheet_body"),
         ) {
             Column(modifier = Modifier.fillMaxSize()) {
                 val sheetPad = activeLayout.spacingUnit.coerceIn(10.dp, 18.dp)
