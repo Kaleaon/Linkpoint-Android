@@ -1183,6 +1183,9 @@ data class ResolvedLook(
     /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
      * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
+     * When [enforceMinWidth] is `true` and [color] is not [Color.Transparent], [width] is clamped
+     * to at least [controlBorderWidth] (`>= 1.dp` normal, `>= 2.dp` in high-contrast mode) so
+     * interactive borders cannot collapse to `0.dp` in borderless layout packs.
      * Active border colors are clamped to at least `3.0:1` (or `4.5:1` when [highContrast] is
      * `true`) against [cardContrastSurface], [panelSurface], an optional [containerColor], and any
      * [extraBackgrounds] unless [enforceContrast] is `false`.
@@ -1194,16 +1197,24 @@ data class ResolvedLook(
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
         clampOpaque: Boolean = highContrast || containerColor != null || extraBackgrounds.isNotEmpty(),
-    ): BorderStroke = BorderStroke(
-        width,
-        resolveInteractiveBorderColor(
-            color = color,
-            enforceContrast = enforceContrast,
-            containerColor = containerColor,
-            extraBackgrounds = extraBackgrounds,
-            clampOpaque = clampOpaque,
-        ),
-    )
+        enforceMinWidth: Boolean = true,
+    ): BorderStroke {
+        val effectiveWidth = if (enforceMinWidth && color != Color.Transparent) {
+            width.coerceAtLeast(controlBorderWidth)
+        } else {
+            width
+        }
+        return BorderStroke(
+            effectiveWidth,
+            resolveInteractiveBorderColor(
+                color = color,
+                enforceContrast = enforceContrast,
+                containerColor = containerColor,
+                extraBackgrounds = extraBackgrounds,
+                clampOpaque = clampOpaque,
+            ),
+        )
+    }
 
     /**
      * Resolves desktop floater window chrome for the requested [isActive] and [isShaded] state,

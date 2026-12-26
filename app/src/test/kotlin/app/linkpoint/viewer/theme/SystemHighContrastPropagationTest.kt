@@ -534,4 +534,59 @@ class SystemHighContrastPropagationTest {
             }
         }
     }
+
+    @Test
+    fun borderStrokeEnforcesHighContrastTwoDpFloorAcrossMatrixWhilePreservingTransparentAndOptOut() {
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}×${layout.key}"
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+
+                val zeroWidthStroke = hcLook.borderStroke(color = hcScheme.outlineVariant, width = 0.dp)
+                assertTrue(
+                    "$id hc borderStroke(width = 0.dp) width ${zeroWidthStroke.width} must be >= 2.dp",
+                    zeroWidthStroke.width >= 2.dp,
+                )
+                assertEquals(
+                    "$id hc borderStroke(width = 0.dp) must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    zeroWidthStroke.width,
+                )
+
+                val oneDpStroke = hcLook.borderStroke(color = hcScheme.outlineVariant, width = 1.dp)
+                assertEquals(
+                    "$id hc borderStroke(width = 1.dp) must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    oneDpStroke.width,
+                )
+
+                val transparentStroke = hcLook.borderStroke(color = Color.Transparent, width = 0.5.dp)
+                assertEquals(
+                    "$id hc borderStroke(Color.Transparent, width = 0.5.dp) must preserve requested width",
+                    0.5.dp,
+                    transparentStroke.width,
+                )
+
+                val optOutStroke = hcLook.borderStroke(
+                    color = hcScheme.outlineVariant,
+                    width = 0.75.dp,
+                    enforceMinWidth = false,
+                )
+                assertEquals(
+                    "$id hc borderStroke(enforceMinWidth = false, width = 0.75.dp) must preserve requested width",
+                    0.75.dp,
+                    optOutStroke.width,
+                )
+            }
+        }
+    }
 }
