@@ -2012,6 +2012,7 @@
     <string name="world_build_studio_copy_face">Копировать грань</string>
     <string name="world_build_studio_copy_position_cd">Копировать позицию</string>
     <string name="world_build_studio_copy_rotation_cd">Копировать вращение</string>
+    <string name="world_build_studio_copy_shape">Копировать форму</string>
     <string name="world_build_studio_copy_size_cd">Копировать размер</string>
     <string name="world_build_studio_copy_to_inventory_failed">Не удалось скопировать %1$s в инвентарь.</string>
     <string name="world_build_studio_copying_and_moving_items">Копирование %1$s и перемещение %2$s в инвентарь…</string>
@@ -2307,6 +2308,7 @@
     <string name="world_build_studio_paste_face">Вставить грань</string>
     <string name="world_build_studio_paste_position_cd">Вставить позицию</string>
     <string name="world_build_studio_paste_rotation_cd">Вставить вращение</string>
+    <string name="world_build_studio_paste_shape">Вставить форму</string>
     <string name="world_build_studio_paste_size_cd">Вставить размер</string>
     <string name="world_build_studio_path_cut_begin">Начало среза пути</string>
     <string name="world_build_studio_path_cut_end">Конец среза пути</string>
@@ -2571,7 +2573,11 @@
         <item quantity="other">Выбрано %1$d прима · Корень #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Настроить продажу</string>
+    <string name="world_build_studio_shape_copied_status">Параметры формы скопированы</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Введите корректный UUID карты скульпта перед копированием формы скульпта</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Нельзя копировать параметры формы из загруженных меш-объектов</string>
     <string name="world_build_studio_shape_mesh_read_only">Геометрия загруженных меш-объектов доступна только для чтения и не может быть изменена здесь.</string>
+    <string name="world_build_studio_shape_pasted_status">Параметры формы вставлены</string>
     <string name="world_build_studio_shininess">Блеск</string>
     <string name="world_build_studio_shininess_high">Высокий</string>
     <string name="world_build_studio_shininess_low">Низкий</string>
@@ -3887,6 +3893,7 @@
     <string name="world_mouselook_click_to_recapture">Нажмите на окно просмотра, чтобы снова захватить мышь</string>
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>
+    <string name="world_nameplate_distance_typing">%1$s · печатает…</string>
     <string name="world_nearby_resident">Резидент поблизости</string>
     <string name="world_notecard_tp_chip">Телепорт: %1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -5072,7 +5079,7 @@
     <string name="world_tp_history_teleport_to_cd">Телепортироваться в %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Безымянный объект</string>
-    <string name="world_upload_convert_z_up_summary">Поворачивает координаты Collada Z-Up в правостороннее пространство glTF 2.0 Y-Up</string>
+    <string name="world_upload_convert_z_up_summary">Поворачивает Collada Z-Up / X-Up в glTF 2.0 Y-Up для экспортируемого .glb; загружаемый LLMesh остаётся в Z-Up</string>
     <string name="world_upload_convert_z_up_title">Преобразовать Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Непрерывно повторяет воспроизведение от начала до конца</string>
     <string name="world_upload_loop_animation_title">Зациклить анимацию</string>

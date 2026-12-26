@@ -2186,6 +2186,7 @@
     <string name="world_build_studio_copy_face">نسخ الوجه</string>
     <string name="world_build_studio_copy_position_cd">نسخ الموضع</string>
     <string name="world_build_studio_copy_rotation_cd">نسخ الدوران</string>
+    <string name="world_build_studio_copy_shape">نسخ الشكل</string>
     <string name="world_build_studio_copy_size_cd">نسخ الحجم</string>
     <string name="world_build_studio_copy_to_inventory_failed">تعذر نسخ %1$s إلى المخزون.</string>
     <string name="world_build_studio_copying_and_moving_items">جارٍ نسخ %1$s ونقل %2$s إلى المخزون…</string>
@@ -2491,6 +2492,7 @@
     <string name="world_build_studio_paste_face">لصق الوجه</string>
     <string name="world_build_studio_paste_position_cd">لصق الموضع</string>
     <string name="world_build_studio_paste_rotation_cd">لصق الدوران</string>
+    <string name="world_build_studio_paste_shape">لصق الشكل</string>
     <string name="world_build_studio_paste_size_cd">لصق الحجم</string>
     <string name="world_build_studio_path_cut_begin">بداية قص المسار</string>
     <string name="world_build_studio_path_cut_end">نهاية قص المسار</string>
@@ -2779,7 +2781,11 @@
         <item quantity="other">تم تحديد %1$d مجسم · الجذر #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">مجموعة البيع</string>
+    <string name="world_build_studio_shape_copied_status">تم نسخ معلمات الشكل</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">أدخل معرف خريطة نحت صالحًا قبل نسخ الشكل المنحوت</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">لا يمكن نسخ معلمات الشكل من كائنات الشبكة المرفوعة</string>
     <string name="world_build_studio_shape_mesh_read_only">هندسة شكل الكائنات الشبكية المرفوعة للقراءة فقط ولا يمكن تعديلها هنا.</string>
+    <string name="world_build_studio_shape_pasted_status">تم لصق معلمات الشكل</string>
     <string name="world_build_studio_shininess">اللمعان</string>
     <string name="world_build_studio_shininess_high">مرتفع</string>
     <string name="world_build_studio_shininess_low">منخفض</string>
@@ -4167,6 +4173,7 @@
     <string name="world_mouselook_click_to_recapture">انقر على منفذ العرض لاستعادة التقاط الماوس</string>
     <string name="world_movement_hide_cd">حركة الاختباء</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>
+    <string name="world_nameplate_distance_typing">%1$s · يكتب…</string>
     <string name="world_nearby_resident">مقيم قريب</string>
     <string name="world_notecard_tp_chip">انتقال: %1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -5408,7 +5415,7 @@
     <string name="world_tp_history_teleport_to_cd">الانتقال إلى %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">كائن بدون اسم</string>
-    <string name="world_upload_convert_z_up_summary">يدور إحداثيات Collada Z-Up إلى فضاء glTF 2.0 الأيمن بنظام Y-Up</string>
+    <string name="world_upload_convert_z_up_summary">يدور Collada Z-Up / X-Up إلى glTF 2.0 بنظام Y-Up لملف .glb المصدّر؛ يبقى LLMesh المرفوع بنظام Z-Up</string>
     <string name="world_upload_convert_z_up_title">تحويل Z-Up / X-Up ← glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">يكرر التشغيل باستمرار من البداية إلى النهاية</string>
     <string name="world_upload_loop_animation_title">تكرار الرسوم المتحركة</string>
