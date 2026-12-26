@@ -1998,17 +1998,17 @@ _FILAMENT_EFFECTIVE_DRAW_DISTANCE_CALL_SPECS: tuple[tuple[str, str, str], ...] =
         "drawDistanceMeters",
     ),
     (
-        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncFrameUpdate.kt",
         "gizmoController.updateFrame",
         "farPlane",
     ),
     (
-        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncObjects.kt",
         "predictivePreloadCoordinator.scheduleAsync",
         "drawDistanceMeters",
     ),
     (
-        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt",
+        "world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncObjects.kt",
         "predictivePreloadCoordinator.run",
         "drawDistanceMeters",
     ),

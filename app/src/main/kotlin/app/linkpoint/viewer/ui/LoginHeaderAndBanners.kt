@@ -1,0 +1,938 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.viewer.DisconnectNotice
+import app.linkpoint.viewer.PendingInboundTextShare
+import app.linkpoint.viewer.PendingInboundUpload
+import app.linkpoint.viewer.PendingShortcutAction
+import app.linkpoint.viewer.R
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.disconnectBannerActions
+import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.ContainerTone
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalCrtEffectsEnabled
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LoginHeaderStyle
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.localizedName
+import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.ChamferedCornerShape
+import app.linkpoint.viewer.ui.components.LcarsElbowHeader
+import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
+import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.MacAquaTrafficLights
+import app.linkpoint.viewer.ui.components.ThemedArtDecoRuleHeader
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTerminalBanner
+import app.linkpoint.viewer.ui.components.WinampEqVisualizer
+import app.linkpoint.viewer.ui.components.frutigerAeroGloss
+import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.macAquaPinstripe
+import app.linkpoint.viewer.ui.components.stargateTacticalColors
+
+internal fun loginHeaderDotShape(
+    headerStyle: LoginHeaderStyle,
+    badgeShape: Shape,
+    statusIndicatorShape: Shape = LookResolver.hudStatusIndicatorShapeFor(LayoutPacks.PSP_XMB),
+): Shape = when (headerStyle) {
+    LoginHeaderStyle.PSP_XMB_DOT -> statusIndicatorShape
+    else -> badgeShape
+}
+
+/**
+ * Computes a WCAG 2.2 AA (>= 4.5:1) foreground color for the Orbital HUD login beacon
+ * against the login card's opaque fallback surface (and against the plain + damped AGSL frosted
+ * composite envelope over `#000000` and `#FFFFFF` scenes when [glassEnabled] is true) across
+ * all canonical palettes.
+ */
+internal fun resolveOrbitalLoginBeaconColor(
+    colorScheme: ColorScheme,
+    opaqueCardSurface: Color = colorScheme.surfaceContainerLow,
+    glassEnabled: Boolean = false,
+    highlight: Color? = null,
+    isLight: Boolean = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35,
+    glassAlpha: Float = 0.84f,
+    refractionStrength: Float = 1.0f,
+): Color {
+    val opaqueBackdrop = opaqueCardSurface.copy(alpha = 1f)
+    if (!glassEnabled) {
+        return ColorContrast.ensureMinContrast(
+            fg = colorScheme.primary,
+            bg = opaqueBackdrop,
+            minRatio = ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+    val resolvedHighlight = highlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val frostedTint = ColorContrast.resolveLiquidGlassTint(
+        baseTint = colorScheme.surfaceContainerHigh,
+        alpha = glassAlpha,
+        highlight = resolvedHighlight,
+        isLight = isLight,
+        refractionStrength = refractionStrength,
+    )
+    val backgrounds = listOf(opaqueBackdrop) +
+        ColorContrast.liquidGlassCompositeEnvelope(
+            tint = frostedTint,
+            highlight = resolvedHighlight,
+            isLight = isLight,
+            refractionStrength = refractionStrength,
+        )
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = backgrounds,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+}
+
+@Composable
+internal fun ColumnScope.LoginBrandHeader(
+    brandHeader: String,
+) {
+    val crtEnabled = LocalCrtEffectsEnabled.current
+    val layout = LocalLinkpointLayout.current
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    when (look.loginHeaderStyle) {
+        LoginHeaderStyle.LCARS_ELBOW -> {
+            val lcars = look.lcars
+            LcarsElbowHeader(
+                spineWidth = lcars.compactSpineWidth,
+                barHeight = lcars.loginSweepBarHeight,
+                outerRadius = lcars.compactElbowOuterRadius,
+                innerRadius = lcars.compactElbowInnerRadius,
+                gap = lcars.dragHandleGap,
+                elbowOverhang = lcars.compactElbowInnerRadius,
+                minHeight = lcars.loginHeaderHeight,
+                elbowColor = cs.primary,
+                sweepPrimaryColor = cs.secondary,
+                sweepSecondaryColor = cs.secondary,
+                sweepTertiaryColor = cs.tertiary,
+                accentBlockWidth = 0.dp,
+                endCapWidth = lcars.loginEndCapWidth,
+                endCapShape = look.navIndicatorShape,
+            )
+            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
+        }
+
+        LoginHeaderStyle.EDITORIAL_RULES -> {
+            ThemedHorizontalDivider(
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                modifier = Modifier.testTag("login_header_editorial"),
+            )
+            Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
+        }
+
+        LoginHeaderStyle.TERMINAL_BANNER -> {
+            ThemedTerminalBanner(
+                label = stringResource(R.string.shell_login_grid_authentication_terminal),
+                modifier = Modifier.testTag("login_header_terminal"),
+            )
+        }
+
+        LoginHeaderStyle.ORBITAL_BEACON -> {
+            val glassEnabled = LocalGlassEffectsEnabled.current
+            val lp = LocalLinkpoint.current
+            val beaconColor = resolveOrbitalLoginBeaconColor(
+                colorScheme = cs,
+                opaqueCardSurface = look.cardSurface.copy(alpha = 1f),
+                glassEnabled = glassEnabled,
+                highlight = lp.specularHighlight,
+                isLight = lp.isLight,
+            )
+            Row(
+                modifier = Modifier.testTag("login_header_orbital"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(look.badgeShape)
+                        .background(beaconColor),
+                )
+                Text(
+                    text = stringResource(R.string.shell_login_orbital_cockpit_link),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = beaconColor,
+                    letterSpacing = layout.headerLetterSpacing.sp,
+                )
+            }
+        }
+
+        LoginHeaderStyle.PIP_BOY_CONSOLE -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_pipboy"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.shell_login_linkpoint_os_sign_in),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (crtEnabled) R.string.shell_login_crt_on else R.string.shell_login_crt_off,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.secondary,
+                    )
+                }
+                ThemedHorizontalDivider()
+            }
+        }
+
+        LoginHeaderStyle.STARGATE_CHEVRONS -> {
+            val stargateColors = stargateTacticalColors(cs, surfaceBackground = cs.surfaceContainerLow)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_stargate"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    repeat(7) { idx ->
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(if (idx == 3) 6.dp else 4.dp)
+                                .clip(ChamferedCornerShape(layout.cornerSmall / 2))
+                                .background(
+                                    if (idx == 0 || idx == 3 || idx == 6) {
+                                        stargateColors.chevronActive
+                                    } else {
+                                        stargateColors.chevronIdle
+                                    },
+                                ),
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.shell_login_sgc_dialing_console_grid_link),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = stargateColors.labelColor,
+                )
+            }
+        }
+
+        LoginHeaderStyle.LIQUID_GLASS_PILL -> {
+            val pillColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = look.badgeShape,
+                containerColor = pillColors.container,
+                borderColor = look.liquidGlassActivePillBorder,
+                modifier = Modifier.testTag("login_header_liquid_glass"),
+            ) {
+                Text(
+                    text = stringResource(R.string.shell_login_liquid_glass_grid_access),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = pillColors.content,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
+                )
+            }
+        }
+
+        LoginHeaderStyle.M3_EXPRESSIVE_PILL -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = look.badgeShape,
+                containerColor = cs.primaryContainer,
+                modifier = Modifier.testTag("login_header_m3_expressive"),
+            ) {
+                Text(
+                    text = stringResource(R.string.shell_login_expressive_viewer),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onPrimaryContainer,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
+                )
+            }
+        }
+
+        LoginHeaderStyle.WINAMP_DECK -> {
+            val winampHeaderColors = resolveWinampLoginHeaderColors(cs)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_winamp"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(cs.surfaceContainerHighest)
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(R.string.shell_login_winamp_linkpoint_deck),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Black,
+                        color = winampHeaderColors.deckTitleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = stringResource(R.string.shell_login_128kbps),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = winampHeaderColors.bitrateColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                // Omitted levels is intentional here: offline login header renders a static theme preview.
+                WinampEqVisualizer(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(16.dp),
+                    bars = 14,
+                )
+            }
+        }
+
+        LoginHeaderStyle.WIN95_TITLEBAR -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(cs.primary)
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
+                    .testTag("login_header_win95"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.shell_login_linkpoint_95_grid_sign_in),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onPrimary,
+                )
+            }
+        }
+
+        LoginHeaderStyle.FRUTIGER_AERO_GLOSS -> {
+            val badgeRadius = layout.cornerLarge
+            val badgeLabelColor = resolveAeroLoginHeaderLabelColor(cs)
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(badgeRadius))
+                    .frutigerAeroGloss(cornerRadius = badgeRadius, tint = cs.primaryContainer)
+                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
+                    .testTag("login_header_frutiger_aero"),
+            ) {
+                Text(
+                    text = stringResource(R.string.shell_login_aero_glass_grid_access),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = badgeLabelColor,
+                )
+            }
+        }
+
+        LoginHeaderStyle.PSP_XMB_DOT -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_psp_xmb"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(
+                            loginHeaderDotShape(
+                                LoginHeaderStyle.PSP_XMB_DOT,
+                                look.badgeShape,
+                                look.hudStatusIndicatorShape,
+                            ),
+                        )
+                        .background(cs.primary),
+                )
+                Text(
+                    text = stringResource(R.string.shell_login_xmb_cross_media_grid_access),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        }
+
+        LoginHeaderStyle.MAC_AQUA_TITLEBAR -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_mac_aqua")
+                    .macAquaPinstripe()
+                    .padding(horizontal = LocalLinkpointDensity.current.controlHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                MacAquaTrafficLights()
+                Text(
+                    text = stringResource(R.string.shell_login_linkpoint_aqua_sign_in),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                )
+            }
+        }
+
+        LoginHeaderStyle.SWISS_GRID_RULE -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_swiss"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .background(cs.primary),
+                )
+                Text(
+                    text = stringResource(R.string.shell_login_swiss_grid_access),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurface,
+                )
+                ThemedHorizontalDivider()
+            }
+        }
+
+        LoginHeaderStyle.BRUTALIST_BLOCK -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = look.cardShape,
+                containerColor = look.headerBackground,
+                border = look.borderStroke(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_brutalist"),
+            ) {
+                Text(
+                    text = stringResource(R.string.shell_login_brutalist_grid_access),
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = layout.displayFontFamily,
+                        letterSpacing = layout.headerLetterSpacing.sp,
+                    ),
+                    fontWeight = FontWeight.Bold,
+                    color = look.headerForeground,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
+                )
+            }
+        }
+
+        LoginHeaderStyle.SKEUOMORPH_BEZEL -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.TILE,
+                shape = look.tileShape,
+                containerColor = look.headerBackground,
+                border = look.cardBorder,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_skeuomorph"),
+            ) {
+                Text(
+                    text = stringResource(R.string.shell_login_skeuomorph_grid_access),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = look.headerForeground,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
+                )
+            }
+        }
+
+        LoginHeaderStyle.CYBERPUNK_HUD -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = look.cardShape,
+                containerColor = look.headerBackground,
+                border = look.borderStroke(cs.primary, width = 1.25.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_cyberpunk"),
+            ) {
+                Text(
+                    text = stringResource(R.string.shell_login_cyberpunk_grid_access),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = look.headerForeground,
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
+                )
+            }
+        }
+
+        LoginHeaderStyle.DOCK_PILL -> {
+            val isFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+                LocalGlassEffectsEnabled.current
+            ThemedSurface(
+                role = ThemedSurfaceRole.BADGE,
+                shape = look.badgeShape,
+                containerColor = look.headerBackground,
+                contentColor = if (isFrostedGlass) null else look.headerForeground,
+                borderColor = if (isFrostedGlass) null else look.headerDividerColor,
+                modifier = Modifier.testTag("login_header_polished"),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(look.hudStatusIndicatorShape)
+                            .background(cs.primary),
+                    )
+                    Text(
+                        text = "${layout.localizedName()} · ${stringResource(R.string.shell_login_tab_sign_in)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = LocalContentColor.current,
+                    )
+                }
+            }
+        }
+
+        LoginHeaderStyle.COMPACT_STRIP -> {
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = look.cardShape,
+                containerColor = look.headerBackground,
+                borderColor = look.headerDividerColor,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_compact"),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = layout.localizedName(),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = look.headerForeground,
+                    )
+                    Text(
+                        text = stringResource(R.string.shell_login_tab_sign_in),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                    )
+                }
+            }
+        }
+
+        LoginHeaderStyle.ART_DECO_RULE -> {
+            ThemedArtDecoRuleHeader(
+                eyebrow = layout.localizedName().uppercase(),
+                subtitle = stringResource(R.string.shell_login_tab_sign_in).uppercase(),
+                headerLetterSpacing = layout.headerLetterSpacing,
+                modifier = Modifier.testTag("login_header_artdeco"),
+            )
+        }
+
+        LoginHeaderStyle.METRO_PIVOT -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("login_header_metro"),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .background(cs.primary),
+                )
+                Text(
+                    text = stringResource(R.string.shell_login_tab_sign_in),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.primary,
+                )
+            }
+        }
+
+        LoginHeaderStyle.NONE -> Unit
+    }
+
+    LoginBrandLockup(brandHeader = brandHeader)
+
+    Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
+}
+
+@Composable
+internal fun ColumnScope.LoginStatusBanners(
+    host: ViewerHost,
+    grid: Grid,
+    name: String,
+    password: String,
+    passwordOptional: Boolean,
+    passwordEditedManually: Boolean,
+    rememberMe: Boolean,
+    savePassword: Boolean,
+    mfa: String,
+    effectiveTosAccepted: Boolean,
+    working: Boolean,
+    pendingInboundUpload: PendingInboundUpload?,
+    pendingInboundTextShare: PendingInboundTextShare?,
+    pendingShortcutAction: PendingShortcutAction?,
+    autoReconnectState: AutoReconnectState,
+    disconnectNotice: DisconnectNotice?,
+    hasRetainedDisconnectChat: Boolean,
+    showDisconnectChatSheet: Boolean,
+    onShowDisconnectChatSheetChange: (Boolean) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val queuedActionLabel: String? = pendingInboundUpload?.let { pendingInboundUploadBannerLabel(it) }
+        ?: when (val textShare = pendingInboundTextShare) {
+            null -> when (val shortcut = pendingShortcutAction) {
+                PendingShortcutAction.TeleportHome ->
+                    stringResource(R.string.inbound_share_login_ready_home)
+
+                is PendingShortcutAction.TeleportLandmark ->
+                    stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
+
+                is PendingShortcutAction.TeleportLocation ->
+                    stringResource(R.string.inbound_share_login_ready_landmark, shortcut.landmarkName)
+
+                is PendingShortcutAction.EquipOutfit ->
+                    stringResource(R.string.inbound_share_login_ready_outfit, shortcut.outfitName)
+
+                is PendingShortcutAction.OpenFriendIm ->
+                    stringResource(R.string.inbound_share_login_ready_friend_im, shortcut.friendName)
+
+                is PendingShortcutAction.OpenFriendProfile ->
+                    stringResource(R.string.inbound_share_login_ready_friend_profile, shortcut.friendName)
+
+                null -> null
+            }
+
+            else -> if (textShare.directShareTarget != null) {
+                stringResource(R.string.inbound_share_login_ready_direct_chat)
+            } else {
+                stringResource(R.string.inbound_share_login_ready_text_choose)
+            }
+        }
+    if (queuedActionLabel != null) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.2f),
+            contentColor = cs.primary,
+            borderColor = cs.primary,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("login_pending_inbound_banner"),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.microSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Icon(
+                    imageVector = when {
+                        pendingInboundUpload != null -> LinkpointIcons.Inventory.Texture
+                        pendingInboundTextShare != null -> LinkpointIcons.Comms.ChatThread
+                        else -> LinkpointIcons.World.Compass
+                    },
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = queuedActionLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                ThemedIconButton(
+                    onClick = { host.dismissPendingInboundActions() },
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("login_pending_inbound_dismiss"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = stringResource(R.string.inbound_share_login_dismiss_cd),
+                        tint = cs.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+
+    if (autoReconnectState.isActive) {
+        val reconnectDetail = when (val st = autoReconnectState) {
+            is AutoReconnectState.WaitingForNetwork ->
+                stringResource(R.string.error_recovery_waiting_network)
+
+            is AutoReconnectState.Scheduled ->
+                stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
+
+            is AutoReconnectState.Attempting ->
+                stringResource(R.string.error_recovery_reconnecting_attempt, st.attempt, st.maxAttempts)
+
+            else -> stringResource(R.string.login_auto_reconnecting_title)
+        }
+        val reconnectColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = reconnectColors.container,
+            contentColor = reconnectColors.content,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("login_auto_reconnect_banner"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.login_auto_reconnecting_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.linkpointHeading(),
+                )
+                app.linkpoint.viewer.ui.components.LinkpointLoadingState(
+                    modifier = Modifier.fillMaxWidth(),
+                    layout = app.linkpoint.viewer.ui.components.LinkpointLoadingLayout.Inline,
+                    size = 16.dp,
+                    label = reconnectDetail,
+                    contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inline loading indicator inside padded reconnect banner
+                    labelColor = cs.onSecondaryContainer,
+                    action = {
+                        ThemedButton(
+                            onClick = { host.cancelLogin() },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("login_auto_reconnect_cancel"),
+                            variant = ThemedButtonVariant.TEXT,
+                        ) {
+                            Text(stringResource(R.string.login_auto_reconnecting_cancel))
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    disconnectNotice?.let { notice ->
+        val bannerActions = disconnectBannerActions(notice.kicked, hasRetainedDisconnectChat)
+        val canReconnect =
+            bannerActions.showReconnect && !working && name.isNotBlank() &&
+                (password.isNotEmpty() || passwordOptional) && effectiveTosAccepted
+        val noticeRegion = notice.regionName
+        val reconnectLabel = if (!noticeRegion.isNullOrBlank()) {
+            stringResource(R.string.login_reconnect_region, noticeRegion)
+        } else {
+            stringResource(R.string.login_reconnect_generic)
+        }
+        val disconnectColors = cs.opaqueContainerColors(ContainerTone.ERROR)
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = disconnectColors.container,
+            contentColor = disconnectColors.content,
+            borderColor = cs.error,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("login_disconnect_banner"),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top,
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(top = LocalLinkpointDensity.current.microSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Warning,
+                            contentDescription = null,
+                            tint = disconnectColors.content,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                            Text(
+                                text = stringResource(
+                                    if (notice.kicked) {
+                                        R.string.login_disconnect_kicked_title
+                                    } else {
+                                        R.string.login_disconnect_title
+                                    },
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = disconnectColors.content,
+                            )
+                            Text(
+                                text = notice.typedReason.formatLocalized(notice.regionName),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = cs.onSurface,
+                                modifier = Modifier.linkpointAssertiveAlert(),
+                            )
+                        }
+                    }
+                    if (bannerActions.showDismiss) {
+                        ThemedIconButton(
+                            onClick = { host.dismissDisconnectNotice() },
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("login_disconnect_dismiss"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(R.string.login_disconnect_dismiss_cd),
+                                tint = cs.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+                if (bannerActions.showReconnect) {
+                    ThemedButton(
+                        onClick = {
+                            host.login(
+                                grid,
+                                name,
+                                password,
+                                rememberMe,
+                                "last",
+                                mfa,
+                                savePassword,
+                                effectiveTosAccepted,
+                                passwordEditedManually = passwordEditedManually,
+                            )
+                        },
+                        enabled = canReconnect,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("login_disconnect_reconnect"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                        Text(reconnectLabel)
+                    }
+                }
+                if (bannerActions.showAcknowledge) {
+                    ThemedButton(
+                        onClick = { host.dismissDisconnectNotice() },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("login_disconnect_acknowledge"),
+                    ) {
+                        Text(stringResource(R.string.login_disconnect_acknowledge))
+                    }
+                }
+                if (bannerActions.showViewChat) {
+                    ThemedButton(
+                        onClick = { onShowDisconnectChatSheetChange(true) },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("login_disconnect_view_chat"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Comms.ChatThread,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                        Text(stringResource(R.string.login_disconnect_view_chat))
+                    }
+                }
+            }
+        }
+        if (showDisconnectChatSheet && hasRetainedDisconnectChat) {
+            PostDisconnectChatSheet(
+                host = host,
+                notice = notice,
+                reconnectLabel = reconnectLabel,
+                canReconnect = canReconnect,
+                onDismiss = { onShowDisconnectChatSheetChange(false) },
+                onReconnect = {
+                    host.login(
+                        grid,
+                        name,
+                        password,
+                        rememberMe,
+                        "last",
+                        mfa,
+                        savePassword,
+                        effectiveTosAccepted,
+                        passwordEditedManually = passwordEditedManually,
+                    )
+                },
+            )
+        }
+    }
+}

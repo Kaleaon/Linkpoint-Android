@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -32,9 +33,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -75,6 +79,10 @@ internal const val NON_WORLD_SPLIT_SECONDARY_WEIGHT = 0.44f
 internal const val PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP = 520f
 internal const val PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP = 180f
 internal const val PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP = 360f
+
+internal fun resolveNonWorldSplitHingeChevronIndex(destination: NavDestination): Int = StargateChevronSector.forDestination(destination).chevronIndex
+
+internal fun resolveNonWorldSplitToggleShape(isStargate: Boolean): Shape = if (isStargate) CutCornerShape(5.dp) else RectangleShape
 
 /**
  * Resolves live primary/secondary pane weights for [NonWorldSplitHost] by delegating to the
@@ -484,6 +492,7 @@ internal fun NonWorldSplitHost(
 
     val sidePaneToggleRail: @Composable () -> Unit = {
         val railBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
+        val toggleShape = resolveNonWorldSplitToggleShape(isStargate = stargateColors != null)
         val railFrameModifier = when {
             stargateColors != null -> Modifier.stargateTacticalFrame(
                 borderColor = stargateColors.border,
@@ -512,7 +521,8 @@ internal fun NonWorldSplitHost(
             modifier = Modifier
                 .width(48.dp)
                 .fillMaxHeight()
-                .background(railBackground)
+                .clip(toggleShape)
+                .background(railBackground, toggleShape)
                 .then(railFrameModifier)
                 .audioClickable(role = Role.Button, sound = railToggleSound) { onToggleSidePaneVisible() }
                 .testTag("non_world_side_pane_toggle"),
@@ -555,6 +565,7 @@ internal fun NonWorldSplitHost(
 
     val sidePaneToggleBar: @Composable () -> Unit = {
         val barBackground = if (isStargate || isCyberpunk) look.panelSurface else cs.surfaceContainerLow
+        val toggleShape = resolveNonWorldSplitToggleShape(isStargate = stargateColors != null)
         val barFrameModifier = when {
             stargateColors != null -> Modifier.stargateTacticalFrame(
                 borderColor = stargateColors.border,
@@ -583,7 +594,8 @@ internal fun NonWorldSplitHost(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(48.dp)
-                .background(barBackground)
+                .clip(toggleShape)
+                .background(barBackground, toggleShape)
                 .then(barFrameModifier)
                 .audioClickable(role = Role.Button, sound = barToggleSound) { onToggleSidePaneVisible() }
                 .testTag("non_world_side_pane_toggle"),
@@ -649,7 +661,7 @@ internal fun NonWorldSplitHost(
         if (stargateColors != null) {
             {
                 StargateChevronTelemetryAccent(
-                    activeIndex = effectiveDestination.ordinal % 7,
+                    activeIndex = resolveNonWorldSplitHingeChevronIndex(effectiveDestination),
                     accentColor = cs.primary,
                     surfaceBackground = cs.background,
                     modifier = Modifier
