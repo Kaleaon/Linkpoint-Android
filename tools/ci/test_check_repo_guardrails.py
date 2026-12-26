@@ -6298,6 +6298,63 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             msg=f"Expected exit code 0 in strict mode.\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}",
         )
 
+    def test_emits_non_blocking_uncalibrated_device_ratchet_status_and_summary(self) -> None:
+        fixture = self._create_repo_fixture()
+        summary_file = fixture / "step_summary.md"
+        summary_file.write_text("", encoding="utf-8")
+
+        res = self._run_guardrails(
+            fixture,
+            env_overrides={"GITHUB_STEP_SUMMARY": str(summary_file)},
+        )
+        self.assertEqual(
+            res.returncode,
+            0,
+            msg=f"Expected non-blocking status line with exit 0.\nstdout:\n{res.stdout}\nstderr:\n{res.stderr}",
+        )
+        self.assertIn(
+            "[check_repo_guardrails] STATUS: uncalibrated device baseline ratchets remaining at 0 (5/5):",
+            res.stdout,
+        )
+        for ratchet_name in (
+            "EMULATOR_MACROBENCHMARK_STRICT",
+            "PHYSICAL_MACROBENCHMARK_STRICT",
+            "PSS_SOAK_STRICT",
+            "THERMAL_STABILITY_STRICT",
+            "STRICT_BASELINE_PROFILE",
+        ):
+            self.assertIn(ratchet_name, res.stdout)
+        self.assertIn("emulatorMacrobenchmarkFailOnNew", res.stdout)
+        self.assertIn("physicalMacrobenchmarkFailOnNew", res.stdout)
+
+        summary_text = summary_file.read_text(encoding="utf-8")
+        self.assertIn("### Device Baseline Ratchet Status", summary_text)
+        self.assertIn("Uncalibrated strict ratchets remaining at `0` (5/5):", summary_text)
+        self.assertIn("`EMULATOR_MACROBENCHMARK_STRICT`", summary_text)
+        self.assertIn("`emulatorMacrobenchmarkFailOnNew`", summary_text)
+
+        # Partially enabling STRICT_BASELINE_PROFILE reduces the uncalibrated count to 4/5.
+        (fixture / "app/src/main/baseline-prof.txt").write_text(
+            "Lapp/linkpoint/viewer/ConcreteClass;\n", encoding="utf-8"
+        )
+        (fixture / "app/src/main/startup-prof.txt").write_text(
+            "Lapp/linkpoint/viewer/MainActivity;\n", encoding="utf-8"
+        )
+        summary_file.write_text("", encoding="utf-8")
+        res_partial = self._run_guardrails(
+            fixture,
+            env_overrides={
+                "STRICT_BASELINE_PROFILE": "1",
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            },
+        )
+        self.assertEqual(res_partial.returncode, 0, msg=res_partial.stderr)
+        self.assertIn(
+            "[check_repo_guardrails] STATUS: uncalibrated device baseline ratchets remaining at 0 (4/5):",
+            res_partial.stdout,
+        )
+        self.assertNotIn("STRICT_BASELINE_PROFILE", summary_file.read_text(encoding="utf-8"))
+
     def test_fails_when_pss_soak_or_thermal_baseline_drifts_from_refresh_workflow(self) -> None:
         cases = (
             ("tools/ci/pss_soak_baseline.json", '"hardThresholdPct": 50.0', '"hardThresholdPct": 99.0'),
