@@ -2627,7 +2627,8 @@ class WorldRenderer(
 
     internal val externalSurfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
-            if (!destroyed && externalSurfaceView?.holder === holder && holder.surface.isValid) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+            if (holder.surface.isValid) {
                 lastBackgroundWarmupNanos = 0L
                 framePacing.resetPresentedTimestamp()
                 val _ = swapChainCoordinator.onExternalSurfaceCreated {
@@ -2656,7 +2657,7 @@ class WorldRenderer(
         }
 
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-            if (destroyed) return
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
             if (width <= 0 || height <= 0) {
                 externalViewportWidth = 0
                 externalViewportHeight = 0
@@ -2675,7 +2676,7 @@ class WorldRenderer(
         }
 
         override fun surfaceDestroyed(holder: SurfaceHolder) {
-            if (destroyed) return
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
             externalViewportWidth = 0
             externalViewportHeight = 0
             val _ = swapChainCoordinator.onExternalSurfaceDestroyed()
