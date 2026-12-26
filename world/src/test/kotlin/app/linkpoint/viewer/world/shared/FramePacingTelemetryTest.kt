@@ -505,7 +505,7 @@ class FramePacingTelemetryTest {
     fun `unmeasured and zero GPU durations keep GPU stats null and do not dilute gpuFrameMs`() {
         val telemetry = FramePacingTelemetry(windowSize = 20)
 
-        // Record frames with UNMEASURED_DURATION_NS (-1L) and 0L -> no GPU samples recorded.
+        // Record frames with both UNMEASURED_DURATION_NS (-1L) and 0L -> no GPU samples recorded.
         repeat(5) { idx ->
             telemetry.recordRenderLoopFrame(
                 frameDurationNanos = 16_000_000L,
@@ -526,6 +526,7 @@ class FramePacingTelemetryTest {
 
         val unmeasuredSnap = telemetry.snapshot(nowNanos = 1_000_000_000L)
         assertEquals(5, unmeasuredSnap.sampleCount)
+        assertEquals(6.0f, unmeasuredSnap.cpuFrameMs, 0.01f)
         assertEquals(0, unmeasuredSnap.gpuDurationSampleCount)
         assertNull(unmeasuredSnap.gpuDurationMeanMs)
         assertNull(unmeasuredSnap.gpuDurationP50Ms)
@@ -549,24 +550,26 @@ class FramePacingTelemetryTest {
             cpuWorkNanos = 6_000_000L,
             gpuWaitNanos = 8_000_000L,
         )
-        telemetry.recordRenderLoopFrame(
-            frameDurationNanos = 16_000_000L,
-            deadlineMissed = false,
-            syncNanos = 1_000_000L,
-            avatarSkinNanos = 1_000_000L,
-            uiNanos = 500_000L,
-            swapNanos = 1_000_000L,
-            drawCalls = 80,
-            triangleCount = 24_000,
-            textureBytes = 0L,
-            geometryBytes = 0L,
-            shadowBufferBytes = 0L,
-            cpuWorkNanos = 6_000_000L,
-            gpuWaitNanos = FramePacingTelemetry.UNMEASURED_DURATION_NS,
-        )
+        repeat(3) {
+            telemetry.recordRenderLoopFrame(
+                frameDurationNanos = 16_000_000L,
+                deadlineMissed = false,
+                syncNanos = 1_000_000L,
+                avatarSkinNanos = 1_000_000L,
+                uiNanos = 500_000L,
+                swapNanos = 1_000_000L,
+                drawCalls = 80,
+                triangleCount = 24_000,
+                textureBytes = 0L,
+                geometryBytes = 0L,
+                shadowBufferBytes = 0L,
+                cpuWorkNanos = 6_000_000L,
+                gpuWaitNanos = FramePacingTelemetry.UNMEASURED_DURATION_NS,
+            )
+        }
 
         val mixedSnap = telemetry.snapshot(nowNanos = 2_000_000_000L)
-        assertEquals(7, mixedSnap.sampleCount)
+        assertEquals(9, mixedSnap.sampleCount)
         assertEquals(1, mixedSnap.gpuDurationSampleCount)
         assertEquals(8.0f, mixedSnap.gpuDurationMeanMs!!, 0.01f)
         assertEquals(8.0f, mixedSnap.gpuDurationP50Ms!!, 0.01f)

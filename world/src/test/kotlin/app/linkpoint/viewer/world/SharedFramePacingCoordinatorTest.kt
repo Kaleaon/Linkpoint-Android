@@ -2651,6 +2651,103 @@ class SharedFramePacingCoordinatorTest {
     }
 
     @Test
+    fun `unmeasured GPU execution keeps measuredGpuDurationNanos sentinel while preserving ADPF backpressure floor`() {
+        val coordinator = createCoordinator()
+        val _ = coordinator.syncDisplayTelemetry(
+            telemetry = DisplayPowerTelemetry(refreshRateHz = 60f),
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.AUTO,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+
+        val result = coordinator.recordRenderedFrame(
+            frameTimeNanos = 1_000_000_000L,
+            workNanos = 5_000_000L,
+            batterySaverEnabled = false,
+            thermalPressure = ThermalPressure.NONE,
+            explicitGpuFallenBehind = true,
+            targetFps = 60f,
+            displayRefreshHz = 60f,
+            gpuExecutionNanos = SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            swapWaitNanos = 0L,
+        )
+
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            result.measuredGpuDurationNanos,
+        )
+        assertTrue(
+            "ADPF GPU duration must stay positive under backpressure",
+            result.adpfGpuDurationNanos > 0L,
+        )
+
+        // Forwarding through PostFrameGovernorReconciliation must NOT fall back to adpfGpuDurationNanos.
+        val telemetry = FramePacingTelemetry(windowSize = 16)
+        PostFrameGovernorReconciliation.recordRenderedTelemetry(
+            frameTelemetry = telemetry,
+            frameResult = result,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 500_000L,
+            swapNanos = 500_000L,
+            drawCalls = 50,
+            triangleCount = 10_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+        )
+        val snap = telemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertNull(snap.gpuDurationMeanMs)
+        assertNull(snap.gpuDurationP50Ms)
+        assertNull(snap.gpuDurationP95Ms)
+        assertNull(snap.gpuDurationSource)
+        assertEquals(0, snap.gpuDurationSampleCount)
+        assertEquals(0f, snap.gpuFrameMs, 1e-4f)
+    }
+
+    @Test
+    fun `FilamentGpuCompletionTracker handles inline completions during endFrame rollback on throw and single telemetry consumption`() {
+        val tracker = FilamentGpuCompletionTracker(
+            maxSlots = 4,
+            maxSampleAgeNanos = 100_000_000L,
+        )
+
+        // Frame 1: record submission BEFORE endFrame(); callback fires inline during endFrame().
+        val token1 = tracker.recordSubmissionToken(10_000_000L)
+        assertTrue(token1 > 0L)
+        assertEquals(1, tracker.activeSubmissionCount)
+        assertEquals(3_000_000L, tracker.onFrameCompleted(13_000_000L))
+        assertEquals(0, tracker.activeSubmissionCount)
+
+        // Telemetry consumes 3ms exactly once; pacing/ADPF still reads cached 3ms within maxSampleAgeNanos.
+        assertEquals(3_000_000L, tracker.latestGpuExecutionNanos(14_000_000L))
+        assertEquals(3_000_000L, tracker.consumeFreshTelemetryGpuDurationNanos(14_000_000L))
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            tracker.consumeFreshTelemetryGpuDurationNanos(15_000_000L),
+        )
+        assertEquals(3_000_000L, tracker.latestGpuExecutionNanos(15_000_000L))
+
+        // Frame 2 submitted (in-flight), Frame 3 submitted then endFrame() throws -> rollback removes Frame 3 only.
+        val token2 = tracker.recordSubmissionToken(20_000_000L)
+        val token3 = tracker.recordSubmissionToken(30_000_000L)
+        assertTrue(token2 > 0L && token3 > token2)
+        assertEquals(2, tracker.activeSubmissionCount)
+        assertTrue(tracker.rollbackSubmission(token3))
+        assertEquals(1, tracker.activeSubmissionCount)
+
+        // Frame 2's callback pairs with Frame 2 (20ms -> 27ms = 7ms) with no FIFO shift.
+        assertEquals(7_000_000L, tracker.onFrameCompleted(27_000_000L))
+        assertEquals(0, tracker.activeSubmissionCount)
+        assertEquals(7_000_000L, tracker.consumeFreshTelemetryGpuDurationNanos(28_000_000L))
+        assertEquals(
+            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS,
+            tracker.consumeFreshTelemetryGpuDurationNanos(29_000_000L),
+        )
+    }
+
+    @Test
     fun `FilamentGpuCompletionTracker consumeLatestGpuExecutionNanos returns each completion at most once`() {
         val tracker = FilamentGpuCompletionTracker(
             maxSlots = 4,
