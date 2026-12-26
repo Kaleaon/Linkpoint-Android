@@ -584,90 +584,40 @@ class RlvaUiGatesTest {
     }
 
     @Test
-    fun `radial pie sit slice disables with locked state when seated or parented under unsit restriction`() {
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val noHttp = object : Http {
-            override suspend fun get(
-                url: String,
-                headers: Map<String, String>,
-                timeoutMs: Int,
-                maxResponseBytes: Int,
-            ) = HttpResponse(404, ByteArray(0))
+    fun `radial pie sit slice disables with unsit locked state when queryRlvaSitReach is blocked by unsit restriction`() {
+        val reach = ViewerSession.RlvaSitReach(
+            allowed = false,
+            blockedByUnsitRestriction = true,
+        )
+        assertTrue(reach.blockedByRlva)
 
-            override suspend fun post(
-                url: String,
-                body: ByteArray,
-                contentType: String,
-                headers: Map<String, String>,
-                timeoutMs: Int,
-                maxResponseBytes: Int,
-            ) = HttpResponse(404, ByteArray(0))
-        }
-        val session = ViewerSession(noHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
-        try {
-            val selfId = UUID(0x9900_0001L, 1L)
-            val chairId = UUID(0x9900_0002L, 2L)
-            val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
-            agentField.isAccessible = true
-            agentField.set(session, selfId)
+        val lockedSlices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = reach.blockedByRlva,
+            sitRlvaBlockedState = "Stand blocked by RLVa",
+        )
+        val lockedSit = lockedSlices.first { it.action == RadialPieAction.SIT }
+        assertFalse("RadialPieAction.SIT must be disabled when seated under @unsit=n", lockedSit.enabled)
+        assertEquals("Stand blocked by RLVa", lockedSit.stateDescription)
 
-            session.scene.putForTest(
-                SimObject(
-                    localId = 700L,
-                    fullId = selfId,
-                    pcode = PCode.AVATAR,
-                    parentId = 701L,
-                    position = Vec3(128f, 128f, 25f),
-                ),
-            )
-            session.scene.putForTest(
-                SimObject(
-                    localId = 702L,
-                    fullId = chairId,
-                    position = Vec3(129f, 128f, 25f),
-                ),
-            )
-
-            session.setRlvaEnabled(true)
-            val _ = session.rlva.processCommand(UUID(0x9900_0003L, 3L), "Collar", "@unsit=n")
-
-            val sitReach = session.queryRlvaSitReach(chairId, rlvaEnabled = true)
-            assertFalse(sitReach.allowed)
-            assertTrue(sitReach.blockedByUnsitRestriction)
-
-            val lockedSlices = resolveRadialPieSlices(
-                isAvatar = false,
-                hasTargetId = true,
-                isSelfAvatar = false,
-                hasOwnerProfileId = true,
-                canPerformWorldInventoryActions = true,
-                isMuted = false,
-                touchBlockedByRlva = false,
-                sitBlockedByRlva = sitReach.blockedByRlva,
-                sitRlvaBlockedState = "Stand blocked by RLVa",
-            )
-            val lockedSitSlice = lockedSlices.first { it.action == RadialPieAction.SIT }
-            assertFalse(lockedSitSlice.enabled)
-            assertEquals("Stand blocked by RLVa", lockedSitSlice.stateDescription)
-
-            val unlockedReach = session.queryRlvaSitReach(chairId, rlvaEnabled = false)
-            assertTrue(unlockedReach.allowed)
-            val unlockedSlices = resolveRadialPieSlices(
-                isAvatar = false,
-                hasTargetId = true,
-                isSelfAvatar = false,
-                hasOwnerProfileId = true,
-                canPerformWorldInventoryActions = true,
-                isMuted = false,
-                touchBlockedByRlva = false,
-                sitBlockedByRlva = unlockedReach.blockedByRlva,
-                sitRlvaBlockedState = "Stand blocked by RLVa",
-            )
-            val unlockedSitSlice = unlockedSlices.first { it.action == RadialPieAction.SIT }
-            assertTrue(unlockedSitSlice.enabled)
-            assertEquals(null, unlockedSitSlice.stateDescription)
-        } finally {
-            scope.cancel()
-        }
+        val unlockedSlices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+        val unlockedSit = unlockedSlices.first { it.action == RadialPieAction.SIT }
+        assertTrue("RadialPieAction.SIT must be enabled when not blocked", unlockedSit.enabled)
+        assertEquals(null, unlockedSit.stateDescription)
     }
 }

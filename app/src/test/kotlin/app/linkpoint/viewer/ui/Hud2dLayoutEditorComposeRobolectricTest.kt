@@ -28,7 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.test.assertContentDescriptionContains
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -151,8 +151,18 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("test_hud_layout_preview")
             .performScrollTo()
             .assertIsDisplayed()
-            .assertContentDescriptionContains(context.getString(R.string.hud_layout_orientation_landscape))
-            .assertContentDescriptionContains("3/6")
+            .assertContentDescriptionEquals(
+                context.getString(
+                    R.string.hud_layout_preview_cd,
+                    context.getString(R.string.hud_layout_orientation_landscape),
+                    6,
+                    settingsWithCustomCluster.globalScalePercent,
+                    settingsWithCustomCluster.horizontalPaddingPercent,
+                    settingsWithCustomCluster.topPaddingPercent,
+                    settingsWithCustomCluster.bottomPaddingPercent,
+                    10,
+                ),
+            )
 
         composeRule.onNodeWithTag("test_hud_layout_edit_2d_button")
             .performScrollTo()
@@ -1869,5 +1879,73 @@ class Hud2dLayoutEditorComposeRobolectricTest {
         assertEquals(expectedBounds.top, geometry.crosshairYDp, 1f)
         assertEquals(expectedBounds.right, geometry.highlightBoundsDp.right, 1f)
         assertEquals(expectedBounds.bottom, geometry.highlightBoundsDp.bottom, 1f)
+    }
+
+    @Test
+    fun suspendedCustomPositionsKeepsDefaultAlignmentWithoutDragHandlesInEditMode() {
+        val narrowPaneWidthDp = 360.dp
+        val narrowPaneHeightDp = 768.dp
+        val savedLandscapePos = Hud2dClusterPosition(0f, 0f)
+        val layoutSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            clusterId = Hud2dClusterId.CHAT_BAR,
+            position = savedLandscapePos,
+            orientation = Hud2dLayoutOrientation.LANDSCAPE,
+        )
+        var suspendCustomPositions by mutableStateOf(true)
+        var commitCount = 0
+        var resetCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(width = narrowPaneWidthDp, height = narrowPaneHeightDp)) {
+                    Hud2dClusterSlotBox(
+                        clusterId = Hud2dClusterId.CHAT_BAR,
+                        editMode = true,
+                        viewportWidthDp = narrowPaneWidthDp,
+                        viewportHeightDp = narrowPaneHeightDp,
+                        layoutSettings = layoutSettings,
+                        thumbstickPlacement = ThumbstickPlacement.LEFT,
+                        protectedTopEndBounds = null,
+                        defaultAlignment = Alignment.BottomCenter,
+                        defaultModeModifier = Modifier.padding(bottom = 12.dp),
+                        suspendCustomPositions = suspendCustomPositions,
+                        layoutOrientation = Hud2dLayoutOrientation.LANDSCAPE,
+                        onCommitPosition = { _, _ -> commitCount++ },
+                        onResetClusterPosition = { resetCount++ },
+                        onDragGuideChange = {},
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 240.dp, height = 52.dp)
+                                .testTag("suspended_chat_bar_content"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.CHAT_BAR.key}").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_hud_2d_drag_surface_${Hud2dClusterId.CHAT_BAR.key}").assertDoesNotExist()
+        val suspendedBounds = composeRule.onNodeWithTag("suspended_chat_bar_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Suspended CHAT_BAR must remain in default bottom alignment during editMode (bottom=${suspendedBounds.bottom})",
+            suspendedBounds.bottom.value >= narrowPaneHeightDp.value - 20f,
+        )
+        assertEquals("Suspended CHAT_BAR must not commit positions", 0, commitCount)
+        assertEquals("Suspended CHAT_BAR must not reset positions", 0, resetCount)
+
+        // Unsuspending custom positions resumes grid editing using the explicit LANDSCAPE orientation
+        // even when the local pane dimensions are narrower than tall.
+        composeRule.runOnUiThread { suspendCustomPositions = false }
+        composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag("world_hud_2d_drag_handle_${Hud2dClusterId.CHAT_BAR.key}")
+            .assertIsDisplayed()
+        val resumedBounds = composeRule.onNodeWithTag("suspended_chat_bar_content").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Resumed CHAT_BAR must honor explicit LANDSCAPE top-left position (top=${resumedBounds.top})",
+            resumedBounds.top.value < 120f,
+        )
     }
 }

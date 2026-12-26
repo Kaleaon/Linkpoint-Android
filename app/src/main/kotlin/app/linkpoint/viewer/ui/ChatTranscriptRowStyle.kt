@@ -214,16 +214,25 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
         )
     }
 
+    val borderWidth = when {
+        isActiveSearchMessage && look.usesWireframeHudChrome -> 1.dp
+
+        isActiveSearchMessage || (look.isCommandPromptChrome && isKeywordMatch) ->
+            look.controlBorderWidth.coerceAtLeast(2.dp)
+
+        else -> look.controlBorderWidth.coerceAtLeast(1.dp)
+    }
+    val borderColor = if (isActiveSearchMessage) colorScheme.secondary else bubbleBorder
     return ChatTranscriptRowSurfaceStyle(
         containerColor = bubbleBg,
-        border = look.borderStroke(
-            color = if (isActiveSearchMessage) colorScheme.secondary else bubbleBorder,
-            width = if (isActiveSearchMessage || (look.isCommandPromptChrome && isKeywordMatch)) {
-                look.controlBorderWidth.coerceAtLeast(2.dp)
-            } else {
-                look.controlBorderWidth.coerceAtLeast(1.dp)
-            },
-        ),
+        border = if (look.isCommandPromptChrome && !isActiveSearchMessage) {
+            // Preserve the exact PipBoy runtime token color: enforceContrast = false
+            // returns it unclamped instead of contrast-clamping its alpha away
+            // from the pinned token value.
+            look.borderStroke(color = borderColor, width = borderWidth, enforceContrast = false)
+        } else {
+            look.borderStroke(color = borderColor, width = borderWidth)
+        },
         bottomRuleWidth = 0.dp,
         bottomRuleColor = Color.Transparent,
         startAccentBarWidth = 0.dp,
@@ -258,7 +267,7 @@ internal fun resolveTranscriptBubbleBorder(
 
     isOutgoing -> colorScheme.primary.copy(alpha = 0.35f)
 
-    else -> colorScheme.outlineVariant.copy(alpha = 0.45f)
+    else -> colorScheme.outlineVariant
 }
 
 internal fun resolveEffectiveTranscriptBodyColor(

@@ -450,28 +450,16 @@ fun LoginScreen(host: ViewerHost) {
     )
     val loginOptionsSoftKeyLabel = stringResource(R.string.shell_soft_key_options)
     val loginSelectSoftKeyLabel = stringResource(R.string.shell_soft_key_select)
-    val loginBackSoftKeyLabel = stringResource(R.string.shell_soft_key_back)
     RegisterSoftKeys(
-        left = if (startupOverlay == StartupOverlay.NONE) {
-            SoftKeyAction(
-                label = loginOptionsSoftKeyLabel,
-                onInvoke = { showAppearance = true },
-            )
-        } else {
-            null
-        },
+        left = SoftKeyAction(
+            label = loginOptionsSoftKeyLabel,
+            onInvoke = { showAppearance = true },
+        ),
         center = SoftKeyAction(
             label = loginSelectSoftKeyLabel,
             legendOnly = true,
         ),
-        right = if (startupOverlay != StartupOverlay.NONE) {
-            SoftKeyAction(
-                label = loginBackSoftKeyLabel,
-                onInvoke = navigateStartupOverlayBack,
-            )
-        } else {
-            null
-        },
+        right = null,
     )
     if (startupOverlay != StartupOverlay.NONE) {
         LoginStartupOverlay(
@@ -1768,8 +1756,9 @@ private fun ColumnScope.LoginStatusBanners(
         val canReconnect =
             bannerActions.showReconnect && !working && name.isNotBlank() &&
                 (password.isNotEmpty() || passwordOptional) && effectiveTosAccepted
-        val reconnectLabel = if (!notice.regionName.isNullOrBlank()) {
-            stringResource(R.string.login_reconnect_region, notice.regionName)
+        val noticeRegion = notice.regionName
+        val reconnectLabel = if (!noticeRegion.isNullOrBlank()) {
+            stringResource(R.string.login_reconnect_region, noticeRegion)
         } else {
             stringResource(R.string.login_reconnect_generic)
         }
@@ -3179,6 +3168,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
                 .testTag("login_idle_status_footer"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -4359,6 +4349,7 @@ private fun rememberHasOfflineCompanionData(
     }
     val outboxRevision by host.offlineOutboxStore.revision.collectAsStateWithLifecycle()
     val journalRevision by host.snapshotJournalStore.revision.collectAsStateWithLifecycle()
+    val spatialPinRevision by host.spatialPinStore.revision.collectAsStateWithLifecycle()
     val inventorySnapshotRevision by host.offlineInventorySnapshotStore.revision.collectAsStateWithLifecycle()
     val hasOfflineData by produceState(
         initialValue = false,
@@ -4369,6 +4360,7 @@ private fun rememberHasOfflineCompanionData(
             outfitThumbnailRevision,
             outboxRevision,
             journalRevision,
+            spatialPinRevision,
             inventorySnapshotRevision,
         ),
     ) {
@@ -4381,6 +4373,7 @@ private fun rememberHasOfflineCompanionData(
                 offlineOutboxStore = host.offlineOutboxStore,
                 snapshotJournalStore = host.snapshotJournalStore,
                 offlineInventorySnapshotStore = host.offlineInventorySnapshotStore,
+                spatialPinStore = host.spatialPinStore,
             )
         }
     }
@@ -4575,7 +4568,7 @@ private fun LoginHandoffBanner(
             stringResource(R.string.shell_login_handoff_banner_local)
 
         !active.regionName.isNullOrBlank() ->
-            stringResource(R.string.shell_login_handoff_banner_region, active.regionName, active.tab)
+            stringResource(R.string.shell_login_handoff_banner_region, active.regionName.orEmpty(), active.tab)
 
         else ->
             stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
@@ -4650,7 +4643,8 @@ internal fun LoginCardShell(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
+                        // guardrail-allow-literal-padding: Mac OS Aqua porcelain login card specifies a 22dp body inset
+                        .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
                 )

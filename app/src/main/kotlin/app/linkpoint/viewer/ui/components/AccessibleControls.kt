@@ -20,6 +20,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -106,12 +107,15 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.customActions
@@ -125,6 +129,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -878,11 +883,13 @@ object AccessibleControlsDefaults {
         error: Color,
         outlineVariant: Color,
         tonalFloating: Boolean = false,
+        overlaySurfaceAlpha: Float = HUD_OVERLAY_SURFACE_ALPHA,
     ): MasterAudioMuteColors {
+        val floatingAlpha = overlaySurfaceAlpha.coerceIn(HUD_OVERLAY_SURFACE_ALPHA, 1f)
         val rawContainer = when {
-            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+            !muted && tonalFloating -> ColorContrast.blend(surface, primaryContainer, 0.25f).copy(alpha = floatingAlpha)
             !muted -> primaryContainer.copy(alpha = MAX_SUBTLE_CONTAINER_TINT_ALPHA)
-            tonalFloating -> surface.copy(alpha = HUD_OVERLAY_SURFACE_ALPHA)
+            tonalFloating -> surface.copy(alpha = floatingAlpha)
             else -> surfaceContainer
         }
         val effectiveBg = if (rawContainer.alpha < 0.999f) {
@@ -2353,6 +2360,8 @@ fun MasterAudioMuteButton(
     minSize: Dp = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val layout = LocalLinkpointLayout.current
     val view = LocalView.current
     val hapticsEnabled = LocalHapticsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
@@ -2367,8 +2376,22 @@ fun MasterAudioMuteButton(
         error = cs.error,
         outlineVariant = cs.outlineVariant,
         tonalFloating = tonalFloating,
+        overlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
     )
-    val shape = LocalLinkpointLook.current.buttonShape
+    val interactionSource = remember { MutableInteractionSource() }
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = interactionSource,
+        selectedOrChecked = muted,
+    )
+    val isSkeuomorphPressed = if (isSkeuomorphBevel) {
+        interactionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    val shape = look.buttonShape
     val masterAudioMuteLabel = stringResource(R.string.shell_master_audio_mute_label)
     val masterAudioMutedLabel = stringResource(R.string.shell_master_audio_mute_state_muted)
     val masterAudioUnmutedLabel = stringResource(R.string.shell_master_audio_mute_state_unmuted)
@@ -2383,9 +2406,30 @@ fun MasterAudioMuteButton(
                 .minimumInteractiveComponentSize()
                 .clip(shape)
                 .background(colors.containerColor, shape)
-                .themedBorder(border = LocalLinkpointLook.current.borderStroke(colors.borderColor), shape = shape)
+                .then(
+                    when {
+                        isRetroBevel -> Modifier.retroBevelChrome(
+                            look = look,
+                            polarity = bevelPolarity,
+                        )
+
+                        isSkeuomorphBevel -> Modifier.roundedTactileBevel(
+                            cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                            raised = !(muted || isSkeuomorphPressed),
+                            drawRim = true,
+                            rimColor = colors.borderColor,
+                        )
+
+                        else -> Modifier.themedBorder(
+                            border = look.borderStroke(colors.borderColor),
+                            shape = shape,
+                        )
+                    },
+                )
                 .toggleable(
                     value = muted,
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     role = Role.Switch,
                     onValueChange = { nextMuted ->
                         LinkpointHaptics.performToggle(view, !nextMuted, hapticsEnabled)
@@ -3997,6 +4041,7 @@ fun ThemedEntityActionButton(
         entity = entityName,
         fallbackEntity = fallbackEntity,
     )
+    var labelLayoutResult by remember(actionLabel) { mutableStateOf<TextLayoutResult?>(null) }
     val buttonModifier = modifier
         .defaultMinSize(
             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -4004,6 +4049,12 @@ fun ThemedEntityActionButton(
         )
         .semantics(mergeDescendants = true) {
             contentDescription = spokenLabel
+            labelLayoutResult?.let { result ->
+                this[SemanticsActions.GetTextLayoutResult] = AccessibilityAction(null) { layouts ->
+                    layouts.add(result)
+                    true
+                }
+            }
         }
     val buttonContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         if (icon != null) {
@@ -4018,6 +4069,10 @@ fun ThemedEntityActionButton(
             text = actionLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = { labelLayoutResult = it },
+            // The merged button semantics already carry the entity-scoped
+            // contentDescription; keep TalkBack from speaking the label twice.
+            modifier = Modifier.clearAndSetSemantics {},
         )
     }
     val variant = when (style) {

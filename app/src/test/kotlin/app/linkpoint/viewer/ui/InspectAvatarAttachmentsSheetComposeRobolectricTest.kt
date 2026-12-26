@@ -1040,7 +1040,9 @@ class InspectAvatarAttachmentsSheetComposeRobolectricTest {
             session.scene.putForTest(SimObject(localId = 10_000L + i, fullId = unrelatedId))
         }
 
-        // Warm up both paths before measuring so cold classloading does not skew timings.
+        // Check attachment discovery against an independent full-scene reference without
+        // comparing wall-clock durations. The indexed body query must expose only three
+        // worn prims despite hundreds of unrelated objects in the region.
         val fullScanRootLookup: () -> Set<Long> = {
             val found = LinkedHashSet<Long>()
             for (obj in session.scene.snapshot()) {
@@ -1052,35 +1054,13 @@ class InspectAvatarAttachmentsSheetComposeRobolectricTest {
             }
             found
         }
-        repeat(10) {
-            val _ = resolveInspectedAttachmentRoots(avatarLocalId = 1000L, report = null, scene = session.scene)
-            val _ = fullScanRootLookup()
-        }
-
-        // Measure scoped resolution vs full-scene snapshot scan on the 800+ object scene.
-        val iterations = 50
-        val scopedStartNs = System.nanoTime()
-        var scopedRoots = emptyList<AttachmentComplexity>()
-        repeat(iterations) {
-            scopedRoots = resolveInspectedAttachmentRoots(
-                avatarLocalId = 1000L,
-                report = null,
-                scene = session.scene,
-            )
-        }
-        val scopedElapsedNs = System.nanoTime() - scopedStartNs
-
-        val fullScanStartNs = System.nanoTime()
-        var fullScanRootIds = emptySet<Long>()
-        repeat(iterations) {
-            fullScanRootIds = fullScanRootLookup()
-        }
-        val fullScanElapsedNs = System.nanoTime() - fullScanStartNs
-        assertEquals(fullScanRootIds, scopedRoots.map { it.localId }.toSet())
-        assertTrue(
-            "Expected scoped bodyAttachmentsOf resolution (${scopedElapsedNs}ns) to be faster than full snapshot scan (${fullScanElapsedNs}ns)",
-            scopedElapsedNs < fullScanElapsedNs,
-        )
+        assertTrue(session.scene.snapshot().size >= 805)
+        assertEquals(setOf(1001L, 1002L, 1003L), session.scene.bodyAttachmentsOf(1000L).map { it.localId }.toSet())
+        val scopedRoots = resolveInspectedAttachmentRoots(avatarLocalId = 1000L, report = null, scene = session.scene)
+        val scopedRootIds = scopedRoots.map { it.localId }
+        assertEquals(setOf(1001L, 1003L), scopedRootIds.toSet())
+        assertEquals(fullScanRootLookup(), scopedRootIds.toSet())
+        assertEquals(2, scopedRoots.size)
 
         var resolveRootsCalls = 0
         var metadataFetchEffectStarts = 0

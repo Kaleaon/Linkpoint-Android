@@ -54,6 +54,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Detect changed files
@@ -122,6 +123,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Verify repository guardrails
@@ -142,6 +144,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Run CI and OpenSim helper unit tests
@@ -177,6 +180,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -209,7 +213,6 @@ jobs:
         with:
           scope: core-and-mockgrid-spotless-${{ needs.detect-changes.outputs.spotless }}-core-${{ needs.detect-changes.outputs.core }}-mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           extra-restore-keys: gradle-config-cache-v3-${{ runner.os }}-core-and-mockgrid-
           path: |
             .gradle/configuration-cache
@@ -274,7 +277,7 @@ jobs:
             GRADLE_ARGS+=(-Plinkpoint.enableSpotless=false)
           fi
           if [ "${RUN_CORE}" = "true" ]; then
-            GRADLE_ARGS+=(:core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
+            GRADLE_ARGS+=(:build-logic:test :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
           fi
           OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
           if [ "${RUN_MOCKGRID}" = "true" ]; then
@@ -322,6 +325,7 @@ jobs:
         run: |
           python3 tools/ci/report_junit.py \
             --title "Core & MockGrid JVM Tests" \
+            --results-dir build-logic/build/test-results/test \
             --results-dir core/build/test-results/test \
             --results-dir core/build/test-results/settingsTest \
             --results-dir mockgrid/build/test-results/test \
@@ -333,6 +337,8 @@ jobs:
         with:
           name: core-junit-reports-${{ github.run_attempt }}
           path: |
+            build-logic/build/test-results/test/**/*.xml
+            build-logic/build/reports/tests/test/**
             core/build/test-results/test/**/*.xml
             core/build/reports/tests/test/**
             core/build/test-results/settingsTest/**/*.xml
@@ -373,6 +379,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -391,7 +398,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache (app-debug)
@@ -411,7 +418,6 @@ jobs:
         with:
           scope: app-compile-debug
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -438,7 +444,9 @@ jobs:
             :world:compileDebugKotlin \
             :viewer-data:compileDebugKotlin \
             :media-audio:compileDebugKotlin \
+            :viewer-host:compileDebugKotlin \
             :app:compileDebugKotlin \
+            :app:compileDebugUnitTestKotlin \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
@@ -492,7 +500,7 @@ jobs:
 
       - name: Prune local Gradle build cache (app-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
-        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 450
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 750
 
       - name: Save shared Gradle build cache (app-debug)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true'
@@ -520,6 +528,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -545,6 +554,7 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-cleanup: never
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache (app-debug)
@@ -583,7 +593,6 @@ jobs:
         with:
           scope: app-checks
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -610,6 +619,7 @@ jobs:
             :world:testDebugUnitTest \
             :viewer-data:testDebugUnitTest \
             :media-audio:testDebugUnitTest \
+            :viewer-host:testDebugUnitTest \
             :app:compileDebugAndroidTestKotlin \
             :app:checkDebugAarMetadata \
             -Plinkpoint.enableSpotless=false \
@@ -638,6 +648,7 @@ jobs:
             --results-dir world/build/test-results/testDebugUnitTest \
             --results-dir viewer-data/build/test-results/testDebugUnitTest \
             --results-dir media-audio/build/test-results/testDebugUnitTest \
+            --results-dir viewer-host/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload library JUnit XML reports
@@ -654,6 +665,8 @@ jobs:
             viewer-data/build/reports/tests/testDebugUnitTest/**
             media-audio/build/test-results/testDebugUnitTest/**/*.xml
             media-audio/build/reports/tests/testDebugUnitTest/**
+            viewer-host/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-host/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-checks)
@@ -679,6 +692,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -737,7 +751,6 @@ jobs:
         with:
           scope: app-unit-tests-shard-${{ matrix.shard_index }}-of-3
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -813,6 +826,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -871,7 +885,6 @@ jobs:
         with:
           scope: app-roborazzi
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -947,6 +960,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -1002,7 +1016,6 @@ jobs:
         with:
           scope: app-lint-debug
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -1023,6 +1036,7 @@ jobs:
             :world:lintDebug \
             :viewer-data:lintDebug \
             :media-audio:lintDebug \
+            :viewer-host:lintDebug \
             :app:lintDebug \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.maxConcurrentLibraryLintModules=2 \
@@ -1051,6 +1065,7 @@ jobs:
             world/build/reports/lint-results-*.*
             viewer-data/build/reports/lint-results-*.*
             media-audio/build/reports/lint-results-*.*
+            viewer-host/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-lint-debug)
@@ -1072,6 +1087,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -1109,7 +1125,6 @@ jobs:
         with:
           scope: app-lint-release
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -1131,6 +1146,7 @@ jobs:
             :world:lintRelease \
             :viewer-data:lintRelease \
             :media-audio:lintRelease \
+            :viewer-host:lintRelease \
             :app:lintRelease \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
@@ -1158,6 +1174,7 @@ jobs:
             world/build/reports/lint-results-*.*
             viewer-data/build/reports/lint-results-*.*
             media-audio/build/reports/lint-results-*.*
+            viewer-host/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-lint-release)
@@ -1179,6 +1196,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -1199,7 +1217,7 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore shared Gradle build cache (app-build)
@@ -1218,7 +1236,6 @@ jobs:
         with:
           scope: app-build
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -1343,6 +1360,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Enable KVM access when available
@@ -1391,7 +1409,6 @@ jobs:
         with:
           scope: app-instrumentation
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -1599,6 +1616,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Enable KVM access when available
@@ -1647,7 +1665,6 @@ jobs:
         with:
           scope: app-macrobenchmark-full
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -1768,11 +1785,10 @@ jobs:
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         env:
           STEP_OUTCOME: ${{ steps.app-macrobenchmark-tests.outcome }}
-          EMULATOR_MACROBENCHMARK_FAIL_ON_NEW: '0'
         run: |
           set -euo pipefail
           FAIL_ON_NEW_ARGS=()
-          if [ "${EMULATOR_MACROBENCHMARK_FAIL_ON_NEW}" = "1" ] || python3 -c 'import json, sys; d = json.load(open("tools/ci/macrobenchmark_baseline.json", encoding="utf-8")); b = d.get("benchmarks") or {}; c = d.get("commit") or {}; sys.exit(0 if (c.get("benchmarksSha256") or any(".rendererFrameDurationMs." in k for k in b)) else 1)'; then
+          if python3 -c 'import json, sys; r = json.load(open("tools/ci/device_baseline_ratchet.json", encoding="utf-8")); d = json.load(open("tools/ci/macrobenchmark_baseline.json", encoding="utf-8")); b = d.get("benchmarks") or {}; c = d.get("commit") or {}; sys.exit(0 if (r.get("emulatorMacrobenchmarkFailOnNew") is True or c.get("benchmarksSha256") or any(".rendererFrameDurationMs." in k for k in b)) else 1)'; then
             FAIL_ON_NEW_ARGS+=(--fail-on-new)
           fi
           python3 tools/ci/report_benchmarks.py \
@@ -1898,6 +1914,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Set up JDK 21
@@ -1933,7 +1950,6 @@ jobs:
         with:
           scope: wear-test-and-lint
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
@@ -2056,6 +2072,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 1
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -2109,7 +2126,6 @@ jobs:
         with:
           scope: import-build-compile
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           include-import-build-scripts: 'true'
           path: |
             ${{ runner.temp }}/import-build-verify/import-build/.gradle/configuration-cache
@@ -2229,6 +2245,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       # Filament AAR classes (version pinned in gradle/libs.versions.toml) target Java 21 bytecode
@@ -2270,7 +2287,6 @@ jobs:
         with:
           scope: benchmarks
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors

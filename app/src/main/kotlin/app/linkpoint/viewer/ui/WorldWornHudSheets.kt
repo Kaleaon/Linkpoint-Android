@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -229,6 +230,7 @@ internal fun WorldWornHudSheet(
         sheetState = hudSheetState,
         playTransitionSound = true,
         delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("world_worn_hud_sheet"),
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
     ) {
@@ -296,8 +298,19 @@ internal fun WorldWornHudSheet(
                     }
                 },
                 onDeleteMacro = { macroId ->
+                    val deletedLabel = (
+                        hudTapMacros.firstOrNull { it.id == macroId }
+                            ?: host.hudTapMacros.value.firstOrNull { it.id == macroId }
+                        )?.label
                     if (host.deleteHudTapMacro(macroId)) {
                         performHaptic(HapticEffect.CONFIRM)
+                        if (!deletedLabel.isNullOrBlank()) {
+                            hudPanelStatusMessage = ctx.getString(
+                                R.string.world_hud_macro_deleted_status,
+                                LocaleFormatters.isolateBidi(deletedLabel),
+                            )
+                            hudPanelStatusIsError = false
+                        }
                     }
                 },
                 onShowAll = {

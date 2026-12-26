@@ -417,7 +417,13 @@
     <string name="hud_layout_cluster_action_cluster_label">액션 클러스터</string>
     <string name="hud_layout_cluster_chat_bar">채팅 바</string>
     <string name="hud_layout_cluster_chat_bar_label">채팅 바</string>
+    <string name="hud_layout_cluster_desktop_camera_hud">데스크톱 카메라 HUD</string>
+    <string name="hud_layout_cluster_desktop_camera_hud_label">데스크톱 카메라 HUD</string>
     <string name="hud_layout_cluster_hidden_placeholder">%1$s (숨김)</string>
+    <string name="hud_layout_cluster_hop_itinerary">호핑 일정</string>
+    <string name="hud_layout_cluster_hop_itinerary_label">호핑 일정</string>
+    <string name="hud_layout_cluster_macro_strip">매크로 바</string>
+    <string name="hud_layout_cluster_macro_strip_label">매크로 바</string>
     <string name="hud_layout_cluster_minimap">미니맵</string>
     <string name="hud_layout_cluster_minimap_label">미니맵</string>
     <string name="hud_layout_cluster_movement_pad">이동 패드</string>
@@ -425,8 +431,11 @@
     <string name="hud_layout_cluster_perf_lag">성능 및 지연</string>
     <string name="hud_layout_cluster_perf_overlay_label">성능 오버레이</string>
     <string name="hud_layout_cluster_scales_label">2D HUD 클러스터 배율</string>
+    <string name="hud_layout_cluster_sound_radar_label">사운드 레이더</string>
     <string name="hud_layout_cluster_top_essentials">상단 필수 바</string>
     <string name="hud_layout_cluster_top_essentials_label">상단 필수 바</string>
+    <string name="hud_layout_cluster_voice_captions">음성 자막</string>
+    <string name="hud_layout_cluster_voice_captions_label">음성 자막</string>
     <string name="hud_layout_edit_2d_banner_announce">2D HUD 레이아웃을 편집하는 중입니다. 클러스터 핸들을 드래그해 안전 영역 격자에 맞추거나 접근성 작업으로 미세 이동하세요.</string>
     <string name="hud_layout_edit_2d_banner_hint">핸들을 드래그하여 격자에 맞추기</string>
     <string name="hud_layout_edit_2d_banner_title">2D HUD 레이아웃 편집 중</string>
@@ -459,7 +468,7 @@
     <string name="hud_layout_padding_top_label">상단 여백</string>
     <string name="hud_layout_panel_subtitle">배율 %1$d%% · 여백 가로 %2$d%% · 상단 %3$d%% · 하단 %4$d%%</string>
     <string name="hud_layout_panel_summary">착용 중인 HUD 크기를 전체적으로 조절하고 화면 가장자리 여백을 설정해 노치, 곡면 베젤 및 하단 컨트롤과 겹치지 않게 합니다.</string>
-    <string name="hud_layout_preview_cd">%1$s HUD 오버레이 레이아웃 미리보기(%2$d/6 표시), 배율 %3$d%%, 가로 여백 %4$d%%, 상단 여백 %5$d%%, 하단 여백 %6$d%%</string>
+    <string name="hud_layout_preview_cd">%1$s HUD 오버레이 레이아웃 미리보기(%2$d/%7$d 표시), 배율 %3$d%%, 가로 여백 %4$d%%, 상단 여백 %5$d%%, 하단 여백 %6$d%%</string>
     <string name="hud_layout_reset_button">모든 배율, 여백 및 위치 초기화</string>
     <string name="hud_layout_reset_undo">모든 HUD 배율, 여백, 세로 및 가로 위치를 기본값으로 초기화했습니다</string>
     <string name="hud_layout_section_title">HUD 오버레이 및 여백</string>
@@ -467,8 +476,14 @@
     <string name="hud_visibility_action_cluster_title">동작 클러스터</string>
     <string name="hud_visibility_bottom_chat_bar_summary">로컬 채팅 입력기 및 빠른 기록</string>
     <string name="hud_visibility_bottom_chat_bar_title">하단 채팅 표시줄</string>
+    <string name="hud_visibility_desktop_camera_hud_summary">궤도 회전 및 시점 이동용 플로팅 데스크톱 카메라 패드</string>
+    <string name="hud_visibility_desktop_camera_hud_title">데스크톱 카메라 HUD</string>
+    <string name="hud_visibility_hop_itinerary_summary">진행 중인 다중 지역 투어 진행 상태 배지</string>
+    <string name="hud_visibility_hop_itinerary_title">호핑 일정 배지</string>
     <string name="hud_visibility_inline_cam_gfx_summary">카메라 프리셋 및 그래픽 상태 빠른 바</string>
     <string name="hud_visibility_inline_cam_gfx_title">인라인 카메라/그래픽 바</string>
+    <string name="hud_visibility_macro_strip_summary">착용 HUD용 원탭 매크로 바로가기 고정 칩</string>
+    <string name="hud_visibility_macro_strip_title">HUD 매크로 바</string>
     <string name="hud_visibility_minimap_summary">플로팅 3D 지역 미니맵 오버레이</string>
     <string name="hud_visibility_minimap_title">미니맵</string>
     <string name="hud_visibility_movement_pad_summary">화면 조이스틱 또는 방향 버튼</string>
@@ -477,8 +492,12 @@
     <string name="hud_visibility_performance_title">성능 오버레이</string>
     <string name="hud_visibility_section_title">2D HUD 표시 설정</string>
     <string name="hud_visibility_show_all_button">기본 HUD 표시</string>
+    <string name="hud_visibility_sound_radar_summary">전체 화면 방향성 사운드 레이더 링 및 가장자리 자막</string>
+    <string name="hud_visibility_sound_radar_title">사운드 레이더 오버레이</string>
     <string name="hud_visibility_top_bar_summary">오디오, 음성, 빠른 설정 및 도구 버튼</string>
     <string name="hud_visibility_top_bar_title">상단 필수 표시줄</string>
+    <string name="hud_visibility_voice_captions_summary">음성 세션 중 화면에 표시되는 실시간 음성 자막</string>
+    <string name="hud_visibility_voice_captions_title">음성 실시간 자막</string>
     <string name="land_watchdog_action_calendar">캘린더</string>
     <string name="land_watchdog_action_delete">삭제</string>
     <string name="land_watchdog_action_edit">편집</string>
@@ -710,13 +729,18 @@
     <string name="roleplay_dice_roll_action">굴리기</string>
     <string name="roleplay_dice_tray_toggle_cd">사용자 지정 주사위 트레이 전환</string>
     <string name="roleplay_export_ic_log_cd">IC 채팅 로그 내보내기</string>
-    <string name="roleplay_ooc_placeholder">OOC 메시지...</string>
+    <string name="roleplay_ooc_placeholder">OOC 메시지…</string>
     <string name="roleplay_persona_active_badge">활성</string>
+    <string name="roleplay_persona_ao_picker_title">AO 세트 선택</string>
     <string name="roleplay_persona_ao_section">AO 세트</string>
     <string name="roleplay_persona_cancel_action">취소</string>
     <string name="roleplay_persona_chip_ao">AO 세트: %1$s</string>
     <string name="roleplay_persona_chip_outfit">의상: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">%1$s 선택 해제</string>
+    <string name="roleplay_persona_confirm_delete_active_message">활성 페르소나 \"%1$s\"을(를) 영구적으로 삭제하시겠습니까? 활성 페르소나가 해제됩니다.</string>
+    <string name="roleplay_persona_confirm_delete_message">페르소나 \"%1$s\"을(를) 영구적으로 삭제하시겠습니까?</string>
+    <string name="roleplay_persona_confirm_delete_title">페르소나를 삭제하시겠습니까?</string>
     <string name="roleplay_persona_delete_cd">페르소나 %1$s 삭제</string>
     <string name="roleplay_persona_edit_cd">페르소나 %1$s 편집</string>
     <string name="roleplay_persona_empty_summary">페르소나를 만들면 의상, AO 세트, 타이틀러 명령, 채팅 범위를 한 번의 탭으로 전환할 수 있습니다.</string>
@@ -728,7 +752,10 @@
     <string name="roleplay_persona_new_action">새로 만들기</string>
     <string name="roleplay_persona_none_option">없음</string>
     <string name="roleplay_persona_ooc_style_section">OOC 괄호 스타일</string>
+    <string name="roleplay_persona_outfit_picker_title">의상 폴더 선택</string>
     <string name="roleplay_persona_outfit_section">의상 폴더</string>
+    <string name="roleplay_persona_picker_empty_search">일치하는 항목이 없습니다.</string>
+    <string name="roleplay_persona_picker_search_hint">이름으로 검색…</string>
     <string name="roleplay_persona_pill_cd">활성 페르소나: %1$s. 페르소나 스튜디오 열기</string>
     <string name="roleplay_persona_range_section">기본 채팅 범위</string>
     <string name="roleplay_persona_save_action">페르소나 저장</string>
@@ -737,7 +764,7 @@
     <string name="roleplay_persona_switch_done">페르소나 %1$s(으)로 전환됨</string>
     <string name="roleplay_persona_switch_partial">%1$s(으)로 전환됨(경고: %2$s)</string>
     <string name="roleplay_persona_titler_channel_label">타이틀러 채널</string>
-    <string name="roleplay_persona_titler_command_hint">예: title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">예: title 캡틴 리라</string>
     <string name="roleplay_persona_titler_command_label">타이틀러 명령</string>
     <string name="roleplay_strip_toggle_cd">롤플레이 도구 전환</string>
     <string name="sketchpad_brush_size_label">브러시 크기</string>
@@ -878,6 +905,9 @@
     <string name="unpack_banner_working_label">상자 언팩 중…</string>
     <string name="unpack_banner_working_title">%1$s 언팩 중</string>
     <string name="unpack_box_did_not_rez">여기에 상자를 레즈하지 못했습니다. 이 토지에서 건축/레즈가 허용되는지 확인하거나 샌드박스로 이동하세요.</string>
+    <string name="unpack_copied_and_moved_into_folder">\"%3$s\"에 %1$s을(를) 복사하고 %2$s을(를) 이동했습니다.</string>
+    <string name="unpack_copied_and_moved_returned">\"%3$s\"에 %1$s을(를) 복사하고 %2$s을(를) 이동했으며 상자를 인벤토리로 반환했습니다.</string>
+    <string name="unpack_copied_and_moved_wearing">\"%3$s\"에 %1$s을(를) 복사하고 %2$s을(를) 이동했으며 %4$s을(를) 착용했습니다.</string>
     <plurals name="unpack_copied_and_returned">
         <item quantity="other">\"%2$s\"에 항목 %1$d개를 복사하고 상자를 인벤토리로 반환했습니다.</item>
     </plurals>
@@ -904,6 +934,13 @@
     <plurals name="unpack_item_count">
         <item quantity="other">항목 %1$d개</item>
     </plurals>
+    <plurals name="unpack_moved_and_returned">
+        <item quantity="other">\"%2$s\"에 항목 %1$d개를 이동하고 상자를 인벤토리로 반환했습니다.</item>
+    </plurals>
+    <string name="unpack_moved_and_wearing">\"%2$s\"에 %1$s을(를) 이동하고 %3$s을(를) 착용했습니다.</string>
+    <plurals name="unpack_moved_into_folder">
+        <item quantity="other">\"%2$s\"에 항목 %1$d개를 이동했습니다.</item>
+    </plurals>
     <string name="unpack_no_copyable">\"%1$s\" 안에 복사 가능한 항목이 없습니다(터치 언팩 스크립트를 사용할 수 있으니 월드에서 터치해 보세요).</string>
     <string name="unpack_no_copyable_returned">\"%1$s\" 안에 복사 가능한 항목이 없습니다(터치 언팩 스크립트를 사용할 수 있으니 착용하거나 월드에서 터치해 보세요). 상자를 인벤토리로 반환했습니다.</string>
     <plurals name="unpack_no_items_arrived">
@@ -918,6 +955,10 @@
     <string name="unpack_reading_named_box_contents">\"%1$s\" 내용물을 읽는 중…</string>
     <string name="unpack_returning_box">상자를 인벤토리로 반환하는 중…</string>
     <string name="unpack_rezzing_box">아바타 앞에 상자를 레즈하는 중…</string>
+    <plurals name="unpack_skipped_item_count">
+        <item quantity="other">항목 %1$d개 건너뜀</item>
+    </plurals>
+    <string name="unpack_summary_with_skipped">%1$s (%2$s.)</string>
     <string name="unpack_timeout_reading">\"%1$s\" 내용물을 읽는 중 시간이 초과되었습니다.</string>
     <string name="unpack_timeout_reading_returned">\"%1$s\" 내용물을 읽는 중 시간이 초과되었습니다. 상자를 인벤토리로 반환했습니다.</string>
     <plurals name="unpack_unconfirmed_timeout">
@@ -1442,6 +1483,24 @@
     <string name="world_build_axis_increase_cd">%1$s을(를) %2$s만큼 증가</string>
     <string name="world_build_axis_step_group_cd">단계 크기</string>
     <string name="world_build_copy_to_inventory_cd">아이템을 인벤토리로 복사</string>
+    <string name="world_build_default_perms_category_gestures">제스처</string>
+    <string name="world_build_default_perms_category_notecards">노트카드</string>
+    <string name="world_build_default_perms_category_objects">오브젝트</string>
+    <string name="world_build_default_perms_category_scripts">스크립트</string>
+    <string name="world_build_default_perms_category_uploads">업로드</string>
+    <string name="world_build_default_perms_category_wearables">의상</string>
+    <string name="world_build_default_perms_chip">기본 권한</string>
+    <string name="world_build_default_perms_copy">복사</string>
+    <string name="world_build_default_perms_everyone_copy">모두에게 복사 허용</string>
+    <string name="world_build_default_perms_modify">수정</string>
+    <string name="world_build_default_perms_next_owner_rule">다음 소유자는 최소 복사 또는 양도 권한을 유지해야 합니다.</string>
+    <string name="world_build_default_perms_reset">초기화</string>
+    <string name="world_build_default_perms_saved_status">기본 생성 권한이 저장되었습니다</string>
+    <string name="world_build_default_perms_section_next_owner">다음 소유자</string>
+    <string name="world_build_default_perms_section_sharing">공유</string>
+    <string name="world_build_default_perms_share_group">그룹과 공유</string>
+    <string name="world_build_default_perms_title">기본 생성 권한</string>
+    <string name="world_build_default_perms_transfer">양도</string>
     <string name="world_build_edit_kind_features">기능</string>
     <string name="world_build_edit_kind_legacy_material">재질</string>
     <string name="world_build_edit_kind_object_flags">오브젝트 플래그</string>
@@ -1599,8 +1658,10 @@
     <string name="world_build_section_target_face">대상 면</string>
     <string name="world_build_studio_add_item">제품 설명</string>
     <string name="world_build_studio_add_item_empty">로드된 재고 항목 일치 없음. 재고목록에 있는 폴더를 열고 아이템을 로드합니다.</string>
+    <string name="world_build_studio_add_item_empty_transferable">일치하는 로드된 양도 가능 인벤토리 항목이 없습니다. 인벤토리에서 폴더를 열어 항목을 로드하세요.</string>
     <string name="world_build_studio_add_item_search">필터 적재 된 재고 항목</string>
     <string name="world_build_studio_add_item_title">Inventory 아이템을 Object에 추가</string>
+    <string name="world_build_studio_add_item_transferable_only_hint">소유하지 않은 오브젝트에는 양도 가능한 항목만 추가할 수 있습니다.</string>
     <plurals name="world_build_studio_align_planar_applied_status">
         <item quantity="other">%1$d개 오브젝트의 평면 면을 정렬했습니다</item>
     </plurals>
@@ -1679,9 +1740,11 @@
     <string name="world_build_studio_copy_rotation_cd">회전 복사</string>
     <string name="world_build_studio_copy_size_cd">크기 복사</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s 항목을 인벤토리로 복사할 수 없습니다.</string>
+    <string name="world_build_studio_copying_and_moving_items">%1$s 복사 및 %2$s 인벤토리로 이동 중…</string>
     <plurals name="world_build_studio_copying_items">
         <item quantity="other">항목 %1$d개를 인벤토리로 복사하는 중…</item>
     </plurals>
+    <string name="world_build_studio_copying_moving_wearing_items">%1$s 복사, %2$s 이동 및 착용 중…</string>
     <plurals name="world_build_studio_copying_wearing_items">
         <item quantity="other">항목 %1$d개를 복사하여 착용하는 중…</item>
     </plurals>
@@ -1928,6 +1991,12 @@
     <string name="world_build_studio_move_no_copy_body">\"%1$s\"은(는) 복사 불가 항목입니다. 이 오브젝트로 이동하면 인벤토리에서 제거됩니다.</string>
     <string name="world_build_studio_move_no_copy_confirm">오브젝트로 이동</string>
     <string name="world_build_studio_move_no_copy_title">복사 불가 항목을 이동하시겠습니까?</string>
+    <plurals name="world_build_studio_moving_items">
+        <item quantity="other">항목 %1$d개를 인벤토리로 이동하는 중…</item>
+    </plurals>
+    <plurals name="world_build_studio_moving_wearing_items">
+        <item quantity="other">항목 %1$d개를 이동하고 착용하는 중…</item>
+    </plurals>
     <string name="world_build_studio_multi_select">멀티 선택</string>
     <string name="world_build_studio_name">이름 *</string>
     <string name="world_build_studio_new_script">새로운 스크립트</string>
@@ -2323,6 +2392,7 @@
     <string name="world_command_palette_category_routines">루틴</string>
     <string name="world_command_palette_category_settings">설정</string>
     <string name="world_command_palette_category_social">소셜</string>
+    <string name="world_command_palette_chip_cd">명령 팔레트 열기</string>
     <string name="world_command_palette_chip_label">명령</string>
     <string name="world_command_palette_clear_cd">검색 지우기</string>
     <string name="world_command_palette_confirm_title">확인 필요: %1$s</string>
@@ -2782,9 +2852,22 @@
     <string name="world_inspector_action_derender">숨기기</string>
     <string name="world_inspector_action_reset_scripts">스크립트 재설정</string>
     <string name="world_inspector_card_geometry">변환 및 지오메트리</string>
+    <string name="world_inspector_card_linkset_parts">링크셋 부품 (%1$d)</string>
     <string name="world_inspector_card_ownership">소유권 및 제작</string>
     <string name="world_inspector_card_permissions">권한 매트릭스</string>
     <string name="world_inspector_card_scripts">스크립트 엔진 및 런타임</string>
+    <string name="world_inspector_copy_uuid_cd">오브젝트 UUID %1$s 복사</string>
+    <string name="world_inspector_linkset_created_value">생성일: %1$s</string>
+    <string name="world_inspector_linkset_creator_value">제작자: %1$s</string>
+    <string name="world_inspector_linkset_empty">링크셋에 하위 프림이 없습니다</string>
+    <string name="world_inspector_linkset_owner_value">소유자: %1$s</string>
+    <string name="world_inspector_linkset_part_title">#%1$d %2$s</string>
+    <string name="world_inspector_linkset_root_badge">루트</string>
+    <plurals name="world_inspector_linkset_show_more">
+        <item quantity="other">더 보기 (%1$d개 남음)</item>
+    </plurals>
+    <string name="world_inspector_linkset_toggle_collapse_cd">링크셋 부품 접기</string>
+    <string name="world_inspector_linkset_toggle_expand_cd">링크셋 부품 펼치기</string>
     <string name="world_inspector_perm_copy_short">복사</string>
     <string name="world_inspector_perm_mod_short">수정</string>
     <string name="world_inspector_perm_trans_short">양도</string>
@@ -2798,6 +2881,7 @@
     <plurals name="world_inspector_status_scripts_reset">
         <item quantity="other">스크립트 %1$d개 재설정됨</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">오브젝트 UUID %1$s 복사됨</string>
     <string name="world_inspector_uuid_label">오브젝트 UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">복사 불가 항목 \"%1$s\"의 마지막 위치 복원은 영구 손실을 방지하기 위해 Second Life에서 차단되어 있습니다. 대신 월드에 레즈를 사용하세요.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3148,7 +3232,6 @@
     <string name="world_map_legend_reset">초기화</string>
     <string name="world_map_legend_title">지도 범례 및 레이어</string>
     <string name="world_map_mini_bookmark">의논하기</string>
-    <string name="world_map_mini_coords">&lt;%1$d, %2$d, %3$d&gt;</string>
     <string name="world_map_mini_home">텔레포트 홈</string>
     <string name="world_map_mini_north">₢ 킹</string>
     <string name="world_map_mini_recenter">더 많은 정보</string>
@@ -3362,6 +3445,7 @@
     <string name="world_object_detail_not_for_sale">판매하지 않음</string>
     <string name="world_object_detail_owner">소유자</string>
     <string name="world_object_detail_position">위치</string>
+    <string name="world_object_detail_rotation">회전</string>
     <string name="world_object_detail_sale">판매</string>
     <string name="world_object_detail_traits">특성</string>
     <string name="world_object_detail_your_perms">내 권한</string>

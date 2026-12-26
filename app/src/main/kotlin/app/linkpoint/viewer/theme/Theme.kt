@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.theme
 
+import android.app.UiModeManager
 import android.os.Build
 import android.view.View
 import android.view.ViewParent
@@ -32,6 +33,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -148,6 +150,9 @@ val LocalCrtEffectsEnabled = staticCompositionLocalOf { true }
 
 /** Whether Liquid Glass AGSL refractive shaders, frosted blur, and animated silk-wave effects are enabled. */
 val LocalGlassEffectsEnabled = staticCompositionLocalOf { true }
+
+/** Whether Android system high-contrast mode (or an explicit theme override) is active. */
+val LocalHighContrastEnabled = staticCompositionLocalOf { false }
 
 /**
  * Whether the current composition subtree is already hosted inside an active frosted glass
@@ -822,6 +827,20 @@ private data class ResolvedThemeSurfaces(
     val mutedSurfaces: List<Color>,
 )
 
+private fun clampHighContrastSurface(
+    surface: Color,
+    effectiveLight: Boolean,
+    highContrast: Boolean,
+): Color {
+    if (!highContrast) return surface
+    val anchor = if (effectiveLight) Color.Black else Color.White
+    return if (ColorContrast.contrastRatio(anchor, surface) >= HIGH_CONTRAST_TEXT_FLOOR) {
+        surface
+    } else {
+        ColorContrast.ensureMinContrast(surface, anchor, HIGH_CONTRAST_TEXT_FLOOR)
+    }
+}
+
 /**
  * Shared OLED Void surface and light-palette ink override constants applied when a layout pack
  * enables [LayoutPack.useVoidBackground] (such as LCARS and Metro). Used by both
@@ -865,17 +884,30 @@ internal object OledVoidTokens {
 private fun resolveThemeSurfaces(
     palette: PaletteDef,
     layout: LayoutPack,
+    highContrast: Boolean = false,
 ): ResolvedThemeSurfaces {
     val forceVoid = layout.useVoidBackground
     val effectiveLight = palette.light && !forceVoid
 
-    val bg = if (forceVoid) OledVoidTokens.BG else palette.color("bg")
-    val surf = if (forceVoid) OledVoidTokens.SURF else palette.color("surf")
-    val surf2 = if (forceVoid) {
-        OledVoidTokens.SURF2
-    } else {
-        palette.surfaceContainerHigh?.let(::Color) ?: palette.color("surf2")
-    }
+    val bg = clampHighContrastSurface(
+        if (forceVoid) OledVoidTokens.BG else palette.color("bg"),
+        effectiveLight,
+        highContrast,
+    )
+    val surf = clampHighContrastSurface(
+        if (forceVoid) OledVoidTokens.SURF else palette.color("surf"),
+        effectiveLight,
+        highContrast,
+    )
+    val surf2 = clampHighContrastSurface(
+        if (forceVoid) {
+            OledVoidTokens.SURF2
+        } else {
+            palette.surfaceContainerHigh?.let(::Color) ?: palette.color("surf2")
+        },
+        effectiveLight,
+        highContrast,
+    )
 
     val rawInk = if (forceVoid && palette.light) OledVoidTokens.LIGHT_INK else palette.color("ink")
     val rawInk2 = if (forceVoid && palette.light) OledVoidTokens.LIGHT_INK2 else palette.color("ink2")
@@ -883,49 +915,77 @@ private fun resolveThemeSurfaces(
     val panelSurfaces = listOf(bg, surf, surf2)
     val baseInk = ColorContrast.ensureMinContrastAgainstAll(rawInk, panelSurfaces, ColorContrast.WCAG_AA_TEXT)
 
-    val surfLowest = if (!forceVoid && palette.surfaceContainerLowest != null) {
-        Color(palette.surfaceContainerLowest)
-    } else if (effectiveLight) {
-        Color.White
-    } else {
-        bg
-    }
-    val surfLow = if (!forceVoid && palette.surfaceContainerLow != null) {
-        Color(palette.surfaceContainerLow)
-    } else {
-        ColorContrast.blend(bg, surf, 0.55f)
-    }
-    val surfDefault = if (!forceVoid && palette.surfaceContainer != null) {
-        Color(palette.surfaceContainer)
-    } else {
-        surf
-    }
-    val surfHigh = if (!forceVoid && palette.surfaceContainerHigh != null) {
-        Color(palette.surfaceContainerHigh)
-    } else {
-        surf2
-    }
-    val surfHighest = if (!forceVoid && palette.surfaceContainerHighest != null) {
-        Color(palette.surfaceContainerHighest)
-    } else if (effectiveLight) {
-        ColorContrast.blend(surf2, baseInk, 0.08f)
-    } else {
-        ColorContrast.blend(surf2, baseInk, 0.10f)
-    }
-    val surfDim = if (!forceVoid && palette.surfaceDim != null) {
-        Color(palette.surfaceDim)
-    } else if (effectiveLight) {
-        ColorContrast.blend(bg, baseInk, 0.06f)
-    } else {
-        bg
-    }
-    val surfBright = if (!forceVoid && palette.surfaceBright != null) {
-        Color(palette.surfaceBright)
-    } else if (effectiveLight) {
-        Color.White
-    } else {
-        surfHighest
-    }
+    val surfLowest = clampHighContrastSurface(
+        if (!forceVoid && palette.surfaceContainerLowest != null) {
+            Color(palette.surfaceContainerLowest)
+        } else if (effectiveLight) {
+            Color.White
+        } else {
+            bg
+        },
+        effectiveLight,
+        highContrast,
+    )
+    val surfLow = clampHighContrastSurface(
+        if (!forceVoid && palette.surfaceContainerLow != null) {
+            Color(palette.surfaceContainerLow)
+        } else {
+            ColorContrast.blend(bg, surf, 0.55f)
+        },
+        effectiveLight,
+        highContrast,
+    )
+    val surfDefault = clampHighContrastSurface(
+        if (!forceVoid && palette.surfaceContainer != null) {
+            Color(palette.surfaceContainer)
+        } else {
+            surf
+        },
+        effectiveLight,
+        highContrast,
+    )
+    val surfHigh = clampHighContrastSurface(
+        if (!forceVoid && palette.surfaceContainerHigh != null) {
+            Color(palette.surfaceContainerHigh)
+        } else {
+            surf2
+        },
+        effectiveLight,
+        highContrast,
+    )
+    val surfHighest = clampHighContrastSurface(
+        if (!forceVoid && palette.surfaceContainerHighest != null) {
+            Color(palette.surfaceContainerHighest)
+        } else if (effectiveLight) {
+            ColorContrast.blend(surf2, baseInk, 0.08f)
+        } else {
+            ColorContrast.blend(surf2, baseInk, 0.10f)
+        },
+        effectiveLight,
+        highContrast,
+    )
+    val surfDim = clampHighContrastSurface(
+        if (!forceVoid && palette.surfaceDim != null) {
+            Color(palette.surfaceDim)
+        } else if (effectiveLight) {
+            ColorContrast.blend(bg, baseInk, 0.06f)
+        } else {
+            bg
+        },
+        effectiveLight,
+        highContrast,
+    )
+    val surfBright = clampHighContrastSurface(
+        if (!forceVoid && palette.surfaceBright != null) {
+            Color(palette.surfaceBright)
+        } else if (effectiveLight) {
+            Color.White
+        } else {
+            surfHighest
+        },
+        effectiveLight,
+        highContrast,
+    )
 
     val textSurfaces = listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
     val borderSurfaces = listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
@@ -953,6 +1013,9 @@ private fun resolveThemeSurfaces(
     )
 }
 
+private const val HIGH_CONTRAST_TEXT_FLOOR = 7.0
+private const val HIGH_CONTRAST_CHROME_FLOOR = 4.5
+
 /**
  * Pure, unit-testable Material 3 [ColorScheme] builder for any [PaletteDef] × [LayoutPack] pair.
  *
@@ -962,8 +1025,9 @@ private fun resolveThemeSurfaces(
 fun buildLinkpointColorScheme(
     palette: PaletteDef,
     layout: LayoutPack = LayoutPacks.DEFAULT,
+    highContrast: Boolean = false,
 ): ColorScheme {
-    val surfaces = resolveThemeSurfaces(palette, layout)
+    val surfaces = resolveThemeSurfaces(palette, layout, highContrast)
     val forceVoid = surfaces.forceVoid
     val effectiveLight = surfaces.effectiveLight
     val rawBg = surfaces.bg
@@ -972,33 +1036,34 @@ fun buildLinkpointColorScheme(
     val rawInk = surfaces.rawInk
     val rawInk2 = surfaces.rawInk2
     val textSurfaces = surfaces.textSurfaces
-    val panelChromeFloor = 3.15
+    val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
+    val panelChromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else 3.15
 
-    val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, ColorContrast.WCAG_AA_TEXT)
-    val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, ColorContrast.WCAG_AA_TEXT)
+    val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, textFloor)
+    val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, textFloor)
 
     val pri = ColorContrast.ensureMinContrastAgainstAll(
         resolveRawPrimary(palette, forceVoid, rawInk),
         textSurfaces,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
-    val onPri = ColorContrast.bestOnColor(pri, palette.color("onpri"), ink, ColorContrast.WCAG_AA_TEXT)
+    val onPri = ColorContrast.bestOnColor(pri, palette.color("onpri"), ink, textFloor)
 
     val rawPriC = if (forceVoid && palette.light) ColorContrast.blend(pri, rawBg, 0.72f) else palette.color("priC")
-    val onPriC = ColorContrast.bestOnColor(rawPriC, palette.color("onpriC"), ink, ColorContrast.WCAG_AA_TEXT)
+    val onPriC = ColorContrast.bestOnColor(rawPriC, palette.color("onpriC"), ink, textFloor)
 
-    val sec = ColorContrast.ensureMinContrastAgainstAll(palette.color("sec"), textSurfaces, ColorContrast.WCAG_AA_TEXT)
-    val onSec = ColorContrast.bestOnColor(sec, palette.color("onsec"), ink, ColorContrast.WCAG_AA_TEXT)
+    val sec = ColorContrast.ensureMinContrastAgainstAll(palette.color("sec"), textSurfaces, textFloor)
+    val onSec = ColorContrast.bestOnColor(sec, palette.color("onsec"), ink, textFloor)
 
     val rawSecContainer = if (effectiveLight) {
         ColorContrast.blend(sec, rawSurf, 0.76f)
     } else {
         ColorContrast.blend(sec, rawSurf2, 0.65f)
     }
-    val secContainer = if (ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, rawSecContainer, 0.60f)) < ColorContrast.WCAG_AA_TEXT) {
+    val secContainer = if (ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, rawSecContainer, 0.60f)) < textFloor) {
         var candidate = rawSecContainer
         var step = 0.05f
-        while (step <= 1.0f && ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, candidate, 0.60f)) < ColorContrast.WCAG_AA_TEXT) {
+        while (step <= 1.0f && ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, candidate, 0.60f)) < textFloor) {
             candidate = ColorContrast.blend(rawSecContainer, rawSurf, step)
             step += 0.05f
         }
@@ -1006,33 +1071,33 @@ fun buildLinkpointColorScheme(
     } else {
         rawSecContainer
     }
-    val onSecContainer = ColorContrast.bestOnColor(secContainer, ink, rawBg, ColorContrast.WCAG_AA_TEXT)
+    val onSecContainer = ColorContrast.bestOnColor(secContainer, ink, rawBg, textFloor)
 
-    val tert = ColorContrast.ensureMinContrastAgainstAll(palette.color("sec2"), textSurfaces, ColorContrast.WCAG_AA_TEXT)
-    val onTert = ColorContrast.bestOnColor(tert, rawBg, ink, ColorContrast.WCAG_AA_TEXT)
+    val tert = ColorContrast.ensureMinContrastAgainstAll(palette.color("sec2"), textSurfaces, textFloor)
+    val onTert = ColorContrast.bestOnColor(tert, rawBg, ink, textFloor)
 
     val tertContainer = if (effectiveLight) {
         ColorContrast.blend(tert, rawSurf, 0.78f)
     } else {
         ColorContrast.blend(tert, rawSurf2, 0.68f)
     }
-    val onTertContainer = ColorContrast.bestOnColor(tertContainer, ink, rawBg, ColorContrast.WCAG_AA_TEXT)
+    val onTertContainer = ColorContrast.bestOnColor(tertContainer, ink, rawBg, textFloor)
 
-    val clampedErr = ColorContrast.ensureMinContrastAgainstAll(palette.color("err"), textSurfaces, ColorContrast.WCAG_AA_TEXT)
+    val clampedErr = ColorContrast.ensureMinContrastAgainstAll(palette.color("err"), textSurfaces, textFloor)
     val err = ColorContrast.ensureStatusDistinctFromAnchor(
         status = clampedErr,
         anchor = pri,
         backgrounds = textSurfaces,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val preferredOnErr = palette.optionalColor("onerr") ?: if (effectiveLight) Color.White else rawBg
-    val onErr = ColorContrast.bestOnColor(err, preferredOnErr, ink, ColorContrast.WCAG_AA_TEXT)
+    val onErr = ColorContrast.bestOnColor(err, preferredOnErr, ink, textFloor)
     val errContainer = if (effectiveLight) {
         ColorContrast.blend(err, Color.White, 0.84f)
     } else {
         ColorContrast.blend(err, rawBg, 0.72f)
     }
-    val onErrContainer = ColorContrast.bestOnColor(errContainer, ink, err, ColorContrast.WCAG_AA_TEXT)
+    val onErrContainer = ColorContrast.bestOnColor(errContainer, ink, err, textFloor)
 
     val rawOutv = if (forceVoid) {
         ColorContrast.blend(pri, rawSurf2, 0.55f)
@@ -1050,8 +1115,8 @@ fun buildLinkpointColorScheme(
     }
 
     val inverseSurface = ink
-    val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
-    val inversePrimary = ColorContrast.ensureMinContrast(pri, inverseSurface, ColorContrast.WCAG_AA_TEXT)
+    val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, textFloor)
+    val inversePrimary = ColorContrast.ensureMinContrast(pri, inverseSurface, textFloor)
 
     val base = if (effectiveLight) lightColorScheme() else darkColorScheme()
     return base.copy(
@@ -1247,13 +1312,26 @@ private fun resolveDynamicThemeSurfaces(
     dynamicScheme: ColorScheme,
     isLight: Boolean,
     layout: LayoutPack,
+    highContrast: Boolean = false,
 ): ResolvedThemeSurfaces {
     val forceVoid = layout.useVoidBackground
     val effectiveLight = isLight && !forceVoid
 
-    val bg = if (forceVoid) OledVoidTokens.BG else dynamicScheme.background.copy(alpha = 1f)
-    val surf = if (forceVoid) OledVoidTokens.SURF else dynamicScheme.surface.copy(alpha = 1f)
-    val surf2 = if (forceVoid) OledVoidTokens.SURF2 else dynamicScheme.surfaceContainerHigh.copy(alpha = 1f)
+    val bg = clampHighContrastSurface(
+        if (forceVoid) OledVoidTokens.BG else dynamicScheme.background.copy(alpha = 1f),
+        effectiveLight,
+        highContrast,
+    )
+    val surf = clampHighContrastSurface(
+        if (forceVoid) OledVoidTokens.SURF else dynamicScheme.surface.copy(alpha = 1f),
+        effectiveLight,
+        highContrast,
+    )
+    val surf2 = clampHighContrastSurface(
+        if (forceVoid) OledVoidTokens.SURF2 else dynamicScheme.surfaceContainerHigh.copy(alpha = 1f),
+        effectiveLight,
+        highContrast,
+    )
 
     val rawInk = if (forceVoid && isLight) OledVoidTokens.LIGHT_INK else dynamicScheme.onSurface.copy(alpha = 1f)
     val rawInk2 = if (forceVoid && isLight) OledVoidTokens.LIGHT_INK2 else dynamicScheme.onSurfaceVariant.copy(alpha = 1f)
@@ -1261,17 +1339,45 @@ private fun resolveDynamicThemeSurfaces(
     val panelSurfaces = listOf(bg, surf, surf2)
     val baseInk = ColorContrast.ensureMinContrastAgainstAll(rawInk, panelSurfaces, ColorContrast.WCAG_AA_TEXT)
 
-    val surfLowest = if (forceVoid) bg else dynamicScheme.surfaceContainerLowest.copy(alpha = 1f)
-    val surfLow = if (forceVoid) ColorContrast.blend(bg, surf, 0.55f) else dynamicScheme.surfaceContainerLow.copy(alpha = 1f)
-    val surfDefault = if (forceVoid) surf else dynamicScheme.surfaceContainer.copy(alpha = 1f)
-    val surfHigh = if (forceVoid) surf2 else dynamicScheme.surfaceContainerHigh.copy(alpha = 1f)
-    val surfHighest = if (forceVoid) {
-        ColorContrast.blend(surf2, baseInk, 0.10f)
-    } else {
-        dynamicScheme.surfaceContainerHighest.copy(alpha = 1f)
-    }
-    val surfDim = if (forceVoid) bg else dynamicScheme.surfaceDim.copy(alpha = 1f)
-    val surfBright = if (forceVoid) surfHighest else dynamicScheme.surfaceBright.copy(alpha = 1f)
+    val surfLowest = clampHighContrastSurface(
+        if (forceVoid) bg else dynamicScheme.surfaceContainerLowest.copy(alpha = 1f),
+        effectiveLight,
+        highContrast,
+    )
+    val surfLow = clampHighContrastSurface(
+        if (forceVoid) ColorContrast.blend(bg, surf, 0.55f) else dynamicScheme.surfaceContainerLow.copy(alpha = 1f),
+        effectiveLight,
+        highContrast,
+    )
+    val surfDefault = clampHighContrastSurface(
+        if (forceVoid) surf else dynamicScheme.surfaceContainer.copy(alpha = 1f),
+        effectiveLight,
+        highContrast,
+    )
+    val surfHigh = clampHighContrastSurface(
+        if (forceVoid) surf2 else dynamicScheme.surfaceContainerHigh.copy(alpha = 1f),
+        effectiveLight,
+        highContrast,
+    )
+    val surfHighest = clampHighContrastSurface(
+        if (forceVoid) {
+            ColorContrast.blend(surf2, baseInk, 0.10f)
+        } else {
+            dynamicScheme.surfaceContainerHighest.copy(alpha = 1f)
+        },
+        effectiveLight,
+        highContrast,
+    )
+    val surfDim = clampHighContrastSurface(
+        if (forceVoid) bg else dynamicScheme.surfaceDim.copy(alpha = 1f),
+        effectiveLight,
+        highContrast,
+    )
+    val surfBright = clampHighContrastSurface(
+        if (forceVoid) surfHighest else dynamicScheme.surfaceBright.copy(alpha = 1f),
+        effectiveLight,
+        highContrast,
+    )
 
     val textSurfaces = listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
     val borderSurfaces = listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
@@ -1308,8 +1414,9 @@ fun buildLinkpointColorScheme(
     dynamicScheme: ColorScheme,
     isLight: Boolean,
     layout: LayoutPack = LayoutPacks.DEFAULT,
+    highContrast: Boolean = false,
 ): ColorScheme {
-    val surfaces = resolveDynamicThemeSurfaces(dynamicScheme, isLight, layout)
+    val surfaces = resolveDynamicThemeSurfaces(dynamicScheme, isLight, layout, highContrast)
     val forceVoid = surfaces.forceVoid
     val effectiveLight = surfaces.effectiveLight
     val rawBg = surfaces.bg
@@ -1318,21 +1425,22 @@ fun buildLinkpointColorScheme(
     val rawInk = surfaces.rawInk
     val rawInk2 = surfaces.rawInk2
     val textSurfaces = surfaces.textSurfaces
-    val panelChromeFloor = 3.15
+    val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
+    val panelChromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else 3.15
 
-    val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, ColorContrast.WCAG_AA_TEXT)
-    val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, ColorContrast.WCAG_AA_TEXT)
+    val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, textFloor)
+    val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, textFloor)
 
     val pri = ColorContrast.ensureMinContrastAgainstAll(
         resolveDynamicRawPrimary(dynamicScheme, isLight, forceVoid, rawInk),
         textSurfaces,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
     val onPri = ColorContrast.bestOnColor(
         pri,
         dynamicScheme.onPrimary.copy(alpha = 1f),
         ink,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
 
     val rawPriC = if (forceVoid && isLight) {
@@ -1344,19 +1452,19 @@ fun buildLinkpointColorScheme(
         rawPriC,
         dynamicScheme.onPrimaryContainer.copy(alpha = 1f),
         ink,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
 
     val sec = ColorContrast.ensureMinContrastAgainstAll(
         dynamicScheme.secondary.copy(alpha = 1f),
         textSurfaces,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
     val onSec = ColorContrast.bestOnColor(
         sec,
         dynamicScheme.onSecondary.copy(alpha = 1f),
         ink,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
 
     val rawSecContainer = if (forceVoid && isLight) {
@@ -1364,10 +1472,10 @@ fun buildLinkpointColorScheme(
     } else {
         dynamicScheme.secondaryContainer.copy(alpha = 1f)
     }
-    val secContainer = if (ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, rawSecContainer, 0.60f)) < ColorContrast.WCAG_AA_TEXT) {
+    val secContainer = if (ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, rawSecContainer, 0.60f)) < textFloor) {
         var candidate = rawSecContainer
         var step = 0.05f
-        while (step <= 1.0f && ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, candidate, 0.60f)) < ColorContrast.WCAG_AA_TEXT) {
+        while (step <= 1.0f && ColorContrast.contrastRatio(ink, ColorContrast.blend(rawSurf, candidate, 0.60f)) < textFloor) {
             candidate = ColorContrast.blend(rawSecContainer, rawSurf, step)
             step += 0.05f
         }
@@ -1379,19 +1487,19 @@ fun buildLinkpointColorScheme(
         secContainer,
         dynamicScheme.onSecondaryContainer.copy(alpha = 1f),
         ink,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
 
     val tert = ColorContrast.ensureMinContrastAgainstAll(
         dynamicScheme.tertiary.copy(alpha = 1f),
         textSurfaces,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
     val onTert = ColorContrast.bestOnColor(
         tert,
         dynamicScheme.onTertiary.copy(alpha = 1f),
         ink,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
 
     val tertContainer = if (forceVoid && isLight) {
@@ -1403,20 +1511,20 @@ fun buildLinkpointColorScheme(
         tertContainer,
         dynamicScheme.onTertiaryContainer.copy(alpha = 1f),
         ink,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
 
     val baseline = Palettes.dynamicFallbackFor(darkTheme = !effectiveLight)
     val clampedErr = ColorContrast.ensureMinContrastAgainstAll(
         dynamicScheme.error.copy(alpha = 1f),
         textSurfaces,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
     val shiftedErr = ColorContrast.ensureStatusDistinctFromAnchor(
         status = clampedErr,
         anchor = pri,
         backgrounds = textSurfaces,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     val err = if (
         ColorContrast.hueDistance(ColorContrast.toHsl(shiftedErr).h, ColorContrast.toHsl(pri).h) < ColorContrast.STATUS_ERR_PRIMARY_MIN_HUE_DEG &&
@@ -1426,11 +1534,11 @@ fun buildLinkpointColorScheme(
             status = ColorContrast.ensureMinContrastAgainstAll(
                 baseline.color("err"),
                 textSurfaces,
-                ColorContrast.WCAG_AA_TEXT,
+                textFloor,
             ),
             anchor = pri,
             backgrounds = textSurfaces,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
+            minRatio = textFloor,
         )
     } else {
         shiftedErr
@@ -1439,7 +1547,7 @@ fun buildLinkpointColorScheme(
         err,
         dynamicScheme.onError.copy(alpha = 1f),
         ink,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
     val errContainer = if (forceVoid && isLight) {
         ColorContrast.blend(err, rawBg, 0.72f)
@@ -1450,7 +1558,7 @@ fun buildLinkpointColorScheme(
         errContainer,
         dynamicScheme.onErrorContainer.copy(alpha = 1f),
         ink,
-        ColorContrast.WCAG_AA_TEXT,
+        textFloor,
     )
 
     val rawOutv = if (forceVoid) {
@@ -1467,8 +1575,8 @@ fun buildLinkpointColorScheme(
     }
 
     val inverseSurface = ink
-    val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, ColorContrast.WCAG_AA_TEXT)
-    val inversePrimary = ColorContrast.ensureMinContrast(pri, inverseSurface, ColorContrast.WCAG_AA_TEXT)
+    val inverseOnSurface = ColorContrast.bestOnColor(inverseSurface, rawBg, rawSurf, textFloor)
+    val inversePrimary = ColorContrast.ensureMinContrast(pri, inverseSurface, textFloor)
 
     val base = if (effectiveLight) lightColorScheme() else darkColorScheme()
     return base.copy(
@@ -1756,6 +1864,8 @@ fun SyncDialogWindowSystemBars() {
     }
 }
 
+// The API 29 contrast-scrim control is deprecated at 35 but still needed on supported OS versions.
+@Suppress("DEPRECATION")
 internal fun configureDialogWindowSystemBars(
     window: Window,
     view: View,
@@ -1826,6 +1936,50 @@ internal fun rememberPlatformDynamicColorScheme(
     }
 }
 
+/**
+ * Observes Android API 34+ [UiModeManager.getContrast] (`>= 0.5f`) and recomposes when the
+ * user toggles system contrast at runtime. Falls back safely to `false` on older APIs or
+ * inspection/preview hosts.
+ */
+@Composable
+internal fun rememberSystemHighContrastEnabled(): Boolean {
+    if (LocalInspectionMode.current || Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+        return false
+    }
+    val context = LocalContext.current
+    var highContrast by remember(context) {
+        mutableStateOf(
+            runCatching {
+                val uiModeManager = context.getSystemService(UiModeManager::class.java)
+                (uiModeManager?.contrast ?: 0f) >= 0.5f
+            }.getOrDefault(false),
+        )
+    }
+    DisposableEffect(context) {
+        val uiModeManager = runCatching {
+            context.getSystemService(UiModeManager::class.java)
+        }.getOrNull()
+        val listener = if (uiModeManager != null) {
+            UiModeManager.ContrastChangeListener { contrast ->
+                highContrast = contrast >= 0.5f
+            }
+        } else {
+            null
+        }
+        val registered = uiModeManager != null && listener != null && runCatching {
+            uiModeManager.addContrastChangeListener(context.mainExecutor, listener)
+        }.isSuccess
+        // Sync once after registering in case system contrast changed between remember and effect.
+        highContrast = runCatching { (uiModeManager?.contrast ?: 0f) >= 0.5f }.getOrDefault(false)
+        onDispose {
+            if (registered) {
+                val _ = runCatching { uiModeManager.removeContrastChangeListener(listener) }
+            }
+        }
+    }
+    return highContrast
+}
+
 @Composable
 fun LinkpointTheme(
     palette: PaletteDef,
@@ -1837,10 +1991,13 @@ fun LinkpointTheme(
     largeTypeEnabled: Boolean = false,
     compactDensityEnabled: Boolean = false,
     uiEffectsState: UiEffectsState? = null,
+    highContrastOverride: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val systemDarkTheme = isSystemInDarkTheme()
     val uiMode = LocalConfiguration.current.uiMode
+    val systemHighContrast = rememberSystemHighContrastEnabled()
+    val effectiveHighContrast = highContrastOverride ?: systemHighContrast
     val hasActiveCustomTheme = customTheme != null && customTheme.active && customTheme.colors.isNotEmpty()
     val useMaterialYouDynamic = palette.isDynamicPalette() && !hasActiveCustomTheme
 
@@ -1866,15 +2023,17 @@ fun LinkpointTheme(
         effectivePalette.c,
         customTheme,
         layout.key,
+        effectiveHighContrast,
     ) {
         if (rawDynamicScheme != null) {
             buildLinkpointColorScheme(
                 dynamicScheme = rawDynamicScheme,
                 isLight = !systemDarkTheme,
                 layout = layout,
+                highContrast = effectiveHighContrast,
             )
         } else {
-            buildLinkpointColorScheme(effectivePalette, layout)
+            buildLinkpointColorScheme(effectivePalette, layout, highContrast = effectiveHighContrast)
         }
     }
     val extra = remember(
@@ -1904,6 +2063,7 @@ fun LinkpointTheme(
         effectivePalette.desktopAdaptation,
         layout.key,
         compactDensityEnabled,
+        effectiveHighContrast,
     ) {
         LookResolver.resolve(
             layout = layout,
@@ -1912,17 +2072,23 @@ fun LinkpointTheme(
             paletteEffects = effectivePalette.effects,
             paletteDesktopAdaptation = effectivePalette.desktopAdaptation,
             compactDensityEnabled = compactDensityEnabled,
+            highContrast = effectiveHighContrast,
         )
     }
-    val effectiveGlassEffectsEnabled = if (uiEffectsState != null) {
+    val effectiveCrtEffectsEnabled = !effectiveHighContrast && if (uiEffectsState != null) {
+        crtEffectsEnabled && uiEffectsState.crtEffectsEnabled
+    } else {
+        crtEffectsEnabled
+    }
+    val effectiveGlassEffectsEnabled = !effectiveHighContrast && if (uiEffectsState != null) {
         glassEffectsEnabled && uiEffectsState.glassEffectsEnabled
     } else {
         glassEffectsEnabled
     }
-    val effectiveBackdropBlurEnabled = if (uiEffectsState != null) {
+    val effectiveBackdropBlurEnabled = !effectiveHighContrast && if (uiEffectsState != null) {
         effectiveGlassEffectsEnabled && uiEffectsState.backdropBlurAllowed
     } else {
-        glassEffectsEnabled
+        effectiveGlassEffectsEnabled
     }
     val backdropBlurController = remember { BackdropBlurController() }
     val reducedMotion = rememberReducedMotionEnabled()
@@ -1986,8 +2152,9 @@ fun LinkpointTheme(
         LocalLinkpointDensity provides resolvedLook.densityTokens,
         LocalLinkpointMotion provides resolvedMotion,
         LocalFocusRingShape provides resolvedLook.tileShape,
-        LocalCrtEffectsEnabled provides crtEffectsEnabled,
+        LocalCrtEffectsEnabled provides effectiveCrtEffectsEnabled,
         LocalGlassEffectsEnabled provides effectiveGlassEffectsEnabled,
+        LocalHighContrastEnabled provides effectiveHighContrast,
         LocalBackdropBlurEnabled provides effectiveBackdropBlurEnabled,
         LocalBackdropBlurController provides backdropBlurController,
         LocalDecorativeMotionAllowed provides decorativeMotionAllowed,

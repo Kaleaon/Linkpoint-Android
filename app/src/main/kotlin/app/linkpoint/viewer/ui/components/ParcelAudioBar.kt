@@ -60,14 +60,12 @@ import app.linkpoint.viewer.layout.LpPackGeometry
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
-import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import app.linkpoint.viewer.ui.resolveShellChromeElevation
@@ -323,12 +321,16 @@ fun ParcelAudioBarContent(
         surfaceTreatment = look.surfaceTreatment,
         glassEnabled = glassEnabled,
     )
-    val barTonalElevation = resolveShellChromeElevation(
-        shadowPolicy = look.shadowPolicy,
-        cardElevation = look.cardTonalElevation,
-        surfaceTreatment = look.surfaceTreatment,
-        glassEnabled = glassEnabled,
-    )
+    val barTonalElevation = if (look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled) {
+        0.dp
+    } else {
+        resolveShellChromeElevation(
+            shadowPolicy = look.shadowPolicy,
+            cardElevation = look.cardTonalElevation,
+            surfaceTreatment = look.surfaceTreatment,
+            glassEnabled = glassEnabled,
+        )
+    }
     val minTouchTarget = densityTokens.minTouchTarget
     val minRowHeight = packGeometry.toolbarHeightDp.dp.coerceAtLeast(minTouchTarget)
     val horizontalPadding = (densityTokens.controlHorizontalPadding * 0.5f).coerceIn(6.dp, 12.dp)
@@ -447,6 +449,7 @@ fun ParcelAudioBarContent(
             highlight = aeroGlossColors.highlight,
             cornerRadius = 0.dp,
             glassEnabled = true,
+            drawRim = false,
         )
 
         look.surfaceTreatment == SurfaceTreatment.GLOSS -> {
@@ -496,15 +499,12 @@ fun ParcelAudioBarContent(
             borderColor = frostedBarSpec.surface.rimBorderColor,
         )
 
-        LookResolver.toolPanelChromeFor(layout).surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME ->
-            Modifier.stargateChromeSurfaceFrame(
-                pack = layout,
-                colorScheme = cs,
-                containerColor = baseContainerColor,
-                chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
-            )
-
-        else -> Modifier
+        else -> Modifier.rememberChromeSurfaceFrame(
+            pack = layout,
+            colorScheme = cs,
+            containerColor = baseContainerColor,
+            chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+        )
     }
 
     ThemedSurface(
@@ -519,8 +519,12 @@ fun ParcelAudioBarContent(
         shadowElevation = barElevation,
         applySurfaceTreatment = false,
     ) {
-        CompositionLocalProvider(
-            LocalFrostedBackdropHost provides (frostedBarSpec != null || LocalFrostedBackdropHost.current),
+        FrostedBackdropScope(
+            active = frostedBarSpec != null,
+            containerTint = baseContainerColor,
+            rawContentColor = frostedBarSpec?.titleColor ?: cs.onSurface,
+            glassAlpha = PARCEL_AUDIO_BAR_FROSTED_ALPHA,
+            refractionStrength = PARCEL_AUDIO_BAR_FROSTED_REFRACTION,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Row(

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -29,6 +31,8 @@ import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -39,6 +43,7 @@ import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocalHapticsEnabled
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -48,6 +53,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class PipBoyBottomDockAndHapticsRobolectricTest {
@@ -356,6 +362,78 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
     }
 
     @Test
+    fun compactPipBoyBottomDock_at360dpFontScale150_rendersNonZeroLabelWidthForAllCompactItems() {
+        assertScrollablePipBoyDockTabLabelsHaveNonZeroWidth(
+            qualifiers = "w360dp-h800dp",
+            fontScale = 1.5f,
+        )
+    }
+
+    @Test
+    fun compactPipBoyBottomDock_below360dpWidth_rendersNonZeroLabelWidthForAllCompactItems() {
+        assertScrollablePipBoyDockTabLabelsHaveNonZeroWidth(
+            qualifiers = "w320dp-h800dp",
+            fontScale = 1.0f,
+        )
+    }
+
+    private fun assertScrollablePipBoyDockTabLabelsHaveNonZeroWidth(
+        qualifiers: String,
+        fontScale: Float,
+    ) {
+        RuntimeEnvironment.setQualifiers(qualifiers)
+        RuntimeEnvironment.setFontScale(fontScale)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var selected by mutableStateOf(NavDestination.CHAT)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "Chat",
+                subtitle = "Connected",
+                balance = "L$ 500",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = selected,
+                onSelectDestination = { selected = it },
+                destinationBadges = mapOf(NavDestination.CHAT to 3),
+            )
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                PipBoyConsoleShell(state) {
+                    Box(Modifier.fillMaxSize()) { Text("PipBoy body") }
+                }
+            }
+        }
+
+        // Scrollable mode is active with the end overflow cue visible.
+        val _ = composeRule.onNodeWithTag("adaptive_nav_overflow_end").assertIsDisplayed()
+
+        // Every compact dock tab label (including badged CHAT) must measure with non-zero width and height.
+        NavDestination.COMPACT_ITEMS.forEach { dest ->
+            val expectedLabel = app.getString(
+                resolveTabLabelRes(dest, useCompactShortLabel = false),
+            ).uppercase()
+            val labelNode = composeRule.onNode(
+                matcher = hasAnyAncestor(hasTestTag("nav_tab_${dest.testTagKey}")) and hasText(expectedLabel),
+                useUnmergedTree = true,
+            ).fetchSemanticsNode()
+            assertTrue(
+                "Expected non-zero label width for ${dest.name} ('$expectedLabel') at $qualifiers fontScale=$fontScale, got ${labelNode.size}",
+                labelNode.size.width > 0,
+            )
+            assertTrue(
+                "Expected non-zero label height for ${dest.name} ('$expectedLabel') at $qualifiers fontScale=$fontScale, got ${labelNode.size}",
+                labelNode.size.height > 0,
+            )
+        }
+    }
+
+    @Test
     fun pipBoyTabSwitch_dispatchesSelectionTickHapticHonoringLocalHapticsEnabledAndSuppressingRetap() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val recordingView = RecordingHapticView(app)
@@ -467,5 +545,103 @@ class PipBoyBottomDockAndHapticsRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(
+        session: ViewerSession,
+        fieldName: String,
+        value: T,
+    ) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<T>).value = value
+    }
+
+    @Test
+    fun compactWorldPipBoyShell_skipsBodyRecompositionOnTelemetryUpdatesAndShowsLatestOnExpand() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val session = app.host.session
+        setSessionFlow<Vec3?>(session, "_agentPosition", Vec3(10.1f, 20.2f, 30.3f))
+        val bodyCompositions = AtomicInteger(0)
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            val state = ShellChromeState(
+                title = "World",
+                subtitle = "Connected",
+                balance = "L$ 1,250",
+                isWide = false,
+                snack = snack,
+                host = app.host,
+                onOpenBalance = {},
+                onOpenMyProfile = {},
+                onOpenAppearance = {},
+                onLogout = {},
+                selectedDestination = NavDestination.WORLD,
+                onSelectDestination = {},
+            )
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.byKey("pipboy")) {
+                PipBoyConsoleShell(state) {
+                    SideEffect { bodyCompositions.incrementAndGet() }
+                    Box(Modifier.fillMaxSize().testTag("pipboy_test_body")) {
+                        Text("PipBoy world body")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val baselineBodyCompositions = bodyCompositions.get()
+        assertTrue("Expected initial PipBoy body composition", baselineBodyCompositions >= 1)
+
+        // While compact World telemetry is collapsed, both sub-meter and whole-meter emissions
+        // must not recompose the PipBoyConsoleShell body.
+        setSessionFlow<Vec3?>(session, "_agentPosition", Vec3(10.3f, 20.4f, 30.1f))
+        composeRule.waitForIdle()
+        setSessionFlow<Vec3?>(session, "_agentPosition", Vec3(142.2f, 88.4f, 25.1f))
+        composeRule.waitForIdle()
+        assertEquals(
+            "Hidden compact World telemetry must not recompose PipBoyConsoleShell body",
+            baselineBodyCompositions,
+            bodyCompositions.get(),
+        )
+
+        // Expanding telemetry immediately displays the latest StateFlow coordinates without waiting for another emission.
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
+        val _ = composeRule.onNode(
+            matcher = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar")) and hasText("142,88,25"),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        val expandedBodyCompositions = bodyCompositions.get()
+
+        // Sub-meter emissions with unchanged rounded coordinates must not recompose the shell body or alter display.
+        setSessionFlow<Vec3?>(session, "_agentPosition", Vec3(142.4f, 88.1f, 25.3f))
+        composeRule.waitForIdle()
+        assertEquals(
+            "Sub-meter emissions with unchanged rounded coordinates must not recompose PipBoyConsoleShell body",
+            expandedBodyCompositions,
+            bodyCompositions.get(),
+        )
+        val _ = composeRule.onNode(
+            matcher = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar")) and hasText("142,88,25"),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        // Whole-meter emissions update the visible telemetry strip while still keeping the shell body unscoped from telemetry.
+        setSessionFlow<Vec3?>(session, "_agentPosition", Vec3(201.0f, 115.0f, 40.0f))
+        composeRule.waitForIdle()
+        assertEquals(
+            "Live coordinate updates in visible telemetry strip must not recompose PipBoyConsoleShell body",
+            expandedBodyCompositions,
+            bodyCompositions.get(),
+        )
+        val _ = composeRule.onNode(
+            matcher = hasAnyAncestor(hasTestTag("shell_pipboy_telemetry_bar")) and hasText("201,115,40"),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
     }
 }

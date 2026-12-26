@@ -20,6 +20,51 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 VALID_COMMIT_SHA = "a1b2c3d4e5f60718293a4b5c6d7e8f9012345678"
 
 
+def _build_valid_jvm_benchmark_candidate(
+    *,
+    workflow: str = "Benchmark Baseline Refresh",
+    run_id: str = "567890123",
+    extra_benchmarks: dict[str, dict] | None = None,
+) -> dict:
+    benchmarks: dict[str, dict] = {
+        "SampleJvmBenchmarkTest::sample_op": {
+            "suite": "SampleJvmBenchmarkTest",
+            "metric": "sample_op",
+            "unit": "ms",
+            "direction": "lower_is_better",
+            "sampleCount": 30,
+            "median": 1.25,
+            "p05": 1.05,
+            "p95": 1.85,
+        },
+    }
+    if extra_benchmarks:
+        benchmarks.update(extra_benchmarks)
+    digest = report_benchmarks.compute_benchmarks_digest(benchmarks)
+    return {
+        "schemaVersion": 1,
+        "defaults": {
+            "softThresholdPct": 35.0,
+            "hardThresholdPct": 50.0,
+            "p95SoftThresholdPct": 50.0,
+            "p95HardThresholdPct": 75.0,
+            "minDeltaAbs": 0.05,
+            "minDeltaRelCap": 0.15,
+            "minSamples": 30,
+            "maxP95ToMedianRatio": 4.0,
+        },
+        "commit": {
+            "sha": VALID_COMMIT_SHA,
+            "ref": "main",
+            "timestampUtc": "2026-12-24T07:30:00Z",
+            "workflow": workflow,
+            "runId": run_id,
+            "benchmarksSha256": digest,
+        },
+        "benchmarks": benchmarks,
+    }
+
+
 def _build_valid_macrobenchmark_candidate(
     *,
     physical: bool = False,
@@ -302,7 +347,7 @@ def _build_valid_opensim_live_latency_candidate(
 
 def _build_valid_opensim_workload_candidate(
     *,
-    workflow: str = "Benchmark Baseline Refresh",
+    workflow: str = "OpenSim Workload Baseline Refresh",
     run_id: str = "51530001234",
 ) -> dict:
     benchmarks: dict[str, dict] = {
@@ -363,14 +408,17 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
 
         # Mirror the real refresh workflows, guardrails, and current baselines into temp repo.
         rel_files = (
+            ".github/workflows/benchmark-baseline-refresh.yml",
             ".github/workflows/macrobenchmark-baseline-refresh.yml",
             ".github/workflows/pss-soak-baseline-refresh.yml",
             ".github/workflows/thermal-stability-baseline-refresh.yml",
             ".github/workflows/physical-device-lab.yml",
             ".github/workflows/opensim-live-latency-baseline-refresh.yml",
-            ".github/workflows/benchmark-baseline-refresh.yml",
+            ".github/workflows/opensim-workload-baseline-refresh.yml",
             ".github/workflows/reusable-verify.yml",
             "tools/ci/check_repo_guardrails.sh",
+            "tools/ci/device_baseline_ratchet.json",
+            "tools/ci/benchmark_baseline.json",
             "tools/ci/macrobenchmark_baseline.json",
             "tools/ci/macrobenchmark_baseline_physical.json",
             "tools/ci/pss_soak_baseline.json",
@@ -398,6 +446,11 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         return target
 
     def _populate_all_valid_candidates(self) -> None:
+        self._write_candidate(
+            "jvm",
+            "benchmark_baseline_candidate.json",
+            _build_valid_jvm_benchmark_candidate(),
+        )
         self._write_candidate(
             "macrobenchmark",
             "macrobenchmark_baseline_candidate.json",
@@ -463,6 +516,8 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self._populate_all_valid_candidates()
         original_physical = (self.root / "tools/ci/macrobenchmark_baseline_physical.json").read_text(encoding="utf-8")
         original_profile = (self.root / "app/src/main/baseline-prof.txt").read_text(encoding="utf-8")
+        original_reusable = (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
+        original_pdl = (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
         summary_path = self.root / "build/reports/summary.md"
 
         validated, ratchets, summary = promote_device_baselines.promote_baselines(
@@ -503,10 +558,19 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertIn('PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"', guardrails)
         self.assertIn('STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"', guardrails)
 
-        reusable = (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
-        self.assertIn("EMULATOR_MACROBENCHMARK_FAIL_ON_NEW: '1'", reusable)
-        pdl = (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
-        self.assertIn("PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '0'", pdl)
+        ratchet_config = json.loads(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+        )
+        self.assertTrue(ratchet_config["emulatorMacrobenchmarkFailOnNew"])
+        self.assertFalse(ratchet_config["physicalMacrobenchmarkFailOnNew"])
+        self.assertEqual(
+            (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8"),
+            original_reusable,
+        )
+        self.assertEqual(
+            (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8"),
+            original_pdl,
+        )
 
         self.assertEqual(
             (self.root / "tools/ci/macrobenchmark_baseline_physical.json").read_text(encoding="utf-8"),
@@ -550,6 +614,8 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
     def test_physical_scope_promotes_independently_and_flips_physical_ratchets(self) -> None:
         self._populate_all_valid_candidates()
         original_emulator = (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8")
+        original_reusable = (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
+        original_pdl = (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
 
         validated, ratchets, summary = promote_device_baselines.promote_baselines(
             repo_root=self.root,
@@ -578,8 +644,19 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertIn('PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"', guardrails)
         self.assertIn('THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"', guardrails)
 
-        pdl = (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
-        self.assertIn("PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '1'", pdl)
+        ratchet_config = json.loads(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+        )
+        self.assertFalse(ratchet_config["emulatorMacrobenchmarkFailOnNew"])
+        self.assertTrue(ratchet_config["physicalMacrobenchmarkFailOnNew"])
+        self.assertEqual(
+            (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8"),
+            original_reusable,
+        )
+        self.assertEqual(
+            (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8"),
+            original_pdl,
+        )
         self.assertEqual(
             (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8"),
             original_emulator,
@@ -600,6 +677,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             self.root / "tools/ci/macrobenchmark_baseline_physical.json"
         ).read_text(encoding="utf-8")
         original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        original_ratchet = (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
         original_pdl = (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
 
         with self.assertRaises(promote_device_baselines.PromotionValidationError):
@@ -618,6 +696,10 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertEqual(
             (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
             original_guardrails,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8"),
+            original_ratchet,
         )
         self.assertEqual(
             (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8"),
@@ -768,8 +850,123 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             )
         self.assertIn("benchmarksSha256", str(ctx.exception))
 
+    def test_jvm_scope_promotes_baseline_and_activates_jvm_ratchet(self) -> None:
+        self._populate_all_valid_candidates()
+        original_macro = (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8")
+        summary_path = self.root / "build/reports/jvm-summary.md"
+
+        validated, ratchets, summary = promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="jvm",
+            artifacts_dir=self.artifacts_dir,
+            summary_out=summary_path,
+        )
+
+        self.assertEqual([v.artifact_key for v in validated], ["jvm_benchmark"])
+        self.assertTrue(summary_path.is_file())
+        self.assertIn("567890123", summary)
+        self.assertIn("Benchmark Baseline Refresh", summary)
+
+        promoted_jvm = json.loads(
+            (self.root / "tools/ci/benchmark_baseline.json").read_text(encoding="utf-8")
+        )
+        report_benchmarks.validate_baseline_document(
+            promoted_jvm,
+            require_commit=True,
+            require_run_provenance=True,
+            require_max_spread=True,
+        )
+
+        guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"', guardrails)
+        self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertEqual(ratchets, ["check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1"])
+        self.assertEqual(
+            (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8"),
+            original_macro,
+        )
+
+    def test_jvm_scope_rejects_missing_provenance_or_tampered_digest(self) -> None:
+        for field in ("workflow", "runId", "benchmarksSha256"):
+            with self.subTest(missing_field=field):
+                candidate = _build_valid_jvm_benchmark_candidate()
+                del candidate["commit"][field]
+                path = self._write_candidate(
+                    f"jvm-missing-{field}",
+                    "benchmark_baseline_candidate.json",
+                    candidate,
+                )
+                with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                    promote_device_baselines.validate_jvm_benchmark_candidate(
+                        path, repo_root=self.root
+                    )
+                self.assertIn(field, str(ctx.exception))
+
+        tampered = _build_valid_jvm_benchmark_candidate()
+        tampered["benchmarks"]["SampleJvmBenchmarkTest::sample_op"]["median"] = 99.0
+        tampered_path = self._write_candidate(
+            "jvm-tampered",
+            "benchmark_baseline_candidate.json",
+            tampered,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_jvm_benchmark_candidate(
+                tampered_path, repo_root=self.root
+            )
+        self.assertIn("benchmarksSha256", str(ctx.exception))
+
+    def test_jvm_scope_rejects_missing_static_benchmark_metric(self) -> None:
+        suite_path = self.root / "core/src/benchmarkTest/kotlin/app/linkpoint/core/SampleJvmBenchmarkTest.kt"
+        suite_path.parent.mkdir(parents=True, exist_ok=True)
+        suite_path.write_text(
+            'package app.linkpoint.core\n'
+            'class SampleJvmBenchmarkTest {\n'
+            '    fun run() {\n'
+            '        BenchmarkReporter.recordNanos(suite = "SampleJvmBenchmarkTest", metric = "sample_op", samplesNanos = longArrayOf())\n'
+            '        BenchmarkReporter.recordNanos(suite = "SampleJvmBenchmarkTest", metric = "missing_op", samplesNanos = longArrayOf())\n'
+            '    }\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        candidate = _build_valid_jvm_benchmark_candidate()
+        path = self._write_candidate("jvm-incomplete", "benchmark_baseline_candidate.json", candidate)
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_jvm_benchmark_candidate(
+                path, repo_root=self.root
+            )
+        self.assertIn("SampleJvmBenchmarkTest::missing_op", str(ctx.exception))
+
+    def test_jvm_scope_dry_run_validates_without_modifying_repo(self) -> None:
+        self._populate_all_valid_candidates()
+        original_jvm = (self.root / "tools/ci/benchmark_baseline.json").read_text(encoding="utf-8")
+        original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+
+        rc = promote_device_baselines.main(
+            [
+                "--repo-root",
+                str(self.root),
+                "--scope",
+                "jvm",
+                "--artifacts-dir",
+                str(self.artifacts_dir),
+                "--dry-run",
+            ]
+        )
+
+        self.assertEqual(rc, 0)
+        self.assertEqual(
+            (self.root / "tools/ci/benchmark_baseline.json").read_text(encoding="utf-8"),
+            original_jvm,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
+            original_guardrails,
+        )
+
     def test_all_scope_promotes_every_artifact_and_flips_all_ratchets(self) -> None:
         self._populate_all_valid_candidates()
+        original_reusable = (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
+        original_pdl = (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
 
         validated, ratchets, _ = promote_device_baselines.promote_baselines(
             repo_root=self.root,
@@ -777,14 +974,35 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             artifacts_dir=self.artifacts_dir,
         )
 
-        self.assertEqual(len(validated), 10)
-        self.assertEqual(len(ratchets), 11)
+        self.assertEqual(len(validated), 11)
+        self.assertEqual(len(ratchets), 12)
         self.assertTrue((self.root / "app/src/main/startup-prof.txt").is_file())
         self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
         self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())
         guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"', guardrails)
         self.assertIn('OPENSIM_LIVE_LATENCY_STRICT="${OPENSIM_LIVE_LATENCY_STRICT:-1}"', guardrails)
         self.assertIn('OPENSIM_WORKLOAD_STRICT="${OPENSIM_WORKLOAD_STRICT:-1}"', guardrails)
+        ratchet_config = json.loads(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+        )
+        self.assertTrue(ratchet_config["emulatorMacrobenchmarkFailOnNew"])
+        self.assertTrue(ratchet_config["physicalMacrobenchmarkFailOnNew"])
+        self.assertEqual(
+            (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8"),
+            original_reusable,
+        )
+        self.assertEqual(
+            (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8"),
+            original_pdl,
+        )
+        # Re-running ratchets is idempotent once already enabled.
+        self.assertEqual(
+            promote_device_baselines.apply_ci_ratchets(
+                self.root, {item.artifact_key for item in validated}
+            ),
+            [],
+        )
 
     def test_rejects_missing_commit_workflow_run_id_or_digest(self) -> None:
         for field in ("workflow", "runId", "benchmarksSha256"):
@@ -913,6 +1131,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self._populate_all_valid_candidates()
         original_macro = (self.root / "tools/ci/macrobenchmark_baseline.json").read_text(encoding="utf-8")
         original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        original_ratchet = (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
 
         rc = promote_device_baselines.main(
             [
@@ -934,6 +1153,10 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertEqual(
             (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
             original_guardrails,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8"),
+            original_ratchet,
         )
         self.assertFalse((self.root / "app/src/main/startup-prof.txt").exists())
 
@@ -972,6 +1195,8 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         original_thermal = (self.root / "tools/ci/thermal_stability_baseline.json").read_text(encoding="utf-8")
         original_physical = (self.root / "tools/ci/macrobenchmark_baseline_physical.json").read_text(encoding="utf-8")
         original_profile = (self.root / "app/src/main/baseline-prof.txt").read_text(encoding="utf-8")
+        original_reusable = (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
+        original_pdl = (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
         summary_path = self.root / "build/reports/macro-summary.md"
 
         validated, ratchets, summary = promote_device_baselines.promote_baselines(
@@ -1008,10 +1233,19 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertIn('PHYSICAL_THERMAL_STABILITY_STRICT="${PHYSICAL_THERMAL_STABILITY_STRICT:-0}"', guardrails)
         self.assertIn('STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"', guardrails)
 
-        reusable = (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
-        self.assertIn("EMULATOR_MACROBENCHMARK_FAIL_ON_NEW: '1'", reusable)
-        pdl = (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
-        self.assertIn("PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '0'", pdl)
+        ratchet_config = json.loads(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+        )
+        self.assertTrue(ratchet_config["emulatorMacrobenchmarkFailOnNew"])
+        self.assertFalse(ratchet_config["physicalMacrobenchmarkFailOnNew"])
+        self.assertEqual(
+            (self.root / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8"),
+            original_reusable,
+        )
+        self.assertEqual(
+            (self.root / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8"),
+            original_pdl,
+        )
 
         self.assertEqual(
             (self.root / "tools/ci/pss_soak_baseline.json").read_text(encoding="utf-8"),
@@ -1034,7 +1268,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             ratchets,
             [
                 "check_repo_guardrails.sh: EMULATOR_MACROBENCHMARK_STRICT=1",
-                "reusable-verify.yml: EMULATOR_MACROBENCHMARK_FAIL_ON_NEW=1 (--fail-on-new)",
+                "device_baseline_ratchet.json: emulatorMacrobenchmarkFailOnNew=true (--fail-on-new)",
             ],
         )
 
@@ -1069,13 +1303,219 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             original_guardrails,
         )
 
+    def test_granular_scopes_promote_independently_and_flip_only_their_ratchets(self) -> None:
+        all_guardrail_flags = (
+            "JVM_BENCHMARK_STRICT",
+            "EMULATOR_MACROBENCHMARK_STRICT",
+            "PSS_SOAK_STRICT",
+            "THERMAL_STABILITY_STRICT",
+            "STRICT_BASELINE_PROFILE",
+            "PHYSICAL_MACROBENCHMARK_STRICT",
+            "PHYSICAL_PSS_SOAK_STRICT",
+            "PHYSICAL_THERMAL_STABILITY_STRICT",
+            "OPENSIM_LIVE_LATENCY_STRICT",
+            "OPENSIM_WORKLOAD_STRICT",
+        )
+        cases = (
+            (
+                "pss-soak",
+                [("pss-soak", "pss_soak_baseline_candidate.json", _build_valid_pss_soak_candidate())],
+                ["pss_soak"],
+                ["tools/ci/pss_soak_baseline.json"],
+                {"PSS_SOAK_STRICT"},
+                False,
+                False,
+                ["check_repo_guardrails.sh: PSS_SOAK_STRICT=1"],
+            ),
+            (
+                "thermal-stability",
+                [("thermal", "thermal_stability_baseline_candidate.json", _build_valid_thermal_candidate())],
+                ["thermal_stability"],
+                ["tools/ci/thermal_stability_baseline.json"],
+                {"THERMAL_STABILITY_STRICT"},
+                False,
+                False,
+                ["check_repo_guardrails.sh: THERMAL_STABILITY_STRICT=1"],
+            ),
+            (
+                "opensim-live-latency",
+                [
+                    (
+                        "opensim-live-latency",
+                        "opensim_live_latency_baseline_candidate.json",
+                        _build_valid_opensim_live_latency_candidate(),
+                    )
+                ],
+                ["opensim_live_latency"],
+                ["tools/ci/opensim_live_latency_baseline.json"],
+                {"OPENSIM_LIVE_LATENCY_STRICT"},
+                False,
+                False,
+                ["check_repo_guardrails.sh: OPENSIM_LIVE_LATENCY_STRICT=1"],
+            ),
+            (
+                "opensim-workload",
+                [
+                    (
+                        "opensim-workload",
+                        "opensim_workload_baseline_candidate.json",
+                        _build_valid_opensim_workload_candidate(),
+                    )
+                ],
+                ["opensim_workload"],
+                ["tools/ci/opensim_workload_baseline.json"],
+                {"OPENSIM_WORKLOAD_STRICT"},
+                False,
+                False,
+                ["check_repo_guardrails.sh: OPENSIM_WORKLOAD_STRICT=1"],
+            ),
+            (
+                "physical-macrobenchmark",
+                [
+                    (
+                        "physical-macrobenchmark",
+                        "macrobenchmark_baseline_physical_candidate.json",
+                        _build_valid_macrobenchmark_candidate(
+                            physical=True,
+                            workflow="Physical Device Lab (Vulkan & OpenGL ES)",
+                            run_id="456789012",
+                        ),
+                    )
+                ],
+                ["physical_macrobenchmark"],
+                ["tools/ci/macrobenchmark_baseline_physical.json"],
+                {"PHYSICAL_MACROBENCHMARK_STRICT"},
+                False,
+                True,
+                [
+                    "check_repo_guardrails.sh: PHYSICAL_MACROBENCHMARK_STRICT=1",
+                    "device_baseline_ratchet.json: physicalMacrobenchmarkFailOnNew=true (--fail-on-new)",
+                ],
+            ),
+            (
+                "physical-instrumentation",
+                [
+                    (
+                        "physical-instrumentation",
+                        "pss_soak_baseline_physical_candidate.json",
+                        _build_valid_pss_soak_candidate(physical=True, run_id="456789012"),
+                    ),
+                    (
+                        "physical-instrumentation",
+                        "thermal_stability_baseline_physical_candidate.json",
+                        _build_valid_thermal_candidate(physical=True, run_id="456789012"),
+                    ),
+                ],
+                ["physical_pss_soak", "physical_thermal_stability"],
+                [
+                    "tools/ci/pss_soak_baseline_physical.json",
+                    "tools/ci/thermal_stability_baseline_physical.json",
+                ],
+                {"PHYSICAL_PSS_SOAK_STRICT", "PHYSICAL_THERMAL_STABILITY_STRICT"},
+                False,
+                False,
+                [
+                    "check_repo_guardrails.sh: PHYSICAL_PSS_SOAK_STRICT=1",
+                    "check_repo_guardrails.sh: PHYSICAL_THERMAL_STABILITY_STRICT=1",
+                ],
+            ),
+        )
+
+        for (
+            scope,
+            candidates,
+            expected_keys,
+            expected_targets,
+            expected_strict_flags,
+            expected_emu_fail_on_new,
+            expected_phys_fail_on_new,
+            expected_ratchets,
+        ) in cases:
+            with self.subTest(scope=scope):
+                # Reset temp repo and artifacts for each isolated scope run.
+                shutil.rmtree(self.root)
+                shutil.rmtree(self.artifacts_dir)
+                self.artifacts_dir.mkdir(parents=True)
+                self.tearDown()
+                self.setUp()
+
+                for subdir, filename, payload in candidates:
+                    self._write_candidate(subdir, filename, payload)
+
+                summary_path = self.root / f"build/reports/{scope}-summary.md"
+                validated, ratchets, summary = promote_device_baselines.promote_baselines(
+                    repo_root=self.root,
+                    scope=scope,
+                    artifacts_dir=self.artifacts_dir,
+                    summary_out=summary_path,
+                )
+
+                self.assertEqual([v.artifact_key for v in validated], expected_keys)
+                self.assertEqual(ratchets, expected_ratchets)
+                self.assertTrue(summary_path.is_file())
+                self.assertIn(scope, summary)
+                for target_rel in expected_targets:
+                    self.assertTrue((self.root / target_rel).is_file())
+
+                guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+                for flag in all_guardrail_flags:
+                    expected_val = "1" if flag in expected_strict_flags else "0"
+                    self.assertIn(f'{flag}="${{{flag}:-{expected_val}}}"', guardrails)
+
+                ratchet_config = json.loads(
+                    (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+                )
+                self.assertEqual(
+                    ratchet_config["emulatorMacrobenchmarkFailOnNew"],
+                    expected_emu_fail_on_new,
+                )
+                self.assertEqual(
+                    ratchet_config["physicalMacrobenchmarkFailOnNew"],
+                    expected_phys_fail_on_new,
+                )
+
     def test_promotion_workflow_requires_verified_run_identity_and_digest(self) -> None:
         workflow = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(encoding="utf-8")
         for requirement in (
+            '- jvm',
             '- emulator-macrobenchmark',
+            '- pss-soak',
+            '- thermal-stability',
+            '- emulator',
+            '- profile',
+            '- emulator-and-profile',
+            '- physical-macrobenchmark',
+            '- physical-instrumentation',
+            '- physical',
+            '- opensim-live-latency',
+            '- opensim-workload',
+            '- opensim',
+            '- all',
+            'has_verified_candidate "benchmark-baseline-refresh.yml" "benchmark-baseline-candidate-"',
+            'SCOPES+=("jvm")',
+            'has_verified_candidate "macrobenchmark-baseline-refresh.yml" "macrobenchmark-baseline-candidate-"',
             'SCOPES+=("emulator-macrobenchmark")',
-            'SCOPES+=("physical")',
+            'has_verified_candidate "pss-soak-baseline-refresh.yml" "pss-soak-baseline-candidate-"',
+            'SCOPES+=("pss-soak")',
+            'has_verified_candidate "thermal-stability-baseline-refresh.yml" "thermal-stability-baseline-candidate-"',
+            'SCOPES+=("thermal-stability")',
+            'has_verified_candidate "baseline-profile-refresh.yml" "baseline-profile-candidate-"',
+            'SCOPES+=("profile")',
+            'has_verified_candidate "physical-device-lab.yml" "physical-lab-macrobenchmark-reports-"',
+            'SCOPES+=("physical-macrobenchmark")',
+            'has_verified_candidate "physical-device-lab.yml" "physical-lab-instrumentation-reports-"',
+            'SCOPES+=("physical-instrumentation")',
+            'has_verified_candidate "opensim-live-latency-baseline-refresh.yml" "opensim-live-latency-baseline-candidate-"',
+            'SCOPES+=("opensim-live-latency")',
+            'has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-"',
+            'SCOPES+=("opensim-workload")',
+            'jvm|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical|opensim-live-latency|opensim-workload|opensim|all)',
             'if [ "${SCOPE}" = "emulator-macrobenchmark" ]',
+            'if [ "${SCOPE}" = "pss-soak" ]',
+            'if [ "${SCOPE}" = "thermal-stability" ]',
+            'if [ "${SCOPE}" = "physical-macrobenchmark" ] || [ "${SCOPE}" = "physical-instrumentation" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]',
+            'if [ "${SCOPE}" = "opensim-live-latency" ]',
+            'if [ "${SCOPE}" = "opensim-workload" ]',
             '.workflow_id == $workflow_id',
             '.head_repository.full_name == $repo',
             '.head_branch == "main"',
@@ -1088,9 +1528,20 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'physical-lab-instrumentation-reports-',
             'tools/ci/pss_soak_baseline_physical.json',
             'tools/ci/thermal_stability_baseline_physical.json',
+            'tools/ci/device_baseline_ratchet.json',
+            'BRANCH="chore/promote-device-baselines-${SCOPE}"',
+            'needs.resolve-scopes.result == \'success\'',
+            "(needs.collect-candidates.result == 'success' || needs.collect-candidates.result == 'failure')",
+            'actions/create-github-app-token@',
+            'vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID',
+            'secrets.PR_AUDIT_APP_PRIVATE_KEY',
+            'secrets.PR_AUTOMATION_TOKEN',
+            'HAS_CUSTOM_TOKEN',
+            'available=false',
             'opensim_latency_run_id',
             'opensim_workload_run_id',
             'opensim-live-latency-baseline-candidate-',
+            'opensim-workload-baseline-refresh.yml',
             'opensim-workload-baseline-candidate-',
             'tools/ci/opensim_live_latency_baseline.json',
             'tools/ci/opensim_workload_baseline.json',
@@ -1098,8 +1549,62 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             '--draft',
         ):
             self.assertIn(requirement, workflow)
+        self.assertNotIn('SCOPES+=("physical")', workflow)
         self.assertNotIn('git push --force', workflow)
         self.assertNotIn('gh run download', workflow)
+        self.assertNotIn('workflows: write', workflow)
+        self.assertNotIn('chore/promote-device-baselines-${SCOPE}-${GITHUB_RUN_ID}', workflow)
+        self.assertNotIn('.github/workflows/reusable-verify.yml', workflow)
+        self.assertNotIn('.github/workflows/physical-device-lab.yml', workflow)
+
+    def test_physical_device_lab_emits_instrumentation_candidates_without_disabling_regression_gating(self) -> None:
+        pdl = (REPO_ROOT / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            'if [ -n "${DEVICE_MODEL}" ] && [ -n "${DEVICE_OS_VERSION}" ]; then',
+            pdl,
+        )
+        self.assertIn(
+            'PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json)',
+            pdl,
+        )
+        self.assertIn(
+            'THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json)',
+            pdl,
+        )
+        self.assertIn('PSS_SOAK_ARGS+=(--no-fail-on-regression)', pdl)
+        self.assertIn('THERMAL_ARGS+=(--no-fail-on-regression)', pdl)
+        self.assertNotIn(
+            'PSS_SOAK_ARGS+=(--write-baseline build/reports/physical-lab/pss_soak_baseline_physical_candidate.json --no-fail-on-regression)',
+            pdl,
+        )
+        self.assertNotIn(
+            'THERMAL_ARGS+=(--write-baseline build/reports/physical-lab/thermal_stability_baseline_physical_candidate.json --no-fail-on-regression)',
+            pdl,
+        )
+
+    def test_consumer_workflows_read_json_ratchet_config_with_calibrated_fallback(self) -> None:
+        ratchet_config = json.loads(
+            (REPO_ROOT / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+        )
+        self.assertEqual(
+            ratchet_config,
+            {
+                "emulatorMacrobenchmarkFailOnNew": False,
+                "physicalMacrobenchmarkFailOnNew": False,
+            },
+        )
+
+        reusable = (REPO_ROOT / ".github/workflows/reusable-verify.yml").read_text(encoding="utf-8")
+        self.assertIn('tools/ci/device_baseline_ratchet.json', reusable)
+        self.assertIn('emulatorMacrobenchmarkFailOnNew', reusable)
+        self.assertIn('benchmarksSha256', reusable)
+        self.assertNotIn("EMULATOR_MACROBENCHMARK_FAIL_ON_NEW: '0'", reusable)
+
+        pdl = (REPO_ROOT / ".github/workflows/physical-device-lab.yml").read_text(encoding="utf-8")
+        self.assertIn('tools/ci/device_baseline_ratchet.json', pdl)
+        self.assertIn('physicalMacrobenchmarkFailOnNew', pdl)
+        self.assertIn('benchmarksSha256', pdl)
+        self.assertNotIn("PHYSICAL_MACROBENCHMARK_FAIL_ON_NEW: '0'", pdl)
 
     def test_cli_returns_nonzero_when_candidate_missing(self) -> None:
         rc = promote_device_baselines.main(

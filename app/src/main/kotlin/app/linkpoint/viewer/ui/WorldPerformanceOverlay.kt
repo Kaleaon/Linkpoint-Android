@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -48,6 +49,7 @@ import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
+import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -64,12 +66,14 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalColors
+import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.pipBoyTelemetryColors
 import app.linkpoint.viewer.ui.components.resolveCyberpunkFpsRatio
 import app.linkpoint.viewer.ui.components.resolvePipBoyFpsGaugeSegments
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
+import kotlin.math.roundToInt
 
 /**
  * Expanded live Performance Monitor Overlay displayed on [WorldScreen] when activated from
@@ -93,9 +97,13 @@ internal fun WorldPerformanceMonitorOverlay(
     thermalGovernor: ThermalGovernorTelemetry? = stats.thermalGovernor,
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxHeight: Dp = Dp.Unspecified,
+    telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.ADVANCED,
+    expanded: Boolean = true,
+    onToggleExpanded: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val isAdvanced = telemetryVerbosity == TelemetryVerbosity.ADVANCED
     var assetSectionExpanded by rememberSaveable { mutableStateOf(false) }
     var networkSectionExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -138,10 +146,6 @@ internal fun WorldPerformanceMonitorOverlay(
     } else {
         "—"
     }
-    val gpuFrameText = formatGpuFrameText(
-        gpuFrameMs = stats.gpuFrameMs,
-        gpuDurationSource = stats.gpuDurationSource,
-    )
     val sourceBadge = stringResource(R.string.world_world_performance_source_render_loop)
     val hasPhaseSamples = hasPacingSamples ||
         stats.syncPhaseMs > 0f ||
@@ -159,8 +163,9 @@ internal fun WorldPerformanceMonitorOverlay(
     val nativePssText = if (stats.nativePssMb >= 0) "${stats.nativePssMb}" else "—"
     val gfxPssText = if (stats.graphicsPssMb >= 0) "${stats.graphicsPssMb}" else "—"
     val totalPssText = if (stats.totalPssMb >= 0) "${stats.totalPssMb}" else "—"
+    val effectiveGpuDurationMs = stats.gpuDurationMeanMs ?: stats.gpuFrameMs.takeIf { it > 0f }
     val gpuTimeText = formatGpuTimeText(
-        gpuDurationMeanMs = stats.gpuDurationMeanMs,
+        gpuDurationMeanMs = effectiveGpuDurationMs,
         gpuDurationSource = stats.gpuDurationSource,
     )
     val simFpsText = stats.simFps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
@@ -209,14 +214,16 @@ internal fun WorldPerformanceMonitorOverlay(
     } else {
         null
     }
-    val pipBoyColors = if (isPipBoy) {
-        pipBoyTelemetryColors(
-            colorScheme = cs,
-            accentColor = fpsColor,
-            surfaceBackground = look.viewportOverlaySurface,
-        )
-    } else {
-        null
+    val pipBoyColors = remember(isPipBoy, cs, fpsColor, look.viewportOverlaySurface) {
+        if (isPipBoy) {
+            pipBoyTelemetryColors(
+                colorScheme = cs,
+                accentColor = fpsColor,
+                surfaceBackground = look.viewportOverlaySurface,
+            )
+        } else {
+            null
+        }
     }
     val cyberpunkColors = if (isCyberpunk) {
         cyberpunkTacticalColors(
@@ -235,9 +242,10 @@ internal fun WorldPerformanceMonitorOverlay(
     val bodyTextStyle = MaterialTheme.typography.labelSmall
         .withTelemetryTabularMono()
         .scaledForHudOverlay(clampedScale, minMetadataDp)
+    val isCompactBudget = maxHeight != Dp.Unspecified && maxHeight <= 140.dp
     val horizontalPad = (10f * clampedScale).dp
-    val verticalPad = (6f * clampedScale).dp
-    val rowSpacing = (3f * clampedScale).dp
+    val verticalPad = if (isCompactBudget) 2.dp else (6f * clampedScale).dp
+    val rowSpacing = if (isCompactBudget) 2.dp else (3f * clampedScale).dp
     val headerGap = (6f * clampedScale).dp
     val speedIconSize = (16f * clampedScale).dp
     val heightCapModifier = if (maxHeight != Dp.Unspecified) {
@@ -306,24 +314,56 @@ internal fun WorldPerformanceMonitorOverlay(
                         .testTag("world_perf_overlay_cyberpunk_telemetry_rule"),
                 )
             }
+            val expandedStateLabel = stringResource(R.string.a11y_state_expanded)
+            val collapsedStateLabel = stringResource(R.string.a11y_state_collapsed)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(headerGap),
             ) {
-                Icon(
-                    imageVector = LinkpointIcons.System.PerformanceFps,
-                    contentDescription = null,
-                    tint = fpsColor,
-                    modifier = Modifier.size(speedIconSize),
-                )
-                Text(
-                    text = stringResource(R.string.world_world_performance_perf_fps, stats.engineLabel, fpsText, stats.targetFps, frameTimeText),
-                    style = headerTextStyle,
-                    color = fpsColor,
-                    modifier = Modifier
+                val headerContentModifier = if (onToggleExpanded != null) {
+                    Modifier
                         .weight(1f)
-                        .semantics { heading() },
-                )
+                        .defaultMinSize(minHeight = HUD_MIN_TOUCH_TARGET)
+                        .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                        .linkpointExpandableState(
+                            expanded = expanded,
+                            expandedStateLabel = expandedStateLabel,
+                            collapsedStateLabel = collapsedStateLabel,
+                        )
+                        .testTag("world_perf_overlay_header_toggle")
+                } else {
+                    Modifier.weight(1f)
+                }
+                Row(
+                    modifier = headerContentModifier,
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(headerGap),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.PerformanceFps,
+                        contentDescription = null,
+                        tint = fpsColor,
+                        modifier = Modifier.size(speedIconSize),
+                    )
+                    Text(
+                        text = stringResource(R.string.world_world_performance_perf_fps, stats.engineLabel, fpsText, stats.targetFps, frameTimeText),
+                        style = headerTextStyle,
+                        color = fpsColor,
+                        maxLines = if (expanded) Int.MAX_VALUE else 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { heading() },
+                    )
+                    if (onToggleExpanded != null) {
+                        Icon(
+                            imageVector = if (expanded) LinkpointIcons.Nav.ChevronUp else LinkpointIcons.Nav.ChevronDown,
+                            contentDescription = null,
+                            tint = cs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
                 ThemedIconButton(
                     onClick = onDisableOverlay,
                     modifier = Modifier
@@ -339,223 +379,228 @@ internal fun WorldPerformanceMonitorOverlay(
                 }
             }
 
-            ThemedHorizontalDivider(
-                style = ThemedDividerStyle.SUBTLE,
-                color = stargateColors?.divider ?: pipBoyColors?.border ?: cyberpunkColors?.divider ?: Color.Unspecified,
-            )
-
-            Text(
-                text = stringResource(
-                    R.string.world_world_performance_pacing_percentiles_jank,
-                    p50Text,
-                    p95Text,
-                    p99Text,
-                    jankText,
-                ),
-                style = bodyTextStyle,
-                color = cs.onSurface,
-                modifier = Modifier.testTag("world_perf_overlay_pacing_row"),
-            )
-            Text(
-                text = stringResource(
-                    R.string.world_world_performance_cpu_gpu_ui_source,
-                    cpuFrameText,
-                    gpuFrameText,
-                    sourceBadge,
-                ),
-                style = bodyTextStyle,
-                color = cs.onSurface,
-                modifier = Modifier.testTag("world_perf_overlay_cpu_gpu_row"),
-            )
-            Text(
-                text = stringResource(
-                    R.string.world_world_performance_gpu_sim_net_j2k,
-                    gpuTimeText,
-                    simFpsText,
-                    timeDilationText,
-                    pingText,
-                    lossText,
-                    eqLatencyText,
-                    j2kDecodeText,
-                    cacheHitText,
-                ),
-                style = bodyTextStyle,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("world_perf_overlay_gpu_sim_net_j2k_row"),
-            )
-            Text(
-                text = stringResource(
-                    R.string.world_world_performance_phases_sync_skin_ui_swap,
-                    syncPhaseText,
-                    skinPhaseText,
-                    uiPhaseText,
-                    swapPhaseText,
-                ),
-                style = bodyTextStyle,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("world_perf_overlay_phases_row"),
-            )
-            Text(
-                text = stringResource(
-                    R.string.world_world_performance_draw_calls_ktris,
-                    drawCallsText,
-                    kTrisText,
-                ),
-                style = bodyTextStyle,
-                color = cs.onSurface,
-                modifier = Modifier.testTag("world_perf_overlay_draw_load_row"),
-            )
-            Text(
-                text = stringResource(R.string.world_world_performance_scene_drawn_culled_lights_water, stats.drawn, stats.objectsInRegion, stats.culled, stats.lights, stats.waterPrims),
-                style = bodyTextStyle,
-                color = cs.onSurface,
-            )
-            Text(
-                text = stringResource(R.string.world_world_performance_avatars_att_gpu_skin_jelly, stats.avatars, stats.attachments, stats.gpuSkinned, stats.jellyDolls),
-                style = bodyTextStyle,
-                color = cs.onSurface,
-            )
-            val onLabel = stringResource(R.string.world_always_run_state_on)
-            val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
-            val gpuOverloadText = (thermalGovernor?.gpuOverloaded ?: stats.gpuOverloaded)
-                ?.let { if (it) onLabel else offLabel } ?: "—"
-            Text(
-                text = stringResource(
-                    R.string.world_perf_overlay_thermal,
-                    budgetTierText,
-                    thermalPressureText,
-                    thermalHeadroomText,
-                    gameModeText,
-                    gpuOverloadText,
-                ),
-                style = bodyTextStyle,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("world_perf_overlay_thermal_row"),
-            )
-            Text(
-                text = stringResource(
-                    R.string.world_world_performance_memory_gpu_pss,
-                    trackedGpuMb,
-                    vramBudgetMb,
-                    stats.textureMemoryMb,
-                    stats.geometryMemoryMb,
-                    stats.shadowBufferMemoryMb,
-                    nativePssText,
-                    gfxPssText,
-                    totalPssText,
-                ),
-                style = bodyTextStyle,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("world_perf_overlay_memory_row"),
-            )
-            Text(
-                text = stringResource(
-                    R.string.world_world_performance_vram_mb_sync_csm_ibl,
-                    trackedGpuMb,
-                    vramBudgetMb,
-                    syncLabel,
-                    if (stats.sunShadowsActive) onLabel else offLabel,
-                    if (stats.dynamicSkyIbl) onLabel else offLabel,
-                ),
-                style = bodyTextStyle,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(
-                    R.string.world_world_performance_queue_m_t_fail_ptcl,
-                    stats.meshesPending,
-                    stats.texturesPending,
-                    stats.meshesFailed,
-                    stats.particles,
-                    preloadTelemetry.totalMipsDecoded,
-                    preloadTelemetry.totalMipsUpgraded,
-                    if (diagnosticHudEnabled) onLabel else offLabel,
-                ),
-                style = bodyTextStyle,
-                color = cs.onSurfaceVariant,
-            )
-
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-            PerfOverlaySectionToggle(
-                title = stringResource(R.string.world_perf_overlay_section_asset_pipeline),
-                expanded = assetSectionExpanded,
-                onToggle = { assetSectionExpanded = !assetSectionExpanded },
-                testTag = "world_perf_overlay_asset_toggle",
-                textStyle = bodyTextStyle.copy(fontWeight = FontWeight.SemiBold),
-            )
-            if (assetSectionExpanded) {
-                PerfOverlayAssetSection(
-                    assetTelemetry = assetTelemetry,
-                    streamerStats = streamerStats,
-                    gpuTextureEvictions = stats.gpuTextureEvictions,
-                    gpuTextureEvictedBytes = stats.gpuTextureEvictedBytes,
-                    j2kDecodeMegapixelsPerSec = stats.j2kDecodeMegapixelsPerSec,
-                    j2kDecodeMegabytesPerSec = stats.j2kDecodeMegabytesPerSec,
-                    bodyTextStyle = bodyTextStyle,
-                    rowSpacing = (2f * clampedScale).dp,
+            if (expanded) {
+                ThemedHorizontalDivider(
+                    style = ThemedDividerStyle.SUBTLE,
+                    color = stargateColors?.divider ?: pipBoyColors?.border ?: cyberpunkColors?.divider ?: Color.Unspecified,
                 )
-            }
 
-            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-            PerfOverlaySectionToggle(
-                title = stringResource(R.string.world_perf_overlay_section_network_sim),
-                expanded = networkSectionExpanded,
-                onToggle = { networkSectionExpanded = !networkSectionExpanded },
-                testTag = "world_perf_overlay_network_toggle",
-                textStyle = bodyTextStyle.copy(fontWeight = FontWeight.SemiBold),
-            )
-            if (networkSectionExpanded) {
-                PerfOverlayNetworkSection(
-                    networkTelemetry = networkTelemetry,
-                    assetTelemetry = assetTelemetry,
-                    simTelemetry = simTelemetry,
-                    bodyTextStyle = bodyTextStyle,
-                    rowSpacing = (2f * clampedScale).dp,
-                )
-            }
-            val hasArc = avatarComplexity != null && avatarComplexity.hasAnyData
-            val totalArcText = if (hasArc) LocaleFormatters.formatInteger(avatarComplexity.totalNearbyArc.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) else "—"
-            val selfArcText = avatarComplexity?.selfArc?.let { LocaleFormatters.formatInteger(it) } ?: "—"
-            val overLimitText = if (hasArc) LocaleFormatters.formatInteger(avatarComplexity.overLimitCount) else "—"
-            val arcJellyText = if (hasArc) LocaleFormatters.formatInteger(avatarComplexity.jellyDollCount) else "—"
-            val arcLimitText = if (hasArc) {
-                if (avatarComplexity.maxComplexityLimit > 0) {
-                    LocaleFormatters.formatInteger(avatarComplexity.maxComplexityLimit)
-                } else {
-                    "∞"
-                }
-            } else {
-                "—"
-            }
-            Text(
-                text = stringResource(
-                    R.string.world_perf_overlay_arc_summary,
-                    totalArcText,
-                    selfArcText,
-                    overLimitText,
-                    arcJellyText,
-                    arcLimitText,
-                ),
-                style = bodyTextStyle,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.testTag("world_perf_overlay_arc_row"),
-            )
-            if (hasArc && avatarComplexity.topHeaviestAvatars.isNotEmpty()) {
-                val topArcText = avatarComplexity.topHeaviestAvatars.joinToString(", ") { entry ->
-                    val scoreStr = LocaleFormatters.formatInteger(entry.score)
-                    if (entry.isJellyDoll) "$scoreStr(J)" else scoreStr
-                }
                 Text(
                     text = stringResource(
-                        R.string.world_perf_overlay_arc_top,
-                        topArcText,
+                        R.string.world_world_performance_pacing_percentiles_jank,
+                        p50Text,
+                        p95Text,
+                        p99Text,
+                        jankText,
+                    ),
+                    style = bodyTextStyle,
+                    color = cs.onSurface,
+                    modifier = Modifier.testTag("world_perf_overlay_pacing_row"),
+                )
+                Text(
+                    text = stringResource(
+                        R.string.world_world_performance_cpu_gpu_ui_source,
+                        cpuFrameText,
+                        gpuTimeText,
+                        sourceBadge,
+                    ),
+                    style = bodyTextStyle,
+                    color = cs.onSurface,
+                    modifier = Modifier.testTag("world_perf_overlay_cpu_gpu_row"),
+                )
+                Text(
+                    text = stringResource(
+                        R.string.world_world_performance_gpu_sim_net_j2k,
+                        simFpsText,
+                        timeDilationText,
+                        pingText,
+                        lossText,
+                        eqLatencyText,
+                        j2kDecodeText,
+                        cacheHitText,
                     ),
                     style = bodyTextStyle,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("world_perf_overlay_arc_top_row"),
+                    modifier = Modifier.testTag("world_perf_overlay_gpu_sim_net_j2k_row"),
                 )
+                if (isAdvanced) {
+                    Text(
+                        text = stringResource(
+                            R.string.world_world_performance_phases_sync_skin_ui_swap,
+                            syncPhaseText,
+                            skinPhaseText,
+                            uiPhaseText,
+                            swapPhaseText,
+                        ),
+                        style = bodyTextStyle,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("world_perf_overlay_phases_row"),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.world_world_performance_draw_calls_ktris,
+                            drawCallsText,
+                            kTrisText,
+                        ),
+                        style = bodyTextStyle,
+                        color = cs.onSurface,
+                        modifier = Modifier.testTag("world_perf_overlay_draw_load_row"),
+                    )
+                    Text(
+                        text = stringResource(R.string.world_world_performance_scene_drawn_culled_lights_water, stats.drawn, stats.objectsInRegion, stats.culled, stats.lights, stats.waterPrims),
+                        style = bodyTextStyle,
+                        color = cs.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.world_world_performance_avatars_att_gpu_skin_jelly, stats.avatars, stats.attachments, stats.gpuSkinned, stats.jellyDolls),
+                        style = bodyTextStyle,
+                        color = cs.onSurface,
+                    )
+                    val onLabel = stringResource(R.string.world_always_run_state_on)
+                    val offLabel = stringResource(R.string.settings_cellular_data_saver_mode_off)
+                    val gpuOverloadText = (thermalGovernor?.gpuOverloaded ?: stats.gpuOverloaded)
+                        ?.let { if (it) onLabel else offLabel } ?: "—"
+                    Text(
+                        text = stringResource(
+                            R.string.world_perf_overlay_thermal,
+                            budgetTierText,
+                            thermalPressureText,
+                            thermalHeadroomText,
+                            gameModeText,
+                            gpuOverloadText,
+                        ),
+                        style = bodyTextStyle,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("world_perf_overlay_thermal_row"),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.world_world_performance_memory_gpu_pss,
+                            trackedGpuMb,
+                            vramBudgetMb,
+                            stats.textureMemoryMb,
+                            stats.geometryMemoryMb,
+                            stats.shadowBufferMemoryMb,
+                            nativePssText,
+                            gfxPssText,
+                            totalPssText,
+                        ),
+                        style = bodyTextStyle,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("world_perf_overlay_memory_row"),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.world_world_performance_vram_mb_sync_csm_ibl,
+                            trackedGpuMb,
+                            vramBudgetMb,
+                            syncLabel,
+                            if (stats.sunShadowsActive) onLabel else offLabel,
+                            if (stats.dynamicSkyIbl) onLabel else offLabel,
+                        ),
+                        style = bodyTextStyle,
+                        color = cs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.world_world_performance_queue_m_t_fail_ptcl,
+                            stats.meshesPending,
+                            stats.texturesPending,
+                            stats.meshesFailed,
+                            stats.particles,
+                            preloadTelemetry.totalMipsDecoded,
+                            preloadTelemetry.totalMipsUpgraded,
+                            if (diagnosticHudEnabled) onLabel else offLabel,
+                        ),
+                        style = bodyTextStyle,
+                        color = cs.onSurfaceVariant,
+                    )
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    PerfOverlaySectionToggle(
+                        title = stringResource(R.string.world_perf_overlay_section_asset_pipeline),
+                        expanded = assetSectionExpanded,
+                        onToggle = { assetSectionExpanded = !assetSectionExpanded },
+                        testTag = "world_perf_overlay_asset_toggle",
+                        textStyle = bodyTextStyle.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    if (assetSectionExpanded) {
+                        PerfOverlayAssetSection(
+                            assetTelemetry = assetTelemetry,
+                            streamerStats = streamerStats,
+                            gpuTextureEvictions = stats.gpuTextureEvictions,
+                            gpuTextureEvictedBytes = stats.gpuTextureEvictedBytes,
+                            j2kDecodeMegapixelsPerSec = stats.j2kDecodeMegapixelsPerSec,
+                            j2kDecodeMegabytesPerSec = stats.j2kDecodeMegabytesPerSec,
+                            bodyTextStyle = bodyTextStyle,
+                            rowSpacing = (2f * clampedScale).dp,
+                        )
+                    }
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    PerfOverlaySectionToggle(
+                        title = stringResource(R.string.world_perf_overlay_section_network_sim),
+                        expanded = networkSectionExpanded,
+                        onToggle = { networkSectionExpanded = !networkSectionExpanded },
+                        testTag = "world_perf_overlay_network_toggle",
+                        textStyle = bodyTextStyle.copy(fontWeight = FontWeight.SemiBold),
+                    )
+                    if (networkSectionExpanded) {
+                        PerfOverlayNetworkSection(
+                            networkTelemetry = networkTelemetry,
+                            assetTelemetry = assetTelemetry,
+                            simTelemetry = simTelemetry,
+                            bodyTextStyle = bodyTextStyle,
+                            rowSpacing = (2f * clampedScale).dp,
+                        )
+                    }
+                }
+                val hasArc = avatarComplexity != null && avatarComplexity.hasAnyData
+                val totalArcText = if (hasArc) LocaleFormatters.formatInteger(avatarComplexity.totalNearbyArc.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()) else "—"
+                val selfArcText = avatarComplexity?.selfArc?.let { LocaleFormatters.formatInteger(it) } ?: "—"
+                val overLimitText = if (hasArc) LocaleFormatters.formatInteger(avatarComplexity.overLimitCount) else "—"
+                val arcJellyText = if (hasArc) LocaleFormatters.formatInteger(avatarComplexity.jellyDollCount) else "—"
+                val arcLimitText = if (hasArc) {
+                    if (avatarComplexity.maxComplexityLimit > 0) {
+                        LocaleFormatters.formatInteger(avatarComplexity.maxComplexityLimit)
+                    } else {
+                        "∞"
+                    }
+                } else {
+                    "—"
+                }
+                Text(
+                    text = stringResource(
+                        R.string.world_perf_overlay_arc_summary,
+                        totalArcText,
+                        selfArcText,
+                        overLimitText,
+                        arcJellyText,
+                        arcLimitText,
+                    ),
+                    style = bodyTextStyle,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("world_perf_overlay_arc_row"),
+                )
+                if (isAdvanced && hasArc && avatarComplexity.topHeaviestAvatars.isNotEmpty()) {
+                    val topArcText = avatarComplexity.topHeaviestAvatars.joinToString(", ") { entry ->
+                        val scoreStr = LocaleFormatters.formatInteger(entry.score)
+                        val jellySuffix = if (entry.isJellyDoll) "(J)" else ""
+                        val trisStr = LocaleFormatters.formatDecimal(entry.triangleEstimate / 1000f, decimals = 1)
+                        "$scoreStr$jellySuffix (${entry.attachmentCount}att/${trisStr}k)"
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.world_perf_overlay_arc_top,
+                            topArcText,
+                        ),
+                        style = bodyTextStyle,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("world_perf_overlay_arc_top_row"),
+                    )
+                }
             }
         }
     }
@@ -836,6 +881,41 @@ private fun PerfOverlayNetworkSection(
     } else {
         "—"
     }
+    val simObjectsText = if (hasSim) {
+        simTelemetry.simObjects?.let { LocaleFormatters.formatInteger(it) } ?: "—"
+    } else {
+        "—"
+    }
+    val simActiveObjectsText = if (hasSim) {
+        simTelemetry.activeObjects?.let { LocaleFormatters.formatInteger(it) } ?: "—"
+    } else {
+        "—"
+    }
+    val simSpareMsText = if (hasSim) {
+        simTelemetry.spareTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    } else {
+        "—"
+    }
+    val simSleepMsText = if (hasSim) {
+        simTelemetry.sleepTimeMs?.let { LocaleFormatters.formatMilliseconds(it) } ?: "—"
+    } else {
+        "—"
+    }
+    val simScriptIpsText = if (hasSim) {
+        simTelemetry.scriptIps?.let { LocaleFormatters.formatInteger(it.roundToInt()) } ?: "—"
+    } else {
+        "—"
+    }
+    val simInPpsText = if (hasSim) {
+        simTelemetry.inPps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+    } else {
+        "—"
+    }
+    val simOutPpsText = if (hasSim) {
+        simTelemetry.outPps?.let { LocaleFormatters.formatDecimal(it, decimals = 1) } ?: "—"
+    } else {
+        "—"
+    }
 
     Column(
         modifier = Modifier.testTag("world_perf_overlay_network_section"),
@@ -920,6 +1000,29 @@ private fun PerfOverlayNetworkSection(
             style = bodyTextStyle,
             color = cs.onSurfaceVariant,
             modifier = Modifier.testTag("world_perf_overlay_network_sim_times_row"),
+        )
+        Text(
+            text = stringResource(
+                R.string.world_perf_overlay_network_sim_objects,
+                simObjectsText,
+                simActiveObjectsText,
+                simSpareMsText,
+                simSleepMsText,
+            ),
+            style = bodyTextStyle,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_network_sim_objects_row"),
+        )
+        Text(
+            text = stringResource(
+                R.string.world_perf_overlay_network_sim_rates,
+                simScriptIpsText,
+                simInPpsText,
+                simOutPpsText,
+            ),
+            style = bodyTextStyle,
+            color = cs.onSurfaceVariant,
+            modifier = Modifier.testTag("world_perf_overlay_network_sim_rates_row"),
         )
     }
 }

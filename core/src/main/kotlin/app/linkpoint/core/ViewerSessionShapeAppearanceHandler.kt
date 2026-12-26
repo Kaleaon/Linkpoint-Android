@@ -1408,7 +1408,7 @@ internal class ViewerSessionShapeAppearanceHandler(
             val assetType = if (isBodyPart) 13 else 5
             val cleanName = name.trim().take(63)
             val cleanDesc = description.trim().take(127)
-            return createInventoryItemViaUdp(
+            val outcome = createInventoryItemViaUdpWithDiagnostics(
                 circuit = c,
                 folderId = targetFolder,
                 assetType = assetType,
@@ -1419,8 +1419,10 @@ internal class ViewerSessionShapeAppearanceHandler(
                 nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
                 recordSyntheticItemId = false,
                 rejectNullItemId = true,
-            ) ?: throw java.io.IOException(
-                "Timed out waiting for simulator to create wearable \"$cleanName\". Please try again.",
+            )
+            return outcome.item ?: throw java.io.IOException(
+                "Timed out waiting for simulator to create wearable \"$cleanName\" (${outcome.formatTimeoutContext()}). Please try again.",
+                outcome.lastFolderFetchError,
             )
         }
     }

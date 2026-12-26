@@ -50,6 +50,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 2
 
       - name: Enable KVM access when available
@@ -98,7 +99,6 @@ jobs:
         with:
           scope: app-macrobenchmark-full
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors

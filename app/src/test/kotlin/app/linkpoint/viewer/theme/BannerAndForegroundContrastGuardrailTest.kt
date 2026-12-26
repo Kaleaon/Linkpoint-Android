@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ActiveForegroundAlphaScanner
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
@@ -14,6 +13,7 @@ import app.linkpoint.viewer.ui.components.resolveMacAquaHudChipGel
 import app.linkpoint.viewer.ui.components.resolveMacAquaSegmentedTabGel
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
+import app.linkpoint.viewer.ui.components.resolveThemedContainerContrastColor
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
@@ -61,29 +61,26 @@ class BannerAndForegroundContrastGuardrailTest {
                     failures += "$tag: gradientStops must have at least 2 stops"
                     continue
                 }
-
-                // Sample every stop and dense interpolated points across the entire linear gradient.
-                for (i in 0 until banner.gradientStops.lastIndex) {
-                    val start = banner.gradientStops[i]
-                    val end = banner.gradientStops[i + 1]
-                    for (step in 0..4) {
-                        val t = step / 4f
-                        val bg = lerp(start, end, t)
-                        val nameRatio = ColorContrast.contrastRatio(banner.displayNameColor, bg)
-                        if (nameRatio < ColorContrast.WCAG_AA_TEXT) {
-                            failures += "$tag: displayName contrast ${"%.2f".format(nameRatio)}:1 < 4.5:1 at segment $i t=$t"
-                        }
-                        val statusRatio = ColorContrast.contrastRatio(banner.statusLineColor, bg)
-                        if (statusRatio < ColorContrast.WCAG_AA_TEXT) {
-                            failures += "$tag: statusLine contrast ${"%.2f".format(statusRatio)}:1 < 4.5:1 at segment $i t=$t"
-                        }
+                for ((idx, stop) in banner.gradientStops.withIndex()) {
+                    if (stop.alpha < 1f) {
+                        failures += "$tag: gradientStops[$idx] must be opaque (alpha=${stop.alpha})"
                     }
+                }
+
+                // Resident name and status render below the 158dp banner on the main surface.
+                val nameRatio = ColorContrast.contrastRatio(banner.displayNameColor, scheme.surface)
+                if (nameRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$tag: displayName contrast ${"%.2f".format(nameRatio)}:1 < 4.5:1 on surface"
+                }
+                val statusRatio = ColorContrast.contrastRatio(banner.statusLineColor, scheme.surface)
+                if (statusRatio < ColorContrast.WCAG_AA_TEXT) {
+                    failures += "$tag: statusLine contrast ${"%.2f".format(statusRatio)}:1 < 4.5:1 on surface"
                 }
             }
         }
 
         assertTrue(
-            "ProfileScreen hero banner failed WCAG AA (4.5:1) across 128 palette modes:\n" +
+            "ProfileScreen hero header failed WCAG AA (4.5:1) across 128 palette modes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )
@@ -107,13 +104,16 @@ class BannerAndForegroundContrastGuardrailTest {
             )
 
             val fixedBanner = resolveProfileHeroBannerColors(scheme)
-            for (stop in fixedBanner.gradientStops) {
-                val ratio = ColorContrast.contrastRatio(fixedBanner.displayNameColor, stop)
-                assertTrue(
-                    "Expected fixed hero banner stop on $paletteKey to meet 4.5:1, got ${"%.2f".format(ratio)}:1",
-                    ratio >= ColorContrast.WCAG_AA_TEXT,
-                )
-            }
+            val nameRatio = ColorContrast.contrastRatio(fixedBanner.displayNameColor, scheme.surface)
+            assertTrue(
+                "Expected below-banner displayName on $paletteKey to meet 4.5:1 on surface, got ${"%.2f".format(nameRatio)}:1",
+                nameRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
+            val statusRatio = ColorContrast.contrastRatio(fixedBanner.statusLineColor, scheme.surface)
+            assertTrue(
+                "Expected below-banner statusLine on $paletteKey to meet 4.5:1 on surface, got ${"%.2f".format(statusRatio)}:1",
+                statusRatio >= ColorContrast.WCAG_AA_TEXT,
+            )
         }
     }
 
@@ -126,12 +126,10 @@ class BannerAndForegroundContrastGuardrailTest {
                 val cs = buildLinkpointColorScheme(palette, layout)
                 val tag = "${palette.key}+$modeName"
 
-                // 1. ProfileScreen hero banner (displayName + statusLine)
+                // 1. ProfileScreen hero header (displayName + statusLine below banner on surface)
                 val banner = resolveProfileHeroBannerColors(cs)
-                for ((idx, stop) in banner.gradientStops.withIndex()) {
-                    checkContrast(failures, "$tag ProfileScreen displayName stop[$idx]", banner.displayNameColor, stop, ColorContrast.WCAG_AA_TEXT)
-                    checkContrast(failures, "$tag ProfileScreen statusLine stop[$idx]", banner.statusLineColor, stop, ColorContrast.WCAG_AA_TEXT)
-                }
+                checkContrast(failures, "$tag ProfileScreen displayName on surface", banner.displayNameColor, cs.surface, ColorContrast.WCAG_AA_TEXT)
+                checkContrast(failures, "$tag ProfileScreen statusLine on surface", banner.statusLineColor, cs.surface, ColorContrast.WCAG_AA_TEXT)
 
                 // 2. LoginScreen selected favorite & recent location subtitles over selected row bg
                 val loginSelectedBg = ColorContrast.blend(cs.surfaceContainerHigh, cs.primaryContainer, 0.15f)
@@ -176,71 +174,71 @@ class BannerAndForegroundContrastGuardrailTest {
                 val stateTokens = ThemedControlStateTokens.resolve(look, cs)
                 val tag = "${palette.key}+$modeName"
 
-                // Group notice attachment card (InfoScreens.kt): secondaryContainer + onSecondaryContainer
-                checkContrast(
-                    failures,
-                    "$tag InfoScreens attachment status text",
-                    cs.onSecondaryContainer,
-                    cs.secondaryContainer,
-                    ColorContrast.WCAG_AA_TEXT,
+                // All four semantic *Container roles propagated by ThemedSurface -> ThemedButton(OUTLINED):
+                // primaryContainer, secondaryContainer, tertiaryContainer, and errorContainer.
+                val semanticContainerRoles = listOf(
+                    Triple("primaryContainer", cs.primaryContainer, cs.onPrimaryContainer),
+                    Triple("secondaryContainer", cs.secondaryContainer, cs.onSecondaryContainer),
+                    Triple("tertiaryContainer", cs.tertiaryContainer, cs.onTertiaryContainer),
+                    Triple("errorContainer", cs.errorContainer, cs.onErrorContainer),
                 )
-                val declineBorder = resolveThemedContainerOutlinedButtonBorder(
-                    borderColor = cs.onSecondaryContainer,
-                    enabled = true,
-                    isRetroBevel = false,
-                    look = look,
-                    stateTokens = stateTokens,
-                )
-                assertNotNull("$tag decline border should be non-null for non-bevel layouts", declineBorder)
-                val declineBorderColor = (declineBorder!!.brush as SolidColor).value
-                assertEquals(look.controlBorderWidth, declineBorder.width)
-                checkContrast(
-                    failures,
-                    "$tag InfoScreens decline outlined button border",
-                    declineBorderColor,
-                    cs.secondaryContainer,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
+                for ((roleName, containerColor, expectedOnContainer) in semanticContainerRoles) {
+                    val propagatedContrast = resolveThemedContainerContrastColor(containerColor, cs)
+                    assertNotNull("$tag $roleName must resolve a paired on*Container contrast color", propagatedContrast)
+                    val contrastColor = propagatedContrast!!
+                    checkContrast(
+                        failures,
+                        "$tag $roleName paired on*Container text",
+                        expectedOnContainer,
+                        containerColor,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag $roleName propagated outlined button text",
+                        contrastColor,
+                        containerColor,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                    val roleBorder = resolveThemedContainerOutlinedButtonBorder(
+                        borderColor = contrastColor,
+                        enabled = true,
+                        isRetroBevel = false,
+                        look = look,
+                        stateTokens = stateTokens,
+                    )
+                    assertNotNull("$tag $roleName outlined button border should be non-null for non-bevel layouts", roleBorder)
+                    val roleBorderColor = (roleBorder!!.brush as SolidColor).value
+                    assertEquals(look.controlBorderWidth, roleBorder.width)
+                    checkContrast(
+                        failures,
+                        "$tag $roleName propagated outlined button border",
+                        roleBorderColor,
+                        containerColor,
+                        ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
 
-                // SLURL digest panel (ChatIntelligenceUi.kt): tertiaryContainer + onTertiaryContainer
-                checkContrast(
-                    failures,
-                    "$tag ChatIntelligenceUi SLURL text",
-                    cs.onTertiaryContainer,
-                    cs.tertiaryContainer,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
+                // Nested standard surfaces must reset container contrast propagation to null
+                for ((surfaceName, surfaceColor) in listOf(
+                    "surface" to cs.surface,
+                    "surfaceContainer" to cs.surfaceContainer,
+                    "surfaceContainerHigh" to cs.surfaceContainerHigh,
+                    "cardSurface" to look.cardSurface,
+                    "transparent" to Color.Transparent,
+                )) {
+                    assertNull(
+                        "$tag $surfaceName must reset container contrast propagation to null",
+                        resolveThemedContainerContrastColor(surfaceColor, cs),
+                    )
+                }
+
+                // SLURL digest panel (ChatIntelligenceUi.kt): tertiaryContainer + onTertiaryContainer icon check
                 checkContrast(
                     failures,
                     "$tag ChatIntelligenceUi SLURL OpenInNew icon",
                     cs.onTertiaryContainer,
                     cs.tertiaryContainer,
-                    ColorContrast.WCAG_AA_CHROME,
-                )
-
-                // Launch-error banner (NotificationCenterUi.kt): errorContainer + onErrorContainer
-                checkContrast(
-                    failures,
-                    "$tag NotificationCenterUi copy link outlined button text",
-                    cs.onErrorContainer,
-                    cs.errorContainer,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
-                val copyLinkBorder = resolveThemedContainerOutlinedButtonBorder(
-                    borderColor = cs.onErrorContainer,
-                    enabled = true,
-                    isRetroBevel = false,
-                    look = look,
-                    stateTokens = stateTokens,
-                )
-                assertNotNull("$tag copy link border should be non-null for non-bevel layouts", copyLinkBorder)
-                val copyLinkBorderColor = (copyLinkBorder!!.brush as SolidColor).value
-                assertEquals(look.controlBorderWidth, copyLinkBorder.width)
-                checkContrast(
-                    failures,
-                    "$tag NotificationCenterUi copy link outlined button border",
-                    copyLinkBorderColor,
-                    cs.errorContainer,
                     ColorContrast.WCAG_AA_CHROME,
                 )
 

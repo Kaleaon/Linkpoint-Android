@@ -86,6 +86,7 @@ import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusable
@@ -627,6 +628,7 @@ private fun SplitBadgePill(
     val look = LocalLinkpointLook.current
     ThemedSurface(
         modifier = modifier,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.badgeShape,
         containerColor = cs.hudOverlaySurface(look),
         contentColor = cs.onSurface,
@@ -654,7 +656,8 @@ private fun WorldStats.isGpuOverloadedOrConserve(): Boolean {
 private fun resolveLiveSplitPostProcessingSupported(
     context: Context,
     renderBackendStatus: RenderBackendStatus,
-): Boolean = renderBackendStatus.activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
+): Boolean = renderBackendStatus.activeBackend != RenderEngineBackend.FILAMENT ||
+    renderBackendStatus.activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
     RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context, allowEglProbe = false)
 
 internal fun RenderBackendStatus.supportsGles3LiveSplitWipe(): Boolean = activeBackend == RenderEngineBackend.OPENGL_ES && detectedGlesMajor >= 3

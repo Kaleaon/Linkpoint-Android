@@ -1,0 +1,237 @@
+package app.linkpoint.viewer.theme
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.CrtScanlineOverlay
+import app.linkpoint.viewer.ui.LiveDesignPreviewCard
+import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+
+@RunWith(RobolectricTestRunner::class)
+class SystemHighContrastComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun linkpointThemePropagatesHighContrastAndDisablesGlassAndBlur() {
+        var highContrastOverride by mutableStateOf<Boolean?>(null)
+        val effectsAllowingGlass = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+            appBatterySaver = false,
+            hardwareTier = DeviceHardwareTier.STANDARD,
+            motionProfile = MotionProfile.STANDARD,
+        )
+
+        var observedHighContrast = true
+        var observedCrt = false
+        var observedGlass = false
+        var observedBlur = false
+        var observedLook: ResolvedLook? = null
+        var observedTokens: ThemedControlStateTokens? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("aero"),
+                layout = LayoutPacks.byKey("liquid_glass"),
+                crtEffectsEnabled = true,
+                glassEffectsEnabled = true,
+                uiEffectsState = effectsAllowingGlass,
+                highContrastOverride = highContrastOverride,
+            ) {
+                observedHighContrast = LocalHighContrastEnabled.current
+                observedCrt = LocalCrtEffectsEnabled.current
+                observedGlass = LocalGlassEffectsEnabled.current
+                observedBlur = LocalBackdropBlurEnabled.current
+                observedLook = LocalLinkpointLook.current
+                observedTokens = rememberThemedControlStateTokens()
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("Default high contrast must be false when system contrast is standard", observedHighContrast)
+        assertTrue("CRT effects must stay enabled when high contrast is off", observedCrt)
+        assertTrue("Glass effects must stay enabled when high contrast is off", observedGlass)
+        assertTrue("Backdrop blur must stay enabled when high contrast is off", observedBlur)
+        assertEquals(ThemedControlStateTokens.DISABLED_ALPHA, observedTokens?.disabledAlpha ?: 0f, 0.0001f)
+
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        assertTrue("LocalHighContrastEnabled must reflect highContrastOverride=true", observedHighContrast)
+        assertFalse("CRT effects must be disabled when high contrast is active", observedCrt)
+        assertFalse("Glass effects must be disabled when high contrast is active", observedGlass)
+        assertFalse("Backdrop blur must be disabled when high contrast is active", observedBlur)
+        val hcLook = requireNotNull(observedLook)
+        assertEquals(1.0f, hcLook.cardSurface.alpha, 0.0001f)
+        assertEquals(1.0f, hcLook.panelSurface.alpha, 0.0001f)
+        assertEquals(1.0f, hcLook.hudOverlaySurfaceAlpha, 0.0001f)
+        assertTrue(hcLook.controlBorderWidth >= 2.dp)
+        assertFalse(hcLook.paletteBlurEnabled)
+        val hcTokens = requireNotNull(observedTokens)
+        assertTrue(hcTokens.disabledAlpha > ThemedControlStateTokens.DISABLED_ALPHA)
+        assertTrue(hcTokens.disabledAlpha < 1.0f)
+
+        highContrastOverride = false
+        composeRule.waitForIdle()
+        assertFalse("LocalHighContrastEnabled must recompose back to false", observedHighContrast)
+        assertTrue("CRT effects must re-enable when high contrast turns off", observedCrt)
+        assertTrue("Glass effects must re-enable when high contrast turns off", observedGlass)
+        assertTrue("Backdrop blur must re-enable when high contrast turns off", observedBlur)
+        assertEquals(ThemedControlStateTokens.DISABLED_ALPHA, observedTokens.disabledAlpha, 0.0001f)
+    }
+
+    @Test
+    fun linkpointThemeGatesCrtEffectsOnUiEffectsStateSuspensionAndHighContrast() {
+        var highContrastOverride by mutableStateOf(false)
+        var uiEffectsState by mutableStateOf(
+            UiEffectsPolicy.resolve(
+                crtPreference = true,
+                glassPreference = true,
+                appBatterySaver = false,
+                reducedMotion = false,
+                hardwareTier = DeviceHardwareTier.STANDARD,
+                motionProfile = MotionProfile.STANDARD,
+            ),
+        )
+        var observedCrt = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy"),
+                layout = LayoutPacks.byKey("pipboy"),
+                crtEffectsEnabled = true,
+                uiEffectsState = uiEffectsState,
+                highContrastOverride = highContrastOverride,
+            ) {
+                observedCrt = LocalCrtEffectsEnabled.current
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue("CRT effects must be enabled when uiEffectsState permits CRT and high contrast is off", observedCrt)
+
+        uiEffectsState = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+            appBatterySaver = true,
+            reducedMotion = false,
+            hardwareTier = DeviceHardwareTier.STANDARD,
+            motionProfile = MotionProfile.STANDARD,
+        )
+        composeRule.waitForIdle()
+        assertFalse("CRT effects must be disabled when battery saver suspends uiEffectsState", observedCrt)
+
+        uiEffectsState = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+            appBatterySaver = false,
+            reducedMotion = true,
+            hardwareTier = DeviceHardwareTier.STANDARD,
+            motionProfile = MotionProfile.STANDARD,
+        )
+        composeRule.waitForIdle()
+        assertFalse("CRT effects must be disabled when reduced motion disables CRT in uiEffectsState", observedCrt)
+
+        uiEffectsState = UiEffectsPolicy.resolve(
+            crtPreference = true,
+            glassPreference = true,
+            appBatterySaver = false,
+            reducedMotion = false,
+            hardwareTier = DeviceHardwareTier.STANDARD,
+            motionProfile = MotionProfile.STANDARD,
+        )
+        composeRule.waitForIdle()
+        assertTrue("CRT effects must restore once uiEffectsState suspension clears", observedCrt)
+
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        assertFalse("CRT effects must be disabled when high contrast is active even if uiEffectsState permits CRT", observedCrt)
+
+        highContrastOverride = false
+        composeRule.waitForIdle()
+        assertTrue("CRT effects must restore once high contrast clears", observedCrt)
+    }
+
+    @Test
+    fun highContrastSuppressesCrtScanlineOverlayFromTheme() {
+        var highContrastOverride by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy"),
+                layout = LayoutPacks.byKey("pipboy"),
+                crtEffectsEnabled = true,
+                highContrastOverride = highContrastOverride,
+            ) {
+                Box(modifier = Modifier.size(120.dp)) {
+                    CrtScanlineOverlay()
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
+
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+
+        highContrastOverride = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
+    }
+
+    @Test
+    fun highContrastSuppressesCrtOverlayAndOnBadgeInLiveDesignPreviewCard() {
+        var highContrastOverride by mutableStateOf(false)
+        val pipBoyLayout = LayoutPacks.byKey("pipboy")
+        val pipBoyPalette = Palettes.byKey("pipboy")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = pipBoyPalette,
+                layout = pipBoyLayout,
+                crtEffectsEnabled = true,
+                highContrastOverride = highContrastOverride,
+            ) {
+                LiveDesignPreviewCard(
+                    activeLayout = pipBoyLayout,
+                    activePalette = pipBoyPalette,
+                    crtEffectsEnabled = true,
+                    glassEffectsEnabled = false,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
+        val _ = composeRule.onNodeWithText("CRT ON").assertExists()
+
+        highContrastOverride = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertDoesNotExist()
+        composeRule.onNodeWithText("CRT ON").assertDoesNotExist()
+        val _ = composeRule.onNodeWithText("CRT OFF").assertExists()
+
+        highContrastOverride = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("pipboy_crt_scanline_overlay").assertExists()
+        val _ = composeRule.onNodeWithText("CRT ON").assertExists()
+    }
+}

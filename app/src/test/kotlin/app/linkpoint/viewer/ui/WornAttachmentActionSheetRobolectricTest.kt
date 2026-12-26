@@ -471,6 +471,7 @@ class WornAttachmentActionSheetRobolectricTest {
         composeRule.waitForIdle()
 
         val touchNode = composeRule.onNodeWithTag("inventory_sheet_touch_item")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertIsEnabled()

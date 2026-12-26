@@ -51,8 +51,11 @@ import app.linkpoint.core.model.UploadedAssetResult
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.ObjectPhysicsData
@@ -1044,6 +1047,88 @@ class OxpBackupAndImportComposeRobolectricTest {
         )
     }
 
+    @Test
+    fun importWizardDisplaysOutcomeWarningsWhenRenderMaterialsUnavailable() {
+        val selfId = UUID.randomUUID()
+        val normTexId = UUID.randomUUID()
+        val legacyMatId = UUID.randomUUID()
+        val archive = OxpArchive(
+            name = "Legacy_Warning_Build",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root Prim",
+                    position = Vec3(0f, 0f, 0f),
+                    scale = Vec3(1f, 1f, 1f),
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = FaceAppearance.BLANK_ID,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = legacyMatId,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                    permissions = OxpPermissionsMetadata(creatorId = selfId, ownerId = selfId),
+                ),
+            ),
+            assets = mapOf(
+                normTexId to OxpBundledAsset(
+                    assetId = normTexId,
+                    assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                    name = "NormalMap",
+                    extension = "j2c",
+                    bytes = byteArrayOf(1, 2, 3),
+                ),
+            ),
+            legacyMaterials = mapOf(
+                legacyMatId to LegacyMaterial(
+                    diffuseAlphaMode = LegacyAlphaMode.MASK,
+                    alphaMaskCutoff = 128,
+                    normMap = normTexId,
+                ),
+            ),
+        )
+        val fakeSession = FakeUiImportSession(
+            selfId = selfId,
+            pricePerAsset = 10,
+            supportsLegacyMaterials = false,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                OxpImportWizardDialog(
+                    importSession = fakeSession,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialArchive = archive,
+                    initialFileName = "Legacy_Warning_Build.oxp",
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("oxp_import_rez_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            runCatching {
+                composeRule.onNodeWithTag("oxp_import_outcome_warnings").assertExists()
+                true
+            }.getOrDefault(false)
+        }
+        val _ = composeRule.onNodeWithTag("oxp_import_outcome_warnings")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("RenderMaterials", substring = true)
+        assertEquals(0, fakeSession.uploadCallCount)
+    }
+
     class FakeOxpSafProvider : ContentProvider() {
         var queryBehavior: () -> Cursor? = { null }
         var openFileBehavior: (Uri, String) -> ParcelFileDescriptor? = { _, _ -> null }
@@ -1138,6 +1223,8 @@ class OxpBackupAndImportComposeRobolectricTest {
         override val selfId: UUID,
         private val pricePerAsset: Int,
         private val onQuoteRequest: (suspend (callIndex: Int) -> Int)? = null,
+        override val supportsLegacyMaterials: Boolean = true,
+        private val commitLegacyMaterialsResult: Boolean = true,
     ) : OxpImportSession {
         override val state = MutableStateFlow(ConnectionState.CONNECTED)
         override val parcel = MutableStateFlow<ParcelInfo?>(
@@ -1252,6 +1339,11 @@ class OxpBackupAndImportComposeRobolectricTest {
         override fun updateObjectFlexible(localId: Long, params: FlexibleParams?) = Unit
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) = Unit
         override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) = Unit
+        override suspend fun commitLegacyFaceMaterials(
+            localId: Long,
+            faceIndices: Collection<Int>,
+            material: LegacyMaterial?,
+        ): Boolean = commitLegacyMaterialsResult
         override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = true
         override suspend fun flushMaterialUpdates(): Boolean = true
         override fun copyInventoryToTask(localId: Long, item: InventoryItem) = Unit

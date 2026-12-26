@@ -1695,6 +1695,9 @@ class FilamentSharedCoreTest {
         )
 
         val coordinator = SharedAvatarPoseCoordinator()
+        // All-128 visual params decode an active avatar-physics profile; disable physics
+        // detail so this test isolates shape-morph / idle-cadence behaviour.
+        coordinator.avatarPhysicsDetail = 0f
         coordinator.updatePoses(
             scene = scene,
             dt = 0.016f,
@@ -1793,7 +1796,7 @@ class FilamentSharedCoreTest {
         assertTrue("Materials.relight must skip key.hud entries", relightBody.contains("if (!key.hud) applyLight(mi, l)"))
 
         val refogBody = materialsSrc.substringAfter("fun refog(l: Lighting)").substringBefore("private fun applyFogParams(")
-        assertTrue("Materials.refog must skip key.hud entries", refogBody.contains("if (key.blend && !key.hud) applyFogParams(mi, l)"))
+        assertTrue("Materials.refog must skip key.hud entries", refogBody.contains("if (!key.hud) applyFogParams(mi, l)"))
 
         // Materials.retireFromCache must still add HUD instances to retiredInstances for reclamation,
         // while excluding them from retiredUnlitInstances and retiredUnlitBlendInstances.
