@@ -59,7 +59,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -316,10 +315,12 @@ fun HudOverlayLayoutControls(
     showSummary: Boolean = false,
     visibility: HudClusterVisibilitySettings? = null,
     thumbstickPlacement: ThumbstickPlacement = ThumbstickPlacement.LEFT,
-    previewOrientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.fromViewport(
-        viewportWidthDp = LocalConfiguration.current.screenWidthDp.toFloat(),
-        viewportHeightDp = LocalConfiguration.current.screenHeightDp.toFloat(),
-    ),
+    previewOrientation: Hud2dLayoutOrientation = currentLinkpointWindowClass().let { windowClass ->
+        Hud2dLayoutOrientation.fromViewport(
+            viewportWidthDp = windowClass.widthDp,
+            viewportHeightDp = windowClass.heightDp,
+        )
+    },
     onTopEssentialsBarVisibleChange: ((Boolean) -> Unit)? = null,
     onMovementPadVisibleChange: ((Boolean) -> Unit)? = null,
     onActionClusterVisibleChange: ((Boolean) -> Unit)? = null,
