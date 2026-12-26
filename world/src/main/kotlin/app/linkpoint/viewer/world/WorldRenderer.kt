@@ -1480,6 +1480,14 @@ class WorldRenderer(
             projectedLabels.allowAvatarNameplateLabels = value
         }
 
+    override var avatarNameplateConfig: app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
+        get() = projectedLabels.avatarNameplateConfig
+        set(value) {
+            projectedLabels.avatarNameplateConfig = value
+        }
+
+    override fun revealAvatarNameplate(avatarId: UUID, nowMs: Long) = projectedLabels.revealAvatarNameplate(avatarId, nowMs)
+
     override var showComplexityXRay: Boolean
         get() = projectedLabels.showComplexityXRay
         set(value) {

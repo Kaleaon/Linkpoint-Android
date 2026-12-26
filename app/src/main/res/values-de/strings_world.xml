@@ -4533,6 +4533,10 @@
     <string name="world_quick_prefs_audio_section">Audio &amp; Signaltöne</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI-Klänge</string>
     <string name="world_quick_prefs_audio_world">Welt</string>
+    <string name="world_quick_prefs_avatar_group_titles">Gruppentitel</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Kurz</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Aus</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">Ein</string>
     <string name="world_quick_prefs_avatar_nameplates">Avatar-Namensschilder</string>
     <string name="world_quick_prefs_ban_lines_collision">Bei Kollision</string>
     <string name="world_quick_prefs_ban_lines_hide">Ausblenden</string>

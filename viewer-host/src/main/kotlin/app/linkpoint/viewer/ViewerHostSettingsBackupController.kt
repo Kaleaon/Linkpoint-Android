@@ -14,9 +14,15 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.avatarGroupTitleMode
+import app.linkpoint.viewer.data.avatarNameplateBriefSeconds
+import app.linkpoint.viewer.data.avatarNameplateMode
+import app.linkpoint.viewer.data.colorizeContactSetNameplates
+import app.linkpoint.viewer.data.highlightFriendsNameplates
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.data.navigationLayoutSettings
+import app.linkpoint.viewer.data.showOwnNameplate
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
@@ -128,6 +134,12 @@ class ViewerHostSettingsBackupController(
         host.glowOn.value = prefs.glowOn
         host.showHoverText.value = prefs.showHoverText
         host.showAvatarNameplates.value = prefs.showAvatarNameplates
+        host.avatarNameplateMode.value = prefs.avatarNameplateMode
+        host.avatarNameplateBriefSeconds.value = prefs.avatarNameplateBriefSeconds
+        host.avatarGroupTitleMode.value = prefs.avatarGroupTitleMode
+        host.showOwnNameplate.value = prefs.showOwnNameplate
+        host.highlightFriendsNameplates.value = prefs.highlightFriendsNameplates
+        host.colorizeContactSetNameplates.value = prefs.colorizeContactSetNameplates
         host.showChatBubbles.value = prefs.showChatBubbles
         host.chatBubbleOpacity.value = prefs.chatBubbleOpacity
         host.chatBubbleFadeSeconds.value = prefs.chatBubbleFadeSeconds

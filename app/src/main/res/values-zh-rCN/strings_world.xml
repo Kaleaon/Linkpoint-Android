@@ -4359,6 +4359,10 @@
     <string name="world_quick_prefs_audio_section">音频与提示音</string>
     <string name="world_quick_prefs_audio_ui_chimes">界面提示音</string>
     <string name="world_quick_prefs_audio_world">世界</string>
+    <string name="world_quick_prefs_avatar_group_titles">群组头衔</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">短暂显示</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">关闭</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">开启</string>
     <string name="world_quick_prefs_avatar_nameplates">化身名牌</string>
     <string name="world_quick_prefs_ban_lines_collision">碰撞时</string>
     <string name="world_quick_prefs_ban_lines_hide">隐藏</string>

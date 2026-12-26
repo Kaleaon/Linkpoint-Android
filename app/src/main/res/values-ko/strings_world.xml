@@ -4359,6 +4359,10 @@
     <string name="world_quick_prefs_audio_section">오디오 및 차임</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI 효과음</string>
     <string name="world_quick_prefs_audio_world">월드</string>
+    <string name="world_quick_prefs_avatar_group_titles">그룹 칭호</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">잠시 표시</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">끄기</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">켜기</string>
     <string name="world_quick_prefs_avatar_nameplates">아바타 이름표</string>
     <string name="world_quick_prefs_ban_lines_collision">충돌 시</string>
     <string name="world_quick_prefs_ban_lines_hide">숨기기</string>

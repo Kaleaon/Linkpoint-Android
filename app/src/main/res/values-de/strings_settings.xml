@@ -641,6 +641,19 @@
     <string name="settings_auto_send_dictated_chat_summary_on">Aktiviert — Sprachdiktat in der 3D-Chatleiste wird sofort nach Ende der Erkennung gesendet</string>
     <string name="settings_auto_send_dictated_chat_title">Diktierte Nachrichten automatisch senden</string>
     <string name="settings_automation_default_rule_name">Automatische Regel</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_summary">Kontaktgruppenfarben auf 3D-Namensschilder anwenden (blockierte Personen bleiben ungefärbt)</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_title">Kontaktgruppenfarben</string>
+    <string name="settings_avatar_nameplates_fade_label">Ausblenden nach</string>
+    <string name="settings_avatar_nameplates_group_titles_all">Alle</string>
+    <string name="settings_avatar_nameplates_group_titles_label">Gruppentitel</string>
+    <string name="settings_avatar_nameplates_group_titles_off">Aus</string>
+    <string name="settings_avatar_nameplates_group_titles_own">Nur eigener</string>
+    <string name="settings_avatar_nameplates_highlight_friends_summary">Namensschilder von Freunden warm hervorheben</string>
+    <string name="settings_avatar_nameplates_highlight_friends_title">Freunde hervorheben</string>
+    <string name="settings_avatar_nameplates_panel_title">Avatar-Namensschilder</string>
+    <string name="settings_avatar_nameplates_show_own_summary">Eigenen Namen und Gruppentitel über dem Avatar anzeigen</string>
+    <string name="settings_avatar_nameplates_show_own_title">Eigenes Namensschild anzeigen</string>
+    <string name="settings_avatar_nameplates_visibility_label">Anzeigemodus</string>
     <string name="settings_background_battery_opt_badge_optimized">Optimiert</string>
     <string name="settings_background_battery_opt_badge_restricted">Eingeschränkt</string>
     <string name="settings_background_battery_opt_badge_unrestricted">Unbeschränkt</string>
@@ -2526,6 +2539,7 @@
     <string name="settings_search_keywords_advanced">erweitert einschränkungen besitzer befehle</string>
     <string name="settings_search_keywords_appearance">darstellung design thema layout palette farbe dunkel hell stil</string>
     <string name="settings_search_keywords_audio_voice">audio lautstärke stumm sprache raumklang vivox ton musik parzelle medien moap autoplay</string>
+    <string name="settings_search_keywords_avatar_nameplates">namensschilder gruppentitel freunde kontaktgruppen kurz ausblenden eigener avatar</string>
     <string name="settings_search_keywords_backup_restore_reset">sicherung wiederherstellen zurücksetzen exportieren importieren standardwerte speicher</string>
     <string name="settings_search_keywords_brand_header">übersicht version kanal farbpalette layout anwendung info</string>
     <string name="settings_search_keywords_chat_ai">chat ki zusammenfassung smart reply aicore lokal</string>

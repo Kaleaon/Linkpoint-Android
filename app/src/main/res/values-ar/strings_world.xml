@@ -5229,6 +5229,10 @@
     <string name="world_quick_prefs_audio_section">الصوت والنغمات</string>
     <string name="world_quick_prefs_audio_ui_chimes">نغمات الواجهة</string>
     <string name="world_quick_prefs_audio_world">العالم</string>
+    <string name="world_quick_prefs_avatar_group_titles">ألقاب المجموعات</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">مؤقتًا</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">إيقاف</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">تشغيل</string>
     <string name="world_quick_prefs_avatar_nameplates">لوحات أسماء الصور الرمزية</string>
     <string name="world_quick_prefs_ban_lines_collision">عند الاصطدام</string>
     <string name="world_quick_prefs_ban_lines_hide">إخفاء</string>

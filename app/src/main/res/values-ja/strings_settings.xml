@@ -630,6 +630,19 @@
     <string name="settings_auto_send_dictated_chat_summary_on">オン — 3Dチャットバーでの音声入力は認識終了後すぐに送信されます</string>
     <string name="settings_auto_send_dictated_chat_title">音声入力メッセージを自動送信</string>
     <string name="settings_automation_default_rule_name">自動ルール</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_summary">3Dネームプレートにコンタクトセットの色を適用します（ブロック済み住民は無着色）</string>
+    <string name="settings_avatar_nameplates_contact_set_colors_title">コンタクトセットの色</string>
+    <string name="settings_avatar_nameplates_fade_label">フェード時間</string>
+    <string name="settings_avatar_nameplates_group_titles_all">すべて</string>
+    <string name="settings_avatar_nameplates_group_titles_label">グループタイトル</string>
+    <string name="settings_avatar_nameplates_group_titles_off">オフ</string>
+    <string name="settings_avatar_nameplates_group_titles_own">自分のみ</string>
+    <string name="settings_avatar_nameplates_highlight_friends_summary">フレンドのネームプレートを暖色アクセントで強調します</string>
+    <string name="settings_avatar_nameplates_highlight_friends_title">フレンドを強調表示</string>
+    <string name="settings_avatar_nameplates_panel_title">アバターネームプレート</string>
+    <string name="settings_avatar_nameplates_show_own_summary">自分のアバターの上に名前とグループタイトルを表示します</string>
+    <string name="settings_avatar_nameplates_show_own_title">自分のネームプレートを表示</string>
+    <string name="settings_avatar_nameplates_visibility_label">表示モード</string>
     <string name="settings_background_battery_opt_badge_optimized">最適化された</string>
     <string name="settings_background_battery_opt_badge_restricted">制限あり</string>
     <string name="settings_background_battery_opt_badge_unrestricted">制限なし</string>
@@ -2464,6 +2477,7 @@
     <string name="settings_search_keywords_advanced">詳細 制限 オーナー コマンド</string>
     <string name="settings_search_keywords_appearance">外観 テーマ レイアウト パレット 色 カラー ダーク ライト スタイル</string>
     <string name="settings_search_keywords_audio_voice">オーディオ 音量 ミュート ボイス 空間 vivox サウンド 音楽 土地 メディア moap 自動再生</string>
+    <string name="settings_search_keywords_avatar_nameplates">ネームプレート グループタイトル フレンド コンタクトセット 一時表示 フェード 自分のアバター</string>
     <string name="settings_search_keywords_backup_restore_reset">バックアップ 復元 リセット 初期化 エクスポート インポート 既定 ストレージ</string>
     <string name="settings_search_keywords_brand_header">概要 バージョン チャネル パレット レイアウト アプリ情報</string>
     <string name="settings_search_keywords_chat_ai">チャット ai 要約 スマートリプライ aicore 端末内</string>

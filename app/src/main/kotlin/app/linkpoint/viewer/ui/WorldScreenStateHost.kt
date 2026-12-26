@@ -2242,6 +2242,12 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     LaunchedEffect(renderer, effectiveShowAvatarNameplates) {
         renderer.showAvatarNameplateLabels = effectiveShowAvatarNameplates
     }
+    SyncAvatarNameplateRenderConfig(
+        host = host,
+        renderer = renderer,
+        privacyShield = privacyShield,
+        allowAvatarNames = allowAvatarNames,
+    )
     LaunchedEffect(
         renderer,
         effectiveShowChatBubbles,

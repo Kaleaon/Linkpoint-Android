@@ -228,6 +228,10 @@ interface WorldRenderEngine :
     var showHoverTextLabels: Boolean
     var showAvatarNameplateLabels: Boolean
     var allowAvatarNameplateLabels: Boolean
+    var avatarNameplateConfig: app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig
+        get() = app.linkpoint.viewer.world.shared.AvatarNameplateRenderConfig.DEFAULT
+        set(_) = Unit
+    fun revealAvatarNameplate(avatarId: UUID, nowMs: Long = System.currentTimeMillis()) = Unit
     var showComplexityXRay: Boolean
         get() = false
         set(_) = Unit

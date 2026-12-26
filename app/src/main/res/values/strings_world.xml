@@ -4562,6 +4562,10 @@
     <string name="world_quick_prefs_audio_section">Audio &amp; Chimes</string>
     <string name="world_quick_prefs_audio_ui_chimes">UI Chimes</string>
     <string name="world_quick_prefs_audio_world">World</string>
+    <string name="world_quick_prefs_avatar_group_titles">Group Titles</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_briefly">Briefly</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_off">Off</string>
+    <string name="world_quick_prefs_avatar_nameplate_mode_on">On</string>
     <string name="world_quick_prefs_avatar_nameplates">Avatar Nameplates</string>
     <string name="world_quick_prefs_ban_lines_collision">On Collision</string>
     <string name="world_quick_prefs_ban_lines_hide">Hide</string>

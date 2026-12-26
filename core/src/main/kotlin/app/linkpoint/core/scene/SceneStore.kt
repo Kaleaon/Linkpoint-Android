@@ -1447,22 +1447,31 @@ class SceneStore(
                     val prevSelfLocalId = currentSelfLocalId(selfId)
                     val affectsSelfBefore = !selfAttachmentChanged && isSelfAvatarOrDescendant(prev, selfId, prevSelfLocalId)
                     val animStartNanos = resolveTextureAnimStartNanos(prev, c.obj, now)
-                    val baseIncoming = if (
+                    val preservedAttachItemId = if (
                         c.obj.attachItemId == null &&
                         prev?.attachItemId != null &&
                         prev.parentId == c.obj.parentId
                     ) {
-                        c.obj.copy(
-                            attachItemId = prev.attachItemId,
-                            motionTimestampNanos = now,
-                            textureAnimStartNanos = animStartNanos,
-                        )
+                        prev.attachItemId
                     } else {
-                        c.obj.copy(
-                            motionTimestampNanos = now,
-                            textureAnimStartNanos = animStartNanos,
-                        )
+                        c.obj.attachItemId
                     }
+                    val preservedGroupTitle = if (
+                        c.obj.isAvatar &&
+                        c.obj.avatarGroupTitle == null &&
+                        prev?.avatarGroupTitle != null &&
+                        prev.fullId == c.obj.fullId
+                    ) {
+                        prev.avatarGroupTitle
+                    } else {
+                        c.obj.avatarGroupTitle
+                    }
+                    val baseIncoming = c.obj.copy(
+                        attachItemId = preservedAttachItemId,
+                        avatarGroupTitle = preservedGroupTitle,
+                        motionTimestampNanos = now,
+                        textureAnimStartNanos = animStartNanos,
+                    )
                     val existingAuthState = if (baseIncoming.isAvatar && baseIncoming.fullId != null) {
                         avatarStates[baseIncoming.fullId]?.takeIf { it.authoritativeTexturesReceived }
                     } else {

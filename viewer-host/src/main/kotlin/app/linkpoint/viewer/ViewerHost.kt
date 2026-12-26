@@ -162,6 +162,7 @@ import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.AvatarComplexityReport
+import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
@@ -370,11 +371,17 @@ import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
+import app.linkpoint.viewer.data.avatarGroupTitleMode
+import app.linkpoint.viewer.data.avatarNameplateBriefSeconds
+import app.linkpoint.viewer.data.avatarNameplateMode
+import app.linkpoint.viewer.data.colorizeContactSetNameplates
+import app.linkpoint.viewer.data.highlightFriendsNameplates
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
 import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
+import app.linkpoint.viewer.data.showOwnNameplate
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -3516,6 +3523,12 @@ class ViewerHost(
 
     /** Projected nearby avatar nameplate overlay toggle (default on, gated by RLVa). */
     val showAvatarNameplates = MutableStateFlow(prefs.showAvatarNameplates)
+    val avatarNameplateMode = MutableStateFlow(prefs.avatarNameplateMode)
+    val avatarNameplateBriefSeconds = MutableStateFlow(prefs.avatarNameplateBriefSeconds)
+    val avatarGroupTitleMode = MutableStateFlow(prefs.avatarGroupTitleMode)
+    val showOwnNameplate = MutableStateFlow(prefs.showOwnNameplate)
+    val highlightFriendsNameplates = MutableStateFlow(prefs.highlightFriendsNameplates)
+    val colorizeContactSetNameplates = MutableStateFlow(prefs.colorizeContactSetNameplates)
 
     /** Broadcast a neutral forward `(2.5, 0.0, 0.0)` LookAt target instead of live camera focus. */
     val hideLookAtFromOthers = MutableStateFlow(prefs.hideLookAtFromOthers)
@@ -12234,12 +12247,11 @@ class ViewerHost(
         )
     }
 
-    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession =
-        liveBuildStudioSwatchRegistry.bind(
-            activeDirectReplySessionScope().takeIf {
-                session.state.value == ConnectionState.CONNECTED && session.selfId != null
-            },
-        )
+    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(
+        activeDirectReplySessionScope().takeIf {
+            session.state.value == ConnectionState.CONNECTED && session.selfId != null
+        },
+    )
 
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
     fun enqueuePrivateIm(
@@ -13023,8 +13035,7 @@ class ViewerHost(
     }
 
     fun setShowAvatarNameplates(enabled: Boolean) {
-        prefs.showAvatarNameplates = enabled
-        showAvatarNameplates.value = enabled
+        setAvatarNameplateMode(if (enabled) AvatarNameplateMode.ON else AvatarNameplateMode.OFF)
     }
 
     fun setHideLookAtFromOthers(enabled: Boolean) {
