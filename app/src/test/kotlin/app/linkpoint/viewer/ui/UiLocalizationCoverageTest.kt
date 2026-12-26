@@ -3511,9 +3511,11 @@ class UiLocalizationCoverageTest {
         val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
         val privacyShieldFile = resolveAppFile("../media-audio/src/main/kotlin/app/linkpoint/viewer/PrivacyShield.kt")
         val sceneDiagnosticsFile = resolveAppFile("../world/src/main/kotlin/app/linkpoint/viewer/world/shared/SharedSceneDiagnostics.kt")
+        val parcelBudgetModelsFile = resolveAppFile("../core/src/main/kotlin/app/linkpoint/core/scene/ParcelBudgetModels.kt")
         assertTrue("Viewer UI directory must exist: ${uiDir.path}", uiDir.isDirectory)
         assertTrue("PrivacyShield.kt must exist: ${privacyShieldFile.path}", privacyShieldFile.isFile)
         assertTrue("SharedSceneDiagnostics.kt must exist: ${sceneDiagnosticsFile.path}", sceneDiagnosticsFile.isFile)
+        assertTrue("ParcelBudgetModels.kt must exist: ${parcelBudgetModelsFile.path}", parcelBudgetModelsFile.isFile)
 
         val forbiddenPatterns = listOf(
             "direct_float_format" to Regex(""""[^"\n]*%[+-]?\d*\.\d+f[^"\n]*"\s*\.format\s*\("""),
@@ -3525,6 +3527,7 @@ class UiLocalizationCoverageTest {
         // Explicit technical allowlist for ASCII tokens, test tags, ISO codes, hex colors,
         // MIME/URL matching, slash-command parsing, and CSV filename timestamps.
         val technicalAllowlist: Map<String, Set<String>> = mapOf(
+            "core/scene/ParcelBudgetModels.kt" to setOf("locale_root"),
             "viewer/ui/AssetUploadLogic.kt" to setOf("locale_root"),
             "viewer/ui/ChatMenusAndVoiceCall.kt" to setOf("locale_root"),
             "viewer/ui/ChatScreen.kt" to setOf("locale_root"),
@@ -3549,6 +3552,7 @@ class UiLocalizationCoverageTest {
             }
             add("viewer/PrivacyShield.kt" to privacyShieldFile)
             add("viewer/world/shared/SharedSceneDiagnostics.kt" to sceneDiagnosticsFile)
+            add("core/scene/ParcelBudgetModels.kt" to parcelBudgetModelsFile)
         }
 
         val violations = mutableListOf<String>()

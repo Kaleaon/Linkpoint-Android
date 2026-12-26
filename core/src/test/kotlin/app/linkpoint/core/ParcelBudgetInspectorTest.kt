@@ -33,6 +33,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -386,5 +387,53 @@ class ParcelBudgetInspectorTest {
         assertEquals(512L, searchResults.first().scriptMemoryKb)
         assertEquals(6, searchResults.first().scriptUrls)
         assertEquals(4L * 1024L * 1024L, searchResults.first().estimatedTextureVramBytes)
+    }
+
+    @Test
+    fun unnamedObjectsReturnBlankNameAndFormattersRespectExplicitLocale() {
+        val scene = SceneStore()
+        scene.putForTest(
+            SimObject(
+                localId = 77L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = Vec3(10f, 10f, 25f),
+            ),
+        )
+
+        val snapshot = ParcelBudgetAggregator.buildSnapshot(
+            scene = scene,
+            referencePos = Vec3(10f, 10f, 25f),
+        )
+        assertEquals(1, snapshot.rows.size)
+        assertEquals("", snapshot.rows.first().name)
+
+        val oneAndHalfMb = (1.5 * 1024.0 * 1024.0).toLong()
+        assertEquals("1,5 MB", ParcelBudgetAggregator.formatBytesCompact(oneAndHalfMb, Locale.GERMANY))
+        assertEquals("0 KB", ParcelBudgetAggregator.formatBytesCompact(0L, Locale.GERMANY))
+        assertEquals(
+            "1,5 MB",
+            ParcelBudgetAggregator.formatMetricValue(
+                metric = ParcelBudgetMetric.TEXTURE_VRAM,
+                landImpact = 10,
+                primCount = 2,
+                scriptMemoryKb = 64L,
+                textureVramBytes = oneAndHalfMb,
+                combinedScore = 2.5,
+                locale = Locale.GERMANY,
+            ),
+        )
+        assertEquals(
+            "2,5x",
+            ParcelBudgetAggregator.formatMetricValue(
+                metric = ParcelBudgetMetric.COMBINED,
+                landImpact = 10,
+                primCount = 2,
+                scriptMemoryKb = 64L,
+                textureVramBytes = oneAndHalfMb,
+                combinedScore = 2.5,
+                locale = Locale.GERMANY,
+            ),
+        )
     }
 }
