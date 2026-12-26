@@ -3991,7 +3991,7 @@ object LookResolver {
         )
     }
 
-    private const val HIGH_CONTRAST_TEXT_FLOOR = 7.0
+    internal const val HIGH_CONTRAST_TEXT_FLOOR = 7.0
     internal const val HIGH_CONTRAST_CHROME_FLOOR = 4.5
 
     /** Pure, exhaustive resolver producing a WCAG-verified [ResolvedLook] for any palette × layout pair. */

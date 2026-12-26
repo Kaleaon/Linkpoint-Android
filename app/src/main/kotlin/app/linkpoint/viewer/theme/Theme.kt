@@ -429,8 +429,9 @@ fun ColorScheme.hudRecessedOverlaySurface(
 ): Color = hudOverlaySurface(look = look, baseColor = baseColor)
 
 /**
- * Returns a WCAG 2.1 AA (`>= 4.5:1`) contrast-verified foreground color for recessed floating
- * 3D HUD overlays over [surfaceBackground] composited against `#000000` and `#FFFFFF` scenes.
+ * Returns a contrast-verified foreground color (`>= 4.5:1` WCAG 2.1 AA, or `>= 7.0:1` when
+ * [ResolvedLook.highContrast] is `true`) for recessed floating 3D HUD overlays over
+ * [surfaceBackground] composited against `#000000` and `#FFFFFF` scenes.
  */
 fun ColorScheme.hudRecessedOverlayContentColor(
     look: ResolvedLook,
@@ -445,18 +446,24 @@ fun ColorScheme.hudRecessedOverlayContentColor(
             ColorContrast.compositeOver(surfaceBackground, Color.White),
         )
     }
+    val textFloor = if (look.highContrast) {
+        LookResolver.HIGH_CONTRAST_TEXT_FLOOR
+    } else {
+        ColorContrast.WCAG_AA_TEXT
+    }
     return ColorContrast.ensureMinContrastAgainstAll(
         fg = baseColor,
         backgrounds = backgrounds,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
 }
 
 /**
- * Returns a look-aware, contrast-verified border color (`>= 3.0:1` WCAG 2.1 AA chrome contrast)
- * for recessed floating 3D HUD overlays over [surfaceBackground] composited against `#000000`
- * and `#FFFFFF` scenes. Resolves to `1.0f` alpha in Brutalist mode and raises translucent alpha
- * only as needed to maintain `>= 3.0:1` composited contrast.
+ * Returns a look-aware, contrast-verified border color (`>= 3.0:1` WCAG 2.1 AA chrome contrast,
+ * or `>= 4.5:1` when [ResolvedLook.highContrast] is `true`) for recessed floating 3D HUD overlays
+ * over [surfaceBackground] composited against `#000000` and `#FFFFFF` scenes. Resolves to `1.0f`
+ * alpha in Brutalist and high-contrast modes and raises translucent alpha only as needed to
+ * maintain composited contrast at or above the active floor.
  */
 fun ColorScheme.hudRecessedOverlayBorderColor(
     look: ResolvedLook,
@@ -471,13 +478,17 @@ fun ColorScheme.hudRecessedOverlayBorderColor(
             ColorContrast.compositeOver(surfaceBackground, Color.White),
         )
     }
-    val targetRatio = ColorContrast.WCAG_AA_CHROME + 0.15
+    val targetRatio = if (look.highContrast) {
+        LookResolver.HIGH_CONTRAST_CHROME_FLOOR
+    } else {
+        ColorContrast.WCAG_AA_CHROME + 0.15
+    }
     val clamped = ColorContrast.ensureMinContrastAgainstAll(
         fg = baseColor,
         backgrounds = backgrounds,
         minRatio = targetRatio,
     )
-    var alpha = look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+    var alpha = if (look.highContrast) 1f else look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
     while (alpha < 1f) {
         val candidate = clamped.copy(alpha = alpha)
         if (backgrounds.all { bg -> ColorContrast.compositedContrastRatio(candidate, bg) >= targetRatio }) {
@@ -525,9 +536,11 @@ fun ColorScheme.hudRecessedOverlayColors(
  *
  * Clamps [baseColor] via [ColorContrast.ensureMinContrastAgainstAll] against [surfaceBackground]
  * composited over worst-case `#000000` and `#FFFFFF` 3D viewport backdrops so the resolved border
- * achieves at least [ColorContrast.WCAG_AA_CHROME] (`3.0:1`) while preserving hue identity.
- * Resolves to crisp opaque `1.0f` borders in Brutalist, Cyberpunk, and wireframe HUD packs,
- * when [glassEnabled] is `false`, and token-driven translucent borders in other layout packs.
+ * achieves at least [ColorContrast.WCAG_AA_CHROME] (`3.0:1`, or `4.5:1` when
+ * [ResolvedLook.highContrast] is `true`) while preserving hue identity. Escalates translucent
+ * alpha upward toward `1.0f` only when [ColorContrast.compositedContrastRatio] falls below the
+ * active target floor. Resolves to crisp opaque `1.0f` borders in Brutalist, Cyberpunk, wireframe
+ * HUD packs, when [glassEnabled] is `false`, and when [ResolvedLook.highContrast] is `true`.
  */
 fun ColorScheme.hudOverlayBorderColor(
     look: ResolvedLook,
@@ -543,7 +556,7 @@ fun ColorScheme.hudOverlayBorderColor(
     } else {
         surfaceBackground
     }
-    val effectiveAlpha = if (!glassEnabled) {
+    val effectiveAlpha = if (!glassEnabled || look.highContrast) {
         1f
     } else {
         look.hudOverlayBorderAlpha.coerceAtLeast(minAlpha).coerceIn(0f, 1f)
@@ -556,12 +569,25 @@ fun ColorScheme.hudOverlayBorderColor(
             ColorContrast.compositeOver(effectiveSurface, Color.White),
         )
     }
+    val targetRatio = if (look.highContrast) {
+        LookResolver.HIGH_CONTRAST_CHROME_FLOOR
+    } else {
+        ColorContrast.WCAG_AA_CHROME
+    }
     val clamped = ColorContrast.ensureMinContrastAgainstAll(
         fg = baseColor,
         backgrounds = backgrounds,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = targetRatio,
     )
-    return clamped.copy(alpha = effectiveAlpha)
+    var alpha = effectiveAlpha
+    while (alpha < 1f) {
+        val candidate = clamped.copy(alpha = alpha)
+        if (backgrounds.all { bg -> ColorContrast.compositedContrastRatio(candidate, bg) >= targetRatio }) {
+            return candidate
+        }
+        alpha = (alpha + 0.05f).coerceAtMost(1f)
+    }
+    return clamped.copy(alpha = 1f)
 }
 
 /**
