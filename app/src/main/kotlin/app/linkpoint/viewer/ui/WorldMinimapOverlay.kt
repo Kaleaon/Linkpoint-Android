@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,6 +80,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import androidx.core.graphics.createBitmap
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
@@ -105,6 +108,7 @@ import app.linkpoint.viewer.data.MapTileLoader
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -112,7 +116,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -135,6 +138,7 @@ import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
+import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import kotlinx.coroutines.flow.StateFlow
 import java.util.UUID
@@ -630,12 +634,14 @@ fun WorldMinimapOverlay(
     widthOverride: Dp? = null,
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
+    maxHeightDp: Dp = Dp.Unspecified,
+    showHintLine: Boolean = true,
     restoreFocusRequester: FocusRequester? = null,
     rlvaCanShowNames: Boolean = true,
     region: RegionInfo? = null,
     mapServerUrl: String? = null,
     mapTileLoader: MapTileLoader? = null,
-    terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
+    terrainTileBitmapFlow: StateFlow<Bitmap?>? = null,
     parcelOverlaySnapshot: ParcelOverlaySnapshot? = null,
     showPropertyLines: Boolean = false,
     showLandOwners: Boolean = false,
@@ -690,6 +696,8 @@ fun WorldMinimapOverlay(
         widthOverride = widthOverride,
         canvasSizeOverride = canvasSizeOverride,
         collapsedToPill = collapsedToPill,
+        maxHeightDp = maxHeightDp,
+        showHintLine = showHintLine,
         restoreFocusRequester = restoreFocusRequester,
         rlvaCanShowNames = rlvaCanShowNames,
         region = region,
@@ -756,12 +764,14 @@ fun WorldMinimapOverlay(
     widthOverride: Dp? = null,
     canvasSizeOverride: Dp? = null,
     collapsedToPill: Boolean = false,
+    maxHeightDp: Dp = Dp.Unspecified,
+    showHintLine: Boolean = true,
     restoreFocusRequester: FocusRequester? = null,
     rlvaCanShowNames: Boolean = true,
     region: RegionInfo? = null,
     mapServerUrl: String? = null,
     mapTileLoader: MapTileLoader? = null,
-    terrainTileBitmapFlow: StateFlow<ImageBitmap?>? = null,
+    terrainTileBitmapFlow: StateFlow<Bitmap?>? = null,
     parcelOverlaySnapshot: ParcelOverlaySnapshot? = null,
     showPropertyLines: Boolean = false,
     showLandOwners: Boolean = false,
@@ -872,9 +882,18 @@ fun WorldMinimapOverlay(
         }
     }
 
-    val fontScale = currentEffectiveFontScale()
+    val rawFontScale = LocalDensity.current.fontScale
+    val largeTypeEnabled = LocalLargeTypeEnabled.current
     val overlayWidthDp = widthOverride ?: if (compact) HUD_MINIMAP_COMPACT_WIDTH else HUD_MINIMAP_STANDARD_WIDTH
+    val chromeMetrics = computeMinimapChromeMetrics(
+        overlayWidthDp = overlayWidthDp,
+        fontScale = rawFontScale,
+        largeTypeEnabled = largeTypeEnabled,
+        densityTokens = look.densityTokens,
+        isPanned = state.isPanned,
+    )
     val widthModifier = Modifier.width(overlayWidthDp)
+    val heightConstraintModifier = if (maxHeightDp.isSpecified) Modifier.heightIn(max = maxHeightDp) else Modifier
     val radarCanvasSize = canvasSizeOverride ?: if (compact) HUD_MINIMAP_COMPACT_CANVAS else HUD_MINIMAP_STANDARD_CANVAS
 
     val miniMapLabel = stringResource(R.string.world_tools_minimap)
@@ -902,16 +921,12 @@ fun WorldMinimapOverlay(
     val onPanWest: () -> Unit = { stepPan(-1f, 0f) }
 
     if (collapsedToPill) {
-        val stackCollapsedHeader = shouldStackMinimapHeader(
-            containerWidthDp = overlayWidthDp,
-            fontScale = fontScale,
-            buttonCount = 1,
-            horizontalPaddingDp = 12.dp,
-        )
+        val stackCollapsedHeader = chromeMetrics.stackCollapsedHeader
         ThemedHudSurface(
             modifier = modifier
                 .then(widthModifier)
-                .defaultMinSize(minHeight = 48.dp)
+                .then(heightConstraintModifier)
+                .defaultMinSize(minHeight = HUD_MINIMAP_COLLAPSED_PILL_HEIGHT)
                 .semantics { paneTitle = miniMapLabel }
                 .testTag("world_minimap_overlay"),
             accentColor = cs.primary,
@@ -973,18 +988,16 @@ fun WorldMinimapOverlay(
         return
     }
 
-    val terrainBitmap: ImageBitmap? = if (backdropUrl == null && terrainTileBitmapFlow != null) {
+    val terrainRawBitmap: Bitmap? = if (backdropUrl == null && terrainTileBitmapFlow != null) {
         terrainTileBitmapFlow.collectAsStateWithLifecycle().value
     } else {
         null
     }
+    val terrainBitmap: ImageBitmap? = remember(terrainRawBitmap) {
+        terrainRawBitmap?.asImageBitmap()
+    }
 
-    val stackExpandedHeader = shouldStackMinimapHeader(
-        containerWidthDp = overlayWidthDp,
-        fontScale = fontScale,
-        buttonCount = 2,
-        horizontalPaddingDp = 16.dp,
-    )
+    val stackExpandedHeader = chromeMetrics.stackExpandedHeader
 
     val context = LocalContext.current
     val minimapLabels = MinimapAccessibility.localizedCanvasSemanticsLabels()
@@ -1028,6 +1041,7 @@ fun WorldMinimapOverlay(
     ThemedHudSurface(
         modifier = modifier
             .then(widthModifier)
+            .then(heightConstraintModifier)
             .semantics { paneTitle = miniMapLabel }
             .testTag("world_minimap_overlay"),
         accentColor = cs.primary,
@@ -1376,11 +1390,13 @@ fun WorldMinimapOverlay(
                             trackOutline = lp.trackOutline,
                         )
                     }
-                    val radarColors = remember(cs, lp, mapPalette) {
+                    val highContrast = rememberHighContrastEnabled()
+                    val radarColors = remember(cs, lp, mapPalette, highContrast) {
                         resolveMinimapRadarContrastColors(
                             colorScheme = cs,
                             extra = lp,
                             mapPalette = mapPalette,
+                            highContrast = highContrast,
                         )
                     }
                     val forSaleFillColor = lp.warn.copy(alpha = 0.34f)
@@ -1394,6 +1410,8 @@ fun WorldMinimapOverlay(
                     val chatStroke = remember { Stroke(width = 1.4f) }
                     val whisperHaloStroke = remember(whisperDashEffect) { Stroke(width = 3.25f, pathEffect = whisperDashEffect) }
                     val whisperStroke = remember(whisperDashEffect) { Stroke(width = 1.25f, pathEffect = whisperDashEffect) }
+                    val fovConeHaloStroke = remember { Stroke(width = 3.25f) }
+                    val fovConeOutlineStroke = remember { Stroke(width = 1.4f) }
                     val scratchForSaleQuadPath = remember { Path() }
                     val scratchConePath = remember { Path() }
                     val scratchPipHaloPath = remember { Path() }
@@ -1601,7 +1619,9 @@ fun WorldMinimapOverlay(
                         scratchConePath.lineTo(selfPt.x + cos(coneAngle - halfFov) * coneLen, selfPt.y + sin(coneAngle - halfFov) * coneLen)
                         scratchConePath.lineTo(selfPt.x + cos(coneAngle + halfFov) * coneLen, selfPt.y + sin(coneAngle + halfFov) * coneLen)
                         scratchConePath.close()
-                        drawPath(scratchConePath, color = cs.primary.copy(alpha = 0.22f))
+                        drawPath(scratchConePath, color = radarColors.fovConeFillColor)
+                        drawPath(scratchConePath, color = radarColors.fovConeOutlineHalo, style = fovConeHaloStroke)
+                        drawPath(scratchConePath, color = radarColors.fovConeOutlineColor, style = fovConeOutlineStroke)
 
                         // Active Waypoint Beacon
                         state.activeWaypoint?.let { wp ->
@@ -1615,8 +1635,10 @@ fun WorldMinimapOverlay(
                                 cameraYawRad = liveCameraYawRad,
                             )
                             val wpPt = Offset(wu.coerceIn(0.05f, 0.95f) * w, wv.coerceIn(0.05f, 0.95f) * h)
-                            drawLine(cs.tertiary.copy(alpha = 0.65f), selfPt, wpPt, strokeWidth = 2f)
-                            drawCircle(cs.tertiary, radius = 5f, center = wpPt)
+                            drawLine(radarColors.waypointLineHalo, selfPt, wpPt, strokeWidth = 3.6f)
+                            drawLine(radarColors.waypointLineColor, selfPt, wpPt, strokeWidth = 2f)
+                            drawCircle(radarColors.waypointLineHalo, radius = 6.5f, center = wpPt)
+                            drawCircle(radarColors.waypointLineColor, radius = 5f, center = wpPt)
                         }
 
                         // Persistent 3D Spatial Pin markers
@@ -1736,14 +1758,16 @@ fun WorldMinimapOverlay(
                     onToggleRotate = onToggleRotate,
                 )
 
-                Text(
-                    text = stringResource(R.string.world_world_minimap_tap_walk_hold_tp),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                )
+                if (showHintLine) {
+                    Text(
+                        text = stringResource(R.string.world_world_minimap_tap_walk_hold_tp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
+                    )
+                }
             }
 
             val activeSelectedPipId = selectedPipId
@@ -2300,7 +2324,7 @@ private fun resolveMiniMapPipColor(
     }
 }
 
-/** Resolved high-contrast foreground and halo pairs for the five [WorldMinimapOverlay] radar layers. */
+/** Resolved high-contrast foreground and halo pairs for the [WorldMinimapOverlay] radar layers. */
 internal data class MinimapRadarContrastColors(
     val propertyLineColor: Color,
     val propertyLineHalo: Color,
@@ -2312,23 +2336,32 @@ internal data class MinimapRadarContrastColors(
     val chatRingHalo: Color,
     val whisperRingColor: Color,
     val whisperRingHalo: Color,
+    val fovConeFillColor: Color,
+    val fovConeOutlineColor: Color,
+    val fovConeOutlineHalo: Color,
+    val waypointLineColor: Color,
+    val waypointLineHalo: Color,
 )
 
 /**
  * Resolves opaque foregrounds and contrasting dual-layer halos for [WorldMinimapOverlay]
- * property lines, object dots, and whisper/chat/shout range rings so every layer maintains
- * >= 3.0:1 non-text contrast over both pure black and pure white terrain across all palettes.
+ * property lines, object dots, whisper/chat/shout range rings, camera FOV cone outline,
+ * and active waypoint beacon line so every layer maintains >= 3.0:1 non-text contrast
+ * (>= 4.5:1 when [highContrast] is enabled) over pure black, pure white, and
+ * `surfaceContainerLow` backdrops across all palettes.
  */
 internal fun resolveMinimapRadarContrastColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
     mapPalette: MapCartographicPalette,
+    highContrast: Boolean = false,
 ): MinimapRadarContrastColors {
+    val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
     fun haloFor(foreground: Color): Color = ColorContrast.bestOnColor(
         container = foreground,
         preferred = mapPalette.overlayScrim,
         alternate = mapPalette.overlayInk,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
 
     val propertyLineColor = colorScheme.onSurface.copy(alpha = 1f)
@@ -2336,6 +2369,17 @@ internal fun resolveMinimapRadarContrastColors(
     val shoutRingColor = colorScheme.tertiary.copy(alpha = 1f)
     val chatRingColor = colorScheme.primary.copy(alpha = 1f)
     val whisperRingColor = extra.ok.copy(alpha = 1f)
+    val fovConeFillColor = colorScheme.primary.copy(alpha = 0.22f)
+    val fovConeOutlineColor = ColorContrast.ensureMinContrast(
+        fg = colorScheme.primary,
+        bg = colorScheme.surfaceContainerLow,
+        minRatio = chromeFloor,
+    )
+    val waypointLineColor = ColorContrast.ensureMinContrast(
+        fg = colorScheme.tertiary,
+        bg = colorScheme.surfaceContainerLow,
+        minRatio = chromeFloor,
+    )
 
     return MinimapRadarContrastColors(
         propertyLineColor = propertyLineColor,
@@ -2348,6 +2392,11 @@ internal fun resolveMinimapRadarContrastColors(
         chatRingHalo = haloFor(chatRingColor),
         whisperRingColor = whisperRingColor,
         whisperRingHalo = haloFor(whisperRingColor),
+        fovConeFillColor = fovConeFillColor,
+        fovConeOutlineColor = fovConeOutlineColor,
+        fovConeOutlineHalo = haloFor(fovConeOutlineColor),
+        waypointLineColor = waypointLineColor,
+        waypointLineHalo = haloFor(waypointLineColor),
     )
 }
 

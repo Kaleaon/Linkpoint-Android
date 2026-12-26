@@ -261,6 +261,8 @@ internal fun DesktopWindowGeometryPopover(
                 .accessibleOverlayPane(popoverTitle)
                 .testTag("floater_geometry_popover_$panelId"),
         ) {
+            val densityTokens = look.densityTokens
+            val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
             Column(
                 modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

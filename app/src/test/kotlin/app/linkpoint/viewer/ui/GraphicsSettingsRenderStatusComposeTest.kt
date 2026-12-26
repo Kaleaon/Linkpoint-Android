@@ -20,6 +20,8 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.VulkanAutoFallbackLatchCategory
 import app.linkpoint.viewer.world.VulkanAutoSelectionReason
 import app.linkpoint.viewer.world.VulkanCapabilityInfo
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -34,6 +36,16 @@ class GraphicsSettingsRenderStatusComposeTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private fun appWithSettledRenderProbe(): TestLinkpointApp {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        // Host startup probes real Robolectric hardware asynchronously. Let that writer
+        // finish before injecting the capability/status each scenario is testing.
+        runBlocking<Unit> {
+            withTimeout(10_000L) { requireNotNull(app.host.renderBackendProbeJob).join() }
+        }
+        return app
+    }
 
     private fun a53Capability(gpuRenderer: String = "Mali-G68"): VulkanCapabilityInfo = VulkanCapabilityInfo(
         supported = true,
@@ -50,7 +62,7 @@ class GraphicsSettingsRenderStatusComposeTest {
 
     @Test
     fun autoModeDriverDenylistDisplaysRequestedActiveAndReason() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = appWithSettledRenderProbe()
         val denylistedCap = a53Capability(gpuRenderer = "Mali-G71")
         app.host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
         app.host.filamentGraphicsApi.value = FilamentGraphicsApi.AUTO
@@ -77,7 +89,7 @@ class GraphicsSettingsRenderStatusComposeTest {
 
     @Test
     fun latchedVulkanFallbackDisplaysReasonAndRetryClearsLatch() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = appWithSettledRenderProbe()
         val a53Cap = a53Capability()
         RenderBackendProbe.recordVulkanAutoFallback(app.host.prefs)
         app.host.renderEngineBackend.value = RenderEngineBackend.FILAMENT
@@ -118,7 +130,7 @@ class GraphicsSettingsRenderStatusComposeTest {
 
     @Test
     fun crashRecoveryRevertDisplaysRequestedActiveAndSupportsDismissAndRetry() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = appWithSettledRenderProbe()
         val a53Cap = a53Capability()
         app.host.prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
         app.host.prefs.filamentGraphicsApiKey = FilamentGraphicsApi.VULKAN.key
@@ -161,7 +173,7 @@ class GraphicsSettingsRenderStatusComposeTest {
 
     @Test
     fun crashRecoveryRetryRestoresExplicitVulkanAndClearsPersistedNotice() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = appWithSettledRenderProbe()
         val a53Cap = a53Capability()
         app.host.prefs.renderEngineBackendKey = RenderEngineBackend.OPENGL_ES.key
         app.host.prefs.filamentGraphicsApiKey = FilamentGraphicsApi.VULKAN.key
@@ -197,7 +209,7 @@ class GraphicsSettingsRenderStatusComposeTest {
 
     @Test
     fun latchedVulkanInitFailureDisplaysDistinctReasonAndRetryClearsAllMetadata() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = appWithSettledRenderProbe()
         val a53Cap = a53Capability()
         val appVersionToken = RenderBackendProbe.currentAppVersionToken(app)
         RenderBackendProbe.recordVulkanAutoFallback(

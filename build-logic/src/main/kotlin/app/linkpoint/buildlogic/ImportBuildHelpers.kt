@@ -15,19 +15,20 @@ val LOCAL_TEST_SUITE_MARKER_PATHS: List<String> =
         "world/src/test",
         "viewer-data/src/test",
         "media-audio/src/test",
+        "viewer-host/src/test",
         "core/src/test",
         "mockgrid",
     )
 
 /**
- * Returns `true` when any of the seven local test-suite directories exist under the root project
+ * Returns `true` when any of the eight local test-suite directories exist under the root project
  * directory.
  *
- * Reads directory existence via `project.rootProject.layout.projectDirectory` to preserve Gradle
- * configuration-cache invalidation semantics.
+ * Reads directory existence via `project.isolated.rootProject.projectDirectory` to preserve Gradle
+ * configuration-cache invalidation semantics and Project Isolation compatibility.
  */
 fun hasLocalTestSuites(project: Project): Boolean {
-    val rootDir = project.rootProject.layout.projectDirectory
+    val rootDir = project.isolated.rootProject.projectDirectory
     return LOCAL_TEST_SUITE_MARKER_PATHS.any { markerPath ->
         rootDir.dir(markerPath).asFile.isDirectory
     }

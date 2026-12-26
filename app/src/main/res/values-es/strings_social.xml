@@ -41,6 +41,8 @@
         <item quantity="other">%1$d sin leer</item>
     </plurals>
     <string name="alt_monitor_you_label">Tú</string>
+    <string name="camera_permission_recovery_ar_inspector_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y colocar e inspeccionar objetos en AR.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">Acceso a la cámara para el inspector espacial AR</string>
     <string name="camera_permission_recovery_color_eyedropper_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y muestrear colores en vivo con el cuentagotas de cámara.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Acceso a la cámara para cuentagotas de color</string>
     <string name="camera_permission_recovery_eep_lighting_body">El permiso de cámara está desactivado. Abre los ajustes de Android para permitir el acceso a la cámara y muestrear la iluminación real para tu cielo EEP.</string>
@@ -497,6 +499,10 @@
     <string name="notif_channel_vip_friend_im_name">MI de amigos VIP</string>
     <string name="notif_channel_world_alerts_desc">Invitaciones de teletransporte, solicitudes de amistad, invitaciones a grupos, diálogos de script y alertas del simulador mientras Linkpoint está en segundo plano</string>
     <string name="notif_channel_world_alerts_name">Alertas del mundo</string>
+    <string name="notif_companion_disconnected_kicked">Sesión desconectada por el simulador.</string>
+    <string name="notif_companion_reconnect_auth_refused">Inicio de sesión en pausa: las credenciales de la cuenta o los términos del grid requieren atención.</string>
+    <string name="notif_companion_reconnect_exhausted">Sesión desconectada tras los reintentos de reconexión. Toca para volver a conectar.</string>
+    <string name="notif_companion_reconnect_mfa_required">Inicio de sesión en pausa: se requiere autenticación multifactor.</string>
     <plurals name="notif_conversations_count">
         <item quantity="one">%1$d conversación</item>
         <item quantity="many">%1$d conversaciones</item>

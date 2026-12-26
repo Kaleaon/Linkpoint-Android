@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
@@ -123,6 +122,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.bevel3DFrame
@@ -703,6 +703,7 @@ internal fun DesktopMenuBar(
         ) {
             ThemedSurface(
                 modifier = menuBarSurfaceModifier,
+                role = ThemedSurfaceRole.PANEL,
                 shape = barShape,
                 containerColor = menuBarContainerColor,
                 contentColor = menuBarContentColor,
@@ -717,6 +718,7 @@ internal fun DesktopMenuBar(
     } else {
         ThemedSurface(
             modifier = modifier.then(menuBarSurfaceModifier),
+            role = ThemedSurfaceRole.PANEL,
             shape = barShape,
             containerColor = menuBarContainerColor,
             contentColor = menuBarContentColor,
