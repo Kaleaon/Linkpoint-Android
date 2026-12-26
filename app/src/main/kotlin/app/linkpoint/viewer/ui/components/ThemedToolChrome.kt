@@ -1627,8 +1627,9 @@ internal fun Modifier.stargateTacticalFrameForSurface(
 }
 
 /**
- * Resolved shared chrome corner-frame dispatch, Stargate tactical colors (when active), and outer
- * `Surface` border policy for persistent bars, dropdowns, and transient snackbars.
+ * Resolved shared chrome corner-frame dispatch, tactical colors (when Stargate or Cyberpunk is
+ * active), and outer `Surface` border policy for persistent bars, dropdowns, and transient
+ * snackbars.
  */
 @Immutable
 internal data class ChromeSurfaceFramingSpec(
@@ -1639,13 +1640,23 @@ internal data class ChromeSurfaceFramingSpec(
     val chamferSize: Dp,
     val strokeWidth: Dp,
     val showChevronNotches: Boolean,
-)
+    val cyberpunkTacticalColors: CyberpunkTacticalColors? = null,
+    val showTopEdgeTicks: Boolean = showChevronNotches,
+) {
+    val isTacticalFrame: Boolean
+        get() = surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME ||
+            surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS
+
+    val dividerColor: Color?
+        get() = stargateTacticalColors?.divider ?: cyberpunkTacticalColors?.divider
+}
 
 /**
  * Resolves shared chrome corner framing, outer `Surface` border suppression via
  * [resolveChromeSurfaceBorder] (using [LookResolver.toolPanelChromeFor] `frameOwnsOuterBorder` so
  * both [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] and [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME]
- * suppress colliding flat borders), and WCAG 2.2 AA Stargate tactical colors when active.
+ * suppress colliding flat borders while [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS] preserves its
+ * fallback border), and WCAG 2.2 AA tactical colors when Stargate or Cyberpunk is active.
  */
 internal fun resolveChromeSurfaceFramingSpec(
     pack: LayoutPack,
@@ -1656,6 +1667,8 @@ internal fun resolveChromeSurfaceFramingSpec(
     chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
+    highContrast: Boolean = false,
 ): ChromeSurfaceFramingSpec {
     val chrome = LookResolver.toolPanelChromeFor(pack)
     val surfaceCornerFrame = chrome.surfaceCornerFrame
@@ -1673,6 +1686,16 @@ internal fun resolveChromeSurfaceFramingSpec(
     } else {
         null
     }
+    val cyberpunkTacticalColors = if (surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS) {
+        cyberpunkTacticalColors(
+            colorScheme = colorScheme,
+            accentColor = accentColor,
+            surfaceBackground = containerColor,
+            highContrast = highContrast,
+        )
+    } else {
+        null
+    }
     return ChromeSurfaceFramingSpec(
         surfaceCornerFrame = surfaceCornerFrame,
         frameOwnsOuterBorder = chrome.frameOwnsOuterBorder,
@@ -1681,6 +1704,8 @@ internal fun resolveChromeSurfaceFramingSpec(
         chamferSize = chamferSize,
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
+        cyberpunkTacticalColors = cyberpunkTacticalColors,
+        showTopEdgeTicks = showTopEdgeTicks,
     )
 }
 
@@ -1698,6 +1723,7 @@ internal fun Modifier.chromeSurfaceFrame(
     chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
     topSurfaceColor: Color? = null,
     cornerRadius: Dp? = null,
     bottomCornerRadius: Dp? = null,
@@ -1759,6 +1785,7 @@ internal fun Modifier.chromeSurfaceFrame(
             containerColor = containerColor,
             colorScheme = colorScheme,
             cutSize = cornerRadius ?: cyberpunkCutSize,
+            showTopEdgeTicks = showTopEdgeTicks,
             cornerRadii = cornerRadii,
             highContrast = highContrast,
         )
@@ -1779,6 +1806,47 @@ internal fun Modifier.chromeSurfaceFrame(
 }
 
 /**
+ * Applies tactical chrome surface framing for [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] and
+ * [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS], resolving WCAG 2.2 AA contrast-safe border and
+ * accent colors against [containerColor]. Returns `this` unchanged for non-tactical layout packs.
+ */
+internal fun Modifier.themedChromeSurfaceFrame(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
+    topSurfaceColor: Color? = null,
+    cyberpunkCutSize: Dp = 8.dp,
+    highContrast: Boolean = false,
+): Modifier = when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
+    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+    SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS,
+    -> chromeSurfaceFrame(
+        pack = pack,
+        colorScheme = colorScheme,
+        containerColor = containerColor,
+        accentColor = accentColor,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+        showTopEdgeTicks = showTopEdgeTicks,
+        topSurfaceColor = topSurfaceColor,
+        cyberpunkCutSize = cyberpunkCutSize,
+        includeCyberpunkCornerTicks = true,
+        highContrast = highContrast,
+    )
+
+    SurfaceCornerFrame.NONE,
+    SurfaceCornerFrame.PIP_BOY_BRACKETS,
+    SurfaceCornerFrame.ART_DECO_STEPPED_FRAME,
+    -> this
+}
+
+/**
  * Composable entry point for [chromeSurfaceFrame] that resolves [ArtDecoMetallicStyle] via
  * [rememberChromeArtDecoMetallicStyle] (honoring metallic tokens, reduced-motion, and
  * high-contrast accessibility state) when [pack] uses [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME].
@@ -1792,6 +1860,7 @@ internal fun Modifier.rememberChromeSurfaceFrame(
     chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
     topSurfaceColor: Color? = null,
     cornerRadius: Dp? = null,
     bottomCornerRadius: Dp? = null,
@@ -1815,6 +1884,7 @@ internal fun Modifier.rememberChromeSurfaceFrame(
         chamferSize = chamferSize,
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
+        showTopEdgeTicks = showTopEdgeTicks,
         topSurfaceColor = topSurfaceColor,
         cornerRadius = cornerRadius,
         bottomCornerRadius = bottomCornerRadius,

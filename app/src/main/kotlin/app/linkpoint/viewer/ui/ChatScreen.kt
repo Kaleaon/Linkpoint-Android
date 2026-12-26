@@ -50,7 +50,6 @@ import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
@@ -1234,7 +1233,6 @@ private fun LocalChatComposerSection(
         )
     }
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
     val activeChannel = resolveActiveChatChannel(text)
     val activeChannelLabel = resolveWorldChatChannelLabel(text, range)
     val activeInputDescription = resolveWorldChatInputDescription(text, range)
@@ -1355,7 +1353,7 @@ private fun LocalChatComposerSection(
                     role = ThemedSurfaceRole.BADGE,
                     shape = pillShape,
                     containerColor = pillBg,
-                    border = LocalLinkpointLook.current.borderStroke(pillBorder, width = layout.borderWidth),
+                    border = LocalLinkpointLook.current.borderStroke(pillBorder),
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .clip(pillShape)

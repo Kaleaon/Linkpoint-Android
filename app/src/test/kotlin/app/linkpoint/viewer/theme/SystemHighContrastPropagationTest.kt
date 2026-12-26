@@ -74,15 +74,36 @@ class SystemHighContrastPropagationTest {
                 assertContrast("$id onSecondary/secondary", hc.onSecondary, hc.secondary, HIGH_CONTRAST_TEXT_FLOOR)
                 assertContrast("$id onTertiary/tertiary", hc.onTertiary, hc.tertiary, HIGH_CONTRAST_TEXT_FLOOR)
                 assertContrast("$id onError/error", hc.onError, hc.error, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onPrimaryContainer/primaryContainer", hc.onPrimaryContainer, hc.primaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onSecondaryContainer/secondaryContainer", hc.onSecondaryContainer, hc.secondaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onTertiaryContainer/tertiaryContainer", hc.onTertiaryContainer, hc.tertiaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onErrorContainer/errorContainer", hc.onErrorContainer, hc.errorContainer, HIGH_CONTRAST_TEXT_FLOOR)
             }
         }
     }
 
     @Test
     fun colorSchemeDynamicOverloadMeetsHighContrastFloorsAcrossAllLayouts() {
+        val midLuminance = Color(0xFF777777)
         val dynamicSamples = listOf(
             "dynamicDark" to (darkColorScheme() to false),
             "dynamicLight" to (lightColorScheme() to true),
+            "dynamicDarkDeadZoneContainers" to (
+                darkColorScheme(
+                    primaryContainer = midLuminance,
+                    secondaryContainer = midLuminance,
+                    tertiaryContainer = midLuminance,
+                    errorContainer = midLuminance,
+                ) to false
+                ),
+            "dynamicLightDeadZoneContainers" to (
+                lightColorScheme(
+                    primaryContainer = midLuminance,
+                    secondaryContainer = midLuminance,
+                    tertiaryContainer = midLuminance,
+                    errorContainer = midLuminance,
+                ) to true
+                ),
         )
         for ((sampleName, sample) in dynamicSamples) {
             val (rawScheme, isLight) = sample
@@ -107,6 +128,10 @@ class SystemHighContrastPropagationTest {
                     assertContrast("$id error/$surfName", hc.error, surf, HIGH_CONTRAST_TEXT_FLOOR)
                     assertContrast("$id outlineVariant/$surfName", hc.outlineVariant, surf, HIGH_CONTRAST_CHROME_FLOOR)
                 }
+                assertContrast("$id onPrimaryContainer/primaryContainer", hc.onPrimaryContainer, hc.primaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onSecondaryContainer/secondaryContainer", hc.onSecondaryContainer, hc.secondaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onTertiaryContainer/tertiaryContainer", hc.onTertiaryContainer, hc.tertiaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onErrorContainer/errorContainer", hc.onErrorContainer, hc.errorContainer, HIGH_CONTRAST_TEXT_FLOOR)
             }
         }
     }
@@ -160,6 +185,12 @@ class SystemHighContrastPropagationTest {
                     hcLook.controlBorderWidth >= 2.dp,
                 )
 
+                assertContrast(
+                    "$id tonalButtonContent/tonalButtonContainer",
+                    hcLook.tonalButtonContent,
+                    hcLook.tonalButtonContainer,
+                    HIGH_CONTRAST_TEXT_FLOOR,
+                )
                 assertContrast(
                     "$id controlBorder/cardContrastSurface",
                     hcLook.controlBorder,
@@ -530,6 +561,61 @@ class SystemHighContrastPropagationTest {
                     hcStyle.secondaryColor,
                     hcLook.cardContrastSurface,
                     HIGH_CONTRAST_CHROME_FLOOR,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun borderStrokeEnforcesHighContrastTwoDpFloorAcrossMatrixWhilePreservingTransparentAndOptOut() {
+        for (palette in Palettes.ALL) {
+            for (layout in LayoutPacks.ALL) {
+                val id = "${palette.key}×${layout.key}"
+                val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcScheme)
+                val hcLook = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = hcScheme,
+                    extra = hcExtra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = true,
+                )
+
+                val zeroWidthStroke = hcLook.borderStroke(color = hcScheme.outlineVariant, width = 0.dp)
+                assertTrue(
+                    "$id hc borderStroke(width = 0.dp) width ${zeroWidthStroke.width} must be >= 2.dp",
+                    zeroWidthStroke.width >= 2.dp,
+                )
+                assertEquals(
+                    "$id hc borderStroke(width = 0.dp) must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    zeroWidthStroke.width,
+                )
+
+                val oneDpStroke = hcLook.borderStroke(color = hcScheme.outlineVariant, width = 1.dp)
+                assertEquals(
+                    "$id hc borderStroke(width = 1.dp) must clamp to controlBorderWidth",
+                    hcLook.controlBorderWidth,
+                    oneDpStroke.width,
+                )
+
+                val transparentStroke = hcLook.borderStroke(color = Color.Transparent, width = 0.5.dp)
+                assertEquals(
+                    "$id hc borderStroke(Color.Transparent, width = 0.5.dp) must preserve requested width",
+                    0.5.dp,
+                    transparentStroke.width,
+                )
+
+                val optOutStroke = hcLook.borderStroke(
+                    color = hcScheme.outlineVariant,
+                    width = 0.75.dp,
+                    enforceMinWidth = false,
+                )
+                assertEquals(
+                    "$id hc borderStroke(enforceMinWidth = false, width = 0.75.dp) must preserve requested width",
+                    0.75.dp,
+                    optOutStroke.width,
                 )
             }
         }

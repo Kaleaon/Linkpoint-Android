@@ -42,18 +42,17 @@ import app.linkpoint.core.scene.AlignMode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 
@@ -205,29 +204,28 @@ internal fun BuildStudioAlignTab(
         // 1. Alignment Mode
         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             ThemedSectionTitle(stringResource(R.string.world_build_align_mode_section))
-            Row(
-                modifier = Modifier.fillMaxWidth().selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                AlignModeChip(
-                    label = stringResource(R.string.world_build_align_mode_flush),
-                    selected = selectedMode == AlignMode.FLUSH,
-                    onClick = { selectedMode = AlignMode.FLUSH },
-                    modifier = Modifier.weight(1f).testTag("build_align_mode_flush"),
-                )
-                AlignModeChip(
-                    label = stringResource(R.string.world_build_align_mode_stack),
-                    selected = selectedMode == AlignMode.STACK,
-                    onClick = { selectedMode = AlignMode.STACK },
-                    modifier = Modifier.weight(1f).testTag("build_align_mode_stack"),
-                )
-                AlignModeChip(
-                    label = stringResource(R.string.world_build_align_mode_distribute),
-                    selected = selectedMode == AlignMode.DISTRIBUTE,
-                    onClick = { selectedMode = AlignMode.DISTRIBUTE },
-                    modifier = Modifier.weight(1f).testTag("build_align_mode_distribute"),
-                )
-            }
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = AlignMode.FLUSH,
+                        label = stringResource(R.string.world_build_align_mode_flush),
+                        testTag = "build_align_mode_flush",
+                    ),
+                    ThemedSegmentedOption(
+                        value = AlignMode.STACK,
+                        label = stringResource(R.string.world_build_align_mode_stack),
+                        testTag = "build_align_mode_stack",
+                    ),
+                    ThemedSegmentedOption(
+                        value = AlignMode.DISTRIBUTE,
+                        label = stringResource(R.string.world_build_align_mode_distribute),
+                        testTag = "build_align_mode_distribute",
+                    ),
+                ),
+                selectedValue = selectedMode,
+                onSelect = { selectedMode = it },
+                compact = true,
+            )
         }
 
         // 2. World Axis
@@ -346,50 +344,6 @@ internal fun BuildStudioAlignTab(
                     .fillMaxWidth()
                     .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
                     .testTag("build_align_anchor_switch"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun AlignModeChip(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val chipShape = look.badgeShape
-    val containerColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerHigh
-    val contentColor = if (selected) cs.primary else cs.onSurfaceVariant
-    val borderColor = if (selected) cs.primaryContainer else cs.outlineVariant
-    ThemedSurface(
-        role = ThemedSurfaceRole.BADGE,
-        containerColor = containerColor,
-        contentColor = contentColor,
-        shape = chipShape,
-        border = look.borderStroke(color = borderColor, width = 1.dp),
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(chipShape)
-            .audioSelectable(
-                selected = selected,
-                role = Role.Tab,
-                sound = UiInteractionSound.TAB_SWITCH,
-                onClick = onClick,
-            ),
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
     }
