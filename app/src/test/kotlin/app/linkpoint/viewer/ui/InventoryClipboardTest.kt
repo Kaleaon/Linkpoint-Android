@@ -1100,6 +1100,65 @@ class InventoryClipboardTest {
         assertEquals(listOf(notecard.id), result.prunedClipboard.map { it.itemId })
     }
 
+    @Test
+    fun transientLinkFailureKeepsUnloadedTargetAvailableForRetry() = runBlocking {
+        val base = state()
+        val unloadedTargetState = base.copy(
+            items = base.items + (nestedId to listOf(noCopy)),
+            loaded = base.loaded - nestedId,
+        )
+        val clipboard = listOf(InventoryClipboardItem.from(linkToNotecard), InventoryClipboardItem.from(noCopy))
+        val payloads = InventoryClipboardPolicy.pasteLinkPayloads(unloadedTargetState, customId, clipboard)
+        assertEquals(listOf(notecard.id, noCopy.id), payloads.map { it.targetId })
+        assertNull(unloadedTargetState.findItem(notecard.id))
+
+        val result = InventoryClipboardPolicy.executeBatchedPaste(
+            items = payloads,
+            itemIdOf = { it.targetId },
+            clipboard = { clipboard },
+            inventoryState = { unloadedTargetState },
+            allowUnloadedTargets = true,
+        ) {
+            listOf(IOException("Temporary network error"), null)
+        }
+
+        assertEquals(listOf(noCopy.id), result.succeeded.map { it.targetId })
+        assertEquals(listOf(notecard.id), result.failures.map { it.first.targetId })
+        assertEquals(clipboard, result.prunedClipboard)
+        assertEquals(
+            payloads,
+            InventoryClipboardPolicy.pasteLinkPayloads(unloadedTargetState, customId, result.prunedClipboard),
+        )
+
+        // An explicit not-found failure still proves the target stale.
+        val missingResult = InventoryClipboardPolicy.executeBatchedPaste(
+            items = listOf(payloads.first()),
+            itemIdOf = { it.targetId },
+            clipboard = { result.prunedClipboard },
+            inventoryState = { unloadedTargetState },
+            allowUnloadedTargets = true,
+        ) {
+            listOf(IllegalArgumentException("Item not found: ${notecard.id}"))
+        }
+        assertEquals(listOf(clipboard.last()), missingResult.prunedClipboard)
+
+        // A target found in Trash during the batch remains ineligible.
+        val trashedTargetState = unloadedTargetState.copy(
+            items = unloadedTargetState.items +
+                (trashedSubId to listOf(trashed, notecard.copy(parentId = trashedSubId))),
+        )
+        val ineligibleResult = InventoryClipboardPolicy.executeBatchedPaste(
+            items = listOf(payloads.first()),
+            itemIdOf = { it.targetId },
+            clipboard = { clipboard },
+            inventoryState = { trashedTargetState },
+            allowUnloadedTargets = true,
+        ) {
+            listOf(IOException("Temporary network error"))
+        }
+        assertEquals(listOf(clipboard.last()), ineligibleResult.prunedClipboard)
+    }
+
     @Test(expected = CancellationException::class)
     fun executeBatchedPasteRethrowsCancellationException() = runBlocking {
         val liveState = state()

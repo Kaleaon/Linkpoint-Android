@@ -63,7 +63,7 @@ data class InventoryPasteLinkBatchResult(
  * [succeeded] holds the entries/payloads that completed without throwing;
  * [failures] pairs each failed entry/payload with its exception;
  * [prunedClipboard] is the clipboard after removing any entries whose backing
- * item is missing or no longer copyable.
+ * item is known to be missing or no longer eligible.
  */
 data class InventoryClipboardBatchResult<T>(
     val succeeded: List<T>,
@@ -502,14 +502,17 @@ object InventoryClipboardPolicy {
      * with per-item error isolation: [batchAction] receives all [items] at once
      * and returns a per-item [Exception?] list aligned by index (or throws a
      * batch-level [Exception] applied to all items). [CancellationException] is
-     * always rethrown, and any failed item that is missing or no longer copyable
+     * always rethrown, and any failed item that is missing or no longer eligible
      * in [inventoryState] (or reported as not found) is pruned from [clipboard].
+     * Paste as Link can legitimately target an unloaded item; with [allowUnloadedTargets],
+     * a cache miss alone is not proof of deletion and must not discard a retryable link.
      */
     suspend fun <T> executeBatchedPaste(
         items: List<T>,
         itemIdOf: (T) -> UUID,
         clipboard: () -> List<InventoryClipboardItem>,
         inventoryState: () -> InventoryState,
+        allowUnloadedTargets: Boolean = false,
         batchAction: suspend (List<T>) -> List<Exception?>,
     ): InventoryClipboardBatchResult<T> {
         val perItemErrors: List<Exception?> = try {
@@ -532,8 +535,8 @@ object InventoryClipboardPolicy {
                 failures += item to error
                 val targetId = itemIdOf(item)
                 val latestItem = latestInv.findItem(targetId)
-                val isMissingOrIneligible = latestItem == null ||
-                    !canCopyToClipboard(latestInv, latestItem) ||
+                val isMissingOrIneligible = (latestItem == null && !allowUnloadedTargets) ||
+                    (latestItem != null && !canCopyToClipboard(latestInv, latestItem)) ||
                     (error is IllegalArgumentException && error.message?.contains("not found", ignoreCase = true) == true)
                 if (isMissingOrIneligible) {
                     staleIds += targetId
@@ -657,6 +660,7 @@ internal fun pasteInventoryClipboardLinkIntoFolder(
                 itemIdOf = { it.targetId },
                 clipboard = { host.inventoryClipboard.value },
                 inventoryState = { host.session.inventory.value },
+                allowUnloadedTargets = true,
             ) { batchPayloads ->
                 host.session.createInventoryLinksBatchAsync(
                     requests = batchPayloads.map { payload ->
