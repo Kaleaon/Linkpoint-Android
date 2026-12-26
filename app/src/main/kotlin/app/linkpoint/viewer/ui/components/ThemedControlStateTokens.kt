@@ -808,6 +808,21 @@ fun Modifier.themedInteractiveState(
 }
 
 /**
+ * Returns whether a tab or segmented selector item should stroke a 4-sided interactive hover/press
+ * border. Borderless editorial/text/pivot styles ([SegStyle.TEXT], [SegStyle.PIVOT]) and beveled
+ * chrome themes rely on fill-only state overlays so pointer interaction never paints a box border
+ * around hairline or beveled tabs.
+ */
+internal fun shouldDrawInteractiveBorderForTabStyle(
+    segStyle: SegStyle,
+    isRetroBevel: Boolean,
+    isSkeuomorphBevel: Boolean,
+): Boolean = segStyle != SegStyle.TEXT &&
+    segStyle != SegStyle.PIVOT &&
+    !isRetroBevel &&
+    !isSkeuomorphBevel
+
+/**
  * Polarity for retro 3D chiseled bevel frames rendered under [NavChrome.WINAMP_CLASSIC]
  * and [NavChrome.WIN95_CLASSIC] (both using [SurfaceTreatment.BEVEL]).
  */
