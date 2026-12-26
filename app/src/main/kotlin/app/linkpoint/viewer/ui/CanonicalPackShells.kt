@@ -827,12 +827,14 @@ internal fun resolveCyberpunkShellChromeColors(cs: ColorScheme): CyberpunkShellC
 
 private val CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT = 3.dp
 private val CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT = 68.dp
+private val CYBERPUNK_RAIL_TELEMETRY_WRAPPED_ROW_ALLOWANCE = 32.dp
+private val CYBERPUNK_RAIL_BASE_ITEM_HEIGHT = 66.dp
 
 /**
  * Fixed vertical chrome budget passed from [CyberpunkShell] to [ScrollableShellRail] so
  * [computeFitRailMetrics] accounts for the 3dp top accent bar, font-scaled 68dp
- * [CyberpunkRailTelemetryStrip], extra `Column` gaps, and conditional 48dp
- * [ShellCompactRailHeaderSection] + divider.
+ * [CyberpunkRailTelemetryStrip] (plus wrapped-row allowance when `fontScale > 1f`), extra
+ * `Column` gaps, and conditional 48dp [ShellCompactRailHeaderSection] + divider.
  */
 @Immutable
 internal data class CyberpunkRailChromeBudget(
@@ -850,7 +852,12 @@ internal fun resolveCyberpunkRailChromeBudget(
     val safeGap = baseGap.coerceAtLeast(0.dp)
     val safeDivider = dividerThickness.coerceAtLeast(0.dp)
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
-    val telemetryStripHeight = CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT * safeFontScale
+    val wrappedRowAllowance = if (safeFontScale > 1f) {
+        CYBERPUNK_RAIL_TELEMETRY_WRAPPED_ROW_ALLOWANCE * safeFontScale
+    } else {
+        0.dp
+    }
+    val telemetryStripHeight = CYBERPUNK_RAIL_TELEMETRY_STRIP_HEIGHT * safeFontScale + wrappedRowAllowance
     val baseExtraFixed = CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT +
         telemetryStripHeight +
         safeGap * 2
@@ -892,12 +899,13 @@ internal fun CyberpunkShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
     val railBaseGap = panelGap.coerceIn(4.dp, 8.dp)
     val railBudget = resolveCyberpunkRailChromeBudget(
         baseGap = railBaseGap,
         mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
         dividerThickness = chromeRuleWidth,
-        fontScale = currentEffectiveFontScale(),
+        fontScale = effectiveFontScale,
     )
 
     Row(
@@ -909,6 +917,7 @@ internal fun CyberpunkShell(
         if (compactPolicy.useStartRail) {
             ScrollableShellRail(
                 baseWidth = resolvePackRailBaseWidth(packGeometry),
+                maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
                 modifier = Modifier
                     .fillMaxHeight()
                     .background(cs.surfaceContainerLowest)
@@ -920,7 +929,7 @@ internal fun CyberpunkShell(
                     vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
                 ),
                 baseGap = railBaseGap,
-                baseItemHeight = 66.dp,
+                baseItemHeight = CYBERPUNK_RAIL_BASE_ITEM_HEIGHT * effectiveFontScale,
                 baseHeaderHeight = railBudget.baseHeaderHeight,
                 minHeaderHeight = railBudget.minHeaderHeight,
                 extraFixedHeight = railBudget.extraFixedHeight,
@@ -928,6 +937,7 @@ internal fun CyberpunkShell(
                 overflowFadeColor = cs.surfaceContainerLowest,
             ) {
                 val isCompressed = fitMetrics.compressionPass > 0
+                val allowCompressedLabelWrap = effectiveFontScale > 1f
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -979,8 +989,8 @@ internal fun CyberpunkShell(
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     textAlign = TextAlign.Center,
-                                    softWrap = false,
-                                    maxLines = 1,
+                                    softWrap = allowCompressedLabelWrap,
+                                    maxLines = if (allowCompressedLabelWrap) 2 else 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
@@ -1177,7 +1187,8 @@ private fun CyberpunkRailTelemetryStrip(
                 color = fpsColor,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                softWrap = true,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1189,7 +1200,8 @@ private fun CyberpunkRailTelemetryStrip(
                 color = statusColor,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                softWrap = true,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1200,7 +1212,8 @@ private fun CyberpunkRailTelemetryStrip(
                 style = monoStyle,
                 color = regionColor,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                softWrap = true,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .fillMaxWidth()
