@@ -4509,7 +4509,7 @@
     <string name="world_tp_history_teleport_to_cd">%1$s(으)로 텔레포트</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">이름 없는 오브젝트</string>
-    <string name="world_upload_convert_z_up_summary">Collada Z-Up 좌표를 glTF 2.0 오른손 Y-Up 공간으로 회전합니다</string>
+    <string name="world_upload_convert_z_up_summary">내보내는 .glb 파일을 위해 Collada Z-Up / X-Up을 glTF 2.0 Y-Up으로 회전합니다(업로드되는 LLMesh는 Z-Up 유지)</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up 변환</string>
     <string name="world_upload_loop_animation_summary">처음부터 끝까지 재생을 계속 반복합니다</string>
     <string name="world_upload_loop_animation_title">애니메이션 반복</string>
