@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -41,6 +42,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -75,12 +77,14 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
@@ -846,8 +850,9 @@ private fun PhototoolsVideoCaptureBarRow(
                 } else {
                     cs.surfaceVariant.copy(alpha = 0.65f)
                 },
-                border = LocalLinkpointLook.current.borderStroke(
-                    if (activeVideoState.isRecording) cs.error else cs.outlineVariant,
+                border = resolvePhototoolsVideoTimerBorder(
+                    look = LocalLinkpointLook.current,
+                    borderColor = if (activeVideoState.isRecording) cs.error else cs.outlineVariant,
                 ),
                 modifier = Modifier.align(Alignment.CenterVertically),
             ) {
@@ -1710,7 +1715,7 @@ internal fun PhototoolsDofControls(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
-        border = look.cardBorder ?: look.borderStroke(cs.outlineVariant),
+        border = resolvePhototoolsDofStatusRowBorder(look, cs.outlineVariant),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_status_row"),
@@ -2174,4 +2179,34 @@ internal fun PhototoolsLensVignetteControls(
             sliderModifier = Modifier.testTag("phototools_vignette_feather"),
         )
     }
+}
+
+/**
+ * Resolves the border for the Phototools video recording timer badge from [look].
+ * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
+ * [ResolvedLook.cardBorder] is `null`, relying on the tinted container fill and foreground
+ * color) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
+ */
+internal fun resolvePhototoolsVideoTimerBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
+    null
+} else {
+    look.borderStroke(borderColor)
+}
+
+/**
+ * Resolves the border for the Phototools depth-of-field status row from [look].
+ * Omits the fallback outline under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
+ * [ResolvedLook.cardBorder] is `null`) and preserves [ResolvedLook.cardBorder] or the
+ * [fallbackColor] stroke for non-tonal packs.
+ */
+internal fun resolvePhototoolsDofStatusRowBorder(
+    look: ResolvedLook,
+    fallbackColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
+    null
+} else {
+    look.cardBorder ?: look.borderStroke(fallbackColor)
 }

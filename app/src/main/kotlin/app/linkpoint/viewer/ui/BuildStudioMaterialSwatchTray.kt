@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -50,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
 import java.util.UUID
 
 /**
@@ -351,7 +351,7 @@ private fun MaterialSwatchTile(
                 selected = isSelected
                 contentDescription = tileCd
             }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+            .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick),
     ) {
         Column(
             modifier = Modifier.padding(6.dp),

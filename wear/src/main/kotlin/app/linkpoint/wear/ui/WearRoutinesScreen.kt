@@ -15,10 +15,8 @@ import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TitleCard
@@ -131,7 +129,7 @@ internal fun WearRoutinesScreen(
 
         if (isRunning) {
             item {
-                Button(
+                WearAudioButton(
                     onClick = onStopRoutine,
                     enabled = !isSending,
                     colors = ButtonDefaults.buttonColors(
@@ -165,7 +163,7 @@ internal fun WearRoutinesScreen(
             }
         } else {
             items(norm.routines, key = { it.id }) { routine ->
-                Button(
+                WearAudioButton(
                     onClick = { onRunRoutine(WearCommand.RunQuickRoutine(routine.id)) },
                     enabled = !isSending && !isRunning,
                     colors = ButtonDefaults.filledTonalButtonColors(),
@@ -193,7 +191,7 @@ internal fun WearRoutinesScreen(
         }
 
         item {
-            CompactButton(
+            WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {
