@@ -7,7 +7,6 @@ import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.core.tools.HopTourShareCodec
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
@@ -642,7 +641,6 @@ class HopItineraryStore(
                 trimmed.startsWith("$safeGrid:", ignoreCase = true)
         }
 
-        @OptIn(ExperimentalSerializationApi::class)
         private val json = Json {
             ignoreUnknownKeys = true
             encodeDefaults = true
