@@ -937,10 +937,12 @@ class MemoryBudgetProfileTest {
     }
 
     private fun readAppSource(relativePath: String): String {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct.readText()
-        val fromRoot = File("app/$relativePath")
-        if (fromRoot.exists()) return fromRoot.readText()
-        error("Could not locate $relativePath")
+        val file = listOf(
+            File(relativePath),
+            File("app/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
+        ).firstOrNull { it.exists() } ?: error("Could not locate $relativePath")
+        return file.readText()
     }
 }

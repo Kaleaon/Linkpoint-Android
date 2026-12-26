@@ -35,6 +35,7 @@ import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,11 +75,7 @@ class SellLandAndAbandonUiTest {
         testScope.cancel()
     }
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     private fun sampleParcel(
         owner: UUID? = ownerId,
@@ -351,7 +348,7 @@ class SellLandAndAbandonUiTest {
         )
         val factory = DocumentBuilderFactory.newInstance()
         for (locale in locales) {
-            val file = resolveAppFile("src/main/res/$locale/strings_settings.xml")
+            val file = resolveAppLocaleCatalogFile("src/main/res/$locale/strings_settings.xml")
             assertTrue("Missing $locale/strings_settings.xml", file.exists())
             val doc = factory.newDocumentBuilder().parse(file)
             val nodes = doc.getElementsByTagName("string")
