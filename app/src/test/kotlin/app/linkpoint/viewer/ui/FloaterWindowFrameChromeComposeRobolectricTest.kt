@@ -1145,7 +1145,7 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         var closeClicks = 0
 
         val palette = Palettes.byKey("navy")
-        val skeuoWc = (palette.desktopAdaptation ?: LayoutPacks.SKEUOMORPH.desktopAdaptation).windowChrome
+        val skeuoWc = LayoutPacks.SKEUOMORPH.desktopAdaptation.windowChrome
         composeRule.setContent {
             LinkpointTheme(
                 palette = palette,
@@ -3246,6 +3246,159 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun terminalBarPalettesOmitRedundantHorizontalDividerWhileStandardHeadersKeepIt() {
+        val terminalPaletteKeys = listOf("ink", "pipboy_green", "pipboy_amber", "vaporwave", "vaulttec")
+        var currentLayout by mutableStateOf(LayoutPacks.TERMINAL)
+        var currentPaletteKey by mutableStateOf(terminalPaletteKeys.first())
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(currentPaletteKey),
+                layout = currentLayout,
+            ) {
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = true,
+                    isShaded = false,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "terminal_divider_check",
+                        title = "Console",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Terminal body", modifier = Modifier.testTag("terminal_divider_body"))
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in terminalPaletteKeys) {
+            composeRule.runOnIdle {
+                currentLayout = LayoutPacks.TERMINAL
+                currentPaletteKey = paletteKey
+            }
+            composeRule.waitForIdle()
+
+            val chrome = requireNotNull(capturedChrome)
+            assertEquals(
+                "$paletteKey must resolve TERMINAL_BAR headerStyle",
+                DesktopHeaderStyle.TERMINAL_BAR,
+                chrome.headerStyle,
+            )
+            val _ = composeRule.onNodeWithTag("floater_titlebar_terminal_divider_check").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_body_terminal_divider_check").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_header_divider_terminal_divider_check").assertDoesNotExist()
+        }
+
+        composeRule.runOnIdle {
+            currentLayout = LayoutPacks.COMPACT
+            currentPaletteKey = "material_design_dark"
+        }
+        composeRule.waitForIdle()
+
+        val standardChrome = requireNotNull(capturedChrome)
+        assertEquals(DesktopHeaderStyle.STANDARD, standardChrome.headerStyle)
+        val _ = composeRule.onNodeWithTag("floater_header_divider_terminal_divider_check").assertIsDisplayed()
+    }
+
+    @Test
+    fun packOwnedDesktopAdaptationsBlockTerminalPromptAndArtDecoBleedAcrossStylizedPalettes() {
+        val layoutsToVerify = listOf(
+            LayoutPacks.WIN95,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.COMPACT,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.SKEUOMORPH,
+        )
+        val stylizedPalettes = listOf("vaporwave", "deco", "bauhaus", "paper", "aero", "lcars")
+        var activeLayout by mutableStateOf(layoutsToVerify.first())
+        var activePalette by mutableStateOf(Palettes.byKey(stylizedPalettes.first()))
+        var capturedLook: ResolvedLook? = null
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = activePalette,
+                layout = activeLayout,
+            ) {
+                val look = LocalLinkpointLook.current
+                capturedLook = look
+                capturedChrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "pack_iso",
+                        title = "Radar",
+                        rect = LpRect(40, 40, 380, 280),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Body", modifier = Modifier.testTag("pack_iso_body"))
+                    }
+                }
+            }
+        }
+
+        for (layout in layoutsToVerify) {
+            for (paletteKey in stylizedPalettes) {
+                composeRule.runOnIdle {
+                    activeLayout = layout
+                    activePalette = Palettes.byKey(paletteKey)
+                }
+                composeRule.waitForIdle()
+                val look = requireNotNull(capturedLook)
+                val chrome = requireNotNull(capturedChrome)
+                val tag = "${layout.key} × $paletteKey"
+                assertEquals("$tag must keep pack-owned DesktopAdaptation", layout.desktopAdaptation, look.desktopAdaptation)
+                assertFalse("$tag must not enable Art Deco stepped chrome", chrome.isGeometricStepped)
+                composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertDoesNotExist()
+                val expectedTitle = if (look.uppercaseLabels) "RADAR" else "Radar"
+                val _ = composeRule.onNodeWithTag("floater_title_pack_iso")
+                    .assertIsDisplayed()
+                    .assertTextEquals(expectedTitle)
+            }
+        }
+
+        // Verify legitimate TERMINAL and RULE_RAIL floaters retain their own chrome
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.TERMINAL
+            activePalette = Palettes.byKey("ink")
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_title_pack_iso")
+            .assertIsDisplayed()
+            .assertTextEquals("> RADAR")
+
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.RULE_RAIL
+            activePalette = Palettes.byKey("deco")
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertIsDisplayed()
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->

@@ -57,6 +57,7 @@ class ViewerHostSettingsBackupController(
         host.customTheme.value = CustomThemeJsonCodec.parsePersistedOrNull(prefs.customThemeJson)
         host.layout.value = resolvedLayoutKey
         val reloadedLayout = host.layoutPackController.reloadFromStore(resolvedLayoutKey, resolvedPalette)
+        host.inventoryPaneCoordinator.disposeAllSecondaryPanes()
         host.zenModeActive.value = reloadedLayout.zen
         host.crtEffectsEnabled.value = prefs.crtEffectsEnabled
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled

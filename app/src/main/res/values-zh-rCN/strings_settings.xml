@@ -705,7 +705,7 @@
         <item quantity="other">本次会话已自动清理 %1$d 个较旧资产（%2$s）。</item>
     </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">自动磁盘- 空间清理</string>
-    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">当自由存储降至阈值以下或缓存达到90%时,自动将更旧的缓存文件驱逐出,使最近的avatar glTF和纹理保存更长.</string>
+    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">当可用存储空间低于阈值或缓存达到 90% 时，自动清除较旧的缓存文件，使最近的虚拟化身 glTF 和纹理保留更长时间。</string>
     <string name="settings_cache_settings_cancel">取消</string>
     <string name="settings_cache_settings_clear">清除</string>
     <string name="settings_cache_settings_clear_all">全部清除</string>
@@ -720,7 +720,7 @@
     <string name="settings_cache_settings_clear_saved_passwords">清除已保存的密码吗 ?</string>
     <string name="settings_cache_settings_free_space">空闲空间: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">最大总限制: %1$s</string>
-    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最小自由磁盘空间前厅: %1$s</string>
+    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最小可用磁盘空间余量：%1$s</string>
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">注意:配置的封顶已超过当前空闲空间——LRU 驱取修饰缓存自动保持空间安全.</string>
     <string name="settings_cache_settings_purge_older_assets_now">现在就清理旧资产</string>
     <string name="settings_cache_settings_remove_passwords">删除密码</string>
@@ -1344,7 +1344,7 @@
     <string name="settings_graphics_aa_summary">使用 FXAA 、 时用 TAA 或 Filament 上的 4x MSAA 的平滑相接边</string>
     <string name="settings_graphics_aa_summary_battery_saver">在电池保护程序启动时, TAA 和 MSAA 暂停</string>
     <string name="settings_graphics_aa_summary_constrained">受限设备已禁用 TAA 与 4x MSAA；无抗锯齿和 FXAA 仍可使用</string>
-    <string name="settings_graphics_aa_summary_gles">反变异模式需要 Filament PBR引擎</string>
+    <string name="settings_graphics_aa_summary_gles">抗锯齿模式需要 Filament PBR 引擎</string>
     <string name="settings_graphics_aa_summary_thermal">温控保护生效期间已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_aa_title">反联络</string>
     <string name="settings_graphics_atmospheric_sky">大气 / 动态天空光照</string>
