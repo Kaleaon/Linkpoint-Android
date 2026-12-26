@@ -232,10 +232,16 @@ class AppLanguageAndPickerContractTest {
 
     @Test
     fun loginScreenAndSettingsScreenShareLanguagePickerAndKeepScrollIndicesAccurate() {
-        val loginSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
-            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreenLogic.kt") +
-            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt") +
-            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt")
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+            "LoginScreenLogic.kt",
+            "LoginTopBar.kt",
+            "LoginModalDialogs.kt",
+        ).joinToString("\n") { readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it") }
         assertTrue(loginSrc.contains("login_language_button"))
         assertTrue(loginSrc.contains("LinkpointIcons.System.Locale"))
         assertTrue(loginSrc.contains("LanguagePickerSheet(host = host"))
@@ -347,8 +353,14 @@ class AppLanguageAndPickerContractTest {
 
     @Test
     fun loginScreenAndLanguagePickerObserveConfigurationLocaleAndExposeA11yAndDraftLifecycle() {
-        val loginSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
-            "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt")
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+            "LoginTopBar.kt",
+        ).joinToString("\n") { readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it") }
         assertTrue(loginSrc.contains("LocalConfiguration.current"))
         assertTrue(loginSrc.contains("AppLocaleController.resolveSystemLocale("))
         assertFalse(loginSrc.contains("configuration.locales.isEmpty"))

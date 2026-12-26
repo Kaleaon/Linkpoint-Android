@@ -47,7 +47,7 @@ internal fun WorldRenderer.computeGpuMemoryBreakdown(
 
     val terrainGeometryBytes = computeTerrainGeometryBytes(terr)
     val weather: WeatherRenderer? = weatherRenderer
-    val particles: ArrayList<WorldRenderer.FilamentParticleBatchSlot>? = particleBatches
+    val particles: ArrayList<FilamentParticleBatchSlot>? = particleBatches
     var particleGeometryBytes = 0L
     if (particles != null) {
         for (i in 0 until particles.size) {
