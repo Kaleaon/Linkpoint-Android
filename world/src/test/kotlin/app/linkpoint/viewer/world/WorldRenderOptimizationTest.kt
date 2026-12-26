@@ -9,9 +9,11 @@ import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
+import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentPowerLoadPolicy
 import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
@@ -25,6 +27,7 @@ import app.linkpoint.core.scene.ResolvedAlphaKind
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.ToneMapperCurve
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaterRenderLayers
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedEffectsBudgetResolver
@@ -5873,5 +5876,160 @@ class WorldRenderOptimizationTest {
         )
         assertEquals(baseKey, tweakedKey)
         assertTrue(baseKey.hasSameGradingInputs(tweakedKey))
+    }
+
+    @Test
+    fun `resolveQualityPostOptions disables SSAO, SSR, TAA, motion vectors, and guard band during cubemap capture across all presets`() {
+        for (preset in GraphicsPreset.entries) {
+            val capturedProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                bloomEnabled = true,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = preset.level,
+                motionVectorsSupported = true,
+                stereoActive = false,
+                fxaaSupported = true,
+                postProcessingSupported = true,
+                cubemapCaptureActive = true,
+            )
+            assertEquals("Preset ${preset.key} must disable SSAO during cubemap capture", SsaoQuality.OFF, capturedProfile.ssaoQuality)
+            assertFalse("Preset ${preset.key} must disable ssaoEnabled during cubemap capture", capturedProfile.ssaoEnabled)
+            assertFalse("Preset ${preset.key} must disable SSR during cubemap capture", capturedProfile.ssrEnabled)
+            assertFalse("Preset ${preset.key} must disable TAA during cubemap capture", capturedProfile.taaEnabled)
+            assertFalse("Preset ${preset.key} must disable TAA plan during cubemap capture", capturedProfile.taaPlan.enabled)
+            assertFalse("Preset ${preset.key} must disable TAA motion vectors during cubemap capture", capturedProfile.taaMotionVectorsEnabled)
+            assertFalse("Preset ${preset.key} must disable guard band during cubemap capture", capturedProfile.guardBandEnabled)
+            assertFalse("Preset ${preset.key} must not require quality post passes during cubemap capture", capturedProfile.requiresPostProcessing)
+
+            val resolvedAa = resolveWorldViewAntiAliasing(
+                profile = capturedProfile,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            assertFalse(resolvedAa.taaEnabled)
+            assertFalse(resolvedAa.taaMotionVectorsEnabled)
+            assertEquals(FilamentTaaQualityPlan.DISABLED, resolvedAa.taaPlan)
+
+            val resolvedSsao = resolveWorldViewSsaoOptions(
+                viewQuality = FilamentRenderPolicy.resolveViewQuality(
+                    presetLevel = preset.level,
+                    dynamicSkyIbl = true,
+                    deviceTier = DeviceTier.HIGH_END,
+                ),
+                profile = capturedProfile,
+                deviceTier = DeviceTier.HIGH_END,
+            )
+            assertFalse("Preset ${preset.key} resolved SSAO must stay off during cubemap capture", resolvedSsao.enabled)
+            assertFalse(resolvedSsao.bentNormals)
+            assertFalse(resolvedSsao.ssctEnabled)
+        }
+
+        // Preserves safe non-temporal AA (FXAA and MSAA_4X) when supported during cubemap capture.
+        val fxaaCapture = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.FXAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            fxaaSupported = true,
+            postProcessingSupported = true,
+            cubemapCaptureActive = true,
+        )
+        assertTrue("FXAA should be preserved during cubemap capture when supported", fxaaCapture.fxaaEnabled)
+        assertFalse(fxaaCapture.taaEnabled)
+        assertFalse(fxaaCapture.ssaoEnabled)
+        assertFalse(fxaaCapture.ssrEnabled)
+
+        val msaaCapture = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.MSAA_4X,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            postProcessingSupported = true,
+            cubemapCaptureActive = true,
+        )
+        assertEquals("MSAA 4x should be preserved during cubemap capture when unthrottled", 4, msaaCapture.msaaSampleCount)
+        assertFalse(msaaCapture.taaEnabled)
+        assertFalse(msaaCapture.ssaoEnabled)
+        assertFalse(msaaCapture.ssrEnabled)
+
+        // Clearing cubemapCaptureActive restores full Ultra post-processing options and breaks equality.
+        val restoredMono = WorldRenderOptimization.resolveQualityPostOptions(
+            antiAliasingMode = AntiAliasingMode.TAA,
+            ssaoQuality = SsaoQuality.HIGH,
+            ssrEnabled = true,
+            dynamicSkyIbl = true,
+            postProcessingActive = true,
+            bloomEnabled = true,
+            deviceTier = DeviceTier.HIGH_END,
+            presetLevel = GraphicsPreset.ULTRA.level,
+            motionVectorsSupported = true,
+            cubemapCaptureActive = false,
+        )
+        assertEquals(SsaoQuality.HIGH, restoredMono.ssaoQuality)
+        assertTrue(restoredMono.ssaoEnabled)
+        assertTrue(restoredMono.ssrEnabled)
+        assertTrue(restoredMono.taaEnabled)
+        assertTrue(restoredMono.taaMotionVectorsEnabled)
+        assertTrue(restoredMono.guardBandEnabled)
+        assertTrue(restoredMono.requiresPostProcessing)
+    }
+
+    @Test
+    fun `resolveViewDithering disables temporal dithering during cubemap capture and restores on mono`() {
+        assertEquals(
+            FilamentDithering.NONE,
+            WorldRenderOptimization.resolveViewDithering(
+                viewQualityDithering = FilamentDithering.TEMPORAL,
+                colorGradingTemporalDitheringEnabled = true,
+                cubemapCaptureActive = true,
+            ),
+        )
+        assertEquals(
+            FilamentDithering.TEMPORAL,
+            WorldRenderOptimization.resolveViewDithering(
+                viewQualityDithering = FilamentDithering.TEMPORAL,
+                colorGradingTemporalDitheringEnabled = true,
+                cubemapCaptureActive = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `shouldMarkQualityPostDirtyOnCubemapTransition fires only on null and non-null boundaries`() {
+        val poseA = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(129f, 128f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 90f,
+        )
+        val poseB = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(127f, 128f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 90f,
+        )
+        assertTrue(
+            "Entering cubemap capture (null -> pose) must mark qualityPostDirty",
+            WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(null, poseA),
+        )
+        assertFalse(
+            "Advancing between cubemap faces (poseA -> poseB) does not cross the capture boundary",
+            WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(poseA, poseB),
+        )
+        assertTrue(
+            "Exiting cubemap capture (poseB -> null) must mark qualityPostDirty",
+            WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(poseB, null),
+        )
+        assertFalse(
+            "Steady mono state (null -> null) must not mark qualityPostDirty",
+            WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(null, null),
+        )
     }
 }
