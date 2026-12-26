@@ -1140,6 +1140,26 @@ class ViewerSession(
     fun clearAllScriptDebug() {
         _scriptDebugState.value = scriptDebugStore.clearAll()
     }
+
+    internal val regionDebugConsoleStore = RegionDebugConsoleStore()
+    internal val _regionDebugConsoleState = MutableStateFlow(RegionDebugConsoleState())
+
+    /** Bounded, region-scoped transcript and command history for the Region Debug Console (`SimConsoleAsync` / `SimConsole`). */
+    val regionDebugConsoleState: StateFlow<RegionDebugConsoleState> = _regionDebugConsoleState
+
+    /** Returns the active simulator console capability advertised by the current region. */
+    fun activeSimConsoleCapability(): RegionDebugConsoleCapability = activeSimConsoleCapabilityInternal()
+
+    /** True when the current region advertises `SimConsoleAsync` or legacy `SimConsole`. */
+    fun hasSimConsoleCapability(): Boolean = activeSimConsoleCapability() != RegionDebugConsoleCapability.NONE
+
+    /** Sends a simulator console command via `SimConsoleAsync` (falling back to synchronous `SimConsole`). */
+    suspend fun sendRegionDebugConsoleCommand(command: String): Boolean = sendRegionDebugConsoleCommandInternal(command)
+
+    /** Clears the Region Debug Console transcript while preserving command history and region context. */
+    fun clearRegionDebugConsole() {
+        _regionDebugConsoleState.value = regionDebugConsoleStore.clearTranscript()
+    }
     internal val _experiencePermissions = MutableStateFlow<List<ExperiencePermissionPrompt>>(emptyList())
 
     /** Pending Second Life Experience permission requests (UDP `ScriptQuestion` with `Experience.ExperienceID`). */
@@ -1271,8 +1291,19 @@ class ViewerSession(
     internal fun clearTypingPeers() = mediaVoiceHandler.clearTypingPeers()
     internal val outgoingTypingLock = Any()
     internal var localTypingIndicatorSent = false
+
+    @Volatile
+    internal var agentStateFlags: Int = 0
     internal var activeTypingAnimationId: UUID? = null
     internal val outgoingImTypingPeers = mutableSetOf<UUID>()
+
+    internal fun updateTypingAgentStateLocked(typing: Boolean) {
+        agentStateFlags = if (typing) {
+            agentStateFlags or AgentState.TYPING
+        } else {
+            agentStateFlags and AgentState.TYPING.inv()
+        }
+    }
 
     @Volatile
     internal var typingSettingsBacking: OutgoingTypingSettings = initialTypingSettings
@@ -4679,6 +4710,8 @@ class ViewerSession(
     fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) = buildStudioHandler.updateObjectReflectionProbe(localId, params)
     fun updateObjectAnimesh(localId: Long, enabled: Boolean) = buildStudioHandler.updateObjectAnimesh(localId, enabled)
     suspend fun requestObjectPhysicsData(objectId: UUID): ObjectPhysicsData? = buildStudioHandler.requestObjectPhysicsData(objectId)
+
+    suspend fun requestObjectPhysicsDataBatch(objectIds: List<UUID>): Map<UUID, ObjectPhysicsData> = buildStudioHandler.requestObjectPhysicsDataBatch(objectIds)
     suspend fun requestObjectCostResult(objectId: UUID): CapabilityResourceResult<ObjectCostData> = buildStudioHandler.requestObjectCostResult(objectId)
 
     suspend fun requestAttachmentResources(): CapabilityResourceResult<AttachmentResourcesReport> = buildStudioHandler.requestAttachmentResources()
@@ -5671,7 +5704,8 @@ class ViewerSession(
         identity: SessionIdentity,
         snapshot: AgentCameraSnapshot,
         flags: Long,
-    ): Outgoing = autopilotMovementHandler.buildAgentUpdate(identity, snapshot, flags)
+        state: Int = agentStateFlags,
+    ): Outgoing = autopilotMovementHandler.buildAgentUpdate(identity, snapshot, flags, state)
     internal fun parseLlsdVec3(raw: Any?): FloatArray? = autopilotMovementHandler.parseLlsdVec3(raw)
     internal fun currentRootRegionHandle(): Long = _region.value?.handle ?: 0L
 

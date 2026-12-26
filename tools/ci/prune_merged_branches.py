@@ -42,6 +42,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import math
 import os
 import re
 import shutil
@@ -68,6 +69,11 @@ DEFAULT_CLEAN_POST_MERGE_GRACE_DAYS = 2
 DEFAULT_CLEAN_POST_MERGE_SEVERE_DRIFT_COMMITS = 1000
 DEFAULT_CLEAN_POST_MERGE_MAX_AGE_DAYS = 14
 DEFAULT_CLOSED_SHA_MISMATCH_MAX_AGE_DAYS = 14
+DEFAULT_DRAFT_EXPIRY_PREFIXES: tuple[str, ...] = ("dot/", "stitch/")
+DEFAULT_DRAFT_EXPIRY_TTL_DAYS = 7
+DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES = 20
+KEEP_DRAFT_LABEL = "keep-draft"
+MAX_OPEN_PR_PAGES = 100
 GITHUB_API_URL = "https://api.github.com"
 ZERO_SHA = "0" * 40
 POST_MERGE_GUARD_MARKER_PREFIX = "post-merge-push-guard"
@@ -107,6 +113,9 @@ class PullRequestInfo:
     closed_at: str | None = None
     merged_at: str | None = None
     updated_at: str | None = None
+    is_draft: bool = False
+    labels: tuple[str, ...] = ()
+    base_ref: str = ""
 
 
 @dataclass(frozen=True)
@@ -162,6 +171,20 @@ class RecoveryCommentInfo:
     age_days: float | None = None
     recovery_pr_recorded: bool = False
     body: str = ""
+
+
+@dataclass(frozen=True)
+class DraftExpiryDecision:
+    """Classification decision for an open draft PR during the manual staleness preview."""
+
+    action: str
+    reason: str
+    pr: PullRequestInfo
+    branch: str
+    sha: str
+    tree_eval: TreeMergeEvaluation | None = None
+    commits_behind: int | None = None
+    inactivity_days: float | None = None
 
 
 class PruneError(RuntimeError):
@@ -419,11 +442,25 @@ def _parse_pr_info(pr: Any) -> PullRequestInfo | None:
         if isinstance(base_repo, dict) and isinstance(base_repo.get("full_name"), str)
         else None
     )
+    base_ref = (
+        base.get("ref").strip()
+        if isinstance(base, dict) and isinstance(base.get("ref"), str)
+        else ""
+    )
     merged_at = pr.get("merged_at") if isinstance(pr.get("merged_at"), str) else None
     merged_flag = bool(pr.get("merged")) or bool(merged_at)
     state = pr.get("state") if isinstance(pr.get("state"), str) else "closed"
     closed_at = pr.get("closed_at") if isinstance(pr.get("closed_at"), str) else None
     updated_at = pr.get("updated_at") if isinstance(pr.get("updated_at"), str) else None
+    is_draft = bool(pr.get("draft"))
+    raw_labels = pr.get("labels")
+    labels_list: list[str] = []
+    if isinstance(raw_labels, list):
+        for lbl in raw_labels:
+            if isinstance(lbl, dict) and isinstance(lbl.get("name"), str) and lbl["name"].strip():
+                labels_list.append(lbl["name"].strip())
+            elif isinstance(lbl, str) and lbl.strip():
+                labels_list.append(lbl.strip())
     return PullRequestInfo(
         number=number,
         state=state,
@@ -435,6 +472,9 @@ def _parse_pr_info(pr: Any) -> PullRequestInfo | None:
         closed_at=closed_at,
         merged_at=merged_at,
         updated_at=updated_at,
+        is_draft=is_draft,
+        labels=tuple(labels_list),
+        base_ref=base_ref,
     )
 
 
@@ -786,6 +826,505 @@ def classify_reconciliation_branch(
         branch=branch, sha=current_sha, tree_eval=tree_eval,
         commits_behind=commits_behind, age_days=age_days,
     )
+
+
+def _link_header_has_next(headers: Any) -> bool:
+    if headers is None:
+        return False
+    link = headers.get("Link") or headers.get("link")
+    if not link:
+        return False
+    return 'rel="next"' in str(link)
+
+
+def _github_api_get_paginated(
+    url_template: str,
+    *,
+    token: str | None = None,
+    max_pages: int = MAX_OPEN_PR_PAGES,
+    per_page: int = 100,
+    context: str = "GitHub API paginated request",
+) -> list[Any]:
+    """Fetch all pages of a GitHub REST list endpoint, failing closed on any API or pagination error."""
+    items: list[Any] = []
+    expected_next = False
+    headers = _github_headers(token)
+    for page in range(1, max_pages + 1):
+        url = url_template.format(page=page, per_page=per_page)
+        request = urllib.request.Request(url, headers=headers, method="GET")
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:
+                body = response.read().decode("utf-8")
+                resp_headers = getattr(response, "headers", None)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", errors="replace").strip()
+            raise PruneError(
+                f"GitHub API HTTP {exc.code} during {context} (page {page}): {detail}",
+                http_status=exc.code,
+            ) from exc
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
+            raise PruneError(
+                f"GitHub API network error during {context} (page {page}): {exc}"
+            ) from exc
+
+        try:
+            payload = json.loads(body)
+        except json.JSONDecodeError as exc:
+            raise PruneError(
+                f"invalid JSON from GitHub API during {context} (page {page}): {exc}"
+            ) from exc
+
+        if not isinstance(payload, list):
+            raise PruneError(
+                f"unexpected GitHub API response during {context} (page {page}): expected JSON list."
+            )
+        if expected_next and not payload:
+            raise PruneError(
+                f"incomplete pagination during {context}: expected page {page} from Link rel='next' but received empty list."
+            )
+
+        items.extend(payload)
+        has_next = _link_header_has_next(resp_headers)
+        if has_next:
+            if page >= max_pages:
+                raise PruneError(
+                    f"incomplete pagination during {context}: reached page cap ({max_pages}) while Link rel='next' remained."
+                )
+            expected_next = True
+            continue
+        if len(payload) < per_page:
+            break
+        if page >= max_pages:
+            raise PruneError(
+                f"incomplete pagination during {context}: reached page cap ({max_pages}) with a full page of {per_page} items."
+            )
+        expected_next = False
+    return items
+
+
+def fetch_open_prs_via_rest(
+    repo: str,
+    *,
+    token: str | None = None,
+    api_url: str = GITHUB_API_URL,
+    max_pages: int = MAX_OPEN_PR_PAGES,
+) -> list[PullRequestInfo]:
+    """Fetch all open pull requests (including drafts, labels, and repo metadata) with fail-closed pagination."""
+    url_template = f"{api_url.rstrip('/')}/repos/{repo}/pulls?state=open&per_page={{per_page}}&page={{page}}"
+    raw_items = _github_api_get_paginated(
+        url_template,
+        token=token,
+        max_pages=max_pages,
+        per_page=100,
+        context=f"querying open PRs for '{repo}'",
+    )
+    prs: list[PullRequestInfo] = []
+    for raw in raw_items:
+        parsed = _parse_pr_info(raw)
+        if parsed is not None:
+            prs.append(parsed)
+    return prs
+
+
+def load_open_prs_from_file(path: Path) -> list[PullRequestInfo]:
+    """Load open pull request metadata from a JSON array file (for offline dry-run or tests)."""
+    try:
+        raw_text = path.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise PruneError(f"failed to read --open-prs-file '{path}': {exc}") from exc
+    try:
+        payload = json.loads(raw_text)
+    except json.JSONDecodeError as exc:
+        raise PruneError(f"invalid JSON in --open-prs-file '{path}': {exc}") from exc
+    if not isinstance(payload, list):
+        raise PruneError(f"unexpected --open-prs-file '{path}' format (expected JSON array).")
+    prs: list[PullRequestInfo] = []
+    for item in payload:
+        parsed = _parse_pr_info(item)
+        if parsed is not None:
+            prs.append(parsed)
+    return prs
+
+
+def validate_automated_draft_prefixes(prefixes: Sequence[str]) -> tuple[str, ...]:
+    """Validate and normalize automated branch prefixes for draft preview (fail closed on empty/wildcard)."""
+    cleaned: list[str] = []
+    for raw in prefixes:
+        value = raw.strip()
+        if not value:
+            raise PruneError(
+                "automated draft preview requires explicit non-empty branch prefixes (e.g. --draft-prefix dot/ --draft-prefix stitch/); empty prefix is disallowed."
+            )
+        if value not in cleaned:
+            cleaned.append(value)
+    if not cleaned:
+        raise PruneError(
+            "automated draft preview requires at least one configured automated branch prefix."
+        )
+    return tuple(cleaned)
+
+
+def has_keep_draft_label(labels: Sequence[str]) -> bool:
+    """Return True if the PR carries the opt-out ``keep-draft`` label (case-insensitive)."""
+    return any(lbl.strip().lower() == KEEP_DRAFT_LABEL for lbl in labels)
+
+
+def classify_draft_expiry(
+    *,
+    pr: PullRequestInfo,
+    current_sha: str,
+    automated_prefixes: Sequence[str],
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    extra_protected: frozenset[str] = frozenset(),
+    tree_eval: TreeMergeEvaluation | None = None,
+    commits_behind: int | None = None,
+    min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
+    inactivity_days: float | None = None,
+    ttl_days: float = DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
+) -> DraftExpiryDecision:
+    """Classify an open draft PR for human review only; no expiry is authorized."""
+    branch = pr.head_ref.strip()
+    if pr.state.lower() != "open":
+        return DraftExpiryDecision(
+            action="skip_not_open",
+            reason=f"PR #{pr.number} is not open",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if not pr.is_draft:
+        return DraftExpiryDecision(
+            action="skip_not_draft",
+            reason=f"PR #{pr.number} is not a draft pull request",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if is_protected_branch(branch, base_branch, extra_protected):
+        return DraftExpiryDecision(
+            action="skip_protected",
+            reason=f"branch '{branch}' is protected",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if not _is_same_repository(pr.head_repo_full_name, pr.base_repo_full_name):
+        return DraftExpiryDecision(
+            action="skip_fork",
+            reason=f"draft PR #{pr.number} originates from a fork or unverified head repository",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if pr.base_ref != base_branch:
+        return DraftExpiryDecision(
+            action="skip_other_base",
+            reason=f"draft PR #{pr.number} targets '{pr.base_ref}' instead of '{base_branch}'",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    normalized_prefixes = validate_automated_draft_prefixes(automated_prefixes)
+    if not any(branch.startswith(prefix) for prefix in normalized_prefixes):
+        return DraftExpiryDecision(
+            action="skip_non_automated_prefix",
+            reason=f"branch '{branch}' is outside automated draft prefix allowlist {list(normalized_prefixes)}",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if has_keep_draft_label(pr.labels):
+        return DraftExpiryDecision(
+            action="skip_keep_draft",
+            reason=f"draft PR #{pr.number} carries opt-out label '{KEEP_DRAFT_LABEL}'",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if not current_sha or not pr.head_sha or current_sha != pr.head_sha:
+        return DraftExpiryDecision(
+            action="skip_sha_mismatch",
+            reason=(
+                f"remote branch '{branch}' SHA ({current_sha or 'missing'}) does not match "
+                f"draft PR #{pr.number} head SHA ({pr.head_sha or 'missing'})"
+            ),
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+        )
+    if tree_eval is None or tree_eval.status == "error":
+        detail = tree_eval.detail if tree_eval is not None else "missing merge-tree evaluation"
+        return DraftExpiryDecision(
+            action="error_merge_tree",
+            reason=f"git merge-tree error for draft PR #{pr.number} ({branch}): {detail}",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            inactivity_days=inactivity_days,
+        )
+    has_conflict = tree_eval.is_conflict
+    has_drift = commits_behind is not None and commits_behind >= min_commits_behind
+    if not (has_conflict or has_drift):
+        return DraftExpiryDecision(
+            action="skip_not_conflicting_or_stale",
+            reason=(
+                f"draft PR #{pr.number} has neither merge conflict (status={tree_eval.status}) "
+                f"nor drift >= {min_commits_behind} (behind={commits_behind})"
+            ),
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            inactivity_days=inactivity_days,
+        )
+    if inactivity_days is None or inactivity_days < ttl_days:
+        age_desc = f"{inactivity_days:.1f}d" if inactivity_days is not None else "unknown"
+        return DraftExpiryDecision(
+            action="skip_within_ttl",
+            reason=f"draft PR #{pr.number} inactivity ({age_desc}) is below TTL ({ttl_days}d)",
+            pr=pr,
+            branch=branch,
+            sha=current_sha,
+            tree_eval=tree_eval,
+            commits_behind=commits_behind,
+            inactivity_days=inactivity_days,
+        )
+
+    trigger_bits: list[str] = []
+    if has_conflict:
+        trigger_bits.append("git merge-tree conflict")
+    if has_drift:
+        trigger_bits.append(f"{commits_behind} commits behind '{base_branch}' (>= {min_commits_behind})")
+    trigger_bits.append(f"inactive {inactivity_days:.1f}d (>= {ttl_days}d TTL)")
+    trigger_summary = ", ".join(trigger_bits)
+
+    return DraftExpiryDecision(
+        action="review_stale_draft",
+        reason=f"manual review only ({trigger_summary}); no PR or branch mutation",
+        pr=pr,
+        branch=branch,
+        sha=current_sha,
+        tree_eval=tree_eval,
+        commits_behind=commits_behind,
+        inactivity_days=inactivity_days,
+    )
+
+
+def collect_draft_expiry_decisions(
+    *,
+    open_prs: Sequence[PullRequestInfo],
+    remote: str = DEFAULT_REMOTE,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    automated_prefixes: Sequence[str] = DEFAULT_DRAFT_EXPIRY_PREFIXES,
+    extra_protected: frozenset[str] = frozenset(),
+    min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
+    ttl_days: float = DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
+    now: float | None = None,
+    cwd: Path | None = None,
+) -> list[DraftExpiryDecision]:
+    """Evaluate open PRs for report-only staleness, failing closed on git merge-tree or API error."""
+    normalized_prefixes = validate_automated_draft_prefixes(automated_prefixes)
+    base_ref = f"{remote}/{base_branch}"
+    current_ts = time.time() if now is None else now
+    decisions: list[DraftExpiryDecision] = []
+
+    for pr in sorted(open_prs, key=lambda item: item.number):
+        branch = pr.head_ref.strip()
+        # Fast pre-checks that do not require local git or per-PR API calls.
+        if (
+            pr.state.lower() != "open"
+            or not pr.is_draft
+            or is_protected_branch(branch, base_branch, extra_protected)
+            or not _is_same_repository(pr.head_repo_full_name, pr.base_repo_full_name)
+            or pr.base_ref != base_branch
+            or not any(branch.startswith(prefix) for prefix in normalized_prefixes)
+            or has_keep_draft_label(pr.labels)
+        ):
+            decisions.append(
+                classify_draft_expiry(
+                    pr=pr,
+                    current_sha="",
+                    automated_prefixes=normalized_prefixes,
+                    base_branch=base_branch,
+                    extra_protected=extra_protected,
+                    min_commits_behind=min_commits_behind,
+                    ttl_days=ttl_days,
+                )
+            )
+            continue
+
+        branch_ref = f"{remote}/{branch}"
+        ref_proc = run_git(["rev-parse", "--verify", branch_ref], cwd=cwd)
+        if ref_proc.returncode != 0:
+            decisions.append(
+                DraftExpiryDecision(
+                    action="skip_missing_remote_ref",
+                    reason=f"remote ref '{branch_ref}' not found locally",
+                    pr=pr,
+                    branch=branch,
+                    sha="",
+                )
+            )
+            continue
+        current_sha = ref_proc.stdout.strip()
+        if not current_sha or not pr.head_sha or current_sha != pr.head_sha:
+            decisions.append(
+                classify_draft_expiry(
+                    pr=pr,
+                    current_sha=current_sha,
+                    automated_prefixes=normalized_prefixes,
+                    base_branch=base_branch,
+                    extra_protected=extra_protected,
+                    min_commits_behind=min_commits_behind,
+                    ttl_days=ttl_days,
+                )
+            )
+            continue
+
+        tree_eval = evaluate_tree_equivalence(base_ref, branch_ref, cwd=cwd)
+        if tree_eval.status == "error":
+            raise PruneError(
+                f"git merge-tree failed for draft PR #{pr.number} ({branch_ref}); failing closed for run: {tree_eval.detail}"
+            )
+        commits_behind = count_commits_behind(base_ref, branch_ref, cwd=cwd)
+
+        commit_age_days = get_ref_age_days(branch_ref, now=current_ts, cwd=cwd)
+        updated_ts = _parse_iso8601_timestamp(pr.updated_at)
+        updated_age_days = (
+            max(0.0, (current_ts - updated_ts) / 86400.0) if updated_ts is not None else None
+        )
+        if updated_age_days is not None:
+            inactivity_days: float | None = min(commit_age_days, updated_age_days)
+        else:
+            inactivity_days = None
+
+        # A stale or forged comment is neither evidence of integration nor permission
+        # to close a draft. Do not read issue comments at all.
+        decisions.append(
+            classify_draft_expiry(
+                pr=pr,
+                current_sha=current_sha,
+                automated_prefixes=normalized_prefixes,
+                base_branch=base_branch,
+                extra_protected=extra_protected,
+                tree_eval=tree_eval,
+                commits_behind=commits_behind,
+                min_commits_behind=min_commits_behind,
+                inactivity_days=inactivity_days,
+                ttl_days=ttl_days,
+            )
+        )
+
+    return decisions
+
+
+def run_draft_expiry(
+    *,
+    repo: str | None,
+    remote: str = DEFAULT_REMOTE,
+    base_branch: str = DEFAULT_BASE_BRANCH,
+    automated_prefixes: Sequence[str] = DEFAULT_DRAFT_EXPIRY_PREFIXES,
+    extra_protected: frozenset[str] = frozenset(),
+    min_commits_behind: int = DEFAULT_MIN_COMMITS_BEHIND,
+    ttl_days: float = DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
+    max_candidates: int = DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES,
+    open_prs_file: Path | None = None,
+    report_json: Path | None = None,
+    token: str | None = None,
+    dry_run: bool = False,
+    now: float | None = None,
+    api_url: str = GITHUB_API_URL,
+    cwd: Path | None = None,
+) -> int:
+    """Always report only, even when a legacy caller supplies dry_run=False."""
+    normalized_prefixes = validate_automated_draft_prefixes(automated_prefixes)
+    if max_candidates < 0 or min_commits_behind < 0 or not math.isfinite(ttl_days) or ttl_days < 0:
+        raise PruneError("draft preview candidate cap, drift and finite TTL must be non-negative")
+    if not dry_run:
+        print("[prune_merged_branches] Draft preview is always report-only; live mode is unavailable.")
+
+    resolved_repo = repo or infer_github_repo(remote, cwd=cwd)
+    if open_prs_file is not None:
+        open_prs = load_open_prs_from_file(open_prs_file)
+    else:
+        if not resolved_repo:
+            raise PruneError(
+                f"cannot determine GitHub owner/repo from remote '{remote}'; "
+                "pass --repo owner/repo or --open-prs-file PATH for draft preview."
+            )
+        open_prs = fetch_open_prs_via_rest(resolved_repo, token=token, api_url=api_url)
+
+    decisions = collect_draft_expiry_decisions(
+        open_prs=open_prs,
+        remote=remote,
+        base_branch=base_branch,
+        automated_prefixes=normalized_prefixes,
+        extra_protected=extra_protected,
+        min_commits_behind=min_commits_behind,
+        ttl_days=ttl_days,
+        now=now,
+        cwd=cwd,
+    )
+    eligible = sorted(
+        (d for d in decisions if d.action == "review_stale_draft"),
+        key=lambda d: (-(d.inactivity_days or 0.0), d.pr.number),
+    )
+    candidates = eligible[:max_candidates]
+    skipped_counts: dict[str, int] = {}
+    for decision in decisions:
+        if decision.action != "review_stale_draft":
+            skipped_counts[decision.action] = skipped_counts.get(decision.action, 0) + 1
+    deferred = len(eligible) - len(candidates)
+    print(
+        f"[prune_merged_branches] Draft staleness preview: {len(eligible)} eligible for human review; "
+        f"{len(candidates)} listed, {deferred} deferred by --draft-max-candidates={max_candidates}. "
+        "All PRs and refs retained."
+    )
+    for candidate in candidates:
+        print(
+            f"  PR #{candidate.pr.number} {remote}/{candidate.branch} "
+            f"(sha={candidate.sha}, behind={candidate.commits_behind}, "
+            f"inactivity_days={candidate.inactivity_days}, "
+            f"merge_status={candidate.tree_eval.status if candidate.tree_eval else 'unknown'})"
+        )
+
+    if report_json is not None:
+        report_json.parent.mkdir(parents=True, exist_ok=True)
+        payload = {
+            "mode": "draft_staleness_preview",
+            "report_only": True,
+            "dry_run": True,
+            "remote": remote,
+            "base_branch": base_branch,
+            "prefixes": list(normalized_prefixes),
+            "ttl_days": ttl_days,
+            "min_commits_behind": min_commits_behind,
+            "max_candidates": max_candidates,
+            "eligible_count": len(eligible),
+            "review_candidates": [
+                {
+                    "pr_number": d.pr.number,
+                    "branch": d.branch,
+                    "sha": d.sha,
+                    "commits_behind": d.commits_behind,
+                    "inactivity_days": round(d.inactivity_days, 2) if d.inactivity_days is not None else None,
+                    "merge_status": d.tree_eval.status if d.tree_eval is not None else None,
+                    "reason": d.reason,
+                }
+                for d in candidates
+            ],
+            "deferred_by_cap": deferred,
+            "skipped_counts": skipped_counts,
+            "warned": 0,
+            "closed": 0,
+            "deleted_branches": 0,
+        }
+        report_json.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+
+    return 0
 
 
 def _github_headers(token: str | None = None) -> dict[str, str]:
@@ -2747,6 +3286,43 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_POST_MERGE_RECOVERIES,
         help=f"Maximum clean post-merge branches to recover per --recover-from-report run (default: {DEFAULT_MAX_POST_MERGE_RECOVERIES}).",
     )
+    # Manual automated-draft staleness preview; old expiry flag remains a safe alias.
+    parser.add_argument(
+        "--preview-stale-drafts",
+        "--expire-stale-drafts",
+        dest="expire_stale_drafts",
+        action="store_true",
+        help="Report stale conflicting/drifted automated drafts for manual review; never mutate PRs or refs.",
+    )
+    parser.add_argument(
+        "--draft-prefix",
+        action="append",
+        default=None,
+        help=(
+            "Automated branch prefix allowlist for --preview-stale-drafts (may be repeated; "
+            f"default: {', '.join(DEFAULT_DRAFT_EXPIRY_PREFIXES)}). Empty prefix is disallowed."
+        ),
+    )
+    parser.add_argument(
+        "--draft-ttl-days",
+        type=float,
+        default=DEFAULT_DRAFT_EXPIRY_TTL_DAYS,
+        help=f"Minimum inactivity age in days before an automated draft PR is eligible for human review (default: {DEFAULT_DRAFT_EXPIRY_TTL_DAYS}).",
+    )
+    parser.add_argument(
+        "--draft-max-candidates",
+        "--draft-max-closures",
+        dest="draft_max_candidates",
+        type=int,
+        default=DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES,
+        help=f"Maximum draft review candidates listed (default: {DEFAULT_DRAFT_PREVIEW_MAX_CANDIDATES}).",
+    )
+    parser.add_argument(
+        "--open-prs-file",
+        type=Path,
+        default=None,
+        help="Optional path to a JSON array of open PR metadata (for offline --preview-stale-drafts runs/tests).",
+    )
     return parser
 
 
@@ -2759,14 +3335,80 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     active_modes = sum(
         bool(flag)
-        for flag in (args.handle_pr_close, args.handle_post_merge_push, args.recover_from_report is not None)
+        for flag in (
+            args.handle_pr_close,
+            args.handle_post_merge_push,
+            args.recover_from_report is not None,
+            args.expire_stale_drafts,
+        )
     )
-    if active_modes > 1:
+    if active_modes > 1 or (args.expire_stale_drafts and args.prune_stale_without_pr):
         print(
-            "prune_merged_branches error: --handle-pr-close, --handle-post-merge-push, and --recover-from-report are mutually exclusive.",
+            "prune_merged_branches error: --handle-pr-close, --handle-post-merge-push, --recover-from-report, --expire-stale-drafts, and --prune-stale-without-pr are mutually exclusive.",
             file=sys.stderr,
         )
         return 2
+
+    if args.expire_stale_drafts:
+        if args.min_commits_behind < 0:
+            print(
+                "prune_merged_branches error: --min-commits-behind must be a non-negative integer.",
+                file=sys.stderr,
+            )
+            return 2
+        if not math.isfinite(args.draft_ttl_days) or args.draft_ttl_days < 0:
+            print(
+                "prune_merged_branches error: --draft-ttl-days must be finite and non-negative.",
+                file=sys.stderr,
+            )
+            return 2
+        if args.draft_max_candidates < 0:
+            print(
+                "prune_merged_branches error: --draft-max-candidates must be a non-negative integer.",
+                file=sys.stderr,
+            )
+            return 2
+        draft_prefixes = (
+            tuple(args.draft_prefix)
+            if args.draft_prefix is not None
+            else DEFAULT_DRAFT_EXPIRY_PREFIXES
+        )
+        try:
+            validate_automated_draft_prefixes(draft_prefixes)
+        except PruneError as exc:
+            print(f"prune_merged_branches error: {exc}", file=sys.stderr)
+            return 2
+        if args.fetch:
+            fetch_proc = run_git(["fetch", "--prune", args.remote])
+            if fetch_proc.returncode != 0:
+                print(
+                    f"prune_merged_branches error: git fetch --prune '{args.remote}' failed: "
+                    f"{fetch_proc.stderr.strip()}",
+                    file=sys.stderr,
+                )
+                return 1
+        base_ref = f"{args.remote}/{args.base}"
+        if run_git(["rev-parse", "--verify", base_ref]).returncode != 0:
+            print(f"prune_merged_branches error: base ref '{base_ref}' not found.", file=sys.stderr)
+            return 1
+        try:
+            return run_draft_expiry(
+                repo=args.repo,
+                remote=args.remote,
+                base_branch=args.base,
+                automated_prefixes=draft_prefixes,
+                extra_protected=extra_protected,
+                min_commits_behind=args.min_commits_behind,
+                ttl_days=args.draft_ttl_days,
+                max_candidates=args.draft_max_candidates,
+                open_prs_file=args.open_prs_file,
+                report_json=args.report_json,
+                token=token,
+                dry_run=args.dry_run,
+            )
+        except PruneError as exc:
+            print(f"prune_merged_branches error: {exc}", file=sys.stderr)
+            return 1
 
     if args.handle_pr_close:
         if not args.repo or args.pr_number is None or not args.head_ref or not args.head_sha:

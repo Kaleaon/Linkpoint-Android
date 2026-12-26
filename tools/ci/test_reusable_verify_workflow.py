@@ -172,6 +172,90 @@ def _load_reusable_verify_jobs() -> dict:
     return _load_workflow(REUSABLE_VERIFY_YML)["jobs"]
 
 
+_GRADLEW_STOP_ONLY_RE = re.compile(r"\./gradlew\s+--stop(?:\s|$|'|\")")
+
+
+def _extract_gradlew_build_lines(run_script: str) -> list[str]:
+    """Return logical lines invoking ./gradlew for builds (excluding --stop)."""
+    joined = re.sub(r"\\\r?\n\s*", " ", run_script)
+    lines: list[str] = []
+    for raw_line in joined.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if "./gradlew" not in stripped:
+            continue
+        if _GRADLEW_STOP_ONLY_RE.search(stripped) and stripped.count("./gradlew") == 1:
+            continue
+        lines.append(stripped)
+    return lines
+
+
+_BASH_ARRAY_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\[[@*]\]\}")
+_BASH_ARRAY_ASSIGN_RE = re.compile(
+    r"(?:^|\n)\s*([A-Za-z_][A-Za-z0-9_]*)(\+?=)\(([^)]*)\)"
+)
+
+
+def _arrays_with_skip_native_build(run_script: str) -> set[str]:
+    """Return bash array variable names in run_script that include -Plinkpoint.skipNativeBuild=true."""
+    arrays_with_flag: set[str] = set()
+    for var_name, op, body in _BASH_ARRAY_ASSIGN_RE.findall(run_script):
+        if op == "=":
+            arrays_with_flag.discard(var_name)
+        if "-Plinkpoint.skipNativeBuild=true" in body:
+            arrays_with_flag.add(var_name)
+    return arrays_with_flag
+
+
+def _find_slim_sdk_skip_native_build_violations(workflows: dict[str, dict]) -> list[str]:
+    """Return violations for any include-ndk: false job omitting -Plinkpoint.skipNativeBuild=true."""
+    violations: list[str] = []
+    for workflow_name, workflow in sorted(workflows.items()):
+        jobs = workflow.get("jobs") or {}
+        if not isinstance(jobs, dict):
+            continue
+        for job_id, job in sorted(jobs.items()):
+            if not isinstance(job, dict):
+                continue
+            steps = job.get("steps") or []
+            if not isinstance(steps, list):
+                continue
+            sdk_steps = [
+                s
+                for s in steps
+                if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-android-sdk"
+            ]
+            if not any((s.get("with") or {}).get("include-ndk") is False for s in sdk_steps):
+                continue
+            gradlew_lines_found = 0
+            for step_idx, step in enumerate(steps):
+                if not isinstance(step, dict):
+                    continue
+                run_script = str(step.get("run") or "")
+                if "./gradlew" not in run_script:
+                    continue
+                build_lines = _extract_gradlew_build_lines(run_script)
+                gradlew_lines_found += len(build_lines)
+                arrays_with_flag = _arrays_with_skip_native_build(run_script)
+                step_label = str(step.get("name") or step.get("id") or f"step[{step_idx}]")
+                for line in build_lines:
+                    has_flag = "-Plinkpoint.skipNativeBuild=true" in line or any(
+                        var_name in arrays_with_flag
+                        for var_name in _BASH_ARRAY_EXPANSION_RE.findall(line)
+                    )
+                    if not has_flag:
+                        violations.append(
+                            f"{workflow_name} (job {job_id}, step {step_label!r}): "
+                            "include-ndk: false job must pass -Plinkpoint.skipNativeBuild=true to ./gradlew"
+                        )
+            if gradlew_lines_found == 0:
+                violations.append(
+                    f"{workflow_name} (job {job_id}): include-ndk: false job has no ./gradlew build invocation"
+                )
+    return violations
+
+
 _GRADLE_UNIT_TEST_TASK_RE = re.compile(
     r"(?:^|[\s(\"'=]):([A-Za-z0-9_-]+):(test|settingsTest|test[A-Za-z0-9_]*UnitTest)\b"
 )
@@ -1482,55 +1566,172 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ):
             self.assertIn(expected_path, upload_steps[0]["with"]["path"])
 
-        for job_id in ("app-compile-debug", "app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "app-lint-release"):
-            with self.subTest(include_ndk_job=job_id):
-                job_steps = self._jobs[job_id]["steps"]
-                sdk_steps = [
-                    s for s in job_steps
-                    if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-android-sdk"
-                ]
-                self.assertEqual(len(sdk_steps), 1, f"{job_id}: expected 1 setup-android-sdk step")
-                self.assertIs(
-                    sdk_steps[0].get("with", {}).get("include-ndk"),
-                    False,
-                    f"{job_id}: must pass include-ndk: false to restore the slim SDK cache",
-                )
-                job_gradle_steps = [
-                    s for s in job_steps
-                    if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
-                ]
-                self.assertGreaterEqual(len(job_gradle_steps), 1, f"{job_id}: expected ./gradlew step")
-                for step in job_gradle_steps:
-                    self.assertIn(
-                        "-Plinkpoint.skipNativeBuild=true",
-                        str(step.get("run") or ""),
-                        f"{job_id}: must pass -Plinkpoint.skipNativeBuild=true to ./gradlew",
-                    )
+        workflows_dir = REPO_ROOT / ".github" / "workflows"
+        all_workflows = {
+            wf_path.name: _load_workflow(wf_path)
+            for wf_path in sorted(workflows_dir.glob("*.yml"))
+        }
+        slim_sdk_jobs = [
+            (wf_name, job_id)
+            for wf_name, wf in sorted(all_workflows.items())
+            for job_id, job in sorted((wf.get("jobs") or {}).items())
+            if isinstance(job, dict)
+            and any(
+                isinstance(s, dict)
+                and s.get("uses") == "./.github/actions/setup-android-sdk"
+                and (s.get("with") or {}).get("include-ndk") is False
+                for s in (job.get("steps") or [])
+            )
+        ]
+        for expected_job in (
+            ("reusable-verify.yml", "app-compile-debug"),
+            ("reusable-verify.yml", "app-checks"),
+            ("reusable-verify.yml", "app-unit-tests"),
+            ("reusable-verify.yml", "app-roborazzi"),
+            ("reusable-verify.yml", "app-lint-debug"),
+            ("reusable-verify.yml", "app-lint-release"),
+            ("reusable-verify.yml", "wear-test-and-lint"),
+            ("reusable-verify.yml", "benchmarks"),
+            ("benchmark-baseline-refresh.yml", "refresh-baseline"),
+            ("publish.yml", "build-wear"),
+        ):
+            self.assertIn(expected_job, slim_sdk_jobs)
+        self.assertEqual(
+            _find_slim_sdk_skip_native_build_violations(all_workflows),
+            [],
+            "Every include-ndk: false job across .github/workflows/*.yml must pass "
+            "-Plinkpoint.skipNativeBuild=true on every ./gradlew invocation",
+        )
 
-        for job_id in ("app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile"):
-            with self.subTest(native_ndk_job=job_id):
-                job_steps = self._jobs[job_id]["steps"]
+        native_ndk_jobs = [
+            ("reusable-verify.yml", job_id, self._jobs[job_id])
+            for job_id in ("app-build", "app-instrumentation", "app-macrobenchmark", "import-build-compile")
+        ] + [
+            ("publish.yml", "build", all_workflows["publish.yml"]["jobs"]["build"]),
+        ]
+        for wf_name, job_id, job in native_ndk_jobs:
+            with self.subTest(native_ndk_job=f"{wf_name}:{job_id}"):
+                job_steps = job["steps"]
                 sdk_steps = [
                     s for s in job_steps
                     if isinstance(s, dict) and s.get("uses") == "./.github/actions/setup-android-sdk"
                 ]
-                self.assertEqual(len(sdk_steps), 1, f"{job_id}: expected 1 setup-android-sdk step")
+                self.assertEqual(len(sdk_steps), 1, f"{wf_name}:{job_id}: expected 1 setup-android-sdk step")
                 self.assertIsNot(
                     sdk_steps[0].get("with", {}).get("include-ndk"),
                     False,
-                    f"{job_id}: must keep default NDK setup (include-ndk not false)",
+                    f"{wf_name}:{job_id}: must keep default NDK setup (include-ndk not false)",
                 )
                 job_gradle_steps = [
                     s for s in job_steps
                     if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
                 ]
-                self.assertGreaterEqual(len(job_gradle_steps), 1, f"{job_id}: expected ./gradlew step")
+                self.assertGreaterEqual(len(job_gradle_steps), 1, f"{wf_name}:{job_id}: expected ./gradlew step")
                 for step in job_gradle_steps:
                     self.assertNotIn(
                         "-Plinkpoint.skipNativeBuild=true",
                         str(step.get("run") or ""),
-                        f"{job_id}: native job must not pass -Plinkpoint.skipNativeBuild=true",
+                        f"{wf_name}:{job_id}: native job must not pass -Plinkpoint.skipNativeBuild=true",
                     )
+
+    def test_slim_sdk_skip_native_build_scanner_detects_missing_flag(self) -> None:
+        synthetic = {
+            "new-workflow.yml": {
+                "jobs": {
+                    "missing-flag": {
+                        "steps": [
+                            {
+                                "uses": "./.github/actions/setup-android-sdk",
+                                "with": {"include-ndk": False},
+                            },
+                            {
+                                "name": "Run Gradle",
+                                "run": "./gradlew :wear:testDebugUnitTest --no-daemon\n",
+                            },
+                        ]
+                    },
+                    "partial-multi-invocation": {
+                        "steps": [
+                            {
+                                "uses": "./.github/actions/setup-android-sdk",
+                                "with": {"include-ndk": False},
+                            },
+                            {
+                                "name": "Two Gradle calls",
+                                "run": (
+                                    "trap './gradlew --stop || true' EXIT\n"
+                                    "./gradlew :wear:testDebugUnitTest \\\n"
+                                    "  -Plinkpoint.skipNativeBuild=true\n"
+                                    "./gradlew :wear:assembleRelease \\\n"
+                                    "  --no-daemon\n"
+                                    "./gradlew --stop || true\n"
+                                ),
+                            },
+                        ]
+                    },
+                    "compliant-job": {
+                        "steps": [
+                            {
+                                "uses": "./.github/actions/setup-android-sdk",
+                                "with": {"include-ndk": False},
+                            },
+                            {
+                                "name": "Compliant Gradle calls",
+                                "run": (
+                                    "trap './gradlew --stop || true' EXIT\n"
+                                    "./gradlew :wear:testDebugUnitTest \\\n"
+                                    "  -Plinkpoint.skipNativeBuild=true\n"
+                                    "./gradlew --stop || true\n"
+                                ),
+                            },
+                        ]
+                    },
+                    "compliant-array-job": {
+                        "steps": [
+                            {
+                                "uses": "./.github/actions/setup-android-sdk",
+                                "with": {"include-ndk": False},
+                            },
+                            {
+                                "name": "Compliant array Gradle call",
+                                "run": (
+                                    "gradle_args=(\n"
+                                    "  :app:benchmarkTest\n"
+                                    "  -Plinkpoint.skipNativeBuild=true\n"
+                                    ")\n"
+                                    './gradlew "${gradle_args[@]}"\n'
+                                ),
+                            },
+                        ]
+                    },
+                    "missing-flag-array-job": {
+                        "steps": [
+                            {
+                                "uses": "./.github/actions/setup-android-sdk",
+                                "with": {"include-ndk": False},
+                            },
+                            {
+                                "name": "Array Gradle call without flag",
+                                "run": (
+                                    "gradle_args=(\n"
+                                    "  :app:benchmarkTest\n"
+                                    "  --no-daemon\n"
+                                    ")\n"
+                                    './gradlew "${gradle_args[@]}"\n'
+                                ),
+                            },
+                        ]
+                    },
+                }
+            }
+        }
+        violations = _find_slim_sdk_skip_native_build_violations(synthetic)
+        self.assertEqual(len(violations), 3, msg=f"Expected 3 violations, got: {violations}")
+        self.assertTrue(any("missing-flag" in v for v in violations), violations)
+        self.assertTrue(any("partial-multi-invocation" in v for v in violations), violations)
+        self.assertTrue(any("missing-flag-array-job" in v for v in violations), violations)
+        self.assertFalse(any("compliant-job" in v for v in violations), violations)
+        self.assertFalse(any("compliant-array-job" in v for v in violations), violations)
 
 
     def test_instrumentation_override_is_manual_publish_only_and_default_off(self) -> None:

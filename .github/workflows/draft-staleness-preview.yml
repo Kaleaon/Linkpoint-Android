@@ -1,0 +1,82 @@
+name: Draft Staleness Preview
+
+# Deliberately separate from scheduled branch hygiene. Manual review only:
+# no comment warnings, PR closures, archive pushes, or branch deletions.
+on:
+  workflow_dispatch:
+    inputs:
+      draft_ttl_days:
+        description: 'Minimum inactivity days for review'
+        type: number
+        default: 7
+      min_commits_behind:
+        description: 'Minimum drift for non-conflicting drafts'
+        type: number
+        default: 250
+      draft_max_candidates:
+        description: 'Maximum review candidates to list'
+        type: number
+        default: 20
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  preview:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Preview stale drafts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TTL_DAYS: ${{ inputs.draft_ttl_days }}
+          MIN_COMMITS_BEHIND: ${{ inputs.min_commits_behind }}
+          MAX_CANDIDATES: ${{ inputs.draft_max_candidates }}
+        run: |
+          set -euo pipefail
+          REPORT="${RUNNER_TEMP}/draft-staleness-preview.json"
+          python3 tools/ci/prune_merged_branches.py \
+            --preview-stale-drafts \
+            --dry-run \
+            --repo "${GITHUB_REPOSITORY}" \
+            --protect import-build \
+            --protect tests-only \
+            --draft-prefix dot/ \
+            --draft-prefix stitch/ \
+            --draft-ttl-days "${TTL_DAYS}" \
+            --min-commits-behind "${MIN_COMMITS_BEHIND}" \
+            --draft-max-candidates "${MAX_CANDIDATES}" \
+            --report-json "${REPORT}"
+          python3 - "${REPORT}" <<'PY'
+          import json
+          import os
+          import re
+          import sys
+          from pathlib import Path
+
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          if not report["report_only"] or report["closed"] != 0 or report["deleted_branches"] != 0:
+              raise SystemExit("Unexpected non-preview report")
+          lines = [
+              "### Draft staleness preview (manual review only)",
+              "",
+              f"{report['eligible_count']} eligible, {report['deferred_by_cap']} omitted by cap.",
+              "All PRs and refs were retained. Review unique changes before manually closing anything.",
+              "",
+          ]
+          for candidate in report["review_candidates"]:
+              sha = candidate["sha"]
+              if not re.fullmatch(r"[0-9a-f]{40}", sha):
+                  raise SystemExit("Unexpected non-commit SHA")
+              lines.append(f"- PR #{int(candidate['pr_number'])}: `{sha}`")
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:
+              summary.write("\n".join(lines) + "\n")
+          PY

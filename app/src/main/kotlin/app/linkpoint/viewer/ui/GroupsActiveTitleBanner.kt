@@ -100,6 +100,24 @@ internal fun contactIdTestTag(prefix: String, id: String, suffix: String): Strin
 /** Applies the composite [contactIdTestTag] as a test tag, or no tag for a nil/blank contact id. */
 internal fun Modifier.testTagForContactId(prefix: String, id: String, suffix: String): Modifier = contactIdTestTag(prefix, id, suffix)?.let { testTag(it) } ?: this
 
+/**
+ * The agent identity a saved contact id carries, or null when it carries none.
+ *
+ * Contacts persist the agent id as text, and the nil UUID parses successfully,
+ * so a plain `UUID.fromString` null check treated a nil-id contact as a real
+ * agent: its row offered IM and profile actions addressed to the nil agent,
+ * and it could inherit the nil UUID's blocked/contact-set resolution. The
+ * nil UUID, a blank id and a legacy non-UUID key all identify no agent, so
+ * identity-gated actions stay hidden for them while local edit/delete remain.
+ * Any other stored UUID is returned exactly as parsed.
+ */
+internal fun contactIdentityUuid(id: String): UUID? {
+    if (id.isBlank()) return null
+    val parsed = runCatching { UUID.fromString(id.trim()) }.getOrNull() ?: return null
+    if (parsed.mostSignificantBits == 0L && parsed.leastSignificantBits == 0L) return null
+    return parsed
+}
+
 private fun uuidIdTestTag(prefix: String, id: UUID): String? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
     null
 } else {

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,10 +25,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.parcel.BanLineMode
@@ -564,6 +567,34 @@ fun QuickPrefsDrawer(
 
             ThemedSectionTitle(stringResource(R.string.world_beacons_highlights_section))
             ThemedSwitchRow(
+                title = stringResource(R.string.world_wireframe_mode_title),
+                summary = stringResource(R.string.world_wireframe_mode_summary),
+                checked = renderDebugFilter.showWireframe,
+                onCheckedChange = host::setShowWireframe,
+                modifier = Modifier.testTag("quick_prefs_wireframe_mode"),
+            )
+            ThemedSwitchRow(
+                title = stringResource(R.string.world_physics_shapes_title),
+                summary = stringResource(R.string.world_physics_shapes_summary),
+                checked = renderDebugFilter.showPhysicsShapes,
+                onCheckedChange = host::setShowPhysicsShapes,
+                modifier = Modifier.testTag("quick_prefs_physics_shapes"),
+            )
+            if (renderDebugFilter.showPhysicsShapes) {
+                PhysicsShapesLegendRow(
+                    modifier = Modifier.testTag("quick_prefs_physics_legend"),
+                )
+                ThemedLabeledSlider(
+                    label = stringResource(R.string.world_physics_range_label),
+                    value = renderDebugFilter.physicsOverlayRangeMeters,
+                    onValueChange = host::setPhysicsOverlayRangeMeters,
+                    valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS..RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
+                    unit = SliderValueUnit.METERS,
+                    valueFormatter = { "${it.roundToInt()} m" },
+                    sliderModifier = Modifier.testTag("quick_prefs_physics_range_slider"),
+                )
+            }
+            ThemedSwitchRow(
                 title = stringResource(R.string.world_highlight_transparent_title),
                 summary = stringResource(R.string.world_highlight_transparent_summary),
                 checked = renderDebugFilter.highlightTransparent,
@@ -951,3 +982,48 @@ private fun buildPortraitCalWlSky(): Sky = buildPhototoolsSky(
     hazeHorizon = 0.12,
     starBrightness = 0.0,
 )
+
+private val PhysicsLegendPrimColor = Color(0xFF38BDF8) // guardrail-allow-hardcoded-color: matches 3D Physics Shapes Prim fill
+private val PhysicsLegendConvexHullColor = Color(0xFF0566D9) // guardrail-allow-hardcoded-color: matches 3D Physics Shapes Convex Hull fill
+private val PhysicsLegendNoneColor = Color(0xFFBDA2FF) // guardrail-allow-hardcoded-color: matches 3D Physics Shapes None fill
+
+/**
+ * Compact horizontal color-swatch legend for the Physics Shapes overlay:
+ * Prim (cyan `#38BDF8`), Convex Hull (cobalt `#0566D9`), None (lavender `#BDA2FF`).
+ */
+@Composable
+internal fun PhysicsShapesLegendRow(modifier: Modifier = Modifier) {
+    val swatchShape = LocalLinkpointLook.current.swatchShape
+    val entries = listOf(
+        Triple(PhysicsLegendPrimColor, R.string.world_physics_legend_prim, "prim"),
+        Triple(PhysicsLegendConvexHullColor, R.string.world_physics_legend_convex_hull, "convex_hull"),
+        Triple(PhysicsLegendNoneColor, R.string.world_physics_legend_none, "none"),
+    )
+    FlowRow(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        for ((swatchColor, labelRes, tagSuffix) in entries) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.testTag("physics_legend_$tagSuffix"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(swatchShape)
+                        .background(swatchColor),
+                )
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
