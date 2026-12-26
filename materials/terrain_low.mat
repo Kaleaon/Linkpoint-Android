@@ -751,7 +751,9 @@ fragment {
             float t3 = pow(0.98, t2 * l) - 1.0;
             float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;
             float L = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);
-            float D = pow(0.98, l * kd);
+            vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));
+            float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));
+            vec3 spectralTint = beerTrans / max(D, 1e-4);
             if (materialParams.uUnderwaterCausticsStrength > 0.001) {
                 float submergedDepth = max(materialParams.uWaterHeight - fragPos.z, 0.0);
                 float ndlCaustic = max(dot(worldNormal, materialParams.uAmblitLightDir), 0.0);
@@ -770,6 +772,9 @@ fragment {
                     postAdd += materialParams.uUnderwaterCausticsColor * material.baseColor.rgb * causticIntensity;
                 }
             }
+            material.baseColor.rgb *= spectralTint;
+            material.emissive.rgb *= spectralTint;
+            postAdd *= spectralTint;
             material.postLightingColor = vec4(
                 (postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,
                 clamp(1.0 - D, 0.0, 1.0)

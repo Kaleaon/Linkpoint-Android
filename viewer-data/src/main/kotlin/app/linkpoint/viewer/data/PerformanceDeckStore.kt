@@ -332,6 +332,22 @@ class PerformanceDeckStore(
         count
     }
 
+    /** Per-grid bytes currently occupied by persisted performance deck configs grouped by canonical grid key. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized emptyMap()
+        val byGrid = LinkedHashMap<String, Long>()
+        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+            val file = File(dir, CONFIG_FILE_NAME)
+            val bytes = if (file.isFile) file.length().coerceAtLeast(0L) else 0L
+            if (bytes > 0L) {
+                val gridKey = ChatLogStore.parseCanonicalAccountScope(dir.name)?.first
+                    ?: GridCacheKey.sanitize(dir.name)
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+            }
+        }
+        byGrid
+    }
+
     companion object {
         const val ROOT_DIR_NAME: String = "performance_deck"
         const val CONFIG_FILE_NAME: String = "performance_deck.json"

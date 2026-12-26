@@ -988,7 +988,11 @@ private fun resolveThemeSurfaces(
     )
 
     val textSurfaces = listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
-    val borderSurfaces = listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
+    val borderSurfaces = if (highContrast) {
+        listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
+    } else {
+        listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
+    }
     val mutedSurfaces = listOf(bg, surf, surfLowest, surfLow, surfDefault, surf2, surfHighest, surfBright, surfDim)
 
     return ResolvedThemeSurfaces(
@@ -1380,7 +1384,11 @@ private fun resolveDynamicThemeSurfaces(
     )
 
     val textSurfaces = listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
-    val borderSurfaces = listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
+    val borderSurfaces = if (highContrast) {
+        listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
+    } else {
+        listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
+    }
     val mutedSurfaces = listOf(bg, surf, surfLowest, surfLow, surfDefault, surf2, surfHighest, surfBright, surfDim)
 
     return ResolvedThemeSurfaces(

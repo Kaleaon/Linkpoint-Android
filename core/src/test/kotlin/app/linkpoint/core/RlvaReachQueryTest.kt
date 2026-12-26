@@ -222,14 +222,6 @@ class RlvaReachQueryTest {
         }
     }
 
-    @Suppress("UNCHECKED_CAST")
-    private fun setSeatedForTest(session: ViewerSession, seated: Boolean) {
-        val field = ViewerSession::class.java.getDeclaredField("_isSeated")
-        field.isAccessible = true
-        val flow = field.get(session) as kotlinx.coroutines.flow.MutableStateFlow<Boolean>
-        flow.value = seated
-    }
-
     @Test
     fun `sit reach query blocks seat switching when seated or parented under unsit restriction and preserves precedence`() {
         val (session, scope) = newSessionWithSelfAvatar(Vec3(128f, 128f, 25f))
@@ -260,7 +252,7 @@ class RlvaReachQueryTest {
             assertFalse(standingReach.blockedByRlva)
 
             // Seated (_isSeated = true) under @unsit=n blocks seat switching with blockedByUnsitRestriction.
-            setSeatedForTest(session, true)
+            session.setSeatedForTest(true)
             val seatedReach = session.queryRlvaSitReach(nearChairId)
             assertFalse("Seated avatar under @unsit=n must be blocked from switching seats", seatedReach.allowed)
             assertTrue(seatedReach.blockedByRlva)
@@ -269,7 +261,9 @@ class RlvaReachQueryTest {
             assertFalse(seatedReach.blockedByDistance)
 
             // Disabling RLVa bypasses seated @unsit=n immediately.
-            assertTrue(session.queryRlvaSitReach(nearChairId, rlvaEnabled = false).allowed)
+            val bypassedReach = session.queryRlvaSitReach(nearChairId, rlvaEnabled = false)
+            assertTrue(bypassedReach.allowed)
+            assertFalse(bypassedReach.blockedByUnsitRestriction)
 
             // Precedence: @sittp distance limit takes precedence over seated @unsit=n when target is too far.
             val _ = session.rlva.processCommand(controllerId, "Collar", "@sittp=n")
@@ -278,12 +272,14 @@ class RlvaReachQueryTest {
             assertTrue("Distance restriction must take precedence over seated @unsit=n", farSeatedReach.blockedByDistance)
             assertFalse(farSeatedReach.blockedByUnsitRestriction)
             assertFalse(farSeatedReach.blockedBySitRestriction)
+            assertEquals(1.5f, farSeatedReach.maxDistanceMeters ?: -1f, 1e-4f)
 
             // Nearby target under both @sittp=n and seated @unsit=n is blocked by @unsit=n.
             val nearSeatedReach = session.queryRlvaSitReach(nearChairId)
             assertFalse(nearSeatedReach.allowed)
             assertTrue(nearSeatedReach.blockedByUnsitRestriction)
             assertFalse(nearSeatedReach.blockedByDistance)
+            assertEquals(1.5f, nearSeatedReach.maxDistanceMeters ?: -1f, 1e-4f)
 
             // Precedence: @sit=n takes precedence over both @sittp and seated @unsit=n.
             val _ = session.rlva.processCommand(controllerId, "Collar", "@sit=n")
@@ -296,7 +292,7 @@ class RlvaReachQueryTest {
             // Parented self avatar (parentId != 0L) with _isSeated = false still blocks under @unsit=n.
             session.rlva.clearAll()
             val _ = session.rlva.processCommand(controllerId, "Collar", "@unsit=n")
-            setSeatedForTest(session, false)
+            session.setSeatedForTest(false)
             session.scene.putForTest(
                 SimObject(
                     localId = 100L,
@@ -312,6 +308,7 @@ class RlvaReachQueryTest {
 
             // Side-effect-free queries must never emit ViewerNotice.Error.
             assertTrue(
+                "Side-effect-free reach queries must not emit error notices",
                 session.notices.replayCache.filterIsInstance<ViewerNotice.Error>().isEmpty(),
             )
         } finally {
@@ -338,7 +335,7 @@ class RlvaReachQueryTest {
             assertFalse(standing.blockedByUnsitRestriction)
 
             // With agentIdBacking == null and _isSeated == true, query must not throw and must block.
-            setSeatedForTest(session, true)
+            session.setSeatedForTest(true)
             val seated = session.queryRlvaSitReach(targetId)
             assertFalse(seated.allowed)
             assertTrue(seated.blockedByUnsitRestriction)

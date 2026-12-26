@@ -869,7 +869,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 } else {
                     desktopTaskbarOnlyObstacles
                 }
-                val resolved2dClusterPlacements = solveActive2dClusterPlacements(
+                val active2dClusterLayout = solveActive2dClusterLayout(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
                     anyBottomSheetExpanded = anyBottomSheetExpanded,
@@ -897,6 +897,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     voiceCaptionsActive = showLiveCaptionsOverlay,
                     hopItineraryActive = showHopItineraryHud,
                 )
+                val resolved2dClusterPlacements = active2dClusterLayout.placements
 
                 val oneHandedLayout = if (effectiveOneHandedMode.isActive) {
                     WorldHudSlotLayout.solveOneHandedSlots(
@@ -964,6 +965,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     imeBottomInsetDp = unconsumedHudImeBottomInsetDp,
                     minimapClearance = minimapClearance,
                     resolved2dClusterPlacements = resolved2dClusterPlacements,
+                    hud2dDragPreviewContext = active2dClusterLayout.previewContext,
                     effectiveOneHandedMode = effectiveOneHandedMode,
                     oneHandedLayout = oneHandedLayout,
                     bottomCenterBandBottomPadding = bottomCenterBandBottomPadding,

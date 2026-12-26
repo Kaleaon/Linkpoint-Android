@@ -8022,9 +8022,16 @@ data class TaskInventoryItem(
     val groupMask: Long = 0L,
     val everyoneMask: Long = 0L,
     val groupId: UUID? = null,
+    val creatorId: UUID? = null,
+    val lastOwnerId: UUID? = null,
+    val saleType: Int = 0,
+    val salePrice: Int = 0,
+    val creationDate: Int = 0,
+    val groupOwned: Boolean = false,
 ) {
     val isScript: Boolean get() = assetType == 10
     val isNotecard: Boolean get() = assetType == 7
+    val isLandmark: Boolean get() = assetType == 3
 
     /** True when the owner permission mask grants modify (`PERM_MODIFY = 0x4000L`). */
     val canModify: Boolean get() = (ownerMask and InventoryPermissions.PERM_MODIFY) != 0L
@@ -8219,9 +8226,28 @@ object TaskInventoryParser {
         var nextMask = 0L
         var ownerId: UUID? = null
         var groupId: UUID? = null
+        var creatorId: UUID? = null
+        var lastOwnerId: UUID? = null
+        var saleType = 0
+        var salePrice = 0
+        var creationDate = 0
+        var explicitGroupOwned: Boolean? = null
+
+        fun parseSaleType(rawValue: String): Int = when (rawValue.trim().lowercase()) {
+            "not", "none", "0" -> 0
+            "orig", "original", "1" -> 1
+            "copy", "2" -> 2
+            "cntn", "contents", "3" -> 3
+            else -> rawValue.trim().toIntOrNull() ?: 0
+        }
 
         fun flush() {
             val id = itemId ?: return
+            val resolvedOwnerId = ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            val resolvedGroupId = groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            val resolvedCreatorId = creatorId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            val resolvedLastOwnerId = lastOwnerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+            val resolvedGroupOwned = explicitGroupOwned ?: ObjectPermissionsLogic.isGroupOwned(resolvedOwnerId, resolvedGroupId)
             items += TaskInventoryItem(
                 itemId = id,
                 parentId = parentId,
@@ -8233,11 +8259,17 @@ object TaskInventoryParser {
                 flags = flags,
                 ownerMask = ownerMask,
                 nextOwnerMask = nextMask,
-                ownerId = ownerId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                ownerId = resolvedOwnerId,
                 baseMask = baseMask,
                 groupMask = groupMask,
                 everyoneMask = everyoneMask,
-                groupId = groupId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L },
+                groupId = resolvedGroupId,
+                creatorId = resolvedCreatorId,
+                lastOwnerId = resolvedLastOwnerId,
+                saleType = saleType,
+                salePrice = salePrice,
+                creationDate = creationDate,
+                groupOwned = resolvedGroupOwned,
             )
             itemId = null
             parentId = UUID(0, 0)
@@ -8254,6 +8286,12 @@ object TaskInventoryParser {
             nextMask = 0L
             ownerId = null
             groupId = null
+            creatorId = null
+            lastOwnerId = null
+            saleType = 0
+            salePrice = 0
+            creationDate = 0
+            explicitGroupOwned = null
         }
 
         for (raw in rawText.lineSequence()) {
@@ -8304,6 +8342,12 @@ object TaskInventoryParser {
                         "next_owner_mask", "next_mask" -> nextMask = value.toLongOrNull(16) ?: value.toLongOrNull() ?: 0L
                         "owner_id" -> ownerId = runCatching { UUID.fromString(value) }.getOrNull()
                         "group_id" -> groupId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "creator_id" -> creatorId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "last_owner_id" -> lastOwnerId = runCatching { UUID.fromString(value) }.getOrNull()
+                        "sale_type" -> saleType = parseSaleType(value)
+                        "sale_price" -> salePrice = value.toIntOrNull() ?: 0
+                        "creation_date" -> creationDate = value.toIntOrNull() ?: 0
+                        "is_owner_group" -> explicitGroupOwned = value == "1" || value.equals("true", ignoreCase = true)
                     }
                 }
             }

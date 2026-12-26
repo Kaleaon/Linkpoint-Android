@@ -39,6 +39,7 @@ import app.linkpoint.core.lsl.LslPreprocessorResult
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.parcel.ParcelOverlaySnapshot
+import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FollowCamParams
 import app.linkpoint.core.scene.FollowCamSourceStack
@@ -158,6 +159,7 @@ class ViewerSession(
     internal val mapStateFlushWindowMs: Long = MAP_STATE_FLUSH_WINDOW_MS,
     internal val settleDelay: suspend (Long) -> Unit = { delay(it) },
     internal val backgroundPauseDelay: suspend (Long) -> Unit = { delay(it) },
+    internal val oneShotAnimationDelay: suspend (Long) -> Unit = { delay(it) },
     internal val udpUploadTimeoutMs: Long = UdpAssetUploader.DEFAULT_UPLOAD_TIMEOUT_MS,
     internal val udpXferRetryIntervalMs: Long = UdpAssetUploader.DEFAULT_XFER_RETRY_INTERVAL_MS,
     internal val udpXferMaxRetries: Int = UdpAssetUploader.DEFAULT_XFER_MAX_RETRIES,
@@ -1289,6 +1291,22 @@ class ViewerSession(
      * built-in `ANIM_AGENT_TYPE` animation.
      */
     @Volatile var typingAnimationOverrideProvider: (() -> UUID?)? = null
+
+    /**
+     * Shared [AnimFetcher] provided by the host (e.g. `ViewerHost.animations`) so the session's
+     * one-shot animation lifecycle coordinator resolves clip durations without extra downloads.
+     */
+    @Volatile var animFetcher: AnimFetcher? = null
+
+    internal val localOneShotAnimationCoordinator = LocalOneShotAnimationCoordinator(
+        scope = scope,
+        resolveAnim = { animId ->
+            val fetcher = animFetcher
+            fetcher?.peek(animId) ?: fetcher?.request(animId)?.await()?.getOrNull()
+        },
+        onStopAnimation = { animId -> sendAnimations(listOf(animId to false)) },
+        delayFn = oneShotAnimationDelay,
+    )
 
     internal val _selfAnimationSources = MutableStateFlow<List<UUID>>(emptyList())
 
@@ -4675,6 +4693,12 @@ class ViewerSession(
         enabled: Boolean = true,
     ) = buildStudioHandler.createTaskScript(localId, name, enabled)
     fun copyInventoryToTask(localId: Long, item: InventoryItem) = buildStudioHandler.copyInventoryToTask(localId, item)
+    fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+    ) = buildStudioHandler.updateTaskInventoryItemPermissions(localId, objectId, item, desiredNextOwnerMask)
     fun removeTaskInventoryItem(localId: Long, objectId: UUID, itemId: UUID) = buildStudioHandler.removeTaskInventoryItem(localId, objectId, itemId)
     fun queryScriptRunning(objectId: UUID, itemId: UUID) = buildStudioHandler.queryScriptRunning(objectId, itemId)
     fun setScriptRunning(objectId: UUID, itemId: UUID, running: Boolean) = buildStudioHandler.setScriptRunning(objectId, itemId, running)
@@ -5442,6 +5466,10 @@ class ViewerSession(
     internal fun computeDistanceToAvatar(targetId: UUID): Float? = autopilotMovementHandler.computeDistanceToAvatar(targetId)
     internal fun setAgentPositionForTest(pos: Vec3) {
         _agentPosition.value = pos
+    }
+
+    internal fun setSeatedForTest(seated: Boolean) {
+        _isSeated.value = seated
     }
 
     internal fun stepAutoPilot(
