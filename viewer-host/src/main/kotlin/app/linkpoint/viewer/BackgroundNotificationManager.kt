@@ -2664,8 +2664,12 @@ class BackgroundNotificationManager constructor(
         companionResidentName: String,
         notice: GroupNotice,
     ) {
-        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyGroupChat.value) return
+        if (appInForeground.value || !notifyGroupChat.value) return
         if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId, clock())) return
+        val classification = AlertEventClassifier.classifyGroupNotice(notice)
+        if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
+        val senderId = classification.senderId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val showNames = canShowNames()
@@ -2685,11 +2689,12 @@ class BackgroundNotificationManager constructor(
         } else {
             formatGroupNoticeLine(notice, strings)
         }
+        val channel = classification.backgroundChannel.toNotificationChannel()
         val convoKey = companionGroupNoticeKey(accountScope, notice.groupId)
         val snapshot = store.appendMessage(
             conversationKey = convoKey,
-            baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
-            deliveryChannel = BackgroundNotificationChannel.GROUP_CHAT,
+            baseChannel = channel,
+            deliveryChannel = channel,
             title = title,
             lineText = if (privacyShieldActive) noticeBody else "$sender: $noticeBody",
             timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -2714,7 +2719,11 @@ class BackgroundNotificationManager constructor(
         val alertKey = "companion:$accountScope:${offerAlertKey(offer)}"
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
-        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyInventoryOffers.value) return
+        if (appInForeground.value || !notifyInventoryOffers.value) return
+        val classification = AlertEventClassifier.classifyOffer(offer)
+        if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
+        val senderId = classification.senderId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val title = if (privacyShieldActive) {
@@ -2729,7 +2738,7 @@ class BackgroundNotificationManager constructor(
         }
         val snapshot = store.appendMessage(
             conversationKey = companionInventoryOfferKey(accountScope),
-            baseChannel = BackgroundNotificationChannel.INVENTORY_OFFERS,
+            baseChannel = classification.backgroundChannel.toNotificationChannel(),
             title = title,
             lineText = line,
             timestampMs = timestampMs.takeIf { it > 0L } ?: clock(),
@@ -2748,33 +2757,29 @@ class BackgroundNotificationManager constructor(
         companionResidentName: String,
         notice: PaymentNotice,
     ) {
+        val classification = AlertEventClassifier.classifyPaymentNotice(notice) ?: return
         val alertKey = "companion:$accountScope:payment:${notice.id}"
         val newlySeen = synchronized(seenWorldAlertKeys) { seenWorldAlertKeys.add(alertKey) }
         if (!newlySeen) return
-        if (appInForeground.value || companionFilterPolicy.isDoNotDisturb(accountScope) || !notifyWorldAlerts.value) return
+        if (appInForeground.value || !notifyInventoryOffers.value) return
+        if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
+        val senderId = classification.senderId
+        if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
         val strings = stringsProvider()
         val privacyShieldActive = isPrivacyShieldActive()
         val title = if (privacyShieldActive) {
             strings.redactedNotificationTitle
         } else {
-            prefixCompanionTitle(companionResidentName, strings.worldAlertsTitle)
+            prefixCompanionTitle(companionResidentName, strings.inventoryOffersTitle)
         }
         val summaryLine = if (privacyShieldActive) {
             strings.redactedNotificationBody
         } else {
-            val formattedAmount = "L$${notice.amount}"
-            val verb = if (notice.direction == PaymentDirection.INCOMING) "received from" else "paid to"
-            val counterparty = notice.targetName.ifBlank { strings.fallbackResident }
-            val detail = notice.description.ifBlank { notice.simulatorMessage }.trim()
-            if (detail.isNotEmpty()) {
-                "$formattedAmount $verb $counterparty — $detail"
-            } else {
-                "$formattedAmount $verb $counterparty"
-            }
+            formatPaymentNoticeLine(notice, strings = strings, canShowNames = canShowNames())
         }
         val snapshot = store.appendMessage(
             conversationKey = companionPaymentKey(accountScope),
-            baseChannel = BackgroundNotificationChannel.WORLD_ALERTS,
+            baseChannel = classification.backgroundChannel.toNotificationChannel(),
             title = title,
             lineText = summaryLine,
             timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
@@ -3355,6 +3360,46 @@ class BackgroundNotificationManager constructor(
                         offer.sessionName.ifBlank { strings.fallbackConference },
                         senderLabel(offer.fromName),
                     )
+            }
+        }
+
+        fun formatPaymentNoticeLine(
+            notice: PaymentNotice,
+            strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+            canShowNames: Boolean = true,
+        ): String {
+            val formattedAmount = "L$${notice.amount}"
+            val counterparty = if (canShowNames) {
+                notice.targetName.trim().takeIf { it.isNotEmpty() && it != "—" } ?: strings.fallbackResident
+            } else {
+                strings.fallbackResident
+            }
+            val detail = notice.description
+                .trim()
+                .ifBlank { notice.simulatorMessage.trim() }
+                .replace('\n', ' ')
+            return when (notice.direction) {
+                PaymentDirection.INCOMING -> if (detail.isNotEmpty()) {
+                    strings.paymentReceivedWithDetail(formattedAmount, counterparty, detail)
+                } else {
+                    strings.paymentReceived(formattedAmount, counterparty)
+                }
+
+                PaymentDirection.OUTGOING -> if (detail.isNotEmpty()) {
+                    strings.paymentPaidWithDetail(formattedAmount, counterparty, detail)
+                } else {
+                    strings.paymentPaid(formattedAmount, counterparty)
+                }
+
+                PaymentDirection.SYSTEM -> if (notice.amount > 0) {
+                    if (detail.isNotEmpty()) {
+                        strings.paymentSystemWithDetail(formattedAmount, detail)
+                    } else {
+                        strings.paymentSystem(formattedAmount)
+                    }
+                } else {
+                    detail.ifEmpty { strings.paymentSystemFallback }
+                }
             }
         }
 

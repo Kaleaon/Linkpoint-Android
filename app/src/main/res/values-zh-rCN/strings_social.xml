@@ -485,6 +485,13 @@
     <string name="notif_offer_lure_fallback">发起了传送邀请</string>
     <string name="notif_offer_teleport_request">来自 %1$s 的传送请求：%2$s</string>
     <string name="notif_offer_teleport_request_fallback">请求了传送</string>
+    <string name="notif_payment_paid">已向 %2$s 支付 %1$s</string>
+    <string name="notif_payment_paid_detail">已向 %2$s 支付 %1$s — %3$s</string>
+    <string name="notif_payment_received">已收到来自 %2$s 的 %1$s</string>
+    <string name="notif_payment_received_detail">已收到来自 %2$s 的 %1$s — %3$s</string>
+    <string name="notif_payment_system">付款更新 (%1$s)</string>
+    <string name="notif_payment_system_detail">付款更新 (%1$s) — %2$s</string>
+    <string name="notif_payment_system_fallback">付款更新</string>
     <plurals name="notif_pending_alerts_count">
         <item quantity="other">%1$d 条待处理提醒</item>
     </plurals>

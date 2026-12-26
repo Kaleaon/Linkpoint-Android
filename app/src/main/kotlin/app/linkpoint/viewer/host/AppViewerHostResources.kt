@@ -345,6 +345,13 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.NOTIF_OFFER_LURE_FALLBACK -> R.string.notif_offer_lure_fallback
         ViewerHostStringKey.NOTIF_OFFER_TELEPORT_REQUEST -> R.string.notif_offer_teleport_request
         ViewerHostStringKey.NOTIF_OFFER_TELEPORT_REQUEST_FALLBACK -> R.string.notif_offer_teleport_request_fallback
+        ViewerHostStringKey.NOTIF_PAYMENT_PAID -> R.string.notif_payment_paid
+        ViewerHostStringKey.NOTIF_PAYMENT_PAID_DETAIL -> R.string.notif_payment_paid_detail
+        ViewerHostStringKey.NOTIF_PAYMENT_RECEIVED -> R.string.notif_payment_received
+        ViewerHostStringKey.NOTIF_PAYMENT_RECEIVED_DETAIL -> R.string.notif_payment_received_detail
+        ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM -> R.string.notif_payment_system
+        ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM_DETAIL -> R.string.notif_payment_system_detail
+        ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM_FALLBACK -> R.string.notif_payment_system_fallback
         ViewerHostStringKey.NOTIF_PERMISSION_DEBIT -> R.string.notif_permission_debit
         ViewerHostStringKey.NOTIF_PERMISSION_FALLBACK -> R.string.notif_permission_fallback
         ViewerHostStringKey.NOTIF_PERMISSION_REQUEST -> R.string.notif_permission_request

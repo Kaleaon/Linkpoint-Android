@@ -485,6 +485,13 @@
     <string name="notif_offer_lure_fallback">텔레포트를 제안했습니다</string>
     <string name="notif_offer_teleport_request">%1$s님의 텔레포트 요청: %2$s</string>
     <string name="notif_offer_teleport_request_fallback">텔레포트를 요청했습니다</string>
+    <string name="notif_payment_paid">%2$s님에게 %1$s 지급됨</string>
+    <string name="notif_payment_paid_detail">%2$s님에게 %1$s 지급됨 — %3$s</string>
+    <string name="notif_payment_received">%2$s님으로부터 %1$s 수신됨</string>
+    <string name="notif_payment_received_detail">%2$s님으로부터 %1$s 수신됨 — %3$s</string>
+    <string name="notif_payment_system">결제 업데이트 (%1$s)</string>
+    <string name="notif_payment_system_detail">결제 업데이트 (%1$s) — %2$s</string>
+    <string name="notif_payment_system_fallback">결제 업데이트</string>
     <plurals name="notif_pending_alerts_count">
         <item quantity="other">대기 중인 알림 %1$d개</item>
     </plurals>
