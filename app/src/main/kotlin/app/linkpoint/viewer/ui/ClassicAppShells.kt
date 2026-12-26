@@ -794,7 +794,7 @@ internal fun Win95ClassicShell(
                             modifier = Modifier.testTag("shell_win95_taskbar"),
                         ) {
                             val taskbarItems =
-                                (if (state.isWide) NavDestination.ALL_ITEMS else NavDestination.COMPACT_ITEMS)
+                                (if (state.isWide) state.railItems else state.compactItems)
                                     .filterNot { it == NavDestination.MORE }
                             val selectedTaskbarItem =
                                 if (state.isWide) {
@@ -828,6 +828,7 @@ internal fun Win95ClassicShell(
                                             .clip(navShape)
                                             .background(cs.surface)
                                             .bevel3DFrame(sunken = startSelected)
+                                            .semantics { selected = startSelected }
                                             .shellTabFocusRing(startInteractionSource, navShape)
                                             .audioClickable(
                                                 interactionSource = startInteractionSource,
@@ -842,7 +843,7 @@ internal fun Win95ClassicShell(
                                     ) {
                                         Icon(
                                             imageVector = LinkpointIcons.Nav.TilesGrid,
-                                            contentDescription = stringResource(R.string.shell_classic_start_menu),
+                                            contentDescription = null,
                                             tint = cs.primary,
                                             modifier = Modifier.size(14.dp),
                                         )

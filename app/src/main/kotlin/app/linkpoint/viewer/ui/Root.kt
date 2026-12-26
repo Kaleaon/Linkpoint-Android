@@ -4985,6 +4985,21 @@ internal fun shouldUseCompactSingleRowLcarsRailItem(
     return itemHeight < minTwoRowHeight
 }
 
+internal fun lcarsCodeFor(destination: NavDestination): String = when (destination) {
+    NavDestination.CHAT -> "01-CHT"
+    NavDestination.FRIENDS -> "02-FRN"
+    NavDestination.RADAR -> "03-RDR"
+    NavDestination.MAP -> "04-MAP"
+    NavDestination.WORLD -> "05-WRL"
+    NavDestination.INVENTORY -> "06-INV"
+    NavDestination.OUTFITS -> "07-OTF"
+    NavDestination.OBJECTS -> "08-OBJ"
+    NavDestination.PARCEL -> "09-PRC"
+    NavDestination.TRANSACTIONS -> "10-L$"
+    NavDestination.MUTE_LIST -> "11-MUT"
+    NavDestination.MORE -> "12-SYS"
+}
+
 /**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
  * (docs/NEW-VERSION-DESIGN.md §7 — never recoloured cards).
@@ -5024,22 +5039,6 @@ private fun LcarsSplitFrameShell(
         val spacingUnit = layout.spacingUnit
         val listSpacing = look.listSpacing
         val lcarsColors = remember(cs) { resolveLcarsChromeColors(cs) }
-        val lcarsCodes =
-            listOf(
-                "01-CHT",
-                "02-FRN",
-                "03-RDR",
-                "04-MAP",
-                "05-WRL",
-                "06-INV",
-                "07-OTF",
-                "08-OBJ",
-                "09-PRC",
-                "10-L$",
-                "11-MUT",
-                "12-SYS",
-            )
-
         val compactPolicy = rememberShellCompactHeightPolicy(state)
         val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
@@ -5127,8 +5126,9 @@ private fun LcarsSplitFrameShell(
                                     collapseTopBarIntoBottomBar = worldChromePolicy.collapseTopBarIntoBottomBar,
                                     barHorizontalPadding = barHorizontalPadding,
                                 )
+                                val compactItems = state.compactItems
                                 val lcarsNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
-                                    items = NavDestination.COMPACT_ITEMS,
+                                    items = compactItems,
                                     labelStyle = lcarsTabLabelStyle,
                                     casing = ShellTabLabelCasing.UPPERCASE,
                                     barHorizontalPadding = barHorizontalPadding,
@@ -5138,7 +5138,7 @@ private fun LcarsSplitFrameShell(
                                 )
                                 val barContent: @Composable (Modifier) -> Unit = { navBarModifier ->
                                     AdaptiveCompactNavBar(
-                                        items = NavDestination.COMPACT_ITEMS,
+                                        items = compactItems,
                                         selectedItem = state.selectedDestination.compactSelection(),
                                         modifier = navBarModifier,
                                         // guardrail-allow-literal-content-padding: layout pack density clamp bounds
@@ -5154,7 +5154,7 @@ private fun LcarsSplitFrameShell(
                                     ) { dest, itemModifier, isScrollable ->
                                         val active = state.selectedDestination.compactSelection() == dest
                                         val badgeCount = state.badgeCount(dest)
-                                        val blockIndex = NavDestination.COMPACT_ITEMS.indexOf(dest).coerceAtLeast(0)
+                                        val blockIndex = compactItems.indexOf(dest).coerceAtLeast(0)
                                         val blockColors = lcarsColors.primaryBlockFor(blockIndex, active)
                                         val pillBg = blockColors.background
                                         val preferredPillFg = blockColors.foreground
@@ -5450,7 +5450,7 @@ private fun LcarsSplitFrameShell(
                         if (compactPolicy.useStartRail) {
                             val activeSubEntries = resolvedRailSubViews?.entries.orEmpty()
                             val hasInlineSubViews = activeSubEntries.isNotEmpty()
-                            val activePrimaryCount = NavDestination.ALL_ITEMS.count { state.isDestinationActive(it) }
+                            val activePrimaryCount = state.railItems.count { state.isDestinationActive(it) }
                             val lcarsBaseHeaderHeight = resolveLcarsRailBaseHeaderHeight(mergeHeaderIntoRail)
                             ScrollableShellRail(
                                 modifier =
@@ -5514,7 +5514,7 @@ private fun LcarsSplitFrameShell(
                                         },
                                     )
                                 }
-                                NavDestination.ALL_ITEMS.forEachIndexed { idx, dest ->
+                                state.railItems.forEachIndexed { idx, dest ->
                                     val isPrimaryActive = state.selectedDestination == dest
                                     val active = state.isDestinationActive(dest)
                                     val badgeCount = state.badgeCount(dest)
@@ -5522,7 +5522,7 @@ private fun LcarsSplitFrameShell(
                                     val bg = blockColors.background
                                     val fg = blockColors.foreground
                                     val codeColor = blockColors.codeColor
-                                    val code = lcarsCodes.getOrElse(idx) { "${(idx + 1).toString().padStart(2, '0')}-LP" }
+                                    val code = lcarsCodeFor(dest)
                                     val resolvedPrimaryHeight = maxOf(itemHeight, SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT)
                                     val isCompactSingleRow = shouldUseCompactSingleRowLcarsRailItem(
                                         itemHeight = resolvedPrimaryHeight,
@@ -5601,7 +5601,10 @@ private fun LcarsSplitFrameShell(
                                                     maxLines = 1,
                                                     softWrap = false,
                                                     overflow = TextOverflow.Ellipsis,
-                                                    modifier = Modifier.weight(1f, fill = false),
+                                                    modifier = Modifier
+                                                        .weight(1f, fill = false)
+                                                        .testTag("lcars_rail_code_${dest.testTagKey}")
+                                                        .clearAndSetSemantics {},
                                                 )
                                                 Icon(dest.icon, contentDescription = null, tint = fg, modifier = Modifier.size(itemIconSize))
                                             }
@@ -6043,7 +6046,7 @@ private fun MetroPivotShell(
                     ShellCompactRailHeaderSection(state = state)
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
-                for (dest in NavDestination.ALL_ITEMS) {
+                for (dest in state.railItems) {
                     val active = state.isDestinationActive(dest)
                     val badgeCount = state.badgeCount(dest)
                     Row(
@@ -6138,10 +6141,11 @@ private fun MetroPivotShell(
                             viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
                         )
                         // Zune/WP7 horizontal panorama pivot strip (5 canonical compactPivotSections, 0dp accent rule)
+                        val pivotItems = state.compactPivotItems
                         val pivotStrip: @Composable () -> Unit = {
                             AdaptiveCompactNavBar(
-                                items = NavDestination.COMPACT_PIVOT_ITEMS,
-                                selectedItem = state.selectedDestination.takeIf { it in NavDestination.COMPACT_PIVOT_ITEMS },
+                                items = pivotItems,
+                                selectedItem = state.selectedDestination.takeIf { it in pivotItems },
                                 modifier = if (bookLeadingPaneWidthDp != null) {
                                     Modifier.widthIn(max = bookLeadingPaneWidthDp)
                                 } else {
@@ -6189,7 +6193,7 @@ private fun MetroPivotShell(
                         modifier = Modifier.testTag("shell_metro_appbar"),
                     ) {
                         AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
+                            items = state.compactItems,
                             selectedItem = state.selectedDestination.compactSelection(),
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
@@ -6253,10 +6257,17 @@ private fun MetroPivotShell(
                     val balanceFoldedIntoHeaderOverflow =
                         state.isUltraCompactWidth ||
                             shouldFoldBalanceIntoOverflow(windowClass.widthDp.toInt())
+                    val pivotItems = state.compactPivotItems
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
                         includeHeaderActions = compactWorldMode,
+                        pivotItems = pivotItems,
                     )
+                    val overflowStateDescription = if (state.selectedDestination !in pivotItems) {
+                        localizedTabLabel(state.selectedDestination)
+                    } else {
+                        null
+                    }
                     ShellBottomBarContainer(
                         minHeight = compactAppBarMinHeight,
                         color = cs.surfaceContainerLow,
@@ -6275,6 +6286,7 @@ private fun MetroPivotShell(
                                 balanceFoldedIntoHeaderOverflow = balanceFoldedIntoHeaderOverflow,
                             ),
                             actions = overflowActions,
+                            overflowStateDescription = overflowStateDescription,
                         )
                     }
                 }

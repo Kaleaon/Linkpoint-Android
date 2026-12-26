@@ -439,6 +439,8 @@ internal fun PipBoyConsoleShell(
                     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
                     val currentDestination by rememberUpdatedState(state.selectedDestination)
                     val currentOnSelect by rememberUpdatedState(state.onSelectDestination)
+                    val compactItems = state.compactItems
+                    val currentCompactItems by rememberUpdatedState(compactItems)
                     val swipeThresholdPx = with(density) { 48.dp.toPx() }
                     val isCompactDockScrollable = rememberShouldScrollCompactNavBar()
                     val compactDockMinHeight = if (isCompactWorldMode) {
@@ -467,7 +469,7 @@ internal fun PipBoyConsoleShell(
                                     }
                                     if (step != 0) {
                                         val compact = currentDestination.compactSelection()
-                                        val target = stepCompactDestination(compact, step)
+                                        val target = stepCompactDestination(compact, step, currentCompactItems)
                                         if (target != compact) {
                                             currentOnSelect(target)
                                         }
@@ -509,7 +511,7 @@ internal fun PipBoyConsoleShell(
                                                 if (step != 0) {
                                                     handledSwipe = true
                                                     val currentCompact = currentDestination.compactSelection()
-                                                    val target = stepCompactDestination(currentCompact, step)
+                                                    val target = stepCompactDestination(currentCompact, step, currentCompactItems)
                                                     if (target != currentCompact) {
                                                         currentOnSelect(target)
                                                     }
@@ -521,7 +523,7 @@ internal fun PipBoyConsoleShell(
                             ),
                     ) {
                         AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
+                            items = compactItems,
                             selectedItem = state.selectedDestination.compactSelection(),
                             overflowFadeColor = cs.surface,
                             modifier = Modifier.drawBehind {
@@ -2401,7 +2403,7 @@ internal fun M3ExpressiveShell(
                     ShellCompactRailHeaderSection(state = state)
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                 }
-                NavDestination.ALL_ITEMS.forEach { dest ->
+                state.railItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
                     val interactionSource = remember { MutableInteractionSource() }
                     AdaptiveM3NavigationRailItem(

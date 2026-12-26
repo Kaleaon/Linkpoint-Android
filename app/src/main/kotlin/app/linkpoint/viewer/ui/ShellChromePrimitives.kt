@@ -1635,6 +1635,9 @@ internal data class ShellChromeState(
         splitMode != SplitCockpitMode.NONE && splitMode != SplitCockpitMode.DESKTOP_FLOATERS,
     val viewportWidthDp: Dp? = null,
     val subscreenHeader: ShellSubscreenHeader? = null,
+    val railItems: List<NavDestination> = NavDestination.ALL_ITEMS,
+    val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    val compactPivotItems: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
 ) {
     val isDesktopMode: Boolean
         get() = isWide && splitMode == SplitCockpitMode.DESKTOP_FLOATERS && desktopChrome.enabled
@@ -2990,6 +2993,7 @@ internal fun AdaptiveM3NavigationRail(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fillMaxHeight()
+                            .focusGroup()
                             .verticalScroll(scrollState)
                             .padding(top = appliedTopSpacerHeight, bottom = overflowClearance)
                             .selectableGroup(),
@@ -3790,8 +3794,9 @@ internal fun MetroCompactPivotTab(
 internal fun metroOverflowMenuActions(
     state: ShellChromeState,
     includeHeaderActions: Boolean,
+    pivotItems: List<NavDestination> = state.compactPivotItems,
 ): List<OverflowMenuAction> {
-    val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
+    val secondaryDestinations = state.railItems.filterNot { it in pivotItems }
     val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
     val profileLabel = stringResource(R.string.shell_root_my_profile)
     val appearanceLabel = stringResource(R.string.shell_root_theme_and_layout)
@@ -3866,6 +3871,7 @@ internal fun formatMetroCompactAppBarStatusText(
 internal fun MetroCompactAppBarRow(
     statusText: String,
     actions: List<OverflowMenuAction>,
+    overflowStateDescription: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     Row(
@@ -3889,6 +3895,7 @@ internal fun MetroCompactAppBarRow(
             actions = actions,
             contentDescription = stringResource(R.string.tab_more),
             triggerTestTag = "metro_appbar_more_button",
+            stateDescription = overflowStateDescription,
         )
     }
 }
