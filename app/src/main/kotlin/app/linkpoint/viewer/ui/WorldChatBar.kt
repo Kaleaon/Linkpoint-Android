@@ -2862,7 +2862,7 @@ fun WorldChatBar(
 
                             // Below 680dp the channel badge yields so the input keeps >=160dp;
                             // channel stays in placeholder/content description/range semantics.
-                            chatInputRow(Modifier.weight(1f), false, this@BoxWithConstraints.maxWidth >= 680.dp)
+                            chatInputRow(Modifier.weight(1f), false, maxWidth >= 680.dp)
 
                             WorldChatTrailingActions(
                                 compactLayout = false,
