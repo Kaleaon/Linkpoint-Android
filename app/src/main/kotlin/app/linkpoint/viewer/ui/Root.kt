@@ -6657,6 +6657,21 @@ private fun RuleAndRailShell(
                         alternate = cs.onSurface,
                         minRatio = ColorContrast.WCAG_AA_TEXT,
                     )
+                    val ruleRailTabLabelStyle = MaterialTheme.typography.labelSmall
+                    val ruleRailTabHorizontalPadding = 2.dp
+                    val ruleRailAvailableWidthDp =
+                        state.viewportWidthDp?.takeIf { it > 0.dp }
+                            ?: LocalCompactNavBarAvailableWidth.current
+                            ?: rememberCompactNavBarAvailableWidthDp()
+                    val ruleRailNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
+                        items = state.navLayout.compactItems,
+                        labelStyle = ruleRailTabLabelStyle,
+                        casing = ShellTabLabelCasing.UPPERCASE,
+                        barHorizontalPadding = barHorizontalPadding,
+                        interTabSpacing = 0.dp,
+                        tabHorizontalPadding = ruleRailTabHorizontalPadding,
+                        availableWidthDp = ruleRailAvailableWidthDp,
+                    )
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
@@ -6667,6 +6682,9 @@ private fun RuleAndRailShell(
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
+                        forceScroll = ruleRailNeedsOverflowScroll,
+                        availableWidthDp = ruleRailAvailableWidthDp,
+                        overflowFadeColor = cs.surfaceContainerLow,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         val badgeCount = state.badgeCount(dest)
@@ -6693,7 +6711,7 @@ private fun RuleAndRailShell(
                             Column(
                                 modifier = Modifier.padding(
                                     vertical = LocalLinkpointDensity.current.microSpacing,
-                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else ruleRailTabHorizontalPadding,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -6707,7 +6725,7 @@ private fun RuleAndRailShell(
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = ruleRailTabLabelStyle,
                                     color = if (active) activeCompactTabContentColor else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = false,
