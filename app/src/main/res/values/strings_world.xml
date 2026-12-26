@@ -4478,6 +4478,17 @@
     <string name="world_sound_bookmark_stream">Bookmark Stream</string>
     <string name="world_sound_bookmarks_empty">No bookmarked streams yet. Save the active parcel stream or a custom URL to replay it anytime.</string>
     <string name="world_sound_bookmarks_title">Bookmarked Streams</string>
+    <string name="world_sound_cast_casting_to">Casting to %1$s</string>
+    <string name="world_sound_cast_connected_cd">Cast connected</string>
+    <string name="world_sound_cast_default_device">Cast device</string>
+    <string name="world_sound_cast_disconnect">Disconnect</string>
+    <string name="world_sound_cast_open_routes_cd">Cast to device</string>
+    <string name="world_sound_cast_pause_cd">Pause remote playback</string>
+    <string name="world_sound_cast_play_cd">Resume remote playback</string>
+    <string name="world_sound_cast_stop_cd">Stop remote playback</string>
+    <string name="world_sound_cast_video_button">Cast Video</string>
+    <string name="world_sound_cast_voice_stays_on_phone">Voice stays on phone</string>
+    <string name="world_sound_cast_volume_label">Cast Volume</string>
     <string name="world_sound_clear_sounds">Clear Sounds</string>
     <string name="world_sound_clear_streams">Clear Streams</string>
     <string name="world_sound_close_player">Close Player</string>

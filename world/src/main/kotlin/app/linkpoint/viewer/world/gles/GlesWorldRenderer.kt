@@ -2199,7 +2199,7 @@ class GlesWorldRenderer(
             outDurationsNanos = drainedGpuDurationsScratch,
             nowNanos = workStartNs,
         )
-        val pacingGpuExecutionNanos = gpuTimerRing.lastMeasuredGpuNanos
+        val pacingGpuExecutionNanos = gpuTimerRing.latestGpuExecutionNanos()
         val telemetry = displayPowerMonitor.telemetry.value
         var swapStartNs = 0L
         var workNanos = 0L
@@ -2290,6 +2290,7 @@ class GlesWorldRenderer(
         val swapWaitNanos = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
 
         val gpuMem = computeGpuMemoryBreakdown()
+        val freshGpuExecutionNanos = gpuTimerRing.consumeFreshGpuExecutionNanos()
         val frameResult = reportGlesFramePacingAndAdpf(
             framePacing = framePacing,
             frameTelemetry = frameTelemetry,
@@ -2299,6 +2300,7 @@ class GlesWorldRenderer(
             workNanos = workNanos,
             swapWaitNanos = swapWaitNanos,
             measuredGpuExecutionNanos = pacingGpuExecutionNanos,
+            telemetryGpuExecutionNanos = freshGpuExecutionNanos,
             batterySaverEnabled = batterySaverEnabled,
             telemetry = telemetry,
             capturingCubemap = capturingCubemap,
@@ -2312,7 +2314,7 @@ class GlesWorldRenderer(
             textureBytes = gpuMem.textureBytes,
             geometryBytes = gpuMem.geometryBytes,
             shadowBufferBytes = gpuMem.passBufferBytes,
-            freshGpuExecutionNanos = gpuTimerRing.consumeFreshGpuExecutionNanos(),
+            freshGpuExecutionNanos = freshGpuExecutionNanos,
             isSoftwareGlRenderer = softwareRendererCaps.isSoftwareRenderer,
             drainedGpuDurationsNanos = drainedGpuDurationsScratch,
             drainedGpuDurationCount = drainedGpuSampleCount,
