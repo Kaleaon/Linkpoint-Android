@@ -35,7 +35,17 @@ import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
+
+/**
+ * Consumes pointer taps on modal surface containers so tapping empty space inside a popover or
+ * dialog card does not fall through to the backdrop dismiss scrim, without creating a focusable
+ * D-pad or keyboard stop.
+ */
+fun Modifier.consumeModalSurfaceTaps(): Modifier = pointerInput(Unit) {
+    detectTapGestures { /* consume taps inside modal surface */ }
+}
 
 /**
  * Shared modal overlay host backed by Compose [Dialog] so Android isolates keyboard, D-pad,

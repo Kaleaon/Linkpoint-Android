@@ -38,7 +38,7 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransformOverride
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WIRE_OVERRIDE_TEXTURE_SLOTS
-import java.util.Locale
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import java.util.UUID
 
 /**
@@ -201,7 +201,7 @@ internal class OfflineSceneBuildBackend(
         val maxDistance = LinksetRules.maxLinkDistanceMeters(worldById.values.map { it.first })
         if (!maxDistance.isFinite() || maxDistance > LinksetRules.MAX_LINK_DISTANCE_METERS) {
             val spanLabel = if (maxDistance.isFinite()) {
-                "${String.format(Locale.US, "%.1f", maxDistance)} m"
+                LocaleFormatters.formatMeters(maxDistance)
             } else {
                 "non-finite distance"
             }

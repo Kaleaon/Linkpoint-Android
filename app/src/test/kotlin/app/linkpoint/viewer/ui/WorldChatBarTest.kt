@@ -35,10 +35,13 @@ import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -339,7 +342,7 @@ class WorldChatBarTest {
     fun followSlashCommandWhileSeatedReturnsErrorWithoutClearingInputAndSucceedsAfterStanding() = runBlocking {
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        val grid = MockGrid()
+        val grid = MockGrid().start()
         val session = ViewerSession(
             http = http,
             scope = scope,
@@ -903,11 +906,13 @@ class WorldChatBarTest {
         assertTrue(SafeMathExpressionEvaluator.evaluate("Math.sin(1)") is MathEvalResult.Error)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun dispatchChatOrSlashCommandExecutesFirestormCommandsAndRespectsToggle() = runBlocking {
         val dir = Files.createTempDirectory("linkpoint-firestorm-cmd-test").toFile()
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scheduler = TestCoroutineScheduler()
+        val scope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
         try {
             val session = ViewerSession(
                 http = http,
@@ -1531,7 +1536,14 @@ class WorldChatBarTest {
                         allowSurfaceTreatment = config.applySurfaceTreatment,
                     )
                     assertFalse(policy.useShaderBackdrop)
-                    assertEquals(aquaLook.panelSurface, policy.surfaceColor)
+                    assertEquals(
+                        if (glassEnabled) {
+                            aquaLook.panelSurface
+                        } else {
+                            aquaLook.panelSurface.copy(alpha = 1f)
+                        },
+                        policy.surfaceColor,
+                    )
                     assertEquals(expectedBorder, policy.surfaceBorder)
                     assertTrue(policy.shadowElevation > 0.dp)
                     assertEquals(style.shadowElevation, policy.shadowElevation)

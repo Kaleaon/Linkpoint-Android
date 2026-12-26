@@ -108,10 +108,12 @@ import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalPanelHeaderFocusRequester
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackDrawerContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
@@ -151,14 +153,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.UUID
 import androidx.compose.foundation.lazy.grid.items as gridItems
-
-enum class PlacesTab {
-    FAVORITES,
-    LANDMARKS,
-    HISTORY,
-    DESTINATIONS,
-    ITINERARIES,
-}
 
 internal data class QuickTeleportTarget(
     val region: String,
@@ -633,7 +627,16 @@ fun PlacesDrawer(
     }
 
     val isCompactHeight = LocalWindowLayoutClass.current.isCompactHeight
-    val (placesTileView, onTogglePlacesTileView, drawerMaxWidth) = rememberPlacesTileViewState(host, effectiveTab, favoritesReorderMode)
+    val (placesTileView, onTogglePlacesTileView, drawerMaxWidth, isWideTileViewActive) = rememberPlacesTileViewState(
+        host,
+        effectiveTab,
+        favoritesReorderMode,
+    )
+    val placesWidthPolicy = when {
+        isFullWidth -> PanelContentWidthPolicy.FULL_WORKSPACE
+        isWideTileViewActive -> PanelContentWidthPolicy.WIDE_GRID
+        else -> PanelContentWidthPolicy.READING
+    }
 
     val placesTitle = stringResource(R.string.world_map_places)
     val placesPanelContent: @Composable (
@@ -676,10 +679,11 @@ fun PlacesDrawer(
             },
             scrollableBody = false,
             compactHeightScrollAdaptive = effectiveTab == PlacesTab.DESTINATIONS,
-            compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP + 160.dp,
+            compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP +
+                if (rememberIsCompactViewport()) 460.dp else 160.dp,
             embeddedInSheet = true,
             fillHeight = panelFillHeight,
-            applyReadingMeasure = !isFullWidth,
+            widthPolicy = placesWidthPolicy,
             bodyPaddingOverride = if (isCompactHeight) PaddingValues(horizontal = 12.dp, vertical = 4.dp) else null,
             bodySpacingOverride = if (isCompactHeight) 2.dp else null,
             modifier = panelModifier,
@@ -1157,7 +1161,11 @@ fun PlacesDrawer(
     }
 
     if (embeddedInSheet) {
-        PlacesDrawerEmbeddedPanel(modifier = modifier) { embeddedModifier ->
+        PlacesDrawerEmbeddedPanel(
+            isFullWidth = isFullWidth,
+            isWideTileViewActive = isWideTileViewActive,
+            modifier = modifier,
+        ) { embeddedModifier ->
             placesPanelContent(
                 onDismiss,
                 embeddedModifier,
@@ -2364,15 +2372,16 @@ private fun ColumnScope.PlacesDestinationsTabContent(
             footerContent = {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
-                ThemedFlowActionRow(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                    verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedButton(
                         onClick = onToggleDestinationsExpanded,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
+                            .weight(1f)
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("places_destinations_open_fullscreen"),
                     ) {
@@ -2394,7 +2403,7 @@ private fun ColumnScope.PlacesDestinationsTabContent(
                                     R.string.world_places_destinations_expand
                                 },
                             ),
-                            maxLines = 1,
+                            maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -2552,15 +2561,24 @@ private fun PlacesDrawerModalOverlay(
 
 @Composable
 private fun PlacesDrawerEmbeddedPanel(
+    isFullWidth: Boolean,
+    isWideTileViewActive: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable (panelModifier: Modifier) -> Unit,
 ) {
     val hostSnack = LocalSnackbarHostState.current
     val localSnack = remember { SnackbarHostState() }
     val snack = hostSnack ?: localSnack
+    val widthPolicy = when {
+        isFullWidth -> PanelContentWidthPolicy.FULL_WORKSPACE
+        isWideTileViewActive -> PanelContentWidthPolicy.WIDE_GRID
+        else -> PanelContentWidthPolicy.READING
+    }
     Box(modifier = modifier.fillMaxWidth()) {
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxWidth(),
+            maxWidth = if (widthPolicy == PanelContentWidthPolicy.WIDE_GRID) 720.dp else DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+            widthPolicy = widthPolicy,
             fillMaxHeight = false,
             contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: ThemedToolPanel applies inner panel padding
         ) {

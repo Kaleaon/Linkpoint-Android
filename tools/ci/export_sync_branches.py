@@ -72,6 +72,7 @@ REQUIRED_IMPORT_BUILD_FILES: tuple[str, ...] = (
     "world/build.gradle.kts",
     "viewer-data/build.gradle.kts",
     "media-audio/build.gradle.kts",
+    "viewer-host/build.gradle.kts",
     "app/build.gradle.kts",
     "tools/compile_materials.sh",
     "tools/ci/filament_matc.sha256",
@@ -98,6 +99,7 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
+    "viewer-host/src/test/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
@@ -110,6 +112,7 @@ TESTS_ONLY_EXACT_FILES: frozenset[str] = frozenset(
     {
         "tools/ci/benchmark_baseline.json",
         "tools/ci/collect_as_state_allowlist.txt",
+        "tools/ci/device_baseline_ratchet.json",
         "tools/ci/macrobenchmark_baseline.json",
         "tools/ci/macrobenchmark_baseline_physical.json",
         "tools/ci/opensim_live_latency_baseline.json",
@@ -306,7 +309,7 @@ def directory_bucket(rel_path: str) -> str:
     if len(parts) == 1:
         return "<root>"
     if (
-        parts[0] in {"app", "core", "media-audio", "viewer-contracts", "viewer-data", "wear", "world"}
+        parts[0] in {"app", "core", "media-audio", "viewer-contracts", "viewer-data", "viewer-host", "wear", "world"}
         and len(parts) >= 3
         and parts[1] == "src"
     ):

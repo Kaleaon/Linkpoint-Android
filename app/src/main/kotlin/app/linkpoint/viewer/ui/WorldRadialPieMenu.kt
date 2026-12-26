@@ -90,6 +90,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1067,6 +1068,7 @@ internal fun WorldRadialPieMenuContent(
 
         val look = LocalLinkpointLook.current
         val glassEnabled = LocalGlassEffectsEnabled.current
+        val highContrast = LocalHighContrastEnabled.current
         val isPipBoy = isPipBoyRadialPieLook(look)
         val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
         val useFrostedGlass = isFrostedSurface && glassEnabled
@@ -1084,13 +1086,14 @@ internal fun WorldRadialPieMenuContent(
             }
         }
         val stateTokens = rememberThemedControlStateTokens()
-        val sliceColors = remember(cs, lp, look, glassEnabled, stateTokens) {
+        val sliceColors = remember(cs, lp, look, glassEnabled, highContrast, stateTokens) {
             resolveRadialPieSliceColors(
                 colorScheme = cs,
                 extra = lp,
                 look = look,
                 glassEnabled = glassEnabled,
                 stateTokens = stateTokens,
+                highContrast = highContrast,
             )
         }
         val activeSliceColor = sliceColors.activeFill
@@ -1666,20 +1669,36 @@ internal fun resolveRadialPieSliceColors(
     extra: LinkpointColors,
     look: ResolvedLook,
     glassEnabled: Boolean,
+    highContrast: Boolean = false,
     stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
         look = look,
         colorScheme = colorScheme,
         trackFill = extra.trackFill,
+        highContrast = highContrast,
     ),
 ): RadialPieSliceColors {
     val surfaceTreatment = look.surfaceTreatment
+    // Callers may pass pre-resolved high-contrast tokens without repeating the
+    // flag; the tokens carry it so contrast floors cannot silently drop.
+    val effectiveHighContrast = highContrast || stateTokens.highContrast
+    val textFloor = if (effectiveHighContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+    val chromeFloor = if (effectiveHighContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
     if (surfaceTreatment == SurfaceTreatment.GLOSS) {
         val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extra)
-        val activeFill = resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled)
-        val inactiveFill = resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled)
-        val disabledFill = resolveFrutigerAeroGlossBase(
-            stateTokens.hudDisabledContainerColor,
-            glassEnabled,
+        val activeFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled),
+            effectiveHighContrast,
+        )
+        val inactiveFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled),
+            effectiveHighContrast,
+        )
+        val disabledFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(
+                stateTokens.hudDisabledContainerColor,
+                glassEnabled,
+            ),
+            effectiveHighContrast,
         )
         return RadialPieSliceColors(
             activeFill = activeFill,
@@ -1689,7 +1708,7 @@ internal fun resolveRadialPieSliceColors(
                 highlight = aeroColors.highlight,
                 preferred = colorScheme.onPrimaryContainer,
                 alternate = colorScheme.onSurface,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             ),
             inactiveFill = inactiveFill,
             inactiveStroke = resolveFrutigerAeroOuterRimColor(inactiveFill, aeroColors.accent),
@@ -1698,11 +1717,21 @@ internal fun resolveRadialPieSliceColors(
                 highlight = aeroColors.highlight,
                 preferred = colorScheme.onSurface,
                 alternate = colorScheme.onPrimaryContainer,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             ),
             disabledFill = disabledFill,
             disabledStroke = stateTokens.hudDisabledBorderColor,
-            disabledText = stateTokens.hudDisabledContentColor,
+            disabledText = if (effectiveHighContrast) {
+                ColorContrast.bestOnGlossedColor(
+                    base = disabledFill,
+                    highlight = aeroColors.highlight,
+                    preferred = stateTokens.hudDisabledContentColor,
+                    alternate = colorScheme.onSurface,
+                    minRatio = textFloor,
+                )
+            } else {
+                stateTokens.hudDisabledContentColor
+            },
         )
     }
     if (isPipBoyRadialPieLook(look)) {
@@ -1715,29 +1744,37 @@ internal fun resolveRadialPieSliceColors(
         val activeFill = colorScheme.primaryContainer
         val sliceBackdrops = listOf(
             inactiveFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(inactiveFill, Color.Black),
-            ColorContrast.compositeOver(inactiveFill, Color.White),
+            ColorContrast.compositeOver(inactiveFill, ColorContrast.BLACK),
+            ColorContrast.compositeOver(inactiveFill, ColorContrast.WHITE),
             activeFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(activeFill, Color.Black),
-            ColorContrast.compositeOver(activeFill, Color.White),
+            ColorContrast.compositeOver(activeFill, ColorContrast.BLACK),
+            ColorContrast.compositeOver(activeFill, ColorContrast.WHITE),
         )
         val activeStroke = ColorContrast.ensureMinContrastAgainstAll(
             fg = pipBoyTokens.outgoingLiveRowBorder,
             backgrounds = sliceBackdrops,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         val inactiveStroke = ColorContrast.ensureMinContrastAgainstAll(
             fg = pipBoyTokens.inactiveBorder,
             backgrounds = sliceBackdrops,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = chromeFloor,
         )
         return RadialPieSliceColors(
             activeFill = activeFill,
             activeStroke = activeStroke,
-            activeText = colorScheme.onPrimaryContainer,
+            activeText = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.onPrimaryContainer,
+                backgrounds = sliceBackdrops.subList(3, 6),
+                minRatio = textFloor,
+            ),
             inactiveFill = inactiveFill,
             inactiveStroke = inactiveStroke,
-            inactiveText = colorScheme.onSurface,
+            inactiveText = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.onSurface,
+                backgrounds = sliceBackdrops.subList(0, 3),
+                minRatio = textFloor,
+            ),
             disabledFill = stateTokens.hudDisabledContainerColor,
             disabledStroke = stateTokens.hudDisabledBorderColor,
             disabledText = stateTokens.hudDisabledContentColor,
@@ -1762,6 +1799,7 @@ internal fun resolveRadialPieSliceColors(
             highlight = extra.specularHighlight,
             isLight = extra.isLight,
             refractionStrength = RADIAL_PIE_FROSTED_BACKDROP_REFRACTION,
+            minTextContrast = textFloor,
         )
         ColorContrast.liquidGlassCompositeEnvelope(
             tint = backdropTint,
@@ -1785,7 +1823,7 @@ internal fun resolveRadialPieSliceColors(
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = look.liquidGlassRimBorder,
                 backgrounds = frostedEnvelope,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
         } else {
             colorScheme.onSurface.copy(alpha = 0.16f)
@@ -1794,7 +1832,7 @@ internal fun resolveRadialPieSliceColors(
             ColorContrast.ensureMinContrastAgainstAll(
                 fg = look.liquidGlassForeground,
                 backgrounds = frostedEnvelope,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
         } else {
             colorScheme.onSurface
@@ -1807,4 +1845,28 @@ internal fun resolveRadialPieSliceColors(
         disabledStroke = stateTokens.hudDisabledBorderColor,
         disabledText = stateTokens.hudDisabledContentColor,
     )
+}
+
+/**
+ * In high contrast, a mid-luminance gloss fill cannot reach a 7:1 text ratio
+ * with any foreground (black needs fill luminance >= 0.30, white <= 0.10).
+ * Shift the fill away from whichever endpoint (black/white) already contrasts
+ * better, by the smallest blend that makes 7:1 reachable. No-op otherwise.
+ */
+private fun highContrastGlossFill(fill: Color, highContrast: Boolean): Color {
+    if (!highContrast) return fill
+    val opaque = fill.copy(alpha = 1f)
+    val whiteRatio = ColorContrast.contrastRatio(ColorContrast.WHITE, opaque)
+    val blackRatio = ColorContrast.contrastRatio(ColorContrast.BLACK, opaque)
+    if (maxOf(whiteRatio, blackRatio) >= 7.0) return fill
+    val endpoint = if (whiteRatio >= blackRatio) ColorContrast.WHITE else ColorContrast.BLACK
+    val away = if (endpoint == ColorContrast.WHITE) ColorContrast.BLACK else ColorContrast.WHITE
+    var lo = 0f
+    var hi = 1f
+    repeat(24) {
+        val mid = (lo + hi) / 2f
+        val candidate = ColorContrast.blend(opaque, away, mid)
+        if (ColorContrast.contrastRatio(endpoint, candidate) >= 7.0) hi = mid else lo = mid
+    }
+    return ColorContrast.blend(opaque, away, hi).copy(alpha = fill.alpha)
 }

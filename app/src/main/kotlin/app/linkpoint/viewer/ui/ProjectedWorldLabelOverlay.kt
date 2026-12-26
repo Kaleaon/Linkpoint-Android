@@ -15,12 +15,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -401,7 +405,7 @@ fun ProjectedWorldLabelOverlay(
                         cap = StrokeCap.Round,
                     )
                     drawCircle(
-                        color = Color.Black.copy(alpha = 0.55f),
+                        color = ColorContrast.BLACK.copy(alpha = 0.55f),
                         radius = dotRadiusPx + 1.5.dp.toPx(),
                         center = Offset(anchorX, anchorY),
                     )
@@ -906,6 +910,19 @@ internal fun spatialPinCategoryLabel(category: SpatialPinCategory): String = whe
     SpatialPinCategory.GENERAL -> stringResource(R.string.spatial_pin_category_note)
 }
 
+private fun DrawScope.drawGlyphRoundRect(
+    color: Color,
+    topLeft: Offset,
+    size: Size,
+    cornerRadius: CornerRadius,
+    style: DrawStyle = Fill,
+) {
+    val path = Path().apply {
+        addRoundRect(RoundRect(rect = Rect(topLeft, size), cornerRadius = cornerRadius))
+    }
+    drawPath(path = path, color = color, style = style)
+}
+
 private fun DrawScope.drawSpatialPinCategoryGlyph(
     category: SpatialPinCategory,
     topLeft: Offset,
@@ -917,7 +934,7 @@ private fun DrawScope.drawSpatialPinCategoryGlyph(
     val stroke = Stroke(width = (sizePx * 0.12f).coerceAtLeast(1.2f), cap = StrokeCap.Round)
     when (category) {
         SpatialPinCategory.PHOTO_SPOT -> {
-            drawRoundRect(
+            drawGlyphRoundRect(
                 color = color,
                 topLeft = Offset(topLeft.x + sizePx * 0.1f, topLeft.y + sizePx * 0.24f),
                 size = Size(sizePx * 0.8f, sizePx * 0.58f),
@@ -965,7 +982,7 @@ private fun DrawScope.drawSpatialPinCategoryGlyph(
         }
 
         SpatialPinCategory.GENERAL -> {
-            drawRoundRect(
+            drawGlyphRoundRect(
                 color = color,
                 topLeft = Offset(topLeft.x + sizePx * 0.18f, topLeft.y + sizePx * 0.14f),
                 size = Size(sizePx * 0.64f, sizePx * 0.72f),
@@ -1238,10 +1255,10 @@ internal fun resolveProjectedBubbleChromeColors(
         voiceBubbleBaseFill.alpha >= 1f -> listOf(voiceBubbleBaseFill.copy(alpha = 1f))
 
         else -> {
-            val overBlackSrgb = compositeOverOpaque(voiceBubbleBaseFill, Color.Black)
-            val overWhiteSrgb = compositeOverOpaque(voiceBubbleBaseFill, Color.White)
-            val overBlackCanonical = ColorContrast.compositeOver(voiceBubbleBaseFill, Color.Black)
-            val overWhiteCanonical = ColorContrast.compositeOver(voiceBubbleBaseFill, Color.White)
+            val overBlackSrgb = compositeOverOpaque(voiceBubbleBaseFill, ColorContrast.BLACK)
+            val overWhiteSrgb = compositeOverOpaque(voiceBubbleBaseFill, ColorContrast.WHITE)
+            val overBlackCanonical = ColorContrast.compositeOver(voiceBubbleBaseFill, ColorContrast.BLACK)
+            val overWhiteCanonical = ColorContrast.compositeOver(voiceBubbleBaseFill, ColorContrast.WHITE)
             if (aeroHighlightOrNull != null) {
                 listOf(
                     overBlackSrgb,
@@ -1649,7 +1666,7 @@ private fun DrawScope.drawVoiceBubbleMicrophoneGlyph(
     val capsuleH = sizePx * 0.52f
     val capsuleLeft = centerX - capsuleW * 0.5f
     val capsuleTop = topLeft.y + sizePx * 0.06f
-    drawRoundRect(
+    drawGlyphRoundRect(
         color = color,
         topLeft = Offset(capsuleLeft, capsuleTop),
         size = Size(capsuleW, capsuleH),

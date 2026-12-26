@@ -257,17 +257,24 @@ class ThemedToolPanelStyleTest {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         val panelBody = src
             .substringAfter("fun ThemedToolPanel(")
-            .substringBefore("private fun PanelSpineDecoration(")
+            .substringBefore("internal fun PanelChromeHeader(")
+        val headerBody = src
+            .substringAfter("internal fun PanelChromeHeader(")
+            .substringBefore("fun ThemedToolPanelCollapseButton(")
 
         assertEquals(
             "ThemedToolPanel must render through a single Surface skeleton",
             1,
             Regex("""Surface\s*\(""").findAll(panelBody).count(),
         )
+        assertTrue(
+            "ThemedToolPanel must delegate its header (and close affordance) to PanelChromeHeader",
+            "PanelChromeHeader(" in panelBody,
+        )
         assertEquals(
-            "ThemedToolPanel must delegate close affordance to a single ToolPanelCloseButton call",
+            "PanelChromeHeader must delegate close affordance to a single ToolPanelCloseButton call",
             1,
-            Regex("""ToolPanelCloseButton\s*\(""").findAll(panelBody).count(),
+            Regex("""ToolPanelCloseButton\s*\(""").findAll(headerBody).count(),
         )
         assertTrue(
             "ToolPanelCloseButton must preserve tool_panel_close testTag",
@@ -285,23 +292,23 @@ class ThemedToolPanelStyleTest {
 
         assertTrue(
             "ThemedToolChrome must expose LocalPanelHeaderFocusRequester",
-            src.contains("val LocalPanelHeaderFocusRequester = staticCompositionLocalOf<FocusRequester?>"),
+            "val LocalPanelHeaderFocusRequester = staticCompositionLocalOf<FocusRequester?>" in src,
         )
         assertTrue(
             "ThemedToolPanel must accept optional headerFocusRequester defaulting to LocalPanelHeaderFocusRequester",
-            panelBody.contains("headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current"),
+            "headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current" in panelBody,
         )
         assertTrue(
             "ThemedToolPanel shared Surface must set paneTitle = title for all 21 NavChrome packs",
-            panelBody.contains("semantics { paneTitle = title }"),
+            "semantics { paneTitle = title }" in panelBody,
         )
         assertTrue(
             "ThemedToolPanel must attach focusable header modifier when headerFocusRequester is provided",
-            panelBody.contains(".linkpointFocusableHeader(headerFocusRequester)"),
+            ".linkpointFocusableHeader(headerFocusRequester)" in panelBody,
         )
         assertTrue(
             "ThemedToolPanel must reset LocalPanelHeaderFocusRequester to null for nested content",
-            panelBody.contains("LocalPanelHeaderFocusRequester provides null"),
+            "LocalPanelHeaderFocusRequester provides null" in panelBody,
         )
     }
 
@@ -2180,12 +2187,18 @@ class ThemedToolPanelStyleTest {
     fun shouldUseCompactTwoRowPanelHeaderSplitsOnlyBelowCompactBreakpointWithActions() {
         assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 296.dp, hasHeaderActions = true))
         assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = true))
-        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 329.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 330.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 336.dp, hasHeaderActions = true))
-        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 360.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 360.dp, hasHeaderActions = true))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 379.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 380.dp, hasHeaderActions = true))
         assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 1.49f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = true, fontScale = 2.0f))
+        assertTrue(shouldUseCompactTwoRowPanelHeader(maxWidth = 599.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 600.dp, hasHeaderActions = true, fontScale = 1.5f))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 800.dp, hasHeaderActions = true, fontScale = 2.0f))
         assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 320.dp, hasHeaderActions = false))
+        assertFalse(shouldUseCompactTwoRowPanelHeader(maxWidth = 412.dp, hasHeaderActions = false, fontScale = 2.0f))
     }
 
     @Test

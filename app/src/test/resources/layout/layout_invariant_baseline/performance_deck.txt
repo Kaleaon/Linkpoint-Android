@@ -1,0 +1,2 @@
+performance_deck|foldable_book_600dp_polished_glass|text_visual_overflow|text='Requests open in IM'
+performance_deck|foldable_book_600dp_polished_glass|text_visual_overflow|text='Welcome to the club!'

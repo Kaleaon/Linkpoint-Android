@@ -628,7 +628,7 @@ class ThemedModalChromeContractTest {
                 "LocalPanelHeaderFocusRequester" to "ThemedBottomSheet must provide LocalPanelHeaderFocusRequester when title is null",
                 "title: String," to "ThemedBottomSheet must expose a compile-time-safe titled overload with non-null title: String",
                 "paneTitleText: String," to "ThemedBottomSheet must expose a compile-time-safe untitled overload with non-null paneTitleText: String",
-                "title == null && !delegateHeaderFocus" to "ThemedBottomSheet must not bind headerFocusRequester to the outer container when delegating focus",
+                "currentTitle == null && !currentDelegateHeaderFocus" to "ThemedBottomSheet must not bind headerFocusRequester to the outer container when delegating focus",
                 "SyncDialogWindowSystemBars()" to "ThemedBottomSheet must invoke SyncDialogWindowSystemBars()",
             ),
         )
