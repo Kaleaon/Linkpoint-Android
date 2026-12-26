@@ -721,9 +721,11 @@
     <string name="settings_cache_shared_offline_outbox_label">오프라인 보낼 편지함 대기열</string>
     <string name="settings_cache_shared_offline_studio_project_label">오프라인 스튜디오 프로젝트</string>
     <string name="settings_cache_shared_outfit_lookbook_label">의상 룩북 썸네일</string>
+    <string name="settings_cache_shared_performance_deck_label">퍼포먼스 데크</string>
     <string name="settings_cache_shared_rent_leases_label">임대 계약</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">여행 일지 색인</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">여행 일지 썸네일</string>
+    <string name="settings_cache_shared_spatial_pins_label">공간 핀</string>
     <string name="settings_cache_shared_storage_subtitle">모든 그리드에서 %1$s 공유</string>
     <string name="settings_cache_shared_storage_title">공유 앱 저장 공간</string>
     <string name="settings_cache_shared_studio_build_sync_label">빌드 스튜디오 동기화 매니페스트</string>
@@ -2418,6 +2420,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune 메트로</string>
     <string name="settings_theme_combo_mojave_amber_label">모하비 앰버</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">필드 매뉴얼</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">모노크롬</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">볼트 블루</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">스큐어모피즘</string>
     <string name="settings_theme_combo_stargate_atlantis_label">아틀란티스</string>

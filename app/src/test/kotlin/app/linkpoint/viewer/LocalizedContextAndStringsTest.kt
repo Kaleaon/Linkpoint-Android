@@ -687,6 +687,28 @@ class LocalizedContextAndStringsTest {
         )
     }
 
+    @Test
+    fun cjkOrbitalLoginBeaconStringsUseAccurateTerminology() {
+        val repoRoot = resolveRepoRoot()
+        val resDir = File(repoRoot, "app/src/main/res")
+        val valuePattern = Pattern.compile("""<string\s+[^>]*name="shell_login_orbital_cockpit_link"[^>]*>([^<]*)</string>""")
+        val expectedByLocale = mapOf(
+            "values-zh-rCN" to "轨道驾驶舱链路",
+            "values-ja" to "オービタル・コックピットリンク",
+            "values-ko" to "오비탈 콕핏 링크",
+        )
+
+        for ((folder, expectedValue) in expectedByLocale) {
+            val xml = loadLocaleStringsXml(File(resDir, folder))
+            val matches = extractMatches(valuePattern, xml)
+            assertEquals(
+                "Expected accurate shell_login_orbital_cockpit_link translation in $folder",
+                setOf(expectedValue),
+                matches,
+            )
+        }
+    }
+
     internal fun findHardcodedUiApiLiterals(source: String): List<String> {
         val cleaned = stripComments(source)
         val violations = mutableListOf<String>()
