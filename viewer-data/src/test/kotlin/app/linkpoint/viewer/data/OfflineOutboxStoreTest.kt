@@ -1048,86 +1048,56 @@ class OfflineOutboxStoreTest {
     }
 
     @Test
-    fun recoversFromInvalidatedAliasClearsUnreadableEnvelopesAndPersistsNewItemsAndPeers() {
+    fun ambiguousLoadFailurePreservesEveryAccountEnvelopeAndRecoversOriginalDrafts() {
         val rootDir = File(tempFolder.root, "offline_outbox_alias_recovery")
         val backend = FakeKeyStoreKeyBackend()
         val alias = OfflineOutboxStore.DEFAULT_KEY_ALIAS
         val scope = "agni_alice_recovery"
         val otherScope = "agni_bob_recovery"
         val peerId = UUID.randomUUID()
-
         val initialStore = OfflineOutboxStore(
             rootDir = rootDir,
             alias = alias,
             keyBackend = backend,
             peerFlushScheduler = { _, task -> task() },
         )
-        assertTrue(initialStore.enqueueNotecardDraft(scope, "Old Note", "", "Old body") is OfflineOutboxResult.Ok)
-        assertTrue(initialStore.enqueueNotecardDraft(otherScope, "Bob Old Note", "", "Bob old body") is OfflineOutboxResult.Ok)
-        assertTrue(initialStore.recordImPeer(scope, "im_old", peerId, "Old Peer"))
+        assertTrue(initialStore.enqueueNotecardDraft(scope, "Original Note", "", "Original body") is OfflineOutboxResult.Ok)
+        assertTrue(initialStore.enqueueNotecardDraft(otherScope, "Other Note", "", "Other body") is OfflineOutboxResult.Ok)
+        assertTrue(initialStore.recordImPeer(scope, "im_old", peerId, "Original Peer"))
         assertTrue(initialStore.flushPendingPeers())
 
         val scopeDir = File(rootDir, OfflineOutboxStore.sanitizeScope(scope))
         val otherScopeDir = File(rootDir, OfflineOutboxStore.sanitizeScope(otherScope))
-        assertTrue(File(scopeDir, "outbox.enc").isFile)
-        assertTrue(File(scopeDir, "peers.enc").isFile)
-        assertTrue(File(otherScopeDir, "outbox.enc").isFile)
+        val files = listOf(File(scopeDir, "outbox.enc"), File(scopeDir, "peers.enc"), File(otherScopeDir, "outbox.enc"))
+        val before = files.map { it.readBytes() }
+        backend.loadFailure = { java.security.UnrecoverableKeyException("Temporary KeyMint error") }
+        val unavailable = OfflineOutboxStore(rootDir = rootDir, alias = alias, keyBackend = backend)
+        assertEquals(OfflineOutboxLoadResult.EncryptionUnavailable, unavailable.loadItemsResult(scope))
+        assertTrue(unavailable.enqueueNotecardDraft(scope, "Replacement", "", "Must not overwrite") is OfflineOutboxResult.Error)
+        assertTrue(backend.deletedAliases.isEmpty())
+        files.forEachIndexed { index, file -> assertTrue(file.readBytes().contentEquals(before[index])) }
 
-        // Simulate OEM Keystore reset invalidating the alias with UnrecoverableKeyException.
-        backend.markUnrecoverable(alias)
-        val recoveredStore = OfflineOutboxStore(
-            rootDir = rootDir,
-            alias = alias,
-            keyBackend = backend,
-            peerFlushScheduler = { _, task -> task() },
-        )
-
-        // Enqueueing a new item deletes the broken alias, clears unreadable envelopes encrypted under the dead key,
-        // and persists the new item using the regenerated key.
-        val newRes = recoveredStore.enqueueNotecardDraft(scope, "Fresh Note", "", "Fresh body")
-        assertTrue(newRes is OfflineOutboxResult.Ok)
-        assertEquals(listOf(alias), backend.deletedAliases)
-        assertEquals(2, backend.generateCalls.get())
-        assertFalse("Unreadable sibling outbox.enc must be cleared after alias reset", File(otherScopeDir, "outbox.enc").exists())
-        assertFalse("Unreadable peers.enc must be cleared after alias reset", File(scopeDir, "peers.enc").exists())
-
-        // New cached peers also persist and reload cleanly under the regenerated alias.
-        val newPeerId = UUID.randomUUID()
-        assertTrue(recoveredStore.recordImPeer(scope, "im_new", newPeerId, "Fresh Peer"))
-        assertTrue(recoveredStore.flushPendingPeers())
-
+        backend.loadFailure = null
         val reloaded = OfflineOutboxStore(rootDir = rootDir, alias = alias, keyBackend = backend)
-        val loadedItems = reloaded.loadItems(scope)
-        assertEquals(1, loadedItems.size)
-        assertEquals("Fresh Note", (loadedItems[0].payload as OfflineOutboxPayload.OfflineNotecardDraft).title)
-        val loadedPeers = reloaded.loadImPeers(scope)
-        assertEquals(1, loadedPeers.size)
-        assertEquals("Fresh Peer", loadedPeers[0].displayName)
-        assertTrue(reloaded.loadItems(otherScope).isEmpty())
+        assertEquals("Original Note", (reloaded.loadItems(scope).single().payload as OfflineOutboxPayload.OfflineNotecardDraft).title)
+        assertEquals("Other Note", (reloaded.loadItems(otherScope).single().payload as OfflineOutboxPayload.OfflineNotecardDraft).title)
+        assertEquals("Original Peer", reloaded.loadImPeers(scope).single().displayName)
+        assertEquals(1, backend.generateCalls.get())
     }
 
     @Test
-    fun writeOutboxAndPeerEnvelopeRetryOnceAfterCipherInitInvalidation() {
+    fun genericCipherInitErrorsFailClosedWithoutResettingAlias() {
         val rootDir = File(tempFolder.root, "offline_outbox_write_retry")
         val backend = FakeKeyStoreKeyBackend()
         val alias = OfflineOutboxStore.DEFAULT_KEY_ALIAS
         val scope = "agni_fresh_scope"
 
-        // Start with an invalidated key handle that throws InvalidKeyException on Cipher.init.
         backend.setKey(alias, FakeKeyStoreKeyBackend.invalidLengthAesKey())
-        val store = OfflineOutboxStore(
-            rootDir = rootDir,
-            alias = alias,
-            keyBackend = backend,
-            peerFlushScheduler = { _, task -> task() },
-        )
+        val store = OfflineOutboxStore(rootDir = rootDir, alias = alias, keyBackend = backend)
+        assertTrue(store.enqueueNotecardDraft(scope, "Blocked Note", "", "Must not write") is OfflineOutboxResult.Error)
+        assertTrue(backend.deletedAliases.isEmpty())
+        assertEquals(0, backend.generateCalls.get())
 
-        val outboxRes = store.enqueueNotecardDraft(scope, "Retried Note", "", "Retried body")
-        assertTrue(outboxRes is OfflineOutboxResult.Ok)
-        assertEquals(listOf(alias), backend.deletedAliases)
-        assertEquals(1, backend.generateCalls.get())
-
-        // Now simulate key-initialization ProviderException before a peer envelope write.
         backend.setKey(alias, FakeKeyStoreKeyBackend.providerExceptionOnInitKey())
         val peerStore = OfflineOutboxStore(
             rootDir = rootDir,
@@ -1135,15 +1105,16 @@ class OfflineOutboxStoreTest {
             keyBackend = backend,
             peerFlushScheduler = { _, task -> task() },
         )
-        assertTrue(peerStore.recordImPeer(scope, "im_retry", UUID.randomUUID(), "Retried Peer"))
-        assertTrue(peerStore.flushPendingPeers())
-        assertEquals(listOf(alias, alias), backend.deletedAliases)
-        assertEquals(2, backend.generateCalls.get())
+        assertTrue(peerStore.recordImPeer(scope, "im_retry", UUID.randomUUID(), "Pending Peer"))
+        assertFalse(peerStore.flushPendingPeers())
+        assertTrue(backend.deletedAliases.isEmpty())
+        assertEquals(0, backend.generateCalls.get())
+        val scopeDir = File(rootDir, OfflineOutboxStore.sanitizeScope(scope))
+        assertFalse(File(scopeDir, "peers.enc").exists())
 
-        val reloaded = OfflineOutboxStore(rootDir = rootDir, alias = alias, keyBackend = backend)
-        val peers = reloaded.loadImPeers(scope)
-        assertEquals(1, peers.size)
-        assertEquals("Retried Peer", peers[0].displayName)
+        backend.setKey(alias, FakeKeyStoreKeyBackend.newAes256Key())
+        assertTrue(peerStore.flushPendingPeers())
+        assertEquals("Pending Peer", OfflineOutboxStore(rootDir = rootDir, alias = alias, keyBackend = backend).loadImPeers(scope).single().displayName)
     }
 
     @Test
@@ -1168,7 +1139,7 @@ class OfflineOutboxStoreTest {
     }
 
     @Test
-    fun failsClosedWithoutDeletingExistingEnvelopesWhenHardwareUnavailableOrRegenerationFails() {
+    fun failsClosedWithoutDeletingExistingEnvelopesWhenHardwareUnavailableOrAliasUnrecoverable() {
         val rootDir = File(tempFolder.root, "offline_outbox_hw_outage")
         val backend = FakeKeyStoreKeyBackend()
         val alias = OfflineOutboxStore.DEFAULT_KEY_ALIAS
@@ -1201,7 +1172,7 @@ class OfflineOutboxStoreTest {
         assertTrue(outboxFile.isFile)
         assertTrue(peersFile.isFile)
 
-        // Case 2: Permanent invalidation where generateKey fails -> fails closed without deleting existing files.
+        // Case 2: Ambiguous unrecoverable alias must not attempt regeneration or delete files.
         backend.loadFailure = null
         backend.markUnrecoverable(alias)
         backend.generateFailure = { KeyStoreException("Key generation hardware failure") }
