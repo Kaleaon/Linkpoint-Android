@@ -160,8 +160,9 @@ class AppAudioFocusCoordinator constructor(
     private val _voiceOrRingtoneFocusRevision = MutableStateFlow(0L)
 
     /**
-     * Monotonic revision incremented whenever voice, telecom voice, or incoming call ringtone
-     * focus activates, allowing bounded cold-start replay waiters to cancel immediately.
+     * Monotonic revision incremented whenever voice, telecom voice, incoming call ringtone focus
+     * activates, or external media focus transitions to paused via `AUDIOFOCUS_LOSS_TRANSIENT`,
+     * allowing bounded cold-start replay waiters to cancel immediately.
      */
     val voiceOrRingtoneFocusRevision: StateFlow<Long> = _voiceOrRingtoneFocusRevision.asStateFlow()
 
@@ -222,6 +223,13 @@ class AppAudioFocusCoordinator constructor(
     val isMediaFocusHeld: Boolean
         get() = synchronized(lock) { mediaFocusHeld }
 
+    /**
+     * Whether shared media focus is currently held and paused due to an external transient focus
+     * loss (`AudioManager.AUDIOFOCUS_LOSS_TRANSIENT`).
+     */
+    val isExternalMediaFocusPaused: Boolean
+        get() = synchronized(lock) { isExternalMediaFocusPausedLocked() }
+
     val isWorldAudioWanted: Boolean
         get() = synchronized(lock) { worldAudioWanted }
 
@@ -274,6 +282,8 @@ class AppAudioFocusCoordinator constructor(
             val state = laneStateLocked(lane)
             state.active || state.transientlyLost
         }
+
+    private fun isExternalMediaFocusPausedLocked(): Boolean = mediaFocusHeld && externalMediaFocusState == MediaFocusState.PAUSED
 
     private fun higherThanMediaFocusStateLocked(): MediaFocusState = if (
         voiceFocusTransientlyLost ||
@@ -1904,6 +1914,7 @@ class AppAudioFocusCoordinator constructor(
 
                 AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
                     externalMediaFocusState = MediaFocusState.PAUSED
+                    _voiceOrRingtoneFocusRevision.value += 1L
                     setActiveMediaLanesStateLocked(MediaFocusState.PAUSED)
                     preemptedUiChime = preemptUiChimeLocked()
                 }
