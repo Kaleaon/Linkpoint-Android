@@ -1,6 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import app.linkpoint.core.TabletLayoutCoverageScanner
+import app.linkpoint.viewer.TabletLayoutCoverageScanner
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

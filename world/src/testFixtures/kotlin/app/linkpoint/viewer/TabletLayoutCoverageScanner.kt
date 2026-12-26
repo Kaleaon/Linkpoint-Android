@@ -1,4 +1,4 @@
-package app.linkpoint.core
+package app.linkpoint.viewer
 
 import java.io.File
 
@@ -6,8 +6,9 @@ import java.io.File
  * Static CI guardrail scanner enforcing tablet layout test matrix coverage, registry route
  * coverage, and `ResponsiveScreenContainer` usage on tablet routes.
  *
- * Placed in `core/src/testFixtures` alongside [UiErrorMappingScanner] so unit tests remain
- * fast, self-contained, and compliant with `tools/ci/check_source_scraping_tests.py`.
+ * Placed in `world/src/testFixtures` alongside other viewer test fixtures so unit tests remain
+ * fast, self-contained, and compliant with `tools/ci/check_source_scraping_tests.py` without
+ * coupling UI-only changes to `:core` or OpenSim live gates.
  */
 object TabletLayoutCoverageScanner {
 
@@ -164,20 +165,32 @@ object TabletLayoutCoverageScanner {
     fun scanTabletRouteContainers(
         rootSource: String,
         moreScreensSource: String,
+        areaSearchWorkspaceHostSource: String? = null,
     ): List<String> {
         val violations = mutableListOf<String>()
 
-        val rootObjectsWrapped = Regex(
+        val workspaceHostWrapsAreaSearch = areaSearchWorkspaceHostSource != null &&
+            Regex(
+                """fun\s+AreaSearchWorkspaceHost\s*\([\s\S]{0,700}ResponsiveScreenContainer[\s\S]{0,600}AreaSearchPanel\s*\(""",
+            ).containsMatchIn(areaSearchWorkspaceHostSource)
+
+        val rootObjectsInlineWrapped = Regex(
             """NavDestination\.OBJECTS\s*->[\s\S]{0,700}ResponsiveScreenContainer[\s\S]{0,500}AreaSearchPanel\s*\(""",
         ).containsMatchIn(rootSource)
-        if (!rootObjectsWrapped) {
+        val rootObjectsDelegatesToHost = Regex(
+            """NavDestination\.OBJECTS\s*->[\s\S]{0,300}AreaSearchWorkspaceHost\s*\(""",
+        ).containsMatchIn(rootSource) && workspaceHostWrapsAreaSearch
+        if (!rootObjectsInlineWrapped && !rootObjectsDelegatesToHost) {
             violations += "Root.kt NavDestination.OBJECTS route must wrap AreaSearchPanel inside ResponsiveScreenContainer"
         }
 
-        val moreAreaSearchWrapped = Regex(
+        val moreAreaSearchInlineWrapped = Regex(
             """MoreScreen\.AREA_SEARCH\s*->[\s\S]{0,700}ResponsiveScreenContainer[\s\S]{0,500}AreaSearchPanel\s*\(""",
         ).containsMatchIn(moreScreensSource)
-        if (!moreAreaSearchWrapped) {
+        val moreAreaSearchDelegatesToHost = Regex(
+            """MoreScreen\.AREA_SEARCH\s*->[\s\S]{0,300}AreaSearchWorkspaceHost\s*\(""",
+        ).containsMatchIn(moreScreensSource) && workspaceHostWrapsAreaSearch
+        if (!moreAreaSearchInlineWrapped && !moreAreaSearchDelegatesToHost) {
             violations += "MoreScreens.kt MoreScreen.AREA_SEARCH route must wrap AreaSearchPanel inside ResponsiveScreenContainer"
         }
 
@@ -231,6 +244,10 @@ object TabletLayoutCoverageScanner {
             repoRoot,
             "app/src/main/kotlin/app/linkpoint/viewer/ui/MoreScreens.kt",
         )
+        val areaSearchWorkspaceHostFile = File(
+            repoRoot,
+            "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchWorkspaceHost.kt",
+        )
 
         val violations = mutableListOf<String>()
         violations += scanMatrixTestSource(matrixTestFile.readText(Charsets.UTF_8))
@@ -238,6 +255,9 @@ object TabletLayoutCoverageScanner {
         violations += scanTabletRouteContainers(
             rootSource = rootFile.readText(Charsets.UTF_8),
             moreScreensSource = moreScreensFile.readText(Charsets.UTF_8),
+            areaSearchWorkspaceHostSource = areaSearchWorkspaceHostFile
+                .takeIf { it.isFile }
+                ?.readText(Charsets.UTF_8),
         )
         violations += scanRailContractTestSource(railTestFile.readText(Charsets.UTF_8))
         return ScanReport(violations)
