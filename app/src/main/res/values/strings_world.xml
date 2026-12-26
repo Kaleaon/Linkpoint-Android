@@ -1083,6 +1083,7 @@
     <string name="world_action_attach_blocked_rlva">Attach blocked by RLVa</string>
     <string name="world_action_attached_object">Attached %1$s</string>
     <string name="world_action_backup_object_chip">Backup Object</string>
+    <string name="world_action_block_particle_owner">Block Particle Owner</string>
     <string name="world_action_build_chip">Build</string>
     <string name="world_action_buy_linden">Buy L$%1$d</string>
     <string name="world_action_buy_linden_price">Buy L$%1$d</string>
@@ -1096,6 +1097,8 @@
     <string name="world_action_object_blocked">Object blocked</string>
     <string name="world_action_object_unblocked">Object unblocked</string>
     <string name="world_action_owner_fallback">Owner</string>
+    <string name="world_action_particle_owner_blocked">Particles from %1$s will be hidden</string>
+    <string name="world_action_particle_owner_unblocked">Particles from %1$s allowed</string>
     <string name="world_action_render_override_always_render">Always Render</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1148,6 +1151,7 @@
     <string name="world_action_texture_refresh">Texture Refresh</string>
     <string name="world_action_touch_fallback">Touch</string>
     <string name="world_action_touched_object">Touched object</string>
+    <string name="world_action_unblock_particle_owner">Unblock Particle Owner</string>
     <string name="world_action_unpack_chip">Unpack</string>
     <string name="world_always_run_locked_cd">Always Run locked by RLVa</string>
     <string name="world_always_run_off_cd">Always Run disabled. Tap to run</string>
@@ -1571,6 +1575,7 @@
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Object flags</string>
     <string name="world_build_edit_kind_object_sale">Sale settings</string>
+    <string name="world_build_edit_kind_pbr_material">PBR material</string>
     <string name="world_build_edit_kind_shape">Shape</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Transform</string>
@@ -1756,6 +1761,18 @@
     <string name="world_build_rez_studio_plan_unknown_value" translatable="false">—</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Upload referenced local textures</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promote local textures to grid assets before rezzing; otherwise synthetic local UUIDs are stripped.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">%1$d linkset was skipped because a prim is still linked to another root.</item>
+        <item quantity="other">%1$d linksets were skipped because a prim is still linked to another root.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">%1$d prim could not be confirmed delinked.</item>
+        <item quantity="other">%1$d prims could not be confirmed delinked.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">%1$d linkset was not confirmed linked by the simulator.</item>
+        <item quantity="other">%1$d linksets were not confirmed linked by the simulator.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Multi-Select &amp; Linking</string>
     <string name="world_build_section_prim_flags">Prim Flags</string>
     <string name="world_build_section_prim_type_preset">Prim Type Preset</string>
@@ -1872,6 +1889,8 @@
     <string name="world_build_studio_eyedropper_swatch_cd">Apply color swatch %1$s</string>
     <string name="world_build_studio_f">F%1$s</string>
     <string name="world_build_studio_face_copied_status">Copied face appearance parameters</string>
+    <string name="world_build_studio_face_dropper_cancel_cd">Cancel face sampling</string>
+    <string name="world_build_studio_face_dropper_prompt">Tap any face to sample material</string>
     <string name="world_build_studio_face_indexed">Face F%1$d</string>
     <string name="world_build_studio_face_pasted_status">Pasted face parameters — tap Apply to send</string>
     <string name="world_build_studio_face_selected">Face F%1$d</string>
@@ -2449,6 +2468,28 @@
     <string name="world_build_studio_status_updated_sale_settings">Updated sale settings</string>
     <string name="world_build_studio_status_updated_texture">Updated texture &amp; appearance</string>
     <string name="world_build_studio_surface_reflectance">Surface Reflectance</string>
+    <string name="world_build_studio_swatch_applied_status">Applied material swatch %1$s</string>
+    <string name="world_build_studio_swatch_apply_failed">Failed to apply material swatch</string>
+    <string name="world_build_studio_swatch_channel_blinn_phong">Blinn-Phong</string>
+    <string name="world_build_studio_swatch_channel_diffuse">Diffuse</string>
+    <string name="world_build_studio_swatch_channel_pbr">PBR Material</string>
+    <string name="world_build_studio_swatch_channel_uv_scale">UV / Scale</string>
+    <string name="world_build_studio_swatch_clear">Clear</string>
+    <string name="world_build_studio_swatch_count_format">%1$d / %2$d swatches</string>
+    <string name="world_build_studio_swatch_default_face_label">Face %1$d</string>
+    <string name="world_build_studio_swatch_delete_cd">Delete swatch</string>
+    <string name="world_build_studio_swatch_empty_hint">Tap Pick Face or Save to store up to 12 reusable materials</string>
+    <string name="world_build_studio_swatch_missing_caps_status">Region does not support required capabilities: %1$s</string>
+    <string name="world_build_studio_swatch_object_face_label">%1$s (Face %2$d)</string>
+    <string name="world_build_studio_swatch_pick_face">Pick Face</string>
+    <string name="world_build_studio_swatch_pin_cd">Pin swatch</string>
+    <string name="world_build_studio_swatch_sampled_status">Sampled %1$s</string>
+    <string name="world_build_studio_swatch_save">Save</string>
+    <string name="world_build_studio_swatch_saved_status">Saved swatch %1$s</string>
+    <string name="world_build_studio_swatch_tile_cd">%1$s (%2$s)</string>
+    <string name="world_build_studio_swatch_tray_full_pinned">All 12 swatches are pinned; unpin or delete one to add more</string>
+    <string name="world_build_studio_swatch_tray_title">Material Swatches</string>
+    <string name="world_build_studio_swatch_unpin_cd">Unpin swatch</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sync with Diffuse UV</string>
     <string name="world_build_studio_tab_align">Align</string>
     <string name="world_build_studio_tab_contents">Contents</string>

@@ -1890,6 +1890,16 @@ class ViewerHost(
      */
     val snapshotPreviewTrimEvent: StateFlow<MemoryTrimEvent> = _snapshotPreviewTrimEvent.asStateFlow()
 
+    private val _creativeToolTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open creative dialogs
+     * ([app.linkpoint.viewer.ui.CameraTextureCaptureDialog] and
+     * [app.linkpoint.viewer.ui.LocalTextureSketchpadDialog]) release expendable preview bitmaps,
+     * redo stacks, and reduce reload pressure without losing active user edits.
+     */
+    val creativeToolTrimEvent: StateFlow<MemoryTrimEvent> = _creativeToolTrimEvent.asStateFlow()
+
     private val _scriptEditorTrimEvent = MutableStateFlow(MemoryTrimEvent())
 
     /**
@@ -17114,9 +17124,20 @@ class ViewerHost(
         snapshotOverride: CapturedSnapshot? = null,
     ): CapturedWorldSceneBundle {
         val needLiveSnapshot = includeSnapshot && snapshotOverride == null
-        val liveBundle = runCatching {
+        val liveBundle = try {
             activeWorldCaptureHook?.invoke(includeScene, needLiveSnapshot, resolveMissingNames)
-        }.getOrNull()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            val _ = runCatching {
+                android.util.Log.w(
+                    "ViewerHost",
+                    "Failed to capture live world scene for bug report (includeScene=$includeScene, includeSnapshot=$needLiveSnapshot); falling back: ${t.message ?: t::class.java.simpleName}",
+                    t,
+                )
+            }
+            null
+        }
         if (liveBundle?.snapshot != null) {
             lastCapturedSnapshot.value = liveBundle.snapshot
         }
@@ -17435,6 +17456,10 @@ class ViewerHost(
         )
         _snapshotPreviewTrimEvent.value = MemoryTrimEvent(
             sequence = _snapshotPreviewTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _creativeToolTrimEvent.value = MemoryTrimEvent(
+            sequence = _creativeToolTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _scriptEditorTrimEvent.value = MemoryTrimEvent(
@@ -18512,9 +18537,20 @@ class ViewerHost(
      * viewport hook if active, falling back to [lastCapturedSnapshot].
      */
     suspend fun captureOutfitCandidateBitmap(): android.graphics.Bitmap? {
-        val liveSnap = runCatching {
+        val liveSnap = try {
             activeWorldCaptureHook?.invoke(false, true, false)?.snapshot
-        }.getOrNull()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            val _ = runCatching {
+                android.util.Log.w(
+                    "ViewerHost",
+                    "Failed to capture live outfit candidate snapshot; falling back to cached snapshot: ${t.message ?: t::class.java.simpleName}",
+                    t,
+                )
+            }
+            null
+        }
         if (liveSnap != null) {
             lastCapturedSnapshot.value = liveSnap
         }

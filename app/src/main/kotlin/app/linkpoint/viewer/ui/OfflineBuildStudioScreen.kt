@@ -80,7 +80,6 @@ import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.LocalTextureStore
 import app.linkpoint.core.image.StudioLocalAssetStore
 import app.linkpoint.core.model.ObjectInspectInfo
-import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.BuildCoordinateFrame
 import app.linkpoint.core.scene.BuildGridSettings
@@ -547,6 +546,7 @@ internal fun OfflineBuildStudioScreen(
     var stagedExportWarningsText by rememberSaveable { mutableStateOf("") }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
+    var faceDropperActive by rememberSaveable { mutableStateOf(false) }
     var copiedShape by remember { mutableStateOf(BuildShapeClipboard()) }
     var pfsWorking by remember { mutableStateOf(false) }
     var pendingPfsOverwriteAction by rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
@@ -1388,82 +1388,127 @@ internal fun OfflineBuildStudioScreen(
                     .fillMaxWidth()
                     .height(188.dp)
             }
-            OfflineBuildStudioViewport(
-                session = studioSession,
-                deviceTier = deviceTier,
-                memoryBudgetProfile = memoryBudgetProfile,
-                cameraState = cameraState,
-                onCameraChange = { cameraState = it },
-                gizmoConfig = gizmoConfig,
-                gizmoCallbacks = gizmoCallbacks,
-                onGizmoModeChange = { gizmoMode = it },
-                onGizmoCoordFrameToggle = {
-                    val nextFrame = if (state.gridSettings.frame == BuildCoordinateFrame.LOCAL) {
-                        BuildCoordinateFrame.WORLD
-                    } else {
-                        BuildCoordinateFrame.LOCAL
-                    }
-                    state.selectCoordinateFrame(nextFrame)
-                },
-                onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
-                onPickHit = { hit ->
-                    if (gizmoMode == GizmoMode.MEASURE) {
-                        if (hit != null) {
-                            pinMeasurePoint(hit.worldPoint)
+            Box(modifier = viewportModifier) {
+                OfflineBuildStudioViewport(
+                    session = studioSession,
+                    deviceTier = deviceTier,
+                    memoryBudgetProfile = memoryBudgetProfile,
+                    cameraState = cameraState,
+                    onCameraChange = { cameraState = it },
+                    gizmoConfig = gizmoConfig,
+                    gizmoCallbacks = gizmoCallbacks,
+                    onGizmoModeChange = { gizmoMode = it },
+                    onGizmoCoordFrameToggle = {
+                        val nextFrame = if (state.gridSettings.frame == BuildCoordinateFrame.LOCAL) {
+                            BuildCoordinateFrame.WORLD
+                        } else {
+                            BuildCoordinateFrame.LOCAL
                         }
-                    } else if (hit == null) {
-                        state.clearSelection()
-                    } else {
-                        state.handleViewportPick(hit.obj.localId)
-                    }
-                },
-                viewportContentDescription = viewportContentDescription,
-                modifier = viewportModifier.clip(look.cardShape),
-                onMeasureReset = {
-                    measurePointA = null
-                    measurePointB = null
-                },
-                onMeasureSwapPins = {
-                    if (measurePointA != null || measurePointB != null) {
-                        val prevA = measurePointA
-                        measurePointA = measurePointB
-                        measurePointB = prevA
-                    }
-                },
-                onMeasureAvatarSilhouetteToggle = {
-                    measureShowAvatarSilhouette = !measureShowAvatarSilhouette
-                },
-                onMeasureAvatarHeightCycle = {
-                    measureAvatarHeightMeters = ViewportGizmoProjector.nextAvatarHeightPreset(measureAvatarHeightMeters)
-                },
-                assetCacheManager = host?.caches,
-                localAssetStore = effectiveLocalAssetStore,
-                gridKey = gridKey,
-                projectBaseMaterialProvider = projectBaseMaterialProvider,
-                projectMeshBytesProvider = projectMeshBytesProvider,
-                projectSculptBytesProvider = projectSculptBytesProvider,
-                assetResolver = studioAssetResolver,
-                lightingPreset = lightingPreset,
-                sceneGeometryVersion = state.sceneGeometryVersion,
-                sceneTransformVersion = state.sceneTransformVersion,
-                projectAssetsVersion = retainedAssetsVersion,
-                paused = arInspectorSubject != null,
-                forceFallback = force2DFallback,
-                requestedBackend = requestedBackend,
-                filamentApiPreference = filamentApiPreference,
-                trimEventFlow = host?.buildStudioTrimEvent,
-                registerAsActiveEngine = registerAsActiveEngine,
-                unregisterAsActiveEngine = unregisterAsActiveEngine,
-                preFlightEvaluator = preFlightEvaluator,
-                rendererFactory = rendererFactory,
-                fallbackContent = {
-                    OfflineBuildViewportFallbackCard(
-                        primCount = prims.size,
-                        selectedCount = state.selectedLocalIds.size,
-                        fillHeight = fillViewportHeight,
+                        state.selectCoordinateFrame(nextFrame)
+                    },
+                    onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
+                    onPickHit = { hit ->
+                        if (faceDropperActive) {
+                            if (hit != null) {
+                                val liveObj = state.scene.get(hit.obj.localId) ?: hit.obj
+                                val sampleFaceIdx = hit.faceIndex.coerceAtLeast(0)
+                                val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
+                                val label = if (objName != null) {
+                                    ctx.getString(R.string.world_build_studio_swatch_object_face_label, objName, sampleFaceIdx)
+                                } else {
+                                    ctx.getString(R.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
+                                }
+                                val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
+                                    obj = liveObj,
+                                    faceIndex = sampleFaceIdx,
+                                    scene = state.scene,
+                                    label = label,
+                                    sourceObjectName = objName,
+                                    baseMaterialLookup = projectBaseMaterialProvider,
+                                )
+                                val addResult = BuildStudioMaterialSwatchSession.add(sampled)
+                                faceDropperActive = false
+                                statusBanner = when (addResult) {
+                                    is SwatchAddResult.Added -> BuildStudioStatus(
+                                        message = ctx.getString(
+                                            R.string.world_build_studio_swatch_sampled_status,
+                                            addResult.added.label,
+                                        ),
+                                        isError = false,
+                                    )
+
+                                    is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
+                                        message = ctx.getString(R.string.world_build_studio_swatch_tray_full_pinned),
+                                        isError = true,
+                                    )
+                                }
+                            }
+                        } else if (gizmoMode == GizmoMode.MEASURE) {
+                            if (hit != null) {
+                                pinMeasurePoint(hit.worldPoint)
+                            }
+                        } else if (hit == null) {
+                            state.clearSelection()
+                        } else {
+                            state.handleViewportPick(hit.obj.localId)
+                        }
+                    },
+                    viewportContentDescription = viewportContentDescription,
+                    modifier = Modifier.fillMaxSize().clip(look.cardShape),
+                    onMeasureReset = {
+                        measurePointA = null
+                        measurePointB = null
+                    },
+                    onMeasureSwapPins = {
+                        if (measurePointA != null || measurePointB != null) {
+                            val prevA = measurePointA
+                            measurePointA = measurePointB
+                            measurePointB = prevA
+                        }
+                    },
+                    onMeasureAvatarSilhouetteToggle = {
+                        measureShowAvatarSilhouette = !measureShowAvatarSilhouette
+                    },
+                    onMeasureAvatarHeightCycle = {
+                        measureAvatarHeightMeters = ViewportGizmoProjector.nextAvatarHeightPreset(measureAvatarHeightMeters)
+                    },
+                    assetCacheManager = host?.caches,
+                    localAssetStore = effectiveLocalAssetStore,
+                    gridKey = gridKey,
+                    projectBaseMaterialProvider = projectBaseMaterialProvider,
+                    projectMeshBytesProvider = projectMeshBytesProvider,
+                    projectSculptBytesProvider = projectSculptBytesProvider,
+                    assetResolver = studioAssetResolver,
+                    lightingPreset = lightingPreset,
+                    sceneGeometryVersion = state.sceneGeometryVersion,
+                    sceneTransformVersion = state.sceneTransformVersion,
+                    projectAssetsVersion = retainedAssetsVersion,
+                    paused = arInspectorSubject != null,
+                    forceFallback = force2DFallback,
+                    requestedBackend = requestedBackend,
+                    filamentApiPreference = filamentApiPreference,
+                    trimEventFlow = host?.buildStudioTrimEvent,
+                    registerAsActiveEngine = registerAsActiveEngine,
+                    unregisterAsActiveEngine = unregisterAsActiveEngine,
+                    preFlightEvaluator = preFlightEvaluator,
+                    rendererFactory = rendererFactory,
+                    fallbackContent = {
+                        OfflineBuildViewportFallbackCard(
+                            primCount = prims.size,
+                            selectedCount = state.selectedLocalIds.size,
+                            fillHeight = fillViewportHeight,
+                        )
+                    },
+                )
+                if (faceDropperActive) {
+                    BuildStudioFaceDropperBar(
+                        onCancel = { faceDropperActive = false },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 8.dp, start = 12.dp, end = 12.dp),
                     )
-                },
-            )
+                }
+            }
 
             OfflineBuildViewportControlBar(
                 hasSelection = state.selectedLocalIds.isNotEmpty(),
@@ -2074,37 +2119,61 @@ internal fun OfflineBuildStudioScreen(
                         horizontalArrangement = Arrangement.End,
                     ) {
                         val canDelete = state.selectedLocalIds.isNotEmpty()
-                        ThemedButton(
-                            onClick = {
-                                val removed = state.deleteSelectedPrims()
-                                statusBanner = null
-                                if (removed > 0) {
-                                    val deleteEntryId = state.nextUndoEntry?.id
-                                    val message = resources.getQuantityString(
-                                        R.plurals.offline_build_delete_snackbar_message,
+                        val handleDeleteSelectedPrims: () -> Unit = {
+                            val deleteResult = state.deleteSelectedPrimsWithResult()
+                            val removed = deleteResult.deletedCount
+                            val skippedLocked = deleteResult.skippedLockedCount
+                            statusBanner = when {
+                                removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_blocked_locked,
+                                        skippedLocked,
+                                        skippedLocked,
+                                    ),
+                                    isError = true,
+                                )
+
+                                removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.offline_build_delete_partial_locked,
                                         removed,
                                         removed,
-                                    )
-                                    val _ = scope.launch {
-                                        val _ = showUndoSnackbar(
-                                            hostState = snack,
-                                            message = message,
-                                        ) {
-                                            val restored = deleteEntryId?.let(state::undoIfTopEntry)
-                                            if (restored != null) {
-                                                statusBanner = BuildStudioStatus(
-                                                    message = formatOfflineHistoryStatus(
-                                                        resources = resources,
-                                                        entry = restored,
-                                                        isRedo = false,
-                                                    ),
-                                                    isError = false,
-                                                )
-                                            }
+                                        skippedLocked,
+                                    ),
+                                    isError = false,
+                                )
+
+                                else -> null
+                            }
+                            if (removed > 0) {
+                                val deleteEntryId = state.nextUndoEntry?.id
+                                val message = resources.getQuantityString(
+                                    R.plurals.offline_build_delete_snackbar_message,
+                                    removed,
+                                    removed,
+                                )
+                                val _ = scope.launch {
+                                    val _ = showUndoSnackbar(
+                                        hostState = snack,
+                                        message = message,
+                                    ) {
+                                        val restored = deleteEntryId?.let(state::undoIfTopEntry)
+                                        if (restored != null) {
+                                            statusBanner = BuildStudioStatus(
+                                                message = formatOfflineHistoryStatus(
+                                                    resources = resources,
+                                                    entry = restored,
+                                                    isRedo = false,
+                                                ),
+                                                isError = false,
+                                            )
                                         }
                                     }
                                 }
-                            },
+                            }
+                        }
+                        ThemedButton(
+                            onClick = handleDeleteSelectedPrims,
                             enabled = canDelete,
                             variant = ThemedButtonVariant.OUTLINED,
                             colors = ButtonDefaults.outlinedButtonColors(contentColor = cs.error),
@@ -2229,7 +2298,31 @@ internal fun OfflineBuildStudioScreen(
                         }
                     },
                     onRequestDelete = {
-                        val _ = state.deleteSelectedPrims()
+                        val deleteResult = state.deleteSelectedPrimsWithResult()
+                        val removed = deleteResult.deletedCount
+                        val skippedLocked = deleteResult.skippedLockedCount
+                        statusBanner = when {
+                            removed == 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                message = resources.getQuantityString(
+                                    R.plurals.offline_build_delete_blocked_locked,
+                                    skippedLocked,
+                                    skippedLocked,
+                                ),
+                                isError = true,
+                            )
+
+                            removed > 0 && skippedLocked > 0 -> BuildStudioStatus(
+                                message = resources.getQuantityString(
+                                    R.plurals.offline_build_delete_partial_locked,
+                                    removed,
+                                    removed,
+                                    skippedLocked,
+                                ),
+                                isError = false,
+                            )
+
+                            else -> null
+                        }
                     },
                     onOpenRezStudioPlan = openQueueOutboxDialog,
                     canQueueOfflineBuild = !isProjectBusy && hasSelectedAccount,
@@ -2269,7 +2362,7 @@ internal fun OfflineBuildStudioScreen(
                         posSizeDecimals = posSizeDecimals,
                         rotDecimals = rotDecimals,
                         isChildPrim = selectedPrim.parentId != 0L,
-                        isObjectLocked = ObjectPermissionsLogic.isObjectLocked(selectedInspectInfo?.ownerMask ?: 0L),
+                        isObjectLocked = state.isPrimLocked(selectedPrim.localId),
                         transformFields = offlineTransformFields,
                         extendedFields = offlineExtendedFields,
                         onSelectTab = { activeTab = it },
@@ -2311,7 +2404,7 @@ internal fun OfflineBuildStudioScreen(
                         onSculptInfoChange = { offlineSculptInfo = it },
                         shapeClipboard = copiedShape,
                         onShapeClipboardChange = { copiedShape = it },
-                        canModifyObject = true,
+                        canModifyObject = !state.isPrimLocked(selectedPrim.localId),
                         assetDisplayNames = assetDisplayNames,
                         historyRevision = state.revision.toInt(),
                         onOpenAssetPicker = openOfflineAssetPicker,
@@ -2340,10 +2433,11 @@ internal fun OfflineBuildStudioScreen(
                         onCopiedFaceChange = { copiedFace = it },
                         capabilities = emptyMap(),
                         assetDisplayNames = assetDisplayNames,
-                        canModifyObject = true,
+                        canModifyObject = !state.isPrimLocked(selectedPrim.localId),
                         readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only),
                         onOpenAssetPicker = openOfflineAssetPicker,
                         onRecordTextureEdit = { _, _ -> },
+                        onStartFaceDropper = { faceDropperActive = true },
                         onStatus = setStatus,
                         onClose = {},
                         host = host,
@@ -2415,10 +2509,30 @@ internal fun OfflineBuildStudioScreen(
                             onError = { setStatus(it, true) },
                         )
                         statusBanner = if (outcome.moves.isEmpty()) {
-                            BuildStudioStatus(
-                                message = resources.getString(R.string.world_build_align_already_aligned),
-                                isError = false,
-                            )
+                            if (outcome.skippedLockedCount > 0 && outcome.eligibleLinksetCount == 0) {
+                                BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.world_build_align_all_locked,
+                                        outcome.skippedLockedCount,
+                                        outcome.skippedLockedCount,
+                                    ),
+                                    isError = true,
+                                )
+                            } else if (outcome.skippedLockedCount > 0) {
+                                BuildStudioStatus(
+                                    message = resources.getQuantityString(
+                                        R.plurals.world_build_align_already_aligned_with_skipped,
+                                        outcome.skippedLockedCount,
+                                        outcome.skippedLockedCount,
+                                    ),
+                                    isError = false,
+                                )
+                            } else {
+                                BuildStudioStatus(
+                                    message = resources.getString(R.string.world_build_align_already_aligned),
+                                    isError = false,
+                                )
+                            }
                         } else {
                             BuildStudioStatus(
                                 message = formatAlignResultMessage(

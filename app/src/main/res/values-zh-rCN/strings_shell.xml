@@ -492,6 +492,12 @@
     <plurals name="offline_build_collada_warnings_suffix">
         <item quantity="other"> · %1$d 条警告</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">无法删除 %1$d 个已锁定的图元。请先在权限标签页中解锁。</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">已删除 %1$d 个图元 · 已保护 %2$d 个锁定项</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">已删除 %1$d 个图元</item>
     </plurals>

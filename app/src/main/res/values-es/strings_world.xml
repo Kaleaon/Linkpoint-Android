@@ -1098,6 +1098,7 @@
     <string name="world_action_attach_blocked_rlva">Acoplamiento bloqueado por RLVa</string>
     <string name="world_action_attached_object">Acoplado %1$s</string>
     <string name="world_action_backup_object_chip">Respaldar objeto</string>
+    <string name="world_action_block_particle_owner">Bloquear propietario de partículas</string>
     <string name="world_action_build_chip">Construir</string>
     <string name="world_action_buy_linden">Comprar L$%1$d</string>
     <string name="world_action_buy_linden_price">Comprar L$%1$d</string>
@@ -1111,6 +1112,8 @@
     <string name="world_action_object_blocked">Objeto bloqueado</string>
     <string name="world_action_object_unblocked">Objeto desbloqueado</string>
     <string name="world_action_owner_fallback">Propietario</string>
+    <string name="world_action_particle_owner_blocked">Se ocultarán las partículas de %1$s</string>
+    <string name="world_action_particle_owner_unblocked">Partículas de %1$s permitidas</string>
     <string name="world_action_render_override_always_render">Renderizar siempre</string>
     <string name="world_action_render_override_auto">Automático</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1164,6 +1167,7 @@
     <string name="world_action_texture_refresh">Actualizar texturas</string>
     <string name="world_action_touch_fallback">Tocar</string>
     <string name="world_action_touched_object">Objeto tocado</string>
+    <string name="world_action_unblock_particle_owner">Desbloquear propietario de partículas</string>
     <string name="world_action_unpack_chip">Desempaquetar</string>
     <string name="world_always_run_locked_cd">Correr siempre bloqueado por RLVa</string>
     <string name="world_always_run_off_cd">Siempre corre desactivado. Pulsa para correr</string>
@@ -1623,6 +1627,7 @@
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Indicadores de objeto</string>
     <string name="world_build_edit_kind_object_sale">Ajustes de venta</string>
+    <string name="world_build_edit_kind_pbr_material">Material PBR</string>
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Textura</string>
     <string name="world_build_edit_kind_transform">Transformación</string>
@@ -1833,6 +1838,21 @@
     <string name="world_build_rez_studio_plan_title">Crear plan de estudio aquí</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Subir texturas locales referenciadas</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promueve las texturas locales a recursos del grid antes de crear; de lo contrario, se eliminan los UUID locales sintéticos.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">Se omitió %1$d conjunto enlazado porque un prim sigue enlazado a otra raíz.</item>
+        <item quantity="many">Se omitieron %1$d conjuntos enlazados porque un prim sigue enlazado a otra raíz.</item>
+        <item quantity="other">Se omitieron %1$d conjuntos enlazados porque un prim sigue enlazado a otra raíz.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">No se pudo confirmar la desvinculación de %1$d prim.</item>
+        <item quantity="many">No se pudo confirmar la desvinculación de %1$d prims.</item>
+        <item quantity="other">No se pudo confirmar la desvinculación de %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">El simulador no confirmó el enlace de %1$d conjunto enlazado.</item>
+        <item quantity="many">El simulador no confirmó el enlace de %1$d conjuntos enlazados.</item>
+        <item quantity="other">El simulador no confirmó el enlace de %1$d conjuntos enlazados.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Selección múltiple y enlace</string>
     <string name="world_build_section_prim_flags">Indicadores de primitiva</string>
     <string name="world_build_section_prim_type_preset">Preajuste de tipo de primitiva</string>

@@ -7,6 +7,7 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCopyBatchResult
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryLinkBatchRequest
@@ -1328,6 +1329,17 @@ object InventoryActionLogic {
      * whose contents have not yet been loaded. Returns `0` when the grid provides no Library tree.
      */
     fun unloadedLibraryFolderCount(state: InventoryState): Int = state.unloadedLibraryFolderCount
+
+    /**
+     * Returns `true` when no background inventory folder crawl is actively running and every known
+     * personal and Library folder in [state] has been loaded.
+     */
+    fun isFullCrawlComplete(
+        state: InventoryState,
+        crawlProgress: InventoryCrawlProgress = InventoryCrawlProgress(),
+    ): Boolean = !crawlProgress.isCrawling &&
+        state.unloadedFolderCount == 0 &&
+        unloadedLibraryFolderCount(state) == 0
 
     /**
      * Projects loaded inventory items matching [assetType], deduplicated by [InventoryItem.id]
@@ -2731,7 +2743,7 @@ object InventoryActionLogic {
     fun resolveFindOriginal(
         state: InventoryState,
         item: InventoryItem,
-        isCrawlComplete: Boolean = state.unloadedFolderCount == 0 && unloadedLibraryFolderCount(state) == 0,
+        isCrawlComplete: Boolean = isFullCrawlComplete(state),
     ): FindOriginalResolution = when (item.assetType) {
         ASSET_LINK_FOLDER -> {
             val targetFolderId = state.resolveLinkedFolderId(item)
@@ -2800,7 +2812,7 @@ object InventoryActionLogic {
     fun resolveRevealTargetById(
         state: InventoryState,
         itemId: UUID,
-        isCrawlComplete: Boolean = state.unloadedFolderCount == 0 && unloadedLibraryFolderCount(state) == 0,
+        isCrawlComplete: Boolean = isFullCrawlComplete(state),
     ): FindOriginalResolution {
         if (itemId == ZERO_UUID) {
             return FindOriginalResolution.Broken(targetId = itemId, isFolder = false)

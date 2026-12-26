@@ -4961,7 +4961,11 @@ fun ThemedFilledTonalIconButton(
     } else {
         resolveThemedFilledTonalIconButtonColors(look, cs, stateTokens)
     }
-    val bevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource)
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = resolvedInteractionSource,
+        selectedOrChecked = active,
+    )
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val baseContainer = if (enabled) resolvedColors.containerColor else resolvedColors.disabledContainerColor

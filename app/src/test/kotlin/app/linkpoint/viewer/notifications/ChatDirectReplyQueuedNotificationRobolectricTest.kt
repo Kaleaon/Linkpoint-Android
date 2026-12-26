@@ -333,6 +333,12 @@ class ChatDirectReplyQueuedNotificationRobolectricTest {
         assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(1), posted.channelId)
         assertEquals(NotificationCompat.CATEGORY_MESSAGE, posted.category)
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted.visibility)
+        assertEquals(android.app.Notification.GROUP_ALERT_SUMMARY, posted.groupAlertBehavior)
+        assertTrue(posted.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        val deepLink = NotificationDeepLink.parseFromIntent(shadowOf(posted.contentIntent).savedIntent)
+        assertNotNull(deepLink)
+        assertNull(deepLink!!.displayName)
+        assertEquals(vipId, deepLink.targetId)
         val extraTitle = posted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
         assertTrue(extraTitle.startsWith(redactedSender))
         assertFalse(extraTitle.contains("Partner VIP"))
@@ -404,6 +410,12 @@ class ChatDirectReplyQueuedNotificationRobolectricTest {
 
         assertEquals(NotificationCompat.CATEGORY_MESSAGE, posted.category)
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted.visibility)
+        assertEquals(android.app.Notification.GROUP_ALERT_SUMMARY, posted.groupAlertBehavior)
+        assertTrue(posted.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0)
+        val deepLink = NotificationDeepLink.parseFromIntent(shadowOf(posted.contentIntent).savedIntent)
+        assertNotNull(deepLink)
+        assertNull(deepLink!!.displayName)
+        assertEquals(groupId, deepLink.targetId)
         val extraTitle = posted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
         assertTrue(extraTitle.startsWith(redactedSender))
         assertFalse(extraTitle.contains("Secret Builders"))
@@ -424,6 +436,207 @@ class ChatDirectReplyQueuedNotificationRobolectricTest {
         val actions = compatActionsOf(posted)
         assertFalse(actions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_REPLY })
         assertTrue(actions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ })
+    }
+
+    @Test
+    fun allFiveDirectReplyHandlersRedactUnderPrivacyShieldAndPostSilentlyInBothStates() {
+        val redactedSender = context.getString(R.string.privacy_shield_redacted_chat_sender)
+        val redactedBody = context.getString(R.string.privacy_shield_redacted_chat_body)
+        val queuedStatus = context.getString(R.string.notif_direct_reply_queued_status)
+        val selfLabel = context.getString(R.string.notif_direct_reply_you)
+
+        fun assertSilentDirectReply(notification: android.app.Notification) {
+            assertEquals(
+                "DirectReply updates must set silent (GROUP_ALERT_SUMMARY on API 26+)",
+                android.app.Notification.GROUP_ALERT_SUMMARY,
+                notification.groupAlertBehavior,
+            )
+            assertTrue(
+                "DirectReply updates must set FLAG_ONLY_ALERT_ONCE",
+                notification.flags and android.app.Notification.FLAG_ONLY_ALERT_ONCE != 0,
+            )
+        }
+
+        fun buildRequest(peerId: UUID, sessionId: UUID, notificationId: Int) = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(
+                peerId = peerId,
+                sessionId = sessionId,
+                peerName = "Partner VIP",
+                isVipFriend = true,
+            ),
+            replyText = "Secret coordinates 128, 64",
+            notificationId = notificationId,
+            channelId = BackgroundNotificationChannel.VIP_FRIEND_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+
+        fun buildSnapshot(peerId: UUID, sessionId: UUID, notificationId: Int) = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.privateImKey(peerId),
+            notificationId = notificationId,
+            baseChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            deliveryChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            title = "Partner VIP",
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.PRIVATE_IM,
+                targetId = peerId,
+                displayName = "Partner VIP",
+            ),
+            totalUnreadCount = 1,
+            inboxLines = listOf("Are you free?", "SecretAvatar: Secret coordinates 128, 64"),
+            latestLine = "SecretAvatar: Secret coordinates 128, 64",
+            latestTimestampMs = 2_000L,
+            messages = listOf(
+                UnreadLine(text = "Are you free?", timestampMs = 1_000L, senderName = "Partner VIP", outgoing = false),
+                UnreadLine(
+                    text = "Secret coordinates 128, 64",
+                    timestampMs = 2_000L,
+                    senderName = "SecretAvatar",
+                    outgoing = true,
+                    queued = true,
+                    queuedClientId = "client-queued-1",
+                ),
+            ),
+            replyPeerId = peerId,
+            replySessionId = sessionId,
+        )
+
+        // 1. Privacy Shield INACTIVE: full content, deep-link displayName, shortcuts/bubbles, and silent updates.
+        val unshieldedPeerId = UUID.randomUUID()
+        val unshieldedSessionId = UUID.randomUUID()
+        val unshieldedPoster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { true },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            isPrivacyShieldActive = { false },
+        )
+
+        unshieldedPoster.postDirectReplySent(
+            buildRequest(unshieldedPeerId, unshieldedSessionId, 6401),
+            senderName = "SecretAvatar",
+            timestampMs = 2_000L,
+        )
+        val unshieldedSent = shadowOf(notificationManager).getNotification(6401)
+        assertNotNull(unshieldedSent)
+        assertSilentDirectReply(unshieldedSent)
+        assertEquals("conv_im_$unshieldedPeerId", unshieldedSent.shortcutId)
+        assertNotNull(unshieldedSent.bubbleMetadata)
+        assertEquals(
+            "Partner VIP",
+            NotificationDeepLink.parseFromIntent(shadowOf(unshieldedSent.contentIntent).savedIntent)?.displayName,
+        )
+
+        unshieldedPoster.postDirectReplyQueued(
+            buildRequest(unshieldedPeerId, unshieldedSessionId, 6402),
+            senderName = "SecretAvatar",
+            timestampMs = 2_000L,
+            snapshot = buildSnapshot(unshieldedPeerId, unshieldedSessionId, 6402),
+        )
+        val unshieldedQueued = shadowOf(notificationManager).getNotification(6402)
+        assertNotNull(unshieldedQueued)
+        assertSilentDirectReply(unshieldedQueued)
+        assertEquals("conv_im_$unshieldedPeerId", unshieldedQueued.shortcutId)
+        assertNotNull(unshieldedQueued.bubbleMetadata)
+        assertEquals(
+            "Partner VIP",
+            NotificationDeepLink.parseFromIntent(shadowOf(unshieldedQueued.contentIntent).savedIntent)?.displayName,
+        )
+
+        unshieldedPoster.postDirectReplyDisconnected(buildRequest(unshieldedPeerId, unshieldedSessionId, 6403))
+        val unshieldedDisconnected = shadowOf(notificationManager).getNotification(6403)
+        assertNotNull(unshieldedDisconnected)
+        assertSilentDirectReply(unshieldedDisconnected)
+        assertEquals("Partner VIP", unshieldedDisconnected.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+        val unshieldedReconnectLink = NotificationDeepLink.parseFromIntent(
+            shadowOf(unshieldedDisconnected.contentIntent).savedIntent,
+        )
+        assertEquals("Partner VIP", unshieldedReconnectLink?.displayName)
+        assertTrue(unshieldedReconnectLink?.reconnect == true)
+
+        unshieldedPoster.postDirectReplyStaleSession(buildRequest(unshieldedPeerId, unshieldedSessionId, 6404))
+        val unshieldedStale = shadowOf(notificationManager).getNotification(6404)
+        assertNotNull(unshieldedStale)
+        assertSilentDirectReply(unshieldedStale)
+        assertEquals("Partner VIP", unshieldedStale.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+
+        unshieldedPoster.postDirectReplyBlocked(buildRequest(unshieldedPeerId, unshieldedSessionId, 6405))
+        val unshieldedBlocked = shadowOf(notificationManager).getNotification(6405)
+        assertNotNull(unshieldedBlocked)
+        assertSilentDirectReply(unshieldedBlocked)
+        assertEquals("Partner VIP", unshieldedBlocked.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+
+        // 2. Privacy Shield ACTIVE: redacted titles/bodies/senders, scrubbed deep-link displayNames,
+        //    no shortcuts/bubbles, and silent updates across all five handlers.
+        val shieldedPeerId = UUID.randomUUID()
+        val shieldedSessionId = UUID.randomUUID()
+        val shieldedPoster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { true },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            isPrivacyShieldActive = { true },
+        )
+
+        shieldedPoster.postDirectReplySent(
+            buildRequest(shieldedPeerId, shieldedSessionId, 6501),
+            senderName = "SecretAvatar",
+            timestampMs = 2_000L,
+        )
+        val shieldedSent = shadowOf(notificationManager).getNotification(6501)
+        assertNotNull(shieldedSent)
+        assertSilentDirectReply(shieldedSent)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shieldedSent.visibility)
+        assertNull(shieldedSent.shortcutId)
+        assertNull(shieldedSent.bubbleMetadata)
+        assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).none { it.id == "conv_im_$shieldedPeerId" })
+        assertNull(NotificationDeepLink.parseFromIntent(shadowOf(shieldedSent.contentIntent).savedIntent)?.displayName)
+        val sentStyle = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(shieldedSent)
+        assertNotNull(sentStyle)
+        assertEquals(redactedSender, sentStyle!!.conversationTitle?.toString())
+        assertEquals(redactedBody, sentStyle.messages.single().text.toString())
+        assertEquals(selfLabel, sentStyle.messages.single().person?.name?.toString())
+
+        shieldedPoster.postDirectReplyQueued(
+            buildRequest(shieldedPeerId, shieldedSessionId, 6502),
+            senderName = "SecretAvatar",
+            timestampMs = 2_000L,
+            snapshot = buildSnapshot(shieldedPeerId, shieldedSessionId, 6502),
+        )
+        val shieldedQueued = shadowOf(notificationManager).getNotification(6502)
+        assertNotNull(shieldedQueued)
+        assertSilentDirectReply(shieldedQueued)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shieldedQueued.visibility)
+        assertNull(shieldedQueued.shortcutId)
+        assertNull(shieldedQueued.bubbleMetadata)
+        assertNull(NotificationDeepLink.parseFromIntent(shadowOf(shieldedQueued.contentIntent).savedIntent)?.displayName)
+        assertEquals(queuedStatus, shieldedQueued.extras.getCharSequence(NotificationCompat.EXTRA_SUB_TEXT)?.toString())
+
+        shieldedPoster.postDirectReplyDisconnected(buildRequest(shieldedPeerId, shieldedSessionId, 6503))
+        val shieldedDisconnected = shadowOf(notificationManager).getNotification(6503)
+        assertNotNull(shieldedDisconnected)
+        assertSilentDirectReply(shieldedDisconnected)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shieldedDisconnected.visibility)
+        assertEquals(redactedSender, shieldedDisconnected.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+        val shieldedReconnectLink = NotificationDeepLink.parseFromIntent(
+            shadowOf(shieldedDisconnected.contentIntent).savedIntent,
+        )
+        assertNotNull(shieldedReconnectLink)
+        assertNull(shieldedReconnectLink!!.displayName)
+        assertTrue(shieldedReconnectLink.reconnect)
+
+        shieldedPoster.postDirectReplyStaleSession(buildRequest(shieldedPeerId, shieldedSessionId, 6504))
+        val shieldedStale = shadowOf(notificationManager).getNotification(6504)
+        assertNotNull(shieldedStale)
+        assertSilentDirectReply(shieldedStale)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shieldedStale.visibility)
+        assertEquals(redactedSender, shieldedStale.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
+
+        shieldedPoster.postDirectReplyBlocked(buildRequest(shieldedPeerId, shieldedSessionId, 6505))
+        val shieldedBlocked = shadowOf(notificationManager).getNotification(6505)
+        assertNotNull(shieldedBlocked)
+        assertSilentDirectReply(shieldedBlocked)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, shieldedBlocked.visibility)
+        assertEquals(redactedSender, shieldedBlocked.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString())
     }
 
     private fun compatActionsOf(notification: android.app.Notification): List<NotificationCompat.Action> {
