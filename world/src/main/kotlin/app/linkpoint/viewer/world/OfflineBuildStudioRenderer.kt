@@ -30,7 +30,6 @@ import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentLightSpec
 import app.linkpoint.core.scene.FilamentQualityLevel
-import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LIGHT_FAR_CLIP
 import app.linkpoint.core.scene.LegacyAlphaMode
@@ -94,26 +93,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
-import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.round
 import kotlin.math.sin
 
-/**
- * Pure-Kotlin pre-flight decision for [OfflineBuildStudioRenderer] reusing
- * [RenderBackendProbe.evaluatePreFlight] so OpenGL ES 2.0 devices or broken Filament runtimes
- * fall back safely to a non-3D inspector summary without touching native JNI.
- */
-data class BuildStudioPreFlightDecision(
-    val activeBackend: RenderEngineBackend,
-    val activeFilamentApi: FilamentBackendApi,
-    val fallbackReason: RenderFallbackReason?,
-) {
-    val isFilamentSupported: Boolean
-        get() = activeBackend == RenderEngineBackend.FILAMENT
-}
+/** Source-compatible alias for [StudioPreFlightDecision]. */
+typealias BuildStudioPreFlightDecision = StudioPreFlightDecision
 
 fun evaluateBuildStudioPreFlight(
     vulkanCapability: VulkanCapabilityInfo,
@@ -124,44 +111,23 @@ fun evaluateBuildStudioPreFlight(
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
     vulkanRuntimeFallbackActive: Boolean = false,
     vulkanRuntimeFallbackLatch: VulkanAutoFallbackLatch? = null,
-): BuildStudioPreFlightDecision {
-    val status = RenderBackendProbe.evaluatePreFlight(
-        requested = requestedBackend,
-        glesMajor = glesMajor,
-        glesMinor = glesMinor,
-        filamentApiPreference = filamentApiPreference,
-        vulkanCapability = vulkanCapability,
-        filamentInitError = filamentInitError,
-        vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
-        vulkanRuntimeFallbackLatch = vulkanRuntimeFallbackLatch,
-    )
-    return BuildStudioPreFlightDecision(
-        activeBackend = status.activeBackend,
-        activeFilamentApi = status.activeFilamentApi,
-        fallbackReason = status.fallbackReason,
-    )
-}
+): BuildStudioPreFlightDecision = evaluateStudioPreFlight(
+    vulkanCapability,
+    glesMajor,
+    glesMinor,
+    requestedBackend,
+    filamentApiPreference,
+    filamentInitError,
+    vulkanRuntimeFallbackActive,
+    vulkanRuntimeFallbackLatch,
+)
 
 fun evaluateBuildStudioPreFlight(
     context: Context,
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
-): BuildStudioPreFlightDecision {
-    val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(context)
-    val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(context, allowEglProbe = false)
-    val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(context)
-    return evaluateBuildStudioPreFlight(
-        vulkanCapability = vulkanCapability,
-        glesMajor = glesMajor,
-        glesMinor = glesMinor,
-        requestedBackend = requestedBackend,
-        filamentApiPreference = filamentApiPreference,
-        filamentInitError = filamentInitError,
-        vulkanRuntimeFallbackActive = activeLatch != null,
-        vulkanRuntimeFallbackLatch = activeLatch,
-    )
-}
+): BuildStudioPreFlightDecision = evaluateStudioPreFlight(context, requestedBackend, filamentApiPreference, filamentInitError)
 
 /**
  * Pure-Kotlin orbit, two-finger pan, pinch-zoom, and focus-on-selection camera state for
@@ -579,82 +545,31 @@ internal fun resolveBuildStudioRenderProfile(
     thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
     gameMode: AndroidGameMode = AndroidGameMode.UNSUPPORTED,
 ): BuildStudioRenderProfile {
-    val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
     val isConstrained = deviceTier == DeviceTier.CONSTRAINED
     val effectiveBatteryEco = batterySaverEnabled || gameMode == AndroidGameMode.BATTERY
-    val thermalThrottled = thermalTier == ThermalHeadroomTier.THROTTLED
     val dynamicResolutionEnabled = isConstrained || effectiveBatteryEco || thermalTier != ThermalHeadroomTier.NORMAL
-    val resolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
+    val base = resolveStudioBaseRenderProfile(
+        deviceTier = deviceTier,
+        postProcessingSupported = postProcessingSupported,
         dynamicResolutionEnabled = dynamicResolutionEnabled,
-        drawDistanceMeters = tierDefaults.drawDistanceMeters,
-        maxDrawnObjects = tierDefaults.maxDrawnObjects,
         batterySaverEnabled = batterySaverEnabled,
         thermalTier = thermalTier,
-        deviceTier = deviceTier,
         gameMode = gameMode,
-        dynamicResolutionSupported = postProcessingSupported,
-    )
-    val reducedQuality = isConstrained || effectiveBatteryEco || thermalThrottled
-    val anisotropyLevel = if (!postProcessingSupported || reducedQuality) {
-        WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
-    } else {
-        val tierAnisotropy = when (deviceTier) {
-            DeviceTier.CONSTRAINED -> WorldRenderOptimization.MIN_ANISOTROPY_LEVEL
-            DeviceTier.STANDARD -> 4f
-            DeviceTier.HIGH_END -> WorldRenderOptimization.MAX_ANISOTROPY_LEVEL
-        }
-        if (thermalTier == ThermalHeadroomTier.PRE_THROTTLE) {
-            minOf(tierAnisotropy, WorldRenderOptimization.THERMAL_PRE_THROTTLE_MAX_ANISOTROPY_LEVEL)
-        } else {
-            tierAnisotropy
-        }
-    }
-    val shadowsEnabled = postProcessingSupported && !reducedQuality
-    val shadowMapSize = if (!shadowsEnabled) {
-        0
-    } else if (deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE) {
-        HIGH_END_STUDIO_SHADOW_MAP_SIZE
-    } else {
-        DEFAULT_STUDIO_SHADOW_MAP_SIZE
-    }
-    val ssaoEnabled = postProcessingSupported && !reducedQuality
-    val ssaoResolution = if (ssaoEnabled && deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE) {
-        1.0f
-    } else {
-        0.5f
-    }
-    val ssaoQuality = when {
-        !ssaoEnabled -> FilamentQualityLevel.LOW
-        deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE -> FilamentQualityLevel.HIGH
-        else -> FilamentQualityLevel.MEDIUM
-    }
-    val screenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
-        postProcessingSupported = postProcessingSupported,
-        deviceTier = deviceTier,
-        batterySaverEnabled = effectiveBatteryEco,
-        thermalThrottling = thermalThrottled,
-        conserveMode = false,
-        hasRefractiveMaterials = true,
-    )
-    val bufferAndDithering = FilamentRenderPolicy.resolveViewBufferAndDithering(
-        deviceTier = deviceTier,
-        postProcessingSupported = postProcessingSupported,
-        reducedQuality = reducedQuality,
     )
     return BuildStudioRenderProfile(
         deviceTier = deviceTier,
-        capTo30Fps = reducedQuality,
-        antiAliasingEnabled = postProcessingSupported && !reducedQuality,
-        resolutionProfile = resolutionProfile,
-        anisotropyLevel = anisotropyLevel,
-        shadowsEnabled = shadowsEnabled,
-        shadowMapSize = shadowMapSize,
-        ssaoEnabled = ssaoEnabled,
-        ssaoResolution = ssaoResolution,
-        ssaoQuality = ssaoQuality,
-        screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
-        hdrColorBufferQuality = bufferAndDithering.hdrColorBufferQuality,
-        dithering = bufferAndDithering.dithering,
+        capTo30Fps = base.capTo30Fps,
+        antiAliasingEnabled = base.antiAliasingEnabled,
+        resolutionProfile = base.resolutionProfile,
+        anisotropyLevel = base.anisotropyLevel,
+        shadowsEnabled = base.shadowsEnabled,
+        shadowMapSize = base.shadowMapSize,
+        ssaoEnabled = base.ssaoEnabled,
+        ssaoResolution = base.ssaoResolution,
+        ssaoQuality = base.ssaoQuality,
+        screenSpaceRefractionEnabled = base.screenSpaceRefractionEnabled,
+        hdrColorBufferQuality = base.hdrColorBufferQuality,
+        dithering = base.dithering,
     )
 }
 
@@ -1898,11 +1813,11 @@ class OfflineBuildStudioRenderer(
         onDrainStopped = { drainPendingTrim(fromStoppedHandler = true) },
     )
 
-    private var renderer: Renderer? = null
-    private var scene: Scene? = null
-    private var view: View? = null
-    private var cameraEntity: Int = 0
-    private var camera: Camera? = null
+    private val coreHandles = FilamentCoreHandles<Renderer, Scene, View, Camera>()
+    private val renderer: Renderer? get() = coreHandles.renderer
+    private val scene: Scene? get() = coreHandles.scene
+    private val view: View? get() = coreHandles.view
+    private val camera: Camera? get() = coreHandles.camera
     private var materials: Materials? = null
     private var colorGrading: ColorGrading? = null
     private val lightingRig = OfflineStudioLightingRig()
@@ -1937,8 +1852,7 @@ class OfflineBuildStudioRenderer(
     private var assetResolutionJob: Job? = null
     private var activeRequiredColorSpaces: Map<UUID, Set<TextureColorSpace>> = emptyMap()
 
-    private val gridEntities = ArrayList<Int>()
-    private val gridFaces = ArrayList<GpuFace>()
+    private val floorGrid = OfflineStudioFloorGrid(StudioFloorGridPalette.BUILD_STUDIO)
 
     private val primEntitiesByLocalId = LinkedHashMap<Long, List<Int>>()
     private val primEntities = ArrayList<Int>()
@@ -1974,11 +1888,7 @@ class OfflineBuildStudioRenderer(
 
     init {
         val targetApi = activeFilamentApi.toMaterialTargetApi()
-        renderer = engine.createRenderer()
-        scene = engine.createScene()
-        view = engine.createView()
-        cameraEntity = EntityManager.get().create()
-        camera = engine.createCamera(cameraEntity)
+        coreHandles.createAll(engine)
         applyStudioCameraExposure(camera)
         materials = Materials(
             engine = engine,
@@ -2710,82 +2620,18 @@ class OfflineBuildStudioRenderer(
         )
     }
 
-    private fun syncFloorGridTransformInPlace(transform: FloatArray) {
-        if (gridEntities.isEmpty()) return
-        val tm = engine.transformManager
-        for (entity in gridEntities) {
-            val ti = tm.getInstance(entity)
-            if (ti != 0) {
-                tm.setTransform(ti, transform)
-            }
-        }
-    }
+    private fun syncFloorGridTransformInPlace(transform: FloatArray) = floorGrid.setTransform(engine, transform)
 
-    private fun buildFloorGrid() {
-        val sc = scene ?: return
-        val mats = materials ?: return
-        clearFloorGrid()
+    private fun buildFloorGrid() = floorGrid.build(
+        engine,
+        scene,
+        materials,
+        currentLighting(),
+        composeTrsMatrix(stageAnchor.floorOrigin, Quat.IDENTITY, 1f),
+        postProcessingSupported,
+    )
 
-        val gridMeshes = StudioFloorGridGeometry.build()
-        val floorTransform = composeTrsMatrix(stageAnchor.floorOrigin, Quat.IDENTITY, 1f)
-        val lighting = currentLighting()
-
-        addGridMesh(sc, mats, gridMeshes.minorLines, GRID_MINOR_COLOR, lighting, floorTransform)
-        addGridMesh(sc, mats, gridMeshes.majorLines, GRID_MAJOR_COLOR, lighting, floorTransform)
-        addGridMesh(sc, mats, gridMeshes.xAxis, GRID_X_AXIS_COLOR, lighting, floorTransform)
-        addGridMesh(sc, mats, gridMeshes.yAxis, GRID_Y_AXIS_COLOR, lighting, floorTransform)
-    }
-
-    private fun addGridMesh(
-        sc: Scene,
-        mats: Materials,
-        face: MeshFace,
-        color: FloatArray,
-        lighting: Lighting,
-        transform: FloatArray,
-    ) {
-        if (face.vertexCount == 0 || face.indices.isEmpty()) return
-        val gpuFace = Geometry.upload(engine, face)
-        val mi = mats.face(
-            app = FaceAppearance(
-                textureId = FaceAppearance.NULL_ID,
-                color = color,
-                repeatU = 1f,
-                repeatV = 1f,
-                glow = 0f,
-                fullbright = true,
-            ),
-            texture = null,
-            blend = color[3] < 0.99f,
-            light = lighting,
-            doubleSided = true,
-            outputLinear = postProcessingSupported,
-        )
-        val entity = createRenderableEntity(
-            sc = sc,
-            gpuFace = gpuFace,
-            mi = mi,
-            transform = transform,
-            bounds = Box(0f, 0f, 0f, 16f, 16f, 0.25f),
-        )
-        val _ = gridEntities.add(entity)
-        val _ = gridFaces.add(gpuFace)
-    }
-
-    private fun clearFloorGrid() {
-        val sc = scene
-        val em = EntityManager.get()
-        for (entity in gridEntities) {
-            sc?.remove(entity)
-            engine.destroyEntity(entity)
-            em.destroy(entity)
-        }
-        gridEntities.clear()
-        for (face in gridFaces) {
-            face.destroy(engine)
-        }
-        gridFaces.clear()
-    }
+    private fun clearFloorGrid() = floorGrid.clear(engine, scene)
 
     private fun clearPrimScene() {
         val sc = scene
@@ -3010,7 +2856,7 @@ class OfflineBuildStudioRenderer(
     private fun reclaimUnusedRetiredMaterials() {
         val mats = materials ?: return
         val rm = engine.renderableManager
-        val activeNativeObjects = HashSet<Long>((primEntities.size + gridEntities.size) * 2)
+        val activeNativeObjects = HashSet<Long>((primEntities.size + floorGrid.entities.size) * 2)
         collectActiveRenderableMaterialHandles(
             entities = primEntities,
             out = activeNativeObjects,
@@ -3019,7 +2865,7 @@ class OfflineBuildStudioRenderer(
             materialHandleAt = { ri, idx -> safeMaterialNativeObject(rm.getMaterialInstanceAt(ri, idx)) },
         )
         collectActiveRenderableMaterialHandles(
-            entities = gridEntities,
+            entities = floorGrid.entities,
             out = activeNativeObjects,
             instanceOf = rm::getInstance,
             primitiveCountOf = rm::getPrimitiveCount,
@@ -3345,53 +3191,14 @@ class OfflineBuildStudioRenderer(
                         textureBudgetController = textureBudgetController,
                         textureLoadQueue = textureLoadQueue,
                     ) { texData, internalFormat ->
-                        val rgba = texData.levels.firstOrNull() ?: return@finishBuildStudioTextureLoadBatch null
-                        runCatching {
-                            val formatMipmappable = runCatching {
-                                Texture.isTextureFormatMipmappable(engine, internalFormat)
-                            }.getOrDefault(false)
-                            val mipPlan = resolveDressingRoomMipPlan(
-                                width = texData.width,
-                                height = texData.height,
-                                internalFormat = internalFormat,
-                                allowGpuMipmapGeneration = allowGpuMipmapGeneration,
-                                formatMipmappable = formatMipmappable,
-                            )
-                            val tex = Texture.Builder()
-                                .width(texData.width)
-                                .height(texData.height)
-                                .levels(mipPlan.levels)
-                                .sampler(Texture.Sampler.SAMPLER_2D)
-                                .format(internalFormat)
-                                .usage(Texture.Usage.DEFAULT or mipPlan.usage)
-                                .build(engine)
-                            val buf = stagingBufferPool.acquire(rgba.size)
-                            var handedToFilament = false
-                            try {
-                                val _ = buf.put(rgba)
-                                val _ = buf.flip()
-                                tex.uploadImage(
-                                    engine = engine,
-                                    level = 0,
-                                    buffer = buf,
-                                    format = Texture.Format.RGBA,
-                                    type = Texture.Type.UBYTE,
-                                    callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
-                                    callback = Runnable { stagingBufferPool.release(buf) },
-                                )
-                                handedToFilament = true
-                                if (mipPlan.generateMipmaps) {
-                                    tex.generateMipmaps(engine)
-                                }
-                                tex
-                            } catch (e: Throwable) {
-                                if (!handedToFilament) {
-                                    stagingBufferPool.release(buf)
-                                }
-                                engine.destroyTexture(tex)
-                                throw e
-                            }
-                        }.getOrNull()
+                        uploadStudioRgba8Texture(
+                            engine = engine,
+                            texData = texData,
+                            internalFormat = internalFormat,
+                            stagingBufferPool = stagingBufferPool,
+                            enableMipmaps = true,
+                            allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+                        )
                     }
                     batchCompleted = true
                     textureLoadJob = null
@@ -3472,29 +3279,12 @@ class OfflineBuildStudioRenderer(
             abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
             releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
             destroyEngineAndCoreHandles = {
-                view?.let {
-                    it.scene = null
-                    it.camera = null
-                    engine.destroyView(it)
-                }
-                view = null
-                scene?.let { engine.destroyScene(it) }
-                scene = null
-                renderer?.let { engine.destroyRenderer(it) }
-                renderer = null
-                if (cameraEntity != 0) {
-                    if (camera != null) {
-                        engine.destroyCameraComponent(cameraEntity)
-                        camera = null
-                    }
-                    EntityManager.get().destroy(cameraEntity)
-                    cameraEntity = 0
-                }
+                coreHandles.destroyAll(engine)
                 engine.destroy()
             },
             onAbandonStalledBackend = { stage ->
                 teardownAbandoned = true
-                clearCoreHandleReferences()
+                coreHandles.clearReferences()
                 Log.e(
                     TAG,
                     "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
@@ -3510,8 +3300,7 @@ class OfflineBuildStudioRenderer(
         primFaces.clear()
         primLightEntities.clear()
         primLightEntitiesByLocalId.clear()
-        gridEntities.clear()
-        gridFaces.clear()
+        floorGrid.abandonCpuOnly()
         textureLoadQueue.clear()
         textureBudgetController.clearCpuOnly()
         assetResolver.clearAll()
@@ -3520,26 +3309,13 @@ class OfflineBuildStudioRenderer(
         lightingRig.abandonCpuOnly()
         colorGrading = null
         materials = null
-        clearCoreHandleReferences()
-    }
-
-    private fun clearCoreHandleReferences() {
-        view = null
-        scene = null
-        renderer = null
-        camera = null
-        cameraEntity = 0
+        coreHandles.clearReferences()
     }
 
     companion object {
         private const val TAG = "OfflineBuildStudio"
-        private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
         const val NEAR_PLANE_METERS: Float = 0.05f
         const val FAR_PLANE_METERS: Float = 200f
-        private val GRID_MINOR_COLOR = floatArrayOf(0.32f, 0.36f, 0.44f, 0.65f)
-        private val GRID_MAJOR_COLOR = floatArrayOf(0.46f, 0.52f, 0.62f, 0.85f)
-        private val GRID_X_AXIS_COLOR = floatArrayOf(0.88f, 0.28f, 0.28f, 0.95f)
-        private val GRID_Y_AXIS_COLOR = floatArrayOf(0.28f, 0.82f, 0.42f, 0.95f)
         private val DEFAULT_FACE_APPEARANCE = FaceAppearance(
             textureId = FaceAppearance.NULL_ID,
             color = floatArrayOf(0.85f, 0.85f, 0.85f, 1f),
