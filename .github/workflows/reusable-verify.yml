@@ -681,6 +681,15 @@ jobs:
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
 
+      - name: Checkout upstream linkpoint-design repository
+        if: needs.detect-changes.outputs.app == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: Kaleaon/linkpoint-design
+          ref: main
+          fetch-depth: 0
+          path: .linkpoint-design
+
       - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, library unit tests, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks
         if: needs.detect-changes.outputs.app == 'true'
@@ -696,6 +705,7 @@ jobs:
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:verifyDesignTokensParity \
+            -Plinkpoint.designRepoDir="${GITHUB_WORKSPACE}/.linkpoint-design" \
             :app:testNativeTexcomp \
             :app:testNativeOcclusion \
             :app:testNativeJ2k \

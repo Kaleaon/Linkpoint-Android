@@ -967,6 +967,11 @@
     <string name="settings_compact_density_summary_off">Стандартные отступы макета — включите для более плотных полей и интервалов списков во всех макетах</string>
     <string name="settings_compact_density_summary_on">Включено — более плотные поля и интервалы списков во всех макетах при сохранении зон касания 48dp</string>
     <string name="settings_compact_density_title">Компактная плотность</string>
+    <string name="settings_compact_groups_pin_summary_off">Сохранить стандартную компактную нижнюю панель из 6 элементов.</string>
+    <string name="settings_compact_groups_pin_summary_on">Группы заменяют «%1$s» на компактной нижней панели из 6 элементов.</string>
+    <string name="settings_compact_groups_pin_title">Закрепить Группы на компактной нижней панели</string>
+    <string name="settings_compact_groups_slot_label">Слот компактной панели для замены на Группы</string>
+    <string name="settings_compact_groups_slot_replace">Заменить %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Выкл. — при обрыве связи сессия завершится до ручного входа</string>
     <string name="settings_connection_auto_reconnect_summary_on">Вкл. — при обрыве связи или смене сети Linkpoint автоматически войдёт в последнюю локацию</string>
     <string name="settings_connection_auto_reconnect_title">Автопереподключение при смене сети</string>
