@@ -473,6 +473,7 @@ object LocalSimPhysics {
     data class AvatarControlInput(
         val controlFlags: Long = 0L,
         val alwaysRun: Boolean = false,
+        val clientDrivenYaw: Boolean = false,
     )
 
     /** Returns true if an avatar AABB centered at ([x], [y], [z]) intersects any [PrimCollider] OBB. */
@@ -673,12 +674,12 @@ object LocalSimPhysics {
             }
         }
 
-        // 4. Integrate turn-rate yaw from TURN_LEFT / TURN_RIGHT / YAW_POS / YAW_NEG.
+        // 4. Integrate turn-rate yaw from TURN_LEFT / TURN_RIGHT / YAW_POS / YAW_NEG unless client yaw drives rotation.
         val turnLeft = (flags and (AgentControl.TURN_LEFT or AgentControl.YAW_POS)) != 0L
         val turnRight = (flags and (AgentControl.TURN_RIGHT or AgentControl.YAW_NEG)) != 0L
         val turnDir = (if (turnLeft) 1f else 0f) - (if (turnRight) 1f else 0f)
-        val angularVelZ = turnDir * TURN_RATE_RAD_PER_SEC
-        val yaw = if (turnDir != 0f) {
+        val angularVelZ = if (input.clientDrivenYaw) 0f else turnDir * TURN_RATE_RAD_PER_SEC
+        val yaw = if (!input.clientDrivenYaw && turnDir != 0f) {
             Messages.wrapAngle(state.yaw + angularVelZ * dt)
         } else {
             state.yaw

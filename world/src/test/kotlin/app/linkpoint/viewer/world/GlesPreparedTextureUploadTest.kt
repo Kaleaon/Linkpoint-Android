@@ -11,6 +11,8 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
+import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesTextureCompressionPolicy
 import app.linkpoint.viewer.world.gles.GlesTextureGlOps
@@ -156,6 +158,8 @@ class GlesPreparedTextureUploadTest {
         height: Int,
         usage: TextureUsage = TextureUsage.SRGB_COLOR,
         hasAlpha: Boolean = false,
+        isPreviewMip: Boolean = false,
+        targetMaxDimension: Int = maxOf(width, height),
     ): TextureData {
         val rgba = ByteArray(width * height * 4)
         for (y in 0 until height) {
@@ -174,6 +178,8 @@ class GlesPreparedTextureUploadTest {
             levels = listOf(rgba),
             pixelFormat = TexturePixelFormat.RGBA8,
             usage = usage,
+            isPreviewMip = isPreviewMip,
+            targetMaxDimension = targetMaxDimension,
             isTopDown = false,
         )
     }
@@ -1032,6 +1038,7 @@ class GlesPreparedTextureUploadTest {
         var glGetErrorCalls: Int = 0
         var mapBufferReturnsNull: Boolean = false
         var nextUploadError: Int = GLES20.GL_NO_ERROR
+        val nextUploadExtraErrors = ArrayDeque<Int>()
         val queuedErrors = ArrayDeque<Int>()
         private val pboStagingBytes = HashMap<Int, ByteBuffer>()
 
@@ -1079,6 +1086,9 @@ class GlesPreparedTextureUploadTest {
             if (nextUploadError != GLES20.GL_NO_ERROR) {
                 queuedErrors.addLast(nextUploadError)
                 nextUploadError = GLES20.GL_NO_ERROR
+            }
+            while (nextUploadExtraErrors.isNotEmpty()) {
+                queuedErrors.addLast(nextUploadExtraErrors.removeFirst())
             }
         }
 
@@ -1525,7 +1535,7 @@ class GlesPreparedTextureUploadTest {
     }
 
     @Test
-    fun batchedGlGetErrorInReleaseModeDefersCheckAndEscalatesToStrictModeOnError() = runTest {
+    fun perTextureGlGetErrorRejectsFailedDrainUploadsAndSkipsChecksWhenIdle() = runTest {
         val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val pool = SharedRenderResourcePool()
         try {
@@ -1537,46 +1547,248 @@ class GlesPreparedTextureUploadTest {
                 sharedPool = pool,
                 blockCompressor = null,
                 glOps = glOps,
-                strictPerTextureGlErrorCheck = false,
+            )
+
+            // Idle drain issues zero glGetError calls.
+            cache.beginFrame()
+            assertTrue(cache.drainPriorityQueueAndCollectUploaded(maxItems = 6).isEmpty())
+            assertEquals("Empty drain must not call glGetError", 0, glOps.glGetErrorCalls)
+
+            // Failed upload in drainPriorityQueueAndCollectUploaded deletes handle, publishes nothing, and retains CPU pool data.
+            val failId = UUID.randomUUID()
+            val _ = pool.putTexture(failId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            cache.enqueuePriority(failId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, distanceSq = 1f)
+            glOps.nextUploadError = GLES20.GL_OUT_OF_MEMORY
+
+            val uploaded = cache.drainPriorityQueueAndCollectUploaded(maxItems = 6)
+            assertTrue("Failed drain upload must not be reported as uploaded", uploaded.isEmpty())
+            assertNull("Failed drain upload must not be published", cache.peekResident(failId, colorSpace = TextureColorSpace.LINEAR))
+            assertEquals("Failed texture handle must be deleted", 1, glOps.deletedTextures.size)
+            assertNotNull("CPU payload must remain in SharedRenderResourcePool for retry", pool.peekTexture(failId))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun perTextureGlGetErrorRejectsFailedWarmReadyPrefetchesAndRetainsPoolData() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glOps = Es3RecordingGlesTextureGlOps()
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
             )
 
             cache.beginFrame()
-            val ids = List(3) { UUID.randomUUID() }
-            for (id in ids) {
-                val _ = pool.putTexture(id, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
-                cache.enqueuePriority(id, PriorityTextureLoadQueue.TIER_WORLD_NEAR, distanceSq = 1f)
-            }
-
-            // 1. Batched release drain uploads 3 textures with a single glGetError check at the end.
-            val uploaded = cache.drainPriorityQueueAndCollectUploaded(maxItems = 6)
-            assertEquals(3, uploaded.size)
-            assertEquals("Release drain must issue exactly one batched glGetError", 1, glOps.glGetErrorCalls)
-
-            // 2. Empty drain issues zero glGetError calls.
-            val emptyDrain = cache.drainPriorityQueueAndCollectUploaded(maxItems = 6)
-            assertTrue(emptyDrain.isEmpty())
-            assertEquals(1, glOps.glGetErrorCalls)
-
-            // 3. Batched drain observing a GL error temporarily enables strict per-texture checks.
-            glOps.resetCalls()
-            cache.beginFrame()
-            val errTriggerId = UUID.randomUUID()
-            val _ = pool.putTexture(errTriggerId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
-            cache.enqueuePriority(errTriggerId, PriorityTextureLoadQueue.TIER_WORLD_NEAR, distanceSq = 1f)
+            val prefetchId = UUID.randomUUID()
+            val previewData = makeBottomUpRgbaData(
+                width = 8,
+                height = 8,
+                usage = TextureUsage.LINEAR_DATA,
+                isPreviewMip = true,
+                targetMaxDimension = 8,
+            )
+            val _ = pool.putTexture(prefetchId, previewData)
+            assertTrue(
+                pool.enqueueReadyForGpuIfPooled(
+                    id = prefetchId,
+                    priorityTier = PriorityTextureLoadQueue.TIER_PREVIEW_MIP,
+                    distanceSq = 1f,
+                    highPriority = false,
+                    usageHint = PredictiveTextureUsageHint.LINEAR_DATA,
+                ),
+            )
             glOps.nextUploadError = GLES20.GL_OUT_OF_MEMORY
-            val _ = cache.drainPriorityQueueAndCollectUploaded(maxItems = 6)
-            assertTrue("Batched drain must query glGetError and drain queue on error", glOps.glGetErrorCalls >= 2)
 
-            // 4. Subsequent failing upload is now caught per-texture and never published.
-            glOps.resetCalls()
+            val drained = cache.warmReadyPrefetches(maxItems = 4, defaultColorSpace = TextureColorSpace.LINEAR)
+            assertEquals("Streamer queue should drain the attempted prefetch item", 1, drained)
+            assertNull("Failed prefetch upload must not be published", cache.peekResident(prefetchId, colorSpace = TextureColorSpace.LINEAR))
+            assertEquals("Failed prefetch texture handle must be deleted", 1, glOps.deletedTextures.size)
+            assertNotNull("CPU payload must remain in SharedRenderResourcePool", pool.peekTexture(prefetchId))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun perTextureGlGetErrorRejectsFailedGetAndRetainsPoolData() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glOps = Es3RecordingGlesTextureGlOps()
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
             cache.beginFrame()
-            val isolatedFailId = UUID.randomUUID()
-            val _ = pool.putTexture(isolatedFailId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            val id = UUID.randomUUID()
+            val _ = pool.putTexture(id, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
             glOps.nextUploadError = GLES20.GL_OUT_OF_MEMORY
-            val rejected = cache.get(isolatedFailId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
-            assertNull("Strict fallback must reject failing texture instead of publishing it", rejected)
-            assertTrue("Failed texture handle must be deleted", glOps.deletedTextures.isNotEmpty())
-            assertNotNull("CPU payload must stay in pool for retry", pool.peekTexture(isolatedFailId))
+
+            val rejected = cache.get(id, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            assertNull("Failed get() upload must not publish a broken handle", rejected)
+            assertNull("Failed get() upload must not be resident", cache.peekResident(id, colorSpace = TextureColorSpace.LINEAR))
+            assertEquals("Failed texture handle must be deleted", 1, glOps.deletedTextures.size)
+            assertNotNull("CPU payload must stay in pool for retry", pool.peekTexture(id))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun perTextureGlGetErrorPreservesPreviewMipOnFailedFullResolutionPromotion() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glOps = Es3RecordingGlesTextureGlOps()
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            cache.beginFrame()
+            val id = UUID.randomUUID()
+            val previewData = makeBottomUpRgbaData(
+                width = 8,
+                height = 8,
+                usage = TextureUsage.LINEAR_DATA,
+                isPreviewMip = true,
+                targetMaxDimension = 8,
+            )
+            val _ = pool.putTexture(id, previewData)
+            val previewTex = cache.get(id, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            assertNotNull("Initial preview mip upload should succeed", previewTex)
+            assertTrue("Initial resident texture must be a preview mip", previewTex!!.isPreviewMip)
+            assertFalse(cache.isResidentFull(id))
+
+            // Upgrade to full-res fails in GL: broken handle must be deleted, working preview mip preserved, CPU data retained.
+            cache.beginFrame()
+            val fullData = makeBottomUpRgbaData(
+                width = 16,
+                height = 16,
+                usage = TextureUsage.LINEAR_DATA,
+                isPreviewMip = false,
+                targetMaxDimension = 16,
+            )
+            val _ = pool.putTexture(id, fullData)
+            glOps.nextUploadError = GLES20.GL_OUT_OF_MEMORY
+
+            val afterFailedPromotion = cache.get(id, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            assertNotNull("Working preview mip must remain returned on failed promotion", afterFailedPromotion)
+            assertEquals("Existing preview mip handle must be preserved", previewTex.glId, afterFailedPromotion!!.glId)
+            assertTrue("Preserved texture must still be marked as preview mip", afterFailedPromotion.isPreviewMip)
+            assertFalse("Failed promotion must not mark texture residentFull", cache.isResidentFull(id))
+            assertEquals("Only the failed full-res handle should be deleted", 1, glOps.deletedTextures.size)
+            assertFalse("Working preview mip handle must not be deleted", glOps.deletedTextures.contains(previewTex.glId))
+            assertNotNull("Full-res CPU payload must remain in pool for retry", pool.peekTexture(id))
+
+            // Retrying after GL error clears promotes cleanly and destroys the old preview mip.
+            cache.beginFrame()
+            val promoted = cache.get(id, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            assertNotNull("Retry promotion should succeed", promoted)
+            assertFalse("Promoted texture must be full resolution", promoted!!.isPreviewMip)
+            assertTrue("Promoted texture must be marked residentFull", cache.isResidentFull(id))
+            assertTrue("Old preview mip should be deleted after successful promotion", glOps.deletedTextures.contains(previewTex.glId))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun perTextureGlGetErrorRejectsFailedMediaTextureCreation() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glOps = Es3RecordingGlesTextureGlOps()
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            cache.beginFrame()
+            val mediaId = UUID.randomUUID()
+            val frame = MediaFrame(
+                textureWidth = 8,
+                textureHeight = 8,
+                dirtyX = 0,
+                dirtyY = 0,
+                dirtyWidth = 8,
+                dirtyHeight = 8,
+                rgba = ByteArray(8 * 8 * 4) { 0x40 },
+            )
+            glOps.nextUploadError = GLES20.GL_OUT_OF_MEMORY
+
+            val updated = cache.updateMediaFrame(mediaId, frame, backgroundColorArgb = 0xFF112233.toInt(), clearFirst = false)
+            assertFalse("Failed createGlMediaTexture must return false from updateMediaFrame", updated)
+            assertNull("Failed media texture must not be published", cache.getResidentMedia(mediaId, TextureColorSpace.LINEAR))
+            assertEquals("Failed media texture handle must be deleted", 1, glOps.deletedTextures.size)
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun perTextureGlGetErrorDrainsStalePreUploadErrorsAndPostFailureQueue() = runTest {
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val pool = SharedRenderResourcePool()
+        try {
+            val fetcher = TextureFetcher(dummyHttp, scope, { null })
+            val glOps = Es3RecordingGlesTextureGlOps()
+            val cache = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                sharedPool = pool,
+                blockCompressor = null,
+                glOps = glOps,
+            )
+
+            // 1. Stale errors queued before upload are drained before block() so a valid upload succeeds.
+            cache.beginFrame()
+            glOps.queuedErrors.addLast(GLES20.GL_INVALID_OPERATION)
+            glOps.queuedErrors.addLast(GLES20.GL_INVALID_VALUE)
+            val validId = UUID.randomUUID()
+            val _ = pool.putTexture(validId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+
+            val uploaded = cache.get(validId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false)
+            assertNotNull("Stale pre-upload GL errors must be drained and not fail a valid upload", uploaded)
+            assertTrue("Valid upload must not delete any handle", glOps.deletedTextures.isEmpty())
+            assertTrue("All stale errors must be drained", glOps.queuedErrors.isEmpty())
+
+            // 2. On upload failure, all queued errors from the failing upload are drained so they cannot leak to later passes.
+            cache.beginFrame()
+            val failId = UUID.randomUUID()
+            val _ = pool.putTexture(failId, makeBottomUpRgbaData(width = 8, height = 8, usage = TextureUsage.LINEAR_DATA))
+            glOps.nextUploadError = GLES20.GL_OUT_OF_MEMORY
+            glOps.nextUploadExtraErrors.addLast(GLES20.GL_INVALID_OPERATION)
+            glOps.nextUploadExtraErrors.addLast(GLES20.GL_INVALID_VALUE)
+
+            assertNull(cache.get(failId, colorSpace = TextureColorSpace.LINEAR, allowCompactRgb565 = false))
+            assertTrue("All post-failure queued GL errors must be drained", glOps.queuedErrors.isEmpty())
+            assertEquals("Failed upload handle must be deleted", 1, glOps.deletedTextures.size)
         } finally {
             pool.shutdown()
             scope.cancel()

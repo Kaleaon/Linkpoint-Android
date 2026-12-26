@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesDrawListPlanner
+import app.linkpoint.viewer.world.gles.GlesOpaqueBatchScratch
 import app.linkpoint.viewer.world.gles.GlesProgram
 import app.linkpoint.viewer.world.gles.GlesResolvedTextureBinding
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
@@ -14,11 +15,14 @@ import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesShadowBatchScratch
 import app.linkpoint.viewer.world.gles.GlesUniformBuffers
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
+import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
+import app.linkpoint.viewer.world.gles.filterOpaqueDrawItemsForReflectionPass
 import app.linkpoint.viewer.world.gles.resolveGlesSunShadowPrograms
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -640,5 +644,144 @@ class GlesStaticInstancingTest {
         assertEquals(0, ubos.instanceRing.nextOffsetBytes)
         assertFalse(ubos.frameRing.writtenSinceOrphan)
         assertFalse(ubos.instanceRing.writtenSinceOrphan)
+    }
+
+    @Test
+    fun resolveOpaqueInstanceBatchesForPassReusesSourceBatchesOnIdentityFastPath() {
+        val buckets = GlesDrawListPlanner.planDrawLists(
+            listOf(
+                staticItem(1, mesh = "crate"),
+                staticItem(2, mesh = "crate"),
+                staticItem(3, mesh = "crate"),
+            ),
+        )
+        val filterOut = ArrayList<GlesDrawItem<String>>()
+        val mainOpaque = filterDrawItemsForMainPass(buckets.opaque, emptySet(), filterOut)
+        assertSame(buckets.opaque, mainOpaque)
+
+        val scratch = GlesOpaqueBatchScratch<String>()
+        val resolved = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = mainOpaque,
+            scratch = scratch,
+            instancingEnabled = true,
+        )
+
+        assertSame(
+            "Unchanged opaque list must reuse precomputed sourceBatches by reference",
+            buckets.opaqueBatches,
+            resolved,
+        )
+        assertTrue("Identity fast path must not populate scratch", scratch.batches.isEmpty())
+    }
+
+    @Test
+    fun resolveOpaqueInstanceBatchesForPassReplansFilteredMainAndWaterReflectionPasses() {
+        val buckets = GlesDrawListPlanner.planDrawLists(
+            listOf(
+                staticItem(1, mesh = "crate"),
+                staticItem(2, mesh = "crate"),
+                staticItem(3, mesh = "crate"),
+                staticItem(4, mesh = "pillar"),
+                staticItem(5, mesh = "pillar"),
+                staticItem(6, mesh = "arch"),
+                staticItem(7, mesh = "arch"),
+            ),
+        )
+        val waterOnlyIds = setOf(4L, 5L)
+        val mirrorOnlyIds = setOf(6L, 7L)
+        val allReflectionOnlyIds = waterOnlyIds + mirrorOnlyIds
+        val scratch = GlesOpaqueBatchScratch<String>()
+
+        // Filtered water reflection pass keeps main crates (1..3) + water-only pillars (4..5),
+        // excludes mirror-only arches (6..7), and replans into scratch.
+        val reflOut = ArrayList<GlesDrawItem<String>>()
+        val reflOpaque = filterOpaqueDrawItemsForReflectionPass(
+            opaqueItems = buckets.opaque,
+            reflectionCuller = null,
+            reflectionOnlyLocalIds = waterOnlyIds,
+            out = reflOut,
+            allReflectionOnlyLocalIds = allReflectionOnlyIds,
+        )
+        assertTrue("Filtered water reflection list must be distinct from buckets.opaque", reflOpaque !== buckets.opaque)
+
+        val reflBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = reflOpaque,
+            scratch = scratch,
+            instancingEnabled = true,
+        )
+        assertEquals(2, reflBatches.size)
+        assertTrue(reflBatches.all { it.isInstanced })
+        assertEquals(
+            setOf(listOf(1L, 2L, 3L), listOf(4L, 5L)),
+            reflBatches.map { batch -> batch.items.map { it.localId } }.toSet(),
+        )
+
+        // Filtered main pass excludes all reflection-only items (4..7) and reuses the same scratch
+        // without retaining stale pillars from the water reflection pass.
+        val mainOut = ArrayList<GlesDrawItem<String>>()
+        val mainOpaque = filterDrawItemsForMainPass(
+            items = buckets.opaque,
+            reflectionOnlyLocalIds = allReflectionOnlyIds,
+            out = mainOut,
+        )
+        assertTrue("Filtered main list must be distinct from buckets.opaque", mainOpaque !== buckets.opaque)
+
+        val mainBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = mainOpaque,
+            scratch = scratch,
+            instancingEnabled = true,
+        )
+        assertEquals(1, mainBatches.size)
+        assertTrue(mainBatches[0].isInstanced)
+        assertEquals(listOf(1L, 2L, 3L), mainBatches[0].items.map { it.localId })
+    }
+
+    @Test
+    fun resolveOpaqueInstanceBatchesForPassBypassesWhenInstancingDisabledOrFilteredEmpty() {
+        val buckets = GlesDrawListPlanner.planDrawLists(
+            listOf(
+                staticItem(1, mesh = "crate"),
+                staticItem(2, mesh = "crate"),
+            ),
+        )
+        val filteredCopy = buckets.opaque.toList()
+        val scratch = GlesOpaqueBatchScratch<String>()
+
+        // ES 2.0 / unready instance UBO bypasses both identity and filtered replanning paths.
+        val disabledUnchanged = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = buckets.opaque,
+            scratch = scratch,
+            instancingEnabled = false,
+        )
+        assertTrue(disabledUnchanged.isEmpty())
+
+        val disabledFiltered = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = filteredCopy,
+            scratch = scratch,
+            instancingEnabled = false,
+        )
+        assertTrue(disabledFiltered.isEmpty())
+        assertTrue("Disabled instancing must skip scratch batch planning", scratch.batches.isEmpty())
+
+        // Empty filtered list returns emptyList() even when instancing is enabled.
+        val emptyFiltered = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = emptyList(),
+            scratch = scratch,
+            instancingEnabled = true,
+        )
+        assertTrue(emptyFiltered.isEmpty())
+        assertTrue(scratch.batches.isEmpty())
     }
 }

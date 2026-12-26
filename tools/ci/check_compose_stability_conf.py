@@ -35,6 +35,7 @@ import sys
 COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
 
 NON_COMPOSE_LIBRARY_MODULES: tuple[tuple[str, Path], ...] = (
+    (":wear-contract", Path("wear-contract/src/main/kotlin")),
     (":core", Path("core/src/main/kotlin")),
     (":world", Path("world/src/main/kotlin")),
     (":viewer-contracts", Path("viewer-contracts/src/main/kotlin")),
