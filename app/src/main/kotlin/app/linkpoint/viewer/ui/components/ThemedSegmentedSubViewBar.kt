@@ -14,11 +14,13 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +45,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -383,6 +386,7 @@ data class ThemedSegmentedOption<T>(
     val testTag: String? = null,
     val badgeCount: Int = 0,
     val badgeTag: String? = null,
+    val icon: ImageVector? = null,
 )
 
 internal data class SegmentedSelectorVisualTokens(
@@ -1053,6 +1057,15 @@ fun <T> ThemedSegmentedSelector(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                                     ) {
+                                        val optionIcon = option.icon
+                                        if (optionIcon != null && segStyle != SegStyle.PIVOT) {
+                                            Icon(
+                                                imageVector = optionIcon,
+                                                contentDescription = null,
+                                                tint = segFg,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             if (isPipBoy && selected) {
                                                 PipBoyTerminalPromptPrefix(
