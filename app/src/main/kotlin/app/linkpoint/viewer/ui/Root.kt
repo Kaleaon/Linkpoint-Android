@@ -4259,9 +4259,9 @@ private fun PolishedGlassShell(
                 extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val useHorizontalRow = state.isCompactHeight || fitMetrics.compressionPass > 0
+                val isCompressed = state.isCompactHeight || fitMetrics.compressionPass > 0
                 val itemVerticalPadding = when {
-                    useHorizontalRow -> 2.dp
+                    isCompressed -> 2.dp
                     fitMetrics.itemHeight < 54.dp -> 4.dp
                     else -> 8.dp
                 }
@@ -4287,57 +4287,23 @@ private fun PolishedGlassShell(
                             onClick = { state.onSelectDestination(dest) },
                         )
                         .shellChatDropTarget(state, dest, navShape)
-                        .padding(vertical = itemVerticalPadding, horizontal = LocalLinkpointDensity.current.microSpacing)
+                        .padding(
+                            vertical = itemVerticalPadding,
+                            horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
+                        )
                         .testTag("nav_tab_${dest.testTagKey}")
-                    if (useHorizontalRow) {
-                        Row(
-                            modifier = itemModifier,
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = badgeCount,
-                                tint = pillFg,
-                                iconSize = 18.dp,
-                                active = active,
-                            )
-                            Text(
-                                text = localizedTabLabel(dest, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = pillFg,
-                                maxLines = 2,
-                                softWrap = true,
-                                textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                        }
-                    } else {
-                        Column(
-                            modifier = itemModifier,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = badgeCount,
-                                tint = pillFg,
-                                iconSize = 20.dp,
-                                active = active,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = localizedTabLabel(dest, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = pillFg,
-                                maxLines = 2,
-                                softWrap = true,
-                                textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    ShellVerticalRailItemContent(
+                        destination = dest,
+                        badgeCount = badgeCount,
+                        active = active,
+                        isCompressed = isCompressed,
+                        iconTint = pillFg,
+                        labelText = localizedTabLabel(dest, useRailLabel = true),
+                        modifier = itemModifier,
+                        iconSize = if (isCompressed) 18.dp else 20.dp,
+                        labelColor = pillFg,
+                        uncompressedVerticalSpacing = 2.dp,
+                    )
                 }
             }
             ThemedVerticalDivider(thickness = chromeRuleWidth)
