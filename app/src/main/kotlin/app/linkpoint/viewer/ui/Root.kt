@@ -210,6 +210,7 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.liquidGlassBackdropBlur
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberLcarsWorldBadgeReservedWidth
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
@@ -5100,10 +5101,23 @@ private fun LcarsSplitFrameShell(
                                 }
                             } else {
                                 val showLeadingElbow = !isWorldMode && !state.isUltraCompactWidth
-                                val lcarsLeadingReservedWidth = if (showLeadingElbow) {
-                                    lcars.compactSpineWidth + lcars.compactElbowInnerRadius + panelGap
-                                } else {
-                                    0.dp
+                                val showLeadingWorldBadge = isWorldMode && !state.isUltraCompactWidth
+                                val lcarsBadgeLabel = stringResource(R.string.shell_root_lcars_47)
+                                val lcarsLeadingReservedWidth = when {
+                                    showLeadingElbow -> {
+                                        lcars.compactSpineWidth + lcars.compactElbowInnerRadius + panelGap
+                                    }
+
+                                    showLeadingWorldBadge -> {
+                                        rememberLcarsWorldBadgeReservedWidth(
+                                            label = lcarsBadgeLabel,
+                                            panelGap = panelGap,
+                                            effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale,
+                                            tokens = lcars,
+                                        )
+                                    }
+
+                                    else -> 0.dp
                                 }
                                 val compactHeaderContent: @Composable () -> Unit = {
                                     ShellHeaderRow(
@@ -5117,10 +5131,10 @@ private fun LcarsSplitFrameShell(
                                         titleLetterSpacing = 1.2.sp,
                                         subtitleColor = cs.secondary,
                                         leadingContent =
-                                        if (isWorldMode && !state.isUltraCompactWidth) {
+                                        if (showLeadingWorldBadge) {
                                             {
                                                 LcarsCodeBadge(
-                                                    label = stringResource(R.string.shell_root_lcars_47),
+                                                    label = lcarsBadgeLabel,
                                                     containerColor = cs.primary,
                                                     contentColor = cs.onPrimary,
                                                     tokens = lcars,
