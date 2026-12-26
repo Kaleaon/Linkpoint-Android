@@ -2202,6 +2202,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                     lookAtPrivacy = _lookAtPrivacyPolicy.value,
                 )
                 val snapshot = currentAgentCameraSnapshot()
+                agentUpdateCoordinator.recordSent(snapshot)
                 root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
                 buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
                 if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
@@ -2210,7 +2211,6 @@ internal class ViewerSessionAutopilotMovementHandler(
                         child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
                     }
                 }
-                agentUpdateCoordinator.recordSent(snapshot)
             }
         }
     }

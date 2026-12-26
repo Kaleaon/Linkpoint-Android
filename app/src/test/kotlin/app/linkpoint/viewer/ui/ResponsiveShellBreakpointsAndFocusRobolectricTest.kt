@@ -2399,7 +2399,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
 
-        // 3. Landscape tablet (1024x600dp) on WORLD: bottom telemetry bar hidden, telemetry docked in left rail
+        // 3. Landscape tablet (1024x600dp) on WORLD: rail height cannot hold 168dp telemetry, so telemetry undocks to top strip
         composeRule.runOnUiThread {
             viewportWidth = 1024.dp
             viewportHeight = 600.dp
@@ -2409,17 +2409,17 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
-        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
-        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
         val tabletWorldRootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
         val tabletWorldBodyBounds = composeRule.onNodeWithTag("pipboy_body_marker").getUnclippedBoundsInRoot()
         val tabletWorldBottomChrome = (tabletWorldRootBounds.bottom - tabletWorldBodyBounds.bottom) - bottomOsInset
         assertTrue(
-            "Tablet WORLD bottom chrome ($tabletWorldBottomChrome) must be 0.dp when telemetry docks in rail",
+            "Tablet WORLD bottom chrome ($tabletWorldBottomChrome) must be 0.dp when start rail is active",
             tabletWorldBottomChrome <= 0.5.dp,
         )
 
-        // 4. Landscape tablet (1024x768dp) on non-WORLD (INVENTORY): wide rail docks telemetry; bottom telemetry bar is hidden
+        // 4. Landscape tablet (1024x768dp) on non-WORLD (INVENTORY): telemetry undocks to top strip so start rail fits without overflow
         composeRule.runOnUiThread {
             viewportWidth = 1024.dp
             viewportHeight = 768.dp
@@ -2429,22 +2429,20 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
-        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
-        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
         val tabletRootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
         val tabletBodyBounds = composeRule.onNodeWithTag("pipboy_body_marker").getUnclippedBoundsInRoot()
         val tabletBottomChrome = (tabletRootBounds.bottom - tabletBodyBounds.bottom) - bottomOsInset
         assertTrue(
-            "Landscape tablet Pip-Boy bottom chrome ($tabletBottomChrome) must be 0.dp when telemetry is docked in rail",
+            "Landscape tablet Pip-Boy bottom chrome ($tabletBottomChrome) must be 0.dp when start rail is active",
             tabletBottomChrome <= 0.5.dp,
         )
-        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").performScrollTo()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNode(inRailTelemetry and hasText("POS")).assertIsDisplayed()
-        val _ = composeRule.onNode(inRailTelemetry and hasText("LINK")).assertIsDisplayed()
-        val _ = composeRule.onNode(inRailTelemetry and hasText("L$")).assertIsDisplayed()
-        val _ = composeRule.onNode(inRailTelemetry and hasText("1,250")).assertIsDisplayed()
-        val _ = composeRule.onNode(inRailTelemetry and hasText("CRT")).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("POS")).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("LINK")).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("L$")).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("1,250")).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("CRT")).assertIsDisplayed()
     }
 
     @Test
@@ -2504,16 +2502,16 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             observedOverlayTopInset > 24.dp,
         )
 
-        // 2. Wide 1280x800dp landscape tablet on WORLD: hides bottom telemetry bar and docks live telemetry into left rail.
+        // 2. Wide 1280x800dp landscape tablet on WORLD: rail height cannot hold 168dp telemetry without overflow, so telemetry undocks into top strip.
         composeRule.runOnUiThread {
             activeFontScale = 1.0f
             viewportWidth = 1280.dp
             viewportHeight = 800.dp
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
         val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
-        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
     }
 
     @Test

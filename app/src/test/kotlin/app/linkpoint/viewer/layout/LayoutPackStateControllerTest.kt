@@ -687,17 +687,26 @@ class LayoutPackStateControllerTest {
         assertEquals(0, loadCount)
         assertEquals(0, saveCount)
 
-        // Dirty transient edit followed by viewport shrink that re-clamps clears dirty flag.
+        // Dirty transient edit followed by viewport shrink that re-clamps must NOT persist or clear dirty flag.
+        loadCount = 0
+        saveCount = 0
         controller.floatPanel("friends", LpRect(1050, 580, 340, 280), persist = false)
         controller.updateViewport(LpViewport(1000, 600))
         val clampedByViewport = controller.layoutState.value.panels["friends"]!!.floatRectDp!!
         assertTrue(clampedByViewport.xDp + clampedByViewport.widthDp <= 1000)
         assertTrue(clampedByViewport.yDp + clampedByViewport.heightDp <= 600)
-        loadCount = 0
-        saveCount = 0
+        assertEquals("updateViewport must not read overrides once measured", 0, loadCount)
+        assertEquals("updateViewport must not write overrides on transient clamp", 0, saveCount)
         controller.commitLayoutState()
-        assertEquals(0, loadCount)
-        assertEquals(0, saveCount)
+        assertEquals("Dirty transient drag must remain pending until commitLayoutState", 1, loadCount)
+        assertEquals("commitLayoutState must flush pending transient drag once", 1, saveCount)
+        assertEquals(
+            "1050",
+            Prefs(sp).layoutPackOverrides["layout.pack.polished.panel.friends.floatXdp"],
+        )
+        controller.commitLayoutState()
+        assertEquals(1, loadCount)
+        assertEquals(1, saveCount)
 
         // Dirty transient edit followed by a persisted updateState (even a no-op focus) flushes and clears dirty flag.
         val beforeFocusRect = LpRect(100, 100, 340, 280)
@@ -712,5 +721,172 @@ class LayoutPackStateControllerTest {
             "100",
             Prefs(sp).layoutPackOverrides["layout.pack.polished.panel.friends.floatXdp"],
         )
+    }
+
+    @Test
+    fun coldStartWithoutInitialViewportRestoresDesktopFloatersAndRightDockOnFirstUpdateViewport() {
+        val sp = LayoutTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val desktopViewport = LpViewport(1440, 828)
+
+        // Author and persist a desktop layout with multiple floaters and a RIGHT-docked radar panel.
+        val author = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { prefs.layoutPackOverrides },
+            saveOverrides = { prefs.layoutPackOverrides = it },
+            initialViewport = desktopViewport,
+        )
+        val savedInventoryRect = LpRect(xDp = 920, yDp = 340, widthDp = 440, heightDp = 380)
+        val savedMapRect = LpRect(xDp = 180, yDp = 90, widthDp = 480, heightDp = 360)
+        author.floatPanel("inventory", savedInventoryRect)
+        author.floatPanel("map", savedMapRect)
+        author.dockPanel("radar", LpDockSlot.RIGHT)
+        val savedRadarWidth = author.layoutState.value.panels["radar"]!!.widthDp
+        val persistedBeforeRestart = Prefs(sp).layoutPackOverrides
+
+        // Cold start without initialViewport (matches ViewerHost construction).
+        var saveCount = 0
+        val coldStarted = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { Prefs(sp).layoutPackOverrides },
+            saveOverrides = {
+                saveCount += 1
+                Prefs(sp).layoutPackOverrides = it
+            },
+        )
+
+        // First measured viewport arrives from DesktopFloatersHost.
+        val restored = coldStarted.updateViewport(desktopViewport)
+        assertEquals("Cold-start viewport measurement must not overwrite stored overrides", 0, saveCount)
+        assertEquals(persistedBeforeRestart, Prefs(sp).layoutPackOverrides)
+        assertEquals(LpDockSlot.FLOATING, restored.panels["inventory"]?.slot)
+        assertEquals(savedInventoryRect, restored.panels["inventory"]?.floatRectDp)
+        assertEquals(LpDockSlot.FLOATING, restored.panels["map"]?.slot)
+        assertEquals(savedMapRect, restored.panels["map"]?.floatRectDp)
+        assertEquals(LpDockSlot.RIGHT, restored.panels["radar"]?.slot)
+        assertEquals(savedRadarWidth, restored.panels["radar"]?.widthDp)
+    }
+
+    @Test
+    fun transientShrinkAndExpandRestoresCanonicalDesktopRectsWithZeroSaves() {
+        val sp = LayoutTestSharedPreferences()
+        val prefs = Prefs(sp)
+        var saveCount = 0
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { prefs.layoutPackOverrides },
+            saveOverrides = {
+                saveCount += 1
+                prefs.layoutPackOverrides = it
+            },
+            initialViewport = LpViewport(1440, 900),
+        )
+
+        val inventoryRect = LpRect(xDp = 900, yDp = 420, widthDp = 460, heightDp = 380)
+        val mapRect = LpRect(xDp = 160, yDp = 120, widthDp = 500, heightDp = 360)
+        controller.floatPanel("inventory", inventoryRect)
+        controller.floatPanel("map", mapRect)
+        val persistedBeforeShrink = Prefs(sp).layoutPackOverrides
+        saveCount = 0
+
+        // Shrink to narrow phone viewport: visible rects clamp inside 412x915 with zero writes.
+        val shrunk = controller.updateViewport(LpViewport(412, 915))
+        assertEquals(0, saveCount)
+        assertEquals(persistedBeforeShrink, Prefs(sp).layoutPackOverrides)
+        val shrunkInv = shrunk.panels["inventory"]!!.floatRectDp!!
+        val shrunkMap = shrunk.panels["map"]!!.floatRectDp!!
+        assertTrue(shrunkInv.xDp + shrunkInv.widthDp <= 412)
+        assertTrue(shrunkInv.yDp + shrunkInv.heightDp <= 915)
+        assertTrue(shrunkMap.xDp + shrunkMap.widthDp <= 412)
+        assertTrue(shrunkMap.yDp + shrunkMap.heightDp <= 915)
+
+        // Expand back to 1440x900: exact original desktop rects return with zero writes.
+        val expanded = controller.updateViewport(LpViewport(1440, 900))
+        assertEquals(0, saveCount)
+        assertEquals(inventoryRect, expanded.panels["inventory"]?.floatRectDp)
+        assertEquals(mapRect, expanded.panels["map"]?.floatRectDp)
+    }
+
+    @Test
+    fun movingOneFloaterWhileShrunkPersistsEditedPanelWhilePreservingOtherCanonicalRects() {
+        val sp = LayoutTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { prefs.layoutPackOverrides },
+            saveOverrides = { prefs.layoutPackOverrides = it },
+            initialViewport = LpViewport(1440, 900),
+        )
+
+        val canonicalInventoryRect = LpRect(xDp = 900, yDp = 420, widthDp = 440, heightDp = 360)
+        val initialMapRect = LpRect(xDp = 160, yDp = 120, widthDp = 480, heightDp = 360)
+        controller.floatPanel("inventory", canonicalInventoryRect)
+        controller.floatPanel("map", initialMapRect)
+
+        // Temporarily shrink viewport.
+        controller.updateViewport(LpViewport(412, 915))
+
+        // Deliberately move only the map floater while shrunk, then commit.
+        val editedMapRect = LpRect(xDp = 24, yDp = 48, widthDp = 300, heightDp = 260)
+        controller.floatPanel("map", editedMapRect, persist = false)
+        controller.commitLayoutState()
+
+        // Persisted overrides must hold map's new rect and inventory's canonical desktop rect.
+        val stored = Prefs(sp).layoutPackOverrides
+        assertEquals("24", stored["layout.pack.polished.panel.map.floatXdp"])
+        assertEquals("48", stored["layout.pack.polished.panel.map.floatYdp"])
+        assertEquals("300", stored["layout.pack.polished.panel.map.floatWidthDp"])
+        assertEquals("260", stored["layout.pack.polished.panel.map.floatHeightDp"])
+        assertEquals("900", stored["layout.pack.polished.panel.inventory.floatXdp"])
+        assertEquals("420", stored["layout.pack.polished.panel.inventory.floatYdp"])
+        assertEquals("440", stored["layout.pack.polished.panel.inventory.floatWidthDp"])
+        assertEquals("360", stored["layout.pack.polished.panel.inventory.floatHeightDp"])
+
+        // Expanding back restores inventory's canonical desktop rect while keeping map's edited rect.
+        val expanded = controller.updateViewport(LpViewport(1440, 900))
+        assertEquals(canonicalInventoryRect, expanded.panels["inventory"]?.floatRectDp)
+        assertEquals(editedMapRect, expanded.panels["map"]?.floatRectDp)
+    }
+
+    @Test
+    fun unshadingPanelWhileShrunkDoesNotCorruptOtherPanelsCanonicalRects() {
+        val sp = LayoutTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { prefs.layoutPackOverrides },
+            saveOverrides = { prefs.layoutPackOverrides = it },
+            initialViewport = LpViewport(1440, 900),
+        )
+
+        val untouchedMapRect = LpRect(xDp = 900, yDp = 380, widthDp = 460, heightDp = 360)
+        controller.floatPanel("map", untouchedMapRect)
+        controller.floatPanel("inventory", LpRect(100, 100, 420, 440))
+        assertTrue(controller.togglePanelShaded("inventory"))
+        controller.floatPanel("inventory", LpRect(100, 760, 420, 440), headerHeightDp = 26)
+
+        // Shrink viewport so map is transiently clamped and shaded inventory is near bottom.
+        controller.updateViewport(LpViewport(600, 780), headerHeightDp = 26)
+        assertTrue(controller.layoutState.value.panels["map"]!!.floatRectDp!!.xDp + 460 <= 600)
+
+        // Unshading inventory shifts inventory upward without corrupting map's canonical rect.
+        assertFalse(controller.togglePanelShaded("inventory"))
+        assertEquals(
+            LpRect(100, 780 - 440, 420, 440),
+            controller.layoutState.value.panels["inventory"]?.floatRectDp,
+        )
+        assertEquals(
+            "900",
+            Prefs(sp).layoutPackOverrides["layout.pack.polished.panel.map.floatXdp"],
+        )
+
+        // Expanding back restores map to its exact canonical desktop rect.
+        val expanded = controller.updateViewport(LpViewport(1440, 900))
+        assertEquals(untouchedMapRect, expanded.panels["map"]?.floatRectDp)
     }
 }

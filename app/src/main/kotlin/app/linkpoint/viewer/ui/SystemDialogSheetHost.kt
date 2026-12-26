@@ -1780,21 +1780,13 @@ private fun ScriptDialogSheetContent(
             }
 
             if (!showHistoryTab) {
-                val activeRecordingColors = if (activeRecording != null && look.usesWireframeHudChrome) {
-                    cs.opaqueContainerColors(ContainerTone.TERTIARY)
-                } else {
-                    null
-                }
+                val activeRecordingColors = if (activeRecording != null && look.usesWireframeHudChrome) cs.opaqueContainerColors(ContainerTone.TERTIARY) else null
                 ThemedSurface(
                     shape = look.chipShape,
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = activeRecordingColors?.container
-                        ?: if (activeRecording != null) cs.tertiaryContainer.copy(alpha = 0.28f) else cs.surfaceContainerHigh,
-                    contentColor = activeRecordingColors?.content
-                        ?: if (activeRecording != null) cs.tertiary else cs.onSurface,
-                    border = look.borderStroke(
-                        color = if (activeRecording != null) cs.tertiary else cs.outlineVariant.copy(alpha = 0.6f),
-                    ),
+                    containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.tertiaryContainer.copy(alpha = 0.28f) else cs.surfaceContainerHigh,
+                    contentColor = activeRecordingColors?.content ?: if (activeRecording != null) cs.tertiary else cs.onSurface,
+                    border = look.borderStroke(color = if (activeRecording != null) cs.tertiary else cs.outlineVariant.copy(alpha = 0.6f)),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(look.chipShape)
@@ -2101,8 +2093,7 @@ private fun ScriptDialogTabPill(
     ThemedSurface(
         shape = look.chipShape,
         role = ThemedSurfaceRole.CARD,
-        containerColor = selectedColors?.container
-            ?: if (selected) cs.primaryContainer.copy(alpha = 0.26f) else cs.surfaceContainerLow,
+        containerColor = selectedColors?.container ?: if (selected) cs.primaryContainer.copy(alpha = 0.26f) else cs.surfaceContainerLow,
         contentColor = selectedColors?.content ?: if (selected) cs.primary else cs.onSurfaceVariant,
         useDefaultBorder = look.usesWireframeHudChrome,
         modifier = Modifier
