@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.os.Build
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.viewer.ui.evaluateOsNotificationsEnabled
+import app.linkpoint.viewer.ui.notificationIdentityUuid
 import app.linkpoint.viewer.ui.shouldRequestRuntimeNotificationPermission
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import org.junit.Assert.assertEquals
@@ -366,5 +367,23 @@ class NotificationPermissionAndMissedVoiceCallTest {
 
         val bgNotif = readAppSource("src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt")
         assertTrue(bgNotif.contains("it.kind != NotificationKind.MISSED_VOICE_CALL"))
+    }
+
+    @Test
+    fun `nil notification sender or session carries no identity`() {
+        assertNull(notificationIdentityUuid("00000000-0000-0000-0000-000000000000"))
+        assertNull(notificationIdentityUuid(null))
+        assertNull(notificationIdentityUuid(""))
+        assertNull(notificationIdentityUuid("  "))
+        assertNull(notificationIdentityUuid("not-a-uuid"))
+    }
+
+    @Test
+    fun `real notification id keeps its identity`() {
+        assertEquals(
+            UUID.fromString("123e4567-e89b-12d3-a456-426614174000"),
+            notificationIdentityUuid("123e4567-e89b-12d3-a456-426614174000"),
+        )
+        assertEquals(UUID(0L, 1L), notificationIdentityUuid("00000000-0000-0000-0000-000000000001"))
     }
 }

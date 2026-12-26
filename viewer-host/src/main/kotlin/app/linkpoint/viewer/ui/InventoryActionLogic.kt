@@ -7,6 +7,7 @@ import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryCopyBatchResult
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryLinkBatchRequest
@@ -27,6 +28,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.PriorityQueue
@@ -1251,6 +1253,38 @@ object InventoryActionLogic {
         else -> 0L
     }
 
+    /** Default maximum item count for the quick-recents strip. */
+    const val DEFAULT_QUICK_RECENTS_LIMIT: Int = 12
+
+    /**
+     * Resolves the bounded quick-recents strip off the main thread on [dispatcher]
+     * (defaults to [Dispatchers.Default]) with optional crawl coalescing delay.
+     */
+    suspend fun resolveQuickRecentItemsOffMainThread(
+        state: InventoryState,
+        minCreationDateSec: Int,
+        limit: Int = DEFAULT_QUICK_RECENTS_LIMIT,
+        isCrawling: Boolean = false,
+        hasPreviousResult: Boolean = false,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    ): List<InventoryItem> {
+        val debounceMs = queryCoalescingDelayMs(
+            queryChanged = false,
+            isCrawling = isCrawling,
+            hasPreviousResult = hasPreviousResult,
+        )
+        if (debounceMs > 0L) {
+            delay(debounceMs)
+        }
+        return withContext(dispatcher) {
+            state.recentItems(
+                minCreationDateSec = minCreationDateSec,
+                sortOrder = InventorySortOrder.NEWEST_FIRST,
+                limit = limit,
+            )
+        }
+    }
+
     /** Runs [resolveVisibleEntries] off the main thread on [dispatcher] (defaults to [Dispatchers.Default]). */
     suspend fun resolveVisibleEntriesOffMainThread(
         state: InventoryState,
@@ -1296,6 +1330,17 @@ object InventoryActionLogic {
      * whose contents have not yet been loaded. Returns `0` when the grid provides no Library tree.
      */
     fun unloadedLibraryFolderCount(state: InventoryState): Int = state.unloadedLibraryFolderCount
+
+    /**
+     * Returns `true` when no background inventory folder crawl is actively running and every known
+     * personal and Library folder in [state] has been loaded.
+     */
+    fun isFullCrawlComplete(
+        state: InventoryState,
+        crawlProgress: InventoryCrawlProgress = InventoryCrawlProgress(),
+    ): Boolean = !crawlProgress.isCrawling &&
+        state.unloadedFolderCount == 0 &&
+        unloadedLibraryFolderCount(state) == 0
 
     /**
      * Projects loaded inventory items matching [assetType], deduplicated by [InventoryItem.id]
@@ -2703,7 +2748,7 @@ object InventoryActionLogic {
     fun resolveFindOriginal(
         state: InventoryState,
         item: InventoryItem,
-        isCrawlComplete: Boolean = state.unloadedFolderCount == 0 && unloadedLibraryFolderCount(state) == 0,
+        isCrawlComplete: Boolean = isFullCrawlComplete(state),
     ): FindOriginalResolution = when (item.assetType) {
         ASSET_LINK_FOLDER -> {
             val targetFolderId = state.resolveLinkedFolderId(item)
@@ -2772,7 +2817,7 @@ object InventoryActionLogic {
     fun resolveRevealTargetById(
         state: InventoryState,
         itemId: UUID,
-        isCrawlComplete: Boolean = state.unloadedFolderCount == 0 && unloadedLibraryFolderCount(state) == 0,
+        isCrawlComplete: Boolean = isFullCrawlComplete(state),
     ): FindOriginalResolution {
         if (itemId == ZERO_UUID) {
             return FindOriginalResolution.Broken(targetId = itemId, isFolder = false)
