@@ -3411,7 +3411,7 @@ fi
         )
         confirm_step = next(
             s for s in bench_steps
-            if isinstance(s, dict) and s.get("name") == "Confirm p95-only benchmark failures"
+            if isinstance(s, dict) and s.get("name") == "Confirm regressed benchmark suites"
         )
         confirm_run = str(confirm_step.get("run") or "")
         self.assertIn("--fail-on-new", str(compare_step.get("run") or ""))

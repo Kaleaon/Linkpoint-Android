@@ -2447,10 +2447,10 @@ jobs:
           cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/app/ 2>/dev/null || true
 
           echo "needs_confirm=true" >> "${GITHUB_OUTPUT}"
-          echo "p95-only hard threshold breach detected; scheduling single targeted confirmation rerun for:"
+          echo "Hard regression threshold breach detected; scheduling single targeted confirmation rerun for:"
           cat "${RERUN_FILE}"
 
-      - name: Confirm p95-only benchmark failures
+      - name: Confirm regressed benchmark suites
         if: ${{ !cancelled() && steps.compare-benchmarks.outputs.needs_confirm == 'true' }}
         run: |
           set -euo pipefail
@@ -2498,7 +2498,7 @@ jobs:
             elif find app/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               APP_TESTS+=(--tests "*${suite}")
             else
-              echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, :viewer-data, :media-audio, :app, or host native benchmarks for p95 confirmation rerun."
+              echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, :viewer-data, :media-audio, :app, or host native benchmarks for confirmation rerun."
               exit 1
             fi
           done < "${RERUN_FILE}"
