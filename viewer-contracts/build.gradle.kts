@@ -11,7 +11,7 @@ plugins {
 
 val isImportBuild = isImportBuild(project)
 val hasCoreTestFixtures =
-    !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+    !isImportBuild && isolated.rootProject.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
 val hasViewerContractsTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 
