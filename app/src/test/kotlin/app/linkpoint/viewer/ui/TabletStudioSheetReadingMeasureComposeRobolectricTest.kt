@@ -33,14 +33,19 @@ import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.placesLayoutMode
+import app.linkpoint.viewer.input.GamepadLiveState
+import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.DEFAULT_DIALOG_MAX_WIDTH
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.SnapshotFormat
 import app.linkpoint.viewer.world.SnapshotResolution
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -574,8 +579,264 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
             .getUnclippedBoundsInRoot()
             .width
         assertTrue(
-            "Expected expanded PlacesDrawer Destinations pane ($expandedWidth) to exceed Press 520.dp measure",
-            expandedWidth > 520.dp,
+            "Expected expanded PlacesDrawer Destinations pane ($expandedWidth) to exceed 760.dp",
+            expandedWidth > 760.dp,
+        )
+    }
+
+    @Test
+    fun placesDrawerEmbeddedExpandedDestinationsExceeds760dpUnderPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.selectActiveGrid(Grid.AGNI.key)
+        app.host.openPlacesDrawer(PlacesTab.DESTINATIONS)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Box(Modifier.fillMaxSize()) {
+                    PlacesDrawer(
+                        host = app.host,
+                        onDismiss = {},
+                        embeddedInSheet = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockedWidth = composeRule.onNodeWithTag("places_destinations_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected non-expanded embedded PlacesDrawer Destinations pane ($dockedWidth) to stay within Press 520.dp measure",
+            dockedWidth <= 520.dp + 1.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("places_destinations_open_fullscreen", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val expandedWidth = composeRule.onNodeWithTag("places_destinations_pane", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected expanded embedded PlacesDrawer Destinations pane ($expandedWidth) to exceed 760.dp under Press",
+            expandedWidth > 760.dp,
+        )
+    }
+
+    @Test
+    fun placesDrawerTileViewFills720dpModalWithoutClampingTo520dpUnderPress() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val previousMode = app.host.prefs.placesLayoutMode
+        app.host.prefs.placesLayoutMode = InventoryLayoutMode.GRID.prefValue
+        app.host.openPlacesDrawer(PlacesTab.FAVORITES)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                    Box(Modifier.fillMaxSize()) {
+                        PlacesDrawer(
+                            host = app.host,
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val drawerWidth = composeRule.onNodeWithTag("places_drawer", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            val gridWidth = composeRule.onNodeWithTag("places_favorites_grid", useUnmergedTree = true)
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+                .width
+            assertTrue(
+                "Expected PlacesDrawer modal tile view ($drawerWidth) to cap at 720.dp and exceed 520.dp",
+                drawerWidth > 520.dp && drawerWidth <= 720.dp + 1.dp,
+            )
+            assertTrue(
+                "Expected PlacesDrawer inner tile grid ($gridWidth) to exceed Press 520.dp measure",
+                gridWidth > 520.dp,
+            )
+        } finally {
+            app.host.prefs.placesLayoutMode = previousMode
+        }
+    }
+
+    @Test
+    fun areaSearchPanelBodyExceedsPress520dpMeasureOnTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Box(Modifier.fillMaxSize()) {
+                    AreaSearchPanel(
+                        host = app.host,
+                        onClose = {},
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val inputWidth = composeRule.onNodeWithTag("area_search_input", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected AreaSearchPanel body input ($inputWidth) to exceed Press 520.dp measure",
+            inputWidth > 520.dp,
+        )
+    }
+
+    @Test
+    fun visualGameControllerPanelDiagramExceedsPress520dpMeasureOnTablet() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Box(Modifier.fillMaxSize()) {
+                    VisualGameControllerPanel(
+                        config = InputConfig(),
+                        connectedGamepads = emptyList(),
+                        liveState = GamepadLiveState(),
+                        selectedButtonCode = null,
+                        onSelectButton = {},
+                        onApplyPreset = {},
+                        onChangeLeftStickMode = {},
+                        onClearAllGamepad = {},
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val diagramWidth = composeRule.onNodeWithTag("visual_controller_diagram", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected VisualGameControllerPanel diagram ($diagramWidth) to exceed Press 520.dp measure",
+            diagramWidth > 520.dp,
+        )
+    }
+
+    @Test
+    fun gridSearchScreenBodyExceedsPress520dpMeasureOnTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Box(Modifier.fillMaxSize()) {
+                    GridSearchScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val screenWidth = composeRule.onNodeWithTag("grid_search_screen", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        val inputWidth = composeRule.onNodeWithTag("grid_search_input", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected GridSearchScreen container ($screenWidth) to exceed 760.dp under FULL_WORKSPACE",
+            screenWidth > 760.dp,
+        )
+        assertTrue(
+            "Expected GridSearchScreen body input ($inputWidth) to exceed Press 520.dp measure",
+            inputWidth > 520.dp,
+        )
+    }
+
+    @Test
+    fun parcelAdminScreenBodyExceedsPress520dpMeasureOnTablet() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = pressPack) {
+                Box(Modifier.fillMaxSize()) {
+                    ParcelAdminScreen(host = app.host)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val screenWidth = composeRule.onNodeWithTag("parcel_admin_screen", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        val bodyWidth = composeRule.onNodeWithTag("parcel_admin_loading_state", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected ParcelAdminScreen container ($screenWidth) to exceed 760.dp under FULL_WORKSPACE",
+            screenWidth > 760.dp,
+        )
+        assertTrue(
+            "Expected ParcelAdminScreen body ($bodyWidth) to exceed Press 520.dp measure",
+            bodyWidth > 520.dp,
+        )
+    }
+
+    @Test
+    fun defaultProsePanelAndResponsiveContainerKeepReadingCaps() {
+        val nonPressPack = LayoutPacks.ALL.first { it.look.measure == null }
+        var activePack by mutableStateOf(pressPack)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ResponsiveScreenContainer(
+                    modifier = Modifier.fillMaxSize(),
+                    contentModifier = Modifier.testTag("prose_screen_container"),
+                ) {
+                    ThemedToolPanel(
+                        title = "Prose Panel",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("prose_panel_body"),
+                        ) {
+                            Text("Reading content")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressBodyWidth = composeRule.onNodeWithTag("prose_panel_body", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected default prose panel under Press ($pressBodyWidth) to clamp within 520.dp",
+            pressBodyWidth <= 520.dp + 1.dp,
+        )
+
+        composeRule.runOnIdle {
+            activePack = nonPressPack
+        }
+        composeRule.waitForIdle()
+
+        val nonPressContainerWidth = composeRule.onNodeWithTag("prose_screen_container", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+            .width
+        assertTrue(
+            "Expected default prose container under non-Press ($nonPressContainerWidth) to exceed 520.dp and cap at 760.dp",
+            nonPressContainerWidth > 520.dp && nonPressContainerWidth <= 760.dp + 1.dp,
         )
     }
 }

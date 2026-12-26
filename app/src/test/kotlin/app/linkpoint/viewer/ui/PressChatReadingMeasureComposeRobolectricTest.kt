@@ -14,6 +14,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -559,6 +560,7 @@ class PressChatReadingMeasureComposeRobolectricTest {
 
         val rootBounds = composeRule.onRoot().getUnclippedBoundsInRoot()
         val avatarRowBounds = composeRule.onNodeWithTag("radar_row_$avatarId", useUnmergedTree = true)
+            .performScrollTo()
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertTrue(
@@ -578,6 +580,7 @@ class PressChatReadingMeasureComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val objectRowBounds = composeRule.onNodeWithTag("radar_object_row_$objectLocalId", useUnmergedTree = true)
+            .performScrollTo()
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertTrue(
