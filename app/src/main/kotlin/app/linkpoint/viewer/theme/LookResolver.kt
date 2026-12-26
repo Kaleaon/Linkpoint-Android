@@ -713,11 +713,25 @@ data class LcarsChromeTokens(
     val worldBadgeHorizontalPadding: Dp = 8.dp,
     val worldBadgeVerticalPadding: Dp = 6.dp,
     val dialogSweepBodyVerticalPadding: Dp = 16.dp,
+    val cardAccentBarWidth: Dp = 10.dp,
+    val sweepDeskTitleBarEndPadding: Dp = 5.dp,
+    val toolHeaderHorizontalPadding: Dp = 12.dp,
+    val toolHeaderVerticalPadding: Dp = 6.dp,
     val hudSurfaceBorderWidth: Dp = 1.5.dp,
     val sliderSegmentGap: Dp = 4.dp,
     val sliderSegmentHeight: Dp = 12.dp,
     val hudChipInactiveAlpha: Float = 0.85f,
+    val slimRailLabelLetterSpacing: TextUnit = 0.2.sp,
+    val labelLetterSpacing: TextUnit = 0.8.sp,
+    val headerTitleLetterSpacing: TextUnit = 1.2.sp,
+    val sweepTitleLetterSpacing: TextUnit = 1.6.sp,
     val pillShape: Shape = RoundedCornerShape(999.dp),
+    val feedCardShape: Shape = RoundedCornerShape(
+        topStart = 16.dp,
+        topEnd = 8.dp,
+        bottomStart = 8.dp,
+        bottomEnd = 8.dp,
+    ),
     val worldBadgeShape: Shape = RoundedCornerShape(
         topStart = 22.dp,
         bottomStart = 22.dp,
@@ -1861,9 +1875,23 @@ object LookResolver {
             worldBadgeHorizontalPadding = density.cardPadding,
             worldBadgeVerticalPadding = density.rowVerticalPadding,
             dialogSweepBodyVerticalPadding = (10.dp + density.cardPadding * 0.5f).coerceAtMost(18.dp),
+            cardAccentBarWidth = 10.dp * scale,
+            sweepDeskTitleBarEndPadding = 5.dp * scale,
+            toolHeaderHorizontalPadding = 12.dp * scale,
+            toolHeaderVerticalPadding = 6.dp * scale,
             hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
             sliderSegmentGap = 4.dp * scale,
             sliderSegmentHeight = (12.dp * scale).coerceAtMost(14.dp),
+            slimRailLabelLetterSpacing = 0.2.sp,
+            labelLetterSpacing = 0.8.sp,
+            headerTitleLetterSpacing = 1.2.sp,
+            sweepTitleLetterSpacing = 1.6.sp,
+            feedCardShape = RoundedCornerShape(
+                topStart = 16.dp * scale,
+                topEnd = 8.dp * scale,
+                bottomStart = 8.dp * scale,
+                bottomEnd = 8.dp * scale,
+            ),
             worldBadgeShape = RoundedCornerShape(
                 topStart = medium,
                 bottomStart = medium,
@@ -3807,9 +3835,17 @@ object LookResolver {
             else -> 7.dp
         }
         val titleBarPadding = when {
-            isSweepDesk -> PaddingValues(start = 0.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)
+            isSweepDesk -> PaddingValues(
+                start = 0.dp,
+                top = 0.dp,
+                end = lcarsTokensFor(layout).sweepDeskTitleBarEndPadding,
+                bottom = 0.dp,
+            )
+
             isTitlebarChrome -> PaddingValues(start = 8.dp, top = 0.dp, end = 3.dp, bottom = 0.dp)
+
             headerStyle == DesktopHeaderStyle.EDITORIAL -> PaddingValues(start = 10.dp, top = 0.dp, end = 6.dp, bottom = 0.dp)
+
             else -> PaddingValues(start = 9.dp, top = 0.dp, end = 5.dp, bottom = 0.dp)
         }
         val titleLetterSpacingEm = when {
@@ -4052,6 +4088,7 @@ object LookResolver {
             ),
         )
         val look = layout.look
+        val lcarsTokens = lcarsTokensFor(layout)
         val cardShape = cardShapeFor(layout)
         val panelShape = panelShapeFor(layout)
         val buttonShape = buttonShapeFor(layout)
@@ -4080,7 +4117,7 @@ object LookResolver {
 
             CardStyle.CHAMFER -> CutCornerShape(6.dp)
 
-            CardStyle.CAP -> RoundedCornerShape(topStart = 16.dp, topEnd = 8.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
+            CardStyle.CAP -> lcarsTokens.feedCardShape
 
             CardStyle.BOX, CardStyle.CRT ->
                 if (layout.cornerSmall == 0.dp) RectangleShape else RoundedCornerShape(layout.cornerSmall)
@@ -4296,7 +4333,7 @@ object LookResolver {
         }
 
         val cardAccentBarWidth = when (look.card) {
-            CardStyle.CAP -> 10.dp
+            CardStyle.CAP -> lcarsTokens.cardAccentBarWidth
             CardStyle.FLAT -> 4.dp
             else -> 0.dp
         }
@@ -4879,7 +4916,6 @@ object LookResolver {
         val paletteBlurRadius = if (paletteBlurEnabled) rawBlur.radius.coerceAtLeast(0f) else 0f
 
         val controlBorderWidth = layout.borderWidth.coerceAtLeast(if (highContrast) 2.dp else 1.dp)
-        val lcarsTokens = lcarsTokensFor(layout)
         val isBrutalist = chromeProfile == ChromeProfile.BRUTALIST
         val usesWireframeHud = usesWireframeHudChrome(layout)
         val hudChipActiveBorderWidth = hudChipActiveBorderWidthFor(layout, controlBorderWidth)

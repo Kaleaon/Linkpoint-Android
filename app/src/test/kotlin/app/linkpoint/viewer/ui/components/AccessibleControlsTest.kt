@@ -74,6 +74,8 @@ class AccessibleControlsTest {
             File("media-audio/$relativePath"),
             File("../viewer-data/$relativePath"),
             File("viewer-data/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }

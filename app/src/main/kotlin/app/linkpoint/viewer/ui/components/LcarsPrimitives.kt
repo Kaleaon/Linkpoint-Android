@@ -39,7 +39,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlin.math.ceil
@@ -300,12 +299,73 @@ fun LcarsCodeBadge(
             text = label,
             style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.8.sp,
+            letterSpacing = tokens.labelLetterSpacing,
             color = contentColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+internal const val LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP = 60
+
+/**
+ * Pure helper computing the leading header width reserved for a compact World-mode
+ * [LcarsCodeBadge] and its trailing [panelGap] spacer.
+ *
+ * Combines `badgeHorizontalPadding * 2`, [panelGap], and the badge text width (taking the larger
+ * of [measuredLabelWidth] and a font-scaled floor of `baseTextWidth * effectiveFontScale`).
+ */
+internal fun resolveLcarsWorldBadgeReservedWidth(
+    badgeHorizontalPadding: Dp,
+    panelGap: Dp,
+    effectiveFontScale: Float = 1f,
+    measuredLabelWidth: Dp = 0.dp,
+    baseTextWidth: Dp = LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP.dp,
+): Dp {
+    val safePadding = badgeHorizontalPadding.coerceAtLeast(0.dp)
+    val safeGap = panelGap.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1f) else 1f
+    val scaledTextFloor = baseTextWidth.coerceAtLeast(0.dp) * safeScale
+    val textWidth = maxOf(measuredLabelWidth.coerceAtLeast(0.dp), scaledTextFloor)
+    return safePadding * 2 + textWidth + safeGap
+}
+
+/**
+ * Measures [label] with the [LcarsCodeBadge] typography and delegates to
+ * [resolveLcarsWorldBadgeReservedWidth] so compact World-mode headers reserve accurate leading
+ * width across standard (`1.0x`) and Large Type (`1.3x+`) scales.
+ */
+@Composable
+internal fun rememberLcarsWorldBadgeReservedWidth(
+    label: String,
+    panelGap: Dp,
+    effectiveFontScale: Float,
+    tokens: LcarsChromeTokens = LocalLinkpointLook.current.lcars,
+): Dp {
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+    )
+    val measuredLabelWidthDp = if (label.isNotBlank()) {
+        val measuredPx = textMeasurer.measure(
+            text = label,
+            style = badgeTextStyle,
+            maxLines = 1,
+            softWrap = false,
+        ).size.width
+        ceil(measuredPx / density.density).dp
+    } else {
+        0.dp
+    }
+    return resolveLcarsWorldBadgeReservedWidth(
+        badgeHorizontalPadding = tokens.worldBadgeHorizontalPadding,
+        panelGap = panelGap,
+        effectiveFontScale = effectiveFontScale,
+        measuredLabelWidth = measuredLabelWidthDp,
+    )
 }
 
 /**
@@ -380,7 +440,7 @@ fun LcarsElbowHeader(
     val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
     val elbowLabelStyle = MaterialTheme.typography.labelSmall.copy(
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.8.sp,
+        letterSpacing = LocalLinkpointLook.current.lcars.labelLetterSpacing,
     )
     val textMeasurer = rememberTextMeasurer()
     val measuredLabelWidthDp = if (!elbowLabel.isNullOrBlank()) {
