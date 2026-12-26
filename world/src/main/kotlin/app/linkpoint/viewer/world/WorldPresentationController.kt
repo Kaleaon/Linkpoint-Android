@@ -1,14 +1,21 @@
 package app.linkpoint.viewer.world
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Presentation
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.view.Display
 import android.view.SurfaceView
+import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.ReplayBufferDecision
@@ -140,6 +147,45 @@ object ExternalPresentationPolicy {
         }
         return setTheaterModeEnabled(current, enabled = false)
     }
+
+    /**
+     * Resolves the display cutout mode for an external presentation window:
+     * `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` on API 30+ and
+     * `LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES` on API 29.
+     */
+    @SuppressLint("InlinedApi")
+    fun resolveDisplayCutoutMode(sdkInt: Int = Build.VERSION.SDK_INT): Int = if (sdkInt >= Build.VERSION_CODES.R) {
+        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    } else {
+        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+    }
+
+    /**
+     * Configures an external [Presentation] [Window] for full-bleed Theater Mode: edge-to-edge
+     * layout, API 29–34 contrast scrim disabling, API-appropriate display cutout mode, and
+     * transient immersive system bar hiding.
+     */
+    // The API 29 contrast-scrim control is deprecated at 35 but still needed on API 29-34.
+    @Suppress("DEPRECATION")
+    fun configurePresentationWindow(
+        window: Window,
+        view: View,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ) {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (sdkInt < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        window.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(window.attributes)
+            layoutInDisplayCutoutMode = resolveDisplayCutoutMode(sdkInt)
+        }
+        WindowCompat.getInsetsController(window, view).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
 }
 
 /**
@@ -170,6 +216,12 @@ private class WorldExternalPresentation(
             addView(surfaceView)
         }
         setContentView(container)
+        window?.let { presentationWindow ->
+            ExternalPresentationPolicy.configurePresentationWindow(
+                window = presentationWindow,
+                view = presentationWindow.decorView,
+            )
+        }
     }
 }
 

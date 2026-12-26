@@ -7,7 +7,6 @@ import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -480,12 +479,11 @@ class SplitTransmissionThicknessPackCache(
     private val workerScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     private val ownsScope: Boolean = true,
     initialMaxConcurrentWorkers: Int = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.STANDARD),
+    private val workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
 ) {
     private val lock = Any()
     private val lru = LinkedHashMap<SplitTransmissionThicknessKey, PackedTransmissionThicknessResult>(16, 0.75f, true)
     private val inFlight = HashSet<SplitTransmissionThicknessKey>()
-    private val pendingWorkerWaiters = ArrayDeque<CompletableDeferred<Unit>>()
-    private var activeWorkers: Int = 0
     private var currentBytes: Long = 0L
     private var clearGeneration: Long = 0L
     private val completedGeneration = AtomicLong(0L)
@@ -496,8 +494,8 @@ class SplitTransmissionThicknessPackCache(
     @Volatile var maxBytes: Long = maxBytes.coerceAtLeast(1L)
         private set
 
-    @Volatile var maxConcurrentWorkers: Int = initialMaxConcurrentWorkers.coerceAtLeast(1)
-        private set
+    val maxConcurrentWorkers: Int
+        get() = workerPermitLimiter.maxConcurrentWorkers
 
     /** Monotonically increasing counter incremented whenever a background pack completes. */
     val readyGeneration: Long
@@ -548,7 +546,7 @@ class SplitTransmissionThicknessPackCache(
 
         val _ = workerScope.launch {
             try {
-                acquireWorkerPermit()
+                workerPermitLimiter.acquire()
                 try {
                     val transData = fetchUncompressed(key.transmissionTextureId, key.targetMaxDimension)
                     val thickData = fetchUncompressed(key.thicknessTextureId, key.targetMaxDimension)
@@ -576,7 +574,7 @@ class SplitTransmissionThicknessPackCache(
                         }
                     }
                 } finally {
-                    releaseWorkerPermit()
+                    workerPermitLimiter.release()
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -629,21 +627,10 @@ class SplitTransmissionThicknessPackCache(
         deviceTier: DeviceTier,
         availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
     ) {
-        val nextLimit = SharedTextureStreamer.workerCountForDeviceTier(
+        workerPermitLimiter.updateConcurrency(
             deviceTier = deviceTier,
             availableProcessors = availableProcessors,
-        ).coerceAtLeast(1)
-        val toWake = ArrayList<CompletableDeferred<Unit>>()
-        synchronized(lock) {
-            maxConcurrentWorkers = nextLimit
-            while (activeWorkers < maxConcurrentWorkers && pendingWorkerWaiters.isNotEmpty()) {
-                activeWorkers++
-                val _ = toWake.add(pendingWorkerWaiters.removeFirst())
-            }
-        }
-        for (waiter in toWake) {
-            val _ = waiter.complete(Unit)
-        }
+        )
     }
 
     /** Clears all cached CPU-packed results, resets byte accounting, and invalidates in-flight jobs. */
@@ -662,43 +649,6 @@ class SplitTransmissionThicknessPackCache(
         if (ownsScope) {
             workerScope.cancel()
         }
-    }
-
-    private suspend fun acquireWorkerPermit() {
-        val waiter: CompletableDeferred<Unit>? = synchronized(lock) {
-            if (activeWorkers < maxConcurrentWorkers) {
-                activeWorkers++
-                null
-            } else {
-                CompletableDeferred<Unit>().also { pendingWorkerWaiters.addLast(it) }
-            }
-        }
-        if (waiter != null) {
-            try {
-                waiter.await()
-            } catch (e: CancellationException) {
-                val handedOff = synchronized(lock) {
-                    val removed = pendingWorkerWaiters.remove(waiter)
-                    !removed && waiter.isCompleted
-                }
-                if (handedOff) {
-                    releaseWorkerPermit()
-                }
-                throw e
-            }
-        }
-    }
-
-    private fun releaseWorkerPermit() {
-        val nextToWake: CompletableDeferred<Unit>? = synchronized(lock) {
-            if (activeWorkers <= maxConcurrentWorkers && pendingWorkerWaiters.isNotEmpty()) {
-                pendingWorkerWaiters.removeFirst()
-            } else {
-                activeWorkers = (activeWorkers - 1).coerceAtLeast(0)
-                null
-            }
-        }
-        val _ = nextToWake?.complete(Unit)
     }
 
     private fun putLocked(
@@ -737,7 +687,9 @@ class SplitTransmissionThicknessPackCache(
     }
 
     companion object {
-        const val DEFAULT_MAX_ENTRIES: Int = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_ENTRIES
-        const val DEFAULT_MAX_BYTES: Long = RenderMemoryBudget.DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES
+        const val DEFAULT_MAX_ENTRIES: Int =
+            RenderMemoryBudget.DEFAULT_MAX_SPLIT_TRANSMISSION_THICKNESS_PACK_ENTRIES
+        const val DEFAULT_MAX_BYTES: Long =
+            RenderMemoryBudget.DEFAULT_MAX_SPLIT_TRANSMISSION_THICKNESS_PACK_BYTES
     }
 }
