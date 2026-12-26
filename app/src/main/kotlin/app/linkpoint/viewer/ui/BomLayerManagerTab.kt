@@ -113,6 +113,16 @@ fun BomLayerManagerTab(
     onBackToOutfits: (() -> Unit)? = null,
 ) {
     LocalOutfitsRecompositionObserver.current?.onBomLayerManagerTabComposed()
+    val inventoryLocked = rememberRlvaInventoryLocked(host)
+    if (inventoryLocked) {
+        OutfitsRlvaLockedPlaceholder(
+            host = host,
+            title = stringResource(R.string.bom_layer_manager_title),
+            testTag = "bom_layer_manager_rlva_locked",
+            modifier = modifier,
+        )
+        return
+    }
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val liveMap by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
