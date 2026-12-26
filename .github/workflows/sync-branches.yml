@@ -213,7 +213,6 @@ jobs:
             :app:assembleDebug \
             :app:assembleRelease \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \

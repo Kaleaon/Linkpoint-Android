@@ -1278,7 +1278,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         gradle_idx, gradle_step = gradle_steps[0]
         self.assertEqual(gradle_step.get("id"), required_test_step_id)
         gradle_run = str(gradle_step.get("run") or "")
-        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
+        self.assertNotIn("-Plinkpoint.ccachePath=", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
         self.assertLess(restore_idx, gradle_idx)
@@ -1347,6 +1347,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":viewer-data:compileDebugKotlin",
             ":media-audio:compileDebugKotlin",
             ":viewer-host:compileDebugKotlin",
+            ":app:compileFilamentMaterials",
             ":app:compileDebugKotlin",
             ":app:compileDebugUnitTestKotlin",
             ":app:mergeDexBenchmark",
@@ -1401,6 +1402,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         for task in (
             ":app:verifyDesignTokensParity",
             ":app:testNativeTexcomp",
+            ":app:testNativeOcclusion",
             ":app:testNativeJ2k",
             ":app:testNativeVorbis",
             ":viewer-contracts:testDebugUnitTest",
@@ -2576,6 +2578,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "CCACHE_MAXSIZE=2G",
             "CCACHE_COMPRESS=1",
             "CCACHE_NOHASHDIR=1",
+            "CCACHE_COMPILERCHECK=content",
             "CCACHE_BASEDIR=",
             "CCACHE_PATH=",
         ):
@@ -3077,7 +3080,7 @@ fi
                     self.assertNotIn("if", gradle_steps[1][1])
                 for gradle_idx, gradle_step in gradle_steps:
                     gradle_run = str(gradle_step.get("run") or "")
-                    self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
+                    self.assertNotIn("-Plinkpoint.ccachePath=", gradle_run)
                     self.assertIn("--dependency-verification=strict", gradle_run)
                     if job_id == "import-build-compile":
                         self.assertIn("-Plinkpoint.debugAbis=x86_64", gradle_run)
@@ -3140,7 +3143,7 @@ fi
         self.assertIn(":app:assembleDebug", sync_gradle_run)
         self.assertIn(":app:assembleRelease", sync_gradle_run)
         self.assertIn("-Plinkpoint.debugAbis=x86_64", sync_gradle_run)
-        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", sync_gradle_run)
+        self.assertNotIn("-Plinkpoint.ccachePath=", sync_gradle_run)
         expected_sync_config_paths = [
             "${{ runner.temp }}/sync-verify-staging/import-build/.gradle/configuration-cache",
             "~/.gradle/caches/*/dependencies-accessors",
@@ -3269,7 +3272,8 @@ fi
                     for s in steps
                     if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
                 ]
-                self.assertTrue(any("-Plinkpoint.ccachePath=$(command -v ccache)" in r for r in gradle_runs))
+                self.assertTrue(len(gradle_runs) >= 1)
+                self.assertTrue(all("-Plinkpoint.ccachePath=" not in r for r in gradle_runs))
                 ccache_saves = [
                     s for s in steps
                     if isinstance(s, dict)

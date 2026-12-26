@@ -17,6 +17,7 @@ import app.linkpoint.buildlogic.StageFilamentMaterialsAssetsTask
 import app.linkpoint.buildlogic.StampManifestBugReportKeyTask
 import app.linkpoint.buildlogic.StampReleaseManifestTask
 import app.linkpoint.buildlogic.TestNativeJ2kTask
+import app.linkpoint.buildlogic.TestNativeOcclusionTask
 import app.linkpoint.buildlogic.TestNativeTexcompTask
 import app.linkpoint.buildlogic.TestNativeVorbisTask
 import app.linkpoint.buildlogic.TestSkinContractsVerifierTask
@@ -79,12 +80,16 @@ val resolvedCcachePathProvider =
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .orElse(
+                pathCcacheProvider
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() },
+            )
+            .orElse(
                 providers
                     .environmentVariable("CCACHE_PATH")
                     .map { it.trim() }
                     .filter { it.isNotEmpty() },
             )
-            .orElse(pathCcacheProvider.map { it.trim() })
             .orElse("")
     }
 val isImportBuild = isImportBuild(project)
@@ -110,6 +115,9 @@ val hasAnyUnitTestSources = hasAppTestSources || hasAppBenchmarkTestSources
 val nativeTexcompTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_test.cpp")
 val hasNativeTexcompTestSource =
     !isImportBuild && nativeTexcompTestSource.asFile.isFile
+val nativeOcclusionTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_occlusion_test.cpp")
+val hasNativeOcclusionTestSource =
+    !isImportBuild && nativeOcclusionTestSource.asFile.isFile
 val nativeJ2kTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_test.cpp")
 val nativeJ2kCorpusDir = rootProjectDir.dir("core/src/test/resources/j2k")
 val hasNativeJ2kTestSource =
@@ -1067,6 +1075,25 @@ if (!isImportBuild) {
             null
         }
 
+    val testNativeOcclusion =
+        if (hasNativeOcclusionTestSource) {
+            tasks.register<TestNativeOcclusionTask>("testNativeOcclusion") {
+                group = "verification"
+                description = "Compiles and runs host C++17 tests for linkpoint_occlusion using CXX or c++."
+                headerFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_occlusion.h"))
+                sourceFile.set(layout.projectDirectory.file("src/main/cpp/linkpoint_occlusion.cpp"))
+                testSourceFile.set(nativeOcclusionTestSource)
+                compilerExecutable.set(hostCxxCompilerProvider)
+                compilerVersion.set(hostCxxCompilerVersionProvider)
+                hostOsName.set(hostOsNameProvider)
+                hostOsArch.set(hostOsArchProvider)
+                outputDir.set(layout.buildDirectory.dir("native-tests/occlusion"))
+                resultFile.set(layout.buildDirectory.file("native-tests/occlusion/test-passed.txt"))
+            }
+        } else {
+            null
+        }
+
     val compileNativeOpenJpegHost =
         if (hasNativeJ2kTestSource) {
             tasks.register<CompileNativeOpenJpegHostTask>("compileNativeOpenJpegHost") {
@@ -1152,6 +1179,7 @@ if (!isImportBuild) {
 
     tasks.named("check") {
         testNativeTexcomp?.let { dependsOn(it) }
+        testNativeOcclusion?.let { dependsOn(it) }
         testNativeJ2k?.let { dependsOn(it) }
         testNativeVorbis?.let { dependsOn(it) }
     }
