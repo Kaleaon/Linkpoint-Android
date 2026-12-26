@@ -2433,6 +2433,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune 磁贴</string>
     <string name="settings_theme_combo_mojave_amber_label">莫哈韦琥珀</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">野战手册</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">单色</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">避难所蓝</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">拟物化</string>
     <string name="settings_theme_combo_stargate_atlantis_label">亚特兰蒂斯</string>

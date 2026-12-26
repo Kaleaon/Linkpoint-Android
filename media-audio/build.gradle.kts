@@ -50,7 +50,6 @@ dependencies {
     implementation(libs.androidx.tracing)
     implementation(libs.androidx.core.telecom)
     implementation(libs.androidx.lifecycle.common)
-    implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     // api: public LinkpointAudioProcessingFactory extends org.webrtc.AudioProcessingFactory,

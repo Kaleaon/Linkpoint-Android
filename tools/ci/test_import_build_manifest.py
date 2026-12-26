@@ -58,6 +58,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 "app/src/main/",
                 "app/src/debug/",
                 "build-logic/",
+                "wear-contract/src/main/",
                 "core/src/main/",
                 "core/src/mcpSchema/",
                 "viewer-contracts/src/main/",
@@ -83,6 +84,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         self.assertIn(".gitattributes", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("LICENSE", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn(".gitignore", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("wear-contract/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("app/google-services.json", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("viewer-contracts/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("world/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
@@ -117,6 +119,8 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
             "build-logic/build.gradle.kts",
             "build-logic/settings.gradle.kts",
             "build-logic/src/main/kotlin/app/linkpoint/buildlogic/LinkpointBuildLogicPlugin.kt",
+            "wear-contract/build.gradle.kts",
+            "wear-contract/src/main/kotlin/app/linkpoint/core/wear/WearDataLayerContract.kt",
             "core/src/main/kotlin/Core.kt",
             "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpProtocol.kt",
             "core/src/mcpSchema/kotlin/app/linkpoint/core/mcp/McpAppFunctionsSchema.kt",

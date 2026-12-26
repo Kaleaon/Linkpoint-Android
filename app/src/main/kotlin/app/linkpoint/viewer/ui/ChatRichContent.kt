@@ -2033,7 +2033,7 @@ private fun ImComposeResidentCard(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
-            .testTag("im_compose_resident_row_${item.agentId}"),
+            .testTagForPersonId("im_compose_resident_row", item.agentId),
     ) {
         Row(
             modifier = Modifier
@@ -2062,7 +2062,7 @@ private fun ImComposeResidentCard(
                                 Modifier
                             },
                         )
-                        .testTag("im_compose_avatar_${item.agentId}"),
+                        .testTagForPersonId("im_compose_avatar", item.agentId),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (showMonogram) {
@@ -2101,12 +2101,9 @@ private fun ImComposeResidentCard(
                                 allowOnRetroBevel = true,
                             )
                             .semantics { contentDescription = dotCd }
-                            .testTag(
-                                if (isOnline) {
-                                    "im_compose_online_dot_${item.agentId}"
-                                } else {
-                                    "im_compose_offline_dot_${item.agentId}"
-                                },
+                            .testTagForPersonId(
+                                if (isOnline) "im_compose_online_dot" else "im_compose_offline_dot",
+                                item.agentId,
                             ),
                     )
                 }
@@ -2143,7 +2140,7 @@ private fun ImComposeResidentCard(
                         containerColor = cs.surfaceContainer,
                         // guardrail-allow-literal-content-padding: compact distance badge pill
                         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.testTag("im_compose_distance_pill_${item.agentId}"),
+                        modifier = Modifier.testTagForPersonId("im_compose_distance_pill", item.agentId),
                     ) {
                         Text(
                             text = distanceLabel,
@@ -2161,7 +2158,7 @@ private fun ImComposeResidentCard(
                             label = friendBadgeLabel,
                             tone = StatusBadgeTone.POSITIVE,
                             stateDescriptionText = friendBadgeLabel,
-                            modifier = Modifier.testTag("im_compose_friend_badge_${item.agentId}"),
+                            modifier = Modifier.testTagForPersonId("im_compose_friend_badge", item.agentId),
                         )
                     }
 
@@ -2172,7 +2169,7 @@ private fun ImComposeResidentCard(
                                 .background(cs.surfaceContainerHigh)
                                 .padding(horizontal = 8.dp, vertical = 4.dp)
                                 .semantics { contentDescription = pendingCd }
-                                .testTag("im_compose_pending_badge_${item.agentId}"),
+                                .testTagForPersonId("im_compose_pending_badge", item.agentId),
                         ) {
                             Text(
                                 text = pendingLabel,
@@ -2189,7 +2186,7 @@ private fun ImComposeResidentCard(
                             label = offeredLabel,
                             tone = StatusBadgeTone.NEUTRAL,
                             stateDescriptionText = offeredLabel,
-                            modifier = Modifier.testTag("im_compose_offered_badge_${item.agentId}"),
+                            modifier = Modifier.testTagForPersonId("im_compose_offered_badge", item.agentId),
                         )
                     }
 
@@ -2201,7 +2198,7 @@ private fun ImComposeResidentCard(
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 .semantics { contentDescription = addActionCd }
-                                .testTag("im_compose_add_friend_button_${item.agentId}"),
+                                .testTagForPersonId("im_compose_add_friend_button", item.agentId),
                         ) {
                             Text(
                                 text = addActionLabel,
@@ -2226,7 +2223,7 @@ private fun ImComposeResidentCard(
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .semantics { contentDescription = imActionCd }
-                        .testTag("im_compose_im_button_${item.agentId}"),
+                        .testTagForPersonId("im_compose_im_button", item.agentId),
                 ) {
                     Text(
                         text = imActionLabel,
@@ -2468,7 +2465,7 @@ internal fun ConferenceParticipantPickerSheet(
                                     )
                                 }
                             },
-                            modifier = Modifier.testTag("conference_picker_selected_chip_$selectedId"),
+                            modifier = Modifier.testTagForPersonId("conference_picker_selected_chip", selectedId),
                         )
                     }
                 }
@@ -2506,7 +2503,7 @@ internal fun ConferenceParticipantPickerSheet(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 60.dp)
-                                .testTag("conference_picker_row_${suggestion.agentId}"),
+                                .testTagForPersonId("conference_picker_row", suggestion.agentId),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -2550,7 +2547,7 @@ internal fun ConferenceParticipantPickerSheet(
                                         checked = isSelected,
                                         enabled = !isSubmitting,
                                         onCheckedChange = { toggleResident(suggestion.agentId, suggestion.name) },
-                                        modifier = Modifier.testTag("conference_picker_checkbox_${suggestion.agentId}"),
+                                        modifier = Modifier.testTagForPersonId("conference_picker_checkbox", suggestion.agentId),
                                     )
                                 },
                             )

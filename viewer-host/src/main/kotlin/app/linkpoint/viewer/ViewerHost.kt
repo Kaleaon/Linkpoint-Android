@@ -1397,7 +1397,12 @@ class ViewerHost(
                 purgePriority = 12,
                 perGridBytesProvider = { trackJournalStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 reclaimer = { bytesToFree ->
-                    trackJournalStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
+                    trackJournalStoreRef?.reclaimBytes(
+                        bytesToFree = bytesToFree,
+                        onAccountReclaimed = { reclaimedScope ->
+                            parcelAudioRef?.clearInMemoryTrackJournalIfAccountMatches(reclaimedScope)
+                        },
+                    ) ?: PurgeResult()
                 },
                 clearLifecycle = ExternalStorageClearLifecycle.CLEARED_ON_GRID_CLEAR,
             ),
@@ -4782,8 +4787,10 @@ class ViewerHost(
         autoReconnectActive = isAutoReconnectActive(),
     )
 
-    fun isAnySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() ||
-        worldSession.value != null ||
+    fun isPrimarySessionActiveOrReconnecting(): Boolean = isLindenSessionActiveOrReconnecting() ||
+        worldSession.value != null
+
+    fun isAnySessionActiveOrReconnecting(): Boolean = isPrimarySessionActiveOrReconnecting() ||
         companionSessionManager.hasActiveCompanionSessions()
 
     private fun resolveActiveGrid(): Grid {
@@ -4826,7 +4833,7 @@ class ViewerHost(
         val _ = syncActiveGridStateInMemory(
             clearUntilRelogGroupSnoozes = clearUntilRelogGroupSnoozes,
         )
-        if (isAnySessionActiveOrReconnecting()) return
+        if (isPrimarySessionActiveOrReconnecting()) return
         trackGridCacheJob(
             scope.launch(Dispatchers.IO) {
                 switchActiveGridCacheToResolvedLocked(
@@ -4864,7 +4871,7 @@ class ViewerHost(
     fun syncActiveGridStateInMemory(
         clearUntilRelogGroupSnoozes: Boolean = false,
     ): Grid {
-        val sessionActive = isAnySessionActiveOrReconnecting()
+        val sessionActive = isPrimarySessionActiveOrReconnecting()
         val effectiveGrid = resolveActiveGrid()
         _activeGrid.value = effectiveGrid
         if (sessionActive) {
@@ -4899,7 +4906,7 @@ class ViewerHost(
     suspend fun switchActiveGridCacheForResolvedGridLocked(
         clearUntilRelogGroupSnoozes: Boolean = false,
     ): Boolean {
-        if (isAnySessionActiveOrReconnecting()) return false
+        if (isPrimarySessionActiveOrReconnecting()) return false
         val effectiveGrid = resolveActiveGrid()
         _activeGrid.value = effectiveGrid
         val previousCacheKey = caches.activeGridKey()
@@ -6964,6 +6971,7 @@ class ViewerHost(
             ),
         )
         session.setVipFriendIds(vipFriendIds.value)
+        session.animFetcher = animations
         // Delegate local chat typing animation to client AO TYPING slot when enabled and active.
         syncTypingSettingsToSession()
         session.typingAnimationOverrideProvider = {
@@ -16185,7 +16193,7 @@ class ViewerHost(
                 scope.launch(Dispatchers.IO) {
                     gridCacheMutex.withLock {
                         if ((isSelectedOrActive || oldCacheKey == caches.activeGridKey()) &&
-                            !isAnySessionActiveOrReconnecting()
+                            !isPrimarySessionActiveOrReconnecting()
                         ) {
                             val _ = switchActiveGridCacheForResolvedGridLocked()
                         }
@@ -19488,6 +19496,7 @@ class ViewerHost(
                 session = ViewerSessionStudioPlanAdapter(session),
                 manifestStore = studioBuildSyncManifestStore,
                 accountScope = activeAccountKey(),
+                assetBatchConcurrency = prefs.deviceTierDefaults.assetBatchConcurrency,
             )
             val preflight = coordinator.evaluatePreflight(project)
             if (!preflight.canRez) {

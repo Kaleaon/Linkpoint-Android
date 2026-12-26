@@ -125,6 +125,8 @@ fun LslBridgeControlsContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val ctx = LocalContext.current
     var showSetupGuide by rememberSaveable { mutableStateOf(false) }
     var copiedFeedback by rememberSaveable { mutableStateOf(false) }
@@ -263,7 +265,7 @@ fun LslBridgeControlsContent(
             )
 
             AdaptiveCompactActionRow(
-                spacing = 8.dp,
+                spacing = density.compactSpacing,
                 primaryAction = { buttonModifier ->
                     ThemedButton(
                         onClick = onReconnect,
