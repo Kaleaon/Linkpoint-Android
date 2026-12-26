@@ -14,6 +14,7 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
@@ -98,6 +99,7 @@ class ObjectBuyDeliveryAndSyncTest {
     fun copyAndContentsPurchasesPreserveLiveBulkUpdateInventoryWithoutFallbackFetch() = runBlocking {
         val sim = FakeSim()
         val fetchedFolders = CopyOnWriteArrayList<UUID>()
+        val onCreateFolder = AtomicReference<(() -> Unit)?>(null)
         val http = object : Http {
             override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
 
@@ -145,11 +147,14 @@ class ObjectBuyDeliveryAndSyncTest {
                     )
                 }
 
-                url.startsWith("https://sim.test/ais/") && method == "POST" -> HttpResponse(
-                    201,
-                    """{"_embedded":{"categories":[{"category_id":"$createdFolderId","name":"Vendor Pack"}]}}"""
-                        .toByteArray(Charsets.UTF_8),
-                )
+                url.startsWith("https://sim.test/ais/") && method == "POST" -> {
+                    onCreateFolder.getAndSet(null)?.invoke()
+                    HttpResponse(
+                        201,
+                        """{"_embedded":{"categories":[{"category_id":"$createdFolderId","name":"Vendor Pack"}]}}"""
+                            .toByteArray(Charsets.UTF_8),
+                    )
+                }
 
                 else -> HttpResponse(404, ByteArray(0))
             }
@@ -164,6 +169,19 @@ class ObjectBuyDeliveryAndSyncTest {
             }
             session.fetchInventoryFolder(receivedId)
             val fetchesAfterPrime = fetchedFolders.size
+
+            // A stale preview must never buy a different object that reused the local ID.
+            val staleObjectId = UUID.randomUUID()
+            session.scene.putForTest(SimObject(localId = 2099L, fullId = UUID.randomUUID()))
+            sim.packets.clear()
+            val stale = session.buyObjectAsync(
+                localId = 2099L,
+                saleType = 2,
+                salePrice = 0,
+                objectId = staleObjectId,
+            )
+            assertTrue(stale is BuyObjectResult.InvalidSale)
+            assertFalse(sim.packets.any { it.first == Msg.ObjectBuy })
 
             // 1. Copy (saleType == 2) purchase receives live BulkUpdateInventory -> no fallback fetch
             val copyItemId = UUID.randomUUID()
@@ -210,6 +228,22 @@ class ObjectBuyDeliveryAndSyncTest {
                 fetchesAfterPrime,
                 fetchedFolders.size,
             )
+            // The target still matched at preparation, then its local ID was recycled
+            // while creating the Contents delivery folder through AIS.
+            val originalId = UUID.randomUUID()
+            session.scene.putForTest(SimObject(localId = 2098L, fullId = originalId))
+            onCreateFolder.set {
+                session.scene.putForTest(SimObject(localId = 2098L, fullId = UUID.randomUUID()))
+            }
+            sim.packets.clear()
+            val recycled = session.buyObjectAsync(
+                localId = 2098L,
+                saleType = 3,
+                salePrice = 0,
+                objectId = originalId,
+            )
+            assertTrue(recycled is BuyObjectResult.InvalidSale)
+            assertFalse(sim.packets.any { it.first == Msg.ObjectBuy })
         } finally {
             val _ = runCatching { session.logout() }
             sim.close()

@@ -272,7 +272,8 @@ fun ObjectBuySheet(
     val liveObj = session.scene.get(hit.obj.localId) ?: hit.obj
     val resolvedHit = resolveLinksetRootHit(session.scene, hit, liveObj)
     val obj = resolvedHit.obj
-    val targetId = resolvedHit.fullId ?: obj.fullId
+    // The inspected sale is bound to its original UUID, not a recycled local prim ID.
+    val targetId = props.objectId
 
     var submitting by remember(obj.localId) { mutableStateOf(false) }
     var feedbackError by remember(obj.localId) { mutableStateOf<String?>(null) }
@@ -292,7 +293,7 @@ fun ObjectBuySheet(
     LaunchedEffect(obj.localId, targetId, loadAttempt) {
         loadedContents = null
         contentsError = null
-        if (targetId == null) {
+        if (targetId == UUID(0L, 0L) || obj.fullId != targetId) {
             contentsError = resources.getString(R.string.world_object_buy_error_missing_id)
             return@LaunchedEffect
         }
@@ -373,7 +374,7 @@ fun ObjectBuySheet(
             insufficientBalanceError = false
         }
     }
-    val canConfirm = ObjectBuySheetLogic.canConfirmPurchase(
+    val canConfirm = obj.fullId == targetId && ObjectBuySheetLogic.canConfirmPurchase(
         price = price,
         saleType = props.saleType,
         balance = balance,
