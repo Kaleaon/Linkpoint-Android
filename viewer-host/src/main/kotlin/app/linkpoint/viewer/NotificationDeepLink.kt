@@ -16,7 +16,8 @@ data class NotificationDeepLink(
 ) {
     fun toExtrasMap(): Map<String, String> = buildMap {
         put(EXTRA_DESTINATION, destination.wireValue)
-        targetId?.let { put(EXTRA_TARGET_ID, it.toString()) }
+        targetId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+            ?.let { put(EXTRA_TARGET_ID, it.toString()) }
         displayName?.takeIf { it.isNotBlank() }?.let { put(EXTRA_DISPLAY_NAME, it) }
         if (showNotices) put(EXTRA_SHOW_NOTICES, "true")
         if (reconnect) put(EXTRA_RECONNECT, "true")
@@ -45,6 +46,7 @@ data class NotificationDeepLink(
             val dest = NotificationDestination.fromWireValue(destination) ?: return null
             val parsedUuid = targetId?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
                 runCatching { UUID.fromString(raw) }.getOrNull()
+                    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
             }
             val cleanName = displayName?.trim()?.takeIf { it.isNotEmpty() }
             val parsedShowNotices = showNotices.equals("true", ignoreCase = true)

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -18,6 +19,18 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import java.util.Locale
+import kotlin.math.abs
+
+/**
+ * Interaction density mode for [LayoutInvariantChecker] minimum interactive target sizing.
+ *
+ * - [TOUCH]: Standard mobile/tablet touch-first 48dp minimum interactive target (default).
+ * - [DESKTOP_POINTER]: Compact desktop mouse/keyboard pointer density with a 32dp minimum target.
+ */
+enum class LayoutInteractionMode(val minTargetDp: Float) {
+    TOUCH(48.0f),
+    DESKTOP_POINTER(32.0f),
+}
 
 /**
  * Independent layout invariant rules enforced by [LayoutInvariantChecker].
@@ -136,6 +149,8 @@ object LayoutInvariantChecker {
         val inPannableViewport: Boolean,
         val inOverlayOptOut: Boolean,
         val hasSatisfiedClickableAncestor: Boolean,
+        val minTouchTargetDp: Float = MIN_TOUCH_TARGET_DP,
+        val isPopupRoot: Boolean = false,
         val inCriticalControl: Boolean = false,
         val checkMidWordWrap: Boolean = false,
     )
@@ -180,6 +195,7 @@ object LayoutInvariantChecker {
         fontScale: Float = 1.0f,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        interactionMode: LayoutInteractionMode = LayoutInteractionMode.TOUCH,
         checkMidWordWrap: Boolean = viewportWidthDp < 360f || fontScale >= 1.5f,
     ): List<LayoutInvariantViolation> {
         val violations = mutableListOf<LayoutInvariantViolation>()
@@ -227,16 +243,30 @@ object LayoutInvariantChecker {
                 detail = "surface root has zero bounds (${formatDp(rootWidthDp)}x${formatDp(rootHeightDp)}dp)",
             )
         }
+        val isPopupRoot = targetRootNode.config.contains(SemanticsProperties.IsPopup)
         val rootLeftDp = targetRootNode.positionInRoot.x / pxPerDp
         val rootRightDp = rootLeftDp + rootWidthDp
-        if (rootLeftDp < -OVERFLOW_TOLERANCE_DP || rootRightDp > viewportWidthDp + OVERFLOW_TOLERANCE_DP) {
-            addViolation(
-                rule = LayoutInvariantRule.HORIZONTAL_OVERFLOW,
-                nodeDescriptor = rootDescriptor,
-                detail = "surface root horizontally overflows viewport " +
-                    "(unclipped=[${formatDp(rootLeftDp)}..${formatDp(rootRightDp)}]dp, " +
-                    "viewportWidthDp=$viewportWidthDp)",
-            )
+        val rootHorizontalBoundsDp = if (isPopupRoot && rootWidthDp > 0f) {
+            if (rootWidthDp > viewportWidthDp + OVERFLOW_TOLERANCE_DP) {
+                addViolation(
+                    rule = LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                    nodeDescriptor = rootDescriptor,
+                    detail = "popup surface root wider than viewport " +
+                        "(width=${formatDp(rootWidthDp)}dp, viewportWidthDp=$viewportWidthDp)",
+                )
+            }
+            FloatRangeDp(rootLeftDp, rootRightDp)
+        } else {
+            if (rootLeftDp < -OVERFLOW_TOLERANCE_DP || rootRightDp > viewportWidthDp + OVERFLOW_TOLERANCE_DP) {
+                addViolation(
+                    rule = LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                    nodeDescriptor = rootDescriptor,
+                    detail = "surface root horizontally overflows viewport " +
+                        "(unclipped=[${formatDp(rootLeftDp)}..${formatDp(rootRightDp)}]dp, " +
+                        "viewportWidthDp=$viewportWidthDp)",
+                )
+            }
+            FloatRangeDp(0f, viewportWidthDp)
         }
 
         val rootScope = TraversalScope(
@@ -248,7 +278,7 @@ object LayoutInvariantChecker {
             viewportHeightDp = viewportHeightDp,
             pxPerDp = pxPerDp,
             primaryControlTags = emptySet(),
-            activeHorizontalBoundsDp = FloatRangeDp(0f, viewportWidthDp),
+            activeHorizontalBoundsDp = rootHorizontalBoundsDp,
             horizontalScrollViewportDp = null,
             verticalScrollViewportDp = null,
             inHorizontalScroll = false,
@@ -256,6 +286,8 @@ object LayoutInvariantChecker {
             inPannableViewport = false,
             inOverlayOptOut = false,
             hasSatisfiedClickableAncestor = false,
+            minTouchTargetDp = interactionMode.minTargetDp,
+            isPopupRoot = isPopupRoot,
             checkMidWordWrap = checkMidWordWrap,
         )
 
@@ -594,6 +626,8 @@ object LayoutInvariantChecker {
             siblingIndex = siblingIndex,
             pxPerDp = scope.pxPerDp,
             primaryControlTags = scope.primaryControlTags,
+            minTouchTargetDp = scope.minTouchTargetDp,
+            applyRootTransformScale = scope.isPopupRoot,
         )
         val isPrimaryVerticalScrollContainer = nodeHasVerticalScrollAxis &&
             nodeHasCollectionInfo &&
@@ -898,7 +932,8 @@ object LayoutInvariantChecker {
     }
 
     /**
-     * Rule: Minimum 48dp touch target on interactive controls without a qualifying clickable ancestor.
+     * Rule: Minimum interactive target size on interactive controls without a qualifying clickable
+     * ancestor (48dp in [LayoutInteractionMode.TOUCH], 32dp in [LayoutInteractionMode.DESKTOP_POINTER]).
      */
     private fun checkMinTouchTargetRule(
         metrics: NodeMetrics,
@@ -909,13 +944,15 @@ object LayoutInvariantChecker {
             !scope.hasSatisfiedClickableAncestor &&
             !metrics.meetsMinTouchTarget
         ) {
+            val minDp = scope.minTouchTargetDp
+            val minDpLabel = if (minDp == minDp.toInt().toFloat()) "${minDp.toInt()}" else formatDp(minDp)
             violations += makeViolation(
                 scope = scope,
                 rule = LayoutInvariantRule.MIN_TOUCH_TARGET,
                 nodeDescriptor = metrics.descriptor,
-                detail = "interactive node smaller than 48dp on ${metrics.descriptor} " +
+                detail = "interactive node smaller than ${minDpLabel}dp on ${metrics.descriptor} " +
                     "(touchSize=${formatDp(metrics.effectiveTouchWidthDp)}x" +
-                    "${formatDp(metrics.effectiveTouchHeightDp)}dp, min=48x48dp)",
+                    "${formatDp(metrics.effectiveTouchHeightDp)}dp, min=${minDpLabel}x${minDpLabel}dp)",
             )
         }
     }
@@ -984,6 +1021,8 @@ object LayoutInvariantChecker {
             siblingIndex = siblingIndex,
             pxPerDp = scope.pxPerDp,
             primaryControlTags = scope.primaryControlTags,
+            minTouchTargetDp = scope.minTouchTargetDp,
+            applyRootTransformScale = scope.isPopupRoot,
         )
         if (!m.isVisible || m.isOverlayOptOutNode) return
         val cfg = node.config
@@ -1226,6 +1265,8 @@ object LayoutInvariantChecker {
         siblingIndex: Int,
         pxPerDp: Float,
         primaryControlTags: Set<String>,
+        minTouchTargetDp: Float = MIN_TOUCH_TARGET_DP,
+        applyRootTransformScale: Boolean = false,
     ): NodeMetrics {
         val nodeConfig = node.config
         val nodeTag = nodeConfig.getOrNull(SemanticsProperties.TestTag)
@@ -1249,8 +1290,8 @@ object LayoutInvariantChecker {
         val isInteractive = (isClickable || isInteractiveRole) &&
             !isInlineTextLink &&
             !nodeConfig.contains(SemanticsProperties.Disabled)
-        val meetsMinTouchTarget = effectiveTouchWidthDp >= MIN_TOUCH_TARGET_DP - TOUCH_TARGET_TOLERANCE_DP &&
-            effectiveTouchHeightDp >= MIN_TOUCH_TARGET_DP - TOUCH_TARGET_TOLERANCE_DP
+        val meetsMinTouchTarget = effectiveTouchWidthDp >= minTouchTargetDp - TOUCH_TARGET_TOLERANCE_DP &&
+            effectiveTouchHeightDp >= minTouchTargetDp - TOUCH_TARGET_TOLERANCE_DP
 
         val textEntries = nodeConfig.getOrNull(SemanticsProperties.Text)
         val hasNonBlankText = textEntries?.any { it.text.isNotBlank() } == true
@@ -1261,10 +1302,24 @@ object LayoutInvariantChecker {
             textEntries != null ||
             hasEditableText
 
+        var rootScaleX = 1f
+        var rootScaleY = 1f
+        if (applyRootTransformScale) {
+            val coords = node.layoutInfo.coordinates
+            if (coords.isAttached) {
+                val origin = coords.localToRoot(Offset.Zero)
+                val unitX = coords.localToRoot(Offset(100f, 0f))
+                val unitY = coords.localToRoot(Offset(0f, 100f))
+                val measuredScaleX = abs(unitX.x - origin.x) / 100f
+                val measuredScaleY = abs(unitY.y - origin.y) / 100f
+                if (measuredScaleX > 0f) rootScaleX = measuredScaleX
+                if (measuredScaleY > 0f) rootScaleY = measuredScaleY
+            }
+        }
         val unclippedLeftDp = node.positionInRoot.x / pxPerDp
         val unclippedTopDp = node.positionInRoot.y / pxPerDp
-        val unclippedRightDp = unclippedLeftDp + widthDp
-        val unclippedBottomDp = unclippedTopDp + heightDp
+        val unclippedRightDp = unclippedLeftDp + widthDp * rootScaleX
+        val unclippedBottomDp = unclippedTopDp + heightDp * rootScaleY
 
         val visibleBounds = node.boundsInRoot
         val visibleLeftDp = visibleBounds.left / pxPerDp
