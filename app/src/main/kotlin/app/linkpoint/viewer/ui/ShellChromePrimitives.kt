@@ -2602,10 +2602,33 @@ internal interface AdaptiveShellRailScope : ColumnScope {
     ): Modifier
 }
 
+/**
+ * Preserve the normal overflow step, but finish at the actual edge when it would land
+ * in the small range where the rail has already hidden its overflow control.
+ */
+internal fun resolveRailOverflowScrollDelta(
+    value: Int,
+    maxValue: Int,
+    requestedDelta: Float,
+    overflowThresholdPx: Int,
+): Float {
+    if (maxValue !in 1 until Int.MAX_VALUE || !requestedDelta.isFinite() || requestedDelta == 0f) return 0f
+    val current = value.coerceIn(0, maxValue).toFloat()
+    val max = maxValue.toFloat()
+    val target = (current + requestedDelta).coerceIn(0f, max)
+    val threshold = overflowThresholdPx.coerceAtLeast(0).toFloat()
+    val destination = when {
+        requestedDelta > 0f && max - target <= threshold -> max
+        requestedDelta < 0f && target <= threshold -> 0f
+        else -> target
+    }
+    return destination - current
+}
+
 @Composable
 private fun AdaptiveRailOverflowButton(
     isTop: Boolean,
-    scrollState: ScrollState,
+    onScrollBy: (Float) -> Unit,
     fadeColor: Color,
     modifier: Modifier = Modifier,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
@@ -2613,7 +2636,6 @@ private fun AdaptiveRailOverflowButton(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val scope = rememberCoroutineScope()
     val interactionSource = remember { MutableInteractionSource() }
     val stepPx = with(LocalDensity.current) { 144.dp.toPx() }
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
@@ -2667,7 +2689,7 @@ private fun AdaptiveRailOverflowButton(
                 indication = ripple(),
                 role = Role.Button,
             ) {
-                val _ = scope.launch { scrollState.animateScrollBy(scrollDelta) }
+                onScrollBy(scrollDelta)
             }
             .testTag(tag),
         contentAlignment = alignment,
@@ -2828,6 +2850,20 @@ internal fun ScrollableShellRail(
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val overflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
+    // The overflow control may leave composition before its animation reaches the edge.
+    // Own the action in the parent rail so removing that control cannot cancel scrolling.
+    val scrollByOverflow: (Float) -> Unit = { requestedDelta ->
+        val _ = coroutineScope.launch {
+            scrollState.animateScrollBy(
+                resolveRailOverflowScrollDelta(
+                    value = scrollState.value,
+                    maxValue = scrollState.maxValue,
+                    requestedDelta = requestedDelta,
+                    overflowThresholdPx = overflowThresholdPx,
+                ),
+            )
+        }
+    }
     val showTopOverflow by remember(scrollState, overflowThresholdPx) {
         derivedStateOf {
             scrollState.maxValue < Int.MAX_VALUE &&
@@ -2940,7 +2976,7 @@ internal fun ScrollableShellRail(
             if (showTopOverflow) {
                 AdaptiveRailOverflowButton(
                     isTop = true,
-                    scrollState = scrollState,
+                    onScrollBy = scrollByOverflow,
                     fadeColor = overflowFadeColor,
                     surfaceTreatment = surfaceTreatment,
                 )
@@ -3002,7 +3038,7 @@ internal fun ScrollableShellRail(
                 if (showBottomOverflow) {
                     AdaptiveRailOverflowButton(
                         isTop = false,
-                        scrollState = scrollState,
+                        onScrollBy = scrollByOverflow,
                         fadeColor = overflowFadeColor,
                         surfaceTreatment = surfaceTreatment,
                         modifier = Modifier.align(Alignment.BottomCenter),
@@ -3056,6 +3092,20 @@ internal fun AdaptiveM3NavigationRail(
     val scrollState = rememberScrollState()
     val coroutineScope = rememberCoroutineScope()
     val overflowThresholdPx = with(LocalDensity.current) { 12.dp.roundToPx() }
+    // The overflow control may leave composition before its animation reaches the edge.
+    // Own the action in the parent rail so removing that control cannot cancel scrolling.
+    val scrollByOverflow: (Float) -> Unit = { requestedDelta ->
+        val _ = coroutineScope.launch {
+            scrollState.animateScrollBy(
+                resolveRailOverflowScrollDelta(
+                    value = scrollState.value,
+                    maxValue = scrollState.maxValue,
+                    requestedDelta = requestedDelta,
+                    overflowThresholdPx = overflowThresholdPx,
+                ),
+            )
+        }
+    }
     val showTopOverflow by remember(scrollState, overflowThresholdPx) {
         derivedStateOf {
             scrollState.maxValue < Int.MAX_VALUE &&
@@ -3121,7 +3171,7 @@ internal fun AdaptiveM3NavigationRail(
                 if (showTopOverflow) {
                     AdaptiveRailOverflowButton(
                         isTop = true,
-                        scrollState = scrollState,
+                        onScrollBy = scrollByOverflow,
                         fadeColor = overflowFadeColor,
                     )
                 }
@@ -3183,7 +3233,7 @@ internal fun AdaptiveM3NavigationRail(
                     if (showBottomOverflow) {
                         AdaptiveRailOverflowButton(
                             isTop = false,
-                            scrollState = scrollState,
+                            onScrollBy = scrollByOverflow,
                             fadeColor = overflowFadeColor,
                             modifier = Modifier.align(Alignment.BottomCenter),
                         )
