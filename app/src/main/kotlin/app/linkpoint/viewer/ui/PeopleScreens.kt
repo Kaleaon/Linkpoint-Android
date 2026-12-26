@@ -190,8 +190,7 @@ internal fun canLocateFriendOnMap(friend: Friend, selfId: UUID?): Boolean = frie
  * teleport, moderation, conference), and two nil entries would collide on
  * the radar list key. Partial-zero ids are real identities and are kept.
  */
-internal fun nearbyWithIdentity(nearby: List<NearbyAvatar>): List<NearbyAvatar> =
-    nearby.filter { it.id.mostSignificantBits != 0L || it.id.leastSignificantBits != 0L }
+internal fun nearbyWithIdentity(nearby: List<NearbyAvatar>): List<NearbyAvatar> = nearby.filter { it.id.mostSignificantBits != 0L || it.id.leastSignificantBits != 0L }
 
 internal enum class FriendSortOrder(@param:StringRes val labelRes: Int) {
     STATUS(R.string.social_people_friends_sort_status),
