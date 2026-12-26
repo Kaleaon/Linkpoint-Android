@@ -406,7 +406,10 @@ internal class AvatarRenderer(
                 return uploaded
             }
             if (sharedPool.isBackendSwapPinned) {
-                val packed = compacted.faces.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
+                val layout = Geometry.selectConsolidatedVertexLayout(compacted.faces)
+                val packed = compacted.faces.map {
+                    Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool, vertexLayout = layout)
+                }
                 val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
                 sharedPool.attachFilamentPacked(key, compacted.faces, packed)
                 return uploaded
@@ -477,7 +480,10 @@ internal class AvatarRenderer(
                 return uploaded
             }
             if (sharedPool.isBackendSwapPinned) {
-                val packed = faces.map { Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool) }
+                val layout = Geometry.selectConsolidatedVertexLayout(faces)
+                val packed = faces.map {
+                    Geometry.packRiggedFace(it, maxIdx, sharedPool.geometryScratchPool, vertexLayout = layout)
+                }
                 val uploaded = Geometry.uploadPacked(engine, packed, stagingPool = null)
                 sharedPool.attachFilamentPacked(key, faces, packed)
                 return uploaded
