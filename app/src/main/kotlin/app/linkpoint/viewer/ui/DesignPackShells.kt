@@ -738,12 +738,17 @@ private fun PipBoyWorldTelemetryToggleButton(
                 .themedBorder(color = cs.primary, width = borderWidth, shape = buttonShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = LinkpointIcons.Status.Activity,
-                contentDescription = null,
-                tint = if (expanded) activeColors.content else cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Activity,
+                    contentDescription = null,
+                    tint = if (expanded) activeColors.content else cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }

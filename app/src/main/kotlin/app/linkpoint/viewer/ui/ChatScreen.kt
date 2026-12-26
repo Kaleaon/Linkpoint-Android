@@ -1258,7 +1258,6 @@ private fun LocalChatComposerSection(
         errorMessage = commandError,
         onFocusChange = { focused ->
             inputFocused = focused
-            host.worldInput.textInputFocused = focused
         },
         dictationKey = ChatDraftKey.Local,
         isLocalChat = true,
@@ -2662,7 +2661,6 @@ private fun ImChatComposerSection(
         errorMessage = imError,
         onFocusChange = { focused ->
             inputFocused = focused
-            host.worldInput.textInputFocused = focused
         },
         dictationKey = imDraftKey,
         canAutoSend = isConnected || host.canQueueOutboundChat(),
