@@ -13,8 +13,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
@@ -32,10 +36,17 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ScriptDialog
+import app.linkpoint.core.model.ScriptDialogMacroStep
+import app.linkpoint.core.model.ScriptDialogMacroStepKind
+import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.data.ScriptDialogMacro
+import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import org.junit.Assert.assertEquals
@@ -45,6 +56,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.UUID
 
 @OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -264,5 +276,296 @@ class FocusAutoScrollAndPlainChatComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("chat_link_copy_menu").assertIsDisplayed()
+    }
+
+    @Test
+    fun chatEmojiPickerTabsScrollsOffscreenCategoryTabInto320dpViewportOnFocus() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides false) {
+                    Box(modifier = Modifier.size(width = 320.dp, height = 533.dp)) {
+                        ChatEmojiPickerSheet(
+                            recentShortcodes = emptyList(),
+                            onSelectEmoji = {},
+                            onDismiss = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val objectsTab = composeRule.onNodeWithTag("chat_emoji_tab_objects")
+        val _ = objectsTab.requestFocus()
+        composeRule.waitForIdle()
+
+        val _ = objectsTab.assertIsFocused()
+        val stripBounds = composeRule.onNodeWithTag("chat_emoji_picker_tabs").getUnclippedBoundsInRoot()
+        val tabBounds = objectsTab.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Focused emoji category tab right edge (${tabBounds.right}) should be within strip right edge (${stripBounds.right})",
+            tabBounds.right <= stripBounds.right + 1.dp,
+        )
+    }
+
+    @Test
+    fun scriptDialogShortcutDeckScrollsOffscreenMacroAndPinnedChipsInto320dpViewportOnFocus() {
+        val objectId = UUID.randomUUID()
+        val labels = listOf("Singles", "Cuddles", "Adjust", "Props", "Texture", "Security")
+        val dialog = ScriptDialog(
+            objectId = objectId,
+            objectName = "Cozy Lounge Sofa",
+            ownerName = "Maya Linden",
+            message = "Choose a pose:",
+            channel = -4242,
+            imageId = UUID(0, 0),
+            buttons = labels,
+        )
+        val macros = List(5) { idx ->
+            ScriptDialogMacro(
+                id = UUID.randomUUID(),
+                name = "Evening Lounge $idx",
+                objectId = objectId,
+                objectName = dialog.objectName,
+                ownerId = dialog.ownerId,
+                steps = listOf(ScriptDialogMacroStep(ScriptDialogMacroStepKind.BUTTON, "Singles")),
+                updatedAtEpochMs = 1_000L + idx,
+            )
+        }
+        val worldInput = WorldInputController()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.width(320.dp)) {
+                    ScriptDialogInteractionContent(
+                        dialog = dialog,
+                        worldInput = worldInput,
+                        isConnected = true,
+                        onSelectButton = {},
+                        onSubmitText = { false },
+                        pinnedLabels = labels,
+                        onTogglePin = {},
+                        macros = macros,
+                        onRunMacro = {},
+                        onDeleteMacro = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val lastMacroChip = composeRule.onNodeWithTag("script_dialog_macro_chip_4")
+        val _ = lastMacroChip.requestFocus()
+        composeRule.waitForIdle()
+
+        val _ = lastMacroChip.assertIsFocused()
+        val macroRowBounds = composeRule.onNodeWithTag("script_dialog_macro_row").getUnclippedBoundsInRoot()
+        val macroChipBounds = lastMacroChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Focused macro chip right edge (${macroChipBounds.right}) should be within strip right edge (${macroRowBounds.right})",
+            macroChipBounds.right <= macroRowBounds.right + 1.dp,
+        )
+
+        val lastPinnedChip = composeRule.onNodeWithTag("script_dialog_pinned_chip_5")
+        val _ = lastPinnedChip.requestFocus()
+        composeRule.waitForIdle()
+
+        val _ = lastPinnedChip.assertIsFocused()
+        val pinnedRowBounds = composeRule.onNodeWithTag("script_dialog_pinned_row").getUnclippedBoundsInRoot()
+        val pinnedChipBounds = lastPinnedChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Focused pinned chip right edge (${pinnedChipBounds.right}) should be within strip right edge (${pinnedRowBounds.right})",
+            pinnedChipBounds.right <= pinnedRowBounds.right + 1.dp,
+        )
+    }
+
+    @Test
+    fun terrainSculptUtilityStripScrollsOffscreenBrushSizeInto320dpViewportOnFocus() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(
+                    modifier = Modifier
+                        .width(320.dp)
+                        .testTag("terrain_320_viewport"),
+                ) {
+                    TerrainSculptDockedPanel(
+                        action = TerraformAction.RAISE,
+                        brushSize = 0,
+                        radiusMeters = 4f,
+                        strengthFraction = 0.25f,
+                        cameraMode = false,
+                        sampleMode = false,
+                        lockedHeightMeters = null,
+                        canTerraform = true,
+                        regionBlocksTerraform = false,
+                        onSelectAction = {},
+                        onSelectBrushSize = {},
+                        onRadiusChange = {},
+                        onStrengthChange = {},
+                        onCameraModeChange = {},
+                        onToggleSampleMode = {},
+                        onClearLockedHeight = {},
+                        onHaptic = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val largeSizeChip = composeRule.onNodeWithTag("terrain_sculpt_size_2")
+        val _ = largeSizeChip.requestFocus()
+        composeRule.waitForIdle()
+
+        val _ = largeSizeChip.assertIsFocused()
+        val viewportBounds = composeRule.onNodeWithTag("terrain_320_viewport").getUnclippedBoundsInRoot()
+        val sizeBounds = largeSizeChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Focused brush size button right edge (${sizeBounds.right}) should be within 320dp viewport right edge (${viewportBounds.right})",
+            sizeBounds.right <= viewportBounds.right + 1.dp,
+        )
+    }
+
+    @Test
+    fun scriptDialogCustomAccessibilityActionsInvokePinUnpinAndDeleteMacro() {
+        val objectId = UUID.randomUUID()
+        val dialog = ScriptDialog(
+            objectId = objectId,
+            objectName = "Cozy Lounge Sofa",
+            ownerName = "Maya Linden",
+            message = "Choose a pose:",
+            channel = -4242,
+            imageId = UUID(0, 0),
+            buttons = listOf("Singles", "Cuddles", "Adjust"),
+        )
+        val macro = ScriptDialogMacro(
+            id = UUID.randomUUID(),
+            name = "Book Read",
+            objectId = objectId,
+            objectName = dialog.objectName,
+            ownerId = dialog.ownerId,
+            steps = listOf(ScriptDialogMacroStep(ScriptDialogMacroStepKind.BUTTON, "Singles")),
+            updatedAtEpochMs = 1_000L,
+        )
+        val worldInput = WorldInputController()
+        var pinnedLabels by mutableStateOf(emptyList<String>())
+        val deletedMacros = mutableListOf<String>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScriptDialogInteractionContent(
+                    dialog = dialog,
+                    worldInput = worldInput,
+                    isConnected = true,
+                    onSelectButton = {},
+                    onSubmitText = { false },
+                    pinnedLabels = pinnedLabels,
+                    onTogglePin = { label ->
+                        pinnedLabels = if (label in pinnedLabels) {
+                            pinnedLabels - label
+                        } else {
+                            pinnedLabels + label
+                        }
+                    },
+                    macros = listOf(macro),
+                    onRunMacro = {},
+                    onDeleteMacro = { deletedMacros += it.name },
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        // Dialog button exposes "Pin Singles" custom accessibility action.
+        val buttonActions = composeRule
+            .onNodeWithTag("script_dialog_button_0")
+            .fetchSemanticsNode()
+            .config
+            .getOrElseNullable(SemanticsActions.CustomActions) { null }
+        val pinAction = buttonActions?.firstOrNull { it.label == "Pin Singles" }
+        assertTrue("Expected 'Pin Singles' custom action on dialog button", pinAction != null)
+        assertTrue(pinAction!!.action())
+        composeRule.waitForIdle()
+        assertEquals(listOf("Singles"), pinnedLabels)
+
+        // Pinned chip exposes "Unpin Singles" custom accessibility action.
+        val pinnedActions = composeRule
+            .onNodeWithTag("script_dialog_pinned_chip_0")
+            .fetchSemanticsNode()
+            .config
+            .getOrElseNullable(SemanticsActions.CustomActions) { null }
+        val unpinAction = pinnedActions?.firstOrNull { it.label == "Unpin Singles" }
+        assertTrue("Expected 'Unpin Singles' custom action on pinned chip", unpinAction != null)
+        assertTrue(unpinAction!!.action())
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), pinnedLabels)
+
+        // Macro chip exposes "Delete macro Book Read" custom accessibility action.
+        val macroActions = composeRule
+            .onNodeWithTag("script_dialog_macro_chip_0")
+            .fetchSemanticsNode()
+            .config
+            .getOrElseNullable(SemanticsActions.CustomActions) { null }
+        val deleteAction = macroActions?.firstOrNull { it.label == "Delete macro Book Read" }
+        assertTrue("Expected 'Delete macro Book Read' custom action on macro chip", deleteAction != null)
+        assertTrue(deleteAction!!.action())
+        composeRule.waitForIdle()
+        assertEquals(listOf("Book Read"), deletedMacros)
+    }
+
+    @Test
+    fun scriptDialogOmitsCustomAccessibilityActionsWhenSecondaryHandlersAreNull() {
+        val objectId = UUID.randomUUID()
+        val dialog = ScriptDialog(
+            objectId = objectId,
+            objectName = "Cozy Lounge Sofa",
+            ownerName = "Maya Linden",
+            message = "Choose a pose:",
+            channel = -4242,
+            imageId = UUID(0, 0),
+            buttons = listOf("Singles", "Cuddles"),
+        )
+        val macro = ScriptDialogMacro(
+            id = UUID.randomUUID(),
+            name = "Book Read",
+            objectId = objectId,
+            objectName = dialog.objectName,
+            ownerId = dialog.ownerId,
+            steps = listOf(ScriptDialogMacroStep(ScriptDialogMacroStepKind.BUTTON, "Singles")),
+            updatedAtEpochMs = 1_000L,
+        )
+        val worldInput = WorldInputController()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ScriptDialogInteractionContent(
+                    dialog = dialog,
+                    worldInput = worldInput,
+                    isConnected = true,
+                    onSelectButton = {},
+                    onSubmitText = { false },
+                    pinnedLabels = listOf("Singles"),
+                    onTogglePin = null,
+                    macros = listOf(macro),
+                    onRunMacro = {},
+                    onDeleteMacro = null,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val macroActions = composeRule
+            .onNodeWithTag("script_dialog_macro_chip_0")
+            .fetchSemanticsNode()
+            .config
+            .getOrElseNullable(SemanticsActions.CustomActions) { null }
+        assertTrue("Macro chip must not register custom actions when onDeleteMacro is null", macroActions.isNullOrEmpty())
+
+        val pinnedActions = composeRule
+            .onNodeWithTag("script_dialog_pinned_chip_0")
+            .fetchSemanticsNode()
+            .config
+            .getOrElseNullable(SemanticsActions.CustomActions) { null }
+        assertTrue("Pinned chip must not register custom actions when onUnpinLabel is null", pinnedActions.isNullOrEmpty())
     }
 }

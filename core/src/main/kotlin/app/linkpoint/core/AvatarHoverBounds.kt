@@ -13,8 +13,7 @@ import app.linkpoint.core.scene.VisualParams
  *
  * Clamp a raw hover height to the supported range; non-finite input reads as no hover.
  */
-internal fun clampAvatarHoverZ(raw: Float): Float =
-    if (raw.isFinite()) raw.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
+internal fun clampAvatarHoverZ(raw: Float): Float = if (raw.isFinite()) raw.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
 
 /**
  * Resolve the self avatar's bounding size: computed from [visualParams] when present,
