@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -47,6 +46,8 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
 import app.linkpoint.viewer.ui.LocalKeypadMode
 import app.linkpoint.viewer.ui.SoftKeyAction
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
@@ -1058,6 +1059,7 @@ private fun BlockKeypadPresetRow(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
     val screenWidth = rememberWindowWidthDp()
+    val effectiveFontScale = currentEffectiveFontScale()
     val gridSpacing = if (screenWidth < BLOCK_KEYPAD_NARROW_SCREEN_BREAKPOINT) {
         density.listSpacing.coerceAtMost(4.dp)
     } else {
@@ -1067,30 +1069,22 @@ private fun BlockKeypadPresetRow(
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         val isNarrow = screenWidth < BLOCK_KEYPAD_NARROW_SCREEN_BREAKPOINT ||
             maxWidth < BLOCK_KEYPAD_NARROW_CONTAINER_BREAKPOINT
-        val useTwoByTwoGrid = isNarrow && presets.size > 3
-        if (useTwoByTwoGrid) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(gridSpacing),
-            ) {
-                presets.chunked(2).forEach { rowPresets ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-                    ) {
-                        rowPresets.forEach { preset ->
-                            BlockKeypadPresetButton(
-                                preset = preset,
-                                selected = activeDraft == preset.toString(),
-                                presetPrefix = presetPrefix,
-                                onClick = { onPresetClick(preset) },
-                            )
-                        }
-                        if (rowPresets.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
+        val useAdaptivePresetGrid = (isNarrow && presets.size > 3) ||
+            effectiveFontScale >= LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
+        if (useAdaptivePresetGrid) {
+            AdaptiveTwoColumnGrid(
+                items = presets,
+                horizontalSpacing = gridSpacing,
+                verticalSpacing = gridSpacing,
+                minTwoColumnWidth = 200.dp,
+            ) { preset, itemModifier ->
+                BlockKeypadPresetButton(
+                    preset = preset,
+                    selected = activeDraft == preset.toString(),
+                    presetPrefix = presetPrefix,
+                    onClick = { onPresetClick(preset) },
+                    modifier = itemModifier,
+                )
             }
         } else {
             Row(
@@ -1103,6 +1097,7 @@ private fun BlockKeypadPresetRow(
                         selected = activeDraft == preset.toString(),
                         presetPrefix = presetPrefix,
                         onClick = { onPresetClick(preset) },
+                        modifier = Modifier.weight(1f),
                     )
                 }
             }
@@ -1111,11 +1106,12 @@ private fun BlockKeypadPresetRow(
 }
 
 @Composable
-private fun RowScope.BlockKeypadPresetButton(
+private fun BlockKeypadPresetButton(
     preset: Int,
     selected: Boolean,
     presetPrefix: String,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val monoFont = LocalLinkpointLook.current.monoFontFamily
     ThemedButton(
@@ -1125,8 +1121,7 @@ private fun RowScope.BlockKeypadPresetButton(
             horizontal = 6.dp,
             vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
         ),
-        modifier = Modifier
-            .weight(1f)
+        modifier = modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .testTag("block_keypad_preset_$preset"),
     ) {

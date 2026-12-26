@@ -181,6 +181,10 @@ internal const val COMPACT_HEIGHT_MIN_DP = 480f
 internal const val COMPACT_MIN_CREASE_GAP_DP = 8f
 internal const val DESKTOP_SHEET_MIN_WIDTH_DP = 1024f
 internal const val HEADER_COLLAPSE_FONT_SCALE_THRESHOLD = 1.3f
+internal const val LARGE_FONT_COLLAPSE_SCALE_THRESHOLD = 1.5f
+internal val ADAPTIVE_TWO_COLUMN_MIN_WIDTH: Dp = 340.dp
+internal val COMPACT_AXIS_ROW_MIN_WIDTH: Dp = 360.dp
+internal val EXPANDED_TOOLBAR_HEADER_MIN_WIDTH: Dp = 680.dp
 internal const val DEFAULT_MIN_CREASE_GAP_DP = 16f
 internal const val DEFAULT_MIN_PANE_SIZE_DP = 120f
 internal const val DEFAULT_MIN_TABLETOP_IME_PANE_HEIGHT_DP = 200f
@@ -1085,6 +1089,134 @@ internal fun rememberLinkpointWindowClass(
             largeTypeEnabled = largeTypeEnabled,
         )
     }
+}
+
+/**
+ * Returns `true` when a two-column component grid should collapse to a single column because
+ * [containerWidth] is below [minTwoColumnWidth] or [effectiveFontScale] reaches
+ * [collapseFontScale] (default `1.5f`).
+ */
+internal fun shouldUseSingleColumnLayout(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean {
+    val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeWidth < minTwoColumnWidth.coerceAtLeast(0.dp) || safeScale >= collapseFontScale
+}
+
+/**
+ * Resolves the column count for an adaptive multi-column component grid, collapsing to `1` when
+ * [shouldUseSingleColumnLayout] is `true` or [maxColumns] is at most `1`.
+ */
+internal fun resolveAdaptiveColumnCount(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    maxColumns: Int = 2,
+    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Int {
+    if (maxColumns <= 1) return 1
+    return if (
+        shouldUseSingleColumnLayout(
+            containerWidth = containerWidth,
+            effectiveFontScale = effectiveFontScale,
+            minTwoColumnWidth = minTwoColumnWidth,
+            collapseFontScale = collapseFontScale,
+        )
+    ) {
+        1
+    } else {
+        maxColumns
+    }
+}
+
+/**
+ * Returns `true` when an inline numeric/control row (such as Build Studio axis rows) has enough
+ * horizontal room ([containerWidth] >= [minInlineWidth]) and text scale is below
+ * [collapseFontScale] (default `1.5f`) to stay on a single horizontal line rather than stacking.
+ */
+internal fun shouldUseExpandedInlineRow(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minInlineWidth: Dp = COMPACT_AXIS_ROW_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean {
+    val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeWidth >= minInlineWidth.coerceAtLeast(0.dp) && safeScale < collapseFontScale
+}
+
+/**
+ * Returns `true` when a dense multi-action toolbar header should wrap into a compact two-row
+ * layout because [containerWidth] is below [minExpandedWidth] or [effectiveFontScale] exceeds
+ * [collapseFontScale] (default [HEADER_COLLAPSE_FONT_SCALE_THRESHOLD]).
+ */
+internal fun shouldUseCompactHeaderLayout(
+    containerWidth: Dp,
+    effectiveFontScale: Float,
+    minExpandedWidth: Dp = EXPANDED_TOOLBAR_HEADER_MIN_WIDTH,
+    collapseFontScale: Float = HEADER_COLLAPSE_FONT_SCALE_THRESHOLD,
+): Boolean {
+    val safeWidth = containerWidth.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
+    return safeWidth < minExpandedWidth.coerceAtLeast(0.dp) || safeScale > collapseFontScale
+}
+
+/**
+ * Composable wrapper around [shouldUseSingleColumnLayout] that reads [currentEffectiveFontScale].
+ */
+@Composable
+internal fun rememberShouldUseSingleColumnLayout(
+    containerWidth: Dp,
+    minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean {
+    val effectiveScale = currentEffectiveFontScale()
+    return shouldUseSingleColumnLayout(
+        containerWidth = containerWidth,
+        effectiveFontScale = effectiveScale,
+        minTwoColumnWidth = minTwoColumnWidth,
+        collapseFontScale = collapseFontScale,
+    )
+}
+
+/**
+ * Composable wrapper around [shouldUseExpandedInlineRow] that reads [currentEffectiveFontScale].
+ */
+@Composable
+internal fun rememberShouldUseExpandedInlineRow(
+    containerWidth: Dp,
+    minInlineWidth: Dp = COMPACT_AXIS_ROW_MIN_WIDTH,
+    collapseFontScale: Float = LARGE_FONT_COLLAPSE_SCALE_THRESHOLD,
+): Boolean {
+    val effectiveScale = currentEffectiveFontScale()
+    return shouldUseExpandedInlineRow(
+        containerWidth = containerWidth,
+        effectiveFontScale = effectiveScale,
+        minInlineWidth = minInlineWidth,
+        collapseFontScale = collapseFontScale,
+    )
+}
+
+/**
+ * Composable wrapper around [shouldUseCompactHeaderLayout] that reads [currentEffectiveFontScale].
+ */
+@Composable
+internal fun rememberShouldUseCompactHeaderLayout(
+    containerWidth: Dp,
+    minExpandedWidth: Dp = EXPANDED_TOOLBAR_HEADER_MIN_WIDTH,
+    collapseFontScale: Float = HEADER_COLLAPSE_FONT_SCALE_THRESHOLD,
+): Boolean {
+    val effectiveScale = currentEffectiveFontScale()
+    return shouldUseCompactHeaderLayout(
+        containerWidth = containerWidth,
+        effectiveFontScale = effectiveScale,
+        minExpandedWidth = minExpandedWidth,
+        collapseFontScale = collapseFontScale,
+    )
 }
 
 /**
