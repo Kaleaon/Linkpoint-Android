@@ -178,9 +178,15 @@ class OrbitalHudFrostedContrastTest {
             }
 
             // Inactive dock & rail tabs (liquidGlassSecondaryForeground) >= 4.5:1
+            assertMinContrast(
+                "${palette.key} frosted inactive rail/dock tab vs opaque surfaceContainerHigh",
+                look.liquidGlassSecondaryForeground,
+                scheme.surfaceContainerHigh.copy(alpha = 1f),
+                ColorContrast.WCAG_AA_TEXT,
+            )
             capsuleEnvelope.forEachIndexed { idx, bg ->
                 assertMinContrast(
-                    "${palette.key} frosted inactive dock tab vs dock envelope[$idx]",
+                    "${palette.key} frosted inactive dock/rail tab vs capsule envelope[$idx]",
                     look.liquidGlassSecondaryForeground,
                     bg,
                     ColorContrast.WCAG_AA_TEXT,
@@ -204,7 +210,7 @@ class OrbitalHudFrostedContrastTest {
             // Inactive nav pill borders (liquidGlassRimBorder) >= 3.0:1
             capsuleEnvelope.forEachIndexed { idx, bg ->
                 assertMinContrast(
-                    "${palette.key} frosted inactive dock pill border vs dock envelope[$idx]",
+                    "${palette.key} frosted inactive dock/rail pill border vs capsule envelope[$idx]",
                     look.liquidGlassRimBorder,
                     bg,
                     ColorContrast.WCAG_AA_CHROME,
@@ -221,7 +227,7 @@ class OrbitalHudFrostedContrastTest {
 
             // Active nav pill, capsule border & canopy/rail beacon dots (resolveOrbitalCapsuleBorderColor) >= 3.0:1
             assertMinContrast(
-                "${palette.key} active pill border / canopy beacon vs surfaceContainerHigh",
+                "${palette.key} active pill border / canopy & rail beacon vs surfaceContainerHigh",
                 accentBorder,
                 scheme.surfaceContainerHigh,
                 ColorContrast.WCAG_AA_CHROME,
@@ -240,7 +246,7 @@ class OrbitalHudFrostedContrastTest {
             )
             capsuleEnvelope.forEachIndexed { idx, bg ->
                 assertMinContrast(
-                    "${palette.key} active dock pill border / canopy beacon vs dock envelope[$idx]",
+                    "${palette.key} active dock/rail pill border / canopy & rail beacon vs capsule envelope[$idx]",
                     accentBorder,
                     bg,
                     ColorContrast.WCAG_AA_CHROME,
@@ -273,8 +279,14 @@ class OrbitalHudFrostedContrastTest {
             val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
             val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
             val look = LookResolver.resolve(LayoutPacks.ORBITAL, scheme, extra)
+            val opaqueRailSurfaceHigh = scheme.surfaceContainerHigh.copy(alpha = 1f)
             val opaqueRailSurface = scheme.surfaceContainer.copy(alpha = 1f)
             val opaqueBackground = scheme.background.copy(alpha = 1f)
+            val railEnvelopeHigh = orbitalFrostedEnvelope(
+                baseSurface = scheme.surfaceContainerHigh,
+                highlight = extra.specularHighlight,
+                isLight = extra.isLight,
+            )
             val railEnvelope = orbitalFrostedEnvelope(
                 baseSurface = scheme.surfaceContainer,
                 highlight = extra.specularHighlight,
@@ -292,11 +304,25 @@ class OrbitalHudFrostedContrastTest {
                 frostedHeaderDivider,
             )
             assertMinContrast(
+                "${palette.key} frosted rail header divider vs opaque surfaceContainerHigh",
+                frostedHeaderDivider,
+                opaqueRailSurfaceHigh,
+                ColorContrast.WCAG_AA_CHROME,
+            )
+            assertMinContrast(
                 "${palette.key} frosted rail header divider vs opaque surfaceContainer",
                 frostedHeaderDivider,
                 opaqueRailSurface,
                 ColorContrast.WCAG_AA_CHROME,
             )
+            railEnvelopeHigh.forEachIndexed { idx, bg ->
+                assertMinContrast(
+                    "${palette.key} frosted rail header divider vs surfaceContainerHigh envelope[$idx]",
+                    frostedHeaderDivider,
+                    bg,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            }
             railEnvelope.forEachIndexed { idx, bg ->
                 assertMinContrast(
                     "${palette.key} frosted rail header divider vs rail envelope[$idx]",
@@ -310,6 +336,12 @@ class OrbitalHudFrostedContrastTest {
                 colorScheme = scheme,
                 look = look,
                 glassEnabled = false,
+            )
+            assertMinContrast(
+                "${palette.key} opaque rail header divider vs opaque surfaceContainerHigh",
+                opaqueHeaderDivider,
+                opaqueRailSurfaceHigh,
+                ColorContrast.WCAG_AA_CHROME,
             )
             assertMinContrast(
                 "${palette.key} opaque rail header divider vs opaque surfaceContainer",

@@ -308,6 +308,67 @@ fun LcarsCodeBadge(
     }
 }
 
+internal const val LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP = 60
+
+/**
+ * Pure helper computing the leading header width reserved for a compact World-mode
+ * [LcarsCodeBadge] and its trailing [panelGap] spacer.
+ *
+ * Combines `badgeHorizontalPadding * 2`, [panelGap], and the badge text width (taking the larger
+ * of [measuredLabelWidth] and a font-scaled floor of `baseTextWidth * effectiveFontScale`).
+ */
+internal fun resolveLcarsWorldBadgeReservedWidth(
+    badgeHorizontalPadding: Dp,
+    panelGap: Dp,
+    effectiveFontScale: Float = 1f,
+    measuredLabelWidth: Dp = 0.dp,
+    baseTextWidth: Dp = LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP.dp,
+): Dp {
+    val safePadding = badgeHorizontalPadding.coerceAtLeast(0.dp)
+    val safeGap = panelGap.coerceAtLeast(0.dp)
+    val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(1f) else 1f
+    val scaledTextFloor = baseTextWidth.coerceAtLeast(0.dp) * safeScale
+    val textWidth = maxOf(measuredLabelWidth.coerceAtLeast(0.dp), scaledTextFloor)
+    return safePadding * 2 + textWidth + safeGap
+}
+
+/**
+ * Measures [label] with the [LcarsCodeBadge] typography and delegates to
+ * [resolveLcarsWorldBadgeReservedWidth] so compact World-mode headers reserve accurate leading
+ * width across standard (`1.0x`) and Large Type (`1.3x+`) scales.
+ */
+@Composable
+internal fun rememberLcarsWorldBadgeReservedWidth(
+    label: String,
+    panelGap: Dp,
+    effectiveFontScale: Float,
+    tokens: LcarsChromeTokens = LocalLinkpointLook.current.lcars,
+): Dp {
+    val density = LocalDensity.current
+    val textMeasurer = rememberTextMeasurer()
+    val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.8.sp,
+    )
+    val measuredLabelWidthDp = if (label.isNotBlank()) {
+        val measuredPx = textMeasurer.measure(
+            text = label,
+            style = badgeTextStyle,
+            maxLines = 1,
+            softWrap = false,
+        ).size.width
+        ceil(measuredPx / density.density).dp
+    } else {
+        0.dp
+    }
+    return resolveLcarsWorldBadgeReservedWidth(
+        badgeHorizontalPadding = tokens.worldBadgeHorizontalPadding,
+        panelGap = panelGap,
+        effectiveFontScale = effectiveFontScale,
+        measuredLabelWidth = measuredLabelWidthDp,
+    )
+}
+
 /**
  * Pure helper resolving effective [LcarsElbowHeader] horizontal overhang: when [showSweepBar]
  * is `false` (such as wide world mode), overhang is `0.dp` so no dangling elbow stub renders.
