@@ -378,6 +378,7 @@ class ParcelEditDraftTest {
             .withMediaHeightText("512")
             .withObscureMusic(true)
             .withObscureMedia(true)
+            .withSeeAvatars(false)
             .withFlags(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_VOICE_CHAT)
             .withSearchCategory(ParcelCategory.ARTS)
             .withSnapshotId(snapshotId)
@@ -414,6 +415,7 @@ class ParcelEditDraftTest {
         assertEquals("512", restored.mediaHeightText)
         assertTrue(restored.obscureMusic)
         assertTrue(restored.obscureMedia)
+        assertFalse(restored.seeAvatars)
         assertEquals(ParcelFlags.ALLOW_FLY or ParcelFlags.ALLOW_VOICE_CHAT, restored.flags)
         assertEquals(ParcelCategory.ARTS, restored.searchCategory)
         assertEquals(snapshotId, restored.snapshotId)
@@ -582,5 +584,51 @@ class ParcelEditDraftTest {
         assertEquals("Server Updated Desc", warmRestored.description)
         assertEquals("25", warmRestored.autoReturnText)
         assertEquals(setOf(ParcelDraftField.NAME), warmRestored.dirtyFields)
+    }
+
+    @Test
+    fun seeAvatarsTracksDirtyStateDetectsConflictsAndClearsOnFlagsConfirmation() {
+        val initial = parcel(localId = 31).copy(seeAvatars = true, haveNewParcelLimitData = true)
+        val edited = ParcelEditDraft.fromParcel(initial).withSeeAvatars(false)
+
+        assertFalse(edited.seeAvatars)
+        assertTrue(edited.isDirty(ParcelDraftField.SEE_AVATARS))
+
+        // Reverting to baseline clears dirty state
+        assertFalse(edited.withSeeAvatars(true).hasDirtyFields)
+
+        // Incoming unrelated packet preserves dirty seeAvatars and syncs clean fields
+        val reconciled = edited.reconcile(initial.copy(name = "Updated By Sim"))
+        assertEquals("Updated By Sim", reconciled.name)
+        assertFalse(reconciled.seeAvatars)
+        assertTrue(reconciled.isDirty(ParcelDraftField.SEE_AVATARS))
+        assertFalse(reconciled.serverChangedWhileDirty)
+
+        // Server changing seeAvatars to a different value from draft triggers conflict
+        val startedPrivate = parcel(localId = 31).copy(seeAvatars = false, haveNewParcelLimitData = true)
+        val editedVisible = ParcelEditDraft.fromParcel(startedPrivate).withSeeAvatars(true)
+        // Server stays false -> no conflict; then another manager sets seeAvatars to true -> converges without conflict
+        assertFalse(editedVisible.reconcile(startedPrivate.copy(seeAvatars = true)).serverChangedWhileDirty)
+        // Conflicting change: start from true, user keeps draft false, server switches to false then back to true while dirty
+        val conflictStart = edited.reconcile(initial.copy(seeAvatars = false))
+        assertFalse(conflictStart.serverChangedWhileDirty)
+        val conflicted = conflictStart.reconcile(initial.copy(seeAvatars = true))
+        assertTrue(conflicted.serverChangedWhileDirty)
+        assertFalse(conflicted.seeAvatars)
+
+        // Confirmed OPTIONS_FLAGS save clears SEE_AVATARS dirty state
+        val confirmed = reconciled.baseline.copy(seeAvatars = false)
+        val cleared = reconciled.clearDirtyForUpdateFlags(ParcelUpdateFlags.OPTIONS_FLAGS, confirmed)
+        assertFalse(cleared.isDirty(ParcelDraftField.SEE_AVATARS))
+        assertFalse(cleared.hasDirtyFields)
+        assertFalse(cleared.seeAvatars)
+
+        // Saver round-trip preserves dirty seeAvatars across process death
+        val saver = parcelEditDraftSaver { initial }
+        val scope = SaverScope { true }
+        val saved = with(saver) { scope.save(edited) }!!
+        val restored = saver.restore(saved)!!
+        assertFalse(restored.seeAvatars)
+        assertEquals(setOf(ParcelDraftField.SEE_AVATARS), restored.dirtyFields)
     }
 }
