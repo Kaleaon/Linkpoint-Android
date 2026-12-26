@@ -758,7 +758,7 @@
     <string name="offline_outbox_banner_title">Boîte d\'envoi prête</string>
     <string name="offline_outbox_build_dialog_edit_title">Modifier la construction en file</string>
     <string name="offline_outbox_build_fee_cap_label">Plafond de frais approuvé (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Écraser les modifications en monde en cas de conflit</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Dernier tarif d\'envoi estimé : L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Envoyer les textures et matériaux PBR inclus</string>
     <string name="offline_outbox_compose_notecard">Nouveau brouillon de note</string>
     <string name="offline_outbox_discard_confirm_body">Cet élément en file sera définitivement supprimé de votre boîte d\'envoi hors ligne.</string>
@@ -811,8 +811,10 @@
     <string name="offline_outbox_status_syncing">Synchronisation…</string>
     <string name="offline_outbox_sync_error_build_conflict">Des modifications en monde entrent en conflit avec cette construction.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Les frais dépassent votre plafond L$ approuvé. Modifiez l\'élément pour approuver.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Les frais d\'envoi (L$%1$d) dépassent votre plafond L$ approuvé. Modifiez l\'élément en file d\'attente pour approuver.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Impossible de lire le fichier .pfs en file.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Synchronisation interrompue. Réessayez pour reprendre sans dupliquer les prims.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Vous n\'êtes pas sur la parcelle cible de cette construction en file d\'attente.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Les droits de parcelle, le Land Impact ou RLVa bloquent cette construction.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Vous n\'êtes pas dans la région cible de cette construction.</string>
     <string name="offline_outbox_sync_error_generic">Échec de la synchronisation. Réessayez lorsque votre connexion sera stable.</string>
@@ -1552,9 +1554,14 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_dest_oar_import_failed">Échec de l\'importation OAR : %1$s</string>
     <string name="shell_dest_oar_import_open_failed">Impossible d\'ouvrir l\'archive OAR sélectionnée</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">%1$d prim importé (%2$d entrées d\'archive) depuis %3$s.</item>
-        <item quantity="many">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
-        <item quantity="other">%1$d prims importés (%2$d entrées d\'archive) depuis %3$s.</item>
+        <item quantity="one">%1$d prim importé (%2$d ressources chargées) depuis %3$s.</item>
+        <item quantity="many">%1$d prims importés (%2$d ressources chargées) depuis %3$s.</item>
+        <item quantity="other">%1$d prims importés (%2$d ressources chargées) depuis %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">%1$d prim importé (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
+        <item quantity="many">%1$d prims importés (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
+        <item quantity="other">%1$d prims importés (%2$d ressources chargées, %3$d ignorées) depuis %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">L\'archive dépasse la limite de %1$s entrées de cet appareil.</string>
     <string name="shell_dest_oar_limit_entry_size">Une entrée de l\'archive dépasse la limite de taille de fichier de %1$s de cet appareil.</string>

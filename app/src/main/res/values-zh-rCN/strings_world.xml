@@ -1751,6 +1751,7 @@
     <string name="world_build_studio_copy_face">复制面</string>
     <string name="world_build_studio_copy_position_cd">复制位置</string>
     <string name="world_build_studio_copy_rotation_cd">复制旋转</string>
+    <string name="world_build_studio_copy_shape">复制形状</string>
     <string name="world_build_studio_copy_size_cd">复制尺寸</string>
     <string name="world_build_studio_copy_to_inventory_failed">无法将 %1$s 复制到物品栏。</string>
     <string name="world_build_studio_copying_and_moving_items">正在复制 %1$s 并移动 %2$s 到库存…</string>
@@ -1952,6 +1953,15 @@
     <string name="world_build_studio_max_select_distance_label">最大选择距离 (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">请输入 1 到 256 之间的数值</string>
     <string name="world_build_studio_max_select_distance_range_hint">范围：距化身 1 至 256 米</string>
+    <string name="world_build_studio_measure_avatar_height_cd">站立虚拟化身净空高度</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">净空不足：%1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">虚拟化身</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">测量</string>
+    <string name="world_build_studio_measure_pin_a_hint">已固定点 A — 点击点 B</string>
+    <string name="world_build_studio_measure_reset">重置</string>
+    <string name="world_build_studio_measure_swap">交换</string>
     <string name="world_build_studio_media_active_title">活动媒体 · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">活动媒体 · 自动尺寸</string>
     <string name="world_build_studio_media_align_uv">对齐 UV</string>
@@ -2031,6 +2041,7 @@
     <string name="world_build_studio_paste_face">粘贴面</string>
     <string name="world_build_studio_paste_position_cd">粘贴位置</string>
     <string name="world_build_studio_paste_rotation_cd">粘贴旋转</string>
+    <string name="world_build_studio_paste_shape">粘贴形状</string>
     <string name="world_build_studio_paste_size_cd">粘贴尺寸</string>
     <string name="world_build_studio_path_cut_begin">路径切割起点</string>
     <string name="world_build_studio_path_cut_end">路径切割终点</string>
@@ -2259,7 +2270,11 @@
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">套装销售</string>
+    <string name="world_build_studio_shape_copied_status">已复制形状参数</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">复制雕塑形状前请输入有效的雕塑贴图 UUID</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">无法从上传的网格对象复制形状参数</string>
     <string name="world_build_studio_shape_mesh_read_only">已上传的网格对象的形状几何体为只读，无法在此修改。</string>
+    <string name="world_build_studio_shape_pasted_status">已粘贴形状参数</string>
     <string name="world_build_studio_shininess">光泽度</string>
     <string name="world_build_studio_shininess_high">高</string>
     <string name="world_build_studio_shininess_low">低</string>
@@ -2986,6 +3001,7 @@
     <string name="world_lag_meter_hidden_state">延迟监测已隐藏</string>
     <string name="world_lag_meter_network_chip">网络 %1$s</string>
     <string name="world_lag_meter_network_chip_simple">连接 %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">连接：%1$s</string>
     <string name="world_lag_meter_network_summary">延迟 %1$s · 丢包 %2$s</string>
     <string name="world_lag_meter_region_fallback">当前区域</string>
     <string name="world_lag_meter_section_causes">延迟原因</string>
@@ -2999,6 +3015,8 @@
     <string name="world_lag_meter_severity_unknown">未知</string>
     <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">化身 %1$s · 脚本 %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">主要瓶颈：%1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">区域状态：%1$s</string>
     <string name="world_lag_meter_sim_summary">模拟帧率 %1$s · 时间膨胀 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">所有系统运行正常。</string>
     <string name="world_lag_meter_status_live_label">实时 (%1$s)</string>
@@ -3467,6 +3485,7 @@
     <string name="world_mouselook_click_to_recapture">点击视口以重新捕获鼠标</string>
     <string name="world_movement_hide_cd">隐藏移动垫</string>
     <string name="world_movement_reveal_cd">显示移动垫</string>
+    <string name="world_nameplate_distance_typing">%1$s · 正在输入…</string>
     <string name="world_nearby_resident">附近居民</string>
     <string name="world_notecard_tp_chip">传送：%1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -3815,6 +3834,13 @@
     <string name="world_phototools_vignette_title">镜头暗角</string>
     <string name="world_phototools_white_balance">白平衡</string>
     <string name="world_phototools_wind_strength">风力</string>
+    <string name="world_physics_legend_convex_hull">凸包</string>
+    <string name="world_physics_legend_none">无</string>
+    <string name="world_physics_legend_prim">基础体</string>
+    <string name="world_physics_opacity_label">物理不透明度</string>
+    <string name="world_physics_range_label">物理范围</string>
+    <string name="world_physics_shapes_summary">加载并显示范围内的精确碰撞体</string>
+    <string name="world_physics_shapes_title">物理形状</string>
     <string name="world_places_action_copy_slurl">复制 SLurl</string>
     <string name="world_places_action_delete">删除</string>
     <string name="world_places_action_edit">编辑</string>
@@ -4292,6 +4318,17 @@
     <string name="world_sound_bookmark_stream">收藏音频流</string>
     <string name="world_sound_bookmarks_empty">暂无收藏的音频流。保存当前地块音频流或自定义链接即可随时播放。</string>
     <string name="world_sound_bookmarks_title">收藏的音频流</string>
+    <string name="world_sound_cast_casting_to">正在投屏到 %1$s</string>
+    <string name="world_sound_cast_connected_cd">投屏已连接</string>
+    <string name="world_sound_cast_default_device">投屏设备</string>
+    <string name="world_sound_cast_disconnect">断开连接</string>
+    <string name="world_sound_cast_open_routes_cd">投屏到设备</string>
+    <string name="world_sound_cast_pause_cd">暂停远程播放</string>
+    <string name="world_sound_cast_play_cd">继续远程播放</string>
+    <string name="world_sound_cast_stop_cd">停止远程播放</string>
+    <string name="world_sound_cast_video_button">投屏视频</string>
+    <string name="world_sound_cast_voice_stays_on_phone">语音保留在手机上</string>
+    <string name="world_sound_cast_volume_label">投屏音量</string>
     <string name="world_sound_clear_sounds">清除声音</string>
     <string name="world_sound_clear_streams">清除流</string>
     <string name="world_sound_close_player">关闭玩家</string>
@@ -4568,7 +4605,7 @@
     <string name="world_tp_history_teleport_to_cd">传送至 %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">未命名物体</string>
-    <string name="world_upload_convert_z_up_summary">将 Collada Z-Up 坐标旋转至 glTF 2.0 右手 Y-Up 空间</string>
+    <string name="world_upload_convert_z_up_summary">将导出的 .glb 从 Collada Z-Up / X-Up 旋转为 glTF 2.0 Y-Up；上传的 LLMesh 保持 Z-Up</string>
     <string name="world_upload_convert_z_up_title">将 Z-Up / X-Up 转换为 → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">从头到尾持续循环播放</string>
     <string name="world_upload_loop_animation_title">循环动画</string>
@@ -4597,6 +4634,8 @@
     <string name="world_video_error_storage_record">可用存储空间不足，无法录制视频（至少需要 %1$d MB 可用空间）</string>
     <string name="world_video_error_storage_save_replay">可用存储空间不足，无法保存回放（至少需要 %1$d MB 可用空间）</string>
     <string name="world_viewport_3d_cd">3D 世界视口</string>
+    <string name="world_wireframe_mode_summary">绘制网格和基础体的三角形边线</string>
+    <string name="world_wireframe_mode_title">线框模式</string>
     <string name="world_world_action_beacon">灯塔</string>
     <string name="world_world_action_cancel">取消</string>
     <string name="world_world_action_creator_profile">创建者配置</string>
