@@ -122,7 +122,7 @@ import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(qualifiers = "w1280dp-h800dp-land")
+@Config(qualifiers = "w1440dp-h900dp-land")
 class DesktopFloatersHostTest {
 
     @get:Rule
@@ -134,7 +134,7 @@ class DesktopFloatersHostTest {
     fun setUp() {
         val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
         host = ViewerHost(app)
-        host.updateLayoutViewport(1280, 800)
+        host.updateLayoutViewport(1440, 900)
     }
 
     @After
@@ -229,8 +229,8 @@ class DesktopFloatersHostTest {
         val afterRect = host.layoutState.value.panels["friends"]!!.floatRectDp!!
         assertEquals(LpDockSlot.FLOATING, host.layoutState.value.panels["friends"]?.slot)
         assertTrue("Dragging titlebar should move xDp", afterRect.xDp > beforeRect.xDp)
-        assertTrue(afterRect.xDp + afterRect.widthDp <= 1280)
-        assertTrue(afterRect.yDp + afterRect.heightDp <= 800)
+        assertTrue(afterRect.xDp + afterRect.widthDp <= 1440)
+        assertTrue(afterRect.yDp + afterRect.heightDp <= 900)
 
         // Shade collapses body to header strip; clicking again restores body.
         composeRule.onNodeWithTag("floater_shade_friends").performClick()
@@ -2442,7 +2442,7 @@ class DesktopFloatersHostTest {
 
     @Test
     fun shadedFloaterGeometryPopoverMovesIntoLowerWorkspaceAndUnshadeReclamps() {
-        host.floatLayoutPanel("inventory", LpRect(100, 360, 420, 440))
+        host.floatLayoutPanel("inventory", LpRect(100, 460, 420, 440))
 
         composeRule.setContent {
             LinkpointTheme(
@@ -2462,7 +2462,7 @@ class DesktopFloatersHostTest {
         }
         composeRule.waitForIdle()
 
-        // Shade inventory at the unshaded vertical ceiling (800 - 440 = 360).
+        // Shade inventory at the unshaded vertical ceiling (900 - 440 = 460).
         composeRule.onNodeWithTag("floater_shade_inventory").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_body_inventory").assertDoesNotExist()
@@ -2475,18 +2475,18 @@ class DesktopFloatersHostTest {
         composeRule.waitForIdle()
 
         val shadedRect = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
-        assertTrue("Shaded floater should move past unshaded ceiling 360dp, got ${shadedRect.yDp}", shadedRect.yDp > 360)
+        assertTrue("Shaded floater should move past unshaded ceiling 460dp, got ${shadedRect.yDp}", shadedRect.yDp > 460)
         assertEquals("Stored unshaded height must be preserved", 440, shadedRect.heightDp)
 
         composeRule.onNodeWithTag("floater_geometry_done_inventory").performClick()
         composeRule.waitForIdle()
 
-        // Unshading shifts the window upward so the full 440dp window fits inside the 800dp viewport.
+        // Unshading shifts the window upward so the full 440dp window fits inside the 900dp viewport.
         composeRule.onNodeWithTag("floater_shade_inventory").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_body_inventory").assertIsDisplayed()
         val unshadedRect = host.layoutState.value.panels["inventory"]!!.floatRectDp!!
-        assertEquals(360, unshadedRect.yDp)
+        assertEquals(460, unshadedRect.yDp)
         assertEquals(440, unshadedRect.heightDp)
     }
 
@@ -2500,7 +2500,7 @@ class DesktopFloatersHostTest {
         val countingHost = ViewerHost(app, prefs = Prefs(countingSp))
         try {
             val packKey = countingHost.layoutState.value.packKey
-            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.updateLayoutViewport(1440, 900)
             countingHost.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
 
             composeRule.setContent {
@@ -2592,7 +2592,7 @@ class DesktopFloatersHostTest {
         val countingHost = ViewerHost(app, prefs = Prefs(countingSp))
         try {
             val packKey = countingHost.layoutState.value.packKey
-            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.updateLayoutViewport(1440, 900)
             countingHost.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
 
             composeRule.setContent {
@@ -2683,7 +2683,7 @@ class DesktopFloatersHostTest {
         var hostMounted by mutableStateOf(true)
         try {
             val packKey = countingHost.layoutState.value.packKey
-            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.updateLayoutViewport(1440, 900)
             countingHost.floatLayoutPanel("friends", LpRect(40, 40, 340, 280))
 
             composeRule.setContent {
@@ -2746,7 +2746,7 @@ class DesktopFloatersHostTest {
         val countingHost = ViewerHost(app, prefs = Prefs(countingSp))
         try {
             val packKey = countingHost.layoutState.value.packKey
-            countingHost.updateLayoutViewport(1280, 800)
+            countingHost.updateLayoutViewport(1440, 900)
             countingHost.floatLayoutPanel("friends", LpRect(120, 120, 340, 280))
 
             composeRule.setContent {
