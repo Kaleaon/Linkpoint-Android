@@ -4,6 +4,7 @@ import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.HudPrimPlacement
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.tools.LslClientBridgeController
 import app.linkpoint.viewer.world.HudOption
 import app.linkpoint.viewer.world.MultiHudState
 import app.linkpoint.viewer.world.WornHudIdentity
@@ -20,7 +21,7 @@ class SharedWornHudTracker(
     fun discoverWornHuds(ownLocalId: Long): List<HudOption> = scene.wornHudCandidates(ownLocalId).mapNotNull { o ->
         val point = AttachmentPoint.of(o.attachmentPoint) ?: return@mapNotNull null
         val name = o.fullId?.let(knownName)
-        if (name != null && name.startsWith("#")) return@mapNotNull null
+        if (name != null && LslClientBridgeController.isKnownBridgeObjectName(name)) return@mapNotNull null
         val placements = scene.members(o).mapNotNull { member ->
             val rel = scene.relativeTransform(member, o) ?: return@mapNotNull null
             HudPrimPlacement(member, rel.first, rel.second)
