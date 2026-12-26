@@ -759,9 +759,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Cola de salida sin conexión</string>
     <string name="settings_cache_shared_offline_studio_project_label">Proyecto de estudio sin conexión</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniaturas del catálogo de atuendos</string>
+    <string name="settings_cache_shared_performance_deck_label">Consola de actuación</string>
     <string name="settings_cache_shared_rent_leases_label">Contratos de alquiler</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice del Diario de viaje</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas del Diario de viaje</string>
+    <string name="settings_cache_shared_spatial_pins_label">Pines espaciales</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s compartidos entre todos los grids</string>
     <string name="settings_cache_shared_storage_title">Almacenamiento compartido de la app</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifiestos de sincronización de Build Studio</string>
@@ -1784,6 +1786,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Convertir lecturas y asignaciones list[index] en llamadas estándar de listas LSL.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Listas perezosas</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Sin definir (resolviendo solo desde el inventario)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">Se revocó el acceso a esta carpeta. Elige la carpeta de nuevo o límpiala.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">No se pudo conservar el acceso a la carpeta seleccionada. Se mantuvo la configuración de carpeta anterior.</string>
     <string name="settings_lsl_preproc_local_folder_title">Carpeta local de #include</string>
     <string name="settings_lsl_preproc_optimizer_summary">Eliminar variables globales y funciones de usuario sin usar antes de subir.</string>
     <string name="settings_lsl_preproc_optimizer_title">Optimizador de código muerto</string>
@@ -2536,6 +2540,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Metro</string>
     <string name="settings_theme_combo_mojave_amber_label">Ámbar Mojave</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">Manual de campo</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">Monocromo</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">Azul Refugio</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">Esqueumórfico</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>

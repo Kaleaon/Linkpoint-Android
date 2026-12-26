@@ -8,6 +8,7 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.Sky
 import kotlin.math.abs
 import kotlin.math.pow
+import kotlin.math.sqrt
 
 /**
  * Unified Filament runtime power-and-load guard state combining Battery Saver, GPU load step-down,
@@ -1623,6 +1624,89 @@ object FilamentRenderPolicy {
         return framesSinceLastRedraw >= cadence
     }
 
+    // --- Offscreen Scene Depth Pass Adaptive Cadence & Camera-Delta Throttling ---
+
+    /** Minimum eye translation (meters) before a stationary camera triggers a scene-depth redraw. */
+    const val SCENE_DEPTH_CAMERA_POS_EPSILON_METERS: Float = REFRACTION_CAMERA_POS_EPSILON_METERS
+
+    /** Minimum forward-direction delta (`1 - dot`) before a stationary camera triggers a scene-depth redraw. */
+    const val SCENE_DEPTH_CAMERA_DIR_EPSILON: Float = REFRACTION_CAMERA_DIR_EPSILON
+
+    /** Large camera jump (meters) that bypasses cadence throttling to avoid visible soft-particle depth lag. */
+    const val SCENE_DEPTH_CAMERA_SNAP_METERS: Float = REFRACTION_CAMERA_SNAP_METERS
+
+    /** Large camera rotation (`1 - dot`, ~18 deg) that bypasses cadence throttling. */
+    const val SCENE_DEPTH_CAMERA_SNAP_DIR_DELTA: Float = REFRACTION_CAMERA_SNAP_DIR_DELTA
+
+    /** Offscreen scene-depth redraw cadence during steady camera motion (every 2nd frame = 50% draw reduction). */
+    const val SCENE_DEPTH_STEADY_CADENCE_FRAMES: Int = 2
+
+    /** Reduced offscreen scene-depth redraw cadence under moderate load (every 3rd frame). */
+    const val SCENE_DEPTH_MODERATE_LOAD_CADENCE_FRAMES: Int = 3
+
+    /** Maximum frames to hold a cached scene-depth target before refreshing moving opaque geometry. */
+    const val SCENE_DEPTH_MAX_STALE_FRAMES: Int = 12
+
+    /**
+     * Decide whether to re-render the offscreen `SceneDepthPass` on the current frame when
+     * soft-particle scene depth is active without a reusable water refraction depth target,
+     * or reuse the previously rendered depth texture to avoid redundant opaque scene draws.
+     */
+    fun shouldRedrawSceneDepthPass(
+        hasValidTarget: Boolean,
+        wasActivePreviousFrame: Boolean,
+        framesSinceLastRedraw: Int,
+        previousPose: CameraPose?,
+        currentPose: CameraPose,
+        moderateLoad: Boolean,
+    ): Boolean {
+        if (!hasValidTarget || !wasActivePreviousFrame || previousPose == null) {
+            return true
+        }
+        val dx = currentPose.eye.x - previousPose.eye.x
+        val dy = currentPose.eye.y - previousPose.eye.y
+        val dz = currentPose.eye.z - previousPose.eye.z
+        val posDeltaSq = dx * dx + dy * dy + dz * dz
+
+        val prevFx = previousPose.center.x - previousPose.eye.x
+        val prevFy = previousPose.center.y - previousPose.eye.y
+        val prevFz = previousPose.center.z - previousPose.eye.z
+        val prevLenSq = prevFx * prevFx + prevFy * prevFy + prevFz * prevFz
+        val currFx = currentPose.center.x - currentPose.eye.x
+        val currFy = currentPose.center.y - currentPose.eye.y
+        val currFz = currentPose.center.z - currentPose.eye.z
+        val currLenSq = currFx * currFx + currFy * currFy + currFz * currFz
+        val dirDot = if (prevLenSq > 0f && currLenSq > 0f) {
+            val invPrevLen = 1f / sqrt(prevLenSq)
+            val invCurrLen = 1f / sqrt(currLenSq)
+            ((prevFx * currFx + prevFy * currFy + prevFz * currFz) * invPrevLen * invCurrLen)
+                .coerceIn(-1f, 1f)
+        } else {
+            0f
+        }
+        val dirDelta = 1f - dirDot
+
+        if (posDeltaSq >= SCENE_DEPTH_CAMERA_SNAP_METERS * SCENE_DEPTH_CAMERA_SNAP_METERS ||
+            dirDelta >= SCENE_DEPTH_CAMERA_SNAP_DIR_DELTA
+        ) {
+            return true
+        }
+
+        val cameraMoved = posDeltaSq >= SCENE_DEPTH_CAMERA_POS_EPSILON_METERS * SCENE_DEPTH_CAMERA_POS_EPSILON_METERS ||
+            dirDelta >= SCENE_DEPTH_CAMERA_DIR_EPSILON
+
+        if (!cameraMoved) {
+            return framesSinceLastRedraw >= SCENE_DEPTH_MAX_STALE_FRAMES
+        }
+
+        val cadence = if (moderateLoad) {
+            SCENE_DEPTH_MODERATE_LOAD_CADENCE_FRAMES
+        } else {
+            SCENE_DEPTH_STEADY_CADENCE_FRAMES
+        }
+        return framesSinceLastRedraw >= cadence
+    }
+
     /** Minimum projector origin translation (meters) before triggering a projector shadow redraw. */
     const val PROJECTOR_SHADOW_POS_EPSILON_METERS: Float = 0.01f
 
@@ -2546,6 +2630,7 @@ object FilamentRenderPolicy {
         OffscreenPassKind.WATER_REFRACTION,
         OffscreenPassKind.PLANAR_MIRROR,
         OffscreenPassKind.WATER_PLANAR_REFLECTION,
+        OffscreenPassKind.SCENE_DEPTH,
         -> OFFSCREEN_CAMERA_PASS_STARVATION_CEILING_FRAMES
 
         OffscreenPassKind.PROJECTOR_SHADOW -> OFFSCREEN_PROJECTOR_SHADOW_STARVATION_CEILING_FRAMES
@@ -2557,7 +2642,7 @@ object FilamentRenderPolicy {
 }
 
 /**
- * The six offscreen GPU render passes coordinated by [OffscreenPassBudgetArbiter] within a single
+ * The seven offscreen GPU render passes coordinated by [OffscreenPassBudgetArbiter] within a single
  * `beginFrame`..`endFrame` command buffer.
  */
 enum class OffscreenPassKind(
@@ -2567,6 +2652,7 @@ enum class OffscreenPassKind(
     WATER_REFRACTION(urgencyBand = 0),
     PLANAR_MIRROR(urgencyBand = 0),
     WATER_PLANAR_REFLECTION(urgencyBand = 0),
+    SCENE_DEPTH(urgencyBand = 0),
     PROJECTOR_SHADOW(urgencyBand = 1),
     LOCAL_PROBE(urgencyBand = 2),
     SKY_GGX_PREFILTER(urgencyBand = 2),
@@ -2611,9 +2697,9 @@ data class OffscreenPassFramePlan(
 }
 
 /**
- * Pure-Kotlin per-frame offscreen pass budget arbiter coordinating all six offscreen passes:
+ * Pure-Kotlin per-frame offscreen pass budget arbiter coordinating all seven offscreen passes:
  * sky GGX prefilter, projector shadows, water refraction, planar mirrors, water planar
- * reflections, and local reflection probe capture/prefilter.
+ * reflections, scene depth, and local reflection probe capture/prefilter.
  *
  * Guarantees:
  * - Bounds total offscreen pass cost per frame to the tier-scaled cap (with a single-pass floor
