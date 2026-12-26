@@ -37,7 +37,6 @@ import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
-import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
@@ -3383,88 +3382,13 @@ class BackgroundNotificationManager constructor(
             offer: PendingOffer,
             strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
             canShowNames: Boolean = true,
-        ): String {
-            fun senderLabel(raw: String): String = if (canShowNames) {
-                raw.ifBlank { strings.fallbackResident }
-            } else {
-                strings.fallbackResident
-            }
-            return when (offer) {
-                is PendingOffer.Lure ->
-                    strings.offerLure(
-                        senderLabel(offer.fromName),
-                        offer.text.ifBlank { strings.offerLureFallback },
-                    )
-
-                is PendingOffer.TeleportRequest ->
-                    strings.offerTeleportRequest(
-                        senderLabel(offer.fromName),
-                        offer.text.ifBlank { strings.offerTeleportRequestFallback },
-                    )
-
-                is PendingOffer.Friend ->
-                    strings.offerFriend(senderLabel(offer.fromName))
-
-                is PendingOffer.InventoryOffer ->
-                    strings.offerInventory(
-                        strings.offerInventoryAssetType(offer.assetType),
-                        senderLabel(offer.fromName),
-                        offer.text.ifBlank { strings.offerInventoryItemFallback },
-                    )
-
-                is PendingOffer.GroupInvitation ->
-                    strings.offerGroupInvite(
-                        offer.groupName.ifBlank { strings.fallbackGroup },
-                        senderLabel(offer.fromName),
-                    )
-
-                is PendingOffer.ConferenceInvitation ->
-                    strings.offerConferenceInvite(
-                        offer.sessionName.ifBlank { strings.fallbackConference },
-                        senderLabel(offer.fromName),
-                    )
-            }
-        }
+        ): String = formatBackgroundOfferLine(offer = offer, strings = strings, canShowNames = canShowNames)
 
         fun formatPaymentNoticeLine(
             notice: PaymentNotice,
             strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
             canShowNames: Boolean = true,
-        ): String {
-            val formattedAmount = "L$${notice.amount}"
-            val counterparty = if (canShowNames) {
-                notice.targetName.trim().takeIf { it.isNotEmpty() && it != "—" } ?: strings.fallbackResident
-            } else {
-                strings.fallbackResident
-            }
-            val detail = notice.description
-                .trim()
-                .ifBlank { notice.simulatorMessage.trim() }
-                .replace('\n', ' ')
-            return when (notice.direction) {
-                PaymentDirection.INCOMING -> if (detail.isNotEmpty()) {
-                    strings.paymentReceivedWithDetail(formattedAmount, counterparty, detail)
-                } else {
-                    strings.paymentReceived(formattedAmount, counterparty)
-                }
-
-                PaymentDirection.OUTGOING -> if (detail.isNotEmpty()) {
-                    strings.paymentPaidWithDetail(formattedAmount, counterparty, detail)
-                } else {
-                    strings.paymentPaid(formattedAmount, counterparty)
-                }
-
-                PaymentDirection.SYSTEM -> if (notice.amount > 0) {
-                    if (detail.isNotEmpty()) {
-                        strings.paymentSystemWithDetail(formattedAmount, detail)
-                    } else {
-                        strings.paymentSystem(formattedAmount)
-                    }
-                } else {
-                    detail.ifEmpty { strings.paymentSystemFallback }
-                }
-            }
-        }
+        ): String = formatBackgroundPaymentNoticeLine(notice = notice, strings = strings, canShowNames = canShowNames)
 
         fun formatDialogLine(
             dialog: ScriptDialog,
