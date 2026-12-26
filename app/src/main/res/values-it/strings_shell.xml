@@ -756,7 +756,7 @@
     <string name="offline_outbox_banner_title">Posta in uscita pronta</string>
     <string name="offline_outbox_build_dialog_edit_title">Modifica costruzione in coda</string>
     <string name="offline_outbox_build_fee_cap_label">Limite tariffa approvato (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Sovrascrivi le modifiche remote in caso di conflitto</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Ultima tariffa di caricamento stimata: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Carica texture e materiali PBR inclusi</string>
     <string name="offline_outbox_compose_notecard">Nuova bozza nota</string>
     <string name="offline_outbox_discard_confirm_body">Questo elemento in coda verrà rimosso definitivamente dalla posta in uscita offline.</string>
@@ -809,8 +809,10 @@
     <string name="offline_outbox_status_syncing">Sincronizzazione…</string>
     <string name="offline_outbox_sync_error_build_conflict">Le modifiche remote nel mondo sono in conflitto con questa costruzione.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Le tariffe superano il limite L$ approvato. Modifica l\'elemento per approvare.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Le tariffe di caricamento (L$%1$d) superano il limite L$ approvato. Modifica l\'elemento in coda per approvare.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Impossibile leggere il file .pfs in coda.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Sincronizzazione interrotta. Riprova per riprendere senza duplicare i prim.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Non ti trovi nella parcella di destinazione per questa costruzione in coda.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Permessi parcella, Land Impact o RLVa hanno bloccato questa costruzione.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Non ti trovi nella regione di destinazione di questa costruzione.</string>
     <string name="offline_outbox_sync_error_generic">Sincronizzazione non riuscita. Riprova quando la connessione è stabile.</string>

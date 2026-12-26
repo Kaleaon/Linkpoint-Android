@@ -19341,15 +19341,28 @@ class ViewerHost(
         uploadBundledAssets: Boolean,
         approvedUploadFeeLinden: Int?,
         conflictResolution: StudioBuildConflictResolution,
+        targetRegionName: String? = null,
+        updateTargetRegion: Boolean = false,
     ): OfflineOutboxResult<OfflineOutboxItem> {
         val accountScope = activeAccountKey()
-        val result = offlineOutboxStore.updateStudioBuildSync(
-            accountScope = accountScope,
-            itemId = itemId,
-            uploadBundledAssets = uploadBundledAssets,
-            approvedUploadFeeLinden = approvedUploadFeeLinden,
-            conflictResolution = conflictResolution,
-        )
+        val result = if (updateTargetRegion) {
+            offlineOutboxStore.updateStudioBuildSync(
+                accountScope = accountScope,
+                itemId = itemId,
+                uploadBundledAssets = uploadBundledAssets,
+                approvedUploadFeeLinden = approvedUploadFeeLinden,
+                conflictResolution = conflictResolution,
+                targetRegionName = targetRegionName,
+            )
+        } else {
+            offlineOutboxStore.updateStudioBuildSync(
+                accountScope = accountScope,
+                itemId = itemId,
+                uploadBundledAssets = uploadBundledAssets,
+                approvedUploadFeeLinden = approvedUploadFeeLinden,
+                conflictResolution = conflictResolution,
+            )
+        }
         if (result is OfflineOutboxResult.Ok) {
             pendingOutboxItems.value = offlineOutboxStore.loadItems(accountScope)
         }
@@ -19472,17 +19485,14 @@ class ViewerHost(
                 return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_FILE_UNAVAILABLE)
             }
             val currentRegion = session.region.value
-            val regionMismatch = when {
-                payload.targetRegionHandle != null ->
-                    currentRegion?.handle != payload.targetRegionHandle
-
-                !payload.targetRegionName.isNullOrBlank() ->
-                    !payload.targetRegionName.equals(currentRegion?.name, ignoreCase = true)
-
-                else -> false
-            }
-            if (regionMismatch) {
-                return StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_REGION_MISMATCH)
+            val targetMismatch = validateStudioBuildSyncTarget(
+                payload = payload,
+                currentRegionHandle = currentRegion?.handle,
+                currentRegionName = currentRegion?.name,
+                currentParcelName = session.parcel.value?.name,
+            )
+            if (targetMismatch != null) {
+                return StudioBuildSyncGatewayResult.Failed(targetMismatch)
             }
             val coordinator = StudioPlanRezCoordinator(
                 session = ViewerSessionStudioPlanAdapter(session),
@@ -19498,7 +19508,8 @@ class ViewerHost(
                 val approvedCap = payload.approvedUploadFeeLinden
                 if (quote.totalUploadPrice > 0 && (approvedCap == null || quote.totalUploadPrice > approvedCap)) {
                     return StudioBuildSyncGatewayResult.Failed(
-                        OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                        code = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+                        quotedUploadFeeLinden = quote.totalUploadPrice,
                     )
                 }
                 quote
@@ -20397,6 +20408,39 @@ data class HudTapMacroExecutionResult(
  * falling back to `ViewerAsset` (matching `ViewerSession.kt` and SL Viewer `lltexturefetch.cpp`).
  */
 fun resolveTextureCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveTextureCapability(caps)
+
+/**
+ * Validates that the current connected region and parcel match a queued
+ * [OfflineOutboxPayload.DeferredStudioBuildSync] target, returning the typed
+ * [OfflineOutboxSyncFailureCode] on mismatch or `null` when eligible to rez.
+ */
+fun validateStudioBuildSyncTarget(
+    payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+    currentRegionHandle: Long?,
+    currentRegionName: String?,
+    currentParcelName: String?,
+): OfflineOutboxSyncFailureCode? {
+    val regionMismatch = when {
+        payload.targetRegionHandle != null ->
+            currentRegionHandle != payload.targetRegionHandle
+
+        !payload.targetRegionName.isNullOrBlank() ->
+            !payload.targetRegionName.equals(currentRegionName, ignoreCase = true)
+
+        else -> false
+    }
+    if (regionMismatch) {
+        return OfflineOutboxSyncFailureCode.BUILD_REGION_MISMATCH
+    }
+    val targetParcel = payload.targetParcelName?.trim()?.takeIf { it.isNotEmpty() }
+    if (targetParcel != null) {
+        val activeParcel = currentParcelName?.trim()
+        if (!targetParcel.equals(activeParcel, ignoreCase = true)) {
+            return OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH
+        }
+    }
+    return null
+}
 
 /**
  * Resolves the mesh fetch capability URL from [caps], preferring `GetMesh2`, then `GetMesh`, and

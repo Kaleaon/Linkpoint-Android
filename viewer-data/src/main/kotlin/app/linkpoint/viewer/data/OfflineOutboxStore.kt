@@ -86,6 +86,7 @@ data class OfflineOutboxItem(
     val status: OfflineOutboxItemStatus = OfflineOutboxItemStatus.PENDING,
     val lastError: String? = null,
     val lastErrorCode: OfflineOutboxSyncFailureCode? = null,
+    val lastQuotedUploadFeeLinden: Int? = null,
     val payload: OfflineOutboxPayload,
 ) {
     fun isStale(nowMs: Long = System.currentTimeMillis()): Boolean = nowMs - createdAtMs >= OfflineOutboxStore.STALE_ITEM_AGE_MS
@@ -497,6 +498,31 @@ class OfflineOutboxStore constructor(
         )
     }
 
+    fun updateStudioBuildSync(
+        accountScope: String,
+        itemId: String,
+        uploadBundledAssets: Boolean,
+        approvedUploadFeeLinden: Int?,
+        conflictResolution: StudioBuildConflictResolution,
+        targetRegionName: String?,
+    ): OfflineOutboxResult<OfflineOutboxItem> = updateItemPayload(accountScope, itemId) { existing ->
+        val current = existing.payload as? OfflineOutboxPayload.DeferredStudioBuildSync
+            ?: return@updateItemPayload OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
+        val cleanRegionName = targetRegionName?.trim()?.takeIf { it.isNotEmpty() }
+        val storedRegionName = current.targetRegionName?.trim()?.takeIf { it.isNotEmpty() }
+        val regionChanged = !cleanRegionName.equals(storedRegionName, ignoreCase = true)
+        OfflineOutboxResult.Ok(
+            current.copy(
+                targetRegionName = cleanRegionName,
+                targetRegionHandle = if (regionChanged) null else current.targetRegionHandle,
+                targetParcelName = if (regionChanged) null else current.targetParcelName,
+                uploadBundledAssets = uploadBundledAssets,
+                approvedUploadFeeLinden = approvedUploadFeeLinden?.coerceAtLeast(0),
+                conflictResolution = conflictResolution,
+            ),
+        )
+    }
+
     fun updateImReply(
         accountScope: String,
         itemId: String,
@@ -565,6 +591,7 @@ class OfflineOutboxStore constructor(
                 status = OfflineOutboxItemStatus.PENDING,
                 lastError = null,
                 lastErrorCode = null,
+                lastQuotedUploadFeeLinden = null,
                 payload = currentPayload.copy(replace = replace),
             )
             val updatedList = loaded.mapNotNull { item ->
@@ -592,6 +619,7 @@ class OfflineOutboxStore constructor(
         status: OfflineOutboxItemStatus,
         lastError: String? = null,
         lastErrorCode: OfflineOutboxSyncFailureCode? = null,
+        lastQuotedUploadFeeLinden: Int? = null,
     ): OfflineOutboxResult<OfflineOutboxItem> {
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
@@ -610,6 +638,7 @@ class OfflineOutboxStore constructor(
                 status = status,
                 lastError = lastError?.trim()?.takeIf { it.isNotEmpty() },
                 lastErrorCode = lastErrorCode,
+                lastQuotedUploadFeeLinden = lastQuotedUploadFeeLinden?.takeIf { it > 0 },
             )
             val updatedList = loaded.toMutableList().apply { this[idx] = updatedItem }
             if (!writeOutboxEnvelopeLocked(scope, updatedList)) {
@@ -1066,6 +1095,7 @@ class OfflineOutboxStore constructor(
                 status = OfflineOutboxItemStatus.PENDING,
                 lastError = null,
                 lastErrorCode = null,
+                lastQuotedUploadFeeLinden = null,
                 payload = nextPayload,
             )
             val updatedList = loaded.toMutableList().apply { this[idx] = updatedItem }
@@ -1850,6 +1880,7 @@ class OfflineOutboxStore constructor(
             val targetParcelName: String? = null,
             val uploadBundledAssets: Boolean? = null,
             val approvedUploadFeeLinden: Int? = null,
+            val lastQuotedUploadFeeLinden: Int? = null,
             val conflictResolution: String? = null,
         )
 
@@ -1926,6 +1957,7 @@ class OfflineOutboxStore constructor(
                         status = item.status.name,
                         lastError = item.lastError,
                         lastErrorCode = item.lastErrorCode?.name,
+                        lastQuotedUploadFeeLinden = item.lastQuotedUploadFeeLinden?.takeIf { it > 0 },
                         kind = "studio_build_sync",
                         projectId = payload.projectId,
                         projectName = payload.projectName,
@@ -2015,6 +2047,7 @@ class OfflineOutboxStore constructor(
                     status = status,
                     lastError = lastError,
                     lastErrorCode = lastErrorCode,
+                    lastQuotedUploadFeeLinden = dto.lastQuotedUploadFeeLinden?.takeIf { it > 0 },
                     payload = payload,
                 )
             }
