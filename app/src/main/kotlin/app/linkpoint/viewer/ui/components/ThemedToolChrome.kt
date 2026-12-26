@@ -1577,13 +1577,14 @@ fun Modifier.stargateTacticalFrame(
             val totalNotchW = notchW * 3f + notchGap * 2f
             val startX = (w - totalNotchW) * 0.5f
             val tip = 2.dp.toPx()
+            val notchTop = sw
             for (i in 0 until 3) {
                 val left = startX + i * (notchW + notchGap)
                 notchPath.rewind()
-                notchPath.moveTo(left, half)
-                notchPath.lineTo(left + notchW, half)
-                notchPath.lineTo(left + notchW - tip, half + notchH)
-                notchPath.lineTo(left + tip, half + notchH)
+                notchPath.moveTo(left, notchTop)
+                notchPath.lineTo(left + notchW, notchTop)
+                notchPath.lineTo(left + notchW - tip, notchTop + notchH)
+                notchPath.lineTo(left + tip, notchTop + notchH)
                 notchPath.close()
                 val alpha = if (i == 1) 1f else 0.72f
                 drawPath(path = notchPath, color = chevronColor.copy(alpha = alpha))
@@ -1605,6 +1606,7 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier {
     val frameColors = resolveStargateTacticalFrameColors(
         accentColor = accentColor,
@@ -1619,6 +1621,7 @@ internal fun Modifier.stargateTacticalFrameForSurface(
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
         topBorderColor = frameColors.topBorderColor,
+        cornerRadii = cornerRadii,
     )
 }
 
@@ -1717,37 +1720,24 @@ internal fun Modifier.chromeSurfaceFrame(
         this
     }
 
-    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> if (
-        cornerRadii != null || cornerRadius != null || bottomCornerRadius != null
-    ) {
-        val tactical = stargateTacticalColors(
-            colorScheme = colorScheme,
-            accentColor = accentColor,
-            surfaceBackground = containerColor,
-        )
-        stargateTacticalFrame(
-            borderColor = tactical.border,
-            chevronColor = tactical.chevronActive,
-            chamferSize = chamferSize,
-            strokeWidth = strokeWidth,
-            showChevronNotches = showChevronNotches,
-            cornerRadii = resolveStargateChromeCornerRadii(
+    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> stargateTacticalFrameForSurface(
+        accentColor = accentColor,
+        containerColor = containerColor,
+        colorScheme = colorScheme,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+        topSurfaceColor = topSurfaceColor,
+        cornerRadii = if (cornerRadii != null || cornerRadius != null || bottomCornerRadius != null) {
+            resolveStargateChromeCornerRadii(
                 cornerRadii = cornerRadii,
                 cornerRadius = cornerRadius,
                 bottomCornerRadius = bottomCornerRadius,
-            ),
-        )
-    } else {
-        stargateTacticalFrameForSurface(
-            accentColor = accentColor,
-            containerColor = containerColor,
-            colorScheme = colorScheme,
-            chamferSize = chamferSize,
-            strokeWidth = strokeWidth,
-            showChevronNotches = showChevronNotches,
-            topSurfaceColor = topSurfaceColor,
-        )
-    }
+            )
+        } else {
+            null
+        },
+    )
 
     SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> if (includeCyberpunkCornerTicks) {
         cyberpunkTacticalFrameForSurface(
@@ -2392,6 +2382,7 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
     drawRim: Boolean = true,
     glassEnabled: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    showChevronNotches: Boolean = true,
 ): Modifier {
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
@@ -2414,6 +2405,7 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
         cornerRadii = cornerRadii,
         artDecoMetallicStyle = artDecoMetallicStyle,
         highContrast = highContrast,
+        showChevronNotches = showChevronNotches,
     )
 }
 
@@ -2432,6 +2424,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     cornerRadii: SurfaceCornerRadii? = null,
     artDecoMetallicStyle: ArtDecoMetallicStyle? = null,
     highContrast: Boolean = false,
+    showChevronNotches: Boolean = true,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -2498,23 +2491,18 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     return when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
         SurfaceCornerFrame.PIP_BOY_BRACKETS -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
 
-        SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> {
-            val tactical = stargateTacticalColors(
-                colorScheme = colorScheme,
-                accentColor = accentColor,
-                surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
-            )
-            treatmentModifier.stargateTacticalFrame(
-                borderColor = tactical.border,
-                chevronColor = tactical.chevronActive,
-                chamferSize = 8.dp,
-                cornerRadii = resolveStargateChromeCornerRadii(
-                    cornerRadii = cornerRadii,
-                    cornerRadius = cornerRadius,
-                    bottomCornerRadius = bottomCornerRadius,
-                ),
-            )
-        }
+        SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> treatmentModifier.stargateTacticalFrameForSurface(
+            accentColor = accentColor,
+            containerColor = containerColorOverride ?: colorScheme.surfaceContainerLow,
+            colorScheme = colorScheme,
+            chamferSize = 8.dp,
+            showChevronNotches = showChevronNotches,
+            cornerRadii = resolveStargateChromeCornerRadii(
+                cornerRadii = cornerRadii,
+                cornerRadius = cornerRadius,
+                bottomCornerRadius = bottomCornerRadius,
+            ),
+        )
 
         SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
             val tactical = cyberpunkTacticalColors(
