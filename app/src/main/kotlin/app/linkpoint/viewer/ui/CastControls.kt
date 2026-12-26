@@ -114,22 +114,21 @@ internal fun ActiveCastRouteStrip(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Icon(
-                    imageVector = if (isVideoCast) {
-                        LinkpointIcons.Media.ParcelStream
-                    } else {
-                        LinkpointIcons.Media.VolumeOn
-                    },
-                    contentDescription = null,
-                    tint = cs.primary,
-                    modifier = Modifier.size(24.dp),
-                )
-                Column(modifier = Modifier.weight(1f)) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = 12.dp,
+                leading = {
+                    Icon(
+                        imageVector = if (isVideoCast) {
+                            LinkpointIcons.Media.ParcelStream
+                        } else {
+                            LinkpointIcons.Media.VolumeOn
+                        },
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(24.dp),
+                    )
+                },
+                title = {
                     Text(
                         text = stringResource(R.string.world_sound_cast_casting_to, deviceLabel),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
@@ -144,17 +143,19 @@ internal fun ActiveCastRouteStrip(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-                ThemedButton(
-                    onClick = onDisconnect,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${testTagPrefix}_disconnect"),
-                ) {
-                    Text(stringResource(R.string.world_sound_cast_disconnect))
-                }
-            }
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onDisconnect,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("${testTagPrefix}_disconnect"),
+                    ) {
+                        Text(stringResource(R.string.world_sound_cast_disconnect))
+                    }
+                },
+            )
 
             if (showTransportControls) {
                 Row(

@@ -488,32 +488,28 @@ internal fun ParcelBudgetInspectorContent(
         }
 
         // 3D Budget X-Ray toggle + Refresh
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                onClick = { onToggleXRay(!xrayEnabled) },
-                variant = if (xrayEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_budget_xray_toggle"),
-            ) {
-                Text(stringResource(R.string.world_parcel_budget_xray_toggle))
-            }
-            ThemedButton(
-                onClick = onRefresh,
-                enabled = isConnected,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_budget_refresh_button"),
-            ) {
-                Text(stringResource(R.string.world_parcel_budget_refresh))
-            }
-        }
+        AdaptiveCompactActionRow(
+            spacing = spacing,
+            primaryAction = { buttonModifier ->
+                ThemedButton(
+                    onClick = { onToggleXRay(!xrayEnabled) },
+                    variant = if (xrayEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    modifier = buttonModifier.testTag("parcel_budget_xray_toggle"),
+                ) {
+                    Text(stringResource(R.string.world_parcel_budget_xray_toggle))
+                }
+            },
+            secondaryAction = { buttonModifier ->
+                ThemedButton(
+                    onClick = onRefresh,
+                    enabled = isConnected,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = buttonModifier.testTag("parcel_budget_refresh_button"),
+                ) {
+                    Text(stringResource(R.string.world_parcel_budget_refresh))
+                }
+            },
+        )
 
         // Metric sort tabs
         FlowRow(

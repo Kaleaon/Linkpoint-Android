@@ -1619,7 +1619,7 @@ private fun BuildStudioReflectionProbeCard(
                 val nearClipLabel = stringResource(R.string.world_build_studio_features_probe_near_clip)
                 val applyLabel = stringResource(R.string.world_build_studio_features_probe_apply)
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                    if (maxWidth >= 320.dp) {
+                    if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = 320.dp)) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1794,7 +1794,7 @@ private fun FeaturesNumericFieldsRow(
     host: ViewerHost?,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-        if (maxWidth >= wideBreakpoint) {
+        if (rememberShouldUseExpandedInlineRow(containerWidth = maxWidth, minInlineWidth = wideBreakpoint)) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(wideSpacing),
                 modifier = Modifier.fillMaxWidth(),
