@@ -1442,7 +1442,10 @@
     <string name="shell_dest_oar_import_failed">OARインポートに失敗しました: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">選択した OAR アーカイブを開けませんでした</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">%3$sから%1$d個のプリム（アーカイブ%2$d件）をインポートしました。</item>
+        <item quantity="other">%3$sから%1$d個のプリム（アセット%2$d件を読み込み）をインポートしました。</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">%4$sから%1$d個のプリム（アセット%2$d件を読み込み、%3$d件をスキップ）をインポートしました。</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">アーカイブがこの端末の上限（%1$s件のエントリ）を超えています。</string>
     <string name="shell_dest_oar_limit_entry_size">アーカイブ内のエントリがこの端末のファイルサイズ上限（%1$s）を超えています。</string>

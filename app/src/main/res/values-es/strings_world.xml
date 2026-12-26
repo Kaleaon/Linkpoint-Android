@@ -1929,6 +1929,7 @@
     <string name="world_build_studio_copy_face">Copiar cara</string>
     <string name="world_build_studio_copy_position_cd">Copiar posición</string>
     <string name="world_build_studio_copy_rotation_cd">Copiar rotación</string>
+    <string name="world_build_studio_copy_shape">Copiar forma</string>
     <string name="world_build_studio_copy_size_cd">Copiar tamaño</string>
     <string name="world_build_studio_copy_to_inventory_failed">No se pudo copiar %1$s al inventario.</string>
     <string name="world_build_studio_copying_and_moving_items">Copiando %1$s y moviendo %2$s al inventario…</string>
@@ -2219,6 +2220,7 @@
     <string name="world_build_studio_paste_face">Pegar cara</string>
     <string name="world_build_studio_paste_position_cd">Pegar posición</string>
     <string name="world_build_studio_paste_rotation_cd">Pegar rotación</string>
+    <string name="world_build_studio_paste_shape">Pegar forma</string>
     <string name="world_build_studio_paste_size_cd">Pegar tamaño</string>
     <string name="world_build_studio_path_cut_begin">Inicio de corte de ruta</string>
     <string name="world_build_studio_path_cut_end">Fin de corte de ruta</string>
@@ -2471,7 +2473,11 @@
         <item quantity="other">%1$d prims seleccionados · Root #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Venta de conjunto</string>
+    <string name="world_build_studio_shape_copied_status">Parámetros de forma copiados</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Introduce un UUID de mapa de escultura válido antes de copiar la forma esculpida</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">No se pueden copiar parámetros de forma de objetos de malla subidos</string>
     <string name="world_build_studio_shape_mesh_read_only">Los objetos de malla subidos tienen geometría de solo lectura y no se pueden modificar aquí.</string>
+    <string name="world_build_studio_shape_pasted_status">Parámetros de forma pegados</string>
     <string name="world_build_studio_shininess">Brillo especular</string>
     <string name="world_build_studio_shininess_high">Alto</string>
     <string name="world_build_studio_shininess_low">Bajo</string>
@@ -4909,7 +4915,7 @@
     <string name="world_tp_history_teleport_to_cd">Teletransportarse a %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Objeto sin nombre</string>
-    <string name="world_upload_convert_z_up_summary">Rota coordenadas Collada Z-Up al espacio diestro glTF 2.0 Y-Up</string>
+    <string name="world_upload_convert_z_up_summary">Rota Collada Z-Up / X-Up a glTF 2.0 Y-Up para el archivo .glb exportado; el LLMesh subido se mantiene en Z-Up</string>
     <string name="world_upload_convert_z_up_title">Convertir Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Repite la reproducción continuamente de principio a fin</string>
     <string name="world_upload_loop_animation_title">Repetir animación en bucle</string>

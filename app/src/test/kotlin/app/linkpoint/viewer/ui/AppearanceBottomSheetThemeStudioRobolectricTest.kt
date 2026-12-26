@@ -617,6 +617,82 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
     }
 
     @Test
+    fun appearanceStudioLauncherCardOmitsCrtBadgeOnNonPipBoyLayouts() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink"), layout = LayoutPacks.DEFAULT) {
+                AppearanceStudioLauncherCard(
+                    currentLayoutKey = LayoutPacks.DEFAULT.key,
+                    currentPaletteKey = "ink",
+                    crtEffectsEnabled = true,
+                    crtPausedByPowerPolicy = false,
+                    onOpenStudio = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("settings_appearance_launcher_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_appearance_crt_badge").assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_crt_on), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_crt_off), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_crt_on), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_crt_off), substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText(app.getString(R.string.settings_appearance_badge_crt_paused), substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun appearanceStudioLauncherCardShowsPausedCrtBadgeForPipBoyUnderPowerPolicy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("pipboy_green"), layout = LayoutPacks.PIP_BOY) {
+                AppearanceStudioLauncherCard(
+                    currentLayoutKey = LayoutPacks.PIP_BOY.key,
+                    currentPaletteKey = "pipboy_green",
+                    crtEffectsEnabled = false,
+                    crtPausedByPowerPolicy = true,
+                    onOpenStudio = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pausedLabel = app.getString(R.string.settings_appearance_badge_crt_paused)
+        val _ = composeRule.onNodeWithText(pausedLabel).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("· $pausedLabel", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun featuredDesignCombosExposeAllFivePipBoyCombosWith48dpTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        app.host.resetCustomTheme()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("pipboy_green"), layout = LayoutPacks.PIP_BOY) {
+                AppearanceBottomSheet(host = app.host, onDismiss = {})
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("appearance_tab_palettes")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val expectedPipBoyComboIds = listOf(
+            "pipboy_3000",
+            "mojave_amber",
+            "pipboy_vault_blue",
+            "pipboy_monochrome",
+            "pipboy_field_manual",
+        )
+        for (comboId in expectedPipBoyComboIds) {
+            val _ = composeRule.onNodeWithTag("featured_combo_$comboId")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+        }
+    }
+
+    @Test
     fun appearanceStudioLauncherCardGatesCrtBadgeToPipBoyAndShowsPausedState() {
         var layoutKey by mutableStateOf(LayoutPacks.DEFAULT.key)
         var paletteKey by mutableStateOf("ink")

@@ -1717,12 +1717,20 @@
     <string name="shell_dest_oar_import_failed">فشل استيراد OAR: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">تعذر فتح أرشيف OAR المحدد</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="zero">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="few">تم استيراد %1$d مجسمات (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="other">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
+        <item quantity="zero">تم استيراد %1$d مجسم (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="few">تم استيراد %1$d مجسمات (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="other">تم استيراد %1$d مجسم (%2$d أصل محمّل) من %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="zero">تم استيراد %1$d مجسم (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="few">تم استيراد %1$d مجسمات (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="other">تم استيراد %1$d مجسم (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">يتجاوز الأرشيف حد هذا الجهاز البالغ %1$s عنصرًا.</string>
     <string name="shell_dest_oar_limit_entry_size">يتجاوز أحد عناصر الأرشيف حد حجم الملف لهذا الجهاز البالغ %1$s.</string>

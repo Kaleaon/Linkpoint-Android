@@ -1850,6 +1850,7 @@
     <string name="world_build_studio_copy_face">Copy Face</string>
     <string name="world_build_studio_copy_position_cd">Copy position</string>
     <string name="world_build_studio_copy_rotation_cd">Copy rotation</string>
+    <string name="world_build_studio_copy_shape">Copy Shape</string>
     <string name="world_build_studio_copy_size_cd">Copy size</string>
     <string name="world_build_studio_copy_to_inventory_failed">Could not copy %1$s to Inventory.</string>
     <string name="world_build_studio_copying_and_moving_items">Copying %1$s and moving %2$s to Inventory…</string>
@@ -2144,6 +2145,7 @@
     <string name="world_build_studio_paste_face">Paste Face</string>
     <string name="world_build_studio_paste_position_cd">Paste position</string>
     <string name="world_build_studio_paste_rotation_cd">Paste rotation</string>
+    <string name="world_build_studio_paste_shape">Paste Shape</string>
     <string name="world_build_studio_paste_size_cd">Paste size</string>
     <string name="world_build_studio_path_cut_begin">Path Cut Begin</string>
     <string name="world_build_studio_path_cut_end">Path Cut End</string>
@@ -2387,7 +2389,11 @@
         <item quantity="other">%1$d prims selected · Root #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Set Sale</string>
+    <string name="world_build_studio_shape_copied_status">Shape parameters copied</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Enter a valid sculpt map UUID before copying sculpted shape</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Cannot copy shape parameters from uploaded mesh objects</string>
     <string name="world_build_studio_shape_mesh_read_only">Uploaded mesh objects have read-only shape geometry and cannot be modified here.</string>
+    <string name="world_build_studio_shape_pasted_status">Shape parameters pasted</string>
     <string name="world_build_studio_shininess">Shininess</string>
     <string name="world_build_studio_shininess_high">High</string>
     <string name="world_build_studio_shininess_low">Low</string>
@@ -4009,6 +4015,13 @@
     <string name="world_phototools_vignette_title">Lens Vignette</string>
     <string name="world_phototools_white_balance">White Balance</string>
     <string name="world_phototools_wind_strength">Wind Strength</string>
+    <string name="world_physics_legend_convex_hull">Convex Hull</string>
+    <string name="world_physics_legend_none">None</string>
+    <string name="world_physics_legend_prim">Prim</string>
+    <string name="world_physics_opacity_label">Physics Opacity</string>
+    <string name="world_physics_range_label">Physics Range</string>
+    <string name="world_physics_shapes_summary">Load and show exact collision hulls in range</string>
+    <string name="world_physics_shapes_title">Physics Shapes</string>
     <string name="world_places_action_copy_slurl">Copy SLurl</string>
     <string name="world_places_action_delete">Delete</string>
     <string name="world_places_action_edit">Edit</string>
@@ -4795,7 +4808,7 @@
     <string name="world_tp_history_teleport_to_cd">Teleport to %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Unnamed object</string>
-    <string name="world_upload_convert_z_up_summary">Rotates Collada Z-Up coordinates into glTF 2.0 right-handed Y-Up space</string>
+    <string name="world_upload_convert_z_up_summary">Rotates Collada Z-Up / X-Up into glTF 2.0 Y-Up for the exported .glb; uploaded LLMesh stays Z-Up</string>
     <string name="world_upload_convert_z_up_title">Convert Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Repeats playback continuously from start to end</string>
     <string name="world_upload_loop_animation_title">Loop Animation</string>
@@ -4824,6 +4837,8 @@
     <string name="world_video_error_storage_record">Not enough free storage to record video (at least %1$d MB free required)</string>
     <string name="world_video_error_storage_save_replay">Not enough free storage to save replay (at least %1$d MB free required)</string>
     <string name="world_viewport_3d_cd">3D World Viewport</string>
+    <string name="world_wireframe_mode_summary">Draw triangle edges for meshes and prims</string>
+    <string name="world_wireframe_mode_title">Wireframe Mode</string>
     <string name="world_world_action_beacon">Beacon</string>
     <string name="world_world_action_cancel">Cancel</string>
     <string name="world_world_action_creator_profile">Creator Profile</string>
