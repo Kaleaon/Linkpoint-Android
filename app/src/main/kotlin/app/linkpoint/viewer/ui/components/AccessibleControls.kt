@@ -160,7 +160,6 @@ import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
-import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 /**
@@ -2167,50 +2166,26 @@ internal fun shouldRouteOverlayEscapeToDismissHandler(
 internal class WorldTextInputFocusHandle(
     private val worldInput: WorldInputController,
 ) {
-    private var focused: Boolean = false
+    private var lease: WorldInputController.TextInputFocusLease? = null
 
     fun onFocusChanged(isFocused: Boolean) {
-        if (isFocused == focused) return
-        focused = isFocused
         if (isFocused) {
-            acquire(worldInput)
+            if (lease == null) {
+                lease = worldInput.acquireTextInputFocus()
+            }
         } else {
-            release(worldInput)
+            lease?.release()
+            lease = null
         }
     }
 
     fun onDispose() {
-        if (!focused) return
-        focused = false
-        release(worldInput)
+        lease?.release()
+        lease = null
     }
 
     companion object {
-        private val lock = Any()
-        private val activeCounts = WeakHashMap<WorldInputController, Int>()
-
-        internal fun activeFocusCount(worldInput: WorldInputController): Int = synchronized(lock) { activeCounts[worldInput] ?: 0 }
-
-        private fun acquire(worldInput: WorldInputController) {
-            synchronized(lock) {
-                val next = (activeCounts[worldInput] ?: 0) + 1
-                activeCounts[worldInput] = next
-                worldInput.textInputFocused = true
-            }
-        }
-
-        private fun release(worldInput: WorldInputController) {
-            synchronized(lock) {
-                val next = ((activeCounts[worldInput] ?: 0) - 1).coerceAtLeast(0)
-                if (next == 0) {
-                    activeCounts.remove(worldInput)
-                    worldInput.textInputFocused = false
-                } else {
-                    activeCounts[worldInput] = next
-                    worldInput.textInputFocused = true
-                }
-            }
-        }
+        internal fun activeFocusCount(worldInput: WorldInputController): Int = worldInput.activeTextInputFocusCount
     }
 }
 

@@ -4173,6 +4173,444 @@ class PruneMergedBranchesTest(unittest.TestCase):
         self.assertEqual(prune_merged_branches._git_auth_config_args("local-origin", "ghs_secret_token", cwd=work), [])
         self.assertEqual(prune_merged_branches._git_auth_config_args("missing", "ghs_secret_token", cwd=work), [])
 
+    def test_classify_draft_expiry_enforces_prefix_fork_protected_keep_draft_and_three_conditions(self) -> None:
+        sha = "a" * 40
+        conflict_eval = prune_merged_branches.TreeMergeEvaluation(status="conflict", detail="CONFLICT")
+        clean_eval = prune_merged_branches.TreeMergeEvaluation(status="clean", merged_tree_oid="b" * 40)
+        base_kwargs: dict[str, object] = {
+            "current_sha": sha,
+            "automated_prefixes": ("dot/", "stitch/"),
+            "base_branch": "main",
+            "tree_eval": conflict_eval,
+            "commits_behind": 10,
+            "min_commits_behind": 250,
+            "inactivity_days": 10.0,
+            "ttl_days": 7,
+            "grace_hours": 48.0,
+        }
+
+        def make_draft(**overrides: object) -> prune_merged_branches.PullRequestInfo:
+            defaults: dict[str, object] = {
+                "number": 5047,
+                "state": "open",
+                "head_ref": "dot/stale-draft",
+                "head_sha": sha,
+                "head_repo_full_name": "Kaleaon/Linkpoint-Android",
+                "base_repo_full_name": "Kaleaon/Linkpoint-Android",
+                "is_draft": True,
+                "labels": (),
+                "base_ref": "main",
+            }
+            defaults.update(overrides)
+            return prune_merged_branches.PullRequestInfo(**defaults)  # type: ignore[arg-type]
+
+        # 1. Non-draft PR skipped.
+        self.assertEqual(
+            prune_merged_branches.classify_draft_expiry(pr=make_draft(is_draft=False), **base_kwargs).action,  # type: ignore[arg-type]
+            "skip_not_draft",
+        )
+        # 2. Protected branch (BASE_PROTECTED_BRANCHES) skipped.
+        self.assertEqual(
+            prune_merged_branches.classify_draft_expiry(pr=make_draft(head_ref="stitch/pr-assets"), **base_kwargs).action,  # type: ignore[arg-type]
+            "skip_protected",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_draft_expiry(pr=make_draft(head_ref="main"), **base_kwargs).action,  # type: ignore[arg-type]
+            "skip_protected",
+        )
+        # 3. Fork draft PR skipped.
+        self.assertEqual(
+            prune_merged_branches.classify_draft_expiry(
+                pr=make_draft(head_repo_full_name="contributor/Linkpoint-Android"),
+                **base_kwargs,  # type: ignore[arg-type]
+            ).action,
+            "skip_fork",
+        )
+        # 4. Human branch prefix skipped.
+        for human_branch in ("fix/human-wip", "feat/new-ui", "codex/experiment"):
+            self.assertEqual(
+                prune_merged_branches.classify_draft_expiry(pr=make_draft(head_ref=human_branch), **base_kwargs).action,  # type: ignore[arg-type]
+                "skip_non_automated_prefix",
+            )
+        # 5. keep-draft label (case-insensitive) opts out.
+        self.assertEqual(
+            prune_merged_branches.classify_draft_expiry(pr=make_draft(labels=("Keep-Draft",)), **base_kwargs).action,  # type: ignore[arg-type]
+            "skip_keep_draft",
+        )
+        # 6. Empty prefix allowlist fails closed.
+        with self.assertRaises(prune_merged_branches.PruneError):
+            prune_merged_branches.classify_draft_expiry(
+                pr=make_draft(),
+                **{**base_kwargs, "automated_prefixes": ("",)},  # type: ignore[arg-type]
+            )
+        # 7. Clean draft below min_commits_behind skipped even when past TTL.
+        self.assertEqual(
+            prune_merged_branches.classify_draft_expiry(
+                pr=make_draft(),
+                **{**base_kwargs, "tree_eval": clean_eval, "commits_behind": 100},  # type: ignore[arg-type]
+            ).action,
+            "skip_not_conflicting_or_stale",
+        )
+        # 8. Clean draft AT min_commits_behind and past TTL qualifies for warning.
+        self.assertEqual(
+            prune_merged_branches.classify_draft_expiry(
+                pr=make_draft(),
+                **{**base_kwargs, "tree_eval": clean_eval, "commits_behind": 250},  # type: ignore[arg-type]
+            ).action,
+            "warn_draft_expiry",
+        )
+        # 9. Conflicting draft within TTL skipped.
+        self.assertEqual(
+            prune_merged_branches.classify_draft_expiry(
+                pr=make_draft(),
+                **{**base_kwargs, "inactivity_days": 6.9},  # type: ignore[arg-type]
+            ).action,
+            "skip_within_ttl",
+        )
+        # 10. Two-step grace window enforcement: no warning -> warn; young warning -> skip; old warning -> close.
+        self.assertEqual(
+            prune_merged_branches.classify_draft_expiry(
+                pr=make_draft(),
+                **{**base_kwargs, "warning_info": prune_merged_branches.DraftExpiryWarningInfo(exists=False)},  # type: ignore[arg-type]
+            ).action,
+            "warn_draft_expiry",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_draft_expiry(
+                pr=make_draft(),
+                **{
+                    **base_kwargs,
+                    "warning_info": prune_merged_branches.DraftExpiryWarningInfo(exists=True, age_hours=47.5),
+                },  # type: ignore[arg-type]
+            ).action,
+            "skip_within_grace",
+        )
+        self.assertEqual(
+            prune_merged_branches.classify_draft_expiry(
+                pr=make_draft(),
+                **{
+                    **base_kwargs,
+                    "warning_info": prune_merged_branches.DraftExpiryWarningInfo(exists=True, age_hours=48.1),
+                },  # type: ignore[arg-type]
+            ).action,
+            "close_expired_draft",
+        )
+
+    def test_run_draft_expiry_two_step_grace_archive_cap_and_dry_run(self) -> None:
+        _, work = self._setup_repo_with_remote()
+        old_commit_env = {
+            **os.environ,
+            "GIT_AUTHOR_DATE": "2026-12-01T00:00:00Z",
+            "GIT_COMMITTER_DATE": "2026-12-01T00:00:00Z",
+        }
+        now_ts = prune_merged_branches._parse_iso8601_timestamp("2026-12-25T12:00:00Z")
+        assert now_ts is not None
+
+        # Create conflicting base file on main.
+        self._git(work, "checkout", "main")
+        (work / "shared.txt").write_text("base\n", encoding="utf-8")
+        self._git(work, "add", "shared.txt")
+        self._git(work, "commit", "-m", "add shared.txt")
+        self._git(work, "push", "origin", "main")
+        base_sha = self._git(work, "rev-parse", "origin/main")
+
+        def make_conflict_branch(name: str, content: str) -> str:
+            self._git(work, "checkout", "-b", name, base_sha)
+            (work / "shared.txt").write_text(content, encoding="utf-8")
+            self._git(work, "add", "shared.txt")
+            subprocess.run(
+                ["git", "commit", "-m", f"conflict on {name}"],
+                cwd=work,
+                env=old_commit_env,
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self._git(work, "push", "origin", name)
+            sha = self._git(work, "rev-parse", name)
+            self._git(work, "checkout", "main")
+            return sha
+
+        sha_warn = make_conflict_branch("dot/warn-me", "warn-branch\n")
+        sha_close_1 = make_conflict_branch("dot/close-1", "close-1\n")
+        sha_close_2 = make_conflict_branch("stitch/close-2", "close-2\n")
+        sha_human = make_conflict_branch("fix/human-draft", "human\n")
+        sha_keep = make_conflict_branch("dot/keep-me", "keep\n")
+
+        # Advance main on shared.txt so all branches conflict via git merge-tree.
+        (work / "shared.txt").write_text("main-updated\n", encoding="utf-8")
+        self._git(work, "add", "shared.txt")
+        self._git(work, "commit", "-m", "update shared.txt on main")
+        self._git(work, "push", "origin", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        open_prs_payload = [
+            {
+                "number": 5001,
+                "state": "open",
+                "draft": True,
+                "updated_at": "2026-12-05T00:00:00Z",
+                "labels": [],
+                "head": {"ref": "dot/warn-me", "sha": sha_warn, "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                "base": {"ref": "main", "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+            },
+            {
+                "number": 5002,
+                "state": "open",
+                "draft": True,
+                "updated_at": "2026-12-02T00:00:00Z",
+                "labels": [],
+                "head": {"ref": "dot/close-1", "sha": sha_close_1, "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                "base": {"ref": "main", "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+            },
+            {
+                "number": 5003,
+                "state": "open",
+                "draft": True,
+                "updated_at": "2026-12-03T00:00:00Z",
+                "labels": [],
+                "head": {"ref": "stitch/close-2", "sha": sha_close_2, "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                "base": {"ref": "main", "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+            },
+            {
+                "number": 5004,
+                "state": "open",
+                "draft": True,
+                "updated_at": "2026-12-01T00:00:00Z",
+                "labels": [],
+                "head": {"ref": "fix/human-draft", "sha": sha_human, "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                "base": {"ref": "main", "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+            },
+            {
+                "number": 5005,
+                "state": "open",
+                "draft": True,
+                "updated_at": "2026-12-01T00:00:00Z",
+                "labels": [{"name": "keep-draft"}],
+                "head": {"ref": "dot/keep-me", "sha": sha_keep, "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                "base": {"ref": "main", "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+            },
+        ]
+
+        comments_by_pr: dict[int, list[dict[str, str]]] = {
+            5001: [],
+            5002: [
+                {
+                    "body": f"<!-- {prune_merged_branches.DRAFT_EXPIRY_WARNING_MARKER_PREFIX}:dot/close-1:{sha_close_1} -->\nwarn",
+                    "created_at": "2026-12-20T00:00:00Z",
+                }
+            ],
+            5003: [
+                {
+                    "body": f"<!-- {prune_merged_branches.DRAFT_EXPIRY_WARNING_MARKER_PREFIX}:stitch/close-2:{sha_close_2} -->\nwarn",
+                    "created_at": "2026-12-20T00:00:00Z",
+                }
+            ],
+        }
+        posted_comments: list[tuple[int, str]] = []
+        closed_prs: list[int] = []
+
+        class _FakeResp:
+            def __init__(self, payload: object, headers: dict[str, str] | None = None) -> None:
+                self._body = json.dumps(payload).encode("utf-8")
+                self.headers = headers or {}
+                self.status = 200
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> "_FakeResp":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        def fake_urlopen(req: urllib.request.Request, timeout: int = 30) -> _FakeResp:
+            url = req.full_url
+            method = req.get_method()
+            if method == "GET" and "/pulls?state=open" in url:
+                return _FakeResp(open_prs_payload)
+            if method == "GET" and "/issues/" in url and "/comments" in url:
+                pr_num = int(url.split("/issues/")[1].split("/")[0])
+                return _FakeResp(comments_by_pr.get(pr_num, []))
+            if method == "POST" and "/issues/" in url and "/comments" in url:
+                pr_num = int(url.split("/issues/")[1].split("/")[0])
+                body = json.loads((req.data or b"{}").decode("utf-8"))["body"]
+                posted_comments.append((pr_num, body))
+                return _FakeResp({"id": 1})
+            if method == "PATCH" and "/pulls/" in url:
+                pr_num = int(url.split("/pulls/")[1].split("?")[0])
+                closed_prs.append(pr_num)
+                return _FakeResp({"state": "closed"})
+            raise AssertionError(f"Unexpected HTTP request: {method} {url}")
+
+        # 1. Dry-run preview with max_closures=1 lists eligible drafts + 40-char SHAs and makes zero mutations.
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=fake_urlopen),
+            contextlib.redirect_stdout(io.StringIO()) as dry_out,
+        ):
+            rc_dry = prune_merged_branches.run_draft_expiry(
+                repo="Kaleaon/Linkpoint-Android",
+                remote="origin",
+                base_branch="main",
+                automated_prefixes=("dot/", "stitch/"),
+                min_commits_behind=250,
+                ttl_days=7,
+                grace_hours=48.0,
+                max_closures=1,
+                archive_ref_prefix="archive/expired-draft/",
+                token="gh-tok",
+                dry_run=True,
+                now=now_ts,
+                cwd=work,
+            )
+        self.assertEqual(rc_dry, 0)
+        self.assertEqual(posted_comments, [])
+        self.assertEqual(closed_prs, [])
+        dry_text = dry_out.getvalue()
+        self.assertIn(sha_warn, dry_text)
+        self.assertIn(sha_close_1, dry_text)
+        self.assertIn("1 deferred by --draft-max-closures=1", dry_text)
+        self.assertNotIn("fix/human-draft", dry_text)
+        self.assertNotIn("dot/keep-me", dry_text)
+
+        # 2. Live run with max_closures=1 warns #5001, archives+comments+closes+deletes #5002, defers #5003.
+        with (
+            mock.patch("urllib.request.urlopen", side_effect=fake_urlopen),
+            contextlib.redirect_stdout(io.StringIO()) as live_out,
+        ):
+            rc_live = prune_merged_branches.run_draft_expiry(
+                repo="Kaleaon/Linkpoint-Android",
+                remote="origin",
+                base_branch="main",
+                automated_prefixes=("dot/", "stitch/"),
+                min_commits_behind=250,
+                ttl_days=7,
+                grace_hours=48.0,
+                max_closures=1,
+                archive_ref_prefix="archive/expired-draft/",
+                token="gh-tok",
+                dry_run=False,
+                now=now_ts,
+                cwd=work,
+            )
+        self.assertEqual(rc_live, 0)
+        self.assertEqual(closed_prs, [5002])
+        # Warning posted on #5001 and closure recovery comment posted on #5002.
+        self.assertEqual([num for num, _ in posted_comments], [5001, 5002])
+        self.assertIn(sha_warn, posted_comments[0][1])
+        self.assertIn(sha_close_1, posted_comments[1][1])
+        self.assertIn(f"git push origin {sha_close_1}:refs/heads/dot/close-1", posted_comments[1][1])
+        self.assertIn("refs/tags/archive/expired-draft/dot/close-1", posted_comments[1][1])
+        # Verify archive tag pushed and remote branch deleted for #5002, while #5003/#5004/#5005 remain intact.
+        tag_ls = self._git(work, "ls-remote", "origin", "refs/tags/archive/expired-draft/dot/close-1")
+        self.assertTrue(tag_ls.startswith(sha_close_1))
+        self._git(work, "fetch", "--prune", "origin")
+        remote_branches = self._git(work, "branch", "-r")
+        self.assertNotIn("origin/dot/close-1", remote_branches)
+        self.assertIn("origin/dot/warn-me", remote_branches)
+        self.assertIn("origin/stitch/close-2", remote_branches)
+        self.assertIn("origin/fix/human-draft", remote_branches)
+        self.assertIn("origin/dot/keep-me", remote_branches)
+        self.assertIn(f"recover with: git push origin {sha_close_1}:refs/heads/dot/close-1", live_out.getvalue())
+
+    def test_draft_expiry_fails_closed_on_api_error_incomplete_pagination_and_merge_tree_error(self) -> None:
+        _, work = self._setup_repo_with_remote()
+        self._git(work, "checkout", "-b", "dot/err-branch")
+        self._commit_file(work, "a.txt", "a\n", "commit a")
+        self._git(work, "push", "origin", "dot/err-branch")
+        sha = self._git(work, "rev-parse", "dot/err-branch")
+        self._git(work, "checkout", "main")
+        self._git(work, "fetch", "--prune", "origin")
+
+        # 1. API HTTP 500 fails closed.
+        def http_500(req: urllib.request.Request, timeout: int = 30) -> object:
+            raise urllib.error.HTTPError(req.full_url, 500, "Server Error", hdrs=None, fp=io.BytesIO(b"boom"))  # type: ignore[arg-type]
+
+        with mock.patch("urllib.request.urlopen", side_effect=http_500):
+            with self.assertRaises(prune_merged_branches.PruneError):
+                prune_merged_branches.run_draft_expiry(
+                    repo="Kaleaon/Linkpoint-Android",
+                    remote="origin",
+                    base_branch="main",
+                    cwd=work,
+                )
+
+        # 2. Missing pagination page (Link rel="next" followed by empty list) fails closed.
+        class _PageResp:
+            def __init__(self, payload: object, headers: dict[str, str]) -> None:
+                self._body = json.dumps(payload).encode("utf-8")
+                self.headers = headers
+
+            def read(self) -> bytes:
+                return self._body
+
+            def __enter__(self) -> "_PageResp":
+                return self
+
+            def __exit__(self, *args: object) -> None:
+                return None
+
+        def incomplete_pagination(req: urllib.request.Request, timeout: int = 30) -> _PageResp:
+            if "page=1" in req.full_url:
+                return _PageResp(
+                    [
+                        {
+                            "number": 1,
+                            "state": "open",
+                            "draft": True,
+                            "head": {"ref": "dot/err-branch", "sha": sha, "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                            "base": {"ref": "main", "repo": {"full_name": "Kaleaon/Linkpoint-Android"}},
+                        }
+                    ],
+                    {"Link": '<https://api.github.com/repos/Kaleaon/Linkpoint-Android/pulls?page=2>; rel="next"'},
+                )
+            return _PageResp([], {})
+
+        with mock.patch("urllib.request.urlopen", side_effect=incomplete_pagination):
+            with self.assertRaises(prune_merged_branches.PruneError) as ctx:
+                prune_merged_branches.fetch_open_prs_via_rest("Kaleaon/Linkpoint-Android")
+        self.assertIn("incomplete pagination", str(ctx.exception))
+
+        # 3. git merge-tree error fails closed for the entire run.
+        pr = prune_merged_branches.PullRequestInfo(
+            number=5099,
+            state="open",
+            head_ref="dot/err-branch",
+            head_sha=sha,
+            head_repo_full_name="Kaleaon/Linkpoint-Android",
+            base_repo_full_name="Kaleaon/Linkpoint-Android",
+            is_draft=True,
+            base_ref="main",
+        )
+        with mock.patch.object(
+            prune_merged_branches,
+            "evaluate_tree_equivalence",
+            return_value=prune_merged_branches.TreeMergeEvaluation(status="error", detail="corrupt tree"),
+        ):
+            with self.assertRaises(prune_merged_branches.PruneError) as mt_ctx:
+                prune_merged_branches.collect_draft_expiry_decisions(
+                    open_prs=[pr],
+                    remote="origin",
+                    base_branch="main",
+                    automated_prefixes=("dot/", "stitch/"),
+                    cwd=work,
+                )
+        self.assertIn("git merge-tree failed", str(mt_ctx.exception))
+
+    def test_branch_hygiene_workflow_configures_opt_in_draft_expiry_pass(self) -> None:
+        hygiene_wf = (REPO_ROOT / ".github/workflows/branch-hygiene.yml").read_text(encoding="utf-8")
+        self.assertIn("expire_stale_drafts:", hygiene_wf)
+        self.assertIn("draft_ttl_days:", hygiene_wf)
+        self.assertIn("draft_grace_hours:", hygiene_wf)
+        self.assertIn("draft_max_closures:", hygiene_wf)
+        self.assertIn("--expire-stale-drafts", hygiene_wf)
+        self.assertIn("--draft-prefix dot/", hygiene_wf)
+        self.assertIn("--draft-prefix stitch/", hygiene_wf)
+        self.assertIn('--draft-ttl-days "${DRAFT_TTL_DAYS}"', hygiene_wf)
+        self.assertIn('--draft-grace-hours "${DRAFT_GRACE_HOURS}"', hygiene_wf)
+        self.assertIn('--draft-max-closures "${DRAFT_MAX_CLOSURES}"', hygiene_wf)
+
 
 if __name__ == "__main__":
     unittest.main()
