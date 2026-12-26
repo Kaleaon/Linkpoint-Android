@@ -491,7 +491,10 @@ internal fun LocalMeshManagerSheet(
                         if (read == null) {
                             isBusy = false
                             pendingReloadEntry = entry
-                            reloadFilePicker.launch(arrayOf("*/*"))
+                            reloadFilePicker.safeLaunch(arrayOf("*/*")) {
+                                pendingReloadEntry = null
+                                statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                            }
                             return@launch
                         }
                         val (pickedName, bytes) = read
@@ -518,7 +521,10 @@ internal fun LocalMeshManagerSheet(
             }
         }
         pendingReloadEntry = entry
-        reloadFilePicker.launch(arrayOf("*/*"))
+        reloadFilePicker.safeLaunch(arrayOf("*/*")) {
+            pendingReloadEntry = null
+            statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+        }
     }
 
     fun handleRemove(entry: LocalMeshEntry) {
@@ -701,7 +707,9 @@ internal fun LocalMeshManagerSheet(
                                     if (onRequestAddMeshOverride != null) {
                                         onRequestAddMeshOverride()
                                     } else {
-                                        addMeshPicker.launch(arrayOf("*/*"))
+                                        addMeshPicker.safeLaunch(arrayOf("*/*")) {
+                                            statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                                        }
                                     }
                                 },
                                 enabled = !isBusy,
@@ -879,7 +887,10 @@ internal fun LocalMeshManagerSheet(
                                     onRequestLodPickOverride(entry.id, tier)
                                 } else {
                                     pendingLodPick = PendingLodPickRequest(entry.id, tier)
-                                    lodSlotPicker.launch(arrayOf("*/*"))
+                                    lodSlotPicker.safeLaunch(arrayOf("*/*")) {
+                                        pendingLodPick = null
+                                        statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                                    }
                                 }
                             },
                             onApply = {

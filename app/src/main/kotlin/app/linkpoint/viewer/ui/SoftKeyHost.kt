@@ -31,6 +31,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import java.util.UUID
 import androidx.compose.ui.input.key.KeyEvent as ComposeKeyEvent
@@ -120,6 +121,7 @@ fun BackHandlerWithSoftKey(
     softKeyLeft: SoftKeyAction? = null,
     softKeyCenter: SoftKeyAction? = null,
     softKeyRightLabel: String? = null,
+    softKeyRightSound: UiInteractionSound? = UiInteractionSound.BUTTON_TAP,
     onBack: () -> Unit,
 ) {
     val currentOnBack by rememberUpdatedState(onBack)
@@ -136,6 +138,7 @@ fun BackHandlerWithSoftKey(
         ),
         right = SoftKeyAction(
             label = softKeyRightLabel ?: defaultBackSoftKeyLabel,
+            sound = softKeyRightSound,
             onInvoke = { currentOnBack() },
         ),
         enabled = enabled && registerSoftKeys,
