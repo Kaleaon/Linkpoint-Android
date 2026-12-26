@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -2199,12 +2198,20 @@ internal fun RootSplitCockpitContent(
 ) {
     val dockedNavDest = splitPaneTab.toDockedNavDestination()
     val moreSubscreenKey = splitPaneTab.toMoreSubscreenKey()
-    val paneInsets = rememberRootSplitCockpitPaneInsets(splitMode)
-    val expandFullScreen: (() -> Unit)? = when {
-        dockedNavDest != null -> ({ onNavigateToDestination(dockedNavDest) })
-        moreSubscreenKey != null -> ({ onNavigateToMoreSubscreen(moreSubscreenKey) })
-        else -> null
-    }
+    val layoutDirection = LocalLayoutDirection.current
+    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    val expandFullScreen: (() -> Unit)? =
+        when {
+            dockedNavDest != null -> {
+                { onNavigateToDestination(dockedNavDest) }
+            }
+
+            moreSubscreenKey != null -> {
+                { onNavigateToMoreSubscreen(moreSubscreenKey) }
+            }
+
+            else -> null
+        }
     val imeVisible = rememberImeVisible()
     var primaryPaneHasFocus by remember { mutableStateOf(false) }
     var secondaryPaneHasFocus by remember { mutableStateOf(false) }
@@ -2216,6 +2223,12 @@ internal fun RootSplitCockpitContent(
         defaultPrimaryWeight = worldWeight,
         defaultSecondaryWeight = dockedWeight,
     )
+    val secondarySafeAreaEdges = when {
+        isVerticalSplit && imeVisible -> WindowInsetsSides.Start + WindowInsetsSides.End
+        isVerticalSplit -> WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
+        imeVisible -> WindowInsetsSides.Top + WindowInsetsSides.End
+        else -> WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+    }
     FoldableTwoPaneScaffold(
         splitMode = splitMode,
         posture = currentPosture,
@@ -2231,28 +2244,45 @@ internal fun RootSplitCockpitContent(
         bookFallbackPrimaryWeight = 0.5f,
         bookFallbackSecondaryWeight = 0.5f,
         primaryContent = { paneModifier ->
+            val primaryOverlay = LocalShellOverlayInsets.current
+            var primaryCoveredSafeAreaSides: WindowInsetsSides? = null
+            if (primaryOverlay.calculateTopPadding() > 0.dp) {
+                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+            }
+            if (primaryOverlay.calculateStartPadding(layoutDirection) > 0.dp) {
+                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+            }
+            if (primaryOverlay.calculateBottomPadding() > 0.dp) {
+                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+            }
+            val primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
             Box(
                 paneModifier
                     .testTag("world_split_primary_pane")
                     .onFocusChanged { primaryPaneHasFocus = it.hasFocus }
-                    .consumeWindowInsets(WindowInsets.safeDrawing.only(paneInsets.primaryConsumedEdge))
-                    .then(paneInsets.primaryCoveredSafeAreaInsets?.let { Modifier.consumeWindowInsets(it) } ?: Modifier),
+                    .then(
+                        if (primaryCoveredSafeAreaInsets != null) {
+                            Modifier.consumeWindowInsets(primaryCoveredSafeAreaInsets)
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
-                CompositionLocalProvider(LocalShellOverlayInsets provides paneInsets.primaryOverlayInsets) {
-                    if (mountWorldViewport) {
-                        worldViewport(true, false, toggleZen) { onSelectSplitPaneTab(SplitCockpitPane.CHAT) }
+                if (mountWorldViewport) {
+                    worldViewport(true, false, toggleZen) {
+                        onSelectSplitPaneTab(SplitCockpitPane.CHAT)
                     }
                 }
             }
         },
         secondaryContent = { paneModifier ->
+            val secondaryOverlayPadding = LocalShellOverlayInsets.current
             Box(
                 modifier = paneModifier
                     .testTag("world_split_secondary_pane")
                     .onFocusChanged { secondaryPaneHasFocus = it.hasFocus }
-                    .padding(paneInsets.secondaryOverlayPadding)
-                    .safeAreaChromePadding(paneInsets.secondarySafeAreaEdges)
-                    .consumeWindowInsets(WindowInsets.safeDrawing.only(paneInsets.secondaryConsumedSeamEdge)),
+                    .padding(secondaryOverlayPadding)
+                    .safeAreaChromePadding(secondarySafeAreaEdges),
             ) {
                 CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
                     AdaptiveSplitCockpitPane(
@@ -2261,7 +2291,7 @@ internal fun RootSplitCockpitContent(
                         onSelect = onSelectSplitPaneTab,
                         onCollapse = onCollapseSplitCockpit,
                         onExpandFullScreen = expandFullScreen,
-                        isStackedVertical = paneInsets.isVerticalSplit,
+                        isStackedVertical = isVerticalSplit,
                         focusRequestNonce = focusRequestNonce,
                         onReturnFocusToViewport = onReturnFocusToViewport,
                         modifier = Modifier.fillMaxSize(),
