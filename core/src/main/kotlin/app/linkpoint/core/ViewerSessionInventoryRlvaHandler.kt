@@ -3026,8 +3026,10 @@ internal class ViewerSessionInventoryRlvaHandler(
             val rootObj = rawObj?.let { scene.linksetRoot(it) }
             // A local prim ID can be recycled; an explicit preview UUID must still match.
             if (objectId != null &&
-                (objectId != rawObj?.fullId && objectId != rootObj?.fullId ||
-                    rootObj != null && rootObj.fullId == null)
+                (
+                    (objectId != rawObj?.fullId && objectId != rootObj?.fullId) ||
+                        (rootObj != null && rootObj.fullId == null)
+                    )
             ) {
                 return PreparedObjectPurchase.Rejected(
                     BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE),
