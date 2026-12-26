@@ -1607,6 +1607,18 @@
         <item quantity="one">%1$d prim has hover text, which cannot be synced via wire editing and will be omitted.</item>
         <item quantity="other">%1$d prims have hover text, which cannot be synced via wire editing and will be omitted.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="one">%1$d prim uses legacy materials, but this region does not advertise RenderMaterials; legacy materials will be omitted.</item>
+        <item quantity="other">%1$d prims use legacy materials, but this region does not advertise RenderMaterials; legacy materials will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="one">%1$d prim uses prim media, but this region does not advertise ObjectMedia; prim media will be omitted.</item>
+        <item quantity="other">%1$d prims use prim media, but this region does not advertise ObjectMedia; prim media will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="one">%1$d prim uses PBR materials or overrides, but this region does not advertise ModifyMaterialParams; PBR materials will be omitted.</item>
+        <item quantity="other">%1$d prims use PBR materials or overrides, but this region does not advertise ModifyMaterialParams; PBR materials will be omitted.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d prim has a particle system, which cannot be synced via wire editing and will be omitted.</item>
         <item quantity="other">%1$d prims have particle systems, which cannot be synced via wire editing and will be omitted.</item>
@@ -1614,6 +1626,10 @@
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d prim uses sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
         <item quantity="other">%1$d prims use sculpt geometry, which cannot be synced via wire editing and will be omitted.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="one">%1$d prim has staged contents (scripts or notecards), which cannot be uploaded directly during grid sync and will be omitted.</item>
+        <item quantity="other">%1$d prims have staged contents (scripts or notecards), which cannot be uploaded directly during grid sync and will be omitted.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d prim has texture animation, which cannot be synced via wire editing and will be omitted.</item>
