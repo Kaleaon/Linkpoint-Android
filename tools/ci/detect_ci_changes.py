@@ -50,7 +50,7 @@ DOC_ONLY_RE = re.compile(r"(\.md$|^docs/)")
 
 SHARED_BUILD_CI_RE = re.compile(
     r"^("
-    r"build-logic/"
+    r"build-logic/(?!src/test/)"
     r"|gradle/"
     r"|gradlew$"
     r"|build\.gradle"
@@ -86,6 +86,7 @@ CI_HELPERS_RE = re.compile(
 CORE_RE = re.compile(
     r"^("
     r"core/"
+    r"|build-logic/src/test/"
     r"|wear-contract/"
     r"|test-vectors/"
     r"|tools/ci/wall_clock_polling_baseline\.txt$"
@@ -262,7 +263,7 @@ OPENSIM_RE = re.compile(
     r"|tools/ci/report_junit\.py$"
     r"|tools/ci/strict_json\.py$"
     r"|tools/ci/detect_ci_changes\.py$"
-    r"|build-logic/"
+    r"|build-logic/(?!src/test/)"
     r"|gradle/"
     r"|gradlew$"
     r"|build\.gradle(\.kts)?$"
@@ -276,7 +277,7 @@ OPENSIM_RE = re.compile(
 
 IMPORT_BUILD_RE = re.compile(
     r"^("
-    r"build-logic/"
+    r"build-logic/(?!src/test/)"
     r"|gradle/"
     r"|gradlew$"
     r"|build\.gradle"

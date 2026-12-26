@@ -419,6 +419,65 @@ class ArSpatialInspectorModelsTest {
     }
 
     @Test
+    fun resolveArInspectorFramePassPolicyHandlesArPassthroughStartupAndOrbitFallback() {
+        // Active ARCore passthrough with a submitted camera HardwareBuffer uses dual-view compositing.
+        val activeAr = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = true,
+        )
+        assertTrue(activeAr.translucentMainView)
+        assertFalse(activeAr.clearSwapChain)
+        assertEquals(0.0, activeAr.clearAlpha, 1e-6)
+        assertTrue(activeAr.discardBeforeClear)
+        assertTrue(activeAr.renderCameraBackground)
+
+        // AR startup before ARCore session activates clears to opaque black without drawing camera pass.
+        val arStartingSession = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = false,
+            hasSubmittedCameraFrame = false,
+        )
+        assertFalse(arStartingSession.translucentMainView)
+        assertTrue(arStartingSession.clearSwapChain)
+        assertEquals(1.0, arStartingSession.clearAlpha, 1e-6)
+        assertTrue(arStartingSession.discardBeforeClear)
+        assertFalse(arStartingSession.renderCameraBackground)
+
+        // AR session active but before the first camera HardwareBuffer arrives still clears to opaque black.
+        val arAwaitingFirstFrame = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = false,
+        )
+        assertFalse(arAwaitingFirstFrame.translucentMainView)
+        assertTrue(arAwaitingFirstFrame.clearSwapChain)
+        assertEquals(1.0, arAwaitingFirstFrame.clearAlpha, 1e-6)
+        assertTrue(arAwaitingFirstFrame.discardBeforeClear)
+        assertFalse(arAwaitingFirstFrame.renderCameraBackground)
+
+        // 3D orbit studio mode uses opaque blend mode with skybox fill (no swapchain clear, no camera pass).
+        val orbitMode = resolveArInspectorFramePassPolicy(
+            arModeRequested = false,
+            arCoreSessionActive = false,
+            hasSubmittedCameraFrame = false,
+        )
+        assertFalse(orbitMode.translucentMainView)
+        assertFalse(orbitMode.clearSwapChain)
+        assertEquals(1.0, orbitMode.clearAlpha, 1e-6)
+        assertTrue(orbitMode.discardBeforeClear)
+        assertFalse(orbitMode.renderCameraBackground)
+
+        // Fallback to 3D orbit mode always forces opaque blend mode and disables camera pass even if stale flags exist.
+        val fallbackFromAr = resolveArInspectorFramePassPolicy(
+            arModeRequested = false,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = true,
+        )
+        assertEquals(orbitMode, fallbackFromAr)
+    }
+
+    @Test
     fun executeArSpatialInspectorTrimReclaimsRetiredMaterialsAfterTrimWhileProtectingGridAndBoundsHandles() {
         data class FakeMaterial(val name: String, val nativeHandle: Long)
 
