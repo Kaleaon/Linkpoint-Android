@@ -5782,6 +5782,12 @@ fun ThemedDropdownMenuItem(
                 Modifier
             },
         )
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = look.tileShape,
+            stateTokens = stateTokens,
+        )
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.tileShape)
 
     CompositionLocalProvider(LocalFocusRingShape provides look.tileShape) {

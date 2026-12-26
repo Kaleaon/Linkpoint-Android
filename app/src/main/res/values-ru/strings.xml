@@ -2477,6 +2477,18 @@
     <string name="render_fallback_dismiss_cd">Закрыть уведомление о переключении рендера</string>
     <string name="render_fallback_settings_action">Настройки графики</string>
     <string name="render_fallback_title">Переключено на OpenGL ES</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Макрос %1$s завершён (%2$d шаг).</item>
+        <item quantity="few">Макрос %1$s завершён (%2$d шага).</item>
+        <item quantity="many">Макрос %1$s завершён (%2$d шагов).</item>
+        <item quantity="other">Макрос %1$s завершён (%2$d шага).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Запись макроса: %1$d / %2$d шаг</item>
+        <item quantity="few">Запись макроса: %1$d / %2$d шага</item>
+        <item quantity="many">Запись макроса: %1$d / %2$d шагов</item>
+        <item quantity="other">Запись макроса: %1$d / %2$d шага</item>
+    </plurals>
     <string name="service_action_disconnect">Отключиться</string>
     <string name="service_action_mute_readout">Заглушить чтение</string>
     <string name="service_action_return">Вернуться</string>

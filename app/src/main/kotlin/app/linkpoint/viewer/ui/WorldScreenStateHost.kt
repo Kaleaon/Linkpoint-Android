@@ -1637,50 +1637,13 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, glowOn) { renderer.glowOn = glowOn }
     val complexityXRayEnabled by host.complexityXRayEnabled.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, complexityXRayEnabled) { renderer.showComplexityXRay = complexityXRayEnabled }
-    val objectBudgetXRayEnabled by host.objectBudgetXRayEnabled.collectAsStateWithLifecycle()
-    val objectBudgetMetric by host.objectBudgetMetric.collectAsStateWithLifecycle()
-    val parcelLandResourcesReport by host.parcelLandResourcesReport.collectAsStateWithLifecycle()
-    val currentParcelForBudget by host.session.parcel.collectAsStateWithLifecycle()
     DisposableEffect(host, renderer) {
         host.residentTextureBytesProvider = renderer::residentBytesForTexture
         onDispose {
             host.residentTextureBytesProvider = null
         }
     }
-    LaunchedEffect(renderer, objectBudgetXRayEnabled) {
-        renderer.showObjectBudgetXRay = objectBudgetXRayEnabled
-        if (!objectBudgetXRayEnabled) {
-            renderer.objectBudgetBadges = emptyMap()
-        }
-    }
-    LaunchedEffect(
-        renderer,
-        objectBudgetXRayEnabled,
-        objectBudgetMetric,
-        parcelLandResourcesReport,
-        currentParcelForBudget,
-    ) {
-        if (!objectBudgetXRayEnabled) {
-            renderer.objectBudgetBadges = emptyMap()
-            return@LaunchedEffect
-        }
-        var lastVersion = -1L
-        while (true) {
-            val currentVersion = host.session.scene.version
-            if (currentVersion != lastVersion) {
-                lastVersion = currentVersion
-                val snapshot = app.linkpoint.core.scene.ParcelBudgetAggregator.buildSnapshot(
-                    scene = host.session.scene,
-                    referencePos = host.session.agentPosition.value,
-                    landResourcesReport = parcelLandResourcesReport,
-                    residentTextureBytesLookup = renderer::residentBytesForTexture,
-                    sortMetric = objectBudgetMetric,
-                )
-                renderer.objectBudgetBadges = buildObjectBudgetBadges(snapshot, objectBudgetMetric)
-            }
-            kotlinx.coroutines.delay(500L)
-        }
-    }
+    SyncObjectBudgetXRayBadges(host = host, renderer = renderer, context = ctx)
     val showLookAtCrosshairs by host.showLookAtCrosshairs.collectAsStateWithLifecycle()
     val showLookAtNames by host.showLookAtNames.collectAsStateWithLifecycle()
     val hideOwnLookAtCrosshair by host.hideOwnLookAtCrosshair.collectAsStateWithLifecycle()
