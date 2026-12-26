@@ -258,13 +258,13 @@ class SafeListItemLayoutTest {
         assertFalse("PeopleScreens.kt must not use fragile Material3 ListItem(", Regex("""(?<![A-Za-z0-9_])ListItem\s*\(""").containsMatchIn(peopleSrc))
         assertTrue("PeopleScreens.kt must use SafeListItem", peopleSrc.contains("SafeListItem("))
         for (tag in listOf(
-            "friend_row_",
+            "testTagForPersonId(\"friend_row\"",
             "friend_detail_sheet",
-            "friend_offer_tp_",
-            "friend_request_tp_",
-            "friend_remove_",
-            "friend_block_",
-            "radar_row_",
+            "testTagForPersonId(\"friend_offer_tp\"",
+            "testTagForPersonId(\"friend_request_tp\"",
+            "testTagForPersonId(\"friend_remove\"",
+            "testTagForPersonId(\"friend_block\"",
+            "testTagForPersonId(\"radar_row\"",
             "radar_selected_action_bar",
             "radar_action_teleport",
             "radar_action_block",
