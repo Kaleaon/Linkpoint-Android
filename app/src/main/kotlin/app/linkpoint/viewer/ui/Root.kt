@@ -2231,6 +2231,27 @@ internal fun RootSplitCockpitContent(
 
             else -> null
         }
+    val secondarySafeAreaEdges = if (isVerticalSplit) {
+        WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
+    } else {
+        WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+    }
+    val secondaryConsumedSeamEdge = if (isVerticalSplit) {
+        WindowInsetsSides.Top
+    } else {
+        WindowInsetsSides.Start
+    }
+    var primaryCoveredSafeAreaSides: WindowInsetsSides? = null
+    if (overlayTop > 0.dp) {
+        primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+    }
+    if (overlayStart > 0.dp) {
+        primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+    }
+    if (!isVerticalSplit && overlayBottom > 0.dp) {
+        primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+    }
+    val primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
     FoldableTwoPaneScaffold(
         splitMode = splitMode,
         posture = currentPosture,
@@ -2244,7 +2265,17 @@ internal fun RootSplitCockpitContent(
         bookFallbackPrimaryWeight = 0.5f,
         bookFallbackSecondaryWeight = 0.5f,
         primaryContent = { paneModifier ->
-            Box(paneModifier.consumeWindowInsets(WindowInsets.safeDrawing.only(primaryConsumedEdge))) {
+            Box(
+                paneModifier
+                    .consumeWindowInsets(WindowInsets.safeDrawing.only(primaryConsumedEdge))
+                    .then(
+                        if (primaryCoveredSafeAreaInsets != null) {
+                            Modifier.consumeWindowInsets(primaryCoveredSafeAreaInsets)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {
                 CompositionLocalProvider(LocalShellOverlayInsets provides primaryOverlayInsets) {
                     if (mountWorldViewport) {
                         worldViewport(true, false, toggleZen) {
@@ -2256,7 +2287,10 @@ internal fun RootSplitCockpitContent(
         },
         secondaryContent = { paneModifier ->
             Box(
-                modifier = paneModifier.padding(secondaryOverlayPadding),
+                modifier = paneModifier
+                    .padding(secondaryOverlayPadding)
+                    .safeAreaChromePadding(secondarySafeAreaEdges)
+                    .consumeWindowInsets(WindowInsets.safeDrawing.only(secondaryConsumedSeamEdge)),
             ) {
                 CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
                     AdaptiveSplitCockpitPane(
@@ -7369,11 +7403,18 @@ private fun OrbitalHudShell(
             end = 0.dp,
             bottom = bottomInset,
         )
+        val isHorizontalSplit = state.isSplitCockpitOpen &&
+            (state.splitMode == SplitCockpitMode.BOOK || state.splitMode == SplitCockpitMode.WIDE_HORIZONTAL)
+        val canopyCoversLeadingPaneOnly = isHorizontalSplit &&
+            (compactPolicy.useStartRail || bookLeadingPaneWidthDp != null)
+        val dockCoversLeadingPaneOnly = state.isSplitCockpitOpen &&
+            state.splitMode == SplitCockpitMode.BOOK &&
+            bookDockWidthDp != null
         var coveredSafeAreaSides: WindowInsetsSides? = null
-        if (topOverlayInsetDp > 0.dp) {
+        if (topOverlayInsetDp > 0.dp && !canopyCoversLeadingPaneOnly) {
             coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
         }
-        if (bottomInset > 0.dp) {
+        if (bottomInset > 0.dp && !dockCoversLeadingPaneOnly) {
             coveredSafeAreaSides = coveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
         }
         if (startInset > 0.dp) {
