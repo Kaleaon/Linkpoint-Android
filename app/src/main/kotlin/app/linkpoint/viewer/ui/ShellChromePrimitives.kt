@@ -331,12 +331,24 @@ internal fun rememberWindowHeightDp(): Dp {
     return with(density) { containerHeightPx.toDp() }
 }
 
+/**
+ * Resolves the available width in dp for compact navigation chrome, clamping to the logical
+ * leading BOOK pane when the window is in BOOK posture with valid split geometry so scrolling,
+ * overflow fades, and short-label thresholds match the clamped bar width.
+ */
 @Composable
-internal fun rememberShouldScrollCompactNavBar(): Boolean {
+internal fun rememberCompactNavBarAvailableWidthDp(
+    viewportWidthDp: Dp = rememberWindowWidthDp(),
+): Dp = rememberBookLeadingPaneWidthDp(viewportWidthDp = viewportWidthDp) ?: viewportWidthDp
+
+@Composable
+internal fun rememberShouldScrollCompactNavBar(
+    viewportWidthDp: Dp = rememberWindowWidthDp(),
+): Boolean {
     val effectiveScale = currentEffectiveFontScale()
-    val windowWidthDp = rememberWindowWidthDp()
+    val availableWidthDp = rememberCompactNavBarAvailableWidthDp(viewportWidthDp = viewportWidthDp)
     return shouldScrollCompactNavBar(
-        windowWidthDp = windowWidthDp,
+        windowWidthDp = availableWidthDp,
         fontScale = effectiveScale,
     )
 }
@@ -1678,7 +1690,7 @@ internal fun rememberCompactNavBarNeedsOverflowScroll(
     interTabSpacing: Dp,
     tabHorizontalPadding: Dp,
     activePrefix: String = "",
-    availableWidthDp: Dp = rememberWindowWidthDp(),
+    availableWidthDp: Dp = rememberCompactNavBarAvailableWidthDp(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Boolean {
     if (items.isEmpty() || availableWidthDp <= 0.dp) return false
@@ -1752,7 +1764,7 @@ internal fun Modifier.compactTabFullLabelSemantics(
     isScrollable: Boolean = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Modifier {
-    val windowWidthDp = rememberWindowWidthDp()
+    val windowWidthDp = rememberCompactNavBarAvailableWidthDp()
     if (destination.compactShortLabelRes == destination.labelRes ||
         !shouldUseCompactShortTabLabel(
             windowWidthDp = windowWidthDp,
@@ -1819,7 +1831,7 @@ internal fun localizedTabLabel(
     useRailLabel: Boolean = false,
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): String {
-    val windowWidthDp = rememberWindowWidthDp()
+    val windowWidthDp = rememberCompactNavBarAvailableWidthDp()
     val isScrollable = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar()
     val useCompactShortLabel = shouldUseCompactShortTabLabel(
         windowWidthDp = windowWidthDp,
@@ -2108,6 +2120,14 @@ internal fun Modifier.safeStartRailPadding(): Modifier = safeAreaChromePadding(W
 internal fun Modifier.safeBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
 
 /**
+ * Bottom-bar safe-area inset modifier for BOOK-posture leading-pane chrome, covering only the
+ * bottom and logical start edges so clamped bars sit cleanly against the leading pane's outer
+ * edge without adding trailing-edge insets beside the vertical hinge.
+ */
+@Composable
+internal fun Modifier.safeBookLeadingBottomBarPadding(): Modifier = safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+
+/**
  * Bottom-bar and IME safe-area inset modifier covering bottom and horizontal edges
  * (navigation bar, bottom/side display cutouts, and the soft keyboard).
  *
@@ -2255,6 +2275,11 @@ internal fun resolveShellBottomBarBorder(
  * Draws the outer chrome background, shape, border, and elevation continuously behind the system
  * navigation bar, then applies [safeBottomBarPadding] BEFORE enforcing `heightIn(min = minHeight)`
  * on the inner content column so gesture insets never shrink the interactive bar area.
+ *
+ * When [clampToBookLeadingPane] is enabled and [LocalWindowPosture] reports a BOOK foldable with
+ * valid split geometry, the interactive container clamps to [rememberBookLeadingPaneWidthDp],
+ * aligns to logical [Alignment.BottomStart], and applies [safeBookLeadingBottomBarPadding] so
+ * navigation controls stay clear of the vertical hinge.
  */
 @Composable
 internal fun ShellBottomBarContainer(
@@ -2273,32 +2298,67 @@ internal fun ShellBottomBarContainer(
     cornerRadius: Dp? = null,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
+    clampToBookLeadingPane: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    DecoratedChromeSurface(
-        color = color,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        shape = shape,
-        border = resolveShellBottomBarBorder(border, topDividerStyle),
-        tonalElevation = tonalElevation,
-        shadowElevation = shadowElevation,
-        applySurfaceTreatment = applySurfaceTreatment,
-        glassAlpha = glassAlpha,
-        cornerRadius = cornerRadius,
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(containerModifier),
-    ) {
-        Column(
+    val bookLeadingPaneWidthDp = if (clampToBookLeadingPane) {
+        rememberBookLeadingPaneWidthDp(viewportWidthDp = rememberWindowWidthDp())
+    } else {
+        null
+    }
+    val surfaceContent: @Composable () -> Unit = {
+        DecoratedChromeSurface(
+            color = color,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = shape,
+            border = resolveShellBottomBarBorder(border, topDividerStyle),
+            tonalElevation = tonalElevation,
+            shadowElevation = shadowElevation,
+            applySurfaceTreatment = applySurfaceTreatment,
+            glassAlpha = glassAlpha,
+            cornerRadius = cornerRadius,
             modifier = Modifier
+                .then(
+                    if (bookLeadingPaneWidthDp != null) {
+                        Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                    } else {
+                        Modifier
+                    },
+                )
                 .fillMaxWidth()
-                .then(if (applySystemBarPadding) Modifier.safeBottomBarPadding() else Modifier)
-                .heightIn(min = minHeight)
-                .then(modifier),
-            verticalArrangement = verticalArrangement,
-            horizontalAlignment = horizontalAlignment,
-            content = content,
-        )
+                .then(containerModifier),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(
+                        if (applySystemBarPadding) {
+                            if (bookLeadingPaneWidthDp != null) {
+                                Modifier.safeBookLeadingBottomBarPadding()
+                            } else {
+                                Modifier.safeBottomBarPadding()
+                            }
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .heightIn(min = minHeight)
+                    .then(modifier),
+                verticalArrangement = verticalArrangement,
+                horizontalAlignment = horizontalAlignment,
+                content = content,
+            )
+        }
+    }
+    if (bookLeadingPaneWidthDp != null) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.BottomStart,
+        ) {
+            surfaceContent()
+        }
+    } else {
+        surfaceContent()
     }
 }
 
