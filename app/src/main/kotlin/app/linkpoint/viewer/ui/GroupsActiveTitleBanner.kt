@@ -60,6 +60,17 @@ internal fun personIdTestTag(prefix: String, id: UUID): String? = uuidIdTestTag(
 /** Applies [personIdTestTag] as a test tag, or no tag for a nil-UUID person. */
 internal fun Modifier.testTagForPersonId(prefix: String, id: UUID): Modifier = personIdTestTag(prefix, id)?.let { testTag(it) } ?: this
 
+/**
+ * Composite id-derived test tag (`<prefix>_<id>_<suffix>`), or null for the
+ * nil UUID: a nil-id person omits the whole tag, suffix included.
+ */
+internal fun personIdTestTag(prefix: String, id: UUID, suffix: String): String? =
+    personIdTestTag(prefix, id)?.let { "${it}_$suffix" }
+
+/** Applies the composite [personIdTestTag] as a test tag, or no tag for a nil-UUID person. */
+internal fun Modifier.testTagForPersonId(prefix: String, id: UUID, suffix: String): Modifier =
+    personIdTestTag(prefix, id, suffix)?.let { testTag(it) } ?: this
+
 private fun uuidIdTestTag(prefix: String, id: UUID): String? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
     null
 } else {

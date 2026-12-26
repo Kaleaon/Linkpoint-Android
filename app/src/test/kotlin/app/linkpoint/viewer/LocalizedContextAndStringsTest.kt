@@ -949,6 +949,7 @@ class LocalizedContextAndStringsTest {
             File(repoRoot, "app/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "media-audio/src/main/kotlin/app/linkpoint/viewer/$relPath"),
             File(repoRoot, "viewer-data/src/main/kotlin/app/linkpoint/viewer/$relPath"),
+            File(repoRoot, "viewer-host/src/main/kotlin/app/linkpoint/viewer/$relPath"),
         )
         return candidates.firstOrNull { it.isFile } ?: candidates.first()
     }
