@@ -988,6 +988,31 @@ internal fun computeMinimapBudget(
 }
 
 /**
+ * Returns true when the top-start essentials bar must stay on a single horizontal scroll row
+ * rather than wrapping into multiple rows.
+ *
+ * All non-tablet viewports (portrait and landscape phones), compact phones, scaled bars
+ * (`topEssentialsScale > 1.0f`), narrow/short viewports, and enlarged font scales stay single-row
+ * so the 3D viewport center is never squeezed by multi-row chip wrapping. Wide tablet viewports
+ * (`isTabletViewport`) at default/compact scale remain eligible for `ThemedFlowActionRow`.
+ */
+internal fun shouldUseSingleRowTopEssentials(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    isTabletViewport: Boolean,
+    isCompactPhone: Boolean = viewportWidthDp < HUD_COMPACT_PHONE_MAX_WIDTH,
+    topEssentialsScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    effectiveFontScale: Float = 1f,
+    densityProfile: DensityProfile = DensityProfile.STANDARD,
+): Boolean = !isTabletViewport ||
+    isCompactPhone ||
+    topEssentialsScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE ||
+    viewportWidthDp <= 360.dp ||
+    viewportHeightDp < 520.dp ||
+    effectiveFontScale >= 1.2f ||
+    (!isTabletViewport && densityProfile == DensityProfile.COMFORTABLE)
+
+/**
  * Models the exact width and height (in dp) of the top-start essentials bar
  * (`Voice`, `Quick`, `Tools` by default on phones) given the available horizontal width.
  */
@@ -999,6 +1024,7 @@ internal fun computeTopStartBarSizeDp(
     isTabletViewport: Boolean = false,
     densityProfile: DensityProfile = DensityProfile.STANDARD,
     fontScale: Float = 1f,
+    singleRow: Boolean = !isTabletViewport,
 ): Pair<Float, Float> {
     val resolvedChipWidths = chipWidthsDp ?: estimateDefaultTopStartChipWidthsDp(
         isTabletViewport = isTabletViewport,
@@ -1006,6 +1032,10 @@ internal fun computeTopStartBarSizeDp(
         fontScale = fontScale,
     )
     if (resolvedChipWidths.isEmpty() || availableWidthDp <= 0f) return 0f to 0f
+    if (singleRow) {
+        val totalWidth = resolvedChipWidths.sum() + (resolvedChipWidths.size - 1).coerceAtLeast(0) * spacingDp
+        return totalWidth.coerceAtMost(availableWidthDp) to chipHeightDp
+    }
     var rowCount = 1
     var currentRowWidth = 0f
     var maxRowWidth = 0f
@@ -1577,9 +1607,41 @@ internal fun computeHudTopStartEndPadding(
 ): Dp = maxOf(measuredTopEndWidth, minTopEndWidth) + gutter
 
 /**
+ * Computes the vertical top offset for the default Top-Center [Hud2dClusterId.HOP_ITINERARY]
+ * cluster. Because [hudTopClearance] already includes user `extraHudPadTop`, this returns
+ * [hudTopClearance] directly when no top banner is active, or offsets cleanly below the active
+ * banner's measured height (floored by [minBannerHeight]) plus [gutter].
+ */
+internal fun computeHopItineraryTopClearance(
+    hudTopClearance: Dp,
+    bannerActive: Boolean,
+    measuredBannerHeight: Dp = 0.dp,
+    gutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
+    minBannerHeight: Dp = HUD_MIN_TOP_BANNER_HEIGHT,
+): Dp = if (bannerActive) {
+    hudTopClearance + maxOf(measuredBannerHeight, minBannerHeight) + gutter
+} else {
+    hudTopClearance
+}
+
+/**
+ * Computes the maximum rendered width for [HopItineraryHudPill] so scaling up to
+ * [HudOverlayLayoutSettings.MAX_CLUSTER_SCALE] (`1.40f`) never exceeds [maxWidth] (e.g.
+ * `topBannerLayout.maxWidthDp`), while scaling below `1.0f` still shrinks proportionally.
+ */
+internal fun computeHopItineraryPillMaxWidth(
+    maxWidth: Dp,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+): Dp {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    return minOf(maxWidth, maxWidth * clampedScale).coerceAtLeast(0.dp)
+}
+
+/**
  * Computes the vertical top offset for [WorldMinimapHud]. On compact phones (`maxWidth < 600.dp`),
- * whenever a top-center priority banner (autopilot strip, MCP approval card, etc.) is active,
- * the minimap shifts cleanly below the banner's measured height plus an 8dp gutter.
+ * whenever a top-center priority banner (autopilot strip, MCP approval card, etc.) and/or the
+ * default-slot [Hud2dClusterId.HOP_ITINERARY] pill is active, the minimap shifts cleanly below
+ * the combined top stack with an 8dp vertical gutter between each stacked item.
  */
 internal fun computeMinimapTopClearance(
     hudTopClearance: Dp,
@@ -1588,10 +1650,22 @@ internal fun computeMinimapTopClearance(
     bannerActive: Boolean,
     gutter: Dp = HUD_SLOT_VERTICAL_GUTTER,
     minBannerHeight: Dp = HUD_MIN_TOP_BANNER_HEIGHT,
-): Dp = if (isCompactPhone && bannerActive) {
-    hudTopClearance + maxOf(measuredBannerHeight, minBannerHeight) + gutter
-} else {
-    hudTopClearance
+    hopItineraryActive: Boolean = false,
+    measuredHopItineraryHeight: Dp = 0.dp,
+    minHopItineraryHeight: Dp = HUD_MIN_TOP_BANNER_HEIGHT,
+): Dp {
+    if (!isCompactPhone) return hudTopClearance
+    var topClearance = computeHopItineraryTopClearance(
+        hudTopClearance = hudTopClearance,
+        bannerActive = bannerActive,
+        measuredBannerHeight = measuredBannerHeight,
+        gutter = gutter,
+        minBannerHeight = minBannerHeight,
+    )
+    if (hopItineraryActive) {
+        topClearance += maxOf(measuredHopItineraryHeight, minHopItineraryHeight) + gutter
+    }
+    return topClearance
 }
 
 /**
@@ -1680,6 +1754,8 @@ internal fun computeMinimapAndBannerClearance(
         imeVisible = imeVisible,
     ),
     topSafePaneWidthDp: Dp = Dp.Unspecified,
+    hopItineraryInDefaultSlot: Boolean = false,
+    measuredHopItineraryHeight: Dp = 0.dp,
     desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     fontScale: Float = 1f,
     largeTypeEnabled: Boolean = false,
@@ -1690,6 +1766,8 @@ internal fun computeMinimapAndBannerClearance(
         measuredBannerHeight = if (bannerActive) measuredBannerHeight else 0.dp,
         isCompactPhone = isCompactPhone,
         bannerActive = bannerActive,
+        hopItineraryActive = hopItineraryInDefaultSlot,
+        measuredHopItineraryHeight = if (hopItineraryInDefaultSlot) measuredHopItineraryHeight else 0.dp,
     )
     val measuredRightBottomClusterHeight = if (camFlyOnTrailingEdge) {
         measuredActionClusterHeight
@@ -2175,10 +2253,14 @@ internal fun resolveDockedBottomCenterBandBottomPadding(
 }
 
 /**
- * Pure visibility predicate for [HudMacroStripOverlay], aligning its suppression guards with
- * bottom HUD controls (`!imeVisible`, `!effectiveOneHandedMode.isActive`) while keeping enabled
- * macro strips interactive on the snap grid during `hud2dEditLayoutMode`.
+ * Pure live-content visibility predicate for [HudMacroStripOverlay], aligning its suppression
+ * guards with bottom HUD controls (`!imeVisible`, `!effectiveOneHandedMode.isActive`).
+ *
+ * Edit-mode placeholder mounting is handled separately by [shouldShowHudMacroStripPlaceholder] so
+ * toggling [hudMacroStripVisible] off or having no saved macros still mounts the `MACRO_STRIP`
+ * placeholder during `hud2dEditLayoutMode`.
  */
+@Suppress("UNUSED_PARAMETER")
 internal fun shouldShowHudMacroStrip(
     zenMode: Boolean,
     anyOverlayOpen: Boolean,
@@ -2201,7 +2283,23 @@ internal fun shouldShowHudMacroStrip(
     !hasSelectedPick &&
     !dockedBottomSheetActive &&
     hudMacroStripVisible &&
-    (hasMacros || recordModeEnabled || hud2dEditLayoutMode)
+    (hasMacros || recordModeEnabled)
+
+/**
+ * Pure predicate for mounting [Hud2dClusterPlaceholder] for `MACRO_STRIP` during 2D HUD layout
+ * editing when live [HudMacroStripOverlay] content is hidden.
+ */
+internal fun shouldShowHudMacroStripPlaceholder(
+    zenMode: Boolean,
+    imeVisible: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    effectiveOneHandedMode: OneHandedHudMode,
+    activeToolPresentationMode: WorldToolPresentationMode = WorldToolPresentationMode.NONE,
+): Boolean = hud2dEditLayoutMode &&
+    !zenMode &&
+    !imeVisible &&
+    !effectiveOneHandedMode.isActive &&
+    activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
 
 /**
  * Computes the viewport-space dp bounding box of [HudMacroStripOverlay] when docked at the bottom
@@ -2392,7 +2490,6 @@ enum class TopCenterBannerKind {
     CAPTURE_STATUS,
     WORLD_FROZEN,
     TRY_ON_SANDBOX,
-    HOP_ITINERARY,
     CAMERA_RESET,
 }
 
@@ -2620,15 +2717,37 @@ object WorldHudSlotLayout {
             viewportWidthDp = viewportWidthDp.dp,
             viewportHeightDp = viewportHeightDp.dp,
         )
+        val topEssentialsChipMinHeight = computeScaledTouchTargetDp(
+            scale = normalizedLayout.topEssentialsScale,
+        ).value
+        val topEssentialsSpacing = computeScaledHudSpacingDp(
+            baseSpacing = 6.dp,
+            scale = normalizedLayout.topEssentialsScale,
+        ).value
+        val singleRowTopEssentials = shouldUseSingleRowTopEssentials(
+            viewportWidthDp = viewportWidthDp.dp,
+            viewportHeightDp = viewportHeightDp.dp,
+            isTabletViewport = isTabletViewport,
+            isCompactPhone = isCompactPhone,
+            topEssentialsScale = normalizedLayout.topEssentialsScale,
+            effectiveFontScale = fontScale,
+            densityProfile = densityProfile,
+        )
         val (computedTopStartWidth, computedTopStartHeight) = computeTopStartBarSizeDp(
             availableWidthDp = topStartAvailableWidth,
+            chipHeightDp = topEssentialsChipMinHeight,
+            spacingDp = topEssentialsSpacing,
             isTabletViewport = isTabletViewport,
             densityProfile = densityProfile,
             fontScale = fontScale,
+            singleRow = singleRowTopEssentials,
         )
-        val resolvedTopStartHeight = topStartContentHeightDp ?: computedTopStartHeight
-        val scaledTopContentHeight = (resolvedTopStartHeight * normalizedLayout.topEssentialsScale)
-            .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+        val scaledTopContentHeight = if (topStartContentHeightDp != null) {
+            (topStartContentHeightDp * normalizedLayout.topEssentialsScale)
+                .coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+        } else {
+            computedTopStartHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET.value)
+        }
         val topStartBounds = if (zenMode) {
             null
         } else {
@@ -3493,7 +3612,7 @@ object WorldHudSlotLayout {
      * matching the Compose alignments and clearance padding applied in `WorldHudTopOverlay` and
      * `WorldOverlaySheetHost`.
      */
-    fun computeDefaultClusterBounds(
+    internal fun computeDefaultClusterBounds(
         clusterId: Hud2dClusterId,
         viewportWidthDp: Float,
         viewportHeightDp: Float,
@@ -3510,6 +3629,10 @@ object WorldHudSlotLayout {
         extraHudPadBottomDp: Float = 0f,
         trailingDrawerClearanceDp: Float = 0f,
         densityProfile: DensityProfile = DensityProfile.STANDARD,
+        hudTopClearanceDp: Float = minimapTopClearanceDp,
+        activeTopBanner: Boolean = false,
+        measuredBannerHeightDp: Float = 0f,
+        topBannerLayout: TopBannerSlotLayout? = null,
     ): HudRect {
         val safeW = viewportWidthDp.coerceAtLeast(1f)
         val safeH = viewportHeightDp.coerceAtLeast(1f)
@@ -3647,14 +3770,31 @@ object WorldHudSlotLayout {
                 alignBottom = true,
             )
 
-            Hud2dClusterId.HOP_ITINERARY -> alignedRect(
-                startPad = 12f + padH,
-                topPad = safeMinimapTop,
-                endPad = maxOf(12f + padH, trailingClearance),
-                bottomPad = safeBottomClearance,
-                horizontalMode = 1,
-                alignBottom = false,
-            )
+            Hud2dClusterId.HOP_ITINERARY -> {
+                val safeHudTop = hudTopClearanceDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: safeMinimapTop
+                val safeBannerHeight = measuredBannerHeightDp.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+                val hopTopPad = computeHopItineraryTopClearance(
+                    hudTopClearance = safeHudTop.dp,
+                    bannerActive = activeTopBanner,
+                    measuredBannerHeight = safeBannerHeight.dp,
+                ).value
+                val startPad = HUD_BOTTOM_CLUSTER_EDGE_PADDING.value + padH
+                val bannerEndPad = topBannerLayout?.endPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: 0f
+                val endPad = maxOf(startPad, bannerEndPad, trailingClearance)
+                val availW = (safeW - startPad - endPad).coerceAtLeast(0f)
+                val availH = (safeH - hopTopPad - safeBottomClearance).coerceAtLeast(0f)
+                val maxBannerW = topBannerLayout?.maxWidthDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: availW
+                val effectiveW = clusterWidthDp.takeIf { it.isFinite() }?.coerceIn(0f, minOf(availW, maxBannerW)) ?: 0f
+                val effectiveH = clusterHeightDp.takeIf { it.isFinite() }?.coerceIn(0f, availH) ?: 0f
+                val left = startPad + ((availW - effectiveW) * 0.5f)
+                val top = hopTopPad.coerceAtMost(safeH)
+                HudRect(
+                    left = left,
+                    top = top,
+                    right = (left + effectiveW).coerceAtMost(safeW),
+                    bottom = (top + effectiveH).coerceAtMost(safeH),
+                )
+            }
         }
     }
 

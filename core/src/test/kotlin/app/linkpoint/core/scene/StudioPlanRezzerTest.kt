@@ -4411,7 +4411,10 @@ class StudioPlanRezzerTest {
         val bundledDefaultTex = UUID.fromString("30000000-0000-4000-8000-000000000001")
         val bundledFace0Tex = UUID.fromString("30000000-0000-4000-8000-000000000002")
         val bundledSpotlightTex = UUID.fromString("30000000-0000-4000-8000-000000000003")
+        val bundledOverrideTex = UUID.fromString("30000000-0000-4000-8000-000000000004")
+        val bundledLegacyNormTex = UUID.fromString("30000000-0000-4000-8000-000000000005")
         val gridFace1Tex = UUID.fromString("40000000-0000-4000-8000-000000000001")
+        val gridLegacySpecTex = UUID.fromString("40000000-0000-4000-8000-000000000002")
         val bundledPbrMatId = UUID.fromString("50000000-0000-4000-8000-000000000001")
         val bundledRawAssetMatId = UUID.fromString("50000000-0000-4000-8000-000000000002")
         val gridMatId = UUID.fromString("60000000-0000-4000-8000-000000000001")
@@ -4457,6 +4460,19 @@ class StudioPlanRezzerTest {
                 ambiance = 0.1f,
             ),
             materialIds = listOf(bundledPbrMatId, bundledRawAssetMatId, gridMatId),
+            faceMaterialOverrides = mapOf(
+                0 to MaterialOverride(
+                    roughnessFactor = 0.35f,
+                    textures = listOf(bundledOverrideTex),
+                ),
+            ),
+            faceLegacyMaterials = mapOf(
+                0 to LegacyMaterial(
+                    normMap = bundledLegacyNormTex,
+                    specMap = gridLegacySpecTex,
+                    specExp = 64,
+                ),
+            ),
         )
 
         val rawMatJson = GltfMaterial(metallicFactor = 0.25f).toGltfJson()
@@ -4468,6 +4484,8 @@ class StudioPlanRezzerTest {
                 bundledDefaultTex to PfsBundledAsset(bundledDefaultTex, "png", byteArrayOf(1, 2, 3), PfsAssetKind.TEXTURE),
                 bundledFace0Tex to PfsBundledAsset(bundledFace0Tex, "png", byteArrayOf(4, 5, 6), PfsAssetKind.TEXTURE),
                 bundledSpotlightTex to PfsBundledAsset(bundledSpotlightTex, "png", byteArrayOf(7, 8, 9), PfsAssetKind.TEXTURE),
+                bundledOverrideTex to PfsBundledAsset(bundledOverrideTex, "png", byteArrayOf(10, 11, 12), PfsAssetKind.TEXTURE),
+                bundledLegacyNormTex to PfsBundledAsset(bundledLegacyNormTex, "png", byteArrayOf(13, 14, 15), PfsAssetKind.TEXTURE),
                 bundledRawAssetMatId to PfsBundledAsset(
                     id = bundledRawAssetMatId,
                     extension = "gltf",
@@ -4504,6 +4522,17 @@ class StudioPlanRezzerTest {
         val (_, appliedFace, appliedMatId) = session.appliedFaceMaterials.single()
         assertEquals(2, appliedFace)
         assertEquals(gridMatId, appliedMatId)
+
+        // PBR overrides & legacy materials: unpromoted bundled textures stripped, genuine grid texture preserved.
+        assertEquals(1, session.committedPbrOverrides.size)
+        assertNull(
+            "Unpromoted bundled override texture must be stripped",
+            session.committedPbrOverrides.single().third.textures[TextureSlot.BASE_COLOR],
+        )
+        assertEquals(1, session.committedLegacyMaterials.size)
+        val committedLegacy = requireNotNull(session.committedLegacyMaterials.single().third)
+        assertNull("Unpromoted bundled legacy normal map must be stripped", committedLegacy.normMap)
+        assertEquals(gridLegacySpecTex, committedLegacy.specMap)
     }
 
     @Test

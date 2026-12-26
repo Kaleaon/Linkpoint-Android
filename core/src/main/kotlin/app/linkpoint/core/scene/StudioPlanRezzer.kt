@@ -2108,9 +2108,9 @@ class StudioPlanRezCoordinator(
                         targetRotation = item.targetRotation,
                         promotedTextureMap = promotedTextureMap,
                         promotedMaterialMap = promotedMaterialMap,
-                        projectPbrMaterials = project.pbrMaterials,
                         bundledTextureIds = bundledTextureIds,
                         bundledMaterialIds = bundledMaterialIds,
+                        projectPbrMaterials = project.pbrMaterials,
                         isInPlaceUpdate = true,
                     )
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
@@ -2235,9 +2235,9 @@ class StudioPlanRezCoordinator(
                         targetRotation = item.targetRotation,
                         promotedTextureMap = promotedTextureMap,
                         promotedMaterialMap = promotedMaterialMap,
-                        projectPbrMaterials = project.pbrMaterials,
                         bundledTextureIds = bundledTextureIds,
                         bundledMaterialIds = bundledMaterialIds,
+                        projectPbrMaterials = project.pbrMaterials,
                         isInPlaceUpdate = false,
                     )
                     val flags = StudioPlanFlags.fromUpdateFlags(prim.updateFlags)
@@ -2646,9 +2646,9 @@ class StudioPlanRezCoordinator(
         targetRotation: Quat,
         promotedTextureMap: Map<UUID, UUID>,
         promotedMaterialMap: Map<UUID, UUID>,
-        projectPbrMaterials: Map<UUID, GltfMaterial>,
         bundledTextureIds: Set<UUID>,
         bundledMaterialIds: Set<UUID>,
+        projectPbrMaterials: Map<UUID, GltfMaterial>,
         isInPlaceUpdate: Boolean,
     ): Boolean {
         val liveObjBeforeApply = if (isInPlaceUpdate) session.scene.get(localId) else null
@@ -2762,7 +2762,7 @@ class StudioPlanRezCoordinator(
                     (promotedMatId == null && rawMatId in bundledMaterialIds)
                 ) {
                     logger.warning(
-                        "Skipping unresolved local or bundled PBR material on face $faceIdx",
+                        "Skipping unresolved local or unpromoted bundled PBR material UUID $resolvedMatId on prim '${prim.name}' face $faceIdx",
                     )
                     continue
                 }
@@ -2779,8 +2779,22 @@ class StudioPlanRezCoordinator(
                 if (faceIdx < 0) continue
                 val baseMaterial = prim.materialIds.getOrNull(faceIdx)
                     ?.let { projectPbrMaterials[it] }
-                    ?.let { sanitizeGltfMaterialTexturesForWire(it, promotedTextureMap, bundledTextureIds, faceIdx) }
-                val sanitizedOverride = sanitizeMaterialOverrideForWire(override, promotedTextureMap, bundledTextureIds, faceIdx)
+                    ?.let {
+                        sanitizeGltfMaterialTexturesForWire(
+                            material = it,
+                            promotedTextureMap = promotedTextureMap,
+                            bundledTextureIds = bundledTextureIds,
+                            primName = prim.name,
+                            faceIdx = faceIdx,
+                        )
+                    }
+                val sanitizedOverride = sanitizeMaterialOverrideForWire(
+                    override = override,
+                    promotedTextureMap = promotedTextureMap,
+                    bundledTextureIds = bundledTextureIds,
+                    primName = prim.name,
+                    faceIdx = faceIdx,
+                )
                 val resolvedMaterial = buildWireOverrideGltfMaterial(baseMaterial, sanitizedOverride)
                 if (LocalTextureRegistry.containsSyntheticUuid(resolvedMaterial)) {
                     logger.warning(
@@ -2818,7 +2832,13 @@ class StudioPlanRezCoordinator(
             }
             for ((faceIdx, legacyMat) in prim.faceLegacyMaterials.entries.sortedBy { it.key }) {
                 if (faceIdx < 0) continue
-                val sanitizedLegacy = sanitizeLegacyMaterialForWire(legacyMat, promotedTextureMap, bundledTextureIds, faceIdx)
+                val sanitizedLegacy = sanitizeLegacyMaterialForWire(
+                    material = legacyMat,
+                    promotedTextureMap = promotedTextureMap,
+                    bundledTextureIds = bundledTextureIds,
+                    primName = prim.name,
+                    faceIdx = faceIdx,
+                )
                 if (LocalTextureRegistry.containsSyntheticUuid(sanitizedLegacy)) {
                     logger.warning(
                         "Skipping legacy material with synthetic local texture UUID on prim '${prim.name}' face $faceIdx",
@@ -2863,26 +2883,34 @@ class StudioPlanRezCoordinator(
         material: GltfMaterial,
         promotedTextureMap: Map<UUID, UUID>,
         bundledTextureIds: Set<UUID>,
+        primName: String,
         faceIdx: Int,
     ): GltfMaterial {
         val rewrittenTextures = LinkedHashMap<TextureSlot, UUID>(material.textures.size)
         for ((slot, texId) in material.textures) {
-            val resolved = resolveOptionalTextureUuidForWire(texId, promotedTextureMap, bundledTextureIds, faceIdx, "PBR base $slot")
+            val resolved = resolveOptionalTextureUuidForWire(
+                uuid = texId,
+                promotedMap = promotedTextureMap,
+                bundledTextureIds = bundledTextureIds,
+                primName = primName,
+                faceIdx = faceIdx,
+                contextLabel = "PBR base $slot",
+            )
             if (resolved != null) {
                 rewrittenTextures[slot] = resolved
             }
         }
         val rewrittenSpec = material.specularTextureId?.let {
-            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, faceIdx, "PBR base specular")
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "PBR base specular")
         }
         val rewrittenSpecColor = material.specularColorTextureId?.let {
-            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, faceIdx, "PBR base specular color")
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "PBR base specular color")
         }
         val rewrittenTransmission = material.transmissionTextureId?.let {
-            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, faceIdx, "PBR base transmission")
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "PBR base transmission")
         }
         val rewrittenThickness = material.thicknessTextureId?.let {
-            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, faceIdx, "PBR base thickness")
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "PBR base thickness")
         }
         return material.copy(
             textures = rewrittenTextures,
@@ -2897,12 +2925,13 @@ class StudioPlanRezCoordinator(
         override: MaterialOverride,
         promotedTextureMap: Map<UUID, UUID>,
         bundledTextureIds: Set<UUID>,
+        primName: String,
         faceIdx: Int,
     ): MaterialOverride {
         if (override.textures.isEmpty()) return override
         val sanitizedTextures = override.textures.mapIndexed { slotIdx, texId ->
             texId?.let {
-                resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, faceIdx, "PBR override slot $slotIdx")
+                resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "PBR override slot $slotIdx")
             }
         }
         return override.copy(textures = sanitizedTextures)
@@ -2912,13 +2941,14 @@ class StudioPlanRezCoordinator(
         material: LegacyMaterial,
         promotedTextureMap: Map<UUID, UUID>,
         bundledTextureIds: Set<UUID>,
+        primName: String,
         faceIdx: Int,
     ): LegacyMaterial {
         val resolvedNorm = material.normMap?.let {
-            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, faceIdx, "legacy normal map")
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "legacy normal map")
         }
         val resolvedSpec = material.specMap?.let {
-            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, faceIdx, "legacy specular map")
+            resolveOptionalTextureUuidForWire(it, promotedTextureMap, bundledTextureIds, primName, faceIdx, "legacy specular map")
         }
         return material.copy(
             normMap = resolvedNorm,
@@ -2930,6 +2960,7 @@ class StudioPlanRezCoordinator(
         uuid: UUID,
         promotedMap: Map<UUID, UUID>,
         bundledTextureIds: Set<UUID>,
+        primName: String,
         faceIdx: Int,
         contextLabel: String,
     ): UUID? {
@@ -2939,7 +2970,7 @@ class StudioPlanRezCoordinator(
         }
         if (LocalTextureRegistry.isLocalTextureId(uuid) || uuid in bundledTextureIds) {
             logger.warning(
-                "Skipping unresolved local or bundled texture ($contextLabel) on face $faceIdx",
+                "Skipping unresolved local or unpromoted bundled texture UUID $uuid ($contextLabel) on prim '$primName' face $faceIdx",
             )
             return null
         }
