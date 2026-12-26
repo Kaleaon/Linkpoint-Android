@@ -204,7 +204,7 @@ class WearCompanionPrivacyRobolectricTest {
     }
 
     @Test
-    fun wearListenerBlocksSendImReplyUnderPrivacyShieldAndRlvaSendImAndRepublishesRedactedOffers() {
+    fun wearListenerBlocksHiddenRepliesAndOffersAndRepublishesRedactedOffers() {
         val host = app.host
         val restrictedPeer = UUID.fromString("11111111-2222-3333-4444-555555555555")
         val exemptedPeer = UUID.fromString("22222222-3333-4444-5555-666666666666")
@@ -277,7 +277,7 @@ class WearCompanionPrivacyRobolectricTest {
         assertEquals(1, sentReplies.size)
         assertEquals(exemptedPeer, sentReplies.single().first)
 
-        // 3. RespondToOffer republishes remaining offers redacted under RLVa @shownames/@showloc and empty under Privacy Shield.
+        // 3. RespondToOffer republishes remaining offers under RLVa; Shield forbids hidden offer actions.
         val publishedOffers = mutableListOf<WearOffersSnapshot>()
         WearCompanionPublisher.resetForTesting()
         WearPresencePublisher.resetForTesting()
@@ -320,10 +320,10 @@ class WearCompanionPrivacyRobolectricTest {
         assertEquals(WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL, rlvaRepublished.offers.single().fromName)
         assertEquals("", rlvaRepublished.offers.single().messagePreview)
 
-        // Under Privacy Shield, responding to an offer republishes an empty connected offers snapshot.
+        // Under Privacy Shield, stale watch actions must not accept/decline a hidden offer.
         host.setPrivacyShieldManualEnabled(true)
         val countBeforeShieldRespond = publishedOffers.size
-        assertTrue(
+        assertFalse(
             handleWearRespondToOffer(
                 context = app,
                 host = host,
@@ -338,5 +338,19 @@ class WearCompanionPrivacyRobolectricTest {
         assertTrue(publishedOffers.last().connected)
         assertTrue(publishedOffers.last().offers.isEmpty())
         assertEquals(0, publishedOffers.last().totalCount)
+        assertEquals(listOf(offer2), host.session.offers.value)
+
+        host.setPrivacyShieldManualEnabled(false)
+        setSessionFlow(host.session, "_state", ConnectionState.DISCONNECTED)
+        assertFalse(
+            handleWearRespondToOffer(
+                context = app,
+                host = host,
+                offerId = offer2.id.toString(),
+                accept = true,
+                respondAction = { _, _ -> error("Disconnected stale offer must not execute") },
+            ),
+        )
+        assertFalse(publishedOffers.last().connected)
     }
 }

@@ -697,24 +697,28 @@ object WearCompanionPublisher {
         val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
         val minIntervalMs = if (constrained) CONSTRAINED_IM_MIN_INTERVAL_MS else IM_MIN_INTERVAL_MS
 
-        val accepted = synchronized(lock) {
-            imThrottler.tryAccept(
-                candidate = normalized,
-                nowMs = nowMs,
-                minIntervalMs = minIntervalMs,
-                forceImmediate = forceImmediate,
+        return synchronized(lock) {
+            // Another publication may have installed a redacted or disconnected snapshot
+            // while the watch probe was running. Never submit the superseded plaintext.
+            if (latestUnreadIms !== normalized) return@synchronized false
+            if (!imThrottler.tryAccept(
+                    candidate = normalized,
+                    nowMs = nowMs,
+                    minIntervalMs = minIntervalMs,
+                    forceImmediate = forceImmediate,
+                )
+            ) {
+                return@synchronized false
+            }
+            val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+            WearPresencePublisher.dataGateway.putPresenceData(
+                context = appContext,
+                path = WearDataLayerPaths.IM_UNREAD_DATA_PATH,
+                dataMap = dataMap,
+                urgent = forceImmediate && !constrained,
             )
+            true
         }
-        if (!accepted) return false
-
-        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
-        WearPresencePublisher.dataGateway.putPresenceData(
-            context = appContext,
-            path = WearDataLayerPaths.IM_UNREAD_DATA_PATH,
-            dataMap = dataMap,
-            urgent = forceImmediate && !constrained,
-        )
-        return true
     }
 
     fun publishNearbyRadar(
@@ -734,24 +738,28 @@ object WearCompanionPublisher {
         val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
         val minIntervalMs = if (constrained) CONSTRAINED_RADAR_MIN_INTERVAL_MS else RADAR_MIN_INTERVAL_MS
 
-        val accepted = synchronized(lock) {
-            radarThrottler.tryAccept(
-                candidate = normalized,
-                nowMs = nowMs,
-                minIntervalMs = minIntervalMs,
-                forceImmediate = forceImmediate,
+        return synchronized(lock) {
+            // Another publication may have installed a redacted or disconnected snapshot
+            // while the watch probe was running. Never submit the superseded plaintext.
+            if (latestRadar !== normalized) return@synchronized false
+            if (!radarThrottler.tryAccept(
+                    candidate = normalized,
+                    nowMs = nowMs,
+                    minIntervalMs = minIntervalMs,
+                    forceImmediate = forceImmediate,
+                )
+            ) {
+                return@synchronized false
+            }
+            val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+            WearPresencePublisher.dataGateway.putPresenceData(
+                context = appContext,
+                path = WearDataLayerPaths.RADAR_NEARBY_DATA_PATH,
+                dataMap = dataMap,
+                urgent = forceImmediate && !constrained,
             )
+            true
         }
-        if (!accepted) return false
-
-        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
-        WearPresencePublisher.dataGateway.putPresenceData(
-            context = appContext,
-            path = WearDataLayerPaths.RADAR_NEARBY_DATA_PATH,
-            dataMap = dataMap,
-            urgent = forceImmediate && !constrained,
-        )
-        return true
     }
 
     fun publishRoutinesState(
@@ -851,29 +859,30 @@ object WearCompanionPublisher {
         val constrained = WearPresencePublisher.powerPolicy.isConstrainedOrPowerSave(appContext)
         val minIntervalMs = if (constrained) CONSTRAINED_OFFERS_MIN_INTERVAL_MS else OFFERS_MIN_INTERVAL_MS
 
-        var hasNewOffer = false
-        val accepted = synchronized(lock) {
+        return synchronized(lock) {
+            if (latestOffers !== normalized) return@synchronized false
             val prev = offersThrottler.currentPublished()
             val prevIds = prev?.offers?.mapTo(HashSet()) { it.id }.orEmpty()
-            hasNewOffer = normalized.offers.any { it.id !in prevIds }
-            offersThrottler.tryAccept(
-                candidate = normalized,
-                nowMs = nowMs,
-                minIntervalMs = minIntervalMs,
-                forceImmediate = forceImmediate,
-                priorityBypass = hasNewOffer,
+            val hasNewOffer = normalized.offers.any { it.id !in prevIds }
+            if (!offersThrottler.tryAccept(
+                    candidate = normalized,
+                    nowMs = nowMs,
+                    minIntervalMs = minIntervalMs,
+                    forceImmediate = forceImmediate,
+                    priorityBypass = hasNewOffer,
+                )
+            ) {
+                return@synchronized false
+            }
+            val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
+            WearPresencePublisher.dataGateway.putPresenceData(
+                context = appContext,
+                path = WearDataLayerPaths.OFFERS_PENDING_DATA_PATH,
+                dataMap = dataMap,
+                urgent = !constrained && (forceImmediate || hasNewOffer),
             )
+            true
         }
-        if (!accepted) return false
-
-        val dataMap = WearCompanionDataMapCodec.toDataMap(normalized, updatedAtMs = nowMs)
-        WearPresencePublisher.dataGateway.putPresenceData(
-            context = appContext,
-            path = WearDataLayerPaths.OFFERS_PENDING_DATA_PATH,
-            dataMap = dataMap,
-            urgent = !constrained && (forceImmediate || hasNewOffer),
-        )
-        return true
     }
 
     fun publishSavedOutfits(
@@ -916,19 +925,24 @@ object WearCompanionPublisher {
     fun publishAllLatest(context: Context, forceImmediate: Boolean = false) {
         val latest = synchronized(lock) {
             LatestSnapshots(
-                ims = latestUnreadIms,
-                radar = latestRadar,
                 routines = latestRoutines,
                 camera = latestCameraStatus,
-                offers = latestOffers,
                 outfits = latestOutfits,
             )
         }
-        latest.ims?.let { val _ = publishUnreadIms(context, it, forceImmediate = forceImmediate) }
-        latest.radar?.let { val _ = publishNearbyRadar(context, it, forceImmediate = forceImmediate) }
+        // Read sensitive caches at each replay under the same lock as publication. A redaction
+        // interleaved with an earlier channel must never be overwritten by the replay's old copy.
+        synchronized(lock) {
+            latestUnreadIms?.let { val _ = publishUnreadIms(context, it, forceImmediate = forceImmediate) }
+        }
+        synchronized(lock) {
+            latestRadar?.let { val _ = publishNearbyRadar(context, it, forceImmediate = forceImmediate) }
+        }
         latest.routines?.let { val _ = publishRoutinesState(context, it, forceImmediate = forceImmediate) }
         latest.camera?.let { val _ = publishCameraStatus(context, it, forceImmediate = forceImmediate) }
-        latest.offers?.let { val _ = publishPendingOffers(context, it, forceImmediate = forceImmediate) }
+        synchronized(lock) {
+            latestOffers?.let { val _ = publishPendingOffers(context, it, forceImmediate = forceImmediate) }
+        }
         latest.outfits?.let { val _ = publishSavedOutfits(context, it, forceImmediate = forceImmediate) }
     }
 
@@ -961,11 +975,8 @@ object WearCompanionPublisher {
     }
 
     private data class LatestSnapshots(
-        val ims: WearImUnreadSnapshot?,
-        val radar: WearRadarSnapshot?,
         val routines: WearRoutinesSnapshot?,
         val camera: WearCameraStatusSnapshot?,
-        val offers: WearOffersSnapshot?,
         val outfits: WearOutfitsSnapshot?,
     )
 }
