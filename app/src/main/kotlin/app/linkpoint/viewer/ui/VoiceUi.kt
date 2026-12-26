@@ -84,7 +84,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
@@ -583,7 +583,7 @@ fun IncomingVoiceCallBanner(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY)),
+                        .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -1771,7 +1771,7 @@ private fun ParticipantMixerRow(
                     text = initials,
                     baseSize = 36.dp,
                     containerColor = if (participant.speaking) {
-                        cs.subtleContainerTint(ContainerTone.PRIMARY)
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                     } else {
                         cs.surfaceContainerHigh
                     },
@@ -2218,8 +2218,8 @@ fun ChatVoiceBar(
         else -> cs.onSurfaceVariant
     }
     val modeContainerColor = when {
-        moderatorMuted -> cs.subtleContainerTint(ContainerTone.ERROR)
-        mode == ChatVoiceMode.SPEAKING -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+        moderatorMuted -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
+        mode == ChatVoiceMode.SPEAKING -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         else -> cs.surfaceContainerHigh
     }
     val modeBorderColor = when {

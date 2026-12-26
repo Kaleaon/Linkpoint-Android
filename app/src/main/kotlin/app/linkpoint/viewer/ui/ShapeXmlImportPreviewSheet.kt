@@ -55,7 +55,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -318,6 +318,49 @@ internal fun ShapeXmlImportPreviewSheet(
         scrollableBody = false,
         modifier = Modifier.testTag("shape_import_preview_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        footer = {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("shape_import_preview_footer"),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ThemedButton(
+                    onClick = onDismiss,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("shape_import_preview_cancel"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_outfits_appearance_xml_import_cancel),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = { onApply(selectedCategories) },
+                    enabled = selectedChangedCount > 0,
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("shape_import_preview_apply"),
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.settings_outfits_appearance_xml_import_apply_button,
+                            selectedChangedCount,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        },
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -445,7 +488,7 @@ internal fun ShapeXmlImportPreviewSheet(
                         }
                         ThemedSurface(
                             shape = MaterialTheme.shapes.medium,
-                            containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                            containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                             borderColor = cs.error,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -584,50 +627,6 @@ internal fun ShapeXmlImportPreviewSheet(
                             }
                         }
                     }
-                }
-            }
-
-            ThemedHorizontalDivider()
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shape_import_preview_footer"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                ThemedButton(
-                    onClick = onDismiss,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("shape_import_preview_cancel"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_outfits_appearance_xml_import_cancel),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = { onApply(selectedCategories) },
-                    enabled = selectedChangedCount > 0,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 0.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("shape_import_preview_apply"),
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.settings_outfits_appearance_xml_import_apply_button,
-                            selectedChangedCount,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
                 }
             }
         }

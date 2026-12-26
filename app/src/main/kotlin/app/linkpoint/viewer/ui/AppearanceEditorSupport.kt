@@ -57,7 +57,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -360,7 +360,7 @@ internal fun AppearanceEditorSyncStatusBanner(
             ThemedSurface(
                 role = ThemedSurfaceRole.TILE,
                 shape = MaterialTheme.shapes.small,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                 borderColor = cs.error,
                 modifier = Modifier.fillMaxWidth().testTag("shape_sync_error_banner"),
             ) {

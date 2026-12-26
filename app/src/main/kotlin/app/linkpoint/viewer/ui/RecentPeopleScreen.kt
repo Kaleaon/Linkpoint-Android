@@ -65,7 +65,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -632,8 +632,8 @@ private fun RecentPersonRow(
     val badgeShape = look.chipShape
     val rowBg = if (isSelected) cs.surfaceContainerLow else cs.surface
     val avatarBg = when {
-        isBlocked -> cs.subtleContainerTint(ContainerTone.ERROR)
-        isSelected || isFriend -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
+        isBlocked -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
+        isSelected || isFriend -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f)
         else -> cs.surfaceContainerHigh
     }
     val avatarBorder = when {
@@ -653,8 +653,8 @@ private fun RecentPersonRow(
         else -> stringResource(R.string.social_recent_status_non_friend)
     }
     val statusBg = when {
-        isBlocked -> cs.subtleContainerTint(ContainerTone.ERROR)
-        isFriend -> cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
+        isBlocked -> cs.themedSubtleContainerTint(ContainerTone.ERROR)
+        isFriend -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f)
         else -> cs.surfaceContainerHigh
     }
     val statusBorder = when {

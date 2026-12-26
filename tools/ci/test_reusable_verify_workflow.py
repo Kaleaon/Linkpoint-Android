@@ -4406,6 +4406,21 @@ fi
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="merge_group", ref="refs/heads/gh-readonly-queue/main/pr-42"))
         self.assertFalse(_eval_gh_bool_expr(ci_cancel_expr, event_name="workflow_dispatch", ref="refs/heads/main"))
 
+    def test_macrobenchmark_ratchet_and_guardrails_visibility_wiring(self) -> None:
+        guardrails_steps = self._jobs["repo-guardrails"]["steps"]
+        guardrails_run = "\n".join(str(step.get("run") or "") for step in guardrails_steps)
+        self.assertIn("./tools/ci/check_repo_guardrails.sh", guardrails_run)
+
+        macro_steps = self._jobs["app-macrobenchmark"]["steps"]
+        report_steps = [s for s in macro_steps if s.get("id") == "macrobenchmark-report"]
+        self.assertEqual(len(report_steps), 1)
+        report_run = str(report_steps[0].get("run") or "")
+        self.assertIn("tools/ci/device_baseline_ratchet.py", report_run)
+        self.assertIn("tools/ci/device_baseline_ratchet.json", report_run)
+        self.assertIn("emulatorMacrobenchmarkFailOnNew", report_run)
+        self.assertIn("FAIL_ON_NEW_ARGS+=(--fail-on-new)", report_run)
+        self.assertNotIn("EMULATOR_MACROBENCHMARK_FAIL_ON_NEW: '0'", report_run)
+
 
 if __name__ == "__main__":
     unittest.main()

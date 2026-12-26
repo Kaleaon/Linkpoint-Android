@@ -49,7 +49,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -493,7 +493,7 @@ private fun BuildStudioMediaSummaryCard(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(MaterialTheme.shapes.small)
-                        .background(cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
+                        .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f))
                         .themedBorder(color = cs.primaryContainer.copy(alpha = 0.45f), shape = MaterialTheme.shapes.small),
                 ) {
                     Icon(

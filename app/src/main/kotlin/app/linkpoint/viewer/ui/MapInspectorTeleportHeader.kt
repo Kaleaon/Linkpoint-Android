@@ -30,7 +30,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -146,7 +146,7 @@ internal fun MapInspectorTeleportHeader(
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
                 shape = MaterialTheme.shapes.small,
-                containerColor = if (isUnavailable) cs.subtleContainerTint(ContainerTone.ERROR) else cs.subtleContainerTint(ContainerTone.TERTIARY),
+                containerColor = if (isUnavailable) cs.themedSubtleContainerTint(ContainerTone.ERROR) else cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
                 borderColor = if (isUnavailable) cs.error else cs.tertiary,
                 modifier = Modifier
                     .fillMaxWidth()

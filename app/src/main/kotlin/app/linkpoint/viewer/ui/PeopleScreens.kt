@@ -121,7 +121,7 @@ import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -1184,7 +1184,7 @@ private fun PendingFriendRequestsBanner(
             .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("friends_pending_requests_banner"),
-        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1311,8 +1311,8 @@ private fun FriendListCard(
             .audioClickable(role = Role.Button, onClick = onRowClick)
             .testTagForPersonId("friend_row", friend.id),
         containerColor = when {
-            isConferenceSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-            isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
+            isConferenceSelected -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+            isSelected -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
             else -> null
         },
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
@@ -3137,7 +3137,7 @@ private fun RadarPlotCanvas(
     val primary = cs.primary
     val secondary = cs.secondary
     val tertiary = cs.tertiary
-    val subtlePrimaryTint = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.10f)
+    val subtlePrimaryTint = cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.10f)
     val outline = cs.outlineVariant
     val reticleStroke = lp.trackOutline
     val okColor = lp.ok

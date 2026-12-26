@@ -49,7 +49,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -420,7 +420,7 @@ internal fun InviteResidentToGroupDialog(
                         val isSelected = selectedGroupId == group.id
                         ThemedSurface(
                             shape = MaterialTheme.shapes.small,
-                            containerColor = if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+                            containerColor = if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
                             border = LocalLinkpointLook.current.borderStroke(color = if (isSelected) cs.primary else cs.outlineVariant),
                             useDefaultBorder = false,
                             modifier = Modifier

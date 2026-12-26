@@ -90,7 +90,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -2913,8 +2913,8 @@ private fun AreaSearchResultRow(
             .testTag("area_search_row_${item.localId}"),
         shape = MaterialTheme.shapes.small,
         containerColor = when {
-            isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
-            isBeaconActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+            isSelected -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
+            isBeaconActive -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
             else -> cs.surfaceContainerLow
         },
         border = LocalLinkpointLook.current.borderStroke(

@@ -53,7 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -283,8 +283,8 @@ internal fun FolderGridCard(
         )
     }
     val cardContainerColor = when {
-        isMultiSelectMode && isSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-        isHighlighted -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+        isMultiSelectMode && isSelected -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+        isHighlighted -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         else -> null
     }
     val cardBorder = if (isPipBoyFocused) {
@@ -335,7 +335,7 @@ internal fun FolderGridCard(
                     role = ThemedSurfaceRole.BADGE,
                     shape = LocalLinkpointLook.current.badgeShape,
                     containerColor = if (isPipBoy) {
-                        cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                        cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                     } else {
                         cs.primaryContainer
                     },
@@ -503,8 +503,8 @@ internal fun ItemGridCard(
     }
     val highlightTagModifier = if (isHighlighted) Modifier.testTag("inventory_highlighted_row") else Modifier
     val cardContainerColor = when {
-        isMultiSelectMode && isSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-        isHighlighted -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+        isMultiSelectMode && isSelected -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+        isHighlighted -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         else -> null
     }
     val cardBorder = if (isPipBoyFocused) {
@@ -563,7 +563,7 @@ internal fun ItemGridCard(
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = LocalLinkpointLook.current.badgeShape,
-                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier
                         .align(Alignment.TopEnd)

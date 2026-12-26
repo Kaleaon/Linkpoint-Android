@@ -98,7 +98,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -687,9 +687,9 @@ internal fun LandmarkCard(
                             enabled = !isSaved,
                             colors = if (isSaved) {
                                 ButtonDefaults.outlinedButtonColors(
-                                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                                    containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                                     contentColor = cs.primary,
-                                    disabledContainerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+                                    disabledContainerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
                                     disabledContentColor = cs.primary,
                                 )
                             } else {
@@ -2549,9 +2549,9 @@ internal fun QueuedChatBubble(
     }
     val accentColor = if (isFailed) cs.error else lp.warn
     val bubbleBg = if (isFailed) {
-        cs.subtleContainerTint(ContainerTone.ERROR)
+        cs.themedSubtleContainerTint(ContainerTone.ERROR)
     } else {
-        cs.subtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f)
+        cs.themedSubtleContainerTint(ContainerTone.TERTIARY, alpha = 0.12f)
     }
     val bubbleBorder = accentColor.copy(alpha = 0.50f)
     val locale = Locale.getDefault()

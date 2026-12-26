@@ -33,7 +33,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.RegionHealthBadge
 import app.linkpoint.viewer.ui.components.SkeletonCardList
@@ -322,7 +322,7 @@ internal fun MapCoordinateJumpSuggestionRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 56.dp)
-            .background(cs.subtleContainerTint(ContainerTone.PRIMARY))
+            .background(cs.themedSubtleContainerTint(ContainerTone.PRIMARY))
             .audioClickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = look.densityTokens.screenPadding, vertical = look.densityTokens.rowVerticalPadding)
             .testTag("map_coord_jump_suggestion"),
@@ -332,7 +332,7 @@ internal fun MapCoordinateJumpSuggestionRow(
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = look.chipShape,
-            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+            containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
             modifier = Modifier.size(36.dp),
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -389,7 +389,7 @@ internal fun MapSearchResultRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = minHeight)
             .background(
-                if (isSelected) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
+                if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
             )
             .audioSelectable(
                 selected = isSelected,
