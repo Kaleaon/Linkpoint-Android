@@ -932,14 +932,7 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                     val safeWebUri = parseSafeHttpUri(rawUrl)
                     if (safeWebUri != null) {
                         ThemedButton(
-                            onClick = {
-                                val _ = runCatching {
-                                    context.startActivity(
-                                        Intent(Intent.ACTION_VIEW, safeWebUri)
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                    )
-                                }
-                            },
+                            onClick = { val _ = runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, safeWebUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } },
                             contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                             modifier = Modifier.defaultMinSize(minHeight = 48.dp),
                             variant = ThemedButtonVariant.TEXT,
@@ -951,6 +944,9 @@ private fun ProfileExtrasDialogState.AboutTabContent(
                     } else {
                         Text(stringResource(R.string.social_profile_extras_web, rawUrl), style = MaterialTheme.typography.labelSmall, color = cs.primary)
                     }
+                }
+                if (!isOwnProfile) {
+                    ResidentIdentityLinksAndNotesSection(host = host, residentId = id, residentDisplayName = resolvedTitle, onOpenAltProfile = host::openProfile)
                 }
                 if (isOwnProfile) {
                     ThemedSurface(
