@@ -443,6 +443,7 @@ internal fun computeChatBarMaxWidthDp(
     extraHorizontalInsetDp: Dp = 0.dp,
     hasDesktopTaskbar: Boolean = false,
     safePaneWidthDp: Dp = Dp.Unspecified,
+    desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ): Dp {
     val effectiveWidthDp = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
         minOf(viewportWidthDp, safePaneWidthDp)
@@ -455,7 +456,13 @@ internal fun computeChatBarMaxWidthDp(
             viewportHeightDp = viewportHeightDp,
         )
     val horizontalReservePerSide = if (isDesktopViewport && !hasDesktopTaskbar) {
-        HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp + DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH + HUD_SLOT_HORIZONTAL_GUTTER
+        val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
+            desktopCameraHudScale = desktopCameraHudScale,
+        )
+        HUD_BOTTOM_CLUSTER_EDGE_PADDING +
+            extraHorizontalInsetDp +
+            desktopCameraHudFallback.taskbarToggleReservedWidthDp +
+            HUD_SLOT_HORIZONTAL_GUTTER
     } else {
         8.dp + extraHorizontalInsetDp
     }
@@ -1400,6 +1407,7 @@ internal fun computeMinimapAndBannerClearance(
         imeVisible = imeVisible,
     ),
     topSafePaneWidthDp: Dp = Dp.Unspecified,
+    desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ): WorldMinimapAndBannerClearance {
     val minimapTopClearance = computeMinimapTopClearance(
         hudTopClearance = hudTopClearance,
@@ -1462,17 +1470,23 @@ internal fun computeMinimapAndBannerClearance(
     }
     val effectiveBaseBottomReserved = maxOf(baseBottomReserved, utilityRailBottomReserved)
     val bottomReservedForMinimap = if (desktopCameraHudActive) {
+        val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
+            desktopCameraHudScale = desktopCameraHudScale,
+        )
         val aboveTaskbarBottom = if (hasDesktopTaskbar) {
             6.dp + extraBottomInsetDp
         } else {
-            6.dp + extraBottomInsetDp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
+            6.dp + extraBottomInsetDp + desktopCameraHudFallback.taskbarToggleHeightDp + HUD_SLOT_VERTICAL_GUTTER
         }
         val panelBaseBottom = if (bottomEndClusterAtBottomEnd) {
             maxOf(effectiveBaseBottomReserved, aboveTaskbarBottom)
         } else {
             aboveTaskbarBottom
         }
-        val effectiveCameraHudHeight = maxOf(measuredDesktopCameraHudHeight, DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT)
+        val effectiveCameraHudHeight = maxOf(
+            measuredDesktopCameraHudHeight,
+            desktopCameraHudFallback.panelHeightDp,
+        )
         panelBaseBottom + effectiveCameraHudHeight + HUD_SLOT_VERTICAL_GUTTER
     } else {
         effectiveBaseBottomReserved
@@ -2483,6 +2497,7 @@ object WorldHudSlotLayout {
                 scale = normalizedLayout.chatBarScale,
                 extraHorizontalInsetDp = extraH.dp,
                 hasDesktopTaskbar = hasDesktopTaskbar,
+                desktopCameraHudScale = normalizedLayout.desktopCameraHudScale,
             ).value
             val chatLeft = ((viewportWidthDp - chatWidth) * 0.5f).coerceAtLeast(0f)
             val chatBottom = (viewportHeightDp - (6f + extraBottom)).coerceAtLeast(chatBarHeight)
@@ -2769,6 +2784,7 @@ object WorldHudSlotLayout {
                 viewportHeightDp = viewportHeightDp.dp,
                 scale = normalizedLayout.chatBarScale,
                 extraHorizontalInsetDp = extraH.dp,
+                desktopCameraHudScale = normalizedLayout.desktopCameraHudScale,
             ).value
             val chatLeft = ((viewportWidthDp - chatWidth) * 0.5f).coerceAtLeast(edgePadding)
             val chatBottom = (usableBottomY - (6f + extraBottom)).coerceAtLeast(chatBarHeight)
@@ -2980,6 +2996,7 @@ object WorldHudSlotLayout {
         inlineCamGfxOverlayVisible: Boolean = false,
         densityProfile: DensityProfile = DensityProfile.STANDARD,
         fontScale: Float = 1f,
+        desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     ): Float {
         if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 1f
         val viewportArea = viewportWidthDp * viewportHeightDp
@@ -2992,6 +3009,9 @@ object WorldHudSlotLayout {
         val bottom = solveBottomSlots(
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
+            layoutSettings = HudOverlayLayoutSettings(
+                desktopCameraHudScale = desktopCameraHudScale,
+            ),
             hasDesktopTaskbar = hasDesktopTaskbar,
         )
         val topStartArea = top.topStartBounds?.let { top.topStartContentWidthDp * it.height } ?: 0f
@@ -3012,13 +3032,16 @@ object WorldHudSlotLayout {
         val actionClusterArea = bottom.actionClusterBounds.width * bottom.actionClusterBounds.height
         val chatBarArea = bottom.chatBarBounds?.let { it.width * it.height } ?: 0f
         val desktopChromeArea = if (isDesktopHudViewport(viewportWidthDp.dp, viewportHeightDp.dp)) {
+            val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
+                desktopCameraHudScale = desktopCameraHudScale,
+            )
             val toggleArea = if (hasDesktopTaskbar) {
                 0f
             } else {
-                DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * DESKTOP_TASKBAR_HEIGHT.value
+                desktopCameraHudFallback.taskbarToggleWidthDp.value * desktopCameraHudFallback.taskbarToggleHeightDp.value
             }
             val panelArea = if (desktopCameraHudVisible) {
-                DESKTOP_CAMERA_HUD_WIDTH.value * DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value
+                desktopCameraHudFallback.panelWidthDp.value * desktopCameraHudFallback.panelHeightDp.value
             } else {
                 0f
             }
