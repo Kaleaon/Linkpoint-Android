@@ -30,7 +30,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import java.util.Locale
 import java.util.UUID
@@ -676,6 +678,142 @@ class LocalGridOarCodecTest {
             val _ = tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun importRejectsTruncatedTarRecordsEvenWhenGzipIsComplete() {
+        val first = ByteArrayOutputStream().apply {
+            writeTarEntry(this, "objects/first.xml", oarPrimXml("Candidate"))
+        }.toByteArray()
+        val unknown = ByteArrayOutputStream().apply {
+            writeTarEntry(this, "terrain/heightmap.r32", ByteArray(100) { 7 })
+        }.toByteArray()
+        val skippedAsset = ByteArrayOutputStream().apply {
+            writeTarEntry(this, "assets/invalid_uuid.jp2", ByteArray(100) { 7 })
+        }.toByteArray()
+        val objectEntry = ByteArrayOutputStream().apply {
+            writeTarEntry(this, "objects/next.xml", oarPrimXml("Next"))
+        }.toByteArray()
+        val settingsEntry = ByteArrayOutputStream().apply {
+            writeTarEntry(this, "settings/region.xml", "<RegionSettings><RegionName>Next</RegionName></RegionSettings>".toByteArray())
+        }.toByteArray()
+        val assetEntry = ByteArrayOutputStream().apply {
+            writeTarEntry(this, "assets/${UUID.randomUUID()}_texture.jp2", ByteArray(100) { 7 })
+        }.toByteArray()
+        val cases = mapOf(
+            "missing terminator" to first,
+            "partial header" to (first + unknown.copyOf(200)),
+            "truncated ignored payload" to (first + unknown.copyOf(512 + 10)),
+            "truncated skipped asset payload" to (first + skippedAsset.copyOf(512 + 10)),
+            "truncated admitted asset payload" to (first + assetEntry.copyOf(512 + 10)),
+            "truncated object XML payload" to (first + objectEntry.copyOf(512 + 10)),
+            "truncated settings XML payload" to (first + settingsEntry.copyOf(512 + 10)),
+            "truncated entry padding" to (first + unknown.copyOf(512 + 100 + 1)),
+            "partial terminator" to (first + ByteArray(511)),
+        )
+        val wrongOutcomes = cases.mapNotNull { (description, bytes) ->
+            val failure = runCatching { LocalGridOarCodec.importOar(ByteArrayInputStream(gzipTar(bytes))) }.exceptionOrNull()
+            if (failure is EOFException) null else "$description: ${failure?.javaClass?.simpleName ?: "accepted"}"
+        }
+        assertTrue("Expected EOFException for every truncated entry: $wrongOutcomes", wrongOutcomes.isEmpty())
+    }
+
+    @Test
+    fun importDrainsGzipFooterAndCountsTarRecordPadding() {
+        val entries = ByteArrayOutputStream().apply {
+            writeTarEntry(this, "objects/first.xml", oarPrimXml("Candidate"))
+        }.toByteArray()
+        // A single end marker is accepted for compatibility; full POSIX end markers and extra zero
+        // record padding are also accepted. No nonzero entry or garbage may follow the end marker.
+        for (padding in listOf(512, 1024, 4096)) {
+            val complete = entries + ByteArray(padding)
+            val parsed = LocalGridOarCodec.importOar(ByteArrayInputStream(gzipTar(complete)))
+            assertEquals("Candidate", parsed.prims.single().name)
+        }
+        val complete = entries + ByteArray(1024)
+        val goodGzip = gzipTar(complete)
+        val badCrc = goodGzip.copyOf().apply { this[size - 8] = (this[size - 8].toInt() xor 1).toByte() }
+        assertThrows(IOException::class.java) {
+            val _ = LocalGridOarCodec.importOar(ByteArrayInputStream(badCrc))
+        }
+        assertThrows(IOException::class.java) {
+            val _ = LocalGridOarCodec.importOar(ByteArrayInputStream(goodGzip.copyOf(goodGzip.size - 4)))
+        }
+        assertThrows(IOException::class.java) {
+            val _ = LocalGridOarCodec.importOar(ByteArrayInputStream(gzipTar(complete + byteArrayOf(1))))
+        }
+        val limit = assertThrows(OarLimitExceededException::class.java) {
+            val _ = LocalGridOarCodec.importOar(
+                ByteArrayInputStream(goodGzip),
+                OarReadLimits(maxTotalDecompressedBytes = (entries.size + 512).toLong()),
+            )
+        }
+        assertEquals(OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES, limit.limitType)
+    }
+
+    @Test
+    fun importClosesInputAfterValidOrTruncatedTar() {
+        val entries = ByteArrayOutputStream().apply {
+            writeTarEntry(this, "objects/first.xml", oarPrimXml("Candidate"))
+        }.toByteArray()
+        for (valid in listOf(true, false)) {
+            val archive = gzipTar(if (valid) entries + ByteArray(512) else entries)
+            val input = object : ByteArrayInputStream(archive) {
+                var wasClosed = false
+                override fun close() {
+                    wasClosed = true
+                    super.close()
+                }
+            }
+            if (valid) {
+                val _ = LocalGridOarCodec.importOar(input)
+            } else {
+                assertThrows(EOFException::class.java) { val _ = LocalGridOarCodec.importOar(input) }
+            }
+            assertTrue("OAR decoder must close its input (valid=$valid)", input.wasClosed)
+        }
+    }
+
+    @Test
+    fun localGridServerMalformedOarPreservesExistingSceneAndAssets() {
+        val oldAssetId = UUID.randomUUID()
+        val newAssetId = UUID.randomUUID()
+        val oldBytes = byteArrayOf(1, 2, 3)
+        val newBytes = byteArrayOf(4, 5, 6)
+        val existing = buildGzipTar { tar ->
+            writeTarEntry(tar, "objects/original.xml", oarPrimXml("Original"))
+            writeTarEntry(tar, "assets/${oldAssetId}_texture.jp2", oldBytes)
+        }
+        val candidate = ByteArrayOutputStream().apply {
+            writeTarEntry(this, "objects/candidate.xml", oarPrimXml("Candidate"))
+            writeTarEntry(this, "assets/${newAssetId}_texture.jp2", newBytes)
+        }.toByteArray()
+        val incomplete = ByteArrayOutputStream().apply {
+            writeTarEntry(this, "terrains/later.r32", ByteArray(100) { 7 })
+        }.toByteArray().copyOf(512 + 10)
+        val temp = Files.createTempDirectory("oar-truncated-server").toFile()
+        try {
+            LocalGridServer(File(temp, "residents.json"), "127.0.0.1", httpPort = 0, udpPort = 0).use { server ->
+                val _ = server.importOar(ByteArrayInputStream(existing))
+                val before = server.sceneObjectsSnapshot().map { it.fullId to it.name }
+                assertEquals(listOf("Original"), before.map { it.second })
+                val failure = runCatching {
+                    server.importOar(ByteArrayInputStream(gzipTar(candidate + incomplete)))
+                }.exceptionOrNull()
+                assertEquals("Malformed archive must not replace the hosted scene", before, server.sceneObjectsSnapshot().map { it.fullId to it.name })
+                assertArrayEquals(oldBytes, server.importedAssetBytes(oldAssetId))
+                assertNull(server.importedAssetBytes(newAssetId))
+                assertTrue("Expected truncation failure, got $failure", failure is EOFException)
+            }
+        } finally {
+            val _ = temp.deleteRecursively()
+        }
+    }
+
+    private fun oarPrimXml(name: String): ByteArray = "<SceneObjectGroup><RootPart><SceneObjectPart><Name>$name</Name></SceneObjectPart></RootPart></SceneObjectGroup>".toByteArray()
+
+    private fun gzipTar(bytes: ByteArray): ByteArray = ByteArrayOutputStream().apply {
+        GZIPOutputStream(this).use { it.write(bytes) }
+    }.toByteArray()
 
     private fun assertQuatApproxEquals(expected: Quat, actual: Quat, eps: Float = 0.001f) {
         val dot = abs(expected.x * actual.x + expected.y * actual.y + expected.z * actual.z + expected.w * actual.w)
