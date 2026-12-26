@@ -1720,6 +1720,7 @@
     <string name="core_notice_inv_rename_folder_failed">无法重命名库存文件夹。</string>
     <string name="core_notice_inv_rename_item_failed">无法重命名库存项目。</string>
     <string name="core_notice_inv_unpin_favorite_failed">无法取消置顶收藏地标。</string>
+    <string name="core_notice_inv_update_item_permissions_failed">无法将默认共享权限应用到新的库存项目。</string>
     <string name="core_notice_inventory_root_unavailable">库存根文件夹尚不可用。</string>
     <string name="core_notice_item_already_rezzing">%1$s 正在生成中。</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s 无法在世界中生成。</string>
@@ -4487,6 +4488,12 @@
     <plurals name="offline_build_collada_warnings_suffix">
         <item quantity="other"> · %1$d 条警告</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">无法删除 %1$d 个已锁定的图元。请先在权限标签页中解锁。</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">已删除 %1$d 个图元 · 已保护 %2$d 个锁定项</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">已删除 %1$d 个图元</item>
     </plurals>
@@ -4830,7 +4837,7 @@
     <string name="offline_outbox_banner_title">发件箱已就绪</string>
     <string name="offline_outbox_build_dialog_edit_title">编辑待同步工作室建筑</string>
     <string name="offline_outbox_build_fee_cap_label">已批准的上传费用上限 (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">发生冲突时覆盖远程世界内修改</string>
+    <string name="offline_outbox_build_quoted_fee_hint">上次估算上传费用：L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">上传内嵌纹理和 PBR 材质</string>
     <string name="offline_outbox_compose_notecard">新建记事卡草稿</string>
     <string name="offline_outbox_discard_confirm_body">此排队项目将从离线发件箱中永久移除。</string>
@@ -4881,8 +4888,10 @@
     <string name="offline_outbox_status_syncing">正在同步…</string>
     <string name="offline_outbox_sync_error_build_conflict">远程世界内修改与此建筑冲突。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">上传费用超过已批准的 L$ 上限。请编辑条目以批准。</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">上传费用（L$%1$d）超出你批准的 L$ 上限。请编辑队列项以批准。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">无法读取队列中的 .pfs 建筑文件。</string>
     <string name="offline_outbox_sync_error_build_interrupted">建筑同步已中断。重试可继续而不会重复创建图元。</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">你当前不在该排队建筑的目标地块上。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">地块权限、土地影响或 RLVa 阻止了此建筑。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">您当前不在该待同步建筑的目标区域。</string>
     <string name="offline_outbox_sync_error_generic">同步失败。请在网络稳定后重试。</string>
@@ -10307,9 +10316,13 @@
     <string name="social_voice_call_decline">递减</string>
     <string name="social_voice_call_silence">静音</string>
     <string name="social_voice_captions_clear_action">清除</string>
+    <string name="social_voice_captions_clear_confirm_message">确定要清除当前的语音字幕文字记录吗？如有需要，你可以立即撤销。</string>
+    <string name="social_voice_captions_clear_confirm_title">清除文字记录？</string>
+    <string name="social_voice_captions_cleared">已清除文字记录</string>
     <string name="social_voice_captions_copied">已复制文字记录</string>
     <string name="social_voice_captions_copy_action">复制文字记录</string>
     <string name="social_voice_captions_copy_cd">复制语音文字记录</string>
+    <string name="social_voice_captions_copy_failed">无法复制文字记录</string>
     <string name="social_voice_captions_display_bilingual">双语</string>
     <string name="social_voice_captions_display_translated_only">仅译文</string>
     <string name="social_voice_captions_error_audio_interrupted">语音字幕音频流已中断。</string>
@@ -12549,6 +12562,15 @@
     <string name="world_build_studio_max_select_distance_label">最大选择距离 (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">请输入 1 到 256 之间的数值</string>
     <string name="world_build_studio_max_select_distance_range_hint">范围：距化身 1 至 256 米</string>
+    <string name="world_build_studio_measure_avatar_height_cd">站立虚拟化身净空高度</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">净空不足：%1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">虚拟化身</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">测量</string>
+    <string name="world_build_studio_measure_pin_a_hint">已固定点 A — 点击点 B</string>
+    <string name="world_build_studio_measure_reset">重置</string>
+    <string name="world_build_studio_measure_swap">交换</string>
     <string name="world_build_studio_media_active_title">活动媒体 · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">活动媒体 · 自动尺寸</string>
     <string name="world_build_studio_media_align_uv">对齐 UV</string>
@@ -13650,6 +13672,7 @@
     <string name="world_lag_meter_hidden_state">延迟监测已隐藏</string>
     <string name="world_lag_meter_network_chip">网络 %1$s</string>
     <string name="world_lag_meter_network_chip_simple">连接 %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">连接：%1$s</string>
     <string name="world_lag_meter_network_summary">延迟 %1$s · 丢包 %2$s</string>
     <string name="world_lag_meter_region_fallback">当前区域</string>
     <string name="world_lag_meter_section_causes">延迟原因</string>
@@ -13663,6 +13686,8 @@
     <string name="world_lag_meter_severity_unknown">未知</string>
     <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">化身 %1$s · 脚本 %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">主要瓶颈：%1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">区域状态：%1$s</string>
     <string name="world_lag_meter_sim_summary">模拟帧率 %1$s · 时间膨胀 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">所有系统运行正常。</string>
     <string name="world_lag_meter_status_live_label">实时 (%1$s)</string>
@@ -14480,6 +14505,13 @@
     <string name="world_phototools_vignette_title">镜头暗角</string>
     <string name="world_phototools_white_balance">白平衡</string>
     <string name="world_phototools_wind_strength">风力</string>
+    <string name="world_physics_legend_convex_hull">凸包</string>
+    <string name="world_physics_legend_none">无</string>
+    <string name="world_physics_legend_prim">基础体</string>
+    <string name="world_physics_opacity_label">物理不透明度</string>
+    <string name="world_physics_range_label">物理范围</string>
+    <string name="world_physics_shapes_summary">加载并显示范围内的精确碰撞体</string>
+    <string name="world_physics_shapes_title">物理形状</string>
     <string name="world_places_action_copy_slurl">复制 SLurl</string>
     <string name="world_places_action_delete">删除</string>
     <string name="world_places_action_edit">编辑</string>
@@ -14962,6 +14994,17 @@
     <string name="world_sound_bookmark_stream">收藏音频流</string>
     <string name="world_sound_bookmarks_empty">暂无收藏的音频流。保存当前地块音频流或自定义链接即可随时播放。</string>
     <string name="world_sound_bookmarks_title">收藏的音频流</string>
+    <string name="world_sound_cast_casting_to">正在投屏到 %1$s</string>
+    <string name="world_sound_cast_connected_cd">投屏已连接</string>
+    <string name="world_sound_cast_default_device">投屏设备</string>
+    <string name="world_sound_cast_disconnect">断开连接</string>
+    <string name="world_sound_cast_open_routes_cd">投屏到设备</string>
+    <string name="world_sound_cast_pause_cd">暂停远程播放</string>
+    <string name="world_sound_cast_play_cd">继续远程播放</string>
+    <string name="world_sound_cast_stop_cd">停止远程播放</string>
+    <string name="world_sound_cast_video_button">投屏视频</string>
+    <string name="world_sound_cast_voice_stays_on_phone">语音保留在手机上</string>
+    <string name="world_sound_cast_volume_label">投屏音量</string>
     <string name="world_sound_clear_sounds">清除声音</string>
     <string name="world_sound_clear_streams">清除流</string>
     <string name="world_sound_close_player">关闭玩家</string>
@@ -15270,6 +15313,8 @@
     <string name="world_video_error_storage_record">可用存储空间不足，无法录制视频（至少需要 %1$d MB 可用空间）</string>
     <string name="world_video_error_storage_save_replay">可用存储空间不足，无法保存回放（至少需要 %1$d MB 可用空间）</string>
     <string name="world_viewport_3d_cd">3D 世界视口</string>
+    <string name="world_wireframe_mode_summary">绘制网格和基础体的三角形边线</string>
+    <string name="world_wireframe_mode_title">线框模式</string>
     <string name="world_world_action_beacon">灯塔</string>
     <string name="world_world_action_cancel">取消</string>
     <string name="world_world_action_creator_profile">创建者配置</string>

@@ -1816,6 +1816,7 @@
     <string name="core_notice_inv_rename_folder_failed">Não foi possível renomear a pasta do inventário.</string>
     <string name="core_notice_inv_rename_item_failed">Não foi possível renomear o item do inventário.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Não foi possível desafixar o marco favorito.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Não foi possível aplicar as permissões padrão de compartilhamento ao novo item do inventário.</string>
     <string name="core_notice_inventory_root_unavailable">A pasta raiz do inventário ainda não está disponível.</string>
     <string name="core_notice_item_already_rezzing">%1$s já está sendo materializado.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s não pode ser materializado no mundo.</string>
@@ -4755,6 +4756,16 @@
         <item quantity="many"> · %1$d avisos</item>
         <item quantity="other"> · %1$d avisos</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">Não é possível excluir %1$d prim bloqueado. Desbloqueie primeiro na aba Permissões.</item>
+        <item quantity="many">Não é possível excluir %1$d prims bloqueados. Desbloqueie primeiro na aba Permissões.</item>
+        <item quantity="other">Não é possível excluir %1$d prims bloqueados. Desbloqueie primeiro na aba Permissões.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">%1$d prim excluído · %2$d bloqueado protegido</item>
+        <item quantity="many">%1$d prims excluídos · %2$d bloqueados protegidos</item>
+        <item quantity="other">%1$d prims excluídos · %2$d bloqueados protegidos</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">%1$d prim excluído</item>
         <item quantity="many">%1$d prims excluídos</item>
@@ -5128,7 +5139,7 @@
     <string name="offline_outbox_banner_title">Caixa de saída pronta</string>
     <string name="offline_outbox_build_dialog_edit_title">Editar construção na fila</string>
     <string name="offline_outbox_build_fee_cap_label">Limite de taxa aprovado (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Sobrescrever edições remotas em caso de conflito</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Última taxa de envio cotada: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Enviar texturas e materiais PBR incluídos</string>
     <string name="offline_outbox_compose_notecard">Novo rascunho de nota</string>
     <string name="offline_outbox_discard_confirm_body">Este item na fila será removido permanentemente da sua caixa de saída offline.</string>
@@ -5181,8 +5192,10 @@
     <string name="offline_outbox_status_syncing">Sincronizando…</string>
     <string name="offline_outbox_sync_error_build_conflict">Edições remotas no mundo entraram em conflito com esta construção.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">As taxas excedem o limite L$ aprovado. Edite o item para aprovar.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">As taxas de envio (L$%1$d) excedem o limite de L$ aprovado. Edite o item na fila para aprovar.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Não foi possível ler o arquivo .pfs na fila.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Sincronização interrompida. Tente novamente para retomar sem duplicar prims.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Você não está no terreno de destino desta construção na fila.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Permissões do terreno, impacto no terreno ou RLVa bloquearam esta construção.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Você não está na região de destino desta construção.</string>
     <string name="offline_outbox_sync_error_generic">Falha na sincronização. Tente novamente quando sua conexão estabilizar.</string>
@@ -10933,9 +10946,13 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_call_decline">Declínio</string>
     <string name="social_voice_call_silence">Silenciar</string>
     <string name="social_voice_captions_clear_action">Limpar</string>
+    <string name="social_voice_captions_clear_confirm_message">Limpar a transcrição atual das legendas de voz? Você pode desfazer isso imediatamente se precisar.</string>
+    <string name="social_voice_captions_clear_confirm_title">Limpar transcrição?</string>
+    <string name="social_voice_captions_cleared">Transcrição limpa</string>
     <string name="social_voice_captions_copied">Transcrição copiada</string>
     <string name="social_voice_captions_copy_action">Copiar transcrição</string>
     <string name="social_voice_captions_copy_cd">Copiar transcrição de voz</string>
+    <string name="social_voice_captions_copy_failed">Não foi possível copiar a transcrição</string>
     <string name="social_voice_captions_display_bilingual">Bilíngue</string>
     <string name="social_voice_captions_display_translated_only">Somente tradução</string>
     <string name="social_voice_captions_error_audio_interrupted">Fluxo de áudio das legendas de voz interrompido.</string>
@@ -13397,6 +13414,15 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_max_select_distance_label">Distância máx. de seleção (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Digite um valor entre 1 e 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Faixa: 1 a 256 m do avatar</string>
+    <string name="world_build_studio_measure_avatar_height_cd">Altura livre para avatar em pé</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">Altura livre baixa: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">Avatar</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">Medir</string>
+    <string name="world_build_studio_measure_pin_a_hint">Ponto A fixado — toque no Ponto B</string>
+    <string name="world_build_studio_measure_reset">Redefinir</string>
+    <string name="world_build_studio_measure_swap">Trocar</string>
     <string name="world_build_studio_media_active_title">Mídia ativa · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Mídia ativa · Tamanho automático</string>
     <string name="world_build_studio_media_align_uv">Alinhar UV</string>
@@ -14570,6 +14596,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lag_meter_hidden_state">Medidor de lag oculto</string>
     <string name="world_lag_meter_network_chip">Rede %1$s</string>
     <string name="world_lag_meter_network_chip_simple">Conexão %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">Conexão: %1$s</string>
     <string name="world_lag_meter_network_summary">Latência %1$s · Perda %2$s</string>
     <string name="world_lag_meter_region_fallback">esta região</string>
     <string name="world_lag_meter_section_causes">Causa do lag</string>
@@ -14583,6 +14610,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lag_meter_severity_unknown">Desconhecido</string>
     <string name="world_lag_meter_severity_warning">Aviso</string>
     <string name="world_lag_meter_sim_counts">Agentes %1$s · Roteiros %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">Principal lentidão: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">Saúde da região: %1$s</string>
     <string name="world_lag_meter_sim_summary">Sim qps %1$s · Dilatação %2$s · Física %3$s</string>
     <string name="world_lag_meter_status_healthy">Todos os sistemas normais.</string>
     <string name="world_lag_meter_status_live_label">Ao vivo (%1$s)</string>
@@ -15452,6 +15481,13 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_phototools_vignette_title">Vinheta da lente</string>
     <string name="world_phototools_white_balance">Balanço de branco</string>
     <string name="world_phototools_wind_strength">Força do Vento</string>
+    <string name="world_physics_legend_convex_hull">Casco convexo</string>
+    <string name="world_physics_legend_none">Nenhuma</string>
+    <string name="world_physics_legend_prim">Primitiva</string>
+    <string name="world_physics_opacity_label">Opacidade da física</string>
+    <string name="world_physics_range_label">Alcance da física</string>
+    <string name="world_physics_shapes_summary">Carregar e mostrar cascos de colisão exatos no alcance</string>
+    <string name="world_physics_shapes_title">Formas físicas</string>
     <string name="world_places_action_copy_slurl">Copiar SLurl</string>
     <string name="world_places_action_delete">Excluir</string>
     <string name="world_places_action_edit">Editar</string>
@@ -15958,6 +15994,17 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_sound_bookmark_stream">Salvar transmissão</string>
     <string name="world_sound_bookmarks_empty">Nenhuma transmissão salva ainda. Salve a transmissão do terreno ou uma URL personalizada para ouvir quando quiser.</string>
     <string name="world_sound_bookmarks_title">Transmissões salvas</string>
+    <string name="world_sound_cast_casting_to">Transmitindo para %1$s</string>
+    <string name="world_sound_cast_connected_cd">Transmissão conectada</string>
+    <string name="world_sound_cast_default_device">Dispositivo de transmissão</string>
+    <string name="world_sound_cast_disconnect">Desconectar</string>
+    <string name="world_sound_cast_open_routes_cd">Transmitir para dispositivo</string>
+    <string name="world_sound_cast_pause_cd">Pausar reprodução remota</string>
+    <string name="world_sound_cast_play_cd">Retomar reprodução remota</string>
+    <string name="world_sound_cast_stop_cd">Parar reprodução remota</string>
+    <string name="world_sound_cast_video_button">Transmitir vídeo</string>
+    <string name="world_sound_cast_voice_stays_on_phone">A voz permanece no telefone</string>
+    <string name="world_sound_cast_volume_label">Volume da transmissão</string>
     <string name="world_sound_clear_sounds">Sons claros.</string>
     <string name="world_sound_clear_streams">Limpar os fluxos.</string>
     <string name="world_sound_close_player">Feche o jogador.</string>
@@ -16276,6 +16323,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_video_error_storage_record">Armazenamento livre insuficiente para gravar vídeo (pelo menos %1$d MB livres necessários)</string>
     <string name="world_video_error_storage_save_replay">Armazenamento livre insuficiente para salvar o replay (pelo menos %1$d MB livres necessários)</string>
     <string name="world_viewport_3d_cd">Visualização 3D do mundo</string>
+    <string name="world_wireframe_mode_summary">Desenhar arestas de triângulos para malhas e primitivas</string>
+    <string name="world_wireframe_mode_title">Modo de arame</string>
     <string name="world_world_action_beacon">Sinalizador</string>
     <string name="world_world_action_cancel">Cancelar</string>
     <string name="world_world_action_creator_profile">Perfil do Criador</string>

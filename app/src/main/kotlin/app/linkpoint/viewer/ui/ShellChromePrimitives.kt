@@ -65,6 +65,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -227,6 +228,49 @@ private val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
  *   double-count safe-area insets.
  */
 internal val LocalShellOverlayInsets = compositionLocalOf<PaddingValues> { PaddingValues(0.dp) }
+
+/**
+ * Measured pre-IME bottom chrome height in [Dp] reserved by the active docked navigation shell
+ * (such as [ShellScaffoldFrame], [LcarsSplitFrameShell], or the Zen soft-key scaffold).
+ *
+ * Floating overlay shells that do not shrink their content container for a docked bottom bar
+ * (such as [LiquidGlassShell], [OrbitalHudShell], and [PolishedGlassShell] when its floating pill
+ * dock is active) keep this at `0.dp` so split-pane scaffolds never double-count
+ * [LocalShellOverlayInsets].
+ *
+ * Docked shells hold the last non-IME measured height while the soft keyboard is visible so
+ * `hideBottomBarOnIme` never resets structural `TABLETOP` / `PORTRAIT_STACKED` pane height
+ * classifications mid-edit.
+ */
+internal val LocalShellBottomChromeHeightDp = compositionLocalOf<Dp> { 0.dp }
+
+private class PreImeBottomChromeHolder(var heightDp: Dp? = null)
+
+/**
+ * Tracks a scaffold's pre-IME bottom chrome height in [Dp], holding the last non-IME measurement
+ * while [imeVisible] is `true` so `hideBottomBarOnIme` does not reset structural bottom chrome to
+ * `0.dp` during typing, and resetting whenever [configKeys] change (such as layout pack, compact
+ * height policy, keypad mode, or density changes).
+ */
+@Composable
+internal fun rememberPreImeBottomChromeHeightDp(
+    measuredBottomPaddingDp: Dp,
+    imeVisible: Boolean,
+    vararg configKeys: Any?,
+): Dp {
+    val safeMeasured = measuredBottomPaddingDp.coerceAtLeast(0.dp)
+    val holder = remember(*configKeys) { PreImeBottomChromeHolder() }
+    SideEffect {
+        if (!imeVisible) {
+            holder.heightDp = safeMeasured
+        }
+    }
+    return if (imeVisible) {
+        holder.heightDp ?: safeMeasured
+    } else {
+        safeMeasured
+    }
+}
 
 /**
  * Indicates whether the active floating shell has constrained its bottom navigation dock strictly
@@ -2281,6 +2325,7 @@ internal fun ShellBottomBarContainer(
     minHeight: Dp,
     color: Color,
     modifier: Modifier = Modifier,
+    contentColor: Color = MaterialTheme.colorScheme.onSurface,
     containerModifier: Modifier = Modifier,
     shape: Shape = RectangleShape,
     border: BorderStroke? = null,
@@ -2297,7 +2342,7 @@ internal fun ShellBottomBarContainer(
 ) {
     DecoratedChromeSurface(
         color = color,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = contentColor,
         shape = shape,
         border = resolveShellBottomBarBorder(border, topDividerStyle),
         tonalElevation = tonalElevation,
@@ -3683,6 +3728,7 @@ internal fun ShellTopBarFrame(
     contentModifier: Modifier = Modifier,
     applyStatusBarsPadding: Boolean = true,
     applySurfaceTreatment: Boolean = false,
+    bannerOutsideSurface: Boolean = false,
     containerColor: Color = Color.Unspecified,
     contentColor: Color = Color.Unspecified,
     shape: Shape = RectangleShape,
@@ -3716,6 +3762,37 @@ internal fun ShellTopBarFrame(
     val cs = MaterialTheme.colorScheme
     val fallbackColor = if (containerColor != Color.Unspecified) containerColor else cs.surfaceContainer
     val resolvedContentColor = if (contentColor != Color.Unspecified) contentColor else cs.onSurface
+    if (bannerOutsideSurface) {
+        Column(
+            modifier = modifier
+                .fillMaxWidth()
+                .then(if (applyStatusBarsPadding) Modifier.safeTopBarPadding() else Modifier),
+        ) {
+            ErrorRecoveryBanner(host)
+            DecoratedChromeSurface(
+                color = fallbackColor,
+                contentColor = resolvedContentColor,
+                shape = shape,
+                border = border,
+                tonalElevation = tonalElevation,
+                shadowElevation = shadowElevation,
+                applySurfaceTreatment = true,
+                glassAlpha = glassAlpha,
+                cornerRadius = cornerRadius ?: if (shape == RectangleShape) 0.dp else null,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(containerModifier),
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(contentModifier),
+                    content = content,
+                )
+            }
+        }
+        return
+    }
     DecoratedChromeSurface(
         color = fallbackColor,
         contentColor = resolvedContentColor,

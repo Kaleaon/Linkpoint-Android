@@ -1864,6 +1864,7 @@
     <string name="core_notice_inv_rename_folder_failed">Не удалось переименовать папку инвентаря.</string>
     <string name="core_notice_inv_rename_item_failed">Не удалось переименовать предмет инвентаря.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Не удалось открепить избранную закладку.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Не удалось применить разрешения общего доступа по умолчанию к новому предмету инвентаря.</string>
     <string name="core_notice_inventory_root_unavailable">Корневая папка инвентаря ещё недоступна.</string>
     <string name="core_notice_item_already_rezzing">«%1$s» уже размещается в мире.</string>
     <string name="core_notice_item_cannot_be_rezzed">«%1$s» нельзя разместить в мире.</string>
@@ -4889,6 +4890,18 @@
         <item quantity="many"> · %1$d предупреждений</item>
         <item quantity="other"> · %1$d предупреждения</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">Невозможно удалить %1$d заблокированный прим. Сначала разблокируйте его на вкладке «Права».</item>
+        <item quantity="few">Невозможно удалить %1$d заблокированных прима. Сначала разблокируйте их на вкладке «Права».</item>
+        <item quantity="many">Невозможно удалить %1$d заблокированных примов. Сначала разблокируйте их на вкладке «Права».</item>
+        <item quantity="other">Невозможно удалить %1$d заблокированных примов. Сначала разблокируйте их на вкладке «Права».</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">Удалён %1$d прим · защищено заблокированных: %2$d</item>
+        <item quantity="few">Удалено %1$d прима · защищено заблокированных: %2$d</item>
+        <item quantity="many">Удалено %1$d примов · защищено заблокированных: %2$d</item>
+        <item quantity="other">Удалено %1$d примов · защищено заблокированных: %2$d</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">Удалён %1$d прим</item>
         <item quantity="few">Удалено %1$d прима</item>
@@ -5277,7 +5290,7 @@
     <string name="offline_outbox_banner_title">Исходящие готовы</string>
     <string name="offline_outbox_build_dialog_edit_title">Изменить отложенную постройку</string>
     <string name="offline_outbox_build_fee_cap_label">Одобренный лимит платы за загрузку (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Перезаписывать удалённые правки при конфликте</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Последняя расчётная стоимость загрузки: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Загружать встроенные текстуры и PBR-материалы</string>
     <string name="offline_outbox_compose_notecard">Новый черновик заметки</string>
     <string name="offline_outbox_discard_confirm_body">Этот элемент очереди будет безвозвратно удалён из исходящих.</string>
@@ -5331,8 +5344,10 @@
     <string name="offline_outbox_status_syncing">Синхронизация…</string>
     <string name="offline_outbox_sync_error_build_conflict">Удалённые правки в мире конфликтуют с этой постройкой.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Плата за загрузку превышает одобренный лимит L$. Измените запись для подтверждения.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Стоимость загрузки (L$%1$d) превышает одобренный лимит L$. Отредактируйте элемент очереди для подтверждения.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Не удалось прочитать отложенный файл .pfs.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Синхронизация прервана. Повторите для продолжения без дублирования примов.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Вы находитесь не на целевом участке для этой постройки в очереди.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Права участка, лимит примов или RLVa заблокировали постройку.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Вы находитесь не в целевом регионе для этой постройки.</string>
     <string name="offline_outbox_sync_error_generic">Ошибка синхронизации. Повторите попытку, когда соединение стабилизируется.</string>
@@ -11246,9 +11261,13 @@
     <string name="social_voice_call_decline">Отклонить</string>
     <string name="social_voice_call_silence">Без звука</string>
     <string name="social_voice_captions_clear_action">Очистить</string>
+    <string name="social_voice_captions_clear_confirm_message">Очистить текущую стенограмму голосовых субтитров? При необходимости это действие можно сразу отменить.</string>
+    <string name="social_voice_captions_clear_confirm_title">Очистить стенограмму?</string>
+    <string name="social_voice_captions_cleared">Стенограмма очищена</string>
     <string name="social_voice_captions_copied">Стенограмма скопирована</string>
     <string name="social_voice_captions_copy_action">Копировать стенограмму</string>
     <string name="social_voice_captions_copy_cd">Копировать голосовую стенограмму</string>
+    <string name="social_voice_captions_copy_failed">Не удалось скопировать стенограмму</string>
     <string name="social_voice_captions_display_bilingual">Двуязычный</string>
     <string name="social_voice_captions_display_translated_only">Только перевод</string>
     <string name="social_voice_captions_error_audio_interrupted">Аудиопоток голосовых субтитров прерван.</string>
@@ -13821,6 +13840,15 @@
     <string name="world_build_studio_max_select_distance_label">Макс. дистанция выбора (м)</string>
     <string name="world_build_studio_max_select_distance_range_error">Введите значение от 1 до 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Диапазон: от 1 до 256 м от аватара</string>
+    <string name="world_build_studio_measure_avatar_height_cd">Высота прохода для стоящего аватара</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">Недостаточная высота: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">Аватар</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">Измерить</string>
+    <string name="world_build_studio_measure_pin_a_hint">Точка A закреплена — коснитесь точки B</string>
+    <string name="world_build_studio_measure_reset">Сбросить</string>
+    <string name="world_build_studio_measure_swap">Поменять</string>
     <string name="world_build_studio_media_active_title">Активное медиа · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Активное медиа · Авторазмер</string>
     <string name="world_build_studio_media_align_uv">Выровнять UV</string>
@@ -15030,6 +15058,7 @@
     <string name="world_lag_meter_hidden_state">Индикатор лага скрыт</string>
     <string name="world_lag_meter_network_chip">Сеть %1$s</string>
     <string name="world_lag_meter_network_chip_simple">Соединение %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">Соединение: %1$s</string>
     <string name="world_lag_meter_network_summary">Пинг %1$s · Потери %2$s</string>
     <string name="world_lag_meter_region_fallback">этом регионе</string>
     <string name="world_lag_meter_section_causes">Причина лага</string>
@@ -15043,6 +15072,8 @@
     <string name="world_lag_meter_severity_unknown">Неизвестно</string>
     <string name="world_lag_meter_severity_warning">Предупреждение</string>
     <string name="world_lag_meter_sim_counts">Агенты %1$s · Скрипты %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">Основное замедление: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">Состояние региона: %1$s</string>
     <string name="world_lag_meter_sim_summary">Сим к/с %1$s · Замедление %2$s · Физика %3$s</string>
     <string name="world_lag_meter_status_healthy">Все системы в норме.</string>
     <string name="world_lag_meter_status_live_label">Актуально (%1$s)</string>
@@ -15938,6 +15969,13 @@
     <string name="world_phototools_vignette_title">Виньетирование объектива</string>
     <string name="world_phototools_white_balance">Баланс белого</string>
     <string name="world_phototools_wind_strength">Сила ветра</string>
+    <string name="world_physics_legend_convex_hull">Выпуклая оболочка</string>
+    <string name="world_physics_legend_none">Нет</string>
+    <string name="world_physics_legend_prim">Примитив</string>
+    <string name="world_physics_opacity_label">Непрозрачность физики</string>
+    <string name="world_physics_range_label">Дальность физики</string>
+    <string name="world_physics_shapes_summary">Загружать и показывать точные оболочки столкновений в пределах дальности</string>
+    <string name="world_physics_shapes_title">Физические формы</string>
     <string name="world_places_action_copy_slurl">Копировать SLurl</string>
     <string name="world_places_action_delete">Удалить</string>
     <string name="world_places_action_edit">Изменить</string>
@@ -16456,6 +16494,17 @@
     <string name="world_sound_bookmark_stream">Сохранить поток</string>
     <string name="world_sound_bookmarks_empty">Сохранённых потоков пока нет. Сохраните поток участка или собственный URL для быстрого воспроизведения.</string>
     <string name="world_sound_bookmarks_title">Сохранённые потоки</string>
+    <string name="world_sound_cast_casting_to">Трансляция на %1$s</string>
+    <string name="world_sound_cast_connected_cd">Трансляция подключена</string>
+    <string name="world_sound_cast_default_device">Устройство трансляции</string>
+    <string name="world_sound_cast_disconnect">Отключиться</string>
+    <string name="world_sound_cast_open_routes_cd">Транслировать на устройство</string>
+    <string name="world_sound_cast_pause_cd">Приостановить удалённое воспроизведение</string>
+    <string name="world_sound_cast_play_cd">Возобновить удалённое воспроизведение</string>
+    <string name="world_sound_cast_stop_cd">Остановить удалённое воспроизведение</string>
+    <string name="world_sound_cast_video_button">Транслировать видео</string>
+    <string name="world_sound_cast_voice_stays_on_phone">Голос остаётся на телефоне</string>
+    <string name="world_sound_cast_volume_label">Громкость трансляции</string>
     <string name="world_sound_clear_sounds">Очистить звуки</string>
     <string name="world_sound_clear_streams">Очистить потоки</string>
     <string name="world_sound_close_player">Закрыть плеер</string>
@@ -16779,6 +16828,8 @@
     <string name="world_video_error_storage_record">Недостаточно свободного места для записи видео (требуется не менее %1$d МБ)</string>
     <string name="world_video_error_storage_save_replay">Недостаточно свободного места для сохранения повтора (требуется не менее %1$d МБ)</string>
     <string name="world_viewport_3d_cd">3D-окно мира</string>
+    <string name="world_wireframe_mode_summary">Рисовать рёбра треугольников для мешей и примитивов</string>
+    <string name="world_wireframe_mode_title">Каркасный режим</string>
     <string name="world_world_action_beacon">Маяк</string>
     <string name="world_world_action_cancel">Отмена</string>
     <string name="world_world_action_creator_profile">Профиль создателя</string>

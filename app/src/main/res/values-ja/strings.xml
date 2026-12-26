@@ -1720,6 +1720,7 @@
     <string name="core_notice_inv_rename_folder_failed">インベントリフォルダの名前を変更できませんでした。</string>
     <string name="core_notice_inv_rename_item_failed">インベントリアイテムの名前を変更できませんでした。</string>
     <string name="core_notice_inv_unpin_favorite_failed">お気に入りランドマークのピン留めを解除できませんでした。</string>
+    <string name="core_notice_inv_update_item_permissions_failed">新しいインベントリアイテムにデフォルトの共有権限を適用できませんでした。</string>
     <string name="core_notice_inventory_root_unavailable">インベントリのルートフォルダはまだ利用できません。</string>
     <string name="core_notice_item_already_rezzing">%1$s はすでにレズ中です。</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s はワールド内にレズできません。</string>
@@ -4487,6 +4488,12 @@
     <plurals name="offline_build_collada_warnings_suffix">
         <item quantity="other"> · 警告 %1$d 件</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">ロックされた%1$d個のプリムは削除できません。先に権限タブでロックを解除してください。</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">%1$d個のプリムを削除 · ロック済み%2$d個を保護</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">%1$d個のプリムを削除しました</item>
     </plurals>
@@ -4830,7 +4837,7 @@
     <string name="offline_outbox_banner_title">送信トレイの準備完了</string>
     <string name="offline_outbox_build_dialog_edit_title">予約済みスタジオビルドを編集</string>
     <string name="offline_outbox_build_fee_cap_label">承認済みアップロード料金上限 (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">競合時にリモートのインワールド編集を上書き</string>
+    <string name="offline_outbox_build_quoted_fee_hint">前回の見積もりアップロード料金: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">同梱テクスチャと PBR マテリアルをアップロード</string>
     <string name="offline_outbox_compose_notecard">新しいノートカード下書き</string>
     <string name="offline_outbox_discard_confirm_body">この予約項目はオフライン送信トレイから完全に削除されます。</string>
@@ -4881,8 +4888,10 @@
     <string name="offline_outbox_status_syncing">同期中…</string>
     <string name="offline_outbox_sync_error_build_conflict">インワールドのリモート編集とこのビルドが競合しました。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">アップロード料金が承認上限を超えています。項目を編集して承認してください。</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">アップロード料金（L$%1$d）が承認済みL$上限を超えています。キュー項目を編集して承認してください。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">予約済みの .pfs ビルドファイルを読み取れませんでした。</string>
     <string name="offline_outbox_sync_error_build_interrupted">ビルド同期が中断されました。再試行するとプリムを重複させずに再開します。</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">このキュー登録済みビルドの対象区画にいません。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">土地権限、ランドインパクト、または RLVa によりこのビルドはブロックされました。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">この予約ビルドの対象リージョンにいません。</string>
     <string name="offline_outbox_sync_error_generic">同期に失敗しました。接続が安定してから再試行してください。</string>
@@ -10307,9 +10316,13 @@
     <string name="social_voice_call_decline">スケジュール</string>
     <string name="social_voice_call_silence">消音</string>
     <string name="social_voice_captions_clear_action">消去</string>
+    <string name="social_voice_captions_clear_confirm_message">現在の音声字幕の文字起こしを消去しますか？必要に応じてすぐに元に戻せます。</string>
+    <string name="social_voice_captions_clear_confirm_title">文字起こしを消去しますか？</string>
+    <string name="social_voice_captions_cleared">文字起こしを消去しました</string>
     <string name="social_voice_captions_copied">文字起こしをコピーしました</string>
     <string name="social_voice_captions_copy_action">文字起こしをコピー</string>
     <string name="social_voice_captions_copy_cd">音声の文字起こしをコピー</string>
+    <string name="social_voice_captions_copy_failed">文字起こしをコピーできませんでした</string>
     <string name="social_voice_captions_display_bilingual">二言語表示</string>
     <string name="social_voice_captions_display_translated_only">翻訳のみ</string>
     <string name="social_voice_captions_error_audio_interrupted">音声字幕のオーディオストリームが中断されました。</string>
@@ -12549,6 +12562,15 @@
     <string name="world_build_studio_max_select_distance_label">最大選択距離 (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">1 から 256 の値を入力してください</string>
     <string name="world_build_studio_max_select_distance_range_hint">範囲: アバターから 1〜256 m</string>
+    <string name="world_build_studio_measure_avatar_height_cd">立っているアバターの通過高さ</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">高さ不足: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">アバター</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">測定</string>
+    <string name="world_build_studio_measure_pin_a_hint">ポイントAを固定しました — ポイントBをタップ</string>
+    <string name="world_build_studio_measure_reset">リセット</string>
+    <string name="world_build_studio_measure_swap">入替</string>
     <string name="world_build_studio_media_active_title">アクティブメディア · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">アクティブメディア · 自動サイズ</string>
     <string name="world_build_studio_media_align_uv">UV整列</string>
@@ -13650,6 +13672,7 @@
     <string name="world_lag_meter_hidden_state">ラグメーター非表示</string>
     <string name="world_lag_meter_network_chip">ネットワーク %1$s</string>
     <string name="world_lag_meter_network_chip_simple">接続 %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">接続: %1$s</string>
     <string name="world_lag_meter_network_summary">応答時間 %1$s · パケット損失 %2$s</string>
     <string name="world_lag_meter_region_fallback">このリージョン</string>
     <string name="world_lag_meter_section_causes">ラグの原因</string>
@@ -13663,6 +13686,8 @@
     <string name="world_lag_meter_severity_unknown">不明</string>
     <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">エージェント %1$s · スクリプト %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">主な低下要因: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">リージョン状態: %1$s</string>
     <string name="world_lag_meter_sim_summary">Sim FPS %1$s · 時間遅延 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">すべてのシステムが正常です。</string>
     <string name="world_lag_meter_status_live_label">リアルタイム (%1$s)</string>
@@ -14480,6 +14505,13 @@
     <string name="world_phototools_vignette_title">レンズビネット</string>
     <string name="world_phototools_white_balance">ホワイトバランス</string>
     <string name="world_phototools_wind_strength">風力強さ</string>
+    <string name="world_physics_legend_convex_hull">凸包</string>
+    <string name="world_physics_legend_none">なし</string>
+    <string name="world_physics_legend_prim">プリム</string>
+    <string name="world_physics_opacity_label">物理の不透明度</string>
+    <string name="world_physics_range_label">物理の表示範囲</string>
+    <string name="world_physics_shapes_summary">範囲内の正確な衝突形状を読み込んで表示</string>
+    <string name="world_physics_shapes_title">物理形状</string>
     <string name="world_places_action_copy_slurl">SLurlをコピー</string>
     <string name="world_places_action_delete">削除</string>
     <string name="world_places_action_edit">編集</string>
@@ -14962,6 +14994,17 @@
     <string name="world_sound_bookmark_stream">ストリームを保存</string>
     <string name="world_sound_bookmarks_empty">保存されたストリームはまだありません。区画ストリームやカスタムURLを保存していつでも再生できます。</string>
     <string name="world_sound_bookmarks_title">保存済みストリーム</string>
+    <string name="world_sound_cast_casting_to">%1$s にキャスト中</string>
+    <string name="world_sound_cast_connected_cd">キャスト接続済み</string>
+    <string name="world_sound_cast_default_device">キャストデバイス</string>
+    <string name="world_sound_cast_disconnect">切断</string>
+    <string name="world_sound_cast_open_routes_cd">デバイスにキャスト</string>
+    <string name="world_sound_cast_pause_cd">リモート再生を一時停止</string>
+    <string name="world_sound_cast_play_cd">リモート再生を再開</string>
+    <string name="world_sound_cast_stop_cd">リモート再生を停止</string>
+    <string name="world_sound_cast_video_button">動画をキャスト</string>
+    <string name="world_sound_cast_voice_stays_on_phone">音声通話はスマートフォンに残ります</string>
+    <string name="world_sound_cast_volume_label">キャスト音量</string>
     <string name="world_sound_clear_sounds">クリアなサウンド</string>
     <string name="world_sound_clear_streams">クリアストリーム</string>
     <string name="world_sound_close_player">プレイヤーを閉じる</string>
@@ -15270,6 +15313,8 @@
     <string name="world_video_error_storage_record">ビデオを録画する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_video_error_storage_save_replay">リプレイを保存する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_viewport_3d_cd">3D ワールドビューポート</string>
+    <string name="world_wireframe_mode_summary">メッシュとプリムの三角形エッジを描画</string>
+    <string name="world_wireframe_mode_title">ワイヤーフレームモード</string>
     <string name="world_world_action_beacon">ビーコン</string>
     <string name="world_world_action_cancel">キャンセル</string>
     <string name="world_world_action_creator_profile">クリエイタープロフィール</string>

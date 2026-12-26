@@ -1720,6 +1720,7 @@
     <string name="core_notice_inv_rename_folder_failed">인벤토리 폴더 이름을 변경할 수 없습니다.</string>
     <string name="core_notice_inv_rename_item_failed">인벤토리 항목 이름을 변경할 수 없습니다.</string>
     <string name="core_notice_inv_unpin_favorite_failed">즐겨찾기 랜드마크 고정을 해제할 수 없습니다.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">새 인벤토리 항목에 기본 공유 권한을 적용할 수 없습니다.</string>
     <string name="core_notice_inventory_root_unavailable">인벤토리 루트 폴더를 아직 사용할 수 없습니다.</string>
     <string name="core_notice_item_already_rezzing">%1$s을(를) 이미 레즈하는 중입니다.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s은(는) 월드에 레즈할 수 없습니다.</string>
@@ -4487,6 +4488,12 @@
     <plurals name="offline_build_collada_warnings_suffix">
         <item quantity="other"> · 경고 %1$d건</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">잠긴 프림 %1$d개는 삭제할 수 없습니다. 먼저 권한 탭에서 잠금을 해제하세요.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">프림 %1$d개 삭제 · 잠긴 항목 %2$d개 보호됨</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">프림 %1$d개를 삭제했습니다</item>
     </plurals>
@@ -4830,7 +4837,7 @@
     <string name="offline_outbox_banner_title">보낼 편지함 준비됨</string>
     <string name="offline_outbox_build_dialog_edit_title">대기 중인 스튜디오 빌드 편집</string>
     <string name="offline_outbox_build_fee_cap_label">승인된 업로드 요금 한도 (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">충돌 시 원격 인월드 편집 내용 덮어쓰기</string>
+    <string name="offline_outbox_build_quoted_fee_hint">최근 견적 업로드 수수료: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">포함된 텍스처 및 PBR 재질 업로드</string>
     <string name="offline_outbox_compose_notecard">새 노트카드 초안</string>
     <string name="offline_outbox_discard_confirm_body">이 예약 항목은 오프라인 보낼 편지함에서 영구적으로 삭제됩니다.</string>
@@ -4881,8 +4888,10 @@
     <string name="offline_outbox_status_syncing">동기화 중…</string>
     <string name="offline_outbox_sync_error_build_conflict">원격 인월드 편집 내용과 이 빌드가 충돌했습니다.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">업로드 요금이 승인된 L$ 한도를 초과합니다. 항목을 편집하여 승인하세요.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">업로드 수수료(L$%1$d)가 승인된 L$ 한도를 초과합니다. 대기 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">대기 중인 .pfs 빌드 파일을 읽을 수 없습니다.</string>
     <string name="offline_outbox_sync_error_build_interrupted">빌드 동기화가 중단되었습니다. 프림 중복 없이 재개하려면 다시 시도하세요.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">이 대기 중인 빌드의 대상 구획에 있지 않습니다.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">구획 권한, 랜드 임팩트 또는 RLVa가 이 빌드를 차단했습니다.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">이 대기 빌드의 대상 지역에 있지 않습니다.</string>
     <string name="offline_outbox_sync_error_generic">동기화에 실패했습니다. 연결이 안정되면 다시 시도하세요.</string>
@@ -10307,9 +10316,13 @@
     <string name="social_voice_call_decline">팟캐스트</string>
     <string name="social_voice_call_silence">무음</string>
     <string name="social_voice_captions_clear_action">지우기</string>
+    <string name="social_voice_captions_clear_confirm_message">현재 음성 자막 대화 기록을 지울까요? 필요하면 바로 실행 취소할 수 있습니다.</string>
+    <string name="social_voice_captions_clear_confirm_title">대화 기록을 지울까요?</string>
+    <string name="social_voice_captions_cleared">대화 기록을 지웠습니다</string>
     <string name="social_voice_captions_copied">대화 기록이 복사되었습니다</string>
     <string name="social_voice_captions_copy_action">대화 기록 복사</string>
     <string name="social_voice_captions_copy_cd">음성 대화 기록 복사</string>
+    <string name="social_voice_captions_copy_failed">대화 기록을 복사하지 못했습니다</string>
     <string name="social_voice_captions_display_bilingual">이중 언어</string>
     <string name="social_voice_captions_display_translated_only">번역만 표시</string>
     <string name="social_voice_captions_error_audio_interrupted">음성 자막 오디오 스트림이 중단되었습니다.</string>
@@ -12549,6 +12562,15 @@
     <string name="world_build_studio_max_select_distance_label">최대 선택 거리 (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">1에서 256 사이의 값을 입력하세요</string>
     <string name="world_build_studio_max_select_distance_range_hint">범위: 아바타로부터 1~256m</string>
+    <string name="world_build_studio_measure_avatar_height_cd">서 있는 아바타 통과 높이</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">높이 부족: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">아바타</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">측정</string>
+    <string name="world_build_studio_measure_pin_a_hint">지점 A 고정됨 — 지점 B 탭</string>
+    <string name="world_build_studio_measure_reset">초기화</string>
+    <string name="world_build_studio_measure_swap">교체</string>
     <string name="world_build_studio_media_active_title">활성 미디어 · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">활성 미디어 · 자동 크기</string>
     <string name="world_build_studio_media_align_uv">UV 정렬</string>
@@ -13650,6 +13672,7 @@
     <string name="world_lag_meter_hidden_state">렉 측정기 숨겨짐</string>
     <string name="world_lag_meter_network_chip">네트워크 %1$s</string>
     <string name="world_lag_meter_network_chip_simple">연결 %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">연결: %1$s</string>
     <string name="world_lag_meter_network_summary">핑 지연 %1$s · 패킷 손실 %2$s</string>
     <string name="world_lag_meter_region_fallback">이 지역</string>
     <string name="world_lag_meter_section_causes">렉 원인</string>
@@ -13663,6 +13686,8 @@
     <string name="world_lag_meter_severity_unknown">알 수 없음</string>
     <string name="world_lag_meter_severity_warning">경고</string>
     <string name="world_lag_meter_sim_counts">에이전트 %1$s · 스크립트 %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">주요 지연 원인: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">지역 상태: %1$s</string>
     <string name="world_lag_meter_sim_summary">시뮬 FPS %1$s · 시간 지연 %2$s · 물리 %3$s</string>
     <string name="world_lag_meter_status_healthy">모든 시스템이 정상입니다.</string>
     <string name="world_lag_meter_status_live_label">실시간 (%1$s)</string>
@@ -14480,6 +14505,13 @@
     <string name="world_phototools_vignette_title">렌즈 비네팅</string>
     <string name="world_phototools_white_balance">화이트 밸런스</string>
     <string name="world_phototools_wind_strength">공급 능력</string>
+    <string name="world_physics_legend_convex_hull">볼록 껍질</string>
+    <string name="world_physics_legend_none">없음</string>
+    <string name="world_physics_legend_prim">프림</string>
+    <string name="world_physics_opacity_label">물리 불투명도</string>
+    <string name="world_physics_range_label">물리 범위</string>
+    <string name="world_physics_shapes_summary">범위 내 정확한 충돌 외곽선을 불러와 표시</string>
+    <string name="world_physics_shapes_title">물리 형태</string>
     <string name="world_places_action_copy_slurl">SLurl 복사</string>
     <string name="world_places_action_delete">삭제</string>
     <string name="world_places_action_edit">편집</string>
@@ -14962,6 +14994,17 @@
     <string name="world_sound_bookmark_stream">스트림 북마크</string>
     <string name="world_sound_bookmarks_empty">저장된 스트림이 없습니다. 현재 구획 스트림이나 사용자 지정 URL을 저장해 언제든 다시 재생하세요.</string>
     <string name="world_sound_bookmarks_title">북마크된 스트림</string>
+    <string name="world_sound_cast_casting_to">%1$s에 전송 중</string>
+    <string name="world_sound_cast_connected_cd">전송 연결됨</string>
+    <string name="world_sound_cast_default_device">전송 기기</string>
+    <string name="world_sound_cast_disconnect">연결 해제</string>
+    <string name="world_sound_cast_open_routes_cd">기기로 전송</string>
+    <string name="world_sound_cast_pause_cd">원격 재생 일시정지</string>
+    <string name="world_sound_cast_play_cd">원격 재생 재개</string>
+    <string name="world_sound_cast_stop_cd">원격 재생 중지</string>
+    <string name="world_sound_cast_video_button">동영상 전송</string>
+    <string name="world_sound_cast_voice_stays_on_phone">음성은 휴대전화에 유지됩니다</string>
+    <string name="world_sound_cast_volume_label">전송 음량</string>
     <string name="world_sound_clear_sounds">맑음</string>
     <string name="world_sound_clear_streams">명확한 Streams</string>
     <string name="world_sound_close_player">닫기 Player</string>
@@ -15270,6 +15313,8 @@
     <string name="world_video_error_storage_record">비디오를 녹화할 저장 공간이 부족합니다(최소 %1$d MB 필요)</string>
     <string name="world_video_error_storage_save_replay">리플레이를 저장할 저장 공간이 부족합니다(최소 %1$d MB 필요)</string>
     <string name="world_viewport_3d_cd">3D 월드 뷰포트</string>
+    <string name="world_wireframe_mode_summary">메시와 프림의 삼각형 모서리 그리기</string>
+    <string name="world_wireframe_mode_title">와이어프레임 모드</string>
     <string name="world_world_action_beacon">베라콘</string>
     <string name="world_world_action_cancel">취소</string>
     <string name="world_world_action_creator_profile">Creator 프로필</string>
