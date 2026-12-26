@@ -936,13 +936,15 @@ fun WorldMinimapOverlay(
                 .semantics { paneTitle = miniMapLabel }
                 .testTag("world_minimap_overlay"),
             accentColor = cs.primary,
-            showTopStrip = true,
+            // Collapsed pill budget has no room for the decorative top strip;
+            // rendering it squeezed the 48dp close button below touch target.
+            showTopStrip = false,
         ) {
             if (stackCollapsedHeader) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                 ) {
                     MinimapCoordinateHeader(

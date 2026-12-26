@@ -76,7 +76,11 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         setSessionFlow(host, "_state", ConnectionState.DISCONNECTED)
         runBlocking {
             withTimeout(5_000L) {
+                // resetSessionState() clears personas before the active id; wait for
+                // both so the assertions below cannot observe the reset mid-flight.
                 val _ = host.roleplayPersonas.first { it.isEmpty() }
+                val _ = host.activeRoleplayPersonaId.first { it == null }
+                val _ = host.roleplaySwitchStatus.first { it == null }
             }
         }
 

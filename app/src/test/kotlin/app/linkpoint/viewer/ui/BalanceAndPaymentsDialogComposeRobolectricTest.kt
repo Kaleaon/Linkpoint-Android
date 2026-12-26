@@ -7,13 +7,12 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -184,18 +183,23 @@ class BalanceAndPaymentsDialogComposeRobolectricTest {
             }
         }
 
+        // The dialog body is a LazyColumn: below-fold items are not composed until
+        // scrolled to by key, so performScrollTo() on the item itself cannot find it.
         val _ = composeRule.onNodeWithTag("balance_dialog_notices_list")
-            .performScrollToNode(hasTestTag("balance_dialog_open_transactions_button"))
+            .performScrollToKey("balance_open_transactions_button")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("balance_dialog_open_transactions_button")
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("balance_dialog_notices_list")
-            .performScrollToNode(hasTestTag("balance_dialog_buy_l_button"))
+            .performScrollToKey("balance_external_links")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("balance_dialog_buy_l_button")
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("balance_dialog_history_button")
             .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("balance_dialog_notices_list")
-            .performScrollToNode(hasTestTag("balance_dialog_open_transactions_button"))
+            .performScrollToKey("balance_open_transactions_button")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("balance_dialog_open_transactions_button").performClick()
         composeRule.waitForIdle()
 
