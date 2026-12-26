@@ -36,6 +36,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -134,6 +135,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawPipBoyMapScopeOverlay
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.pipBoyMapBackdropColor
@@ -3449,6 +3451,7 @@ internal fun WorldMapTile(
 
     val currentPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
     val tileSelectActionLabel = stringResource(R.string.world_map_select_region_center_teleport_action)
+    val keyboardActivation = remember(gx, gy, isOnline) { MapTileKeyboardActivation() }
 
     Box(
         modifier = Modifier
@@ -3468,6 +3471,16 @@ internal fun WorldMapTile(
                 }
             }
             .themedEnabledState(isOnline)
+            .onFocusChanged { focusState ->
+                if (!focusState.isFocused) keyboardActivation.reset()
+            }
+            .onKeyEvent { event ->
+                keyboardActivation.handle(event, enabled = isOnline) {
+                    currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                    selectTileCoords(128f, 128f)
+                }
+            }
+            .linkpointFocusable(shape = RectangleShape, enabled = isOnline)
             .semantics {
                 contentDescription = tileDescription
                 role = Role.Button
