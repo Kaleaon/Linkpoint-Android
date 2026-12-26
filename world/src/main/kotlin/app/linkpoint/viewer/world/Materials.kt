@@ -1086,6 +1086,104 @@ class AerialFogStateCache {
 }
 
 /**
+ * Pure-Kotlin fog binding and broadcast routing for unlit prim, static batch unlit,
+ * unlit terrain, particle, and aerial-only (water-prim wall) material instances.
+ *
+ * Keeps HUD instances unfogged with neutral water/aerial fog uniforms while propagating
+ * cached and live water + aerial fog to all world unlit and particle instances.
+ */
+internal object UnlitAndParticleFogBindingLogic {
+    const val NO_WATER_FOG_HEIGHT: Float = -1e6f
+    val HUD_NO_FOG_COLOR: FloatArray = floatArrayOf(0f, 0f, 0f)
+
+    inline fun <T> bindInitialUnlitFaceFog(
+        instance: T,
+        hud: Boolean,
+        waterFog: WaterFogStateCache,
+        aerialFog: AerialFogStateCache,
+        applyWaterFog: (T, FloatArray, Float, Float, Float) -> Unit,
+        applyAerialFog: (T) -> Unit,
+        applyNeutralAerialFog: (T) -> Unit,
+    ) {
+        if (hud) {
+            applyWaterFog(instance, HUD_NO_FOG_COLOR, 0f, 1f, NO_WATER_FOG_HEIGHT)
+            applyNeutralAerialFog(instance)
+        } else {
+            bindCachedWorldFog(instance, waterFog, aerialFog, applyWaterFog, applyAerialFog)
+        }
+    }
+
+    inline fun <T> bindCachedWorldFog(
+        instance: T,
+        waterFog: WaterFogStateCache,
+        aerialFog: AerialFogStateCache,
+        applyWaterFog: (T, FloatArray, Float, Float, Float) -> Unit,
+        applyAerialFog: (T) -> Unit,
+    ) {
+        if (waterFog.ready) {
+            applyWaterFog(instance, waterFog.color, waterFog.density, waterFog.ks, waterFog.waterHeight)
+        }
+        if (aerialFog.ready) {
+            applyAerialFog(instance)
+        }
+    }
+
+    inline fun <K, T> broadcastWaterFogToUnlitAndParticles(
+        activeUnlitEntries: Iterable<Map.Entry<K, T>>,
+        isHud: (K) -> Boolean,
+        retiredUnlitInstances: Iterable<T>,
+        staticBatchUnlitInstances: Iterable<T>,
+        unlitTerrainInstance: T?,
+        particleInstances: Iterable<T>,
+        isAlive: (T) -> Boolean,
+        applyWaterFog: (T) -> Unit,
+    ) {
+        for (entry in activeUnlitEntries) {
+            if (!isHud(entry.key)) applyWaterFog(entry.value)
+        }
+        for (mi in retiredUnlitInstances) applyWaterFog(mi)
+        for (mi in staticBatchUnlitInstances) {
+            if (isAlive(mi)) applyWaterFog(mi)
+        }
+        if (unlitTerrainInstance != null && isAlive(unlitTerrainInstance)) {
+            applyWaterFog(unlitTerrainInstance)
+        }
+        for (mi in particleInstances) {
+            if (isAlive(mi)) applyWaterFog(mi)
+        }
+    }
+
+    inline fun <K, T> broadcastAerialFogToUnlitAndParticles(
+        activeUnlitEntries: Iterable<Map.Entry<K, T>>,
+        isHud: (K) -> Boolean,
+        retiredUnlitInstances: Iterable<T>,
+        staticBatchUnlitInstances: Iterable<T>,
+        unlitTerrainInstance: T?,
+        particleInstances: Iterable<T>,
+        aerialFogOnlyInstances: Iterable<T>,
+        isAlive: (T) -> Boolean,
+        applyAerialFog: (T) -> Unit,
+    ) {
+        for (entry in activeUnlitEntries) {
+            if (!isHud(entry.key)) applyAerialFog(entry.value)
+        }
+        for (mi in retiredUnlitInstances) applyAerialFog(mi)
+        for (mi in staticBatchUnlitInstances) {
+            if (isAlive(mi)) applyAerialFog(mi)
+        }
+        if (unlitTerrainInstance != null && isAlive(unlitTerrainInstance)) {
+            applyAerialFog(unlitTerrainInstance)
+        }
+        for (mi in particleInstances) {
+            if (isAlive(mi)) applyAerialFog(mi)
+        }
+        for (mi in aerialFogOnlyInstances) {
+            if (isAlive(mi)) applyAerialFog(mi)
+        }
+    }
+}
+
+/**
  * The lit-material selection rule (design §6, Lumiya P3 s31 splice step 5, step 6):
  * which faces the Filament `lit` material serves and which stay on the hand-rolled
  * unlit model. Pure Kotlin over [FaceAppearance] + the resolved alpha mode, so it is
@@ -1779,19 +1877,17 @@ internal object StaticBatchMaterialLifecycleLogic {
     fun <TEX : Any, MI : Any, SLOT> duplicateAndRegister(
         template: MI,
         isLit: Boolean,
-        hasWaterFog: Boolean,
         textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
         instanceTextures: MutableMap<MI, ArrayList<TEX>>,
         localBoxProbeBuckets: LocalBoxProbeBucketCoordinator<MI, TEX>,
         staticBatchLitInstances: MutableSet<MI>,
         staticBatchUnlitInstances: MutableSet<MI>,
-        staticBatchUnlitBlendInstances: MutableSet<MI>,
         duplicate: (MI) -> MI,
         enableInstanceColors: (MI) -> Unit,
         instanceOf: (SLOT) -> MI,
         cloneSlot: (SLOT, MI) -> SLOT,
         onRegisteredLit: (MI, Long) -> Unit,
-        onRegisteredUnlit: (MI, Boolean) -> Unit,
+        onRegisteredUnlit: (MI) -> Unit,
     ): MI {
         val dup = duplicate(template)
         enableInstanceColors(dup)
@@ -1812,10 +1908,7 @@ internal object StaticBatchMaterialLifecycleLogic {
             onRegisteredLit(dup, templateProbeId)
         } else {
             val _ = staticBatchUnlitInstances.add(dup)
-            if (hasWaterFog) {
-                val _ = staticBatchUnlitBlendInstances.add(dup)
-            }
-            onRegisteredUnlit(dup, hasWaterFog)
+            onRegisteredUnlit(dup)
         }
         return dup
     }
@@ -1827,7 +1920,6 @@ internal object StaticBatchMaterialLifecycleLogic {
         localBoxProbeBuckets: LocalBoxProbeBucketCoordinator<MI, TEX>,
         staticBatchLitInstances: MutableSet<MI>,
         staticBatchUnlitInstances: MutableSet<MI>,
-        staticBatchUnlitBlendInstances: MutableSet<MI>,
         instanceOf: (SLOT) -> MI,
         onUnregistered: (MI) -> Unit = {},
     ) {
@@ -1840,7 +1932,6 @@ internal object StaticBatchMaterialLifecycleLogic {
         val _ = localBoxProbeBuckets.onInstanceRetired(instance)
         val _ = staticBatchLitInstances.remove(instance)
         val _ = staticBatchUnlitInstances.remove(instance)
-        val _ = staticBatchUnlitBlendInstances.remove(instance)
         onUnregistered(instance)
     }
 }
@@ -2832,11 +2923,11 @@ class Materials(
     private val retiredAvatarSkinSssInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredAvatarSkinSssMaskInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
-    private val retiredUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val retiredMirrorInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val staticBatchLitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val staticBatchUnlitInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
-    private val staticBatchUnlitBlendInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    private val particleInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
+    private val aerialFogOnlyInstances: MutableSet<MaterialInstance> = Collections.newSetFromMap(IdentityHashMap())
     private val projectorState = ProjectorUniformState<Texture>()
     private val projectorShadowScope = ProjectorShadowScopeLogic<MaterialInstance>()
     private val projectorParamCapsCache = IdentityHashMap<Material, Boolean>()
@@ -2933,7 +3024,6 @@ class Materials(
                 CacheKind.UNLIT -> {
                     if (key is UnlitMaterialKey && !key.hud) {
                         retiredUnlitInstances.add(mi)
-                        if (key.blend) retiredUnlitBlendInstances.add(mi)
                     }
                 }
 
@@ -3260,7 +3350,6 @@ class Materials(
                     retiredAvatarSkinSssInstances.remove(mi)
                     retiredAvatarSkinSssMaskInstances.remove(mi)
                     retiredUnlitInstances.remove(mi)
-                    retiredUnlitBlendInstances.remove(mi)
                     retiredMirrorInstances.remove(mi)
                     removedInstances.add(mi)
                 },
@@ -3580,12 +3669,14 @@ class Materials(
         )
         mi.setDoubleSided(false)
         applyLight(mi, light)
+        applyCachedWorldFog(mi)
     }
 
-    /** Register a caller-owned unlit terrain [MaterialInstance] so [relight] keeps it in sync. */
+    /** Register a caller-owned unlit terrain [MaterialInstance] so [relight], [refog], and [reaerialFog] keep it in sync. */
     fun registerUnlitTerrainInstance(mi: MaterialInstance) {
         unlitTerrainInstance = mi
         applyLight(mi, lastLighting)
+        applyCachedWorldFog(mi)
     }
 
     /** Unregister the caller-owned unlit terrain [MaterialInstance] prior to destroying it. */
@@ -3607,19 +3698,16 @@ class Materials(
     fun duplicateStaticBatchInstance(
         template: MaterialInstance,
         isLit: Boolean,
-        hasWaterFog: Boolean = false,
     ): MaterialInstance {
         val cloneCacheKind = if (isLit) CacheKind.STATIC_BATCH_LIT else CacheKind.STATIC_BATCH_UNLIT
         return StaticBatchMaterialLifecycleLogic.duplicateAndRegister(
             template = template,
             isLit = isLit,
-            hasWaterFog = hasWaterFog,
             textureBindings = textureBindings,
             instanceTextures = instanceTextures,
             localBoxProbeBuckets = localBoxProbeBuckets,
             staticBatchLitInstances = staticBatchLitInstances,
             staticBatchUnlitInstances = staticBatchUnlitInstances,
-            staticBatchUnlitBlendInstances = staticBatchUnlitBlendInstances,
             duplicate = { MaterialInstance.duplicate(it) },
             enableInstanceColors = { it.setParameter("uUseInstanceColors", 1f) },
             instanceOf = { it.instance },
@@ -3635,11 +3723,9 @@ class Materials(
             onRegisteredLit = { mi, localProbeId ->
                 applyCachedLitGlobals(mi, includeFog = true, localProbeId = localProbeId)
             },
-            onRegisteredUnlit = { mi, waterFog ->
+            onRegisteredUnlit = { mi ->
                 applyLight(mi, lastLighting)
-                if (waterFog && fogStateCache.ready) {
-                    applyPrimWaterFog(mi, fogStateCache.color, fogStateCache.density, fogStateCache.ks, fogStateCache.waterHeight)
-                }
+                applyCachedWorldFog(mi)
             },
         )
     }
@@ -3655,17 +3741,12 @@ class Materials(
 
     /**
      * Register a batch-owned unlit [MaterialInstance] duplicated for static hardware instancing so
-     * [relight] and (for blended faces) [refog] keep it in sync.
+     * [relight], [refog], and [reaerialFog] keep it in sync.
      */
-    fun registerStaticBatchUnlitInstance(mi: MaterialInstance, hasWaterFog: Boolean) {
+    fun registerStaticBatchUnlitInstance(mi: MaterialInstance) {
         val _ = staticBatchUnlitInstances.add(mi)
         applyLight(mi, lastLighting)
-        if (hasWaterFog) {
-            val _ = staticBatchUnlitBlendInstances.add(mi)
-            if (fogStateCache.ready) {
-                applyPrimWaterFog(mi, fogStateCache.color, fogStateCache.density, fogStateCache.ks, fogStateCache.waterHeight)
-            }
-        }
+        applyCachedWorldFog(mi)
     }
 
     /** Unregister a batch-owned static instancing [MaterialInstance] prior to destroying it. */
@@ -3677,9 +3758,52 @@ class Materials(
             localBoxProbeBuckets = localBoxProbeBuckets,
             staticBatchLitInstances = staticBatchLitInstances,
             staticBatchUnlitInstances = staticBatchUnlitInstances,
-            staticBatchUnlitBlendInstances = staticBatchUnlitBlendInstances,
             instanceOf = { it.instance },
             onUnregistered = { projectorShadowScope.onInstanceRetired(it) },
+        )
+    }
+
+    /** Register an active particle [MaterialInstance] so [refog] and [reaerialFog] keep it in sync. */
+    fun registerParticleInstance(mi: MaterialInstance) {
+        val _ = particleInstances.add(mi)
+        applyCachedWorldFog(mi)
+    }
+
+    /** Unregister an active particle [MaterialInstance] prior to destroying it. */
+    fun unregisterParticleInstance(mi: MaterialInstance) {
+        val _ = particleInstances.remove(mi)
+    }
+
+    /**
+     * Register a caller-owned world [MaterialInstance] (such as a water-prim wall using `prim_blend`)
+     * that manages its own water fog but needs live region aerial fog updates from [reaerialFog].
+     */
+    fun registerAerialFogOnlyInstance(mi: MaterialInstance) {
+        val _ = aerialFogOnlyInstances.add(mi)
+        applyCachedAerialFog(mi)
+    }
+
+    /** Unregister an aerial-fog-only [MaterialInstance] prior to destroying it. */
+    fun unregisterAerialFogOnlyInstance(mi: MaterialInstance) {
+        val _ = aerialFogOnlyInstances.remove(mi)
+    }
+
+    /** Bind the currently cached aerial perspective uniforms (or neutral zero-density fog if not yet ready). */
+    fun applyCachedAerialFog(mi: MaterialInstance) {
+        if (aerialFogStateCache.ready) {
+            applyAerialFogParams(mi)
+        } else {
+            applyNeutralAerialFogParams(mi)
+        }
+    }
+
+    private fun applyCachedWorldFog(mi: MaterialInstance) {
+        UnlitAndParticleFogBindingLogic.bindCachedWorldFog(
+            instance = mi,
+            waterFog = fogStateCache,
+            aerialFog = aerialFogStateCache,
+            applyWaterFog = ::applyPrimWaterFog,
+            applyAerialFog = ::applyAerialFogParams,
         )
     }
 
@@ -3847,12 +3971,11 @@ class Materials(
                 trackTextureBinding(validTex, mi, CacheKind.UNLIT, key, "uTexture", "uUseTexture")
                 trackTextureBinding(validEmissive, mi, CacheKind.UNLIT, key, "uEmissiveMap", "uUseEmissiveMap")
                 applyLight(mi, if (hud) HUD_NEUTRAL_LIGHTING else light)
-                if (blend && !masked) {
-                    if (hud) {
-                        applyPrimWaterFog(mi, HUD_NO_FOG_COLOR, 0f, 1f, NO_WATER_FOG_HEIGHT)
-                    } else if (fogStateCache.ready) {
-                        applyPrimWaterFog(mi, fogStateCache.color, fogStateCache.density, fogStateCache.ks, fogStateCache.waterHeight)
-                    }
+                if (hud) {
+                    applyPrimWaterFog(mi, HUD_NO_FOG_COLOR, 0f, 1f, NO_WATER_FOG_HEIGHT)
+                    applyNeutralAerialFogParams(mi)
+                } else {
+                    applyCachedWorldFog(mi)
                 }
             }
         }
@@ -5221,12 +5344,18 @@ class Materials(
             return
         }
         for ((key, mi) in instances.entries) {
-            if (key.blend && !key.hud) applyFogParams(mi, l)
+            if (!key.hud) applyFogParams(mi, l)
         }
-        for (mi in retiredUnlitBlendInstances) applyFogParams(mi, l)
-        for (mi in staticBatchUnlitBlendInstances) {
-            if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
-        }
+        UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(
+            activeUnlitEntries = emptyList<Map.Entry<UnlitMaterialKey, MaterialInstance>>(),
+            isHud = { it.hud },
+            retiredUnlitInstances = retiredUnlitInstances,
+            staticBatchUnlitInstances = staticBatchUnlitInstances,
+            unlitTerrainInstance = unlitTerrainInstance,
+            particleInstances = particleInstances,
+            isAlive = { safeMaterialNativeObject(it) != 0L },
+            applyWaterFog = { applyFogParams(it, l) },
+        )
         forEachLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
         for (mi in mirrorInstances.values) {
             if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
@@ -5241,13 +5370,25 @@ class Materials(
     }
 
     /**
-     * Broadcast Z-up above-water aerial perspective uniforms to all active and retired lit prim,
-     * terrain, and mirror material instances whenever any parameter changes beyond epsilon.
+     * Broadcast Z-up above-water aerial perspective uniforms to all active and retired world
+     * unlit prim, particle, water-prim wall, lit prim, terrain, and mirror material instances
+     * whenever any parameter changes beyond epsilon. HUD instances are skipped.
      */
     fun reaerialFog(plan: FilamentAerialFogPlan, activeLightDir: FloatArray) {
         if (!aerialFogStateCache.updateIfChanged(plan, activeLightDir)) {
             return
         }
+        UnlitAndParticleFogBindingLogic.broadcastAerialFogToUnlitAndParticles(
+            activeUnlitEntries = instances.entries,
+            isHud = { it.hud },
+            retiredUnlitInstances = retiredUnlitInstances,
+            staticBatchUnlitInstances = staticBatchUnlitInstances,
+            unlitTerrainInstance = unlitTerrainInstance,
+            particleInstances = particleInstances,
+            aerialFogOnlyInstances = aerialFogOnlyInstances,
+            isAlive = { safeMaterialNativeObject(it) != 0L },
+            applyAerialFog = ::applyAerialFogParams,
+        )
         forEachLitAndMaskedInstance { mi -> applyAerialFogParams(mi) }
         for (mi in mirrorInstances.values) {
             if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
@@ -5255,6 +5396,14 @@ class Materials(
         for (mi in retiredMirrorInstances) {
             if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
         }
+    }
+
+    private fun applyNeutralAerialFogParams(mi: MaterialInstance) {
+        if (!mi.material.hasParameter("uAerialFogParams")) return
+        mi.setParameter("uAerialFogParams", 0f, 0f, 0f, 0f)
+        mi.setParameter("uAerialFogColor", 0f, 0f, 0f)
+        mi.setParameter("uAerialFogInscatterColor", 0f, 0f, 0f)
+        mi.setParameter("uAerialFogLightDirPower", 0f, 0f, 1f, 1f)
     }
 
     private fun applyAerialFogParams(mi: MaterialInstance) {
@@ -6388,11 +6537,11 @@ class Materials(
         retiredAvatarSkinSssInstances.clear()
         retiredAvatarSkinSssMaskInstances.clear()
         retiredUnlitInstances.clear()
-        retiredUnlitBlendInstances.clear()
         retiredMirrorInstances.clear()
         staticBatchLitInstances.clear()
         staticBatchUnlitInstances.clear()
-        staticBatchUnlitBlendInstances.clear()
+        particleInstances.clear()
+        aerialFogOnlyInstances.clear()
         localBoxProbeBuckets.clearAll()
         mirrorParamCapsCache.clear()
         mirrorBindingState.clear()
@@ -6801,8 +6950,8 @@ class Materials(
             )
         }
 
-        private const val NO_WATER_FOG_HEIGHT: Float = -1e6f
-        private val HUD_NO_FOG_COLOR: FloatArray = floatArrayOf(0f, 0f, 0f)
+        private const val NO_WATER_FOG_HEIGHT: Float = UnlitAndParticleFogBindingLogic.NO_WATER_FOG_HEIGHT
+        private val HUD_NO_FOG_COLOR: FloatArray = UnlitAndParticleFogBindingLogic.HUD_NO_FOG_COLOR
         private val HUD_NEUTRAL_LIGHTING: Lighting = Lighting(
             lightDir = floatArrayOf(0f, 0f, 1f),
             lightColor = floatArrayOf(1f, 1f, 1f),

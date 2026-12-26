@@ -77,7 +77,6 @@ class StaticBatchMaterialLifecycleTest {
         val localBoxProbeBuckets = LocalBoxProbeBucketCoordinator<FakeMaterialInstance, FakeTexture>()
         val staticBatchLit = identitySet<FakeMaterialInstance>()
         val staticBatchUnlit = identitySet<FakeMaterialInstance>()
-        val staticBatchUnlitBlend = identitySet<FakeMaterialInstance>()
 
         val white = FakeTexture("white")
         val previewBase = FakeTexture("base_preview")
@@ -115,13 +114,11 @@ class StaticBatchMaterialLifecycleTest {
         val clone = StaticBatchMaterialLifecycleLogic.duplicateAndRegister(
             template = template,
             isLit = true,
-            hasWaterFog = false,
             textureBindings = textureBindings,
             instanceTextures = instanceTextures,
             localBoxProbeBuckets = localBoxProbeBuckets,
             staticBatchLitInstances = staticBatchLit,
             staticBatchUnlitInstances = staticBatchUnlit,
-            staticBatchUnlitBlendInstances = staticBatchUnlitBlend,
             duplicate = { it.duplicateAs("static_batch_clone", 200L) },
             enableInstanceColors = { it.floats["uUseInstanceColors"] = 1f },
             instanceOf = { it.instance },
@@ -129,7 +126,7 @@ class StaticBatchMaterialLifecycleTest {
                 TestSlot(target, TestCacheKind.STATIC_BATCH_LIT, null, slot.textureParam, slot.useFlagParam)
             },
             onRegisteredLit = { _, probeId -> appliedLitProbeId = probeId },
-            onRegisteredUnlit = { _, _ -> error("Lit clone should not invoke unlit callback") },
+            onRegisteredUnlit = { _ -> error("Lit clone should not invoke unlit callback") },
         )
 
         assertEquals(1f, clone.floats["uUseInstanceColors"])
@@ -250,7 +247,6 @@ class StaticBatchMaterialLifecycleTest {
         val localBoxProbeBuckets = LocalBoxProbeBucketCoordinator<FakeMaterialInstance, FakeTexture>()
         val staticBatchLit = identitySet<FakeMaterialInstance>()
         val staticBatchUnlit = identitySet<FakeMaterialInstance>()
-        val staticBatchUnlitBlend = identitySet<FakeMaterialInstance>()
 
         val sharedTex = FakeTexture("shared_albedo")
         val litMat = FakeMaterial("prim_lit", nativeHandle = 10L, defaultInstanceHandle = 11L)
@@ -286,13 +282,11 @@ class StaticBatchMaterialLifecycleTest {
         val litClone = StaticBatchMaterialLifecycleLogic.duplicateAndRegister(
             template = litTemplate,
             isLit = true,
-            hasWaterFog = false,
             textureBindings = textureBindings,
             instanceTextures = instanceTextures,
             localBoxProbeBuckets = localBoxProbeBuckets,
             staticBatchLitInstances = staticBatchLit,
             staticBatchUnlitInstances = staticBatchUnlit,
-            staticBatchUnlitBlendInstances = staticBatchUnlitBlend,
             duplicate = { it.duplicateAs("lit_clone", 200L) },
             enableInstanceColors = { it.floats["uUseInstanceColors"] = 1f },
             instanceOf = { it.instance },
@@ -300,20 +294,18 @@ class StaticBatchMaterialLifecycleTest {
                 TestSlot(target, TestCacheKind.STATIC_BATCH_LIT, null, slot.textureParam, slot.useFlagParam)
             },
             onRegisteredLit = { _, _ -> },
-            onRegisteredUnlit = { _, _ -> },
+            onRegisteredUnlit = { _ -> },
         )
 
-        var unlitWaterFogRegistered = false
+        var unlitCloneRegistered = false
         val unlitClone = StaticBatchMaterialLifecycleLogic.duplicateAndRegister(
             template = unlitTemplate,
             isLit = false,
-            hasWaterFog = true,
             textureBindings = textureBindings,
             instanceTextures = instanceTextures,
             localBoxProbeBuckets = localBoxProbeBuckets,
             staticBatchLitInstances = staticBatchLit,
             staticBatchUnlitInstances = staticBatchUnlit,
-            staticBatchUnlitBlendInstances = staticBatchUnlitBlend,
             duplicate = { it.duplicateAs("unlit_clone", 201L) },
             enableInstanceColors = { it.floats["uUseInstanceColors"] = 1f },
             instanceOf = { it.instance },
@@ -321,15 +313,14 @@ class StaticBatchMaterialLifecycleTest {
                 TestSlot(target, TestCacheKind.STATIC_BATCH_UNLIT, null, slot.textureParam, slot.useFlagParam)
             },
             onRegisteredLit = { _, _ -> },
-            onRegisteredUnlit = { _, waterFog -> unlitWaterFogRegistered = waterFog },
+            onRegisteredUnlit = { _ -> unlitCloneRegistered = true },
         )
 
-        assertTrue(unlitWaterFogRegistered)
+        assertTrue(unlitCloneRegistered)
         assertEquals(6, textureBindings[sharedTex]?.size)
         assertEquals(2, localBoxProbeBuckets.bucketSize(7L))
         assertTrue(litClone in staticBatchLit)
         assertTrue(unlitClone in staticBatchUnlit)
-        assertTrue(unlitClone in staticBatchUnlitBlend)
 
         val shadowScopeRetired = mutableListOf<FakeMaterialInstance>()
         StaticBatchMaterialLifecycleLogic.unregister(
@@ -339,7 +330,6 @@ class StaticBatchMaterialLifecycleTest {
             localBoxProbeBuckets = localBoxProbeBuckets,
             staticBatchLitInstances = staticBatchLit,
             staticBatchUnlitInstances = staticBatchUnlit,
-            staticBatchUnlitBlendInstances = staticBatchUnlitBlend,
             instanceOf = { it.instance },
             onUnregistered = { val _ = shadowScopeRetired.add(it) },
         )
@@ -350,14 +340,12 @@ class StaticBatchMaterialLifecycleTest {
             localBoxProbeBuckets = localBoxProbeBuckets,
             staticBatchLitInstances = staticBatchLit,
             staticBatchUnlitInstances = staticBatchUnlit,
-            staticBatchUnlitBlendInstances = staticBatchUnlitBlend,
             instanceOf = { it.instance },
             onUnregistered = { val _ = shadowScopeRetired.add(it) },
         )
 
         assertFalse(litClone in staticBatchLit)
         assertFalse(unlitClone in staticBatchUnlit)
-        assertFalse(unlitClone in staticBatchUnlitBlend)
         assertNull(instanceTextures[litClone])
         assertNull(instanceTextures[unlitClone])
         assertNull(localBoxProbeBuckets.probeIdFor(litClone))
@@ -474,7 +462,6 @@ class StaticBatchMaterialLifecycleTest {
         val localBoxProbeBuckets = LocalBoxProbeBucketCoordinator<FakeMaterialInstance, FakeTexture>()
         val staticBatchLit = identitySet<FakeMaterialInstance>()
         val staticBatchUnlit = identitySet<FakeMaterialInstance>()
-        val staticBatchUnlitBlend = identitySet<FakeMaterialInstance>()
 
         val litTemplate = FakeMaterialInstance("lit_template", retiredLitMat, nativeHandle = 100L)
         val unlitTemplate = FakeMaterialInstance("unlit_template", retiredUnlitBlendMat, nativeHandle = 101L)
@@ -482,36 +469,32 @@ class StaticBatchMaterialLifecycleTest {
         val litClone = StaticBatchMaterialLifecycleLogic.duplicateAndRegister(
             template = litTemplate,
             isLit = true,
-            hasWaterFog = false,
             textureBindings = textureBindings,
             instanceTextures = instanceTextures,
             localBoxProbeBuckets = localBoxProbeBuckets,
             staticBatchLitInstances = staticBatchLit,
             staticBatchUnlitInstances = staticBatchUnlit,
-            staticBatchUnlitBlendInstances = staticBatchUnlitBlend,
             duplicate = { it.duplicateAs("lit_clone", 200L) },
             enableInstanceColors = { it.floats["uUseInstanceColors"] = 1f },
             instanceOf = { it.instance },
             cloneSlot = { slot, target -> slot.copy(instance = target, cacheKind = TestCacheKind.STATIC_BATCH_LIT, cacheKey = null) },
             onRegisteredLit = { _, _ -> },
-            onRegisteredUnlit = { _, _ -> },
+            onRegisteredUnlit = { _ -> },
         )
         val unlitClone = StaticBatchMaterialLifecycleLogic.duplicateAndRegister(
             template = unlitTemplate,
             isLit = false,
-            hasWaterFog = true,
             textureBindings = textureBindings,
             instanceTextures = instanceTextures,
             localBoxProbeBuckets = localBoxProbeBuckets,
             staticBatchLitInstances = staticBatchLit,
             staticBatchUnlitInstances = staticBatchUnlit,
-            staticBatchUnlitBlendInstances = staticBatchUnlitBlend,
             duplicate = { it.duplicateAs("unlit_clone", 201L) },
             enableInstanceColors = { it.floats["uUseInstanceColors"] = 1f },
             instanceOf = { it.instance },
             cloneSlot = { slot, target -> slot.copy(instance = target, cacheKind = TestCacheKind.STATIC_BATCH_UNLIT, cacheKey = null) },
             onRegisteredLit = { _, _ -> },
-            onRegisteredUnlit = { _, _ -> },
+            onRegisteredUnlit = { _ -> },
         )
 
         // Templates have already been evicted and destroyed; only the static batch clones remain live.
@@ -552,7 +535,6 @@ class StaticBatchMaterialLifecycleTest {
             localBoxProbeBuckets = localBoxProbeBuckets,
             staticBatchLitInstances = staticBatchLit,
             staticBatchUnlitInstances = staticBatchUnlit,
-            staticBatchUnlitBlendInstances = staticBatchUnlitBlend,
             instanceOf = { it.instance },
         )
         litClone.destroyed = true
@@ -570,7 +552,6 @@ class StaticBatchMaterialLifecycleTest {
             localBoxProbeBuckets = localBoxProbeBuckets,
             staticBatchLitInstances = staticBatchLit,
             staticBatchUnlitInstances = staticBatchUnlit,
-            staticBatchUnlitBlendInstances = staticBatchUnlitBlend,
             instanceOf = { it.instance },
         )
         unlitClone.destroyed = true

@@ -731,11 +731,16 @@
     <string name="roleplay_export_ic_log_cd">导出 IC 聊天记录</string>
     <string name="roleplay_ooc_placeholder">OOC 消息…</string>
     <string name="roleplay_persona_active_badge">当前</string>
+    <string name="roleplay_persona_ao_picker_title">选择 AO 套装</string>
     <string name="roleplay_persona_ao_section">AO 套装</string>
     <string name="roleplay_persona_cancel_action">取消</string>
     <string name="roleplay_persona_chip_ao">AO 套装：%1$s</string>
     <string name="roleplay_persona_chip_outfit">装扮：%1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">清除%1$s选择</string>
+    <string name="roleplay_persona_confirm_delete_active_message">永久删除当前启用的角色“%1$s”？当前启用的角色将被清除。</string>
+    <string name="roleplay_persona_confirm_delete_message">永久删除角色“%1$s”？</string>
+    <string name="roleplay_persona_confirm_delete_title">删除角色？</string>
     <string name="roleplay_persona_delete_cd">删除角色 %1$s</string>
     <string name="roleplay_persona_edit_cd">编辑角色 %1$s</string>
     <string name="roleplay_persona_empty_summary">创建角色后，只需轻点一次即可切换装扮、AO 套装、称号器命令与聊天范围。</string>
@@ -747,7 +752,10 @@
     <string name="roleplay_persona_new_action">新建</string>
     <string name="roleplay_persona_none_option">无</string>
     <string name="roleplay_persona_ooc_style_section">OOC 括号样式</string>
+    <string name="roleplay_persona_outfit_picker_title">选择装扮文件夹</string>
     <string name="roleplay_persona_outfit_section">装扮文件夹</string>
+    <string name="roleplay_persona_picker_empty_search">未找到匹配项。</string>
+    <string name="roleplay_persona_picker_search_hint">按名称搜索…</string>
     <string name="roleplay_persona_pill_cd">当前角色：%1$s。打开角色工作室</string>
     <string name="roleplay_persona_range_section">默认聊天范围</string>
     <string name="roleplay_persona_save_action">保存角色</string>
@@ -2384,6 +2392,7 @@
     <string name="world_command_palette_category_routines">快捷流程</string>
     <string name="world_command_palette_category_settings">设置</string>
     <string name="world_command_palette_category_social">社交</string>
+    <string name="world_command_palette_chip_cd">打开命令面板</string>
     <string name="world_command_palette_chip_label">命令</string>
     <string name="world_command_palette_clear_cd">清除搜索</string>
     <string name="world_command_palette_confirm_title">需要确认：%1$s</string>

@@ -997,6 +997,9 @@ class WorldRenderer(
             monoRefractionTargetValid = false
             leftRefractionTargetValid = false
             rightRefractionTargetValid = false
+            sceneDepthTargetValid = false
+            sceneDepthLastPose = null
+            sceneDepthFramesSinceRedraw = 0
         }
         refractionPass.setGuardBandEnabled(enabled)
         sceneDepthPass.setGuardBandEnabled(enabled)
@@ -1202,6 +1205,10 @@ class WorldRenderer(
     internal var monoRefractionLastPose: CameraPose? = null
     internal var monoRefractionFramesSinceRedraw: Int = 0
     internal var monoRefractionLastWaterBoundsCount: Int = -1
+    internal var sceneDepthTargetValid: Boolean = false
+    internal var sceneDepthWasActive: Boolean = false
+    internal var sceneDepthLastPose: CameraPose? = null
+    internal var sceneDepthFramesSinceRedraw: Int = 0
     internal var leftRefractionTargetValid: Boolean = false
     internal var leftRefractionWasActive: Boolean = false
     internal var leftRefractionLastPose: CameraPose? = null
@@ -1311,7 +1318,11 @@ class WorldRenderer(
     @Volatile override var cubemapPoseOverride: CameraPose? = null
         set(value) {
             if (field != value) {
+                val previousPose = field
                 field = value
+                if (WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(previousPose, value)) {
+                    qualityPostDirty = true
+                }
                 if (cubemapCapture.onPoseOverrideChanged(value)) {
                     forceSync = true
                     framePacing.resetPresentedTimestamp()
@@ -2295,6 +2306,7 @@ class WorldRenderer(
     internal val appliedThermalTier: ThermalHeadroomTier get() = framePacing.appliedThermalTier
     internal val effectiveBatterySaver: Boolean get() = framePacing.effectiveBatterySaver
     internal var appliedPostFxCapped: Boolean = false
+    internal var appliedCubemapCaptureActive: Boolean = false
     internal var lastBudgetAllowSecondaryMaps: Boolean = true
     internal var sunShadowsDirty: Boolean = false
 
@@ -3355,7 +3367,6 @@ class WorldRenderer(
                     materials.duplicateStaticBatchInstance(
                         template = templateMi,
                         isLit = shaderPath.startsWith("prim_lit"),
-                        hasWaterFog = WorldRenderOptimization.isBlendShaderPath(shaderPath),
                     ).also { dup ->
                         val _ = ownedMaterialInstances.add(dup)
                     }
