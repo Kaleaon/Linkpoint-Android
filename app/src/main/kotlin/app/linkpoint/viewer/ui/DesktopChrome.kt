@@ -60,7 +60,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -1624,52 +1623,6 @@ internal fun DesktopTaskbar(
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun DesktopTaskbarFrame(
-    isFloatingDock: Boolean,
-    dockShape: Shape,
-    containerColor: Color,
-    contentColor: Color,
-    border: BorderStroke?,
-    shadowElevation: Dp,
-    applySurfaceTreatment: Boolean = !isFloatingDock,
-    modifier: Modifier = Modifier,
-    surfaceModifier: Modifier = Modifier,
-    content: @Composable () -> Unit,
-) {
-    if (isFloatingDock) {
-        Box(modifier = modifier) {
-            ThemedSurface(
-                modifier = surfaceModifier,
-                shape = dockShape,
-                containerColor = containerColor,
-                contentColor = contentColor,
-                border = border,
-                useDefaultBorder = false,
-                tonalElevation = 0.dp,
-                shadowElevation = shadowElevation,
-                applySurfaceTreatment = false,
-                allowNeutralCardFillNormalization = false,
-                content = content,
-            )
-        }
-    } else {
-        ThemedSurface(
-            modifier = modifier.then(surfaceModifier),
-            shape = dockShape,
-            containerColor = containerColor,
-            contentColor = contentColor,
-            border = border,
-            useDefaultBorder = false,
-            tonalElevation = 0.dp,
-            shadowElevation = shadowElevation,
-            applySurfaceTreatment = applySurfaceTreatment,
-            allowNeutralCardFillNormalization = false,
-            content = content,
-        )
     }
 }
 
