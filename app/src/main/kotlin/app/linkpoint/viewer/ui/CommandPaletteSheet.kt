@@ -97,6 +97,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
@@ -1061,49 +1063,25 @@ private fun CommandPaletteCategoryRow(
     selected: CommandPaletteCategory,
     onSelect: (CommandPaletteCategory) -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    val density = look.densityTokens
-    LinkpointHorizontalScrollStrip(
-        modifier = Modifier.fillMaxWidth().selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        for (cat in CommandPaletteCategory.entries) {
-            val isSelected = cat == selected
-            val label = stringResource(categoryLabelRes(cat))
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                    .clip(look.chipShape)
-                    .linkpointBringIntoViewOnFocus()
-                    .audioSelectable(
-                        selected = isSelected,
-                        role = Role.Tab,
-                        hapticEffect = HapticEffect.CHIP_TAP,
-                        onClick = { onSelect(cat) },
-                    )
-                    .testTag("command_palette_category_${cat.name.lowercase()}"),
-            ) {
-                ThemedSurface(
-                    role = ThemedSurfaceRole.TILE,
-                    shape = look.chipShape,
-                    containerColor = if (isSelected) cs.primaryContainer else cs.surfaceContainer,
-                    border = look.borderStroke(
-                        color = if (isSelected) cs.primary else cs.outlineVariant,
-                    ),
-                ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isSelected) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                    )
-                }
-            }
-        }
+    val options = CommandPaletteCategory.entries.map { cat ->
+        ThemedSegmentedOption(
+            value = cat,
+            label = stringResource(categoryLabelRes(cat)),
+            testTag = "command_palette_category_${cat.name.lowercase()}",
+        )
     }
+    ThemedSegmentedSelector(
+        options = options,
+        selectedValue = selected,
+        onSelect = onSelect,
+        modifier = Modifier.fillMaxWidth(),
+        role = Role.Tab,
+        fillMaxWidth = true,
+        scrollable = true,
+        compact = true,
+        sound = UiInteractionSound.SELECTION_TICK,
+        hapticEffect = HapticEffect.CHIP_TAP,
+    )
 }
 
 @Composable

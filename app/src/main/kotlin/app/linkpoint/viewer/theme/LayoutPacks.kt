@@ -469,7 +469,59 @@ data class LayoutPack(
 
 object LayoutPacks {
     // Build-time generated canonical layout packs from linkpoint-design (21)
-    val POLISHED: LayoutPack = CanonicalLayoutPacks.POLISHED
+    private val POLISHED_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 28.dp,
+            headerStyle = DesktopHeaderStyle.GLASS,
+            cornerStyle = DesktopCornerStyle.ROUNDED,
+            panelRadius = 16.dp,
+            controlRadius = 10.dp,
+            borderWidth = 1.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 12.dp,
+                blurRadius = 28.dp,
+                color = Color(0x2E000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 32.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.02f,
+            textTransform = DesktopTextTransform.NONE,
+            dropdownRadius = 16.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 10.dp,
+                blurRadius = 24.dp,
+                color = Color(0x2E000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 12.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 12.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 16.dp,
+            buttonRadius = 10.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 0.dp,
+                offsetY = 8.dp,
+                blurRadius = 20.dp,
+                color = Color(0x26000000),
+            ),
+        ),
+        sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),
+    )
+
+    val POLISHED: LayoutPack = CanonicalLayoutPacks.POLISHED.copy(
+        desktopAdaptation = POLISHED_DESKTOP_ADAPTATION,
+    )
     private val ORBITAL_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         windowChrome = DesktopWindowChromeTokens(
             titleBarHeight = 28.dp,
@@ -564,7 +616,64 @@ object LayoutPacks {
     val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE.copy(
         desktopAdaptation = STARGATE_DESKTOP_ADAPTATION,
     )
-    val WINAMP: LayoutPack = CanonicalLayoutPacks.WINAMP
+    private val WINAMP_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 28.dp,
+            headerStyle = DesktopHeaderStyle.STANDARD,
+            cornerStyle = DesktopCornerStyle.SHARP,
+            panelRadius = 0.dp,
+            controlRadius = 0.dp,
+            borderWidth = 2.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 3.dp,
+                offsetY = 3.dp,
+                blurRadius = 0.dp,
+                color = Color(0x73000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.06f,
+            textTransform = DesktopTextTransform.UPPERCASE,
+            dropdownRadius = 0.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 2.dp,
+                offsetY = 2.dp,
+                blurRadius = 0.dp,
+                color = Color(0x66000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 0.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 0.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 0.dp,
+            buttonRadius = 0.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 2.dp,
+                offsetY = 2.dp,
+                blurRadius = 0.dp,
+                color = Color(0x66000000),
+            ),
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 30.dp,
+            titleCapRadius = 0.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = false,
+        ),
+    )
+
+    val WINAMP: LayoutPack = CanonicalLayoutPacks.WINAMP.copy(
+        desktopAdaptation = WINAMP_DESKTOP_ADAPTATION,
+    )
     val PSP_XMB: LayoutPack = CanonicalLayoutPacks.PSP_XMB
     val MAC_AQUA: LayoutPack = CanonicalLayoutPacks.MAC_AQUA
     val TERMINAL: LayoutPack = CanonicalLayoutPacks.TERMINAL
@@ -1106,8 +1215,10 @@ object LayoutPacks {
     /** All 21 canonical layout packs from linkpoint-design. */
     val ALL: List<LayoutPack> = CanonicalLayoutPacks.ALL.map { pack ->
         when (pack.key) {
+            POLISHED.key -> POLISHED
             ORBITAL.key -> ORBITAL
             STARGATE.key -> STARGATE
+            WINAMP.key -> WINAMP
             SWISS.key -> SWISS
             BRUTALIST.key -> BRUTALIST
             LCARS.key -> LCARS

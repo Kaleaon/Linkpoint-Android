@@ -30,16 +30,28 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AutoPilotState
@@ -49,7 +61,6 @@ import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.land.LandQuotaAlert
-import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -83,8 +94,10 @@ private val SECONDARY_WORLD_TOOLS: Set<ActiveWorldTool> = setOf(
     ActiveWorldTool.LOVENSE_CONTROL,
     ActiveWorldTool.LSL_BRIDGE,
     ActiveWorldTool.AVATAR_HEALTH,
+    ActiveWorldTool.PARCEL_BUDGET,
     ActiveWorldTool.GESTURES,
     ActiveWorldTool.ANIMATION_EXPLORER,
+    ActiveWorldTool.TERRAIN_SCULPT,
     ActiveWorldTool.SCRIPT_DEBUG,
 )
 
@@ -134,13 +147,21 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
     val cs = MaterialTheme.colorScheme
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
-            complexityXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
+            complexityXRayEnabled || objectBudgetXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
         val effectiveFontScale = currentEffectiveFontScale()
         val densityProfile = LocalLinkpointDensity.current.densityProfile
-        val singleRowTopEssentials = maxWidth <= 360.dp ||
-            maxHeight < 520.dp ||
-            effectiveFontScale >= 1.2f ||
-            (!isTabletViewport && densityProfile == DensityProfile.COMFORTABLE)
+        val singleRowTopEssentials = shouldUseSingleRowTopEssentials(
+            viewportWidthDp = maxWidth,
+            viewportHeightDp = maxHeight,
+            isTabletViewport = isTabletViewport,
+            isCompactPhone = isCompactPhone,
+            topEssentialsScale = maxOf(
+                hudOverlayLayout.topEssentialsScale,
+                topEssentialsChipMinHeight.value / HUD_MIN_TOUCH_TARGET.value,
+            ),
+            effectiveFontScale = effectiveFontScale,
+            densityProfile = densityProfile,
+        )
         val chipsContent: @Composable () -> Unit = {
             if (!isTabletViewport && audioSettings.masterMuted) {
                 AudioMuteHudChip(
@@ -297,6 +318,20 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     onToggle = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         host.setComplexityXRayEnabled(false)
+                    },
+                )
+            }
+            if (objectBudgetXRayEnabled) {
+                WorldObjectBudgetXRayHudChip(
+                    metric = objectBudgetMetric,
+                    minHeight = topEssentialsChipMinHeight,
+                    onCycleMetric = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        host.cycleObjectBudgetMetric()
+                    },
+                    onDisable = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        host.setObjectBudgetXRayEnabled(false)
                     },
                 )
             }
@@ -503,12 +538,75 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 chipsContent()
             }
         } else if (singleRowTopEssentials) {
-            LinkpointHorizontalScrollStrip(
+            val scrollState = rememberScrollState()
+            val showTrailingOverflow by remember(scrollState) {
+                derivedStateOf {
+                    scrollState.maxValue in 1 until Int.MAX_VALUE && scrollState.canScrollForward
+                }
+            }
+            val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+            Box(
                 modifier = Modifier.testTag("world_top_essentials_bar"),
-                horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+                contentAlignment = Alignment.CenterStart,
             ) {
-                chipsContent()
+                LinkpointHorizontalScrollStrip(
+                    scrollState = scrollState,
+                    modifier = if (showTrailingOverflow) {
+                        Modifier
+                            .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                            .drawWithContent {
+                                drawContent()
+                                val fadeWidthPx = 20.dp.toPx().coerceAtMost(size.width * 0.25f)
+                                if (fadeWidthPx > 0f) {
+                                    if (layoutDirection == LayoutDirection.Rtl) {
+                                        drawRect(
+                                            brush = Brush.horizontalGradient(
+                                                colors = listOf(Color.Transparent, Color.Black),
+                                                startX = 0f,
+                                                endX = fadeWidthPx,
+                                            ),
+                                            topLeft = Offset.Zero,
+                                            size = Size(fadeWidthPx, size.height),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    } else {
+                                        drawRect(
+                                            brush = Brush.horizontalGradient(
+                                                colors = listOf(Color.Black, Color.Transparent),
+                                                startX = size.width - fadeWidthPx,
+                                                endX = size.width,
+                                            ),
+                                            topLeft = Offset(size.width - fadeWidthPx, 0f),
+                                            size = Size(fadeWidthPx, size.height),
+                                            blendMode = BlendMode.DstIn,
+                                        )
+                                    }
+                                }
+                            }
+                    } else {
+                        Modifier
+                    },
+                    horizontalArrangement = Arrangement.spacedBy(topEssentialsSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    chipsContent()
+                }
+                if (showTrailingOverflow) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .padding(end = 2.dp)
+                            .testTag("world_top_essentials_overflow_hint"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = if (isRtl) LinkpointIcons.Nav.ChevronLeft else LinkpointIcons.Nav.ChevronRight,
+                            contentDescription = null,
+                            tint = cs.onSurface.copy(alpha = 0.78f),
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                }
             }
         } else {
             ThemedFlowActionRow(
@@ -529,6 +627,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
     // Slot 3 (Top-Center): Single-item priority banner queue (only highest-priority banner renders at a time; MCP approval stays visible in Zen mode)
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
     val tryOnHandoff by host.tryOnHandoff.collectAsStateWithLifecycle()
+    val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
     return WorldHudBannerQueue.selectHighestPriority(
         hudAdjustActive = !zenMode && effectiveCanShowHuds && hudEditLayoutMode && displayedHud != null,
         hud2dLayoutEditActive = !zenMode && hud2dEditLayoutMode,
@@ -537,6 +636,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
         griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
         safeArrivalActive = !zenMode && safeArrivalOverride.active,
+        crowdDietActive = !zenMode && crowdDietState.active,
         renderFallbackVisible = !zenMode && renderBackendStatus.showFallbackBanner,
         landQuotaBannerVisible = !zenMode && activeQuotaAlert != null,
         autopilotActive = !zenMode && (miniMapState.activeWaypoint != null || autoPilotState !is AutoPilotState.Idle),
@@ -776,6 +876,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         liveFaceActive = liveFaceState.isStreaming || liveFaceState.userRequested,
                         hasActiveBeacon = activeBeacon != null,
                         hasDiagnosticOverlays = renderDebugFilter.hasActiveDiagnosticOverlays,
+                        objectBudgetXRayEnabled = objectBudgetXRayEnabled,
                     )
                     val oneHandedToolsActive = secondaryToolActive || demotedToolActive
                     val railButtonSize = topEssentialsChipMinHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET)

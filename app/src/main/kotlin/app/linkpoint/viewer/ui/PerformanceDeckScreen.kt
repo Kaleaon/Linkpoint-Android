@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.data.PerformanceDeckConfig
 import app.linkpoint.viewer.data.StreamBookmark
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -600,43 +602,46 @@ private fun HostCuePadGrid(
     onCueTap: (HostCueMacro) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
-    val columns = if (rememberIsUltraCompactWidth()) 1 else 2
-    val rows = cues.chunked(columns)
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
-    ) {
-        rows.forEach { rowCues ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-            ) {
-                rowCues.forEach { cue ->
-                    val isEditingThis = editingCueId == cue.id
-                    val cueStateDescription = if (isEditingThis) {
-                        stringResource(R.string.performance_deck_edit_cues)
-                    } else {
-                        cue.label
+    val fontScale = currentEffectiveFontScale()
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        val columns = if (maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT || fontScale >= COMPACT_FONT_SCALE_BREAKPOINT) 1 else 2
+        val rows = cues.chunked(columns)
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+        ) {
+            rows.forEach { rowCues ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                ) {
+                    rowCues.forEach { cue ->
+                        val isEditingThis = editingCueId == cue.id
+                        val cueStateDescription = if (isEditingThis) {
+                            stringResource(R.string.performance_deck_edit_cues)
+                        } else {
+                            cue.label
+                        }
+                        ThemedButton(
+                            onClick = { onCueTap(cue) },
+                            enabled = editingCueId != null || chatEnabled,
+                            variant = if (isEditingThis) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .weight(1f)
+                                .defaultMinSize(minHeight = 48.dp)
+                                .semantics { stateDescription = cueStateDescription }
+                                .testTag("performance_deck_cue_btn_${cue.id}"),
+                        ) {
+                            Text(
+                                text = cue.label,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
-                    ThemedButton(
-                        onClick = { onCueTap(cue) },
-                        enabled = editingCueId != null || chatEnabled,
-                        variant = if (isEditingThis) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics { stateDescription = cueStateDescription }
-                            .testTag("performance_deck_cue_btn_${cue.id}"),
-                    ) {
-                        Text(
-                            text = cue.label,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    if (columns > 1 && rowCues.size == 1) {
+                        Spacer(Modifier.weight(1f))
                     }
-                }
-                if (columns > 1 && rowCues.size == 1) {
-                    Spacer(Modifier.weight(1f))
                 }
             }
         }
