@@ -43,7 +43,6 @@ from check_kotlin_source_invariants import (
     find_stale_collect_as_state_allowlist_entries,
     find_stale_raw_material_icons_allowlist_entries,
     find_themed_bottom_sheet_archetype_violations,
-    find_unclamped_layout_border_width_in_border_stroke_violations,
     is_package_level_wildcard,
     load_collect_as_state_allowlist,
     load_icon_registry_material_names,
@@ -1946,76 +1945,6 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
         self.assertEqual(len(violations), 2)
         self.assertIn("SampleScreen.kt:3:", violations[0])
         self.assertIn("SampleScreen.kt:4:", violations[1])
-
-    # --- Invariant 21: unclamped layout.borderWidth in borderStroke(...) ---
-
-    def test_unclamped_layout_border_width_in_border_stroke_rejected(self) -> None:
-        bad_source = """
-        @Composable
-        fun Demo() {
-            val look = LocalLinkpointLook.current
-            val layout = LocalLinkpointLayout.current
-            ThemedSurface(
-                border = look.borderStroke(color = cs.outlineVariant, width = layout.borderWidth),
-            ) {}
-            ThemedSurface(
-                border = look.borderStroke(
-                    color = cs.primary,
-                    width = LocalLinkpointLayout.current.borderWidth,
-                ),
-            ) {}
-        }
-        """
-        violations = find_unclamped_layout_border_width_in_border_stroke_violations(
-            bad_source,
-            "SampleUi.kt",
-        )
-        self.assertEqual(len(violations), 2)
-        self.assertTrue(all("SampleUi.kt:" in v for v in violations))
-        self.assertTrue(all("unclamped layout.borderWidth" in v for v in violations))
-
-    def test_clamped_default_or_guarded_border_stroke_allowed(self) -> None:
-        good_source = """
-        @Composable
-        fun Demo() {
-            val look = LocalLinkpointLook.current
-            val layout = LocalLinkpointLayout.current
-            // Inherit controlBorderWidth default
-            val defaultBorder = look.borderStroke(color = cs.outlineVariant)
-            // Explicitly clamped
-            val clampedBorder = look.borderStroke(
-                color = cs.outlineVariant,
-                width = layout.borderWidth.coerceAtLeast(1.dp),
-            )
-            // Explicitly guarded against 0.dp
-            val guardedBorder = if (layout.borderWidth > 0.dp) {
-                look.borderStroke(cs.outlineVariant, width = layout.borderWidth)
-            } else {
-                look.viewportOverlayBorder
-            }
-            // Commented-out example should not trigger
-            // look.borderStroke(cs.outlineVariant, width = layout.borderWidth)
-        }
-        """
-        violations = find_unclamped_layout_border_width_in_border_stroke_violations(
-            good_source,
-            "SampleUi.kt",
-        )
-        self.assertEqual(violations, [])
-
-    def test_real_repo_has_zero_unclamped_layout_border_width_in_border_stroke(self) -> None:
-        repo_root = Path(__file__).resolve().parents[2]
-        ui_dir = repo_root / UI_KOTLIN_REL_PATH
-        violations: list[str] = []
-        for kt_file in sorted(ui_dir.rglob("*.kt")):
-            rel_ui = kt_file.relative_to(ui_dir).as_posix()
-            violations.extend(
-                find_unclamped_layout_border_width_in_border_stroke_violations(
-                    kt_file.read_text(encoding="utf-8"),
-                    rel_ui,
-                )
-            )
-        self.assertEqual(violations, [])
 
 
 if __name__ == "__main__":

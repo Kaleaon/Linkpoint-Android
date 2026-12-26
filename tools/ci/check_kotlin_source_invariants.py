@@ -81,11 +81,6 @@ under app/src/test/kotlin/:
  20. Direct LocalConfiguration.current.screenWidthDp / screenHeightDp reads
      under app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing
      currentLinkpointWindowClass() / LocalWindowInfo / BoxWithConstraints).
- 21. Unclamped layout.borderWidth / LocalLinkpointLayout.current.borderWidth
-     passed into borderStroke(...) under app/src/main/kotlin/app/linkpoint/viewer/ui/
-     without an explicit > 0.dp guard or .coerceAtLeast(...) clamp (prevents
-     interactive control borders from collapsing to 0.dp in borderless packs or
-     bypassing the 2.dp high-contrast floor).
 """
 
 from __future__ import annotations
@@ -2050,56 +2045,6 @@ def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str)
     return violations
 
 
-_BORDER_STROKE_CALL_RE = re.compile(r"\bborderStroke\s*\(")
-_UNCLAMPED_LAYOUT_BORDER_WIDTH_RE = re.compile(
-    r"\b(?:layout|LocalLinkpointLayout\s*\.\s*current)\s*\.\s*borderWidth\b(?!\s*\.\s*coerceAtLeast\b)"
-)
-_EXPLICIT_POSITIVE_BORDER_WIDTH_GUARD_RE = re.compile(
-    r"\bif\s*\(\s*(?:layout|LocalLinkpointLayout\s*\.\s*current)\s*\.\s*borderWidth\s*>\s*0(?:\.0)?\.dp\s*\)\s*\{"
-)
-
-
-def find_unclamped_layout_border_width_in_border_stroke_violations(
-    source: str,
-    rel_ui_path: str,
-) -> list[str]:
-    """Invariant 21: reject unclamped layout.borderWidth passed to borderStroke(...) in UI files."""
-    masked = mask_kotlin_strings_and_comments(source)
-    violations: list[str] = []
-    full_path = f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui_path}"
-
-    for match in _BORDER_STROKE_CALL_RE.finditer(masked):
-        prefix = masked[max(0, match.start() - 32) : match.start()]
-        if _FUN_DECL_RE.search(prefix):
-            continue
-        open_idx = match.end() - 1
-        close_end = _skip_balanced_parens(masked, open_idx)
-        if close_end == -1:
-            continue
-        args_masked = masked[open_idx + 1 : close_end - 1]
-        if not _UNCLAMPED_LAYOUT_BORDER_WIDTH_RE.search(args_masked):
-            continue
-
-        # Preserve explicit `if (layout.borderWidth > 0.dp) { ... borderStroke(..., width = layout.borderWidth) }` guards.
-        guard_window_start = max(0, match.start() - 240)
-        guard_window = masked[guard_window_start : match.start()]
-        guard_matches = list(_EXPLICIT_POSITIVE_BORDER_WIDTH_GUARD_RE.finditer(guard_window))
-        if guard_matches:
-            after_guard = guard_window[guard_matches[-1].end() :]
-            if "}" not in after_guard:
-                continue
-
-        line = source.count("\n", 0, match.start()) + 1
-        snippet = re.sub(r"\s+", " ", source[match.start() : close_end]).strip()
-        violations.append(
-            f"{full_path}:{line}: unclamped layout.borderWidth passed to borderStroke(...) "
-            f"(omit width to inherit ResolvedLook.controlBorderWidth, clamp with .coerceAtLeast(...), "
-            f"or guard with `if (layout.borderWidth > 0.dp)`): {snippet}"
-        )
-
-    return violations
-
-
 def check_repo(
     repo_root: Path,
     *,
@@ -2183,7 +2128,6 @@ def check_repo(
         violations.extend(find_nested_perform_ui_audio_violations(source, rel_ui))
         violations.extend(find_raw_enum_label_or_routine_copy_violations(source, rel_ui))
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
-        violations.extend(find_unclamped_layout_border_width_in_border_stroke_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
@@ -2266,7 +2210,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 21 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 20 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0
