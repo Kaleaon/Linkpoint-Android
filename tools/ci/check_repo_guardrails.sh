@@ -2238,7 +2238,7 @@ else
       errors << "reusable-verify.yml (job app-lint-debug): must run :app:lintDebug"
     else
       lint_run = lint_gradle_step["run"].to_s
-      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :app:lintDebug].each do |task|
+      %w[:viewer-contracts:lintDebug :world:lintDebug :viewer-data:lintDebug :media-audio:lintDebug :viewer-host:lintDebug :app:lintDebug].each do |task|
         unless lint_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-lint-debug): must run #{task}"
         end
@@ -2259,6 +2259,7 @@ else
         upload_path.include?("world/build/reports/lint-results-*.*") &&
         upload_path.include?("viewer-data/build/reports/lint-results-*.*") &&
         upload_path.include?("media-audio/build/reports/lint-results-*.*") &&
+        upload_path.include?("viewer-host/build/reports/lint-results-*.*") &&
         upload_if.include?("failure()")
     end
     unless has_lint_report_upload
@@ -2534,6 +2535,8 @@ required_common_verification_tasks = %w[
   :viewer-data:compileReleaseKotlin
   :media-audio:compileDebugUnitTestKotlin
   :media-audio:compileReleaseKotlin
+  :viewer-host:compileDebugUnitTestKotlin
+  :viewer-host:compileReleaseKotlin
   :app:verifyDesignTokensParity
   :app:checkDebugAarMetadata
   :app:checkReleaseAarMetadata

@@ -4055,6 +4055,7 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
                 cls.REPO_ROOT / "world/src/main/kotlin",
                 cls.REPO_ROOT / "viewer-data/src/main/kotlin",
                 cls.REPO_ROOT / "media-audio/src/main/kotlin",
+                cls.REPO_ROOT / "viewer-host/src/main/kotlin",
             )
             if root.is_dir()
         ]

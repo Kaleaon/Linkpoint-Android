@@ -1192,6 +1192,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":world:compileDebugKotlin",
             ":viewer-data:compileDebugKotlin",
             ":media-audio:compileDebugKotlin",
+            ":viewer-host:compileDebugKotlin",
             ":app:compileDebugKotlin",
         ):
             self.assertIn(task, compile_run)
@@ -1237,6 +1238,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":world:testDebugUnitTest",
             ":viewer-data:testDebugUnitTest",
             ":media-audio:testDebugUnitTest",
+            ":viewer-host:testDebugUnitTest",
             ":app:compileDebugAndroidTestKotlin",
             ":app:checkDebugAarMetadata",
         ):
@@ -1335,6 +1337,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":world:lintDebug",
             ":viewer-data:lintDebug",
             ":media-audio:lintDebug",
+            ":viewer-host:lintDebug",
             ":app:lintDebug",
         ):
             self.assertIn(task, lint_run)
@@ -1381,6 +1384,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "world/build/reports/lint-results-*.*",
             "viewer-data/build/reports/lint-results-*.*",
             "media-audio/build/reports/lint-results-*.*",
+            "viewer-host/build/reports/lint-results-*.*",
         ):
             self.assertIn(expected_path, upload_steps[0]["with"]["path"])
 
