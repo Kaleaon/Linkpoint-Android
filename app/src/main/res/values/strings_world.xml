@@ -2033,6 +2033,15 @@
     <string name="world_build_studio_max_select_distance_label">Max select distance (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Enter a value between 1 and 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Range: 1 to 256 m from avatar</string>
+    <string name="world_build_studio_measure_avatar_height_cd">Standing avatar clearance height</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">Low clearance: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">Avatar</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">Measure</string>
+    <string name="world_build_studio_measure_pin_a_hint">Point A pinned — tap Point B</string>
+    <string name="world_build_studio_measure_reset">Reset</string>
+    <string name="world_build_studio_measure_swap">Swap</string>
     <string name="world_build_studio_media_active_title">Active Media · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Active Media · Auto size</string>
     <string name="world_build_studio_media_align_uv">Align UV</string>
@@ -2978,6 +2987,7 @@
     <string name="world_inspector_card_ownership">Ownership &amp; Creation</string>
     <string name="world_inspector_card_permissions">Permissions Matrix</string>
     <string name="world_inspector_card_scripts">Script Engine &amp; Runtime</string>
+    <string name="world_inspector_copy_uuid_cd">Copy object UUID %1$s</string>
     <string name="world_inspector_linkset_created_value">Created: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Creator: %1$s</string>
     <string name="world_inspector_linkset_empty">No child prims in linkset</string>
@@ -3004,6 +3014,7 @@
         <item quantity="one">Reset %1$d script</item>
         <item quantity="other">Reset %1$d scripts</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">Copied object UUID %1$s</string>
     <string name="world_inspector_uuid_label">Object UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">Restoring no-copy item \"%1$s\" to its last position is blocked on Second Life to prevent permanent item loss. Use Rez in World instead.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3594,6 +3605,7 @@
     <string name="world_object_detail_not_for_sale">Not for sale</string>
     <string name="world_object_detail_owner">Owner</string>
     <string name="world_object_detail_position">Position</string>
+    <string name="world_object_detail_rotation">Rotation</string>
     <string name="world_object_detail_sale">Sale</string>
     <string name="world_object_detail_traits">Traits</string>
     <string name="world_object_detail_your_perms">Your Perms</string>

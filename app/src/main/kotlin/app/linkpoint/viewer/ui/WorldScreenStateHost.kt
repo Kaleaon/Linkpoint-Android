@@ -380,6 +380,51 @@ internal class WorldScreenState(
     var gizmoMode by mutableStateOf(GizmoMode.TRANSLATE)
     var gizmoCoordFrame by mutableStateOf(GizmoCoordFrame.WORLD)
     var gizmoSnapEnabled by mutableStateOf(false)
+    var measurePointA by mutableStateOf<Vec3?>(null)
+    var measurePointB by mutableStateOf<Vec3?>(null)
+    var measureShowAvatarSilhouette by mutableStateOf(false)
+    var measureAvatarHeightMeters by mutableStateOf(
+        app.linkpoint.viewer.world.shared.ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
+    )
+
+    fun pinMeasurePoint(worldPoint: Vec3) {
+        when {
+            measurePointA == null -> {
+                measurePointA = worldPoint
+                measurePointB = null
+            }
+
+            measurePointB == null -> {
+                measurePointB = worldPoint
+            }
+
+            else -> {
+                measurePointA = worldPoint
+                measurePointB = null
+            }
+        }
+    }
+
+    fun swapMeasurePins() {
+        val a = measurePointA
+        val b = measurePointB
+        if (a != null && b != null) {
+            measurePointA = b
+            measurePointB = a
+        }
+    }
+
+    fun resetMeasurePins() {
+        measurePointA = null
+        measurePointB = null
+    }
+
+    fun cycleMeasureAvatarHeight() {
+        measureAvatarHeightMeters =
+            app.linkpoint.viewer.world.shared.ViewportGizmoProjector.nextAvatarHeightPreset(
+                measureAvatarHeightMeters,
+            )
+    }
     var poserSelectedGroup by mutableStateOf(PoseBoneGroup.HEAD_SPINE)
     var poserSelectedBone by mutableStateOf(PoseBoneGroup.HEAD_SPINE.joints.first().boneName)
     val buildBatchPositionHistory = BuildBatchPositionHistory()

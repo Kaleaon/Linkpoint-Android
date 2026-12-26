@@ -3082,6 +3082,7 @@
     <string name="world_inspector_card_ownership">Propriété et création</string>
     <string name="world_inspector_card_permissions">Matrice des permissions</string>
     <string name="world_inspector_card_scripts">Moteur de scripts et exécution</string>
+    <string name="world_inspector_copy_uuid_cd">Copier l\'UUID de l\'objet %1$s</string>
     <string name="world_inspector_linkset_created_value">Créé : %1$s</string>
     <string name="world_inspector_linkset_creator_value">Créateur : %1$s</string>
     <string name="world_inspector_linkset_empty">Aucune primitive enfant dans l\'ensemble lié</string>
@@ -3110,6 +3111,7 @@
         <item quantity="many">%1$d scripts réinitialisés</item>
         <item quantity="other">%1$d scripts réinitialisés</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">UUID de l\'objet %1$s copié</string>
     <string name="world_inspector_uuid_label">UUID de l\'objet</string>
     <string name="world_inventory_restore_no_copy_blocked">La restauration de l\'objet sans copie \"%1$s\" à sa dernière position est bloquée sur Second Life pour éviter une perte permanente. Utilisez Rez dans le monde à la place.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3711,6 +3713,7 @@
     <string name="world_object_detail_not_for_sale">Pas à vendre</string>
     <string name="world_object_detail_owner">Propriétaire</string>
     <string name="world_object_detail_position">Position</string>
+    <string name="world_object_detail_rotation">Rotation</string>
     <string name="world_object_detail_sale">Vente</string>
     <string name="world_object_detail_traits">Traits</string>
     <string name="world_object_detail_your_perms">Vos autorisations</string>
