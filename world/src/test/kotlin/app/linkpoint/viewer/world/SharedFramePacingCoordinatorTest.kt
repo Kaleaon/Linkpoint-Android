@@ -3600,4 +3600,189 @@ class SharedFramePacingCoordinatorTest {
         assertEquals(78, fallbackVramMb)
         assertEquals(postTrimVramMb, fallbackVramMb)
     }
+
+    @Test
+    fun `Filament software-GL pacing clears load step-down and recovers from CONSERVE to FULL within 15s budget`() {
+        // Use production default hysteresis (90 healthy frames for V-Sync + 45 per governor step)
+        // at Filament's software-GL 24 FPS cap (41.67 ms target on 60 Hz display).
+        val coordinator = SharedFramePacingCoordinator(
+            deviceTier = DeviceTier.STANDARD,
+            vsyncController = AdaptiveVSyncController(),
+            frameGovernor = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD),
+        )
+        val fixed60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+        val syncResult = coordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_24,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        assertEquals(24f, syncResult.decision.targetFps, 0.01f)
+
+        // Latch load step-down and CONSERVE via genuine CPU work stalls + thermal throttling.
+        var nowNs = 1_000_000_000L
+        val frameStepNs = 41_666_667L // 24 FPS cadence
+        repeat(10) {
+            nowNs += frameStepNs
+            val _ = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 55_000_000L, // > 43.67 ms deadline threshold
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.THROTTLING,
+                explicitGpuFallenBehind = true,
+                targetFps = 24f,
+                displayRefreshHz = 60f,
+                swapInterval = 1,
+                swapWaitNanos = 18_000_000L,
+                isSoftwareGlRenderer = true,
+                gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+            )
+        }
+        assertTrue("Precondition: V-Sync load step-down must be latched", coordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.CONSERVE, coordinator.currentBudget.tier)
+
+        // Thermal pressure clears while Filament on SwiftShader renders ~20 ms CPU work (< 41.67 ms
+        // target), reports explicitGpuFallenBehind = true, incurs software swap waits, and
+        // occasionally skips beginFrame. Recovery to BudgetTier.FULL must complete within 15 s.
+        val recoveryStartNs = nowNs
+        val recoveryBudgetNs = 15_000_000_000L
+        var sawBalanced = false
+        var recoveredToFullNs = -1L
+        var tick = 0
+        while (nowNs - recoveryStartNs < recoveryBudgetNs) {
+            nowNs += frameStepNs
+            tick++
+            // Simulate periodic transient SwiftShader beginFrame skips once EMA is below target.
+            if (tick > 15 && tick % 12 == 0) {
+                val skipResult = coordinator.recordSkippedFrame(
+                    batterySaverEnabled = false,
+                    thermalPressure = ThermalPressure.NONE,
+                    capturingCubemap = false,
+                    targetFps = 24f,
+                    workNanos = 2_000_000L,
+                    isSoftwareGlRenderer = true,
+                )
+                assertFalse(
+                    "Transient SwiftShader skip below target EMA must not flag deadlineMissed",
+                    skipResult.deadlineMissed,
+                )
+                continue
+            }
+            val result = coordinator.recordRenderedFrame(
+                frameTimeNanos = nowNs,
+                workNanos = 20_000_000L, // ~20 ms CPU work, matching CI finalEma ~19.3-21.3 ms
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = true,
+                targetFps = 24f,
+                displayRefreshHz = 60f,
+                swapInterval = 1,
+                swapWaitNanos = 18_000_000L,
+                isSoftwareGlRenderer = true,
+                gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+            )
+            assertFalse("Healthy software-GL Filament frame must not flag deadlineMissed", result.deadlineMissed)
+            if (result.budget.tier == BudgetTier.BALANCED) {
+                sawBalanced = true
+            }
+            if (result.budget.tier == BudgetTier.FULL) {
+                recoveredToFullNs = nowNs - recoveryStartNs
+                break
+            }
+        }
+
+        assertFalse("Expected software-GL Filament pacing to clear isGpuOverloaded", coordinator.isGpuOverloaded)
+        assertTrue("Expected governor recovery to step through BALANCED", sawBalanced)
+        assertEquals(BudgetTier.FULL, coordinator.currentBudget.tier)
+        assertTrue(
+            "Expected recovery to FULL within 15 s budget (actual=${recoveredToFullNs / 1_000_000L} ms)",
+            recoveredToFullNs in 1L..recoveryBudgetNs,
+        )
+    }
+
+    @Test
+    fun `hardware GPU still latches overload on explicitGpuFallenBehind and software-GL still steps down on skips above target EMA`() {
+        val fixed60Hz = DisplayPowerTelemetry(
+            refreshRateHz = 60f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 100),
+        )
+
+        // 1. Hardware GPU (isSoftwareGlRenderer = false) preserves explicitGpuFallenBehind step-down.
+        val hwCoordinator = createCoordinator()
+        val _ = hwCoordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_24,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        var hwNowNs = 1_000_000_000L
+        repeat(10) {
+            hwNowNs += 41_666_667L
+            val _ = hwCoordinator.recordRenderedFrame(
+                frameTimeNanos = hwNowNs,
+                workNanos = 15_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                explicitGpuFallenBehind = true,
+                targetFps = 24f,
+                displayRefreshHz = 60f,
+                swapInterval = 1,
+                isSoftwareGlRenderer = false,
+                gpuTimingMode = app.linkpoint.viewer.world.shared.GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
+            )
+        }
+        assertTrue("Hardware GPU must remain overloaded on explicitGpuFallenBehind", hwCoordinator.isGpuOverloaded)
+        assertEquals(BudgetTier.CONSERVE, hwCoordinator.currentBudget.tier)
+
+        // 2. Software-GL skips while EMA is at/above target still flag backpressure and step down.
+        val swOverloadedCoordinator = createCoordinator()
+        val _ = swOverloadedCoordinator.syncDisplayTelemetry(
+            telemetry = fixed60Hz,
+            vsyncMode = VSyncMode.ADAPTIVE,
+            frameRateCap = FrameRateCap.FPS_24,
+            batterySaverEnabled = false,
+            forceSync = true,
+        )
+        // Push EMA above 41.67 ms target via sustained 60 ms CPU frames, then reset V-Sync load
+        // hysteresis so the subsequent software-GL skips must independently latch overload.
+        var swNowNs = 1_000_000_000L
+        repeat(10) {
+            swNowNs += 60_000_000L
+            val _ = swOverloadedCoordinator.recordRenderedFrame(
+                frameTimeNanos = swNowNs,
+                workNanos = 60_000_000L,
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 24f,
+                displayRefreshHz = 60f,
+                isSoftwareGlRenderer = true,
+            )
+        }
+        val _ = swOverloadedCoordinator.resetOnLifecycleTransition(
+            resetRenderedTimestamp = true,
+            resetLoadState = true,
+        )
+        assertFalse(swOverloadedCoordinator.isGpuOverloaded)
+        assertTrue(swOverloadedCoordinator.currentBudget.emaFrameTimeMs >= 41.67f)
+        repeat(6) {
+            val skipResult = swOverloadedCoordinator.recordSkippedFrame(
+                batterySaverEnabled = false,
+                thermalPressure = ThermalPressure.NONE,
+                targetFps = 24f,
+                workNanos = 2_000_000L,
+                isSoftwareGlRenderer = true,
+            )
+            assertTrue("Software-GL skip above target EMA must flag deadlineMissed", skipResult.deadlineMissed)
+        }
+        assertTrue(
+            "Sustained software-GL skips above target EMA must flag gpuOverloaded",
+            swOverloadedCoordinator.isGpuOverloaded,
+        )
+        assertEquals(BudgetTier.CONSERVE, swOverloadedCoordinator.currentBudget.tier)
+    }
 }
