@@ -127,8 +127,8 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
             val extra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH)
             val lighting = resolveSkeuomorphRecessedLighting(
                 isLight = extra.isLight,
-                scrim = cs.scrim,
                 surfaceContainerLowest = cs.surfaceContainerLowest,
+                scrim = cs.scrim,
                 specularHighlight = extra.specularHighlight,
             )
             assertTrue("topShadowColor must be translucent (${palette.key})", lighting.topShadowColor.alpha in 0.1f..0.5f)
