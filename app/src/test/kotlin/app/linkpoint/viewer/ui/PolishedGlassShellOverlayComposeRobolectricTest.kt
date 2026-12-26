@@ -221,9 +221,27 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 0.dp,
                 measuredInsets.calculateTopPadding(),
             )
-            val expectedBottomInset = dockBounds.height + 16.dp
             assertEquals(
-                "Bottom LocalShellOverlayInsets must match floating dock height + 16.dp margin (glass=$effectsEnabled)",
+                "Floating dock start margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
+                dockBounds.left.value,
+                1.0f,
+            )
+            assertEquals(
+                "Floating dock end margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
+                (viewportWidth - dockBounds.right).value,
+                1.0f,
+            )
+            assertEquals(
+                "Floating dock height must match 58.dp dockBarHeightDp contract at default font scale (glass=$effectsEnabled)",
+                58f,
+                dockBounds.height.value,
+                1.5f,
+            )
+            val expectedBottomInset = dockBounds.height + 12.dp
+            assertEquals(
+                "Bottom LocalShellOverlayInsets must match floating dock height + 12.dp panelGap margin (glass=$effectsEnabled)",
                 expectedBottomInset.value,
                 measuredInsets.calculateBottomPadding().value,
                 1.5f,
@@ -534,12 +552,13 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                     badgeBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
             )
 
-            // Verify the rounded badge pill (radius = badgeHeight / 2) clears the 12dp navShape top-right corner arc.
+            // Verify the rounded badge pill (radius = badgeHeight / 2) clears the concentric 999dp tab capsule top-right arc.
+            val tabRadiusDp = tabBounds.height.value / 2f
             val badgeRadiusDp = badgeBounds.height.value / 2f
             val badgeArcCenterX = (badgeBounds.right.value - tabBounds.left.value) - badgeRadiusDp
             val badgeArcCenterY = (badgeBounds.top.value - tabBounds.top.value) + badgeRadiusDp
-            val cornerCenterX = tabBounds.width.value - navRadiusDp
-            val cornerCenterY = navRadiusDp
+            val cornerCenterX = tabBounds.width.value - tabRadiusDp
+            val cornerCenterY = tabRadiusDp
             if (badgeArcCenterX > cornerCenterX - badgeRadiusDp && badgeArcCenterY < cornerCenterY + badgeRadiusDp) {
                 val badgeArcReach = hypot(
                     (badgeArcCenterX - cornerCenterX).coerceAtLeast(0f),
@@ -547,46 +566,163 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 ) + badgeRadiusDp
                 assertTrue(
                     "Badge pill on ${dest.testTagKey} (reach=${"%.2f".format(badgeArcReach)}dp) " +
-                        "must stay within ${navRadiusDp}dp navShape corner arc",
-                    badgeArcReach <= navRadiusDp + 0.5f,
+                        "must stay within ${"%.2f".format(tabRadiusDp)}dp concentric capsule arc",
+                    badgeArcReach <= tabRadiusDp + 0.5f,
                 )
             }
         }
 
-        // Verify first and last 12dp tab indicator corners clear the outer 999dp capsule end caps.
+        // Verify 12dp outer margins, 4dp inner bar padding (32dp total horizontal overhead), and
+        // that first and last concentric 999dp tab capsules clear the outer 999dp dock end caps.
         val firstTab = composeRule
             .onNodeWithTag("nav_tab_${NavDestination.COMPACT_ITEMS.first().testTagKey}")
             .getUnclippedBoundsInRoot()
         val lastTab = composeRule
             .onNodeWithTag("nav_tab_${NavDestination.COMPACT_ITEMS.last().testTagKey}")
             .getUnclippedBoundsInRoot()
+        val outerStartMarginDp = dockBounds.left.value
+        val outerEndMarginDp = viewportWidth.value - dockBounds.right.value
         val startInsetDp = firstTab.left.value - dockBounds.left.value
         val endInsetDp = dockBounds.right.value - lastTab.right.value
         val topInsetDp = firstTab.top.value - dockBounds.top.value
-        assertTrue(
-            "Start horizontal inset ($startInsetDp dp) must be at least 10.dp",
-            startInsetDp >= 9.5f,
+        assertEquals(
+            "Outer start margin must match 12.dp panelGap",
+            12f,
+            outerStartMarginDp,
+            0.75f,
         )
-        assertTrue(
-            "End horizontal inset ($endInsetDp dp) must be at least 10.dp",
-            endInsetDp >= 9.5f,
+        assertEquals(
+            "Outer end margin must match 12.dp panelGap",
+            12f,
+            outerEndMarginDp,
+            0.75f,
         )
+        assertEquals(
+            "Inner start bar padding must match 4.dp",
+            4f,
+            startInsetDp,
+            0.75f,
+        )
+        assertEquals(
+            "Inner end bar padding must match 4.dp",
+            4f,
+            endInsetDp,
+            0.75f,
+        )
+        assertEquals(
+            "Total horizontal dock chrome overhead on 360dp phone must be 32.dp",
+            32f,
+            outerStartMarginDp + outerEndMarginDp + startInsetDp + endInsetDp,
+            1.5f,
+        )
+        val firstTabRadiusDp = firstTab.height.value / 2f
+        val lastTabRadiusDp = lastTab.height.value / 2f
         val firstCornerReach = hypot(
-            dockRadiusDp - (startInsetDp + navRadiusDp),
-            dockRadiusDp - (topInsetDp + navRadiusDp),
-        ) + navRadiusDp
+            dockRadiusDp - (startInsetDp + firstTabRadiusDp),
+            dockRadiusDp - (topInsetDp + firstTabRadiusDp),
+        ) + firstTabRadiusDp
         val lastCornerReach = hypot(
-            dockRadiusDp - (endInsetDp + navRadiusDp),
-            dockRadiusDp - (topInsetDp + navRadiusDp),
-        ) + navRadiusDp
+            dockRadiusDp - (endInsetDp + lastTabRadiusDp),
+            dockRadiusDp - (topInsetDp + lastTabRadiusDp),
+        ) + lastTabRadiusDp
         assertTrue(
-            "First tab 12dp corner reach (${"%.2f".format(firstCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
+            "First tab concentric capsule reach (${"%.2f".format(firstCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
             firstCornerReach <= dockRadiusDp + 0.5f,
         )
         assertTrue(
-            "Last tab 12dp corner reach (${"%.2f".format(lastCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
+            "Last tab concentric capsule reach (${"%.2f".format(lastCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
             lastCornerReach <= dockRadiusDp + 0.5f,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp", fontScale = 1.0f)
+    fun compactDockAt320dpKeepsBadgesAndTouchTargetsInsideConcentricCapsules() {
+        val viewportWidth = 320.dp
+        val viewportHeight = 533.dp
+        val allBadges = NavDestination.COMPACT_ITEMS.mapIndexed { index, dest ->
+            dest to when (index) {
+                0 -> 1
+                1 -> 12
+                2 -> 99
+                else -> 120
+            }
+        }.toMap()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.WORLD,
+                            destinationBadges = allBadges,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Outer start margin on 320dp viewport must match 12.dp panelGap",
+            12f,
+            dockBounds.left.value,
+            0.75f,
+        )
+        assertEquals(
+            "Outer end margin on 320dp viewport must match 12.dp panelGap",
+            12f,
+            viewportWidth.value - dockBounds.right.value,
+            0.75f,
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule
+                .onNodeWithTag("nav_tab_${dest.testTagKey}")
+                .getUnclippedBoundsInRoot()
+            val badgeBounds = composeRule
+                .onNodeWithTag("nav_tab_badge_${dest.testTagKey}", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "320dp tab ${dest.testTagKey} width (${tabBounds.width}) must meet 48.dp touch target",
+                tabBounds.width.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "320dp tab ${dest.testTagKey} height (${tabBounds.height}) must meet 48.dp touch target",
+                tabBounds.height.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "320dp badge on ${dest.testTagKey} ($badgeBounds) must sit inside its tab bounds ($tabBounds)",
+                badgeBounds.left.value >= tabBounds.left.value - 0.5f &&
+                    badgeBounds.right.value <= tabBounds.right.value + 0.5f &&
+                    badgeBounds.top.value >= tabBounds.top.value - 0.5f &&
+                    badgeBounds.bottom.value <= tabBounds.bottom.value + 0.5f,
+            )
+
+            val tabRadiusDp = tabBounds.height.value / 2f
+            val badgeRadiusDp = badgeBounds.height.value / 2f
+            val badgeArcCenterX = (badgeBounds.right.value - tabBounds.left.value) - badgeRadiusDp
+            val badgeArcCenterY = (badgeBounds.top.value - tabBounds.top.value) + badgeRadiusDp
+            val cornerCenterX = tabBounds.width.value - tabRadiusDp
+            val cornerCenterY = tabRadiusDp
+            if (badgeArcCenterX > cornerCenterX - badgeRadiusDp && badgeArcCenterY < cornerCenterY + badgeRadiusDp) {
+                val badgeArcReach = hypot(
+                    (badgeArcCenterX - cornerCenterX).coerceAtLeast(0f),
+                    (cornerCenterY - badgeArcCenterY).coerceAtLeast(0f),
+                ) + badgeRadiusDp
+                assertTrue(
+                    "320dp badge pill on ${dest.testTagKey} (reach=${"%.2f".format(badgeArcReach)}dp) " +
+                        "must stay within ${"%.2f".format(tabRadiusDp)}dp concentric capsule arc",
+                    badgeArcReach <= tabRadiusDp + 0.5f,
+                )
+            }
+        }
     }
 
     @Test
