@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -180,7 +181,7 @@ internal fun AvatarRenderSettingsScreen(
         val lookSectionSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val foldFooterIntoList = maxHeight < 420.dp || currentEffectiveFontScale() >= 1.5f
-            val footerBlock: @Composable () -> Unit = {
+            val footerBlock: @Composable (Boolean) -> Unit = { pinned ->
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedHorizontalDivider()
 
@@ -195,37 +196,46 @@ internal fun AvatarRenderSettingsScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .then(if (pinned) Modifier.shellOverlayBottomPadding() else Modifier)
                                 .padding(horizontal = sectionSpacing, vertical = cardPadding),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            Text(
-                                text = pluralStringResource(
-                                    R.plurals.avatar_render_settings_footer_count,
-                                    allRows.size,
-                                    allRows.size,
-                                    AvatarOverrideCodec.MAX_AVATAR_OVERRIDES,
-                                ),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = cs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("avatar_render_footer_count"),
-                            )
-                            ThemedButton(
-                                onClick = { showClearAllConfirm = true },
-                                enabled = allRows.isNotEmpty(),
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("avatar_render_clear_all"),
+                            CompositionLocalProvider(
+                                LocalShellOverlayInsets provides if (pinned) {
+                                    PaddingValues(0.dp)
+                                } else {
+                                    LocalShellOverlayInsets.current
+                                },
                             ) {
                                 Text(
-                                    text = stringResource(R.string.avatar_render_settings_clear_all),
-                                    color = if (allRows.isNotEmpty()) cs.error else cs.onSurfaceVariant,
+                                    text = pluralStringResource(
+                                        R.plurals.avatar_render_settings_footer_count,
+                                        allRows.size,
+                                        allRows.size,
+                                        AvatarOverrideCodec.MAX_AVATAR_OVERRIDES,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = cs.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("avatar_render_footer_count"),
                                 )
+                                ThemedButton(
+                                    onClick = { showClearAllConfirm = true },
+                                    enabled = allRows.isNotEmpty(),
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("avatar_render_clear_all"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.avatar_render_settings_clear_all),
+                                        color = if (allRows.isNotEmpty()) cs.error else cs.onSurfaceVariant,
+                                    )
+                                }
                             }
                         }
                     }
@@ -416,12 +426,12 @@ internal fun AvatarRenderSettingsScreen(
 
                     if (foldFooterIntoList) {
                         item(key = "avatar_render_footer") {
-                            footerBlock()
+                            footerBlock(false)
                         }
                     }
                 }
                 if (!foldFooterIntoList) {
-                    footerBlock()
+                    footerBlock(true)
                 }
             }
         }

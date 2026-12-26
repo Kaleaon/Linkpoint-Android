@@ -144,6 +144,7 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayBorderColor
 import app.linkpoint.viewer.theme.hudRecessedOverlayColors
 import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.LocalShellOverlayInsets
 
 private fun preferredAccentForeground(
     accent: Color,
@@ -3215,6 +3216,16 @@ fun ThemedToolPanel(
                 val layoutDirection = LocalLayoutDirection.current
                 val effectivePadding = bodyPaddingOverride ?: style.bodyPadding
                 val effectiveSpacing = bodySpacingOverride ?: style.bodySpacing
+                val shellOverlayBottom = if (embeddedInSheet) {
+                    0.dp
+                } else {
+                    LocalShellOverlayInsets.current.calculateBottomPadding()
+                }
+                val innerOverlayInsets = if (embeddedInSheet) {
+                    LocalShellOverlayInsets.current
+                } else {
+                    PaddingValues(0.dp)
+                }
                 Column(modifier = Modifier.fillMaxWidth()) {
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                     Box(
@@ -3229,11 +3240,14 @@ fun ThemedToolPanel(
                                     start = effectivePadding.calculateStartPadding(layoutDirection),
                                     end = effectivePadding.calculateEndPadding(layoutDirection),
                                     top = effectiveSpacing,
-                                    bottom = effectivePadding.calculateBottomPadding(),
+                                    bottom = effectivePadding.calculateBottomPadding() + shellOverlayBottom,
                                 ),
                             verticalArrangement = Arrangement.spacedBy(effectiveSpacing),
                         ) {
-                            CompositionLocalProvider(LocalPanelHeaderFocusRequester provides null) {
+                            CompositionLocalProvider(
+                                LocalPanelHeaderFocusRequester provides null,
+                                LocalShellOverlayInsets provides innerOverlayInsets,
+                            ) {
                                 footerContent()
                             }
                         }
