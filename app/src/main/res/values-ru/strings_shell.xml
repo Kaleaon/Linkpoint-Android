@@ -557,7 +557,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">Создание прима</string>
     <string name="offline_build_edit_kind_delete">Удаление прима</string>
-    <string name="offline_build_edit_kind_nudge">Сдвиг</string>
     <string name="offline_build_edit_kind_position">Позиция</string>
     <string name="offline_build_edit_kind_prim_params">Параметры формы</string>
     <string name="offline_build_edit_kind_rotation">Поворот</string>

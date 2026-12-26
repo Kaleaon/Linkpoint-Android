@@ -427,6 +427,74 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             1,
         )
 
+    def test_rejects_arabic_hallucinated_prefix_and_glossary_mistranslations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            cases = [
+                ("bad_ar_prefix", "Anti-aliasing modes require Filament PBR", "values-ar", "(أ) تتطلب أوضاع تنعيم الحواف محرك Filament PBR"),
+                ("bad_ar_aa", "Anti-aliasing modes require Filament PBR", "values-ar", "وسائل مكافحة التأشيرات تتطلب محرك Filament PBR"),
+                ("bad_ar_sim", "Waiting for simulator confirmation…", "values-ar", "في انتظار تأكيد المحفز…"),
+                ("bad_ar_parcel", "You do not have permission to edit this parcel.", "values-ar", "ليس لديك إذن لتحرير هذا الطرد"),
+                ("bad_ar_cache", "Deletes all cached files.", "values-ar", "تحذف جميع الملفات المخبأة."),
+                ("bad_zh_uv", "Converting geometries and UVs to glTF", "values-zh-rCN", "将几何美图和紫外线转换为 glTF"),
+                ("bad_ja_free_orbit", "Free Orbit", "values-ja", "無料の軌道"),
+                ("bad_ko_free_orbit", "Free Orbit", "values-ko", "무료 궤도"),
+                ("bad_fr_headroom", "Minimum Free Disk Space Headroom: %1$s", "values-fr", "Salle de tête d\\'espace disque libre minimum: %1$s"),
+            ]
+            for name, base_text, target_locale, bad_text in cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, bad_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[arabic_hallucinated_alif_prefix]", result.stderr)
+            self.assertIn("[glossary_jargon_mistranslation]", result.stderr)
+            self.assertIn("[glossary_ar_domain_mistranslation]", result.stderr)
+            self.assertIn("[glossary_free_or_headroom_mistranslation]", result.stderr)
+            for name, _, target_locale, _ in cases:
+                self.assertIn(f"{target_locale}/strings.xml:string:{name}", result.stderr)
+
+    def test_allows_valid_domain_terms_and_non_corrupt_contextual_uses(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+
+            def append_string(locale: str, name: str, text: str) -> None:
+                xml_file = res_dir / locale / "strings.xml"
+                updated = xml_file.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    f'    <string name="{name}">{text}</string>\n</resources>',
+                )
+                xml_file.write_text(updated, encoding="utf-8")
+
+            # Legitimate contextual uses that must NOT trigger false positives:
+            # 1. Arabic "طرد" for "Eject ... on parcels"
+            # 2. Arabic "مجاني" for "Free Upload" (cost-free, not free storage/orbit)
+            # 3. Arabic "المخبأ" when English does not mention cache
+            # 4. Chinese "紫外线" when English says ultraviolet (not UV coordinates)
+            good_cases = [
+                ("ar_eject_parcel", "Eject and freeze residents on parcels", "values-ar", "طرد وتجميد المقيمين في القطع"),
+                ("ar_free_upload", "Free Upload", "values-ar", "رفع مجاني"),
+                ("ar_secret_hideout", "Discover the secret hideout", "values-ar", "اكتشف المخبأ السري"),
+                ("zh_ultraviolet", "Ambient ultraviolet intensity", "values-zh-rCN", "环境紫外线强度"),
+            ]
+            for name, base_text, target_locale, good_text in good_cases:
+                append_string("values", name, base_text)
+                append_string(target_locale, name, good_text)
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1")
         self.assertEqual(result.returncode, 0, msg=result.stderr)

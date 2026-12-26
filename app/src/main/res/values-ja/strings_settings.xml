@@ -705,7 +705,7 @@
         <item quantity="other">このセッションで古いアセット %1$d 件（%2$s）を自動削除しました。</item>
     </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">自動ディスク スペースの浄化</string>
-    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">閾値やキャッシュを下回る無料のストレージが90%に達すると、古いキャッシュされたファイルを自動的に軽減し、最近のアバターglTFとテクスチャを長持ちさせます。</string>
+    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">空きストレージがしきい値を下回るかキャッシュが90%に達すると、古いキャッシュファイルを自動的に削除し、最近のアバター glTF とテクスチャをより長く保持します。</string>
     <string name="settings_cache_settings_cancel">キャンセル</string>
     <string name="settings_cache_settings_clear">クリア</string>
     <string name="settings_cache_settings_clear_all">全てクリア</string>
@@ -720,7 +720,7 @@
     <string name="settings_cache_settings_clear_saved_passwords">保存したパスワードをクリア?</string>
     <string name="settings_cache_settings_free_space">空き容量: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">最高の合計の限界: %1$s</string>
-    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最低の自由なディスク スペース ヘッドルーム:%1$s</string>
+    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最小空きディスク容量の余裕: %1$s</string>
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">注意: 設定されたキャップは、現在の空き容量を超える — LRU の eviction は、自動的にキャッシュをトリムして、スペースを安全に保ちます。</string>
     <string name="settings_cache_settings_purge_older_assets_now">Purge 古い Assets 今のところ</string>
     <string name="settings_cache_settings_remove_passwords">パスワードを削除します。</string>

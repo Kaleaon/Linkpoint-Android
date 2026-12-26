@@ -503,7 +503,6 @@
     </plurals>
     <string name="offline_build_edit_kind_create">プリム作成</string>
     <string name="offline_build_edit_kind_delete">プリム削除</string>
-    <string name="offline_build_edit_kind_nudge">微調整</string>
     <string name="offline_build_edit_kind_position">位置</string>
     <string name="offline_build_edit_kind_prim_params">形状パラメータ</string>
     <string name="offline_build_edit_kind_rotation">回転</string>
