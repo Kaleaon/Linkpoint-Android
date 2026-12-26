@@ -264,7 +264,7 @@ fun LslBridgeControlsContent(
             )
 
             AdaptiveCompactActionRow(
-                spacing = density.listSpacing,
+                spacing = density.compactSpacing,
                 primaryAction = { buttonModifier ->
                     ThemedButton(
                         onClick = onReconnect,

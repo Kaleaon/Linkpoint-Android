@@ -937,8 +937,8 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
             1.5f,
         )
         assertEquals(
-            "MapPortraitActionFooter button must sit directly above floating dock + 10dp row padding without extra 48dp navBottom gap",
-            rootBounds.bottom.value - bottomOverlayDp - 10f,
+            "MapPortraitActionFooter button must sit directly above floating dock + 8dp row padding without extra 48dp navBottom gap",
+            rootBounds.bottom.value - bottomOverlayDp - 8f,
             teleportButtonBounds.bottom.value,
             1.5f,
         )

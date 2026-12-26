@@ -988,7 +988,11 @@ private fun resolveThemeSurfaces(
     )
 
     val textSurfaces = listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
-    val borderSurfaces = listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
+    val borderSurfaces = if (highContrast) {
+        listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
+    } else {
+        listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
+    }
     val mutedSurfaces = listOf(bg, surf, surfLowest, surfLow, surfDefault, surf2, surfHighest, surfBright, surfDim)
 
     return ResolvedThemeSurfaces(
@@ -1380,7 +1384,11 @@ private fun resolveDynamicThemeSurfaces(
     )
 
     val textSurfaces = listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
-    val borderSurfaces = listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
+    val borderSurfaces = if (highContrast) {
+        listOf(bg, surf, surfDefault, surf2, surfHighest, surfBright, surfDim)
+    } else {
+        listOf(bg, surf, surf2, surfHighest, surfBright, surfDim)
+    }
     val mutedSurfaces = listOf(bg, surf, surfLowest, surfLow, surfDefault, surf2, surfHighest, surfBright, surfDim)
 
     return ResolvedThemeSurfaces(
@@ -2075,6 +2083,11 @@ fun LinkpointTheme(
             highContrast = effectiveHighContrast,
         )
     }
+    val effectiveCrtEffectsEnabled = !effectiveHighContrast && if (uiEffectsState != null) {
+        crtEffectsEnabled && uiEffectsState.crtEffectsEnabled
+    } else {
+        crtEffectsEnabled
+    }
     val effectiveGlassEffectsEnabled = !effectiveHighContrast && if (uiEffectsState != null) {
         glassEffectsEnabled && uiEffectsState.glassEffectsEnabled
     } else {
@@ -2147,7 +2160,7 @@ fun LinkpointTheme(
         LocalLinkpointDensity provides resolvedLook.densityTokens,
         LocalLinkpointMotion provides resolvedMotion,
         LocalFocusRingShape provides resolvedLook.tileShape,
-        LocalCrtEffectsEnabled provides crtEffectsEnabled,
+        LocalCrtEffectsEnabled provides effectiveCrtEffectsEnabled,
         LocalGlassEffectsEnabled provides effectiveGlassEffectsEnabled,
         LocalHighContrastEnabled provides effectiveHighContrast,
         LocalBackdropBlurEnabled provides effectiveBackdropBlurEnabled,

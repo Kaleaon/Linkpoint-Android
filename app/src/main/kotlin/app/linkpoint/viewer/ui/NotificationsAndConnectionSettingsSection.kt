@@ -34,11 +34,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -101,6 +101,10 @@ import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 
 internal const val SETTINGS_KEYWORD_ALERTS_PANEL_KEY = "settings_keyword_alerts_panel"
@@ -525,14 +529,14 @@ internal fun NotificationsSettingsPanel(
     val notifyChatBubbles by host.notifyChatBubbles.collectAsStateWithLifecycle()
     val permissionVersion by host.notificationPermissionVersion.collectAsStateWithLifecycle()
 
-    var osStatusRefreshNonce by remember { mutableIntStateOf(0) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var postNotificationsGranted by remember(ctx, permissionVersion, lifecycleOwner) {
         mutableStateOf(isPostNotificationsPermissionGranted(ctx))
     }
     val osNotificationsEnabled = rememberOsNotificationsEnabled(
         context = ctx,
-        refreshKey = Triple(permissionVersion, osStatusRefreshNonce, lifecycleOwner),
+        lifecycle = lifecycleOwner.lifecycle,
+        permissionVersions = host.notificationPermissionVersion,
         initialEnabled = postNotificationsGranted,
         ioDispatcher = ioDispatcher,
         checker = osNotificationsEnabledChecker,
@@ -540,7 +544,6 @@ internal fun NotificationsSettingsPanel(
     DisposableEffect(lifecycleOwner, ctx) {
         val observer = lifecycleOwner.lifecycle.observeFutureResumes {
             postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
-            osStatusRefreshNonce += 1
         }
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
@@ -549,7 +552,6 @@ internal fun NotificationsSettingsPanel(
     ) { granted ->
         host.onNotificationPermissionResult(granted)
         postNotificationsGranted = isPostNotificationsPermissionGranted(ctx)
-        osStatusRefreshNonce += 1
     }
 
     val extraChannelStates = listOf(
@@ -1501,18 +1503,31 @@ private fun isPostNotificationsPermissionGranted(context: Context): Boolean = Bu
 @Composable
 internal fun rememberOsNotificationsEnabled(
     context: Context,
-    refreshKey: Any?,
+    lifecycle: Lifecycle,
+    permissionVersions: StateFlow<Int>,
     initialEnabled: Boolean,
     ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     checker: (Context) -> Boolean = ::isOsNotificationsEnabled,
 ): Boolean {
     val appContext = remember(context) { context.applicationContext ?: context }
+    val currentChecker by rememberUpdatedState(checker)
     val enabled by produceState(
         initialValue = initialEnabled,
-        keys = arrayOf(appContext, refreshKey, ioDispatcher, checker),
+        keys = arrayOf(appContext, lifecycle, permissionVersions, ioDispatcher),
     ) {
-        value = withContext(ioDispatcher) {
-            checker(appContext)
+        // Refresh events belong to one long-lived producer, not to recomposition keys.
+        // The permission result already increments permissionVersions; its launcher
+        // must not also schedule another query.
+        val resumes = MutableStateFlow(0L)
+        val observer = lifecycle.observeFutureResumes { resumes.value += 1 }
+        try {
+            combine(permissionVersions, resumes) { permission, resume -> permission to resume }
+                .collectLatest {
+                    val check = currentChecker
+                    value = withContext(ioDispatcher) { check(appContext) }
+                }
+        } finally {
+            lifecycle.removeObserver(observer)
         }
     }
     return enabled

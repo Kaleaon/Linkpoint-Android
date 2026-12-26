@@ -431,8 +431,9 @@ fun PhototoolsDrawer(
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
         // Body slot must hold the tab bar + padding + a usable tab viewport;
-        // the 72dp default lets compact heights crush the tab body to 0dp.
-        compactMinBodyHeight = 160.dp,
+        // the 72dp default lets compact heights crush the tab body to 0dp, while
+        // 160dp unpinned the capture footer at 380dp panel height.
+        compactMinBodyHeight = 112.dp,
         bodySpacingOverride = 8.dp,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,

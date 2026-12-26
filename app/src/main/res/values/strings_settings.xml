@@ -2482,6 +2482,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Metro</string>
     <string name="settings_theme_combo_mojave_amber_label">Mojave Amber</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">Field Manual</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">Monochrome</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">Vault Blue</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">Skeuomorph</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>

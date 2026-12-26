@@ -933,6 +933,7 @@ internal fun LocalTextureSketchpadDialog(
                         bg = swatchColor,
                         minRatio = ColorContrast.WCAG_AA_TEXT,
                     )
+                    val swatchShape = LocalLinkpointLook.current.badgeShape
                     Box(
                         modifier = Modifier
                             .size(48.dp)

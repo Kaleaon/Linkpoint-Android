@@ -140,8 +140,13 @@ internal fun OxpImportWizardDialog(
     val resolvedTierDefaults = deviceTierDefaults ?: remember(context) {
         LocalGridRuntime.resolveDeviceTierDefaults(context)
     }
-    val coordinator = remember(importSession, rezObjectTimeoutMs) {
-        OxpImportCoordinator(importSession, rezObjectTimeoutMs = rezObjectTimeoutMs)
+    val assetBatchConcurrency = resolvedTierDefaults.assetBatchConcurrency
+    val coordinator = remember(importSession, rezObjectTimeoutMs, assetBatchConcurrency) {
+        OxpImportCoordinator(
+            session = importSession,
+            rezObjectTimeoutMs = rezObjectTimeoutMs,
+            assetBatchConcurrency = assetBatchConcurrency,
+        )
     }
 
     val connectionState by importSession.state.collectAsStateWithLifecycle()

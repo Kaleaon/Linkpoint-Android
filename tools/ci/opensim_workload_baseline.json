@@ -3,12 +3,12 @@
   "workloadContract": {
     "manifest": "tools/ci/canonical_workloads.json",
     "schemaVersion": 1,
-    "manifestSha256": "8ee7ae15d95e8eb29054640b915662b3ce56907430c174c9d153fccbba838b30",
+    "manifestSha256": "dd0d8ae1a45e4ca87fa8959c2aa9a26d45c43f7976ab90e4b5d3150d9ba5ebf9",
     "tierFingerprints": {
       "sparse-baseline": "942d9dde03630cae5f488a9e651e368a9dd63bc5731673108d8e0c1f221669dd",
-      "dense-pbr": "61646f096f4ea544a37a5277a40306313303261cb6c2e8bfe4005922410abf1f",
-      "crowded-avatars": "6e2f8958ece776ff19e5367de9d66d94e5920096e3308f272a276dc30b2c52d1",
-      "teleport-churn": "bd1ed4609fa718591dc3b121e17a5fd7c14e21adf4dbd3ad8320bd35a0ceaf69"
+      "dense-pbr": "cd517908ff2b4306328dd60d5bb6c38527d2a663b543560797f04d0aea3631ae",
+      "crowded-avatars": "5d3cdcbebbaf7175e32ddfb3fe7818468ff53e3e6075e8209f7a42999c8cafb2",
+      "teleport-churn": "75a4c1f68d67d3fd883f7cb80629371b6ef64ac1422f52f2a904248153935895"
     }
   },
   "defaults": {

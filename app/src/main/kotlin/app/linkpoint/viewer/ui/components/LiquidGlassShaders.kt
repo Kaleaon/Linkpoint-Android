@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
@@ -1169,14 +1170,14 @@ private fun DrawScope.drawFrutigerAeroGloss(
         if (outerPath != null) {
             drawPath(path = outerPath, brush = shaderBrush)
         } else {
-            drawRoundRect(brush = shaderBrush, cornerRadius = topCorner)
+            drawGlassRoundRect(brush = shaderBrush, cornerRadius = topCorner)
         }
     } else if (outerPath != null) {
         drawPath(path = outerPath, color = base)
         drawPath(path = outerPath, brush = upperGloss)
     } else {
-        drawRoundRect(color = base, cornerRadius = topCorner)
-        drawRoundRect(brush = upperGloss, cornerRadius = topCorner)
+        drawGlassRoundRect(color = base, cornerRadius = topCorner)
+        drawGlassRoundRect(brush = upperGloss, cornerRadius = topCorner)
     }
     if (drawRim) {
         // Signature Aero inner glass highlight + contrast-verified single 1dp outer rim
@@ -1454,6 +1455,15 @@ internal fun DrawScope.drawLiquidGlassCanvasFrame(
     val maxRadiusPx = (minOf(size.width, size.height) * 0.5f).coerceAtLeast(0f)
     val clampedRadiusPx = cornerRadiusPx.coerceIn(0f, maxRadiusPx)
     val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
+    val frameOutline = Outline.Rounded(
+        RoundRect(
+            left = topLeft.x,
+            top = topLeft.y,
+            right = topLeft.x + size.width,
+            bottom = topLeft.y + size.height,
+            cornerRadius = corner,
+        ),
+    )
     val effectiveBorder = if (clampedScale < 1f) {
         borderColor.copy(alpha = borderColor.alpha * clampedScale)
     } else {
@@ -1461,18 +1471,14 @@ internal fun DrawScope.drawLiquidGlassCanvasFrame(
     }
 
     if (!glassEnabled) {
-        drawRoundRect(
+        drawOutline(
+            outline = frameOutline,
             color = fillTint.copy(alpha = clampedScale),
-            topLeft = topLeft,
-            size = size,
-            cornerRadius = corner,
         )
         if (drawRim && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawRoundRect(
+            drawOutline(
+                outline = frameOutline,
                 color = effectiveBorder,
-                topLeft = topLeft,
-                size = size,
-                cornerRadius = corner,
                 style = Stroke(width = borderWidthPx),
             )
         }
@@ -1484,11 +1490,9 @@ internal fun DrawScope.drawLiquidGlassCanvasFrame(
     } else {
         fillTint
     }
-    drawRoundRect(
+    drawOutline(
+        outline = frameOutline,
         color = effectiveFill,
-        topLeft = topLeft,
-        size = size,
-        cornerRadius = corner,
     )
 
     val topSpecularAlpha = (if (isLight) 0.18f else 0.06f) * clampedScale
@@ -1504,34 +1508,34 @@ internal fun DrawScope.drawLiquidGlassCanvasFrame(
         startY = topLeft.y,
         endY = topLeft.y + size.height,
     )
-    drawRoundRect(
+    drawOutline(
+        outline = frameOutline,
         brush = specularBrush,
-        topLeft = topLeft,
-        size = size,
-        cornerRadius = corner,
     )
 
     if (drawRim) {
         val insetPx = 1.dp.toPx()
         if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
             val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
-            drawRoundRect(
-                color = highlight.copy(alpha = innerStrokeAlpha),
-                topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
-                size = Size(
-                    (size.width - 2f * insetPx).coerceAtLeast(0f),
-                    (size.height - 2f * insetPx).coerceAtLeast(0f),
+            val innerOutline = Outline.Rounded(
+                RoundRect(
+                    left = topLeft.x + insetPx,
+                    top = topLeft.y + insetPx,
+                    right = topLeft.x + size.width - insetPx,
+                    bottom = topLeft.y + size.height - insetPx,
+                    cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
                 ),
-                cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
+            )
+            drawOutline(
+                outline = innerOutline,
+                color = highlight.copy(alpha = innerStrokeAlpha),
                 style = Stroke(width = insetPx),
             )
         }
         if (borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawRoundRect(
+            drawOutline(
+                outline = frameOutline,
                 color = effectiveBorder,
-                topLeft = topLeft,
-                size = size,
-                cornerRadius = corner,
                 style = Stroke(width = borderWidthPx),
             )
         }
@@ -2145,8 +2149,6 @@ private fun DrawScope.drawMacAquaGel(
     base: Color,
     highlight: Color,
     cornerRadius: Dp,
-    bodyPath: Path,
-    specularPath: Path,
     glassEnabled: Boolean = true,
     isChamfered: Boolean = false,
 ) {
@@ -2156,8 +2158,7 @@ private fun DrawScope.drawMacAquaGel(
         highlight = highlight,
         glassEnabled = glassEnabled,
     )
-    bodyPath.reset()
-    bodyPath.addRoundRect(
+    val bodyOutline = Outline.Rounded(
         RoundRect(
             left = 0f,
             top = 0f,
@@ -2171,8 +2172,8 @@ private fun DrawScope.drawMacAquaGel(
         if (isChamfered) {
             drawRect(color = flatFill)
         } else {
-            drawPath(
-                path = bodyPath,
+            drawOutline(
+                outline = bodyOutline,
                 color = flatFill,
             )
         }
@@ -2182,8 +2183,8 @@ private fun DrawScope.drawMacAquaGel(
         drawRect(brush = Brush.verticalGradient(colorStops = palette.bodyStops.toTypedArray()))
         return
     }
-    drawPath(
-        path = bodyPath,
+    drawOutline(
+        outline = bodyOutline,
         brush = Brush.verticalGradient(
             colorStops = palette.bodyStops.toTypedArray(),
         ),
@@ -2193,23 +2194,21 @@ private fun DrawScope.drawMacAquaGel(
     val capH = (size.height * 0.44f).coerceAtLeast(4f)
     val capTop = 1.5.dp.toPx()
     val capWidth = (size.width - insetX * 2f).coerceAtLeast(0f)
-    specularPath.reset()
-    specularPath.addRoundRect(
-        RoundRect(
-            left = insetX,
-            top = capTop,
-            right = insetX + capWidth,
-            bottom = capTop + capH,
-            cornerRadius = CornerRadius(capH * 0.5f, capH * 0.5f),
+    drawOutline(
+        outline = Outline.Rounded(
+            RoundRect(
+                left = insetX,
+                top = capTop,
+                right = insetX + capWidth,
+                bottom = capTop + capH,
+                cornerRadius = CornerRadius(capH * 0.5f, capH * 0.5f),
+            ),
         ),
-    )
-    drawPath(
-        path = specularPath,
         brush = Brush.verticalGradient(palette.specularStops),
     )
     // Subtle bottom internal light bounce
-    drawPath(
-        path = bodyPath,
+    drawOutline(
+        outline = bodyOutline,
         brush = Brush.verticalGradient(
             palette.bottomBounceStops,
             startY = size.height * 0.6f,
@@ -2267,8 +2266,6 @@ private class ThemedMacAquaGelNode(
 ) : Modifier.Node(),
     DrawModifierNode,
     CompositionLocalConsumerModifierNode {
-    private val bodyPath = Path()
-    private val specularPath = Path()
 
     fun update(
         tint: Color,
@@ -2293,8 +2290,6 @@ private class ThemedMacAquaGelNode(
             base = tint,
             highlight = resolvedHighlight,
             cornerRadius = cornerRadius,
-            bodyPath = bodyPath,
-            specularPath = specularPath,
             glassEnabled = glassEnabled,
         )
         drawContent()
