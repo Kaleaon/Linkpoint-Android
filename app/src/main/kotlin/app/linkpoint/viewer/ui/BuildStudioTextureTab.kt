@@ -100,6 +100,15 @@ internal fun BuildStudioTextureTab(
         prevMat: BuildLegacyMaterialSnapshot,
         nextMat: BuildLegacyMaterialSnapshot,
     ) -> Unit = { _, _, _, _ -> },
+    onRecordPbrMaterialEdit: (
+        prevTex: BuildTextureSnapshot,
+        nextTex: BuildTextureSnapshot,
+        prevLegacy: BuildLegacyMaterialSnapshot,
+        nextLegacy: BuildLegacyMaterialSnapshot,
+        prevPbr: BuildPbrMaterialSnapshot,
+        nextPbr: BuildPbrMaterialSnapshot,
+    ) -> Unit = { _, _, _, _, _, _ -> },
+    onStartFaceDropper: (() -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit,
     onClose: () -> Unit,
     host: ViewerHost? = null,
@@ -381,6 +390,10 @@ internal fun BuildStudioTextureTab(
         stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
     val faceCopiedStatus = stringResource(R.string.world_build_studio_face_copied_status)
     val facePastedStatus = stringResource(R.string.world_build_studio_face_pasted_status)
+    val materialSwatches by BuildStudioMaterialSwatchSession.swatches.collectAsStateWithLifecycle()
+    var selectedSwatchId by remember { mutableStateOf<UUID?>(null) }
+    var swatchChannels by remember { mutableStateOf(MaterialSwatchApplyChannels()) }
+    var swatchApplyInFlight by remember(liveObject.localId) { mutableStateOf(false) }
 
     if (!canModifyObject) {
         ThemedSurface(
@@ -411,6 +424,137 @@ internal fun BuildStudioTextureTab(
         mode = textureMode,
         onModeChange = { textureMode = it },
     )
+
+    if (textureMode == TextureEditMode.LEGACY || textureMode == TextureEditMode.PBR) {
+        BuildStudioMaterialSwatchTray(
+            swatches = materialSwatches,
+            selectedSwatchId = selectedSwatchId,
+            channels = swatchChannels,
+            canPickFace = onStartFaceDropper != null,
+            applyEnabled = canMutate && canModifyObject && !swatchApplyInFlight,
+            onPickFace = { onStartFaceDropper?.invoke() },
+            onSaveCurrentFace = {
+                val sampleFaceIdx = faceIdx.coerceAtLeast(0)
+                val basePbrId = BuildStudioTextureLogic.resolveFaceMaterialId(liveObject.materialIds, sampleFaceIdx)
+                val label = basePbrId?.let { assetDisplayNames[it] }
+                    ?: assetDisplayNames[curFace.textureId]
+                    ?: resources.getString(R.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
+                val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
+                    obj = liveObject,
+                    faceIndex = sampleFaceIdx,
+                    scene = backend.scene,
+                    label = label,
+                    baseMaterialLookup = { id -> host?.materials?.peek(id) },
+                    legacyMaterialLookup = { id -> host?.legacyMaterials?.peek(id) },
+                )
+                when (val result = BuildStudioMaterialSwatchSession.add(sampled)) {
+                    is SwatchAddResult.Added -> {
+                        selectedSwatchId = result.added.id
+                        onStatus(
+                            resources.getString(R.string.world_build_studio_swatch_saved_status, result.added.label),
+                            false,
+                        )
+                    }
+
+                    is SwatchAddResult.TrayFullAllPinned -> {
+                        onStatus(
+                            resources.getString(R.string.world_build_studio_swatch_tray_full_pinned),
+                            true,
+                        )
+                    }
+                }
+            },
+            onApplySwatch = { swatch ->
+                selectedSwatchId = swatch.id
+                if (!canModifyObject) {
+                    onStatus(readOnlyMsg, true)
+                    return@BuildStudioMaterialSwatchTray
+                }
+                val prevTexSnap = extendedFields.textureSnapshot
+                val prevLegacySnap = extendedFields.legacyMaterialSnapshot
+                val prevPbrSnap = BuildPbrMaterialSnapshot.from(
+                    obj = liveObject,
+                    faceOverrides = backend.scene.overridesFor(liveObject.localId),
+                    baseMaterialLookup = { id -> host?.materials?.peek(id) },
+                )
+                swatchApplyInFlight = true
+                scope.launch {
+                    try {
+                        val outcome = BuildStudioMaterialSwatchLogic.applySwatchToTarget(
+                            backend = backend,
+                            targetObject = liveObject,
+                            currentTextureSnapshot = prevTexSnap,
+                            currentLegacyMaterialSnapshot = prevLegacySnap,
+                            currentPbrMaterialSnapshot = prevPbrSnap,
+                            faceIdx = faceIdx,
+                            faceCount = faceCount,
+                            swatch = swatch,
+                            channels = swatchChannels,
+                            capabilities = capabilities,
+                        )
+                        when (outcome) {
+                            is SwatchApplyOutcome.Blocked -> {
+                                val msg = when {
+                                    outcome.missingCapabilities.isNotEmpty() -> resources.getString(
+                                        R.string.world_build_studio_swatch_missing_caps_status,
+                                        outcome.missingCapabilities.joinToString(", "),
+                                    )
+
+                                    !outcome.errorMessage.isNullOrBlank() -> outcome.errorMessage
+
+                                    else -> resources.getString(R.string.world_build_studio_swatch_apply_failed)
+                                }
+                                onStatus(msg, true)
+                            }
+
+                            is SwatchApplyOutcome.Applied -> {
+                                extendedFields.textureSnapshot = outcome.nextTextureSnapshot
+                                extendedFields.legacyMaterialSnapshot = outcome.nextLegacyMaterialSnapshot
+                                extendedFields.pbrMaterialSnapshot = outcome.nextPbrMaterialSnapshot
+                                if (outcome.appliedPbr) {
+                                    onRecordPbrMaterialEdit(
+                                        prevTexSnap,
+                                        outcome.nextTextureSnapshot,
+                                        prevLegacySnap,
+                                        outcome.nextLegacyMaterialSnapshot,
+                                        prevPbrSnap,
+                                        outcome.nextPbrMaterialSnapshot,
+                                    )
+                                } else if (outcome.appliedLegacyMaterial) {
+                                    onRecordLegacyMaterialEdit(
+                                        prevTexSnap,
+                                        outcome.nextTextureSnapshot,
+                                        prevLegacySnap,
+                                        outcome.nextLegacyMaterialSnapshot,
+                                    )
+                                } else if (outcome.appliedTexture) {
+                                    onRecordTextureEdit(prevTexSnap, outcome.nextTextureSnapshot)
+                                }
+                                sceneVersion = backend.sceneVersion
+                                onSceneVersionRefresh?.invoke()
+                                onStatus(
+                                    resources.getString(R.string.world_build_studio_swatch_applied_status, swatch.label),
+                                    false,
+                                )
+                            }
+                        }
+                    } finally {
+                        swatchApplyInFlight = false
+                    }
+                }
+            },
+            onTogglePin = { id -> BuildStudioMaterialSwatchSession.togglePin(id) },
+            onRemoveSwatch = { id ->
+                BuildStudioMaterialSwatchSession.remove(id)
+                if (selectedSwatchId == id) selectedSwatchId = null
+            },
+            onClearUnpinned = {
+                BuildStudioMaterialSwatchSession.clearUnpinned()
+                selectedSwatchId = null
+            },
+            onChannelsChange = { swatchChannels = it },
+        )
+    }
 
     when (textureMode) {
         TextureEditMode.LEGACY -> {
@@ -1125,6 +1269,17 @@ internal fun BuildStudioTextureTab(
                 assetDisplayNames = assetDisplayNames,
                 isConnected = canEditTexture,
                 onOpenAssetPicker = onOpenAssetPicker,
+                onRecordPbrMaterialEdit = { prevPbr, nextPbr ->
+                    extendedFields.pbrMaterialSnapshot = nextPbr
+                    onRecordPbrMaterialEdit(
+                        extendedFields.textureSnapshot,
+                        extendedFields.textureSnapshot,
+                        extendedFields.legacyMaterialSnapshot,
+                        extendedFields.legacyMaterialSnapshot,
+                        prevPbr,
+                        nextPbr,
+                    )
+                },
                 onStatus = onStatus,
                 onSceneVersionRefresh = {
                     sceneVersion = backend.sceneVersion
