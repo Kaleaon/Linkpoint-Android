@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.login.LoginResult
+import app.linkpoint.core.model.BoundedTopKInventoryCollector
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventorySortOrder
@@ -962,5 +963,182 @@ class InventoryGiveAndFilterTest {
             scope.cancel()
             sim.close()
         }
+    }
+
+    @Test
+    fun recentItemsBoundedLimitMatchesUnboundedTakeAcrossDuplicatesTiesLibraryTrashAndSmallSets() {
+        val libraryRoot = UUID.fromString("a0a0a0a0-0000-4000-8000-000000000090")
+        val libraryChild = UUID.fromString("a0a0a0a0-0000-4000-8000-000000000091")
+        val folderA = clothingFolder
+        val folderB = objectsFolder
+
+        fun makeItem(
+            id: UUID,
+            parentId: UUID,
+            name: String,
+            creationDate: Int,
+        ) = InventoryItem(
+            id = id,
+            parentId = parentId,
+            name = name,
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = UUID(9L, id.leastSignificantBits),
+            creationDate = creationDate,
+        )
+
+        val dupId = UUID.fromString("d0000000-0000-4000-8000-000000000001")
+        val duplicateNewest = makeItem(dupId, folderA, "Dup Alpha", 1_765_001_000)
+        val duplicateCopyInOtherFolder = makeItem(dupId, folderB, "Dup Alpha", 1_765_001_000)
+
+        // Equal creationDate ties testing case-insensitive name tie-breaking and identical-name stability
+        val tieItems = listOf(
+            makeItem(UUID.fromString("d0000000-0000-4000-8000-000000000010"), folderA, "zeta tie", 1_765_000_900),
+            makeItem(UUID.fromString("d0000000-0000-4000-8000-000000000011"), folderA, "Alpha Tie", 1_765_000_900),
+            makeItem(UUID.fromString("d0000000-0000-4000-8000-000000000012"), folderA, "beta tie", 1_765_000_900),
+            makeItem(UUID.fromString("d0000000-0000-4000-8000-000000000013"), folderA, "Same Name", 1_765_000_850),
+            makeItem(UUID.fromString("d0000000-0000-4000-8000-000000000014"), folderB, "same name", 1_765_000_850),
+            makeItem(UUID.fromString("d0000000-0000-4000-8000-000000000015"), folderB, "SAME NAME", 1_765_000_850),
+        )
+
+        val regularItems = (1..20).map { idx ->
+            makeItem(
+                id = UUID(0xD100L, idx.toLong()),
+                parentId = if (idx % 2 == 0) folderA else folderB,
+                name = "Item-${idx.toString().padStart(2, '0')}",
+                creationDate = 1_765_000_000 + (idx * 37 % 1_000),
+            )
+        }
+        val oldExcluded = makeItem(UUID.fromString("d0000000-0000-4000-8000-000000000099"), folderA, "Ancient", 1_764_000_000)
+        val trashedNewest = makeItem(UUID.fromString("d0000000-0000-4000-8000-000000000098"), trashFolder, "Trashed Top", 1_765_999_999)
+        val libraryNewest = makeItem(UUID.fromString("d0000000-0000-4000-8000-000000000097"), libraryChild, "Library Top", 1_765_999_998)
+
+        val state = InventoryState(
+            rootId = invRoot,
+            folders = listOf(
+                InventoryFolder(invRoot, null, "My Inventory", 8, 1),
+                InventoryFolder(folderA, invRoot, "Clothing", 5, 1),
+                InventoryFolder(folderB, invRoot, "Objects", 6, 1),
+                InventoryFolder(trashFolder, invRoot, "Trash", 14, 1),
+                InventoryFolder(libraryRoot, null, "Library", 8, 1),
+                InventoryFolder(libraryChild, libraryRoot, "Library Objects", 6, 1),
+            ).associateBy { it.id },
+            items = mapOf(
+                folderA to listOf(duplicateNewest, oldExcluded) + tieItems.take(4) + regularItems.filterIndexed { i, _ -> i % 2 == 0 },
+                folderB to listOf(duplicateCopyInOtherFolder) + tieItems.drop(4) + regularItems.filterIndexed { i, _ -> i % 2 == 1 },
+                trashFolder to listOf(trashedNewest),
+                libraryChild to listOf(libraryNewest),
+            ),
+            loaded = setOf(invRoot, folderA, folderB, trashFolder, libraryRoot, libraryChild),
+            libraryRootId = libraryRoot,
+        )
+
+        val cutoff = 1_765_000_200
+        val expectedTop12 = state.recentItems(minCreationDateSec = cutoff, sortOrder = InventorySortOrder.NEWEST_FIRST).take(12)
+        val boundedTop12 = state.recentItems(minCreationDateSec = cutoff, sortOrder = InventorySortOrder.NEWEST_FIRST, limit = 12)
+        assertEquals(12, boundedTop12.size)
+        assertEquals(expectedTop12, boundedTop12)
+        assertEquals(boundedTop12.size, boundedTop12.map { it.id }.toSet().size)
+        assertFalse(boundedTop12.any { it.id == trashedNewest.id || it.id == libraryNewest.id || it.id == oldExcluded.id })
+
+        // Fewer than 12 matches returns exact same list as unbounded recentItems
+        val highCutoff = 1_765_000_850
+        val expectedSmall = state.recentItems(minCreationDateSec = highCutoff, sortOrder = InventorySortOrder.NEWEST_FIRST)
+        val boundedSmall = state.recentItems(minCreationDateSec = highCutoff, sortOrder = InventorySortOrder.NEWEST_FIRST, limit = 12)
+        assertTrue(expectedSmall.size < 12)
+        assertEquals(expectedSmall, boundedSmall)
+
+        // Limit <= 0 returns empty list
+        assertTrue(state.recentItems(minCreationDateSec = cutoff, limit = 0).isEmpty())
+        assertTrue(state.recentItems(minCreationDateSec = cutoff, limit = -5).isEmpty())
+
+        // NAME_ASC with limit also matches unbounded take(limit)
+        assertEquals(
+            state.recentItems(minCreationDateSec = cutoff, sortOrder = InventorySortOrder.NAME_ASC).take(5),
+            state.recentItems(minCreationDateSec = cutoff, sortOrder = InventorySortOrder.NAME_ASC, limit = 5),
+        )
+    }
+
+    @Test
+    fun boundedTop12SelectionAvoidsFullSortWorkOnLargeInventory() {
+        val folderCount = 50
+        val itemsPerFolder = 400 // 20,000 items total
+        val baseDate = 1_700_000_000
+        val cutoffDate = baseDate + 15_000 // 5,000 matching items
+        val folders = LinkedHashMap<UUID, InventoryFolder>(folderCount + 1)
+        folders[invRoot] = InventoryFolder(invRoot, null, "My Inventory", 8, 1)
+        val itemsMap = LinkedHashMap<UUID, List<InventoryItem>>(folderCount)
+        val loaded = LinkedHashSet<UUID>(folderCount + 1)
+        val _ = loaded.add(invRoot)
+
+        val matchingItems = ArrayList<InventoryItem>(5_000)
+        var seq = 0
+        for (f in 0 until folderCount) {
+            val folderId = UUID(0xE100L, f.toLong())
+            folders[folderId] = InventoryFolder(folderId, invRoot, "Folder-$f", -1, 1)
+            val _ = loaded.add(folderId)
+            val list = ArrayList<InventoryItem>(itemsPerFolder)
+            for (i in 0 until itemsPerFolder) {
+                // Deterministic pseudo-random permutation of creation dates
+                val permuted = ((seq * 7919 + 104729) % 20_000)
+                val creationDate = baseDate + permuted
+                val item = InventoryItem(
+                    id = UUID(0xE200L, seq.toLong() + 1L),
+                    parentId = folderId,
+                    name = "Item-${permuted % 500}-$seq",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID(0xE300L, seq.toLong() + 1L),
+                    creationDate = creationDate,
+                )
+                val _ = list.add(item)
+                if (creationDate >= cutoffDate) {
+                    val _ = matchingItems.add(item)
+                }
+                seq++
+            }
+            itemsMap[folderId] = list
+        }
+        val state = InventoryState(
+            rootId = invRoot,
+            folders = folders,
+            items = itemsMap,
+            loaded = loaded,
+        )
+
+        // End-to-end parity on 20,000 items (5,000 matching)
+        val expected = state.recentItems(minCreationDateSec = cutoffDate, sortOrder = InventorySortOrder.NEWEST_FIRST).take(12)
+        val actual = state.recentItems(minCreationDateSec = cutoffDate, sortOrder = InventorySortOrder.NEWEST_FIRST, limit = 12)
+        assertEquals(12, actual.size)
+        assertEquals(expected, actual)
+
+        // Deterministic comparison-count regression guard: bounded top-12 must do far fewer comparisons than full sort
+        var fullSortComparisons = 0
+        val fullComparator = Comparator<InventoryItem> { a, b ->
+            fullSortComparisons++
+            val byDate = b.creationDate.compareTo(a.creationDate)
+            if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
+        }
+        val fullSortedTop12 = matchingItems.sortedWith(fullComparator).take(12)
+
+        var boundedComparisons = 0
+        val boundedComparator = Comparator<InventoryItem> { a, b ->
+            boundedComparisons++
+            val byDate = b.creationDate.compareTo(a.creationDate)
+            if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
+        }
+        val collector = BoundedTopKInventoryCollector(limit = 12, comparator = boundedComparator)
+        for (item in matchingItems) {
+            collector.offer(item)
+        }
+        val boundedTop12 = collector.toSortedList()
+
+        assertEquals(fullSortedTop12, boundedTop12)
+        assertTrue(
+            "Expected bounded top-12 comparisons ($boundedComparisons) to be less than 25% of full sort ($fullSortComparisons)",
+            boundedComparisons * 4 < fullSortComparisons,
+        )
     }
 }

@@ -1,17 +1,27 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -31,13 +41,19 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.voice.VoiceCaptionDisplayMode
 import app.linkpoint.viewer.voice.VoiceCaptionError
 import app.linkpoint.viewer.voice.VoiceCaptionModelDownloadPrompt
 import app.linkpoint.viewer.voice.VoiceCaptionSegment
 import app.linkpoint.viewer.voice.VoiceCaptionState
 import app.linkpoint.viewer.voice.VoiceCaptionTranslationStatus
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -143,7 +159,7 @@ class VoiceLiveCaptionUiRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 VoiceLiveCaptionsMixerSection(
                     state = VoiceCaptionState(supported = false, enabled = false),
-                    feedbackMessage = null,
+                    feedback = null,
                     onToggleEnabled = {},
                     onCopyTranscript = {},
                     onSaveTranscript = {},
@@ -181,7 +197,7 @@ class VoiceLiveCaptionUiRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 VoiceLiveCaptionsMixerSection(
                     state = state,
-                    feedbackMessage = null,
+                    feedback = null,
                     onToggleEnabled = { toggledTo = it },
                     onCopyTranscript = { copyClicks++ },
                     onSaveTranscript = { saveClicks++ },
@@ -197,11 +213,28 @@ class VoiceLiveCaptionUiRobolectricTest {
 
         composeRule.onNodeWithTag("voice_mixer_captions_copy_button").assertIsDisplayed().performClick()
         composeRule.onNodeWithTag("voice_mixer_captions_save_button").assertIsDisplayed().performClick()
+
+        // Tapping Clear opens ConfirmDestructiveDialog instead of clearing immediately.
         composeRule.onNodeWithTag("voice_mixer_captions_clear_button").assertIsDisplayed().performClick()
+        assertEquals(0, clearClicks)
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_dismiss")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(0, clearClicks)
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_confirm").assertDoesNotExist()
+
+        // Confirming Clear invokes onClearTranscript once and dismisses the dialog.
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_button").performClick()
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_confirm")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
 
         assertEquals(1, copyClicks)
         assertEquals(1, saveClicks)
         assertEquals(1, clearClicks)
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_confirm").assertDoesNotExist()
     }
 
     @Test
@@ -424,7 +457,7 @@ class VoiceLiveCaptionUiRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 VoiceLiveCaptionsMixerSection(
                     state = state,
-                    feedbackMessage = null,
+                    feedback = null,
                     onToggleEnabled = {},
                     onCopyTranscript = {},
                     onSaveTranscript = {},
@@ -689,5 +722,186 @@ class VoiceLiveCaptionUiRobolectricTest {
                 hideBounds.width >= minTouchPx - 1f,
             )
         }
+    }
+
+    @Test
+    fun mixerSectionAndOverlayRenderErrorFeedbackWithAssertiveAlertSemantics() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val copiedNotice = context.getString(R.string.social_voice_captions_copied)
+        val copyFailedNotice = context.getString(R.string.social_voice_captions_copy_failed)
+        var feedback by mutableStateOf<VoiceCaptionFeedback?>(
+            VoiceCaptionFeedback(message = copiedNotice, isError = false),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column {
+                    VoiceLiveCaptionsMixerSection(
+                        state = VoiceCaptionState(supported = true, enabled = true),
+                        feedback = feedback,
+                        onToggleEnabled = {},
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onClearTranscript = {},
+                    )
+                    VoiceLiveCaptionOverlayContent(
+                        state = VoiceCaptionState(supported = true, enabled = true, active = true),
+                        feedback = feedback,
+                        onCopyTranscript = {},
+                        onSaveTranscript = {},
+                        onHideCaptions = {},
+                    )
+                }
+            }
+        }
+
+        // Success notices use polite live region semantics on both mixer and overlay.
+        val mixerNodePolite = composeRule.onNodeWithTag("voice_mixer_captions_feedback")
+            .assertIsDisplayed()
+            .assertTextEquals(copiedNotice)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Polite,
+            mixerNodePolite.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        val overlayNodePolite = composeRule.onNodeWithTag("voice_captions_overlay_feedback")
+            .assertIsDisplayed()
+            .assertTextEquals(copiedNotice)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Polite,
+            overlayNodePolite.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+
+        // Error notices switch to assertive alert semantics on both surfaces.
+        composeRule.runOnIdle {
+            feedback = VoiceCaptionFeedback(message = copyFailedNotice, isError = true)
+        }
+        val mixerNodeAssertive = composeRule.onNodeWithTag("voice_mixer_captions_feedback")
+            .assertIsDisplayed()
+            .assertTextEquals(copyFailedNotice)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            mixerNodeAssertive.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        val overlayNodeAssertive = composeRule.onNodeWithTag("voice_captions_overlay_feedback")
+            .assertIsDisplayed()
+            .assertTextEquals(copyFailedNotice)
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            overlayNodeAssertive.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+    }
+
+    @Test
+    fun copyVoiceCaptionTranscriptReportsClipboardWriteSuccessAndFailure() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val nativeClipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val copiedNotice = context.getString(R.string.social_voice_captions_copied)
+        val copyFailedNotice = context.getString(R.string.social_voice_captions_copy_failed)
+        var capturedEntry: ClipEntry? = null
+
+        val succeedingClipboard = object : Clipboard {
+            override val nativeClipboard: ClipboardManager = nativeClipboard
+            override suspend fun getClipEntry(): ClipEntry? = capturedEntry
+            override suspend fun setClipEntry(clipEntry: ClipEntry?) {
+                capturedEntry = clipEntry
+            }
+        }
+        val failingClipboard = object : Clipboard {
+            override val nativeClipboard: ClipboardManager = nativeClipboard
+            override suspend fun getClipEntry(): ClipEntry? = null
+            override suspend fun setClipEntry(clipEntry: ClipEntry?): Unit = throw SecurityException("Clipboard write denied")
+        }
+
+        val successFeedback = runBlocking {
+            copyVoiceCaptionTranscript(
+                clipboard = succeedingClipboard,
+                transcript = "[12:00:00] Alice: Hello",
+                copiedNotice = copiedNotice,
+                copyFailedNotice = copyFailedNotice,
+            )
+        }
+        assertEquals(copiedNotice, successFeedback.message)
+        assertFalse(successFeedback.isError)
+        assertNotNull(capturedEntry)
+
+        val failureFeedback = runBlocking {
+            copyVoiceCaptionTranscript(
+                clipboard = failingClipboard,
+                transcript = "[12:00:00] Alice: Hello",
+                copiedNotice = copiedNotice,
+                copyFailedNotice = copyFailedNotice,
+            )
+        }
+        assertEquals(copyFailedNotice, failureFeedback.message)
+        assertTrue(failureFeedback.isError)
+    }
+
+    @Test
+    fun mixerSectionClearConfirmationWithUndoSnackbarRestoresTranscript() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val clearedNotice = context.getString(R.string.social_voice_captions_cleared)
+        val undoLabel = context.getString(R.string.shell_undo_action)
+        val initialSegments = listOf(
+            VoiceCaptionSegment(
+                id = 1L,
+                speakerId = UUID.randomUUID(),
+                speakerName = "Alice Linden",
+                text = "Important voice note",
+                timestampMs = 1_000L,
+                isFinal = true,
+            ),
+        )
+        var segments by mutableStateOf(initialSegments)
+        var feedback by mutableStateOf<VoiceCaptionFeedback?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val snackbarHostState = remember { SnackbarHostState() }
+                val scope = rememberCoroutineScope()
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        VoiceLiveCaptionsMixerSection(
+                            state = VoiceCaptionState(
+                                supported = true,
+                                enabled = true,
+                                segments = segments,
+                            ),
+                            feedback = feedback,
+                            onToggleEnabled = {},
+                            onCopyTranscript = {},
+                            onSaveTranscript = {},
+                            onClearTranscript = {
+                                val saved = segments
+                                segments = emptyList()
+                                feedback = VoiceCaptionFeedback(clearedNotice)
+                                scope.launch {
+                                    val _ = showUndoSnackbar(
+                                        hostState = snackbarHostState,
+                                        message = clearedNotice,
+                                        undoLabel = undoLabel,
+                                    ) {
+                                        segments = saved
+                                        feedback = null
+                                    }
+                                }
+                            },
+                        )
+                        LinkpointSnackbarHost(hostState = snackbarHostState)
+                    }
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_button").performClick()
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_confirm").performClick()
+        assertTrue(segments.isEmpty())
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("undo_snackbar_action").assertIsDisplayed().performClick()
+        assertEquals(initialSegments, segments)
+        composeRule.onNodeWithTag("voice_mixer_captions_clear_button").assertIsDisplayed()
     }
 }

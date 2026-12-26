@@ -44,6 +44,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -3844,6 +3845,423 @@ class InventoryMutationsSessionTest {
                 assertEquals(
                     0,
                     calls.count { it.method == "DELETE" && it.url.contains("/ais/item/") },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun trashInventoryTargetsBulkAsyncReconcilesCofLinksForAlreadyTrashedFoldersOnMidBatchCancellation(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val folder1Id = UUID.fromString("00000000-0000-4000-8000-0000000000e1")
+                val folder2Id = UUID.fromString("00000000-0000-4000-8000-0000000000e2")
+                val link1Id = UUID.fromString("35000000-0000-4000-8000-0000000000e1")
+                val link2Id = UUID.fromString("35000000-0000-4000-8000-0000000000e2")
+                val firstCompleted = CompletableDeferred<Unit>()
+                val secondMoveStarted = CompletableDeferred<Unit>()
+                val blockSecondMove = CompletableDeferred<Unit>()
+                val baseHttp = buildCofFolderLinkHttp(
+                    calls = calls,
+                    cofItems = listOf(
+                        mapOf(
+                            "item_id" to link1Id,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Outfit One",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to folder1Id,
+                        ),
+                        mapOf(
+                            "item_id" to link2Id,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Outfit Two",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to folder2Id,
+                        ),
+                    ),
+                )
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "PATCH" && url == "https://sim.test/ais/category/$folder2Id") {
+                            val _ = secondMoveStarted.complete(Unit)
+                            blockSecondMove.await()
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = createTestViewerSession(http, scope)
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + listOf(
+                        InventoryFolder(folder1Id, myOutfitsId, "Outfit One", 47, 1),
+                        InventoryFolder(folder2Id, myOutfitsId, "Outfit Two", 47, 1),
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(currentOutfitId)
+                calls.clear()
+
+                val bulkJob = launch {
+                    val _ = session.trashInventoryTargetsBulkAsync(
+                        folderIds = listOf(folder1Id, folder2Id),
+                        itemIds = emptyList(),
+                        onProgress = { done, _ ->
+                            if (done >= 1) {
+                                val _ = firstCompleted.complete(Unit)
+                            }
+                        },
+                    )
+                }
+                firstCompleted.await()
+                secondMoveStarted.await()
+                bulkJob.cancelAndJoin()
+
+                assertTrue("Expected bulk trash job to be cancelled", bulkJob.isCancelled)
+                assertEquals(trashId, session.inventory.value.folders[folder1Id]?.parentId)
+                assertEquals(
+                    1,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$link1Id" },
+                )
+                assertEquals(
+                    0,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$link2Id" },
+                )
+                assertTrue(
+                    "Already-trashed folder's COF link must be removed on mid-batch cancellation",
+                    session.inventory.value.items[currentOutfitId].orEmpty().none { it.id == link1Id },
+                )
+                assertTrue(
+                    "Un-trashed folder's COF link must remain intact on mid-batch cancellation",
+                    session.inventory.value.items[currentOutfitId].orEmpty().any { it.id == link2Id },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun deleteInventoryTargetsPermanentlyBulkAsyncReconcilesCofLinksForAlreadyDeletedFoldersOnMidBatchCancellation(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val folder1Id = UUID.fromString("00000000-0000-4000-8000-0000000000e3")
+                val folder2Id = UUID.fromString("00000000-0000-4000-8000-0000000000e4")
+                val link1Id = UUID.fromString("35000000-0000-4000-8000-0000000000e3")
+                val link2Id = UUID.fromString("35000000-0000-4000-8000-0000000000e4")
+                val firstCompleted = CompletableDeferred<Unit>()
+                val secondDeleteStarted = CompletableDeferred<Unit>()
+                val blockSecondDelete = CompletableDeferred<Unit>()
+                val baseHttp = buildCofFolderLinkHttp(
+                    calls = calls,
+                    cofItems = listOf(
+                        mapOf(
+                            "item_id" to link1Id,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Outfit Three",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to folder1Id,
+                        ),
+                        mapOf(
+                            "item_id" to link2Id,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Outfit Four",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to folder2Id,
+                        ),
+                    ),
+                )
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (method == "DELETE" && url == "https://sim.test/ais/category/$folder2Id") {
+                            val _ = secondDeleteStarted.complete(Unit)
+                            blockSecondDelete.await()
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = createTestViewerSession(http, scope)
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + listOf(
+                        InventoryFolder(folder1Id, myOutfitsId, "Outfit Three", 47, 1),
+                        InventoryFolder(folder2Id, myOutfitsId, "Outfit Four", 47, 1),
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(currentOutfitId)
+                calls.clear()
+
+                val bulkJob = launch {
+                    val _ = session.deleteInventoryTargetsPermanentlyBulkAsync(
+                        folderIds = listOf(folder1Id, folder2Id),
+                        itemIds = emptyList(),
+                        onProgress = { done, _ ->
+                            if (done >= 1) {
+                                val _ = firstCompleted.complete(Unit)
+                            }
+                        },
+                    )
+                }
+                firstCompleted.await()
+                secondDeleteStarted.await()
+                bulkJob.cancelAndJoin()
+
+                assertTrue("Expected bulk permanent delete job to be cancelled", bulkJob.isCancelled)
+                assertNull(session.inventory.value.folders[folder1Id])
+                assertEquals(
+                    1,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$link1Id" },
+                )
+                assertEquals(
+                    0,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$link2Id" },
+                )
+                assertTrue(
+                    "Already-deleted folder's COF link must be removed on mid-batch cancellation",
+                    session.inventory.value.items[currentOutfitId].orEmpty().none { it.id == link1Id },
+                )
+                assertTrue(
+                    "Un-deleted folder's COF link must remain intact on mid-batch cancellation",
+                    session.inventory.value.items[currentOutfitId].orEmpty().any { it.id == link2Id },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun removeInventoryFolderAsyncReconcilesCofLinksWhenConcurrentRefreshPrunesDescendantDuringRpc(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val parentFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000e5")
+                val childOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000e6")
+                val childOutfitCofLinkId = UUID.fromString("35000000-0000-4000-8000-0000000000e6")
+                var sessionRef: ViewerSession? = null
+                val baseHttp = buildCofFolderLinkHttp(
+                    calls = calls,
+                    cofItems = listOf(
+                        mapOf(
+                            "item_id" to childOutfitCofLinkId,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Nested Outfit",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to childOutfitFolderId,
+                        ),
+                    ),
+                )
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url == "https://sim.test/inv") {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                            val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                            if (folderId == parentFolderId) {
+                                calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                                val resp = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to parentFolderId,
+                                            "owner_id" to UUID(0, 1),
+                                            "version" to 2,
+                                            "descendents" to 0,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to emptyList<Any>(),
+                                        ),
+                                    ),
+                                )
+                                return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                            }
+                        }
+                        if (method == "DELETE" && url == "https://sim.test/ais/category/$parentFolderId") {
+                            val activeSession = requireNotNull(sessionRef)
+                            activeSession.fetchInventoryFolder(parentFolderId, force = true)
+                            assertNull(
+                                "Concurrent refresh should have pruned child outfit folder before deleteFolder RPC returns",
+                                activeSession.inventory.value.folders[childOutfitFolderId],
+                            )
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = createTestViewerSession(http, scope)
+                sessionRef = session
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + listOf(
+                        InventoryFolder(parentFolderId, myOutfitsId, "Outfit Group", -1, 1),
+                        InventoryFolder(childOutfitFolderId, parentFolderId, "Nested Outfit", 47, 1),
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(currentOutfitId)
+                calls.clear()
+
+                session.removeInventoryFolderAsync(parentFolderId)
+
+                assertNull(session.inventory.value.folders[parentFolderId])
+                assertNull(session.inventory.value.folders[childOutfitFolderId])
+                assertEquals(
+                    1,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$childOutfitCofLinkId" },
+                )
+                assertTrue(
+                    "Pre-RPC snapshotted descendant COF link must be removed even after concurrent refresh prunes local subtree",
+                    session.inventory.value.items[currentOutfitId].orEmpty().none { it.id == childOutfitCofLinkId },
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun purgeInventoryFolderAsyncReconcilesCofLinksWhenConcurrentRefreshPrunesDescendantDuringRpc(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val trashedOutfitFolderId = UUID.fromString("00000000-0000-4000-8000-0000000000e7")
+                val staleOutfitCofLinkId = UUID.fromString("35000000-0000-4000-8000-0000000000e7")
+                var sessionRef: ViewerSession? = null
+                val baseHttp = buildCofFolderLinkHttp(
+                    calls = calls,
+                    cofItems = listOf(
+                        mapOf(
+                            "item_id" to staleOutfitCofLinkId,
+                            "parent_id" to currentOutfitId,
+                            "name" to "Trashed Outfit",
+                            "type" to ViewerSession.AT_LINK_FOLDER,
+                            "inv_type" to 8,
+                            "flags" to 0,
+                            "asset_id" to trashedOutfitFolderId,
+                        ),
+                    ),
+                )
+                val http = object : Http {
+                    override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+                    override suspend fun request(
+                        method: String,
+                        url: String,
+                        body: ByteArray?,
+                        contentType: String?,
+                        headers: Map<String, String>,
+                        timeoutMs: Int,
+                        maxResponseBytes: Int,
+                    ): HttpResponse {
+                        if (url == "https://sim.test/inv") {
+                            val req = Llsd.parseXml(body ?: ByteArray(0)) as Map<*, *>
+                            val folderId = ((req["folders"] as List<*>).first() as Map<*, *>)["folder_id"] as UUID
+                            if (folderId == trashId) {
+                                calls += RecordedHttpCall(method, url, body?.toString(Charsets.UTF_8), contentType, headers)
+                                val resp = mapOf(
+                                    "folders" to listOf(
+                                        mapOf(
+                                            "folder_id" to trashId,
+                                            "owner_id" to UUID(0, 1),
+                                            "version" to 2,
+                                            "descendents" to 0,
+                                            "categories" to emptyList<Any>(),
+                                            "items" to emptyList<Any>(),
+                                        ),
+                                    ),
+                                )
+                                return HttpResponse(200, Llsd.toXml(resp).toByteArray())
+                            }
+                        }
+                        if (method == "DELETE" && url == "https://sim.test/ais/category/$trashId/children") {
+                            val activeSession = requireNotNull(sessionRef)
+                            activeSession.fetchInventoryFolder(trashId, force = true)
+                            assertNull(
+                                "Concurrent refresh should have pruned trashed outfit folder before purgeFolder RPC returns",
+                                activeSession.inventory.value.folders[trashedOutfitFolderId],
+                            )
+                        }
+                        return baseHttp.request(method, url, body, contentType, headers, timeoutMs, maxResponseBytes)
+                    }
+                }
+                val session = createTestViewerSession(http, scope)
+                sessionRef = session
+                val login = buildLogin(sim, "https://sim.test/seed").copy(
+                    inventorySkeleton = skeletonFolders() + InventoryFolder(
+                        id = trashedOutfitFolderId,
+                        parentId = trashId,
+                        name = "Trashed Outfit",
+                        typeDefault = 47,
+                        version = 1,
+                    ),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+                session.fetchInventoryFolder(currentOutfitId)
+                calls.clear()
+
+                session.purgeInventoryFolderAsync(trashId)
+
+                assertNull(session.inventory.value.folders[trashedOutfitFolderId])
+                assertEquals(
+                    1,
+                    calls.count { it.method == "DELETE" && it.url == "https://sim.test/ais/item/$staleOutfitCofLinkId" },
+                )
+                assertTrue(
+                    "Pre-RPC snapshotted purged descendant COF link must be removed even after concurrent refresh prunes local subtree",
+                    session.inventory.value.items[currentOutfitId].orEmpty().none { it.id == staleOutfitCofLinkId },
                 )
             } finally {
                 scope.cancel()

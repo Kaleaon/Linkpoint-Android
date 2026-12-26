@@ -48,14 +48,28 @@ class ProjectedWorldLabelsTypingTest {
         val typingLabel = labels.first { it.localId == 2L }
         val idleLabel = labels.first { it.localId == 3L }
         assertEquals("Aria Vance", typingLabel.text)
-        assertTrue(
-            "Typing avatar nameplate secondaryText should end with typing cue, got: ${typingLabel.secondaryText}",
-            typingLabel.secondaryText?.endsWith(" · typing…") == true,
+        assertTrue("Typing avatar nameplate must set isTyping = true", typingLabel.isTyping)
+        assertEquals(
+            "Typing avatar nameplate secondaryText should remain distance-only for localized rendering",
+            WorldLabelProjector.formatDistanceMeters(typingLabel.distanceMeters),
+            typingLabel.secondaryText,
+        )
+        assertFalse(
+            "Typing avatar nameplate secondaryText must not hardcode English typing suffix",
+            typingLabel.secondaryText?.contains("typing") == true,
         )
         assertEquals("Kai Lin", idleLabel.text)
-        assertFalse(
-            "Idle avatar nameplate secondaryText should not end with typing cue",
-            idleLabel.secondaryText?.endsWith(" · typing…") == true,
+        assertFalse("Idle avatar nameplate must set isTyping = false", idleLabel.isTyping)
+        assertEquals(
+            WorldLabelProjector.formatDistanceMeters(idleLabel.distanceMeters),
+            idleLabel.secondaryText,
+        )
+
+        // labelsChanged must detect isTyping transitions even when text and screen coordinates are unchanged.
+        assertFalse(WorldLabelProjector.labelsChanged(listOf(typingLabel), listOf(typingLabel)))
+        assertTrue(
+            "labelsChanged must return true when isTyping changes",
+            WorldLabelProjector.labelsChanged(listOf(typingLabel), listOf(typingLabel.copy(isTyping = false))),
         )
 
         // When allowAvatarNames is false (RLVa @shownames=n / Privacy Shield) with X-Ray enabled,
@@ -82,13 +96,14 @@ class ProjectedWorldLabelsTypingTest {
             localTypingPeerIds = setOf(typingId),
         )
         val hiddenTypingLabel = hiddenLabels.first { it.localId == 2L }
-        assertFalse(hiddenTypingLabel.secondaryText?.endsWith(" · typing…") == true)
+        assertFalse("Anonymous X-Ray pill must set isTyping = false", hiddenTypingLabel.isTyping)
 
         // Coordinator detects typing start and stop transitions without camera/avatar movement.
         val coordinator = SharedProjectedWorldLabelCoordinator()
         coordinator.showHoverTextLabels = false
         coordinator.showAvatarNameplateLabels = true
         coordinator.allowAvatarNameplateLabels = true
+        coordinator.showComplexityXRay = true
         val t0 = 2_000_000_000L
         coordinator.update(
             scene = store,
@@ -106,11 +121,10 @@ class ProjectedWorldLabelsTypingTest {
             cubemapPoseOverride = null,
             stereoPreviewEnabled = false,
             lastStereoEyes = null,
+            avatarComplexityProvider = reports::get,
             localTypingPeerIds = emptySet(),
         )
-        assertFalse(
-            coordinator.projectedWorldLabels.value.first { it.localId == 2L }.secondaryText?.endsWith(" · typing…") == true,
-        )
+        assertFalse(coordinator.projectedWorldLabels.value.first { it.localId == 2L }.isTyping)
 
         coordinator.update(
             scene = store,
@@ -128,10 +142,15 @@ class ProjectedWorldLabelsTypingTest {
             cubemapPoseOverride = null,
             stereoPreviewEnabled = false,
             lastStereoEyes = null,
+            avatarComplexityProvider = reports::get,
             localTypingPeerIds = setOf(typingId),
         )
-        assertTrue(
-            coordinator.projectedWorldLabels.value.first { it.localId == 2L }.secondaryText?.endsWith(" · typing…") == true,
-        )
+        assertTrue(coordinator.projectedWorldLabels.value.first { it.localId == 2L }.isTyping)
+
+        // Enabling Privacy Shield / RLVa @shownames=n immediately clears both name and isTyping on retained X-Ray pill.
+        coordinator.allowAvatarNameplateLabels = false
+        val redactedLabel = coordinator.projectedWorldLabels.value.first { it.localId == 2L }
+        assertEquals("", redactedLabel.text)
+        assertFalse("Privacy Shield / RLVa redaction must clear isTyping immediately", redactedLabel.isTyping)
     }
 }

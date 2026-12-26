@@ -46,6 +46,7 @@ KNOWN_UNIT_TEST_MODULES = frozenset(
         "mockgrid",
         "viewer-contracts",
         "viewer-data",
+        "viewer-host",
         "wear",
         "world",
     }

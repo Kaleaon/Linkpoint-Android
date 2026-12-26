@@ -904,6 +904,40 @@ class NotificationCenterAndLoadUrlTest {
     }
 
     @Test
+    fun notificationCodecDropsNilSenderVoiceSessionAndGroupIdsBothDirections() {
+        val nil = "00000000-0000-0000-0000-000000000000"
+        val partialZero = "00000000-0000-0000-0000-000000000001"
+        val record = NotificationRecord(
+            id = "nil-identity",
+            category = NotificationCategory.ALERTS,
+            kind = NotificationKind.MISSED_VOICE_CALL,
+            title = "Missed call",
+            timestampMs = 1_700_000_000_000L,
+            senderId = nil,
+            voiceSessionId = " $nil ",
+            groupId = "legacy-group",
+        )
+        val encoded = NotificationCodec.encode(
+            app.linkpoint.core.model.PersistedNotifications(items = listOf(record)),
+        )
+        assertFalse(encoded.contains(nil))
+        val restored = NotificationCodec.decode(encoded)!!.items.single()
+        assertEquals(null, restored.senderId)
+        assertEquals(null, restored.voiceSessionId)
+        assertEquals(null, restored.groupId)
+
+        // Legacy payloads written before the gate sanitise on decode;
+        // partial-zero is a real identity and survives canonicalised.
+        val legacyJson = """
+            {"items":[{"id":"alert:2","category":"ALERTS","kind":"MISSED_VOICE_CALL","title":"Old","timestampMs":1000,"senderId":"$nil","voiceSessionId":"$partialZero","groupId":""}],"doNotDisturb":false}
+        """.trimIndent()
+        val legacyItem = NotificationCodec.decode(legacyJson)!!.items.single()
+        assertEquals(null, legacyItem.senderId)
+        assertEquals(partialZero, legacyItem.voiceSessionId)
+        assertEquals(null, legacyItem.groupId)
+    }
+
+    @Test
     fun liveGroupNoticesRouteToNotificationCenterAndResolveOnAttachmentAction() = runBlocking {
         FakeSim().use { sim ->
             val sc = scope()

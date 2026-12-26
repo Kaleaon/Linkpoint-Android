@@ -540,6 +540,15 @@ class MicrophonePermissionControllerTest {
         )
     }
 
+    @Test
+    fun `ar spatial inspector handles first denial, permanent denial recovery, settings resume, and dismissal`() {
+        assertCameraReasonRecoveryLifecycle(
+            reason = CameraPermissionReason.AR_SPATIAL_INSPECTOR,
+            expectedTitleRes = R.string.camera_permission_recovery_ar_inspector_title,
+            expectedBodyRes = R.string.camera_permission_recovery_ar_inspector_body,
+        )
+    }
+
     private fun assertCameraReasonRecoveryLifecycle(
         reason: CameraPermissionReason,
         expectedTitleRes: Int,

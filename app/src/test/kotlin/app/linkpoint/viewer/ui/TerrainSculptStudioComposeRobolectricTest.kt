@@ -1,0 +1,366 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.TerraformAction
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class TerrainSculptStudioComposeRobolectricTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun dockedPanelExposesAllSixActionsAndMeets48dpTouchTargets() {
+        var selectedAction = TerraformAction.RAISE
+        var selectedSize = 1
+        var cameraMode = false
+        var sampleMode = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                TerrainSculptDockedPanel(
+                    action = selectedAction,
+                    brushSize = selectedSize,
+                    radiusMeters = 4f,
+                    strengthFraction = 0.25f,
+                    cameraMode = cameraMode,
+                    sampleMode = sampleMode,
+                    lockedHeightMeters = null,
+                    canTerraform = true,
+                    regionBlocksTerraform = false,
+                    onSelectAction = { selectedAction = it },
+                    onSelectBrushSize = { selectedSize = it },
+                    onRadiusChange = {},
+                    onStrengthChange = {},
+                    onCameraModeChange = { cameraMode = it },
+                    onToggleSampleMode = { sampleMode = !sampleMode },
+                    onClearLockedHeight = {},
+                    onHaptic = {},
+                )
+            }
+        }
+
+        for (action in TerraformAction.entries) {
+            val node = composeRule.onNodeWithTag("terrain_sculpt_action_${action.name.lowercase()}")
+            node.performScrollTo().assertIsDisplayed()
+            assertTrue(
+                "Action chip ${action.name} height should be >= 48dp",
+                node.getUnclippedBoundsInRoot().height >= 48.dp,
+            )
+        }
+
+        composeRule.onNodeWithTag("terrain_sculpt_action_flatten").performScrollTo().performClick()
+        assertEquals(TerraformAction.FLATTEN, selectedAction)
+
+        composeRule.onNodeWithTag("terrain_sculpt_size_2").performClick()
+        assertEquals(2, selectedSize)
+
+        composeRule.onNodeWithTag("terrain_sculpt_mode_camera").performClick()
+        assertTrue(cameraMode)
+
+        composeRule.onNodeWithTag("terrain_sculpt_sample_z").performClick()
+        assertTrue(sampleMode)
+    }
+
+    @Test
+    fun topStatusPillDisplaysElevationUndoAndBlockedState() {
+        var undoClicks = 0
+        var closeClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                TerrainSculptTopStatusPill(
+                    elevationMeters = 24.5f,
+                    lockedHeightMeters = null,
+                    stylusPressure = 0.75f,
+                    strengthFraction = 0.5f,
+                    canTerraform = true,
+                    regionBlocksTerraform = false,
+                    isConnected = true,
+                    undoFeedback = null,
+                    onUndo = { undoClicks++ },
+                    onClose = { closeClicks++ },
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("terrain_sculpt_top_pill").assertIsDisplayed()
+        composeRule.onNodeWithTag("terrain_sculpt_telemetry_pill").assertIsDisplayed()
+        composeRule.onNodeWithText("24.5 m", substring = true).assertIsDisplayed()
+        val undoNode = composeRule.onNodeWithTag("terrain_sculpt_undo_button")
+        undoNode.assertIsEnabled()
+        assertTrue(undoNode.getUnclippedBoundsInRoot().height >= 48.dp)
+        undoNode.performClick()
+        assertEquals(1, undoClicks)
+        assertEquals("Undo must not close terrain sculpt tool", 0, closeClicks)
+
+        val closeNode = composeRule.onNodeWithTag("terrain_sculpt_close_button")
+        assertTrue(closeNode.getUnclippedBoundsInRoot().height >= 48.dp)
+        closeNode.performClick()
+        assertEquals(1, closeClicks)
+    }
+
+    @Test
+    fun blockedStatusPillDisablesUndoAndShowsBlockedReason() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                TerrainSculptTopStatusPill(
+                    elevationMeters = null,
+                    lockedHeightMeters = null,
+                    stylusPressure = null,
+                    strengthFraction = 0.25f,
+                    canTerraform = false,
+                    regionBlocksTerraform = true,
+                    isConnected = true,
+                    undoFeedback = null,
+                    onUndo = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag("terrain_sculpt_blocked_status").assertIsDisplayed()
+        composeRule.onNodeWithTag("terrain_sculpt_undo_button").assertIsNotEnabled()
+    }
+
+    @Test
+    fun parcelAdminShortcutRequestsTerrainSculptWorldTool() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+
+        host.requestAppNavigation(
+            tab = "WORLD",
+            clearMoreScreen = true,
+            worldTool = ActiveWorldTool.TERRAIN_SCULPT.name,
+        )
+
+        assertEquals("WORLD", host.pendingTabNavigation.value?.second)
+        assertEquals(ActiveWorldTool.TERRAIN_SCULPT.name, host.pendingWorldToolNavigation.value?.second)
+        assertEquals(WorldToolPresentationMode.DOCKED_VIEWPORT, ActiveWorldTool.TERRAIN_SCULPT.presentationMode)
+
+        val parcel = ParcelInfo(
+            localId = 1,
+            name = "Test",
+            description = "",
+            areaSqm = 512,
+            ownerId = UUID.randomUUID(),
+            maxPrims = 117,
+            totalPrims = 0,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.ALLOW_TERRAFORM,
+        )
+        assertTrue(
+            host.session.canTerraformCurrentParcel(
+                parcel,
+                RegionInfo(name = "Sim", access = 13, handle = 1L, regionFlags = 0L),
+            ),
+        )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun slidersRespondToDpadLeftRightAndAttachFocusRingIndicators() {
+        var radius by mutableFloatStateOf(4.0f)
+        var strength by mutableFloatStateOf(0.50f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                TerrainSculptDockedPanel(
+                    action = TerraformAction.RAISE,
+                    brushSize = 1,
+                    radiusMeters = radius,
+                    strengthFraction = strength,
+                    cameraMode = false,
+                    sampleMode = false,
+                    lockedHeightMeters = null,
+                    canTerraform = true,
+                    regionBlocksTerraform = false,
+                    onSelectAction = {},
+                    onSelectBrushSize = {},
+                    onRadiusChange = { radius = it },
+                    onStrengthChange = { strength = it },
+                    onCameraModeChange = {},
+                    onToggleSampleMode = {},
+                    onClearLockedHeight = {},
+                    onHaptic = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val radiusNode = composeRule.onNodeWithTag("terrain_sculpt_radius_slider")
+        assertHasLinkpointFocusRing(radiusNode.fetchSemanticsNode().layoutInfo.getModifierInfo(), "terrain_sculpt_radius_slider")
+        radiusNode.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        radiusNode.assertIsFocused()
+
+        val radiusBefore = radius
+        radiusNode.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertTrue("Expected DirectionRight to increase radius ($radius > $radiusBefore)", radius > radiusBefore)
+
+        val radiusAfterRight = radius
+        radiusNode.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertTrue("Expected DirectionLeft to decrease radius ($radius < $radiusAfterRight)", radius < radiusAfterRight)
+
+        val strengthNode = composeRule.onNodeWithTag("terrain_sculpt_strength_slider")
+        assertHasLinkpointFocusRing(strengthNode.fetchSemanticsNode().layoutInfo.getModifierInfo(), "terrain_sculpt_strength_slider")
+        strengthNode.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        strengthNode.assertIsFocused()
+
+        val strengthBefore = strength
+        strengthNode.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        assertTrue("Expected DirectionRight to increase strength ($strength > $strengthBefore)", strength > strengthBefore)
+
+        val strengthAfterRight = strength
+        strengthNode.performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertTrue("Expected DirectionLeft to decrease strength ($strength < $strengthAfterRight)", strength < strengthAfterRight)
+
+        val customBoxTags = listOf(
+            "terrain_sculpt_mode_sculpt",
+            "terrain_sculpt_mode_camera",
+            "terrain_sculpt_sample_z",
+            "terrain_sculpt_size_0",
+            "terrain_sculpt_size_1",
+            "terrain_sculpt_size_2",
+        )
+        for (tag in customBoxTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            assertHasLinkpointFocusRing(node.fetchSemanticsNode().layoutInfo.getModifierInfo(), tag)
+        }
+    }
+
+    @Test
+    fun topStatusPillUndoAndCloseAttachFocusRingIndicators() {
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                TerrainSculptTopStatusPill(
+                    elevationMeters = 21.0f,
+                    lockedHeightMeters = null,
+                    stylusPressure = null,
+                    strengthFraction = 0.5f,
+                    canTerraform = true,
+                    regionBlocksTerraform = false,
+                    isConnected = true,
+                    undoFeedback = null,
+                    onUndo = {},
+                    onClose = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (tag in listOf("terrain_sculpt_undo_button", "terrain_sculpt_close_button")) {
+            val node = composeRule.onNodeWithTag(tag)
+            assertHasLinkpointFocusRing(node.fetchSemanticsNode().layoutInfo.getModifierInfo(), tag)
+        }
+    }
+
+    @Test
+    fun keypadReticleActionsAppearOnlyInKeypadModeAndRespectTerraformPermissions() {
+        var keypadMode by mutableStateOf(KeypadModeState.INACTIVE)
+        var canTerraform by mutableStateOf(true)
+        var dabCount = 0
+        var sampleCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalKeypadMode provides keypadMode) {
+                    TerrainSculptDockedPanel(
+                        action = TerraformAction.RAISE,
+                        brushSize = 1,
+                        radiusMeters = 4f,
+                        strengthFraction = 0.5f,
+                        cameraMode = false,
+                        sampleMode = false,
+                        lockedHeightMeters = null,
+                        canTerraform = canTerraform,
+                        regionBlocksTerraform = false,
+                        onSelectAction = {},
+                        onSelectBrushSize = {},
+                        onRadiusChange = {},
+                        onStrengthChange = {},
+                        onCameraModeChange = {},
+                        onToggleSampleMode = {},
+                        onClearLockedHeight = {},
+                        onHaptic = {},
+                        onApplyCenterDab = { dabCount++ },
+                        onSampleCenterHeight = { sampleCount++ },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("terrain_sculpt_keypad_actions_row").assertDoesNotExist()
+
+        keypadMode = KeypadModeState(hasNoTouchscreen = true, hasDpadNavigation = true)
+        composeRule.waitForIdle()
+
+        val dabNode = composeRule.onNodeWithTag("terrain_sculpt_keypad_apply_dab")
+        val sampleNode = composeRule.onNodeWithTag("terrain_sculpt_keypad_sample_center_z")
+        dabNode.assertIsDisplayed().assertIsEnabled()
+        sampleNode.assertIsDisplayed().assertIsEnabled()
+        assertTrue(dabNode.getUnclippedBoundsInRoot().height >= 48.dp)
+        assertTrue(sampleNode.getUnclippedBoundsInRoot().height >= 48.dp)
+
+        dabNode.performClick()
+        sampleNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, dabCount)
+        assertEquals(1, sampleCount)
+
+        canTerraform = false
+        composeRule.waitForIdle()
+        dabNode.assertIsNotEnabled()
+        sampleNode.assertIsEnabled()
+    }
+
+    private fun assertHasLinkpointFocusRing(
+        modifiers: List<androidx.compose.ui.layout.ModifierInfo>,
+        tag: String,
+    ) {
+        val hasRing = modifiers.any { it.modifier.javaClass.simpleName == "LinkpointFocusRingElement" }
+        assertTrue("Control '$tag' must attach Modifier.linkpointFocusRingIndicator", hasRing)
+    }
+}

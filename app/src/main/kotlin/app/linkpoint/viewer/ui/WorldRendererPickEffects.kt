@@ -18,6 +18,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.world.SnapshotCapture
+import app.linkpoint.viewer.world.shared.GizmoMode
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -101,27 +102,75 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
             openPick(hit, preferRadial = true)
         }
         renderer.onWorldPick = { hit ->
-            val targetId = hit.fullId ?: hit.obj.fullId
-            if (!hit.isAvatar) {
-                host.session.requestObjectProperties(hit.obj.localId, targetId)
-            } else if (targetId != null) {
-                host.session.requestAgentName(targetId)
-            }
-            if (!hit.isAvatar && host.quickTouchEnabled.value) {
-                val liveObj = targetId?.let { host.session.scene.findByFullId(it) } ?: hit.obj
-                val mediaEnabled = host.audioSettings.value.mediaOn
-                val mediaImpl = targetId?.let { host.session.mediaImplFor(it, hit.faceIndex) }
-                val (isOwner, isGroupMember) = host.session.mediaActorRelationFor(liveObj, targetId)
-                val firstClickMedia = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
+            if (activeTool == ActiveWorldTool.BUILD_STUDIO && buildFaceDropperActive && !hit.isAvatar) {
+                val liveObj = host.session.scene.get(hit.obj.localId) ?: hit.obj
+                val sampleFaceIdx = hit.faceIndex.coerceAtLeast(0)
+                val objName = liveObj.fullId?.let { host.session.objectProperties.value[it]?.name }?.takeIf { it.isNotBlank() }
+                val swatchLabel = if (objName != null) {
+                    ctx.getString(R.string.world_build_studio_swatch_object_face_label, objName, sampleFaceIdx)
+                } else {
+                    ctx.getString(R.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
+                }
+                val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
                     obj = liveObj,
-                    pickedFaceIndex = hit.faceIndex,
-                    mediaImpl = mediaImpl,
-                    settingAllows = mediaEnabled,
-                    isOwner = isOwner,
-                    isGroupMember = isGroupMember,
+                    faceIndex = sampleFaceIdx,
+                    scene = host.session.scene,
+                    label = swatchLabel,
+                    sourceObjectName = objName,
+                    baseMaterialLookup = { id -> host.materials.peek(id) },
+                    legacyMaterialLookup = { id -> host.legacyMaterials.peek(id) },
                 )
-                val focusMedia = if (firstClickMedia == null) {
-                    SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(
+                val addResult = BuildStudioMaterialSwatchSession.add(sampled)
+                buildFaceDropperActive = false
+                buildFaceDropperPreviousDetent?.let { prev ->
+                    dockedDetent = prev
+                    if (prev != DockedViewportDetent.PEEK) {
+                        lastNonPeekDetent = prev
+                    }
+                }
+                buildFaceDropperPreviousDetent = null
+                LinkpointHaptics.perform(
+                    view = surfaceViewRef ?: hostWindowView,
+                    effect = HapticEffect.VIEWPORT_PICK,
+                    enabled = host.hapticFeedbackEnabled.value,
+                )
+                val nextSeq = (buildFaceDropperStatus?.first ?: 0) + 1
+                buildFaceDropperStatus = when (addResult) {
+                    is SwatchAddResult.Added -> nextSeq to BuildStudioStatus(
+                        message = ctx.getString(
+                            R.string.world_build_studio_swatch_sampled_status,
+                            addResult.added.label,
+                        ),
+                        isError = false,
+                    )
+
+                    is SwatchAddResult.TrayFullAllPinned -> nextSeq to BuildStudioStatus(
+                        message = ctx.getString(R.string.world_build_studio_swatch_tray_full_pinned),
+                        isError = true,
+                    )
+                }
+                quickTouchBanner = null
+            } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) {
+                pinMeasurePoint(hit.worldPoint)
+                LinkpointHaptics.perform(
+                    view = surfaceViewRef ?: hostWindowView,
+                    effect = HapticEffect.VIEWPORT_PICK,
+                    enabled = host.hapticFeedbackEnabled.value,
+                )
+                quickTouchBanner = null
+            } else {
+                val targetId = hit.fullId ?: hit.obj.fullId
+                if (!hit.isAvatar) {
+                    host.session.requestObjectProperties(hit.obj.localId, targetId)
+                } else if (targetId != null) {
+                    host.session.requestAgentName(targetId)
+                }
+                if (!hit.isAvatar && host.quickTouchEnabled.value) {
+                    val liveObj = targetId?.let { host.session.scene.findByFullId(it) } ?: hit.obj
+                    val mediaEnabled = host.audioSettings.value.mediaOn
+                    val mediaImpl = targetId?.let { host.session.mediaImplFor(it, hit.faceIndex) }
+                    val (isOwner, isGroupMember) = host.session.mediaActorRelationFor(liveObj, targetId)
+                    val firstClickMedia = SharedMediaLogic.shouldOpenSharedMediaOnFirstClick(
                         obj = liveObj,
                         pickedFaceIndex = hit.faceIndex,
                         mediaImpl = mediaImpl,
@@ -129,232 +178,253 @@ internal fun WorldScreenState.WorldRendererPickEffects() {
                         isOwner = isOwner,
                         isGroupMember = isGroupMember,
                     )
-                } else {
-                    null
-                }
-                if (firstClickMedia != null) {
-                    LinkpointHaptics.perform(
-                        view = surfaceViewRef ?: hostWindowView,
-                        effect = HapticEffect.VIEWPORT_PICK,
-                        enabled = host.hapticFeedbackEnabled.value,
-                    )
-                    quickTouchBanner = null
-                    selectedPick = null
-                    quickBuyTarget = null
-                    activeTool = ActiveWorldTool.NONE
-                    sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = firstClickMedia.faceIndex)
-                } else if (focusMedia != null && targetId != null) {
-                    host.session.focusObjectMedia(targetId, focusMedia.faceIndex)
-                    LinkpointHaptics.perform(
-                        view = surfaceViewRef ?: hostWindowView,
-                        effect = HapticEffect.VIEWPORT_PICK,
-                        enabled = host.hapticFeedbackEnabled.value,
-                    )
-                    quickTouchBanner = hit to "Media focused — tap again to open"
-                } else {
-                    host.session.clearObjectMediaFocus()
-                    val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
-                    val label = props?.name?.takeIf { it.isNotBlank() }
-                        ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
-                        ?: ctx.getString(R.string.world_unnamed_object)
-                    val disconnectedMsg = ctx.getString(R.string.shell_reconnecting_action_unavailable)
-                    var disconnectedBanner: String? = null
-                    val outcome = dispatchQuickTouch(
-                        hit = hit,
-                        liveObj = liveObj,
-                        scene = host.session.scene,
-                        label = label,
-                        rlvaEnabled = host.rlvaEnabled.value,
-                        evaluateTouchReach = {
-                            host.session.queryRlvaTouchReach(
-                                localId = hit.obj.localId,
-                                position = hit.worldPoint,
-                                rlvaEnabled = host.rlvaEnabled.value,
-                            )
-                        },
-                        evaluateSitReach = { sitTargetId ->
-                            host.session.queryRlvaSitReach(
-                                targetId = sitTargetId,
-                                rlvaEnabled = host.rlvaEnabled.value,
-                            )
-                        },
-                        canSit = host.session.rlva.canSit(),
-                        isSeated = host.session.isSeated.value,
-                        canUnsit = host.session.rlva.canUnsit(),
-                        onSit = { sitTargetId, sitOffset ->
-                            var sat = false
-                            val _ = runConnectedSessionAction(
-                                session = host.session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { disconnectedBanner = it },
-                            ) {
-                                sat = host.session.sitOn(sitTargetId, sitOffset)
-                            }
-                            sat
-                        },
-                        onTouch = {
-                            var touched = false
-                            val _ = runConnectedSessionAction(
-                                session = host.session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { disconnectedBanner = it },
-                            ) {
-                                touched = host.session.touchObject(
-                                    hit.obj.localId,
-                                    hit.faceIndex,
-                                    hit.worldPoint,
-                                    hit.uv,
-                                    hit.st,
-                                    hit.normal,
-                                    hit.binormal,
-                                )
-                            }
-                            touched
-                        },
-                        disconnectedBannerProvider = { disconnectedBanner },
-                        onPay = { payTargetId ->
-                            selectedPick = null
-                            sharedMediaTarget = null
-                            quickBuyTarget = null
-                            val ownerId = props?.ownerId?.takeIf { it != UUID(0L, 0L) } ?: liveObj.ownerId
-                            host.openPaymentModal(
-                                PaymentTarget.InWorldObject(
-                                    id = payTargetId,
-                                    name = label,
-                                    localId = liveObj.localId,
-                                    ownerId = ownerId,
-                                ),
-                            )
-                        },
-                        onBuy = { _ ->
-                            selectedPick = null
-                            sharedMediaTarget = null
-                            activeTool = ActiveWorldTool.NONE
-                            val resolvedHit = resolveLinksetRootHit(host.session.scene, hit, liveObj)
-                            if (resolvedHit.obj.localId != hit.obj.localId) {
-                                val _ = runConnectedSessionAction(host.session) {
-                                    host.session.requestObjectProperties(
-                                        resolvedHit.obj.localId,
-                                        resolvedHit.fullId ?: resolvedHit.obj.fullId,
-                                    )
-                                }
-                            }
-                            quickBuyTarget = resolvedHit
-                        },
-                        onOpenContents = {
-                            sharedMediaTarget = null
-                            quickBuyTarget = null
-                            buildEditLinkedMode = false
-                            val resolvedObj = host.session.scene.linksetRoot(hit.obj) ?: hit.obj
-                            val resolvedHit = if (resolvedObj.localId == hit.obj.localId) {
-                                hit
-                            } else {
-                                hit.copy(obj = resolvedObj, fullId = resolvedObj.fullId, faceIndex = -1)
-                            }
-                            buildStudioTarget = resolvedHit to BuildStudioTab.CONTENTS
-                            buildMultiSelectedIds = listOf(resolvedObj.localId)
-                            if (resolvedObj.localId != hit.obj.localId) {
-                                val _ = runConnectedSessionAction(host.session) {
-                                    host.session.inspectObject(resolvedObj.localId)
-                                }
-                            }
-                            openTool(ActiveWorldTool.BUILD_STUDIO)
-                        },
-                        onPlayMedia = {
-                            val parcelMediaUrl = host.session.parcelMedia.value?.url?.takeIf { it.isNotBlank() }
-                            if (parcelMediaUrl != null) {
-                                val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
-                                host.parcelAudio.toggleMediaPlayback()
-                                if (wasPlaying) ctx.getString(R.string.world_screen_parcel_media_stopped) else ctx.getString(R.string.world_screen_parcel_media_playing)
-                            } else {
-                                ctx.getString(R.string.world_screen_parcel_media_none_available)
-                            }
-                        },
-                        onOpenMedia = {
-                            val resolvedMedia = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
-                            if (resolvedMedia != null) {
-                                selectedPick = null
-                                quickBuyTarget = null
-                                activeTool = ActiveWorldTool.NONE
-                                sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = resolvedMedia.faceIndex)
-                                null
-                            } else {
-                                val safeUrl = validatedExternalParcelMediaUrl(
-                                    host.session.parcelMedia.value?.url.orEmpty(),
-                                )
-                                if (safeUrl != null) {
-                                    val opened = runCatching {
-                                        ctx.startActivity(
-                                            Intent(Intent.ACTION_VIEW, safeUrl.toUri())
-                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                                        )
-                                    }.isSuccess
-                                    if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
-                                } else {
-                                    ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
-                                }
-                            }
-                        },
-                        onZoom = {
-                            renderer.cameraRig.focusOn(
-                                CameraFocusTarget(
-                                    fallbackPosition = hit.worldPoint,
-                                    localId = liveObj.localId,
-                                    fullId = liveObj.fullId,
-                                    displayName = label.takeIf { it.isNotBlank() },
-                                ),
-                            )
-                        },
-                    )
-                    if (outcome.performHaptic) {
+                    val focusMedia = if (firstClickMedia == null) {
+                        SharedMediaLogic.shouldFocusSharedMediaOnFirstClick(
+                            obj = liveObj,
+                            pickedFaceIndex = hit.faceIndex,
+                            mediaImpl = mediaImpl,
+                            settingAllows = mediaEnabled,
+                            isOwner = isOwner,
+                            isGroupMember = isGroupMember,
+                        )
+                    } else {
+                        null
+                    }
+                    if (firstClickMedia != null) {
                         LinkpointHaptics.perform(
                             view = surfaceViewRef ?: hostWindowView,
-                            effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
+                            effect = HapticEffect.VIEWPORT_PICK,
                             enabled = host.hapticFeedbackEnabled.value,
                         )
+                        quickTouchBanner = null
+                        selectedPick = null
+                        quickBuyTarget = null
+                        activeTool = ActiveWorldTool.NONE
+                        sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = firstClickMedia.faceIndex)
+                    } else if (focusMedia != null && targetId != null) {
+                        host.session.focusObjectMedia(targetId, focusMedia.faceIndex)
+                        LinkpointHaptics.perform(
+                            view = surfaceViewRef ?: hostWindowView,
+                            effect = HapticEffect.VIEWPORT_PICK,
+                            enabled = host.hapticFeedbackEnabled.value,
+                        )
+                        quickTouchBanner = hit to "Media focused — tap again to open"
+                    } else {
+                        host.session.clearObjectMediaFocus()
+                        val props = host.session.objectPropertiesFor(hit.obj.localId, targetId)
+                        val label = props?.name?.takeIf { it.isNotBlank() }
+                            ?: targetId?.let { host.session.knownName(it) }?.takeIf { it.isNotBlank() }
+                            ?: ctx.getString(R.string.world_unnamed_object)
+                        val disconnectedMsg = ctx.getString(R.string.shell_reconnecting_action_unavailable)
+                        var disconnectedBanner: String? = null
+                        val outcome = dispatchQuickTouch(
+                            hit = hit,
+                            liveObj = liveObj,
+                            scene = host.session.scene,
+                            label = label,
+                            rlvaEnabled = host.rlvaEnabled.value,
+                            evaluateTouchReach = {
+                                host.session.queryRlvaTouchReach(
+                                    localId = hit.obj.localId,
+                                    position = hit.worldPoint,
+                                    rlvaEnabled = host.rlvaEnabled.value,
+                                )
+                            },
+                            evaluateSitReach = { sitTargetId ->
+                                host.session.queryRlvaSitReach(
+                                    targetId = sitTargetId,
+                                    rlvaEnabled = host.rlvaEnabled.value,
+                                )
+                            },
+                            canSit = host.session.rlva.canSit(),
+                            isSeated = host.session.isSeated.value,
+                            canUnsit = host.session.rlva.canUnsit(),
+                            onSit = { sitTargetId, sitOffset ->
+                                var sat = false
+                                val _ = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { disconnectedBanner = it },
+                                ) {
+                                    sat = host.session.sitOn(sitTargetId, sitOffset)
+                                }
+                                sat
+                            },
+                            onTouch = {
+                                var touched = false
+                                val _ = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { disconnectedBanner = it },
+                                ) {
+                                    touched = host.session.touchObject(
+                                        hit.obj.localId,
+                                        hit.faceIndex,
+                                        hit.worldPoint,
+                                        hit.uv,
+                                        hit.st,
+                                        hit.normal,
+                                        hit.binormal,
+                                    )
+                                }
+                                touched
+                            },
+                            disconnectedBannerProvider = { disconnectedBanner },
+                            onPay = { payTargetId ->
+                                selectedPick = null
+                                sharedMediaTarget = null
+                                quickBuyTarget = null
+                                val ownerId = props?.ownerId?.takeIf { it != UUID(0L, 0L) } ?: liveObj.ownerId
+                                host.openPaymentModal(
+                                    PaymentTarget.InWorldObject(
+                                        id = payTargetId,
+                                        name = label,
+                                        localId = liveObj.localId,
+                                        ownerId = ownerId,
+                                    ),
+                                )
+                            },
+                            onBuy = { _ ->
+                                selectedPick = null
+                                sharedMediaTarget = null
+                                activeTool = ActiveWorldTool.NONE
+                                val resolvedHit = resolveLinksetRootHit(host.session.scene, hit, liveObj)
+                                if (resolvedHit.obj.localId != hit.obj.localId) {
+                                    val _ = runConnectedSessionAction(host.session) {
+                                        host.session.requestObjectProperties(
+                                            resolvedHit.obj.localId,
+                                            resolvedHit.fullId ?: resolvedHit.obj.fullId,
+                                        )
+                                    }
+                                }
+                                quickBuyTarget = resolvedHit
+                            },
+                            onOpenContents = {
+                                sharedMediaTarget = null
+                                quickBuyTarget = null
+                                buildEditLinkedMode = false
+                                val resolvedObj = host.session.scene.linksetRoot(hit.obj) ?: hit.obj
+                                val resolvedHit = if (resolvedObj.localId == hit.obj.localId) {
+                                    hit
+                                } else {
+                                    hit.copy(obj = resolvedObj, fullId = resolvedObj.fullId, faceIndex = -1)
+                                }
+                                buildStudioTarget = resolvedHit to BuildStudioTab.CONTENTS
+                                buildMultiSelectedIds = listOf(resolvedObj.localId)
+                                if (resolvedObj.localId != hit.obj.localId) {
+                                    val _ = runConnectedSessionAction(host.session) {
+                                        host.session.inspectObject(resolvedObj.localId)
+                                    }
+                                }
+                                openTool(ActiveWorldTool.BUILD_STUDIO)
+                            },
+                            onPlayMedia = {
+                                val parcelMediaUrl = host.session.parcelMedia.value?.url?.takeIf { it.isNotBlank() }
+                                if (parcelMediaUrl != null) {
+                                    val wasPlaying = host.parcelAudio.state.value.isMediaPlaying
+                                    host.parcelAudio.toggleMediaPlayback()
+                                    if (wasPlaying) ctx.getString(R.string.world_screen_parcel_media_stopped) else ctx.getString(R.string.world_screen_parcel_media_playing)
+                                } else {
+                                    ctx.getString(R.string.world_screen_parcel_media_none_available)
+                                }
+                            },
+                            onOpenMedia = {
+                                val resolvedMedia = SharedMediaLogic.resolveMediaFace(liveObj, hit.faceIndex)
+                                if (resolvedMedia != null) {
+                                    selectedPick = null
+                                    quickBuyTarget = null
+                                    activeTool = ActiveWorldTool.NONE
+                                    sharedMediaTarget = SharedMediaTarget(hit = hit, faceIndex = resolvedMedia.faceIndex)
+                                    null
+                                } else {
+                                    val safeUrl = validatedExternalParcelMediaUrl(
+                                        host.session.parcelMedia.value?.url.orEmpty(),
+                                    )
+                                    if (safeUrl != null) {
+                                        val opened = runCatching {
+                                            ctx.startActivity(
+                                                Intent(Intent.ACTION_VIEW, safeUrl.toUri())
+                                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                                            )
+                                        }.isSuccess
+                                        if (opened) ctx.getString(R.string.world_screen_parcel_media_opening) else ctx.getString(R.string.world_screen_parcel_media_unable_open)
+                                    } else {
+                                        ctx.getString(R.string.world_screen_parcel_media_no_media_on, label)
+                                    }
+                                }
+                            },
+                            onZoom = {
+                                renderer.cameraRig.focusOn(
+                                    CameraFocusTarget(
+                                        fallbackPosition = hit.worldPoint,
+                                        localId = liveObj.localId,
+                                        fullId = liveObj.fullId,
+                                        displayName = label.takeIf { it.isNotBlank() },
+                                    ),
+                                )
+                            },
+                        )
+                        if (outcome.performHaptic) {
+                            LinkpointHaptics.perform(
+                                view = surfaceViewRef ?: hostWindowView,
+                                effect = HapticEffect.VIEWPORT_QUICK_TOUCH,
+                                enabled = host.hapticFeedbackEnabled.value,
+                            )
+                        }
+                        quickTouchBanner = outcome.bannerMessage?.let { hit to it.asString(ctx) }
                     }
-                    quickTouchBanner = outcome.bannerMessage?.let { hit to it.asString(ctx) }
-                }
-            } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
-                host.session.clearObjectMediaFocus()
-                val (resolvedObj, filterEval) = evaluateBuildPick(hit)
-                if (!filterEval.allowed) {
-                    rejectFilteredBuildPick(hit, filterEval)
+                } else if (activeTool == ActiveWorldTool.BUILD_STUDIO && !hit.isAvatar) {
+                    host.session.clearObjectMediaFocus()
+                    val (resolvedObj, filterEval) = evaluateBuildPick(hit)
+                    if (!filterEval.allowed) {
+                        rejectFilteredBuildPick(hit, filterEval)
+                    } else {
+                        LinkpointHaptics.perform(
+                            view = surfaceViewRef ?: hostWindowView,
+                            effect = HapticEffect.VIEWPORT_PICK,
+                            enabled = host.hapticFeedbackEnabled.value,
+                        )
+                        if (buildMultiSelectMode) {
+                            val tappedId = resolvedObj.localId
+                            buildMultiSelectedIds = if (tappedId in buildMultiSelectedIds) {
+                                val remaining = buildMultiSelectedIds.filterNot { it == tappedId }
+                                if (remaining.isEmpty()) listOf(tappedId) else remaining
+                            } else {
+                                buildMultiSelectedIds + tappedId
+                            }
+                            buildStudioTarget = hit to (buildStudioTarget?.second ?: BuildStudioTab.CREATE)
+                        } else {
+                            val liveObj = host.session.scene.get(hit.obj.localId) ?: hit.obj
+                            val resolvedFace = if (resolvedObj.localId == liveObj.localId) hit.faceIndex else -1
+                            selectBuildStudioObject(
+                                nextObj = resolvedObj,
+                                faceIndex = resolvedFace,
+                                tab = buildStudioTarget?.second ?: BuildStudioTab.OBJECT,
+                            )
+                        }
+                        quickTouchBanner = null
+                    }
                 } else {
+                    host.session.clearObjectMediaFocus()
                     LinkpointHaptics.perform(
                         view = surfaceViewRef ?: hostWindowView,
                         effect = HapticEffect.VIEWPORT_PICK,
                         enabled = host.hapticFeedbackEnabled.value,
                     )
-                    if (buildMultiSelectMode) {
-                        val tappedId = resolvedObj.localId
-                        buildMultiSelectedIds = if (tappedId in buildMultiSelectedIds) {
-                            val remaining = buildMultiSelectedIds.filterNot { it == tappedId }
-                            if (remaining.isEmpty()) listOf(tappedId) else remaining
-                        } else {
-                            buildMultiSelectedIds + tappedId
-                        }
-                        buildStudioTarget = hit to (buildStudioTarget?.second ?: BuildStudioTab.CREATE)
-                    } else {
-                        val liveObj = host.session.scene.get(hit.obj.localId) ?: hit.obj
-                        val resolvedFace = if (resolvedObj.localId == liveObj.localId) hit.faceIndex else -1
-                        selectBuildStudioObject(
-                            nextObj = resolvedObj,
-                            faceIndex = resolvedFace,
-                            tab = buildStudioTarget?.second ?: BuildStudioTab.OBJECT,
-                        )
-                    }
                     quickTouchBanner = null
+                    openPick(hit)
                 }
-            } else {
-                host.session.clearObjectMediaFocus()
+            }
+        }
+        renderer.onWorldTerrainTap = { terrainPoint ->
+            if (activeTool == ActiveWorldTool.BUILD_STUDIO && gizmoMode == GizmoMode.MEASURE) {
+                pinMeasurePoint(terrainPoint)
                 LinkpointHaptics.perform(
                     view = surfaceViewRef ?: hostWindowView,
                     effect = HapticEffect.VIEWPORT_PICK,
                     enabled = host.hapticFeedbackEnabled.value,
                 )
                 quickTouchBanner = null
-                openPick(hit)
             }
         }
         renderer.onStylusContextMenu = { hit ->

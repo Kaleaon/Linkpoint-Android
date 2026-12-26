@@ -35,6 +35,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -218,7 +219,7 @@ class RoutingParityAndSplitCockpitComposeTest {
     fun splitCockpitFocusRequestFocusesDockedPaneAndControllerEscapeReturnsToViewport() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.worldInput.textInputFocused = false
+        assertFalse(host.worldInput.textInputFocused)
         host.worldInput.overlayOpen = false
         var selectedPane by mutableStateOf(SplitCockpitPane.SEARCH)
         var focusNonce by mutableIntStateOf(0)
@@ -258,11 +259,11 @@ class RoutingParityAndSplitCockpitComposeTest {
 
         // While a text input or modal overlay is active, return-to-viewport must not hijack ButtonB.
         val countBeforeTextFocus = returnToViewportCount
-        host.worldInput.textInputFocused = true
-        val _ = toolsTrigger.performKeyInput { pressKey(Key.ButtonB) }
-        composeRule.waitForIdle()
-        assertEquals(countBeforeTextFocus, returnToViewportCount)
-        host.worldInput.textInputFocused = false
+        host.worldInput.acquireTextInputFocus().use {
+            val _ = toolsTrigger.performKeyInput { pressKey(Key.ButtonB) }
+            composeRule.waitForIdle()
+            assertEquals(countBeforeTextFocus, returnToViewportCount)
+        }
     }
 
     @Test

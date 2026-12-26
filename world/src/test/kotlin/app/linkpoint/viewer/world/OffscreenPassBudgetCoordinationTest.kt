@@ -200,20 +200,157 @@ class OffscreenPassBudgetCoordinationTest {
         assertEquals(1, refractionFramesSinceRedraw)
         assertEquals(1, mirrorFramesSinceRedraw)
 
-        // When refraction is deferred and particles are active, resolveParticleSceneDepthPlan
-        // still selects SceneDepthPass (Requirement 9).
+        // When refraction is deferred on a frame where RefractionPass already holds a valid cached
+        // depth texture, resolveParticleSceneDepthPlan reuses REFRACTION_DEPTH, skips SceneDepthPass,
+        // and releases any duplicate SceneDepthPass target.
         val depthDecision = resolveParticleSceneDepthPlan(
             hasActiveParticles = true,
             deviceTier = DeviceTier.STANDARD,
             batterySaverEnabled = false,
             conserveBudget = false,
-            refractionRedrawnThisFrame = redrawRefraction,
+            refractionActiveAndValid = true,
             hasRefractionDepthTexture = true,
             sceneDepthPassHasViewportSize = true,
             sceneDepthPassReady = true,
+            redrawSceneDepthThisFrame = false,
+            hasValidSceneDepthTexture = true,
         )
-        assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, depthDecision.source)
-        assertTrue(depthDecision.shouldRunSceneDepthPass)
+        assertEquals(ParticleSceneDepthSource.REFRACTION_DEPTH, depthDecision.source)
+        assertFalse(depthDecision.shouldRunSceneDepthPass)
+        assertTrue(depthDecision.shouldReleaseSceneDepthTarget)
+    }
+
+    @Test
+    fun coordinatorBudgetsSceneDepthPassUnderFullBalancedModerateLoadAndGpuBackpressure() {
+        val coordinator = OffscreenPassFrameCoordinator()
+
+        // Under gpuBackpressure, budgetCap = 0 -> optional SCENE_DEPTH is deferred.
+        val backpressurePlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = true,
+                sceneDepthEligible = true,
+                sceneDepthMissingTarget = true,
+            ),
+        )
+        assertEquals(0, backpressurePlan.budgetCapUnits)
+        assertEquals(0, backpressurePlan.usedCostUnits)
+        assertTrue(backpressurePlan.isDeferred(OffscreenPassKind.SCENE_DEPTH))
+
+        // Under CONSERVE, budgetCap = 0 -> SCENE_DEPTH is deferred.
+        val conservePlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = false,
+                sceneDepthEligible = true,
+                sceneDepthMissingTarget = false,
+            ),
+        )
+        assertEquals(0, conservePlan.budgetCapUnits)
+        assertTrue(conservePlan.isDeferred(OffscreenPassKind.SCENE_DEPTH))
+
+        // Under BALANCED (1 unit) or moderateLoad (1 unit), SCENE_DEPTH shares the 1-unit cap
+        // with other offscreen passes and never exceeds budgetCap.
+        coordinator.reset()
+        val balancedPlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = false,
+                planarMirrorEligible = true,
+                sceneDepthEligible = true,
+                projectorShadowEligible = true,
+            ),
+        )
+        assertEquals(1, balancedPlan.budgetCapUnits)
+        assertEquals(1, balancedPlan.usedCostUnits)
+        assertEquals(setOf(OffscreenPassKind.PLANAR_MIRROR), balancedPlan.executedPasses)
+        assertTrue(balancedPlan.isDeferred(OffscreenPassKind.SCENE_DEPTH))
+
+        // On the next frame under moderateLoad (1 unit), deferred SCENE_DEPTH advances ahead of
+        // freshly-eligible passes due to deferral-age fairness.
+        val moderatePlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = true,
+                gpuBackpressure = false,
+                planarMirrorEligible = true,
+                sceneDepthEligible = true,
+            ),
+        )
+        assertEquals(1, moderatePlan.budgetCapUnits)
+        assertEquals(1, moderatePlan.usedCostUnits)
+        assertEquals(setOf(OffscreenPassKind.SCENE_DEPTH), moderatePlan.executedPasses)
+        assertTrue(moderatePlan.isDeferred(OffscreenPassKind.PLANAR_MIRROR))
+
+        // Under FULL (2 units), SCENE_DEPTH executes alongside another 1-unit camera pass.
+        coordinator.reset()
+        val fullPlan = coordinator.planFrame(
+            OffscreenFramePassCandidates(
+                deviceTier = DeviceTier.HIGH_END,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+                powerPolicy = FilamentPowerLoadPolicy(),
+                moderateLoad = false,
+                gpuBackpressure = false,
+                planarMirrorEligible = true,
+                sceneDepthEligible = true,
+                localProbeEligible = true,
+            ),
+        )
+        assertEquals(2, fullPlan.budgetCapUnits)
+        assertEquals(2, fullPlan.usedCostUnits)
+        assertEquals(
+            setOf(OffscreenPassKind.PLANAR_MIRROR, OffscreenPassKind.SCENE_DEPTH),
+            fullPlan.executedPasses,
+        )
+        assertTrue(fullPlan.isDeferred(OffscreenPassKind.LOCAL_PROBE))
+    }
+
+    @Test
+    fun unbindBeforeWriteOrderingIsPreservedBeforeSceneDepthAndRefractionPasses() {
+        val events = mutableListOf<String>()
+        val refractionDepth = "refraction_depth"
+        val sceneDepth = "scene_depth"
+        var boundDepth: String? = sceneDepth
+
+        // Frame with active particles in a dry region where coordinator grants SCENE_DEPTH redraw:
+        // particle depth must be unbound before sceneDepthPass.render and rebound afterward.
+        val decision = resolveParticleSceneDepthPlan(
+            hasActiveParticles = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionActiveAndValid = false,
+            hasRefractionDepthTexture = false,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = true,
+            redrawSceneDepthThisFrame = true,
+            hasValidSceneDepthTexture = true,
+        )
+        assertTrue(decision.shouldRunSceneDepthPass)
+        if (decision.shouldRunSceneDepthPass) {
+            boundDepth = null
+            events += "unbindParticleDepth"
+            events += "renderSceneDepthPass"
+        }
+        boundDepth = selectParticleSceneDepthTexture(decision, refractionDepth, sceneDepth)
+        events += "bindParticleDepth:$boundDepth"
+
+        assertEquals(
+            listOf("unbindParticleDepth", "renderSceneDepthPass", "bindParticleDepth:scene_depth"),
+            events,
+        )
+        assertSame(sceneDepth, boundDepth)
     }
 
     @Test

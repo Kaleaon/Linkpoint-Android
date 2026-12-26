@@ -38,6 +38,15 @@ class TextureLifecycleGuardTest {
                 File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
             )
 
+            "Materials.kt" -> listOf(
+                f,
+                File(f.parentFile, "MaterialBindingLogic.kt"),
+                File(f.parentFile, "MaterialLightingAndFog.kt"),
+                File(f.parentFile, "MaterialLifecycleLogic.kt"),
+                File(f.parentFile, "MaterialsFaceInstances.kt"),
+                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
+            )
+
             else -> listOf(f)
         }
         return files.joinToString("\n") { it.readText() }
@@ -67,8 +76,8 @@ class TextureLifecycleGuardTest {
         assertTrue("Materials tracks textureBindings map", src.contains("IdentityHashMap<Texture, ArrayList<BoundTextureSlot>>"))
         assertTrue("Materials exposes onBeforeDestroyTexture", src.contains("fun onBeforeDestroyTexture(oldTexture: Texture, replacement: Texture?)"))
         assertTrue("Materials initializes uProjMap to white", src.contains("mi.setParameter(\"uProjMap\", white, sampler)"))
-        val reprojectStart = src.indexOf("fun reproject(")
-        val reprojectEnd = src.indexOf("fun reamblit(")
+        val reprojectStart = src.indexOf("fun Materials.reprojectInternal(")
+        val reprojectEnd = src.indexOf("fun Materials.reamblitImpl(")
         assertTrue("reproject located before reamblit", reprojectStart in 0 until reprojectEnd)
         val reprojectBody = src.substring(reprojectStart, reprojectEnd)
         assertTrue(

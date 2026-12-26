@@ -78,26 +78,26 @@ class PlanetRendererLifecycleTest {
         )
 
         val createdBody = src.substring(createdStart, changedStart)
-        val createdGuardAt = createdBody.indexOf("if (destroyed || !holder.surface.isValid) return")
+        val createdGuardAt = createdBody.indexOf("if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return")
         val createSwapChainAt = createdBody.indexOf("engine.createSwapChain(")
         assertTrue(
-            "surfaceCreated guards on destroyed and holder.surface.isValid before creating SwapChain",
+            "surfaceCreated guards with SurfaceCallbackPolicy.shouldHandleCallback before creating SwapChain",
             createdGuardAt in 0 until createSwapChainAt,
         )
 
         val changedBody = src.substring(changedStart, destroyedStart)
-        val changedGuardAt = changedBody.indexOf("if (destroyed) return")
+        val changedGuardAt = changedBody.indexOf("if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return")
         val setViewportAt = changedBody.indexOf("view.viewport =")
         assertTrue(
-            "surfaceChanged guards on destroyed before updating viewport",
+            "surfaceChanged guards with SurfaceCallbackPolicy.shouldHandleCallback before updating viewport",
             changedGuardAt in 0 until setViewportAt,
         )
 
         val destroyedBody = src.substring(destroyedStart, doFrameStart)
-        val destroyedGuardAt = destroyedBody.indexOf("if (destroyed) return")
+        val destroyedGuardAt = destroyedBody.indexOf("if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return")
         val removeCallbackAt = destroyedBody.indexOf("Choreographer.getInstance().removeFrameCallback(this)")
         assertTrue(
-            "surfaceDestroyed guards on destroyed before removing Choreographer callback",
+            "surfaceDestroyed guards with SurfaceCallbackPolicy.shouldHandleCallback before removing Choreographer callback",
             destroyedGuardAt in 0 until removeCallbackAt,
         )
     }

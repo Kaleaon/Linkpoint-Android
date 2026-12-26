@@ -170,7 +170,7 @@ class PlacesAndMapSearchTest {
         val mapSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt")
         val placesSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt")
         val rootSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
-        val hostSrc = readRepoFile("app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
+        val hostSrc = readRepoFile("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
 
         assertTrue(mapSrc.contains("searchRegionsByName("))
         assertTrue(mapSrc.contains("map_find_button"))

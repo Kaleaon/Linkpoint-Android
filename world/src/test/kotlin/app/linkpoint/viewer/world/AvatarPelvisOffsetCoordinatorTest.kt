@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.scene.AvatarAnimations
+import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.IndexedJointPosOverrides
 import app.linkpoint.core.scene.LlMesh
@@ -402,5 +404,99 @@ class AvatarPelvisOffsetCoordinatorTest {
         val resetPose = filamentCoordinator.poseFor(avatar.localId)!!
         val resetEyeMidZ = 0.5f * (resetPose.jointPosition("mEyeLeft").z + resetPose.jointPosition("mEyeRight").z)
         assertEquals(resetEyeMidZ, filamentCoordinator.eyeOffsetZ(avatar, scene), 1e-4f)
+    }
+
+    @Test
+    fun seatedCustomPoseKeepsStandMotionAndAlignedEyeOffsetWhileDefaultSitFallsBackToSit() {
+        val scene = SceneStore()
+        val coordinator = SharedAvatarPoseCoordinator()
+        val selfId = UUID.randomUUID()
+        val seat = SimObject(
+            localId = 50L,
+            fullId = UUID.randomUUID(),
+            parentId = 0L,
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 0.5f),
+        )
+        val avatar = SimObject(
+            localId = 51L,
+            fullId = selfId,
+            parentId = seat.localId,
+            pcode = PCode.AVATAR,
+            position = Vec3(0f, 0f, 0.5f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.45f, 0.6f, AvatarRig.REST_HEIGHT),
+        )
+        scene.putForTest(seat)
+        scene.putForTest(avatar)
+
+        val customPoseId = UUID.randomUUID()
+        scene.applyAvatarAnimation(selfId, listOf(customPoseId))
+
+        // Spawn pass: seated avatar with custom non-built-in animation stays STAND with aligned eyeOffsetZ.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            ownAvatarId = selfId,
+        )
+        val st = coordinator.stateFor(avatar.localId)!!
+        val expectedStandPose = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+        )
+        val expectedStandEyeZ = AvatarRig.eyeOffsetZ(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.STAND,
+        )
+        assertEquals(AvatarMotionPose.STAND, st.motion)
+        assertEquals(expectedStandPose.pelvisZ, st.pose.pelvisZ, 1e-4f)
+        assertEquals(expectedStandEyeZ, coordinator.eyeOffsetZ(avatar, scene, isSeated = true), 1e-4f)
+        val renderedEyeMidZ = 0.5f * (st.pose.jointPosition("mEyeLeft").z + st.pose.jointPosition("mEyeRight").z)
+        assertEquals(renderedEyeMidZ, coordinator.eyeOffsetZ(avatar, scene, isSeated = true), 1e-4f)
+
+        // Per-frame update with empty active animations falls back to SIT and procedural sit pelvis/eye height.
+        scene.applyAvatarAnimation(selfId, emptyList())
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            ownAvatarId = selfId,
+        )
+        val expectedSitPose = AvatarRig.computePose(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.SIT,
+        )
+        val expectedSitEyeZ = AvatarRig.eyeOffsetZ(
+            avatarScaleZ = AvatarRig.REST_HEIGHT,
+            motion = AvatarMotionPose.SIT,
+        )
+        assertEquals(AvatarMotionPose.SIT, st.motion)
+        assertEquals(expectedSitPose.pelvisZ, st.pose.pelvisZ, 1e-4f)
+        assertEquals(expectedSitEyeZ, coordinator.eyeOffsetZ(avatar, scene, isSeated = true), 1e-4f)
+
+        // Built-in ANIM_AGENT_SIT alongside a custom animation still reports SIT from AvatarAnimations.classify.
+        scene.applyAvatarAnimation(selfId, listOf(AvatarAnimations.PRIM_SIT_ID, customPoseId))
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_032_000_000L,
+            ownAvatarId = selfId,
+        )
+        assertEquals(AvatarMotionPose.SIT, st.motion)
+
+        // Stopping ANIM_AGENT_SIT and leaving only the custom pose returns to STAND on per-frame update.
+        scene.applyAvatarAnimation(selfId, listOf(customPoseId))
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_048_000_000L,
+            ownAvatarId = selfId,
+        )
+        assertEquals(AvatarMotionPose.STAND, st.motion)
+        assertEquals(expectedStandPose.pelvisZ, st.pose.pelvisZ, 1e-4f)
+        assertEquals(expectedStandEyeZ, coordinator.eyeOffsetZ(avatar, scene, isSeated = true), 1e-4f)
     }
 }

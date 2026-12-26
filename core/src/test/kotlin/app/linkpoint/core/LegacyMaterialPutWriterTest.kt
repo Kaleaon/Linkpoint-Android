@@ -289,4 +289,171 @@ class LegacyMaterialPutWriterTest {
             }
         }
     }
+
+    @Test
+    fun commitLegacyFaceMaterialsBatchEncodesMultiPrimPutPreservesCapUrlsAndGuardsSyntheticAndConcurrency() = runBlocking {
+        for (capUrl in listOf("https://sim.test/cap/render-materials", "http://opensim.test:9000/CAPS/rm/")) {
+            val sim = FakeSim()
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val putRequests = ArrayList<Pair<String, ByteArray>>()
+            val gateStarted = CompletableDeferred<Unit>()
+            val gateRelease = CompletableDeferred<Unit>()
+            var blockNextPut = false
+
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = when (url) {
+                    "https://sim.test/seed" -> HttpResponse(
+                        200,
+                        Llsd.toXml(mapOf("RenderMaterials" to capUrl)).toByteArray(),
+                    )
+
+                    else -> HttpResponse(404, ByteArray(0))
+                }
+
+                override suspend fun put(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse {
+                    putRequests += url to body
+                    if (blockNextPut) {
+                        blockNextPut = false
+                        val _ = gateStarted.complete(Unit)
+                        gateRelease.await()
+                    }
+                    return HttpResponse(200, Llsd.toXml(mapOf("Zipped" to ByteArray(0))).toByteArray())
+                }
+            }
+
+            val session = createTestViewerSession(
+                http = http,
+                scope = scope,
+                endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+            )
+            val fetcher = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { session.capabilities.value["RenderMaterials"] },
+            )
+            try {
+                val login = LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = UUID.randomUUID().toString(),
+                    secureSessionId = "",
+                    circuitCode = 78,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "https://sim.test/seed",
+                    firstName = "Batch",
+                    lastName = "Tester",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    inventorySkeleton = emptyList(),
+                    mfaHash = null,
+                    raw = emptyMap(),
+                )
+                session.connect(login)
+                val _ = session.capabilities.awaitState(what = "RenderMaterials") {
+                    "RenderMaterials" in it
+                }
+                assertEquals(capUrl, session.capabilities.value["RenderMaterials"])
+
+                val validMatA = LegacyMaterial(
+                    diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+                    normMap = normId,
+                    specMap = specId,
+                    specExp = 140,
+                    envIntensity = 64,
+                )
+                val validMatB = LegacyMaterial(
+                    diffuseAlphaMode = LegacyAlphaMode.MASK,
+                    alphaMaskCutoff = 110,
+                    normMap = specId,
+                    specExp = 90,
+                    envIntensity = 32,
+                )
+
+                // A batch containing any synthetic local texture UUID must be rejected before HTTP PUT.
+                val syntheticUuid = LocalTextureRegistry.generateSyntheticUuid(2L, 1_700_000_000_000L)
+                val syntheticMat = LegacyMaterial(specMap = syntheticUuid)
+                assertFalse(
+                    session.commitLegacyFaceMaterialsBatch(
+                        entries = listOf(
+                            LegacyMaterialPutEntry(localId = 5001L, face = 0, material = validMatA),
+                            LegacyMaterialPutEntry(localId = 5002L, face = 1, material = syntheticMat),
+                        ),
+                        legacyMaterialFetcher = fetcher,
+                    ),
+                )
+                assertTrue(putRequests.isEmpty())
+
+                // Multi-prim batch encodes all localId/face entries into a single FullMaterialsPerFace PUT.
+                assertTrue(
+                    session.commitLegacyFaceMaterialsBatch(
+                        entries = listOf(
+                            LegacyMaterialPutEntry(localId = 5001L, face = 0, material = validMatA),
+                            LegacyMaterialPutEntry(localId = 5001L, face = 2, material = validMatA),
+                            LegacyMaterialPutEntry(localId = 5002L, face = 1, material = validMatB),
+                            LegacyMaterialPutEntry(localId = 5003L, face = 0, material = null),
+                        ),
+                        legacyMaterialFetcher = fetcher,
+                    ),
+                )
+                assertEquals(1, putRequests.size)
+                assertEquals(capUrl, putRequests[0].first)
+                val decoded = decodePutEntries(putRequests[0].second)
+                assertEquals(4, decoded.size)
+                assertEquals(
+                    listOf(5001 to 0, 5001 to 2, 5002 to 1, 5003 to 0),
+                    decoded.map { (it["ID"] as Number).toInt() to (it["Face"] as Number).toInt() },
+                )
+                assertTrue(decoded[0].containsKey("Material"))
+                assertTrue(decoded[1].containsKey("Material"))
+                assertTrue(decoded[2].containsKey("Material"))
+                assertFalse(decoded[3].containsKey("Material"))
+
+                // Concurrent overlapping batch commit must be rejected while first PUT is in flight.
+                blockNextPut = true
+                val firstJob = async {
+                    session.commitLegacyFaceMaterialsBatch(
+                        entries = listOf(LegacyMaterialPutEntry(localId = 5001L, face = 1, material = validMatA)),
+                        legacyMaterialFetcher = fetcher,
+                    )
+                }
+                gateStarted.await()
+                assertFalse(
+                    session.commitLegacyFaceMaterialsBatch(
+                        entries = listOf(LegacyMaterialPutEntry(localId = 5002L, face = 2, material = validMatB)),
+                        legacyMaterialFetcher = fetcher,
+                    ),
+                )
+                val _ = gateRelease.complete(Unit)
+                assertTrue(firstJob.await())
+                assertEquals(2, putRequests.size)
+            } finally {
+                scope.cancel()
+                sim.close()
+            }
+        }
+    }
 }

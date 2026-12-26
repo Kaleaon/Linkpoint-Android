@@ -7,12 +7,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -833,5 +838,187 @@ class SavedOutfitContentsListRobolectricTest {
             .assertIsEnabled()
             .performClick()
         assertEquals(1, retryClicks)
+    }
+
+    @Test
+    fun activeSavedOutfitCardShowsCheckedCurrentChipInlineRenameAndCollapsedMetadata() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val inv = sampleInventory()
+        val folder = inv.folders.getValue(outfitFolderId)
+        var wearClicks = 0
+        var renameClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.width(360.dp)) {
+                    SavedOutfitLookbookCard(
+                        host = app.host,
+                        inv = inv,
+                        folder = folder,
+                        isActiveOutfit = true,
+                        isPinned = false,
+                        isExpanded = false,
+                        isLoadingContents = false,
+                        thumbnailRevision = 0L,
+                        onToggleExpand = {},
+                        onTogglePin = {},
+                        onRefreshThumbnail = {},
+                        onWear = { wearClicks++ },
+                        onAdd = {},
+                        onRemove = {},
+                        onRename = { renameClicks++ },
+                        onDelete = {},
+                        compactMode = false,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Collapsed card shows item count and resolved item summary below title.
+        val _ = composeRule.onNodeWithTag("outfit_metadata_$outfitFolderId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("3 items", substring = true)
+            .assertTextContains(jacketTarget.name, substring = true)
+            .assertTextContains(shapeTarget.name, substring = true)
+            .assertTextContains(shadesTarget.name, substring = true)
+
+        // Active primary chip shows checked Current state, >= 48dp height, and remains clickable.
+        val _ = composeRule.onNodeWithTag("outfit_wear_$outfitFolderId")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertIsOn()
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals(app.getString(R.string.world_outfit_lookbook_current_cd, folder.name))
+            .performClick()
+        assertEquals(1, wearClicks)
+
+        // Rename chip is rendered inline with >= 48dp height in INLINE_CHIPS mode.
+        val _ = composeRule.onNodeWithTag("outfit_rename_$outfitFolderId")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, renameClicks)
+
+        // Opening overflow menu must not duplicate Rename.
+        val _ = composeRule.onNodeWithTag("outfit_more_$outfitFolderId")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onAllNodesWithTag("outfit_rename_$outfitFolderId").assertCountEquals(1)
+    }
+
+    @Test
+    fun compactActiveSavedOutfitCardShowsCheckedCurrentChipAndOverflowRename() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val inv = sampleInventory()
+        val folder = inv.folders.getValue(outfitFolderId)
+        var wearClicks = 0
+        var renameClicks = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.width(163.dp)) {
+                    SavedOutfitLookbookCard(
+                        host = app.host,
+                        inv = inv,
+                        folder = folder,
+                        isActiveOutfit = true,
+                        isPinned = false,
+                        isExpanded = false,
+                        isLoadingContents = false,
+                        thumbnailRevision = 0L,
+                        onToggleExpand = {},
+                        onTogglePin = {},
+                        onRefreshThumbnail = {},
+                        onWear = { wearClicks++ },
+                        onAdd = {},
+                        onRemove = {},
+                        onRename = { renameClicks++ },
+                        onDelete = {},
+                        compactMode = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("outfit_wear_$outfitFolderId")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertIsOn()
+            .assertHeightIsAtLeast(48.dp)
+            .assertContentDescriptionEquals(app.getString(R.string.world_outfit_lookbook_current_cd, folder.name))
+            .performClick()
+        assertEquals(1, wearClicks)
+
+        // Rename is hidden in overflow until the menu is opened in COMPACT_WITH_OVERFLOW mode.
+        composeRule.onNodeWithTag("outfit_rename_$outfitFolderId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("outfit_more_$outfitFolderId")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("outfit_rename_$outfitFolderId")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(1, renameClicks)
+    }
+
+    @Test
+    fun unloadedSavedOutfitCardOmitsCollapsedMetadataSubtitle() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val unloadedInv = sampleInventory().copy(
+            items = sampleInventory().items - outfitFolderId,
+            loaded = sampleInventory().loaded - outfitFolderId,
+        )
+        val folder = unloadedInv.folders.getValue(outfitFolderId)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SavedOutfitLookbookCard(
+                    host = app.host,
+                    inv = unloadedInv,
+                    folder = folder,
+                    isActiveOutfit = false,
+                    isPinned = false,
+                    isExpanded = false,
+                    isLoadingContents = false,
+                    thumbnailRevision = 0L,
+                    onToggleExpand = {},
+                    onTogglePin = {},
+                    onRefreshThumbnail = {},
+                    onWear = {},
+                    onAdd = {},
+                    onRemove = {},
+                    onRename = {},
+                    onDelete = {},
+                    compactMode = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("outfit_metadata_$outfitFolderId", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun selectSavedOutfitFoldersToPrefetchSkipsLoadedInFlightFailedAndRespectsBatchLimit() {
+        val ids = (1..12).map { UUID.fromString("00000000-0000-4000-8000-0000000002%02d".format(it)) }
+        val selected = selectSavedOutfitFoldersToPrefetch(
+            savedOutfitIds = ids + ids[0],
+            loadedFolders = setOf(ids[0]),
+            loadingOutfitIds = setOf(ids[1]),
+            failedOutfitIds = setOf(ids[2]),
+            attemptedPrefetchIds = setOf(ids[3]),
+            maxBatchSize = 4,
+        )
+        assertEquals(listOf(ids[4], ids[5], ids[6], ids[7]), selected)
+        assertEquals(emptyList<UUID>(), selectSavedOutfitFoldersToPrefetch(ids, emptySet(), emptySet(), maxBatchSize = 0))
     }
 }

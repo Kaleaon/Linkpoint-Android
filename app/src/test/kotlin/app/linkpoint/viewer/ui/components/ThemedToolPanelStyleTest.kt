@@ -236,8 +236,8 @@ class ThemedToolPanelStyleTest {
             assertFalse("$key BEVEL must have elevatedChrome = false", bevelStyle.elevatedChrome)
         }
 
-        // Brutalist, LCARS, and Metro use NONE shadowPolicy
-        for (key in listOf(LayoutPacks.BRUTALIST.key, LayoutPacks.LCARS.key, LayoutPacks.METRO.key)) {
+        // Brutalist, LCARS, Metro, and Pip-Boy use NONE shadowPolicy
+        for (key in listOf(LayoutPacks.BRUTALIST.key, LayoutPacks.LCARS.key, LayoutPacks.METRO.key, LayoutPacks.PIP_BOY.key)) {
             val style = stylesByKey.getValue(key)
             assertEquals("$key must have ShadowPolicy.NONE", ShadowPolicy.NONE, style.shadowPolicy)
             assertFalse("$key NONE must have elevatedChrome = false", style.elevatedChrome)
@@ -1256,7 +1256,7 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and retains elevated shadow
+        // Pip-Boy (CardStyle.CRT) uses its own 1.3.sp tracking, keeps // subtitles, and resolves flat 0.dp CRT chrome (ShadowPolicy.NONE)
         val pipBoyPack = LayoutPacks.PIP_BOY
         val pipBoyCs = buildLinkpointColorScheme(inkPalette, pipBoyPack)
         val pipBoyExtra = buildLinkpointExtraColors(inkPalette, pipBoyPack)
@@ -1272,7 +1272,7 @@ class ThemedToolPanelStyleTest {
         assertEquals(1.3.sp, pipBoyStyle.titleStyle.letterSpacing)
         assertEquals("// telemetry", pipBoyStyle.formatSubtitle("telemetry"))
         assertEquals(
-            ChromeElevation(tonal = 6.dp, shadow = 8.dp),
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
             chromeElevationFor(
                 shadowPolicy = pipBoyStyle.shadowPolicy,
                 elevatedShadow = 8.dp,
@@ -2783,7 +2783,7 @@ class ThemedToolPanelStyleTest {
             ),
         )
 
-        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.PIP_BOY, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
+        for (pack in listOf(LayoutPacks.COMPACT, LayoutPacks.SKEUOMORPH, LayoutPacks.MAC_AQUA)) {
             val cs = buildLinkpointColorScheme(palette, pack)
             val extra = buildLinkpointExtraColors(palette, pack)
             val style = panelChromeStyle(
@@ -2806,5 +2806,26 @@ class ThemedToolPanelStyleTest {
                 ),
             )
         }
+        val pipBoyCs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY)
+        val pipBoyExtra = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY)
+        val pipBoyStyle = panelChromeStyle(
+            pack = LayoutPacks.PIP_BOY,
+            accentColor = pipBoyCs.primary,
+            colorScheme = pipBoyCs,
+            typography = typo,
+            extra = pipBoyExtra,
+        )
+        assertFalse("pipboy must keep suppressTonalElevation = false", pipBoyStyle.suppressTonalElevation)
+        assertEquals(
+            "pipboy uses ShadowPolicy.NONE so panel/HUD elevation must resolve flat 0.dp",
+            ChromeElevation(tonal = 0.dp, shadow = 0.dp),
+            chromeElevationFor(
+                shadowPolicy = pipBoyStyle.shadowPolicy,
+                elevatedShadow = 8.dp,
+                bevelShadow = 2.dp,
+                flatOverlayChrome = pipBoyStyle.flatOverlayChrome,
+                suppressTonalElevation = pipBoyStyle.suppressTonalElevation,
+            ),
+        )
     }
 }

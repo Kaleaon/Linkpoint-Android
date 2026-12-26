@@ -49,6 +49,7 @@ object SpatialPinCodec {
         sb.append(HEADER_V1).append('\n')
         for (pin in pins) {
             val clean = pin.sanitized()
+            if (clean.id.mostSignificantBits == 0L && clean.id.leastSignificantBits == 0L) continue
             sb.append(clean.id).append('|')
                 .append(esc(clean.gridScope)).append('|')
                 .append(esc(clean.regionName)).append('|')
@@ -75,7 +76,9 @@ object SpatialPinCodec {
             if (line.isBlank() || line == HEADER_V1) continue
             val parts = line.split('|')
             if (parts.size < 13) continue
-            val id = runCatching { UUID.fromString(parts[0].trim()) }.getOrNull() ?: continue
+            val id = runCatching { UUID.fromString(parts[0].trim()) }.getOrNull()
+                ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+                ?: continue
             if (!seen.add(id)) continue
             val gridScope = unesc(parts[1]).trim()
             val regionName = unesc(parts[2]).trim()
@@ -91,6 +94,7 @@ object SpatialPinCodec {
             val updatedAt = parts[11].trim().toLongOrNull() ?: createdAt
             val linkedSnapshotId = parts[12].trim().takeIf { it.isNotEmpty() }?.let { token ->
                 runCatching { UUID.fromString(token) }.getOrNull()
+                    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
             }
             out += SpatialPin(
                 id = id,
@@ -286,6 +290,22 @@ class SpatialPinStore(
             _revision.value += 1L
         }
         return deleted
+    }
+
+    /** Per-grid bytes currently occupied by persisted spatial pin files grouped by canonical grid key. */
+    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
+        if (!rootDir.isDirectory) return@synchronized emptyMap()
+        val byGrid = LinkedHashMap<String, Long>()
+        rootDir.listFiles()?.filter { it.isDirectory }?.forEach { dir ->
+            val file = File(dir, INDEX_FILE_NAME)
+            val bytes = if (file.isFile) file.length().coerceAtLeast(0L) else 0L
+            if (bytes > 0L) {
+                val gridKey = ChatLogStore.parseCanonicalAccountScope(dir.name)?.first
+                    ?: GridCacheKey.sanitize(dir.name)
+                byGrid[gridKey] = (byGrid[gridKey] ?: 0L) + bytes
+            }
+        }
+        byGrid
     }
 
     private fun readPinsLocked(accountDir: File): List<SpatialPin> {

@@ -192,6 +192,24 @@ object PlanarUvProjector {
         )
     }
 
+    /**
+     * Projects an already-scaled object-local point [localPoint] with scaled-space outward
+     * surface normal [localNormal] into Second Life planar texture coordinates `(u, v, 0)`.
+     *
+     * Used by OBB fallback picking when mesh or sculpt geometry is not yet loaded and the hit
+     * point and face normal are already expressed in scaled local meters.
+     */
+    fun projectPointUv(localPoint: Vec3, localNormal: Vec3): Vec3 {
+        if (!localPoint.x.isFinite() || !localPoint.y.isFinite() || !localPoint.z.isFinite()) {
+            return Vec3(0.5f, 0.5f, 0f)
+        }
+        val basis = FloatArray(6)
+        computePlanarBasis(localNormal.x, localNormal.y, localNormal.z, 1f, 1f, 1f, basis)
+        val u = (localPoint.x * basis[0] + localPoint.y * basis[1] + localPoint.z * basis[2]) * PLANAR_UV_SCALE + 0.5f
+        val v = (localPoint.x * basis[3] + localPoint.y * basis[4] + localPoint.z * basis[5]) * PLANAR_UV_SCALE + 0.5f
+        return Vec3(u, v, 0f)
+    }
+
     private fun projectVertexWithAbsScale(
         pos: FloatArray,
         norm: FloatArray,

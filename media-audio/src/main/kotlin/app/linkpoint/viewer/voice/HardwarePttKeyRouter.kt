@@ -8,6 +8,7 @@ import androidx.core.content.IntentCompat
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 
 /*
  * User-configurable hardware key binding for spatial voice Push-to-Talk.
@@ -221,7 +222,8 @@ class HardwarePttKeyRouter {
 
 /**
  * Activity-level helper bridging an Android [KeyEvent] to [HardwarePttKeyRouter],
- * [VoiceController], and distinct short haptic feedback via [LinkpointHaptics].
+ * [VoiceController], distinct short haptic feedback via [MediaAudioHostBridge],
+ * and semantic UI interaction audio via [performUiAudio].
  */
 fun dispatchHardwarePttKeyEvent(
     event: KeyEvent,
@@ -231,6 +233,7 @@ fun dispatchHardwarePttKeyEvent(
     suppressForUi: Boolean,
     hapticView: View?,
     hapticsEnabled: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit = {},
 ): Boolean {
     val action = when (event.action) {
         KeyEvent.ACTION_DOWN -> HardwareKeyAction.DOWN
@@ -261,6 +264,7 @@ fun dispatchHardwarePttKeyEvent(
                 isMicOpen = true,
                 enabled = hapticsEnabled,
             )
+            performUiAudio(UiInteractionSound.TOGGLE_ON)
         }
 
         HardwarePttHapticCue.MIC_CLOSE -> {
@@ -269,6 +273,7 @@ fun dispatchHardwarePttKeyEvent(
                 isMicOpen = false,
                 enabled = hapticsEnabled,
             )
+            performUiAudio(UiInteractionSound.TOGGLE_OFF)
         }
 
         HardwarePttHapticCue.NONE -> Unit
@@ -291,6 +296,7 @@ fun dispatchHardwarePttMediaButtonEvent(
     voice: VoiceController,
     context: Context? = null,
     hapticsEnabled: Boolean = false,
+    performUiAudio: (UiInteractionSound) -> Unit = {},
 ): Boolean {
     if (mediaButtonIntent == null || mediaButtonIntent.action != Intent.ACTION_MEDIA_BUTTON) {
         return false
@@ -325,26 +331,30 @@ fun dispatchHardwarePttMediaButtonEvent(
         onSetUserPttState = voice::setUserPttState,
         onToggleUserPttState = voice::toggleUserPttState,
     )
-    if (context != null) {
-        when (result.hapticCue) {
-            HardwarePttHapticCue.MIC_OPEN -> {
+    when (result.hapticCue) {
+        HardwarePttHapticCue.MIC_OPEN -> {
+            if (context != null) {
                 MediaAudioHostBridge.performBackgroundPttHaptic(
                     context = context,
                     isMicOpen = true,
                     enabled = hapticsEnabled,
                 )
             }
+            performUiAudio(UiInteractionSound.TOGGLE_ON)
+        }
 
-            HardwarePttHapticCue.MIC_CLOSE -> {
+        HardwarePttHapticCue.MIC_CLOSE -> {
+            if (context != null) {
                 MediaAudioHostBridge.performBackgroundPttHaptic(
                     context = context,
                     isMicOpen = false,
                     enabled = hapticsEnabled,
                 )
             }
-
-            HardwarePttHapticCue.NONE -> Unit
+            performUiAudio(UiInteractionSound.TOGGLE_OFF)
         }
+
+        HardwarePttHapticCue.NONE -> Unit
     }
     return result.consumed
 }

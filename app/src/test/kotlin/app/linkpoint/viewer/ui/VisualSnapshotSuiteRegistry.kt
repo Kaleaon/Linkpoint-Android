@@ -71,6 +71,7 @@ object VisualSnapshotSuiteRegistry {
         CatalogOverlayVisualSnapshotSpec,
         CompactDockVisualSnapshotSpec,
         DesktopFloaterChromeMatrixVisualSnapshotSpec,
+        DesktopRealPanelsVisualSnapshotSpec,
         LayoutPackVisualSnapshotSpec,
         LcarsVisualSnapshotSpec,
         M3ExpressiveVisualSnapshotSpec,
@@ -142,6 +143,7 @@ object VisualSnapshotTestSupport {
         fontScale: Float? = null,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
         layoutDirection: LayoutDirection? = null,
+        interactionMode: LayoutInteractionMode = LayoutInteractionMode.TOUCH,
         roborazziOptions: RoborazziOptions = DEFAULT_SNAPSHOT_OPTIONS,
         baselineEntries: Set<String> = LayoutInvariantBaseline.loadEntries(),
     ) {
@@ -195,6 +197,7 @@ object VisualSnapshotTestSupport {
             fontScale = resolvedFontScale,
             postureKind = postureKind,
             layoutDirection = resolvedDirection,
+            interactionMode = interactionMode,
         )
         val evaluation = LayoutInvariantBaseline.evaluate(
             configName = configName,

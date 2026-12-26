@@ -24,11 +24,17 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.security.InvalidKeyException
+import java.security.KeyStoreException
+import java.security.ProviderException
+import java.security.UnrecoverableKeyException
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import javax.crypto.AEADBadTagException
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.SecretKeySpec
+import kotlin.io.encoding.Base64
 
 private class InMemorySharedPreferences : SharedPreferences {
     val data = LinkedHashMap<String, Any?>()
@@ -1662,5 +1668,128 @@ class PrefsCustomGridTest {
         )
         assertEquals("LocalRegion", sp.getString(localRecentTeleportsKey, null))
         assertEquals(setOf(vipId), prefs.loadVipFriendIds(localAccountScope))
+    }
+
+    @Test
+    fun secretStoreRecoversFromUnrecoverableAliasAndUnblocksPrefsCredentials() {
+        val sp = InMemorySharedPreferences()
+        val backend = FakeKeyStoreKeyBackend()
+        val alias = "linkpoint_secrets"
+        val initialStore = SecretStore(sp, alias = alias, keyBackend = backend)
+        val initialPrefs = Prefs(sp = sp, secrets = initialStore)
+
+        initialPrefs.savePassword(Grid.AGNI.key, "Alice Resident", "old-password")
+        initialPrefs.saveMfaHash(Grid.AGNI.key, "Alice Resident", "old-mfa-hash")
+        val initialAccessCode = initialPrefs.localGridAccessCode
+        assertEquals(8, initialAccessCode.length)
+        assertEquals(1, backend.generateCalls.get())
+
+        // Simulate Android OS upgrade invalidating the Keystore alias with UnrecoverableKeyException.
+        backend.markUnrecoverable(alias)
+        val recoveredStore = SecretStore(sp, alias = alias, keyBackend = backend)
+        val recoveredPrefs = Prefs(sp = sp, secrets = recoveredStore)
+
+        // Reading localGridAccessCode resets the broken alias, regenerates the key, and persists a new code
+        // without throwing IllegalStateException.
+        val recoveredAccessCode = recoveredPrefs.localGridAccessCode
+        assertEquals(8, recoveredAccessCode.length)
+        assertEquals(listOf(alias), backend.deletedAliases)
+        assertEquals(2, backend.generateCalls.get())
+
+        // Subsequent credential and MCP token writes succeed under the regenerated alias.
+        recoveredPrefs.savePassword(Grid.AGNI.key, "Alice Resident", "new-password")
+        recoveredPrefs.saveMfaHash(Grid.AGNI.key, "Alice Resident", "new-mfa-hash")
+        val mcpBearer = recoveredPrefs.mcpBearerToken
+        assertEquals("new-password", recoveredPrefs.savedPassword(Grid.AGNI.key, "Alice Resident"))
+        assertEquals("new-mfa-hash", recoveredPrefs.mfaHash(Grid.AGNI.key, "Alice Resident"))
+        assertTrue(mcpBearer.length >= 22)
+        assertEquals(1, backend.deletedAliases.size)
+    }
+
+    @Test
+    fun secretStoreRecoversFromCipherInitInvalidationWithSingleRetry() {
+        val sp = InMemorySharedPreferences()
+        val backend = FakeKeyStoreKeyBackend()
+        val alias = "linkpoint_secrets"
+
+        // Case 1: InvalidKeyException on Cipher.init triggers deleteEntry + regenerate + single write retry.
+        backend.setKey(alias, FakeKeyStoreKeyBackend.invalidLengthAesKey())
+        val store1 = SecretStore(sp, alias = alias, keyBackend = backend)
+        store1.put("k_invalid_key", "recovered-after-invalid-key")
+        assertEquals("recovered-after-invalid-key", store1.get("k_invalid_key"))
+        assertEquals(listOf(alias), backend.deletedAliases)
+        assertEquals(1, backend.generateCalls.get())
+
+        // Case 2: Key-initialization ProviderException on Cipher.init also triggers deleteEntry + regenerate + retry.
+        backend.setKey(alias, FakeKeyStoreKeyBackend.providerExceptionOnInitKey())
+        val store2 = SecretStore(sp, alias = alias, keyBackend = backend)
+        store2.put("k_provider_err", "recovered-after-provider-exception")
+        assertEquals("recovered-after-provider-exception", store2.get("k_provider_err"))
+        assertEquals(listOf(alias, alias), backend.deletedAliases)
+        assertEquals(2, backend.generateCalls.get())
+    }
+
+    @Test
+    fun secretStoreSingleEntryCiphertextCorruptionDoesNotDeleteHealthyAlias() {
+        val sp = InMemorySharedPreferences()
+        val backend = FakeKeyStoreKeyBackend()
+        val alias = "linkpoint_secrets"
+        val store = SecretStore(sp, alias = alias, keyBackend = backend)
+
+        store.put("healthy", "still-readable")
+        store.put("bad_base64", "will-be-corrupted")
+        store.put("tampered_gcm", "will-be-tampered")
+
+        // 1. Corrupt Base64 entry.
+        sp.data["bad_base64"] = "!!!not-valid-base64!!!"
+        assertEquals("", store.get("bad_base64"))
+        assertFalse(sp.contains("bad_base64"))
+
+        // 2. Tamper with GCM ciphertext tag bytes (triggers AEADBadTagException).
+        val encoded = sp.data["tampered_gcm"] as String
+        val raw = Base64.Default.withPadding(Base64.PaddingOption.PRESENT_OPTIONAL).decode(encoded)
+        raw[raw.lastIndex] = (raw[raw.lastIndex].toInt() xor 0xFF).toByte()
+        sp.data["tampered_gcm"] = Base64.Default.encode(raw)
+        assertEquals("", store.get("tampered_gcm"))
+        assertFalse(sp.contains("tampered_gcm"))
+
+        // Healthy alias must never be deleted and sibling secrets remain intact.
+        assertTrue(backend.deletedAliases.isEmpty())
+        assertEquals(1, backend.generateCalls.get())
+        assertEquals("still-readable", store.get("healthy"))
+    }
+
+    @Test
+    fun secretStoreFailsClosedWithoutPlaintextWhenHardwareUnavailableOrRetryExhausted() {
+        val sp = InMemorySharedPreferences()
+        val alias = "linkpoint_secrets"
+
+        // Case 1: KeyStoreException (hardware unavailable) fails closed without deleting alias or writing plaintext.
+        val unavailableBackend = FakeKeyStoreKeyBackend().apply {
+            loadFailure = { KeyStoreException("AndroidKeyStore hardware unavailable") }
+        }
+        val unavailableStore = SecretStore(sp, alias = alias, keyBackend = unavailableBackend)
+        unavailableStore.put("secret", "must-not-be-plaintext")
+        assertFalse(sp.contains("secret"))
+        assertTrue(unavailableBackend.deletedAliases.isEmpty())
+
+        // Case 2: Broken backend keeps returning an invalid key even after regeneration -> bounded to 1 retry.
+        val permanentlyBrokenBackend = FakeKeyStoreKeyBackend().apply {
+            setKey(alias, FakeKeyStoreKeyBackend.invalidLengthAesKey())
+            generatedKeyFactory = { FakeKeyStoreKeyBackend.invalidLengthAesKey() }
+        }
+        val brokenStore = SecretStore(sp, alias = alias, keyBackend = permanentlyBrokenBackend)
+        brokenStore.put("secret", "must-not-recurse")
+        assertFalse(sp.contains("secret"))
+        assertEquals(listOf(alias), permanentlyBrokenBackend.deletedAliases)
+        assertEquals(1, permanentlyBrokenBackend.generateCalls.get())
+
+        // Verify failure classification contract directly.
+        assertTrue(AndroidKeyStoreKeyManager.isPermanentKeyFailure(UnrecoverableKeyException("gone"), isKeyInitialization = true))
+        assertTrue(AndroidKeyStoreKeyManager.isPermanentKeyFailure(InvalidKeyException("bad"), isKeyInitialization = true))
+        assertTrue(AndroidKeyStoreKeyManager.isPermanentKeyFailure(ProviderException("init"), isKeyInitialization = true))
+        assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(ProviderException("doFinal"), isKeyInitialization = false))
+        assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(AEADBadTagException("tag"), isKeyInitialization = false))
+        assertFalse(AndroidKeyStoreKeyManager.isPermanentKeyFailure(KeyStoreException("hw"), isKeyInitialization = true))
     }
 }

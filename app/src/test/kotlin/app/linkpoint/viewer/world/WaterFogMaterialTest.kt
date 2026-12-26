@@ -319,6 +319,15 @@ class WaterFogMaterialTest {
                 File(f.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
             )
 
+            "Materials.kt" -> listOf(
+                f,
+                File(f.parentFile, "MaterialBindingLogic.kt"),
+                File(f.parentFile, "MaterialLightingAndFog.kt"),
+                File(f.parentFile, "MaterialLifecycleLogic.kt"),
+                File(f.parentFile, "MaterialsFaceInstances.kt"),
+                File(f.parentFile, "MaterialsUniformsAndRetirement.kt"),
+            )
+
             else -> listOf(f)
         }
         return files.joinToString("\n") { it.readText() }

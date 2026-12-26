@@ -93,6 +93,8 @@ internal fun FolderRow(
         PipBoyFolderRow(
             folder = folder,
             parentPath = parentPath,
+            isUserProtected = isUserProtected,
+            showSuitcaseBadge = showSuitcaseBadge,
             isMultiSelectMode = isMultiSelectMode,
             isSelected = isSelected,
             isPipBoyInverted = isPipBoyInverted,
@@ -110,7 +112,7 @@ internal fun FolderRow(
             ) {
                 Text(
                     text = folder.name,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
                 )

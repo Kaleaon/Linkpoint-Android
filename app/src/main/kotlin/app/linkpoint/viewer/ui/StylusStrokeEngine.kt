@@ -8,6 +8,7 @@ import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
 import android.view.MotionEvent
 import androidx.core.graphics.withTranslation
+import app.linkpoint.core.DeviceTier
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -69,8 +70,9 @@ internal enum class SketchPointerRoute {
  *   stylus is detected, and falls back to single-finger drawing on non-stylus devices.
  */
 internal class StylusStrokeEngine(
-    private val maxHistorySteps: Int = DEFAULT_MAX_HISTORY_STEPS,
+    internal val maxHistorySteps: Int = DEFAULT_MAX_HISTORY_STEPS,
 ) {
+    constructor(deviceTier: DeviceTier) : this(maxHistorySteps = maxHistoryStepsForTier(deviceTier))
     private sealed interface HistoryCommand {
         data class AddStroke(val stroke: SketchStrokePath) : HistoryCommand
 
@@ -271,6 +273,29 @@ internal class StylusStrokeEngine(
         return true
     }
 
+    /**
+     * Release expendable undo/redo history in response to Android memory trims while preserving
+     * [currentStrokes] so the user does not lose active canvas edits.
+     *
+     * - Normal trim: clears [redoStack].
+     * - Aggressive trim: also drops older [HistoryCommand.ClearCanvas] full-stroke snapshots
+     *   (and any unreachable history entries preceding them) from [undoStack].
+     */
+    fun trimMemory(aggressive: Boolean) {
+        redoStack.clear()
+        if (aggressive && undoStack.size > 1) {
+            var lastOlderClearIndex = -1
+            for (i in 0 until undoStack.lastIndex) {
+                if (undoStack[i] is HistoryCommand.ClearCanvas) {
+                    lastOlderClearIndex = i
+                }
+            }
+            if (lastOlderClearIndex >= 0) {
+                undoStack.subList(0, lastOlderClearIndex + 1).clear()
+            }
+        }
+    }
+
     private fun pushUndoCommand(command: HistoryCommand) {
         val _ = undoStack.add(command)
         while (undoStack.size > maxHistorySteps) {
@@ -372,9 +397,15 @@ internal class StylusStrokeEngine(
     }
 
     companion object {
+        internal const val CONSTRAINED_MAX_HISTORY_STEPS: Int = 15
         internal const val DEFAULT_MAX_HISTORY_STEPS: Int = 40
         private const val MIN_POINT_DISTANCE_PX: Float = 0.5f
         private const val HALF_PI: Float = (PI / 2.0).toFloat()
+
+        internal fun maxHistoryStepsForTier(deviceTier: DeviceTier): Int = when (deviceTier) {
+            DeviceTier.CONSTRAINED -> CONSTRAINED_MAX_HISTORY_STEPS
+            DeviceTier.STANDARD, DeviceTier.HIGH_END -> DEFAULT_MAX_HISTORY_STEPS
+        }
 
         fun isStylusOrEraser(toolType: Int): Boolean = toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
 
@@ -484,11 +515,18 @@ internal class StylusStrokeEngine(
  * and OpenGL ES frame pacing stays smooth, while guaranteeing an immediate flush on stroke-end.
  */
 internal class LocalTextureHotReloadThrottler(
-    private val minIntervalMs: Long = DEFAULT_MIN_INTERVAL_MS,
+    private var minIntervalMs: Long = DEFAULT_MIN_INTERVAL_MS,
     private val clockMs: () -> Long = System::currentTimeMillis,
 ) {
     private var dirty: Boolean = false
     private var lastFlushMs: Long = Long.MIN_VALUE
+
+    internal val currentMinIntervalMs: Long
+        get() = minIntervalMs
+
+    fun setMinIntervalMs(intervalMs: Long) {
+        minIntervalMs = intervalMs.coerceAtLeast(DEFAULT_MIN_INTERVAL_MS)
+    }
 
     fun markDirty() {
         dirty = true
@@ -522,5 +560,11 @@ internal class LocalTextureHotReloadThrottler(
     companion object {
         /** Bounded ~6.6 Hz live mid-stroke upload cap to keep GPU frame pacing smooth. */
         internal const val DEFAULT_MIN_INTERVAL_MS: Long = 150L
+
+        /** Reduced ~2.5 Hz mid-stroke upload cap while normal memory pressure is active. */
+        internal const val MEMORY_PRESSURE_MIN_INTERVAL_MS: Long = 400L
+
+        /** Reduced ~1.3 Hz mid-stroke upload cap while aggressive memory pressure is active. */
+        internal const val AGGRESSIVE_MEMORY_PRESSURE_MIN_INTERVAL_MS: Long = 750L
     }
 }

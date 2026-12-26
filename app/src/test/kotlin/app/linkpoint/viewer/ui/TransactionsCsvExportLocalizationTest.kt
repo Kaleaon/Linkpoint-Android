@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.resolveLocaleCatalogFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -123,7 +124,7 @@ class TransactionsCsvExportLocalizationTest {
         )
         val factory = DocumentBuilderFactory.newInstance()
         for ((dirName, expectedQuantities) in expectedQuantitiesByLocale) {
-            val file = File(File(resDir, dirName), "strings_commerce.xml")
+            val file = resolveLocaleCatalogFile(resDir, dirName, "strings_commerce.xml")
             assertTrue("Expected ${file.path}", file.isFile)
             val doc = factory.newDocumentBuilder().parse(file)
             val children = doc.documentElement.childNodes

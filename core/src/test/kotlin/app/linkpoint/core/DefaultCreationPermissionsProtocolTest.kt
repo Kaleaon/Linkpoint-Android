@@ -5,12 +5,15 @@ import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.CategoryDefaultPermissions
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DefaultCreationPermissions
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.PacketCodec
 import app.linkpoint.core.net.WireReader
@@ -23,6 +26,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -40,7 +44,9 @@ import java.util.concurrent.atomic.AtomicLong
 
 class DefaultCreationPermissionsProtocolTest {
 
-    private class CapturingUdpSim : Closeable {
+    private class CapturingUdpSim(
+        private val onPacket: ((Int, ByteArray) -> Unit)? = null,
+    ) : Closeable {
         val socket = DatagramSocket(0, InetAddress.getByName("127.0.0.1")).apply { soTimeout = 50 }
         val packets = CopyOnWriteArrayList<Pair<Int, ByteArray>>()
         private val packetSignal = TestSignal()
@@ -61,6 +67,7 @@ class DefaultCreationPermissionsProtocolTest {
                 }
                 val p = PacketCodec.decode(buf, dp.length)
                 val _ = packets.add(p.messageId to p.body)
+                onPacket?.invoke(p.messageId, p.body)
                 packetSignal.signal()
             }
         }.apply {
@@ -177,6 +184,13 @@ class DefaultCreationPermissionsProtocolTest {
                 shareWithGroup = false,
                 allowEveryoneCopy = false,
             ),
+            scripts = CategoryDefaultPermissions(
+                nextOwnerModify = false,
+                nextOwnerCopy = false,
+                nextOwnerTransfer = true,
+                shareWithGroup = true,
+                allowEveryoneCopy = false,
+            ),
         )
 
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -218,6 +232,14 @@ class DefaultCreationPermissionsProtocolTest {
             assertEquals(customPerms.notecards.nextOwnerMask.toInt(), (noteReq["next_owner_mask"] as Number).toInt())
             assertEquals(0, (noteReq["group_mask"] as Number).toInt())
             assertEquals(0, (noteReq["everyone_mask"] as Number).toInt())
+
+            // 4. Script upload quote uses Scripts category defaults when nextOwnerMask is null.
+            val scriptQuote = session.requestScriptUploadQuote(name = "DoorController")
+            assertEquals(customPerms.scripts.nextOwnerMask.toInt(), scriptQuote.nextOwnerMask)
+            val scriptReq = postedBodies[3]
+            assertEquals(customPerms.scripts.nextOwnerMask.toInt(), (scriptReq["next_owner_mask"] as Number).toInt())
+            assertEquals(customPerms.scripts.groupMask.toInt(), (scriptReq["group_mask"] as Number).toInt())
+            assertEquals(customPerms.scripts.everyoneMask.toInt(), (scriptReq["everyone_mask"] as Number).toInt())
         } finally {
             circuit.close()
             sim.close()
@@ -442,6 +464,336 @@ class DefaultCreationPermissionsProtocolTest {
             assertNotNull(session.rezPrim(PrimPreset.BOX, SimObject.FLAGS_CREATE_SELECTED))
             val _ = sim.awaitPacket(Msg.ObjectAdd, minCount = 2)
             assertTrue(sim.packets.none { it.first == Msg.ObjectPermissions })
+        } finally {
+            circuit.close()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun postRezObjectPermissionsSendsSetTrueWithoutSetFalseForFullPermDefaults() = runBlocking {
+        val fullPermObjects = CategoryDefaultPermissions(
+            nextOwnerModify = true,
+            nextOwnerCopy = true,
+            nextOwnerTransfer = true,
+            shareWithGroup = false,
+            allowEveryoneCopy = false,
+        )
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val sim = CapturingUdpSim()
+        val session = createTestViewerSession(
+            http = StubHttp(),
+            scope = scope,
+            defaultCreationPermissions = { DefaultCreationPermissions(objects = fullPermObjects) },
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val circuit = attachConnectedCircuit(session = session, scope = scope, simPort = sim.port)
+        try {
+            val rezTarget = session.rezPrim(PrimPreset.BOX, SimObject.FLAGS_CREATE_SELECTED)
+            assertNotNull(rezTarget)
+
+            val newPrim = SimObject(
+                localId = 901L,
+                fullId = UUID.randomUUID(),
+                parentId = 0L,
+                pcode = PCode.PRIM,
+                position = rezTarget!!,
+                updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+                params = PrimParams(
+                    pathCurve = PrimPreset.BOX.pathCurve,
+                    profileCurve = PrimPreset.BOX.profileCurve,
+                ),
+            )
+            seedSceneObject(session.scene, newPrim)
+            session.onSceneObjectsUpdatedForPostRezPermissions()
+
+            val permPackets = sim.awaitPacket(Msg.ObjectPermissions, minCount = 1)
+            // Send sentinel ObjectAdd so any unexpected extra ObjectPermissions packet is drained.
+            assertNotNull(session.rezPrim(PrimPreset.SPHERE, SimObject.FLAGS_CREATE_SELECTED))
+            val _ = sim.awaitPacket(Msg.ObjectAdd, minCount = 2)
+
+            val allPermPackets = sim.packets.filter { it.first == Msg.ObjectPermissions }.map { it.second }
+            assertEquals(1, allPermPackets.size)
+            val r = WireReader(permPackets[0])
+            val _ = r.uuid() // AgentID
+            val _ = r.uuid() // SessionID
+            val _ = r.bool() // Override
+            assertEquals(1, r.u8()) // Count
+            assertEquals(901L, r.u32()) // LocalID
+            assertEquals(ObjectPermissionsLogic.FIELD_NEXT_OWNER, r.u8())
+            assertTrue(r.u8() != 0) // set = true
+            assertEquals(ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS, r.u32())
+        } finally {
+            circuit.close()
+            sim.close()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun udpInventoryCreationDispatchesUpdateInventoryItemForSharingMasksAndPreservesCrc32() = runBlocking {
+        val customPerms = DefaultCreationPermissions(
+            scripts = CategoryDefaultPermissions(
+                nextOwnerModify = false,
+                nextOwnerCopy = true,
+                nextOwnerTransfer = false,
+                shareWithGroup = true,
+                allowEveryoneCopy = false,
+            ),
+            notecards = CategoryDefaultPermissions(
+                nextOwnerModify = true,
+                nextOwnerCopy = false,
+                nextOwnerTransfer = true,
+                shareWithGroup = false,
+                allowEveryoneCopy = true,
+            ),
+            gestures = CategoryDefaultPermissions(
+                nextOwnerModify = true,
+                nextOwnerCopy = true,
+                nextOwnerTransfer = false,
+                shareWithGroup = true,
+                allowEveryoneCopy = true,
+            ),
+            wearables = CategoryDefaultPermissions(
+                nextOwnerModify = true,
+                nextOwnerCopy = true,
+                nextOwnerTransfer = true,
+                shareWithGroup = true,
+                allowEveryoneCopy = true,
+            ),
+        )
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        lateinit var session: ViewerSession
+        val agentId = UUID.randomUUID()
+        val sim = CapturingUdpSim(
+            onPacket = { msgId, body ->
+                if (msgId == Msg.CreateInventoryItem) {
+                    val r = WireReader(body)
+                    val _ = r.uuid() // AgentID
+                    val _ = r.uuid() // SessionID
+                    val callbackId = r.u32()
+                    val folderId = r.uuid()
+                    val txId = r.uuid()
+                    val reqNextOwnerMask = r.u32()
+                    val reqAssetType = r.u8()
+                    val reqInvType = r.u8()
+                    val reqWearableType = r.u8()
+                    val reqName = r.str1()
+                    val reqDesc = r.str1()
+                    val created = InventoryItem(
+                        id = UUID.randomUUID(),
+                        parentId = folderId,
+                        name = reqName,
+                        description = reqDesc,
+                        assetId = UUID.randomUUID(),
+                        assetType = reqAssetType,
+                        invType = reqInvType,
+                        flags = reqWearableType,
+                        creatorId = agentId,
+                        ownerId = agentId,
+                        groupId = Messages.NULL_UUID,
+                        baseMask = ObjectPermissionsLogic.PERM_ALL,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        groupMask = 0L,
+                        everyoneMask = 0L,
+                        nextOwnerMask = reqNextOwnerMask,
+                    ).withRecomputedCrc32()
+                    session.resolveLiveInventoryDelivery(
+                        folders = emptyList(),
+                        items = listOf(created),
+                        callbackIds = listOf(callbackId),
+                        transactionId = txId,
+                    )
+                }
+            },
+        )
+        session = createTestViewerSession(
+            http = StubHttp(),
+            scope = scope,
+            defaultCreationPermissions = { customPerms },
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val circuit = attachConnectedCircuit(
+            session = session,
+            scope = scope,
+            simPort = sim.port,
+            agentId = agentId,
+        )
+
+        data class DecodedUpdateItem(
+            val itemId: UUID,
+            val groupMask: Long,
+            val everyoneMask: Long,
+            val nextOwnerMask: Long,
+            val crc32: Long,
+        )
+
+        fun decodeUpdateInventoryItem(body: ByteArray): DecodedUpdateItem {
+            val r = WireReader(body)
+            val _ = r.uuid() // AgentID
+            val _ = r.uuid() // SessionID
+            val _ = r.uuid() // TransactionID
+            assertEquals(1, r.u8()) // Count
+            val itemId = r.uuid()
+            val _ = r.uuid() // FolderID
+            val _ = r.u32() // CallbackID
+            val _ = r.uuid() // CreatorID
+            val _ = r.uuid() // OwnerID
+            val _ = r.uuid() // GroupID
+            val _ = r.u32() // BaseMask
+            val _ = r.u32() // OwnerMask
+            val groupMask = r.u32()
+            val everyoneMask = r.u32()
+            val nextOwnerMask = r.u32()
+            val _ = r.bool() // GroupOwned
+            val _ = r.uuid() // TransactionID (item)
+            val _ = r.u8() // Type
+            val _ = r.u8() // InvType
+            val _ = r.u32() // Flags
+            val _ = r.u8() // SaleType
+            val _ = r.s32() // SalePrice
+            val _ = r.str1() // Name
+            val _ = r.str1() // Description
+            val _ = r.s32() // CreationDate
+            val crc32 = r.u32()
+            return DecodedUpdateItem(
+                itemId = itemId,
+                groupMask = groupMask,
+                everyoneMask = everyoneMask,
+                nextOwnerMask = nextOwnerMask,
+                crc32 = crc32,
+            )
+        }
+
+        try {
+            val folderId = UUID.randomUUID()
+            val cases = listOf(
+                Triple(10, 10, "SharedScript") to customPerms.scripts,
+                Triple(7, 7, "SharedNotecard") to customPerms.notecards,
+                Triple(21, 20, "SharedGesture") to customPerms.gestures,
+                Triple(5, 18, "SharedWearable") to customPerms.wearables,
+            )
+
+            val createdItems = cases.map { (spec, expected) ->
+                val (assetType, invType, itemName) = spec
+                val item = session.createInventoryItemViaUdp(
+                    circuit = circuit,
+                    folderId = folderId,
+                    assetType = assetType,
+                    invType = invType,
+                    name = itemName,
+                    description = "desc",
+                    recordSyntheticItemId = false,
+                    rejectNullItemId = true,
+                )
+                assertNotNull("Expected created item for $itemName", item)
+                assertEquals(expected.groupMask, item!!.groupMask)
+                assertEquals(expected.everyoneMask, item.everyoneMask)
+                assertEquals(expected.nextOwnerMask, item.nextOwnerMask)
+                val cached = session.inventory.value.findItem(item.id)
+                assertNotNull("Expected $itemName in local inventory state", cached)
+                assertEquals(expected.groupMask, cached!!.groupMask)
+                assertEquals(expected.everyoneMask, cached.everyoneMask)
+                item to expected
+            }
+
+            val updatePackets = sim.awaitPacket(Msg.UpdateInventoryItem, minCount = cases.size)
+            assertEquals(cases.size, updatePackets.size)
+
+            for ((index, pair) in createdItems.withIndex()) {
+                val (item, expected) = pair
+                val decoded = decodeUpdateInventoryItem(updatePackets[index])
+                assertEquals(item.id, decoded.itemId)
+                assertEquals(expected.groupMask, decoded.groupMask)
+                assertEquals(expected.everyoneMask, decoded.everyoneMask)
+                assertEquals(expected.nextOwnerMask, decoded.nextOwnerMask)
+                assertEquals(item.computeCrc32(), decoded.crc32)
+            }
+
+            // Verify resilience: if circuit fails when sending UpdateInventoryItem, item is kept and warning emitted.
+            val collectedNotices = CopyOnWriteArrayList<ViewerNotice>()
+            val sim2 = CapturingUdpSim(
+                onPacket = { msgId, body ->
+                    if (msgId == Msg.CreateInventoryItem) {
+                        val r = WireReader(body)
+                        val _ = r.uuid() // AgentID
+                        val _ = r.uuid() // SessionID
+                        val callbackId = r.u32()
+                        val targetFolder = r.uuid()
+                        val txId = r.uuid()
+                        val reqNextOwnerMask = r.u32()
+                        val reqAssetType = r.u8()
+                        val reqInvType = r.u8()
+                        val reqWearableType = r.u8()
+                        val reqName = r.str1()
+                        val reqDesc = r.str1()
+                        // Close circuit before resolving so follow-up UpdateInventoryItem fails.
+                        session.circuit?.close()
+                        val created = InventoryItem(
+                            id = UUID.randomUUID(),
+                            parentId = targetFolder,
+                            name = reqName,
+                            description = reqDesc,
+                            assetId = UUID.randomUUID(),
+                            assetType = reqAssetType,
+                            invType = reqInvType,
+                            flags = reqWearableType,
+                            creatorId = agentId,
+                            ownerId = agentId,
+                            groupId = Messages.NULL_UUID,
+                            baseMask = ObjectPermissionsLogic.PERM_ALL,
+                            ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            groupMask = 0L,
+                            everyoneMask = 0L,
+                            nextOwnerMask = reqNextOwnerMask,
+                        ).withRecomputedCrc32()
+                        session.resolveLiveInventoryDelivery(
+                            folders = emptyList(),
+                            items = listOf(created),
+                            callbackIds = listOf(callbackId),
+                            transactionId = txId,
+                        )
+                    }
+                },
+            )
+            val circuit2 = attachConnectedCircuit(
+                session = session,
+                scope = scope,
+                simPort = sim2.port,
+                agentId = agentId,
+            )
+            try {
+                val noticeJob = scope.launch {
+                    session.notices.collect { notice ->
+                        val _ = collectedNotices.add(notice)
+                    }
+                }
+                try {
+                    val resilientItem = session.createInventoryItemViaUdp(
+                        circuit = circuit2,
+                        folderId = folderId,
+                        assetType = 10,
+                        invType = 10,
+                        name = "ResilientScript",
+                        description = "",
+                        recordSyntheticItemId = false,
+                        rejectNullItemId = true,
+                    )
+                    assertNotNull("Created item must not be discarded when follow-up UpdateInventoryItem fails", resilientItem)
+                    assertEquals("ResilientScript", resilientItem!!.name)
+                    assertTrue(
+                        "Expected warning notice when follow-up UpdateInventoryItem fails",
+                        collectedNotices.any { it is ViewerNotice.Error && it.text.contains("ResilientScript") },
+                    )
+                } finally {
+                    noticeJob.cancel()
+                }
+            } finally {
+                circuit2.close()
+                sim2.close()
+            }
         } finally {
             circuit.close()
             sim.close()

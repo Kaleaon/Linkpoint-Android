@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absoluteOffset
@@ -44,9 +45,13 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -95,6 +100,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -112,6 +118,7 @@ import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawPipBoyPeripheralCompassReticle
 import app.linkpoint.viewer.ui.components.linkpointFocusable
+import app.linkpoint.viewer.ui.components.macAquaGelColorStops
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
@@ -120,10 +127,11 @@ import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossBase
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroOuterRimColor
+import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
+import app.linkpoint.viewer.ui.components.resolveMacAquaPorcelainEnvelope
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
-import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -560,9 +568,11 @@ fun WorldRadialPieMenu(
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val isSeated by session.isSeated.collectAsStateWithLifecycle()
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
+    val muteList by session.muteList.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by session.rlvaRestrictions.collectAsStateWithLifecycle()
     val quantizedAgentPos by rememberRlvaReachAgentPosition(session.agentPosition)
@@ -582,7 +592,7 @@ fun WorldRadialPieMenu(
         )
     }
     val touchBlockedByRlva = touchReach.blockedByRlva
-    val sitReach = remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, targetId) {
+    val sitReach = remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
         session.queryRlvaSitReach(
             targetId = targetId,
             rlvaEnabled = rlvaEnabled,
@@ -602,6 +612,18 @@ fun WorldRadialPieMenu(
         session.scene.findByFullId(targetId) ?: obj
     } else {
         obj
+    }
+    val particleOwnerId = if (!hit.isAvatar) {
+        resolveParticleOwnerId(
+            obj = obj,
+            liveObj = liveObj,
+            attachRoot = attachRoot,
+            props = props,
+            scene = session.scene,
+            selfId = session.selfId,
+        )
+    } else {
+        null
     }
     val isAttachment = !hit.isAvatar && (session.scene.isAttached(obj) || session.scene.isAttached(liveObj))
     val worldActionRoot = if (!hit.isAvatar && attachRoot == null) {
@@ -623,10 +645,17 @@ fun WorldRadialPieMenu(
             }
         }
     }
-    LaunchedEffect(resolvedOwnerId, isConnected) {
-        if (!isConnected || resolvedOwnerId == null) return@LaunchedEffect
-        val _ = runConnectedSessionAction(session) {
-            session.requestAgentName(resolvedOwnerId)
+    LaunchedEffect(resolvedOwnerId, particleOwnerId, isConnected) {
+        if (!isConnected) return@LaunchedEffect
+        if (resolvedOwnerId != null) {
+            val _ = runConnectedSessionAction(session) {
+                session.requestAgentName(resolvedOwnerId)
+            }
+        }
+        if (particleOwnerId != null && particleOwnerId != resolvedOwnerId) {
+            val _ = runConnectedSessionAction(session) {
+                session.requestAgentName(particleOwnerId)
+            }
         }
     }
 
@@ -641,6 +670,9 @@ fun WorldRadialPieMenu(
         resolveObjectDisplayName(obj, props, knownNames)
     }
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
+    val particleOwnerName = particleOwnerId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+        ?: ownerName.takeUnless { it == "—" }.orEmpty()
+    val isParticleOwnerBlocked = particleOwnerId != null && isParticleOwnerMuted(muteList, particleOwnerId)
     val isMuted = targetId != null && targetId in mutedIds
     val isSelfAvatar = hit.isAvatar && targetId != null && targetId == session.selfId
 
@@ -671,10 +703,16 @@ fun WorldRadialPieMenu(
                 stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
             } ?: stringResource(notice.resId)
         },
-        sitRlvaBlockedState = rlvaSitBlockedNotice(sitReach.maxDistanceMeters).let { notice ->
-            notice.maxDistanceMeters?.let { limit ->
-                stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
-            } ?: stringResource(notice.resId)
+        sitRlvaBlockedState = when {
+            sitReach.blockedByDistance -> rlvaSitBlockedNotice(sitReach.maxDistanceMeters).let { notice ->
+                notice.maxDistanceMeters?.let { limit ->
+                    stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
+                } ?: stringResource(notice.resId)
+            }
+
+            sitReach.blockedByUnsitRestriction -> stringResource(R.string.world_action_stand_blocked_rlva)
+
+            else -> stringResource(R.string.world_action_sit_blocked_rlva)
         },
     )
 
@@ -717,6 +755,34 @@ fun WorldRadialPieMenu(
         }
 
         else -> null
+    }
+    val particleOwnerPillLabel = if (particleOwnerId != null) {
+        stringResource(
+            if (isParticleOwnerBlocked) {
+                R.string.world_action_unblock_particle_owner
+            } else {
+                R.string.world_action_block_particle_owner
+            },
+        )
+    } else {
+        null
+    }
+    val onParticleOwnerPillClick: (() -> Unit)? = if (particleOwnerId != null) {
+        {
+            performHaptic(HapticEffect.VIEWPORT_PICK)
+            performUiAudio(UiInteractionSound.BUTTON_TAP)
+            val _ = runConnectedSessionAction(session) {
+                val _ = toggleParticleOwnerMute(
+                    session = session,
+                    ownerId = particleOwnerId,
+                    ownerName = particleOwnerName,
+                    muteList = muteList,
+                )
+            }
+            onDismiss()
+        }
+    } else {
+        null
     }
 
     WorldRadialPieMenuContent(
@@ -830,6 +896,9 @@ fun WorldRadialPieMenu(
         secondaryPillLabel = secondaryPillLabel,
         secondaryPillTestTag = secondaryPillTestTag,
         onSecondaryPillClick = onSecondaryPillClick,
+        particleOwnerPillLabel = particleOwnerPillLabel,
+        particleOwnerPillBlocked = isParticleOwnerBlocked,
+        onParticleOwnerPillClick = onParticleOwnerPillClick,
     )
 }
 
@@ -852,6 +921,9 @@ internal fun WorldRadialPieMenuContent(
     secondaryPillLabel: String? = null,
     secondaryPillTestTag: String? = null,
     onSecondaryPillClick: (() -> Unit)? = null,
+    particleOwnerPillLabel: String? = null,
+    particleOwnerPillBlocked: Boolean = false,
+    onParticleOwnerPillClick: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -939,6 +1011,7 @@ internal fun WorldRadialPieMenuContent(
             .accessibleOverlayPane(menuCd)
             .focusRequester(containerFocusRequester)
             .linkpointFocusable()
+            // ui-audio-quiet: radial pie keyboard navigation delegates action/dismiss audio to callbacks
             .onKeyEvent { event ->
                 if (shouldDismissOverlayOnKeyEvent(event.key, event.type, canDismiss = true)) {
                     handleDismiss()
@@ -1070,10 +1143,16 @@ internal fun WorldRadialPieMenuContent(
         val glassEnabled = LocalGlassEffectsEnabled.current
         val highContrast = LocalHighContrastEnabled.current
         val isPipBoy = isPipBoyRadialPieLook(look)
+        val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
         val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
         val useFrostedGlass = isFrostedSurface && glassEnabled
         val isGlossSurface = look.surfaceTreatment == SurfaceTreatment.GLOSS
+        val isAquaPorcelain = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
+        val cyberpunkColors = remember(isCyberpunk, cs, lp, look, highContrast) {
+            if (isCyberpunk) resolveCyberpunkRadialColors(cs, lp, look, highContrast) else null
+        }
+        val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
         val pipBoyTokens = remember(isPipBoy, cs, lp) {
             if (isPipBoy) {
                 resolvePipBoyRuntimeContrastTokens(
@@ -1105,6 +1184,17 @@ internal fun WorldRadialPieMenuContent(
         val disabledSliceColor = sliceColors.disabledFill
         val disabledSliceStroke = sliceColors.disabledStroke
         val disabledSliceText = sliceColors.disabledText
+        val aquaActivePalette = remember(isAquaPorcelain, activeSliceColor, sliceColors.activeHighlight, glassEnabled) {
+            if (isAquaPorcelain) {
+                macAquaGelColorStops(
+                    base = activeSliceColor,
+                    highlight = sliceColors.activeHighlight,
+                    glassEnabled = glassEnabled,
+                )
+            } else {
+                null
+            }
+        }
         val sliceStrokeWidthPx = with(density) { 1.dp.toPx() }
         val sliceStroke = remember(sliceStrokeWidthPx) { Stroke(width = sliceStrokeWidthPx) }
         val pipBoyReticleHaloStroke = remember(sliceStrokeWidthPx) {
@@ -1113,7 +1203,7 @@ internal fun WorldRadialPieMenuContent(
         val pipBoyReticleRimStroke = remember(sliceStrokeWidthPx) {
             Stroke(width = sliceStrokeWidthPx * 1.25f)
         }
-        val sliceFocusRingShape = if (isPipBoy) look.buttonShape else CircleShape
+        val sliceFocusRingShape = resolveRadialPieSliceFocusRingShape(look)
         val wedgePath = remember { Path() }
 
         Box(
@@ -1144,6 +1234,7 @@ internal fun WorldRadialPieMenuContent(
                 modifier = Modifier
                     .fillMaxSize()
                     .pointerInput(slices, innerRadiusPx, outerRadiusPx) {
+                        // ui-audio-quiet: radial pie canvas tap delegates action/dismiss audio to callbacks
                         detectTapGestures(
                             onPress = { offset ->
                                 val dx = offset.x - size.width * 0.5f
@@ -1224,43 +1315,109 @@ internal fun WorldRadialPieMenuContent(
                         }
                     }
 
-                    wedgePath.reset()
-                    wedgePath.arcTo(
-                        rect = outerRect,
-                        startAngleDegrees = startAngle,
-                        sweepAngleDegrees = RADIAL_PIE_SLICE_SWEEP_DEG,
-                        forceMoveTo = true,
-                    )
-                    wedgePath.arcTo(
-                        rect = innerRect,
-                        startAngleDegrees = startAngle + RADIAL_PIE_SLICE_SWEEP_DEG,
-                        sweepAngleDegrees = -RADIAL_PIE_SLICE_SWEEP_DEG,
-                        forceMoveTo = false,
-                    )
-                    wedgePath.close()
-                    drawPath(path = wedgePath, color = fillColor)
-                    if (useFrostedGlass) {
-                        val startRad = startAngle * PI / 180.0
-                        val startCos = cos(startRad).toFloat()
-                        val startSin = sin(startRad).toFloat()
-                        drawLine(
-                            color = borderColor,
-                            start = Offset(cx + innerRadiusPx * startCos, cy + innerRadiusPx * startSin),
-                            end = Offset(cx + outerRadiusPx * startCos, cy + outerRadiusPx * startSin),
-                            strokeWidth = sliceStrokeWidthPx,
-                        )
-                        drawArc(
-                            color = borderColor,
-                            startAngle = startAngle,
-                            sweepAngle = RADIAL_PIE_SLICE_SWEEP_DEG,
-                            useCenter = false,
-                            topLeft = innerRect.topLeft,
-                            size = innerRect.size,
-                            style = sliceStroke,
+                    if (isCyberpunk) {
+                        drawCyberpunkFacetedRadialSegment(
+                            center = ringCenter,
+                            innerRadius = innerRadiusPx,
+                            outerRadius = outerRadiusPx,
+                            startAngleDeg = startAngle.toDouble(),
+                            sweepAngleDeg = RADIAL_PIE_SLICE_SWEEP_DEG.toDouble(),
+                            fillColor = fillColor,
+                            borderColor = borderColor,
+                            strokeWidthPx = if (isActive) sliceStrokeWidthPx * 1.5f else sliceStrokeWidthPx,
+                            wedgePath = wedgePath,
                         )
                     } else {
-                        drawPath(path = wedgePath, color = borderColor, style = sliceStroke)
+                        wedgePath.reset()
+                        wedgePath.arcTo(
+                            rect = outerRect,
+                            startAngleDegrees = startAngle,
+                            sweepAngleDegrees = RADIAL_PIE_SLICE_SWEEP_DEG,
+                            forceMoveTo = true,
+                        )
+                        wedgePath.arcTo(
+                            rect = innerRect,
+                            startAngleDegrees = startAngle + RADIAL_PIE_SLICE_SWEEP_DEG,
+                            sweepAngleDegrees = -RADIAL_PIE_SLICE_SWEEP_DEG,
+                            forceMoveTo = false,
+                        )
+                        wedgePath.close()
+                        if (isAquaPorcelain && glassEnabled && isActive && aquaActivePalette != null && aquaActivePalette.flatFillColor == null) {
+                            val wedgeBounds = wedgePath.getBounds()
+                            drawPath(
+                                path = wedgePath,
+                                brush = Brush.verticalGradient(
+                                    colorStops = aquaActivePalette.bodyStops.toTypedArray(),
+                                    startY = wedgeBounds.top,
+                                    endY = wedgeBounds.bottom,
+                                ),
+                            )
+                            clipPath(wedgePath) {
+                                val capH = (wedgeBounds.height * 0.44f).coerceAtLeast(4f)
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = aquaActivePalette.specularStops,
+                                        startY = wedgeBounds.top,
+                                        endY = wedgeBounds.top + capH,
+                                    ),
+                                    topLeft = Offset(wedgeBounds.left, wedgeBounds.top),
+                                    size = Size(wedgeBounds.width, capH),
+                                )
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colors = aquaActivePalette.bottomBounceStops,
+                                        startY = wedgeBounds.top + wedgeBounds.height * 0.6f,
+                                        endY = wedgeBounds.bottom,
+                                    ),
+                                    topLeft = Offset(wedgeBounds.left, wedgeBounds.top),
+                                    size = Size(wedgeBounds.width, wedgeBounds.height),
+                                )
+                            }
+                        } else if (isAquaPorcelain && glassEnabled && !isActive && slice.enabled) {
+                            drawPath(path = wedgePath, color = fillColor)
+                            drawPath(
+                                path = wedgePath,
+                                brush = Brush.verticalGradient(
+                                    colorStops = arrayOf(
+                                        0.0f to aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.16f else 0.08f),
+                                        0.24f to aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.04f else 0.02f),
+                                        0.55f to Color.Transparent,
+                                        1.0f to cs.scrim.copy(alpha = if (lp.isLight) 0.04f else 0.08f),
+                                    ),
+                                    startY = cy - outerRadiusPx,
+                                    endY = cy + outerRadiusPx,
+                                ),
+                            )
+                        } else {
+                            drawPath(path = wedgePath, color = fillColor)
+                        }
+                        if (useFrostedGlass) {
+                            val startRad = startAngle * PI / 180.0
+                            val startCos = cos(startRad).toFloat()
+                            val startSin = sin(startRad).toFloat()
+                            drawLine(
+                                color = borderColor,
+                                start = Offset(cx + innerRadiusPx * startCos, cy + innerRadiusPx * startSin),
+                                end = Offset(cx + outerRadiusPx * startCos, cy + outerRadiusPx * startSin),
+                                strokeWidth = sliceStrokeWidthPx,
+                            )
+                            drawArc(
+                                color = borderColor,
+                                startAngle = startAngle,
+                                sweepAngle = RADIAL_PIE_SLICE_SWEEP_DEG,
+                                useCenter = false,
+                                topLeft = innerRect.topLeft,
+                                size = innerRect.size,
+                                style = sliceStroke,
+                            )
+                        } else {
+                            drawPath(path = wedgePath, color = borderColor, style = sliceStroke)
+                        }
                     }
+                }
+
+                if (isCyberpunk && cyberpunkColors != null) {
+                    drawCyberpunkRadialPiePerimeters(ringCenter, innerRadiusPx, outerRadiusPx, sliceStrokeWidthPx, cyberpunkColors)
                 }
 
                 if (isPipBoy && pipBoyTokens != null) {
@@ -1282,6 +1439,15 @@ internal fun WorldRadialPieMenuContent(
                         primaryTickColor = pipBoyTokens.scopeCardinalTick,
                         secondaryTickColor = pipBoyTokens.scopeMinorTick,
                         haloColor = pipBoyTokens.scopeHalo,
+                    )
+                }
+
+                if (isAquaPorcelain && glassEnabled && outerRadiusPx > sliceStrokeWidthPx * 2f) {
+                    drawCircle(
+                        color = aquaPorcelainHighlight.copy(alpha = if (lp.isLight) 0.55f else 0.22f),
+                        radius = outerRadiusPx - sliceStrokeWidthPx,
+                        center = ringCenter,
+                        style = sliceStroke,
                     )
                 }
 
@@ -1480,10 +1646,15 @@ internal fun WorldRadialPieMenuContent(
             .scale(effectiveScale)
             .alpha(effectiveAlpha)
 
-        if (secondaryPillLabel != null && onSecondaryPillClick != null) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                verticalAlignment = Alignment.CenterVertically,
+        val hasSecondaryPill = secondaryPillLabel != null && onSecondaryPillClick != null
+        val hasParticleOwnerPill = particleOwnerPillLabel != null && onParticleOwnerPillClick != null
+        if (hasSecondaryPill || hasParticleOwnerPill) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(
+                    LocalLinkpointLook.current.densityTokens.compactSpacing,
+                    Alignment.CenterHorizontally,
+                ),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 modifier = pillAnchorModifier.widthIn(max = safeAvailableWidthDp),
             ) {
                 ThemedClickableSurface(
@@ -1528,38 +1699,82 @@ internal fun WorldRadialPieMenuContent(
                         )
                     }
                 }
-                ThemedClickableSurface(
-                    onClick = onSecondaryPillClick,
-                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-                    shape = look.buttonShape,
-                    color = cs.hudOverlaySurface(look),
-                    contentColor = cs.onSurface,
-                    border = resolveRadialPieButtonBorder(
-                        look = look,
-                        fallbackColor = cs.hudOverlayBorderColor(look),
-                    ),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = RADIAL_PIE_MORE_PILL_HEIGHT_DP)
-                        .semantics(mergeDescendants = true) {
-                            contentDescription = secondaryPillLabel
-                            role = Role.Button
-                        }
-                        .testTag(secondaryPillTestTag ?: "world_radial_secondary_action"),
-                ) {
-                    val pillColors = MaterialTheme.colorScheme
-                    Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
+                if (hasSecondaryPill) {
+                    ThemedClickableSurface(
+                        onClick = onSecondaryPillClick,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        shape = look.buttonShape,
+                        color = cs.hudOverlaySurface(look),
+                        contentColor = cs.onSurface,
+                        border = resolveRadialPieButtonBorder(
+                            look = look,
+                            fallbackColor = cs.hudOverlayBorderColor(look),
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = RADIAL_PIE_MORE_PILL_HEIGHT_DP)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = secondaryPillLabel
+                                role = Role.Button
+                            }
+                            .testTag(secondaryPillTestTag ?: "world_radial_secondary_action"),
                     ) {
-                        Text(
-                            text = secondaryPillLabel,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = pillColors.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        val pillColors = MaterialTheme.colorScheme
+                        Row(
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Text(
+                                text = secondaryPillLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = pillColors.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+                if (hasParticleOwnerPill) {
+                    ThemedClickableSurface(
+                        onClick = onParticleOwnerPillClick,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                        shape = look.buttonShape,
+                        color = cs.hudOverlaySurface(look),
+                        contentColor = cs.onSurface,
+                        border = resolveRadialPieButtonBorder(
+                            look = look,
+                            fallbackColor = if (particleOwnerPillBlocked) cs.hudOverlayBorderColor(look) else cs.error,
+                        ),
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = RADIAL_PIE_MORE_PILL_HEIGHT_DP)
+                            .semantics(mergeDescendants = true) {
+                                contentDescription = particleOwnerPillLabel
+                                role = Role.Button
+                            }
+                            .testTag("world_radial_block_particle_owner"),
+                    ) {
+                        val pillColors = MaterialTheme.colorScheme
+                        Row(
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.BlockBan,
+                                contentDescription = null,
+                                tint = if (particleOwnerPillBlocked) pillColors.primary else pillColors.error,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = particleOwnerPillLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = if (particleOwnerPillBlocked) pillColors.primary else pillColors.error,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
                 }
             }
@@ -1614,40 +1829,23 @@ internal fun WorldRadialPieMenuContent(
     }
 }
 
-/**
- * Resolves the border stroke for radial pie menu buttons (`ThemedClickableSurface`).
- * Returns `null` under retro bevel packs (`WIN95_CLASSIC`, `WINAMP_CLASSIC`) so
- * `LookResolver` sharp-bevel border suppression and 3D bevel rendering stay active,
- * and under [CardStyle.TONAL] packs so tonal elevation separates surfaces without strokes.
- */
-internal fun resolveRadialPieButtonBorder(
-    look: ResolvedLook,
-    fallbackColor: Color,
-): androidx.compose.foundation.BorderStroke? = if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
-    null
-} else {
-    look.borderStroke(color = fallbackColor, width = 1.dp)
-}
-
-/**
- * Resolved slice fills, borders, and calibrated text colors for [WorldRadialPieMenuContent].
- */
-internal data class RadialPieSliceColors(
-    val activeFill: Color,
-    val activeStroke: Color,
-    val activeText: Color,
-    val inactiveFill: Color,
-    val inactiveStroke: Color,
-    val inactiveText: Color,
-    val disabledFill: Color,
-    val disabledStroke: Color,
-    val disabledText: Color,
-)
-
 internal const val RADIAL_PIE_FROSTED_BACKDROP_ALPHA: Float = 0.74f
 internal const val RADIAL_PIE_FROSTED_BACKDROP_REFRACTION: Float = 0.85f
 
 internal fun isPipBoyRadialPieLook(look: ResolvedLook): Boolean = look.navChrome == NavChrome.PIP_BOY || look.look.card == CardStyle.CRT
+
+/**
+ * Resolves the focus ring shape for individual radial pie slice targets: uses
+ * [ResolvedLook.buttonShape] for Pip-Boy and Cyberpunk (`RadialHudStyle.CYBERPUNK_OCTAGON`),
+ * preserving [CircleShape] for Stargate and all other sibling layout packs.
+ */
+internal fun resolveRadialPieSliceFocusRingShape(look: ResolvedLook): Shape = if (
+    isPipBoyRadialPieLook(look) || look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
+) {
+    look.buttonShape
+} else {
+    CircleShape
+}
 
 /**
  * Resolves [WorldRadialPieMenuContent] slice fills, borders, and label ink for [look].
@@ -1688,10 +1886,12 @@ internal fun resolveRadialPieSliceColors(
         val activeFill = highContrastGlossFill(
             resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled),
             effectiveHighContrast,
+            aeroColors.highlight,
         )
         val inactiveFill = highContrastGlossFill(
             resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled),
             effectiveHighContrast,
+            aeroColors.highlight,
         )
         val disabledFill = highContrastGlossFill(
             resolveFrutigerAeroGlossBase(
@@ -1699,10 +1899,11 @@ internal fun resolveRadialPieSliceColors(
                 glassEnabled,
             ),
             effectiveHighContrast,
+            aeroColors.highlight,
         )
         return RadialPieSliceColors(
             activeFill = activeFill,
-            activeStroke = resolveFrutigerAeroOuterRimColor(activeFill, aeroColors.accent),
+            activeStroke = resolveFrutigerAeroOuterRimColor(activeFill, aeroColors.accent, minRatio = chromeFloor),
             activeText = ColorContrast.bestOnGlossedColor(
                 base = activeFill,
                 highlight = aeroColors.highlight,
@@ -1711,7 +1912,7 @@ internal fun resolveRadialPieSliceColors(
                 minRatio = textFloor,
             ),
             inactiveFill = inactiveFill,
-            inactiveStroke = resolveFrutigerAeroOuterRimColor(inactiveFill, aeroColors.accent),
+            inactiveStroke = resolveFrutigerAeroOuterRimColor(inactiveFill, aeroColors.accent, minRatio = chromeFloor),
             inactiveText = ColorContrast.bestOnGlossedColor(
                 base = inactiveFill,
                 highlight = aeroColors.highlight,
@@ -1735,49 +1936,108 @@ internal fun resolveRadialPieSliceColors(
         )
     }
     if (isPipBoyRadialPieLook(look)) {
-        val pipBoyTokens = resolvePipBoyRuntimeContrastTokens(
-            colorScheme = colorScheme,
+        return resolvePipBoyRadialPieSliceColors(colorScheme, extra, look, textFloor, chromeFloor, stateTokens)
+    }
+    if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
+        return resolveCyberpunkRadialPieSliceColors(colorScheme, extra, look, effectiveHighContrast, stateTokens)
+    }
+    if (surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val porcelainHighlight = if (extra.isLight) colorScheme.surfaceContainerLowest else extra.specularHighlight
+        val rawActiveBase = highContrastGlossFill(
+            colorScheme.primaryContainer.copy(alpha = 1f),
+            effectiveHighContrast,
+        )
+        val activeGel = resolveMacAquaGelStyle(
+            containerColor = rawActiveBase,
+            primary = colorScheme.primary,
+            scrim = colorScheme.scrim,
+            specularHighlight = extra.specularHighlight,
+            foreground = colorScheme.onPrimaryContainer,
+            alternateForeground = colorScheme.onSurface,
+            minContrastRatio = textFloor,
+        )
+        val activeFill = activeGel.base.copy(alpha = 1f)
+        val activeEnvelope = if (glassEnabled) {
+            listOf(activeFill, activeGel.specularPeakSurface)
+        } else {
+            listOf(activeFill)
+        }
+
+        val rawInactiveBase = highContrastGlossFill(
+            colorScheme.hudOverlaySurface(look, glassEnabled = glassEnabled),
+            effectiveHighContrast,
+        )
+        val inactiveGel = resolveMacAquaGelStyle(
+            containerColor = rawInactiveBase,
+            primary = colorScheme.primary,
+            scrim = colorScheme.scrim,
+            specularHighlight = extra.specularHighlight,
+            foreground = colorScheme.onSurface,
+            alternateForeground = colorScheme.onPrimaryContainer,
+            minContrastRatio = textFloor,
+        )
+        val inactiveFill = if (glassEnabled) inactiveGel.base else inactiveGel.base.copy(alpha = 1f)
+        val porcelainEnvelope = resolveMacAquaPorcelainEnvelope(
+            fill = inactiveFill,
+            highlight = porcelainHighlight,
+            shadow = colorScheme.scrim,
+            specularPeak = inactiveGel.specularPeakSurface,
             isLight = extra.isLight,
-            trackOutline = extra.trackFill,
+            glassEnabled = glassEnabled,
         )
-        val inactiveFill = colorScheme.hudOverlaySurface(look)
-        val activeFill = colorScheme.primaryContainer
-        val sliceBackdrops = listOf(
-            inactiveFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(inactiveFill, ColorContrast.BLACK),
-            ColorContrast.compositeOver(inactiveFill, ColorContrast.WHITE),
-            activeFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(activeFill, ColorContrast.BLACK),
-            ColorContrast.compositeOver(activeFill, ColorContrast.WHITE),
+
+        val disabledFill = highContrastGlossFill(
+            if (!glassEnabled) {
+                colorScheme.surfaceContainerLowest.copy(alpha = 1f)
+            } else {
+                stateTokens.hudDisabledContainerColor
+            },
+            effectiveHighContrast,
         )
-        val activeStroke = ColorContrast.ensureMinContrastAgainstAll(
-            fg = pipBoyTokens.outgoingLiveRowBorder,
-            backgrounds = sliceBackdrops,
-            minRatio = chromeFloor,
-        )
-        val inactiveStroke = ColorContrast.ensureMinContrastAgainstAll(
-            fg = pipBoyTokens.inactiveBorder,
-            backgrounds = sliceBackdrops,
-            minRatio = chromeFloor,
-        )
+        val disabledOpaque = disabledFill.copy(alpha = 1f)
         return RadialPieSliceColors(
             activeFill = activeFill,
-            activeStroke = activeStroke,
+            activeStroke = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.primary,
+                backgrounds = activeEnvelope,
+                minRatio = chromeFloor,
+            ),
             activeText = ColorContrast.ensureMinContrastAgainstAll(
-                fg = colorScheme.onPrimaryContainer,
-                backgrounds = sliceBackdrops.subList(3, 6),
+                fg = activeGel.contentColor ?: colorScheme.onPrimaryContainer,
+                backgrounds = activeEnvelope,
                 minRatio = textFloor,
             ),
             inactiveFill = inactiveFill,
-            inactiveStroke = inactiveStroke,
+            inactiveStroke = ColorContrast.ensureMinContrastAgainstAll(
+                fg = colorScheme.outline,
+                backgrounds = porcelainEnvelope,
+                minRatio = chromeFloor,
+            ),
             inactiveText = ColorContrast.ensureMinContrastAgainstAll(
                 fg = colorScheme.onSurface,
-                backgrounds = sliceBackdrops.subList(0, 3),
+                backgrounds = porcelainEnvelope,
                 minRatio = textFloor,
             ),
-            disabledFill = stateTokens.hudDisabledContainerColor,
-            disabledStroke = stateTokens.hudDisabledBorderColor,
-            disabledText = stateTokens.hudDisabledContentColor,
+            disabledFill = disabledFill,
+            disabledStroke = if (effectiveHighContrast) {
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = stateTokens.hudDisabledBorderColor,
+                    backgrounds = listOf(disabledOpaque),
+                    minRatio = chromeFloor,
+                )
+            } else {
+                stateTokens.hudDisabledBorderColor
+            },
+            disabledText = if (effectiveHighContrast) {
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = stateTokens.hudDisabledContentColor,
+                    backgrounds = listOf(disabledOpaque),
+                    minRatio = textFloor,
+                )
+            } else {
+                stateTokens.hudDisabledContentColor
+            },
+            activeHighlight = activeGel.highlight,
         )
     }
     val isFrostedSurface = surfaceTreatment == SurfaceTreatment.FROSTED
@@ -1849,15 +2109,26 @@ internal fun resolveRadialPieSliceColors(
 
 /**
  * In high contrast, a mid-luminance gloss fill cannot reach a 7:1 text ratio
- * with any foreground (black needs fill luminance >= 0.30, white <= 0.10).
+ * with any foreground against both the base fill and its peak specular gloss
+ * (black needs fill luminance >= 0.30, white <= 0.10).
  * Shift the fill away from whichever endpoint (black/white) already contrasts
  * better, by the smallest blend that makes 7:1 reachable. No-op otherwise.
  */
-private fun highContrastGlossFill(fill: Color, highContrast: Boolean): Color {
+private fun highContrastGlossFill(
+    fill: Color,
+    highContrast: Boolean,
+    highlight: Color? = null,
+): Color {
     if (!highContrast) return fill
     val opaque = fill.copy(alpha = 1f)
-    val whiteRatio = ColorContrast.contrastRatio(ColorContrast.WHITE, opaque)
-    val blackRatio = ColorContrast.contrastRatio(ColorContrast.BLACK, opaque)
+    fun minEndpointRatio(endpoint: Color, candidate: Color): Double {
+        val baseRatio = ColorContrast.contrastRatio(endpoint, candidate)
+        if (highlight == null) return baseRatio
+        val glossed = ColorContrast.aeroGlossCompositedSurface(candidate, highlight)
+        return minOf(baseRatio, ColorContrast.contrastRatio(endpoint, glossed))
+    }
+    val whiteRatio = minEndpointRatio(ColorContrast.WHITE, opaque)
+    val blackRatio = minEndpointRatio(ColorContrast.BLACK, opaque)
     if (maxOf(whiteRatio, blackRatio) >= 7.0) return fill
     val endpoint = if (whiteRatio >= blackRatio) ColorContrast.WHITE else ColorContrast.BLACK
     val away = if (endpoint == ColorContrast.WHITE) ColorContrast.BLACK else ColorContrast.WHITE
@@ -1866,7 +2137,7 @@ private fun highContrastGlossFill(fill: Color, highContrast: Boolean): Color {
     repeat(24) {
         val mid = (lo + hi) / 2f
         val candidate = ColorContrast.blend(opaque, away, mid)
-        if (ColorContrast.contrastRatio(endpoint, candidate) >= 7.0) hi = mid else lo = mid
+        if (minEndpointRatio(endpoint, candidate) >= 7.0) hi = mid else lo = mid
     }
     return ColorContrast.blend(opaque, away, hi).copy(alpha = fill.alpha)
 }

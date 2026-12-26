@@ -45,6 +45,7 @@ import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.notifications.EventReminderBootReceiver
 import app.linkpoint.viewer.notifications.EventReminderReceiver
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -60,6 +61,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.LooperMode
 import org.robolectric.shadows.ShadowAlarmManager
 import java.time.Instant
 import java.time.ZoneOffset
@@ -77,6 +79,7 @@ class EventCalendarAndReminderTest {
 
     @After
     fun tearDown() {
+        app.host.eventReadyKitCoordinator.cancelAll()
         EventReminderStore.clearAllForTesting(app)
     }
 
@@ -1864,5 +1867,241 @@ class EventCalendarAndReminderTest {
         val prompt = host.pendingCrossGridReminderTeleport.value
         assertNotNull(prompt)
         assertEquals("cross_grid_kit_reminder_1", prompt!!.reminderId)
+    }
+
+    @Test
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    fun switchingGridClearsQueuedReadyKitBeforeConnectWhileSameGridPreservesIt() = runBlocking {
+        val host = app.host
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        host.switchActiveGridCache(Grid.AGNI)
+        host.activeGridCacheKey.value = agniScope
+
+        val nowMs = System.currentTimeMillis()
+        val reminder = ScheduledEventReminder(
+            id = "queued_kit_grid_switch",
+            title = "Agni Concert",
+            regionName = "Calleta",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Calleta/128/128/25",
+            startTimeUtcMs = nowMs + 60_000L,
+            endTimeUtcMs = nowMs + 3_600_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs,
+            gridScope = agniScope,
+            readyKit = EventReadyKit(lookPresetId = "stage"),
+        )
+        val _ = EventReminderStore.upsert(app, reminder)
+
+        assertTrue(
+            host.handleReminderSlurl(
+                rawUri = reminder.slurl,
+                reminderGridScope = agniScope,
+                reminderId = reminder.id,
+            ),
+        )
+        assertTrue(host.eventReadyKitCoordinator.hasQueuedLaunch)
+
+        // Same-grid switch is a no-op and preserves the queued Ready Kit.
+        host.switchActiveGridCache(Grid.AGNI)
+        assertTrue(host.eventReadyKitCoordinator.hasQueuedLaunch)
+
+        // Switching to a different grid clears the queued Ready Kit before connect.
+        host.switchActiveGridCache(Grid.ADITI)
+        assertFalse(host.eventReadyKitCoordinator.hasQueuedLaunch)
+    }
+
+    @Test
+    fun finishCustomGridUpdateClearsQueuedReadyKitForReplacedCacheKeyOnly() {
+        val host = app.host
+        val existingGrid = Grid(
+            key = "custom-update-kit",
+            label = "Update Kit Grid",
+            loginUrl = "http://old-host.example:8002/",
+        )
+        val updatedGrid = existingGrid.copy(
+            loginUrl = "http://new-host.example:8002/",
+        )
+        val _ = host.prefs.addCustomGrid(existingGrid)
+        host.customGrids.value = host.prefs.loadCustomGrids()
+        val oldScope = GridCacheKey.fromGrid(existingGrid)
+        host.activeGridCacheKey.value = oldScope
+
+        val nowMs = System.currentTimeMillis()
+        val customReminder = ScheduledEventReminder(
+            id = "queued_kit_update_custom",
+            title = "Custom Grid Show",
+            regionName = "Welcome",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Welcome/128/128/25",
+            startTimeUtcMs = nowMs + 60_000L,
+            endTimeUtcMs = nowMs + 3_600_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs,
+            gridScope = oldScope,
+            readyKit = EventReadyKit(lookPresetId = "stage"),
+        )
+        val _ = EventReminderStore.upsert(app, customReminder)
+        assertTrue(
+            host.handleReminderSlurl(
+                rawUri = customReminder.slurl,
+                reminderGridScope = oldScope,
+                reminderId = customReminder.id,
+            ),
+        )
+        assertTrue(host.eventReadyKitCoordinator.hasQueuedLaunch)
+
+        val updatedList = host.prefs.updateCustomGrid(existingGrid.key, updatedGrid)
+        val _ = host.finishCustomGridUpdate(
+            existingGrid = existingGrid,
+            updatedGrid = updatedGrid,
+            updatedList = updatedList,
+        )
+        assertFalse(host.eventReadyKitCoordinator.hasQueuedLaunch)
+
+        // Updating an unrelated custom grid preserves an active Agni queued kit.
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        host.activeGridCacheKey.value = agniScope
+        val agniReminder = customReminder.copy(id = "queued_kit_update_agni", gridScope = agniScope)
+        val _ = EventReminderStore.upsert(app, agniReminder)
+        assertTrue(
+            host.handleReminderSlurl(
+                rawUri = agniReminder.slurl,
+                reminderGridScope = agniScope,
+                reminderId = agniReminder.id,
+            ),
+        )
+        assertTrue(host.eventReadyKitCoordinator.hasQueuedLaunch)
+
+        val thirdGrid = updatedGrid.copy(loginUrl = "http://third-host.example:8002/")
+        val thirdList = host.prefs.updateCustomGrid(updatedGrid.key, thirdGrid)
+        val _ = host.finishCustomGridUpdate(
+            existingGrid = updatedGrid,
+            updatedGrid = thirdGrid,
+            updatedList = thirdList,
+        )
+        assertTrue(host.eventReadyKitCoordinator.hasQueuedLaunch)
+    }
+
+    @Test
+    fun deleteCustomGridClearsQueuedReadyKitForDeletedGridWhilePreservingOtherGrids() {
+        val host = app.host
+        val customGrid = Grid(
+            key = "custom-delete-kit",
+            label = "Delete Kit Grid",
+            loginUrl = "http://delete-kit.example:8002/",
+        )
+        val _ = host.prefs.addCustomGrid(customGrid)
+        host.customGrids.value = host.prefs.loadCustomGrids()
+        val customScope = GridCacheKey.fromGrid(customGrid)
+        host.activeGridCacheKey.value = customScope
+
+        val nowMs = System.currentTimeMillis()
+        val customReminder = ScheduledEventReminder(
+            id = "queued_kit_delete_custom",
+            title = "Custom Delete Show",
+            regionName = "Welcome",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Welcome/128/128/25",
+            startTimeUtcMs = nowMs + 60_000L,
+            endTimeUtcMs = nowMs + 3_600_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs,
+            gridScope = customScope,
+            readyKit = EventReadyKit(lookPresetId = "stage"),
+        )
+        val _ = EventReminderStore.upsert(app, customReminder)
+        assertTrue(
+            host.handleReminderSlurl(
+                rawUri = customReminder.slurl,
+                reminderGridScope = customScope,
+                reminderId = customReminder.id,
+            ),
+        )
+        assertTrue(host.eventReadyKitCoordinator.hasQueuedLaunch)
+
+        host.deleteCustomGrid(customGrid.key)
+        assertFalse(host.eventReadyKitCoordinator.hasQueuedLaunch)
+
+        // Deleting an inactive custom grid preserves a queued Agni Ready Kit.
+        val inactiveGrid = Grid(
+            key = "custom-delete-inactive-kit",
+            label = "Inactive Delete Kit Grid",
+            loginUrl = "http://inactive-delete-kit.example:8002/",
+        )
+        val _ = host.prefs.addCustomGrid(inactiveGrid)
+        host.customGrids.value = host.prefs.loadCustomGrids()
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        host.activeGridCacheKey.value = agniScope
+        val agniReminder = customReminder.copy(id = "queued_kit_delete_agni", gridScope = agniScope)
+        val _ = EventReminderStore.upsert(app, agniReminder)
+        assertTrue(
+            host.handleReminderSlurl(
+                rawUri = agniReminder.slurl,
+                reminderGridScope = agniScope,
+                reminderId = agniReminder.id,
+            ),
+        )
+        assertTrue(host.eventReadyKitCoordinator.hasQueuedLaunch)
+
+        host.deleteCustomGrid(inactiveGrid.key)
+        assertTrue(host.eventReadyKitCoordinator.hasQueuedLaunch)
+    }
+
+    @Test
+    @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
+    fun confirmCrossGridReminderTeleportQueuesKitScopedToConfirmedActiveGrid() = runBlocking {
+        val host = app.host
+        val agniScope = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridScope = GridCacheKey.fromGrid(Grid.OSGRID)
+        host.switchActiveGridCache(Grid.AGNI)
+        host.activeGridCacheKey.value = agniScope
+        host.pendingCrossGridReminderTeleport.value = null
+
+        val nowMs = System.currentTimeMillis()
+        val reminder = ScheduledEventReminder(
+            id = "cross_grid_confirmed_kit",
+            title = "OSGrid Jazz",
+            regionName = "Calleta",
+            localX = 128,
+            localY = 128,
+            localZ = 25,
+            slurl = "secondlife://Calleta/128/128/25",
+            startTimeUtcMs = nowMs + 60_000L,
+            endTimeUtcMs = nowMs + 3_600_000L,
+            leadTimeMinutes = 15,
+            triggerAtUtcMs = nowMs,
+            gridScope = osgridScope,
+            readyKit = EventReadyKit(lookPresetId = "stage"),
+        )
+        val _ = EventReminderStore.upsert(app, reminder)
+
+        assertTrue(
+            host.handleReminderSlurl(
+                rawUri = reminder.slurl,
+                reminderGridScope = osgridScope,
+                reminderId = reminder.id,
+            ),
+        )
+        assertNotNull(host.pendingCrossGridReminderTeleport.value)
+        assertFalse(host.eventReadyKitCoordinator.hasQueuedLaunch)
+
+        host.confirmCrossGridReminderTeleport()
+        assertNull(host.pendingCrossGridReminderTeleport.value)
+        assertTrue(host.eventReadyKitCoordinator.hasQueuedLaunch)
+
+        // Cancelling the original reminder grid does NOT clear the kit confirmed for Agni.
+        host.eventReadyKitCoordinator.cancelQueuedForGridScopes(setOf(osgridScope))
+        assertTrue(host.eventReadyKitCoordinator.hasQueuedLaunch)
+
+        // Switching to a third grid (Aditi) clears the queued kit.
+        host.switchActiveGridCache(Grid.ADITI)
+        assertFalse(host.eventReadyKitCoordinator.hasQueuedLaunch)
     }
 }

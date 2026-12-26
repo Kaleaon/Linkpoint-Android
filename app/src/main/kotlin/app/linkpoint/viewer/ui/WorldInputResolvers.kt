@@ -15,7 +15,14 @@ internal fun resolveWorldToolsGridColumns(
     availableWidthDp: Dp,
     fontScale: Float,
     largeTypeEnabled: Boolean = false,
-): Int = if (availableWidthDp < 360.dp || effectiveFontScale(fontScale, largeTypeEnabled) >= 1.15f) 2 else 3
+): Int {
+    val effectiveScale = effectiveFontScale(fontScale, largeTypeEnabled)
+    return when {
+        availableWidthDp < 240.dp || effectiveScale >= 1.75f -> 1
+        availableWidthDp < 360.dp || effectiveScale >= 1.15f -> 2
+        else -> 3
+    }
+}
 
 internal data class RemappedHardwareAxes(
     val strafeAxis: Float,

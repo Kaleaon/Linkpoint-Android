@@ -57,6 +57,15 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
                 File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
             )
 
+            "Materials.kt" -> listOf(
+                file,
+                File(file.parentFile, "MaterialBindingLogic.kt"),
+                File(file.parentFile, "MaterialLightingAndFog.kt"),
+                File(file.parentFile, "MaterialLifecycleLogic.kt"),
+                File(file.parentFile, "MaterialsFaceInstances.kt"),
+                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
+            )
+
             else -> listOf(file)
         }
         return files.joinToString("\n") { it.readText() }

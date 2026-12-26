@@ -31,7 +31,7 @@ import java.util.UUID
 class OutfitsAppearanceErrorHandlingTest {
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
+        val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()
@@ -132,6 +132,33 @@ class OutfitsAppearanceErrorHandlingTest {
         } catch (_: CancellationException) {
             // Expected.
         }
+    }
+
+    @Test
+    fun folderFetchActionNormalizesBlankFallbackError() = runBlocking {
+        assertEquals(
+            "Could not load inventory folder.",
+            executeInventoryFolderFetch(fallbackError = "", context = null) {
+                throw IOException("Network down")
+            },
+        )
+        assertEquals(
+            "Could not load inventory folder.",
+            executeInventoryFolderFetch(fallbackError = "   ", context = null) {
+                throw IllegalStateException("Not connected")
+            },
+        )
+        assertEquals(
+            "Could not load inventory folder.",
+            fetchOutfitScreenFolders(
+                cofId = UUID(0, 11),
+                myOutfitsId = UUID(0, 12),
+                loadedFolders = emptySet(),
+                fallbackError = "",
+                context = null,
+                fetchFolders = { throw IOException("Service unavailable") },
+            ),
+        )
     }
 
     @Test

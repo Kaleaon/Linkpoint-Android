@@ -174,7 +174,7 @@ internal fun FriendDetailSheetContent(
                             onClose()
                             host.imTarget.value = friend.id to (friend.name ?: "")
                         },
-                        modifier = Modifier.testTag("friend_im_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_im", friend.id),
                     )
                     val offerTpLabel = stringResource(R.string.social_people_offer_teleport)
                     ThemedHudChip(
@@ -194,7 +194,7 @@ internal fun FriendDetailSheetContent(
                                 isFriend = true,
                             )
                         },
-                        modifier = Modifier.testTag("friend_offer_tp_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_offer_tp", friend.id),
                     )
                     val requestTpLabel = stringResource(R.string.social_people_request_teleport)
                     ThemedHudChip(
@@ -214,7 +214,7 @@ internal fun FriendDetailSheetContent(
                                 isFriend = true,
                             )
                         },
-                        modifier = Modifier.testTag("friend_request_tp_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_request_tp", friend.id),
                     )
                     val locateOnMapLabel = stringResource(R.string.social_people_locate_on_map)
                     ThemedHudChip(
@@ -230,7 +230,7 @@ internal fun FriendDetailSheetContent(
                             onClose()
                             host.locateFriendOnMap(friend.id)
                         },
-                        modifier = Modifier.testTag("friend_locate_map_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_locate_map", friend.id),
                     )
                 }
             }
@@ -258,7 +258,7 @@ internal fun FriendDetailSheetContent(
                             residentFallback,
                         ),
                         onClick = { host.openPaymentModal(PaymentTarget.Resident(friend.id, friend.name ?: "—")) },
-                        modifier = Modifier.testTag("friend_pay_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_pay", friend.id),
                     )
                     val shareLabel = stringResource(R.string.inventory_share_action_short)
                     ThemedHudChip(
@@ -271,7 +271,7 @@ internal fun FriendDetailSheetContent(
                             residentFallback,
                         ),
                         onClick = { host.openInventorySharePicker(friend.id, friend.name ?: "—") },
-                        modifier = Modifier.testTag("friend_share_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_share", friend.id),
                     )
                     val profileLabel = stringResource(R.string.social_people_profile)
                     ThemedHudChip(
@@ -284,7 +284,7 @@ internal fun FriendDetailSheetContent(
                             residentFallback,
                         ),
                         onClick = { onOpenProfile(friend.id, friend.name ?: "") },
-                        modifier = Modifier.testTag("friend_profile_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_profile", friend.id),
                     )
                     ThemedHudChip(
                         label = sharePassLabel,
@@ -296,7 +296,7 @@ internal fun FriendDetailSheetContent(
                             residentFallback,
                         ),
                         onClick = { showSharePassSheet = true },
-                        modifier = Modifier.testTag("friend_share_pass_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_share_pass", friend.id),
                     )
                     val scanPassLabel = stringResource(R.string.qr_action_scan_pass)
                     ThemedHudChip(
@@ -304,7 +304,7 @@ internal fun FriendDetailSheetContent(
                         icon = Icons.Filled.QrCodeScanner,
                         accessibilityLabel = scanPassLabel,
                         onClick = launchFriendQrScanner,
-                        modifier = Modifier.testTag("friend_scan_pass_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_scan_pass", friend.id),
                     )
                     val saveContactLabel = stringResource(
                         if (saved) R.string.social_people_saved_contact else R.string.social_people_save_contact,
@@ -323,7 +323,7 @@ internal fun FriendDetailSheetContent(
                             val name = friend.name ?: return@ThemedHudChip
                             host.saveContact(Contact(friend.id.toString(), name, savedAt = now, updatedAt = now))
                         },
-                        modifier = Modifier.testTag("friend_save_contact_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_save_contact", friend.id),
                     )
                     val vipLabel = stringResource(
                         if (isVip) R.string.social_people_vip_friend_active else R.string.social_people_vip_friend,
@@ -339,7 +339,7 @@ internal fun FriendDetailSheetContent(
                             residentFallback,
                         ),
                         onClick = { host.toggleVipFriend(friend.id) },
-                        modifier = Modifier.testTag("friend_vip_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_vip", friend.id),
                     )
                 }
                 if (isVip && vipDndBypassEnabled != null) {
@@ -406,7 +406,7 @@ internal fun FriendDetailSheetContent(
                                 }
                             }
                         },
-                        modifier = Modifier.testTag("friend_block_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_block", friend.id),
                     )
                     val reportFriendLabel = stringResource(R.string.report_abuse_title)
                     ThemedHudChip(
@@ -427,7 +427,7 @@ internal fun FriendDetailSheetContent(
                                 ),
                             )
                         },
-                        modifier = Modifier.testTag("friend_report_abuse_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_report_abuse", friend.id),
                     )
                     val removeFriendLabel = stringResource(R.string.social_people_remove_friend)
                     ThemedHudChip(
@@ -441,7 +441,7 @@ internal fun FriendDetailSheetContent(
                             residentFallback,
                         ),
                         onClick = { onRequestRemoveFriend(friend) },
-                        modifier = Modifier.testTag("friend_remove_${friend.id}"),
+                        modifier = Modifier.testTagForPersonId("friend_remove", friend.id),
                     )
                 }
             }

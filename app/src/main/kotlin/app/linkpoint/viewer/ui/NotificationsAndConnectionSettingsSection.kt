@@ -912,6 +912,7 @@ internal fun FriendPresenceAlertsSubsection(
             containerColor = cs.surfaceContainerLow,
             contentColor = cs.onSurfaceVariant,
             shape = MaterialTheme.shapes.medium,
+            useDefaultBorder = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .themedEnabledState(localChatEnabled)

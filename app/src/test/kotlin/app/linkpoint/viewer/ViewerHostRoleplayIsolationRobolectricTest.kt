@@ -208,4 +208,23 @@ class ViewerHostRoleplayIsolationRobolectricTest {
         assertFalse(host.session.chatOutboundOptions.wrapOutgoingOoc)
         assertEquals(OocBracketStyle.DOUBLE_PAREN, host.session.chatOutboundOptions.oocBracketStyle)
     }
+
+    @Test
+    fun initialDisconnectedStartupDoesNotWipePreConnectRoleplayPersonas() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val persona = RoleplayPersona(
+            id = "pre-connect-rp",
+            displayName = "Pre-Connect Persona",
+            defaultChatRange = PersonaChatRange.SAY,
+            oocBracketStyle = OocBracketStyle.DOUBLE_PAREN,
+        )
+        host.saveRoleplayPersona(persona)
+
+        // Allow the background session.state collector to process the initial DISCONNECTED emission.
+        awaitGridCacheIdleBlocking(host)
+        Thread.sleep(100L)
+
+        assertEquals(listOf(persona), host.roleplayPersonas.value)
+    }
 }

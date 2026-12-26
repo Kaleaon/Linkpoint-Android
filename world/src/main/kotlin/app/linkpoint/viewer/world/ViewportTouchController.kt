@@ -38,6 +38,8 @@ class ViewportTouchController(
     private val onGizmoGrabMove: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
     private val onGizmoGrabUp: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
     private val onGizmoGrabCancel: () -> Unit = {},
+    private val onGizmoPressureUpdate: (pressure: Float, toolType: Int) -> Unit = { _, _ -> },
+    private val canHandoffGizmoToTwoFingerCamera: () -> Boolean = { false },
     worldGrabHoldTimeoutMs: Long = DEFAULT_WORLD_GRAB_HOLD_TIMEOUT_MS,
     private val onWorldGrabHold: ((view: View, x: Float, y: Float) -> Boolean)? = null,
     private val onWorldGrabMove: (view: View, x: Float, y: Float) -> Unit = { _, _, _ -> },
@@ -100,6 +102,9 @@ class ViewportTouchController(
     private var hudGrabPointerId = MotionEvent.INVALID_POINTER_ID
     private var hudLoupePointerId = MotionEvent.INVALID_POINTER_ID
     private var gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
+    private var gizmoGrabLastX = 0f
+    private var gizmoGrabLastY = 0f
+    private var gizmoGrabDownTimeMs = 0L
     private var worldGrabPointerId = MotionEvent.INVALID_POINTER_ID
     private var pendingWorldGrabPointerId = MotionEvent.INVALID_POINTER_ID
     private var pendingWorldGrabView: View? = null
@@ -156,13 +161,15 @@ class ViewportTouchController(
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 val idx = e.actionIndex
+                val toolType = e.getToolType(idx)
+                onGizmoPressureUpdate(e.getPressure(idx), toolType)
                 dispatchActionDown(
                     v = v,
                     pointerId = e.getPointerId(idx),
                     x = e.getX(idx),
                     y = e.getY(idx),
                     eventTimeMs = e.eventTime,
-                    toolType = e.getToolType(idx),
+                    toolType = toolType,
                     buttonState = e.buttonState,
                     metaState = e.metaState,
                 )
@@ -183,6 +190,12 @@ class ViewportTouchController(
                         dispatchMouseMove(e.getX(idx), e.getY(idx), e.metaState)
                     }
                     return true
+                }
+                if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+                    val idx = e.findPointerIndex(gizmoGrabPointerId)
+                    if (idx >= 0) {
+                        onGizmoPressureUpdate(e.getPressure(idx), e.getToolType(idx))
+                    }
                 }
                 dispatchMove(v, viewHeight = v.height.coerceAtLeast(1)) { pid ->
                     val idx = e.findPointerIndex(pid)
@@ -508,6 +521,9 @@ class ViewportTouchController(
         if (onGizmoGrabDown(v, x, y, toolType)) {
             tapDetector.clearDoubleTapHistory()
             gizmoGrabPointerId = pointerId
+            gizmoGrabLastX = x
+            gizmoGrabLastY = y
+            gizmoGrabDownTimeMs = eventTimeMs
             worldSv?.onViewportTouchDown?.invoke()
             return
         }
@@ -533,7 +549,22 @@ class ViewportTouchController(
         if (stylusPrimaryButtonPointerId != MotionEvent.INVALID_POINTER_ID) return
         if (hudLoupePointerId != MotionEvent.INVALID_POINTER_ID) return
         if (hudGrabPointerId != MotionEvent.INVALID_POINTER_ID) return
-        if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) return
+        if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
+            if (!canHandoffGizmoToTwoFingerCamera()) return
+            val priorPointerId = gizmoGrabPointerId
+            val priorX = gizmoGrabLastX
+            val priorY = gizmoGrabLastY
+            val priorTime = gizmoGrabDownTimeMs
+            gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID
+            onGizmoGrabCancel()
+            val _ = handlePointerDown(priorPointerId, priorX, priorY, priorTime)
+            syncOwned()
+            val ownedCount = handlePointerDown(pointerId, x, y, eventTimeMs)
+            if (ownedCount == 2) {
+                WorldHostBridge.performHaptic(v, WorldHapticCue.GESTURE_START, isHapticsEnabled())
+            }
+            return
+        }
         if (worldGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
             cancelActiveWorldGrab()
             return
@@ -586,6 +617,8 @@ class ViewportTouchController(
         if (gizmoGrabPointerId != MotionEvent.INVALID_POINTER_ID) {
             val coords = lookup(gizmoGrabPointerId)
             if (coords != null) {
+                gizmoGrabLastX = coords.first
+                gizmoGrabLastY = coords.second
                 onGizmoGrabMove(v, coords.first, coords.second)
             } else {
                 gizmoGrabPointerId = MotionEvent.INVALID_POINTER_ID

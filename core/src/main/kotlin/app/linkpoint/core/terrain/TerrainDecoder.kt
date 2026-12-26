@@ -353,6 +353,36 @@ class Heightmap {
         return if (have[(iy / 16) * PATCHES_PER_EDGE + ix / 16]) heights[iy * SIZE + ix] else null
     }
 
+    /**
+     * Thread-safe bilinear height interpolation at fractional region coordinates ([x], [y]),
+     * falling back to nearest loaded cell sample or `null` when unloaded.
+     */
+    @Synchronized fun sampleBilinear(x: Float, y: Float): Float? {
+        if (!x.isFinite() || !y.isFinite()) return null
+        val cx = x.coerceIn(0f, (SIZE - 1).toFloat())
+        val cy = y.coerceIn(0f, (SIZE - 1).toFloat())
+        val x0 = floor(cx).toInt().coerceIn(0, SIZE - 1)
+        val y0 = floor(cy).toInt().coerceIn(0, SIZE - 1)
+        val x1 = (x0 + 1).coerceAtMost(SIZE - 1)
+        val y1 = (y0 + 1).coerceAtMost(SIZE - 1)
+        val loaded00 = have[(y0 / 16) * PATCHES_PER_EDGE + x0 / 16]
+        val loaded10 = have[(y0 / 16) * PATCHES_PER_EDGE + x1 / 16]
+        val loaded01 = have[(y1 / 16) * PATCHES_PER_EDGE + x0 / 16]
+        val loaded11 = have[(y1 / 16) * PATCHES_PER_EDGE + x1 / 16]
+        if (!loaded00 || !loaded10 || !loaded01 || !loaded11) {
+            return if (loaded00) heights[y0 * SIZE + x0] else null
+        }
+        val fx = cx - x0.toFloat()
+        val fy = cy - y0.toFloat()
+        val h00 = heights[y0 * SIZE + x0]
+        val h10 = heights[y0 * SIZE + x1]
+        val h01 = heights[y1 * SIZE + x0]
+        val h11 = heights[y1 * SIZE + x1]
+        val h0 = h00 + (h10 - h00) * fx
+        val h1 = h01 + (h11 - h01) * fx
+        return h0 + (h1 - h0) * fy
+    }
+
     private fun isCellLoaded(loaded: BooleanArray, cx: Int, cy: Int): Boolean {
         val px0 = cx shr 4
         val py0 = cy shr 4

@@ -43,6 +43,8 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import java.util.UUID
 
@@ -130,10 +132,10 @@ internal fun GriefGuardHudBanner(
     val latestIncident = griefGuardState.latestBannerIncident
     val showPanicMode = panicShield.active
 
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         containerColor = if (showPanicMode) cs.errorContainer else cs.secondaryContainer,
         contentColor = if (showPanicMode) cs.onErrorContainer else cs.onSecondaryContainer,
-        accentBarColor = if (showPanicMode) cs.error else cs.secondary,
         contentPadding = PaddingValues(
             horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
             vertical = density.listSpacing,

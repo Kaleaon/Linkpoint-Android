@@ -1499,4 +1499,64 @@ class BackgroundKeepaliveSchedulerTest {
             sc.cancel()
         }
     }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun companionAutoReconnectBackoffArmsEarliestDeadlineAlarmAndWakesCompanionController() = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val backend = FakeAlarmBackend()
+        val elapsed = AtomicLong(300_000L)
+        val primaryState = ConnectionState.DISCONNECTED
+        val companionState = ConnectionState.RECONNECTING
+        val companionAutoReconnectState = AutoReconnectState.Scheduled(attempt = 1, maxAttempts = 10, delayMs = 2_000L)
+        val primaryAutoReconnectState = AutoReconnectState.Idle
+        val companionWakes = AtomicInteger(0)
+        val wakeLock = TrackingWakeLock()
+        val locks = PowerAndWifiLockManager(wifiLockFactory = { null }, wakeLockFactory = { wakeLock.handle })
+
+        val scheduler = BackgroundKeepaliveScheduler(
+            scope = sc,
+            alarmBackend = backend,
+            connectionStateProvider = {
+                resolveEffectiveKeepaliveConnectionState(
+                    primaryState = primaryState,
+                    companionState = companionState,
+                )
+            },
+            isAgentPausedProvider = { true },
+            isOnlineProvider = { true },
+            autoReconnectStateProvider = {
+                resolveEffectiveAutoReconnectState(
+                    primaryState = primaryAutoReconnectState,
+                    companionState = companionAutoReconnectState,
+                )
+            },
+            isInForegroundProvider = { false },
+            withWakeLock = { reason, timeoutMs, block ->
+                locks.withWakeLock(reason, timeoutMs) { block() }
+            },
+            onHeartbeat = {},
+            wakeAutoReconnect = {
+                val _ = companionWakes.incrementAndGet()
+            },
+            elapsedRealtimeMs = { elapsed.get() },
+        )
+
+        try {
+            scheduler.sync()
+            assertTrue("Companion scheduled backoff must arm RECONNECT_BACKOFF alarm", scheduler.isArmed)
+            assertEquals(listOf(302_000L), backend.exactSchedules)
+
+            val done = CompletableDeferred<Unit>()
+            scheduler.onAlarmTriggered(onComplete = { val _ = done.complete(Unit) })
+            runCurrent()
+            assertTrue(done.isCompleted)
+            assertEquals(1, companionWakes.get())
+            assertFalse(locks.isWakeLockHeld)
+        } finally {
+            scheduler.stop()
+            locks.releaseAll()
+            sc.cancel()
+        }
+    }
 }

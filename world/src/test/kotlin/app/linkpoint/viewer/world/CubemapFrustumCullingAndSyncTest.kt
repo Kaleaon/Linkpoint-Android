@@ -1,7 +1,14 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.env.AuroraRenderSettings
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookSettings
+import app.linkpoint.core.scene.FilamentDithering
+import app.linkpoint.core.scene.FilamentPowerLoadPolicy
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ParticleBatchSet
@@ -11,6 +18,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.BackgroundFramePrepWorker
 import app.linkpoint.viewer.world.shared.CubemapCaptureCoordinator
@@ -624,5 +632,179 @@ class CubemapFrustumCullingAndSyncTest {
         } finally {
             worker.shutdown()
         }
+    }
+
+    @Test
+    fun cubemapPoseTransitionsMarkQualityPostDirtySuppressPostFxAcrossSixFacesAndRestoreOnMonoFrame() = runBlocking {
+        val coordinator = CubemapCaptureCoordinator()
+        val powerPolicy = FilamentPowerLoadPolicy()
+        val auroraSettings = AuroraRenderSettings(bloomStrength = 0.8f)
+        val grade = CinematicLook.resolve(
+            CinematicLookSettings(
+                toneMapper = ToneMapperCurve.AGX_PUNCHY,
+                dofEnabled = true,
+                vignetteEnabled = true,
+                vignetteMidPoint = 0.5f,
+            ),
+        )
+
+        var qualityPostDirty = false
+        var dirtyMarkCount = 0
+        val engine = object : FakeWorldRenderEngine() {
+            override var cubemapPoseOverride: CameraPose? = null
+                set(value) {
+                    if (field != value) {
+                        val previous = field
+                        field = value
+                        if (WorldRenderOptimization.shouldMarkQualityPostDirtyOnCubemapTransition(previous, value)) {
+                            qualityPostDirty = true
+                            dirtyMarkCount += 1
+                        }
+                        val _ = coordinator.onPoseOverrideChanged(value)
+                    }
+                }
+
+            override suspend fun awaitCubemapFaceReady(timeoutMs: Long): Boolean = coordinator.awaitFaceReady(timeoutMs)
+        }
+
+        data class SyncedPostState(
+            val bloomEnabled: Boolean,
+            val dofEnabled: Boolean,
+            val vignetteEnabled: Boolean,
+            val taaEnabled: Boolean,
+            val motionVectorsEnabled: Boolean,
+            val ssaoEnabled: Boolean,
+            val ssrEnabled: Boolean,
+            val guardBandEnabled: Boolean,
+            val dithering: FilamentDithering,
+            val mainViewPostProcessingEnabled: Boolean,
+        )
+
+        fun evaluateFramePostState(cubemapCaptureActive: Boolean): SyncedPostState {
+            val postPlan = FilamentRenderPolicy.resolvePostProcess(
+                glowOn = !cubemapCaptureActive,
+                auroraSettings = auroraSettings,
+                auroraFrame = null,
+                powerPolicy = powerPolicy,
+                toneMapper = grade.toneMapper,
+            )
+            val qualityProfile = WorldRenderOptimization.resolveQualityPostOptions(
+                antiAliasingMode = AntiAliasingMode.TAA,
+                ssaoQuality = SsaoQuality.HIGH,
+                ssrEnabled = true,
+                dynamicSkyIbl = true,
+                postProcessingActive = true,
+                bloomEnabled = postPlan.bloomEnabled,
+                deviceTier = DeviceTier.HIGH_END,
+                presetLevel = GraphicsPreset.ULTRA.level,
+                motionVectorsSupported = true,
+                cubemapCaptureActive = cubemapCaptureActive,
+            )
+            val dofPlan = FilamentRenderPolicy.resolveDepthOfField(
+                requestedEnabled = grade.dofEnabled && !cubemapCaptureActive,
+                deviceTier = DeviceTier.HIGH_END,
+                capOptionalPostFx = cubemapCaptureActive,
+                powerPolicy = powerPolicy,
+                cocScale = grade.dofCocScale,
+            )
+            val vignettePlan = FilamentRenderPolicy.resolveVignette(
+                enabled = grade.vignetteEnabled && !cubemapCaptureActive,
+                midPoint = grade.vignetteMidPoint,
+                roundness = grade.vignetteRoundness,
+                feather = grade.vignetteFeather,
+            )
+            val dithering = WorldRenderOptimization.resolveViewDithering(
+                viewQualityDithering = FilamentDithering.TEMPORAL,
+                colorGradingTemporalDitheringEnabled = true,
+                cubemapCaptureActive = cubemapCaptureActive,
+            )
+            val mainPostEnabled = WorldRenderOptimization.resolveMainViewPostProcessingEnabled(
+                bloomEnabled = postPlan.bloomEnabled && postPlan.postProcessingEnabled,
+                colorGradingActive = grade.colorGradingActive || grade.toneMapper != ToneMapperCurve.LINEAR,
+                dofEnabled = dofPlan.enabled,
+                taaOrSsrRequired = qualityProfile.requiresPostProcessing,
+                filamentViewRequiresPostProcessing = dithering == FilamentDithering.TEMPORAL,
+                linearOutputRequiresSrgbEncode = true,
+                postProcessingSupported = true,
+            )
+            qualityPostDirty = false
+            return SyncedPostState(
+                bloomEnabled = postPlan.bloomEnabled,
+                dofEnabled = dofPlan.enabled,
+                vignetteEnabled = vignettePlan.enabled,
+                taaEnabled = qualityProfile.taaEnabled,
+                motionVectorsEnabled = qualityProfile.taaMotionVectorsEnabled,
+                ssaoEnabled = qualityProfile.ssaoEnabled,
+                ssrEnabled = qualityProfile.ssrEnabled,
+                guardBandEnabled = qualityProfile.guardBandEnabled,
+                dithering = dithering,
+                mainViewPostProcessingEnabled = mainPostEnabled,
+            )
+        }
+
+        // Baseline mono frame has all Phototools & Ultra post-processing active.
+        val baselineMono = evaluateFramePostState(cubemapCaptureActive = false)
+        assertTrue(baselineMono.bloomEnabled)
+        assertTrue(baselineMono.dofEnabled)
+        assertTrue(baselineMono.vignetteEnabled)
+        assertTrue(baselineMono.taaEnabled)
+        assertTrue(baselineMono.motionVectorsEnabled)
+        assertTrue(baselineMono.ssaoEnabled)
+        assertTrue(baselineMono.ssrEnabled)
+        assertTrue(baselineMono.guardBandEnabled)
+        assertEquals(FilamentDithering.TEMPORAL, baselineMono.dithering)
+        assertTrue(baselineMono.mainViewPostProcessingEnabled)
+
+        val capturedFaceStates = ArrayList<SyncedPostState>(6)
+        val captureJob = async {
+            captureCubemapFaces(
+                renderer = engine,
+                origin = origin,
+                perFaceTimeoutMs = 5_000L,
+                scrimDelayMs = 0L,
+                captureFace = { "face-${capturedFaceStates.size}" },
+                recycleFace = {},
+            )
+        }
+
+        var syncedFaces = 0
+        while (syncedFaces < 6) {
+            yield()
+            val token = coordinator.beginFrame()
+            if (token.pose != null && coordinator.needsSceneSync(token)) {
+                if (syncedFaces == 0) {
+                    assertTrue("First cubemap face must observe qualityPostDirty = true", qualityPostDirty)
+                }
+                val state = evaluateFramePostState(cubemapCaptureActive = engine.cubemapPoseOverride != null)
+                capturedFaceStates += state
+                coordinator.markSceneSynced(token)
+                coordinator.markFrameRendered(token)
+                syncedFaces += 1
+            }
+        }
+
+        val faces = captureJob.await()
+        assertNotNull(faces)
+        assertEquals(6, faces!!.size)
+        assertNull(engine.cubemapPoseOverride)
+        assertTrue("Clearing cubemapPoseOverride must mark qualityPostDirty = true for mono restoration", qualityPostDirty)
+        assertEquals("qualityPostDirty should trigger exactly twice (enter + exit)", 2, dirtyMarkCount)
+
+        for ((idx, state) in capturedFaceStates.withIndex()) {
+            assertFalse("Face $idx must disable Bloom", state.bloomEnabled)
+            assertFalse("Face $idx must disable DoF", state.dofEnabled)
+            assertFalse("Face $idx must disable Vignette", state.vignetteEnabled)
+            assertFalse("Face $idx must disable TAA", state.taaEnabled)
+            assertFalse("Face $idx must disable MotionVectors", state.motionVectorsEnabled)
+            assertFalse("Face $idx must disable SSAO", state.ssaoEnabled)
+            assertFalse("Face $idx must disable SSR", state.ssrEnabled)
+            assertFalse("Face $idx must disable GuardBand", state.guardBandEnabled)
+            assertEquals("Face $idx must disable Temporal Dithering", FilamentDithering.NONE, state.dithering)
+            assertTrue("Face $idx must keep ColorGrading / main-view post-processing enabled", state.mainViewPostProcessingEnabled)
+        }
+
+        // First mono frame after capture restores every previously enabled option identically.
+        val restoredMono = evaluateFramePostState(cubemapCaptureActive = engine.cubemapPoseOverride != null)
+        assertEquals(baselineMono, restoredMono)
     }
 }

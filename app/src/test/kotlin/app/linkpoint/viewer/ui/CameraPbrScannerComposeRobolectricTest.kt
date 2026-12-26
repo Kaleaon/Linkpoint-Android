@@ -20,11 +20,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.PbrMaterialSynthesizer
 import app.linkpoint.core.image.PbrSynthesisParams
 import app.linkpoint.core.image.SynthesizedPbrMaps
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -37,6 +40,7 @@ import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(RobolectricTestRunner::class)
 class CameraPbrScannerComposeRobolectricTest {
@@ -437,6 +441,99 @@ class CameraPbrScannerComposeRobolectricTest {
             assertTrue(capturedResults[0].params.invertNormalY)
         } finally {
             allowFirstConfirmFinish.countDown()
+            if (!sampleBmp.isRecycled) sampleBmp.recycle()
+        }
+    }
+
+    @Test
+    fun `PBR scanner clears preview buffers before full-res confirm and handles NORMAL and AGGRESSIVE trims`() {
+        val sampleBmp = testSquareBitmap(512)
+        val trimEvents = MutableStateFlow(ViewerHost.MemoryTrimEvent())
+        val latestBuffers = AtomicReference<PbrPreviewBufferSnapshot?>(null)
+        val buffersDuringFullResConfirm = AtomicReference<PbrPreviewBufferSnapshot?>(null)
+        var capturedMaps: SynthesizedPbrMaps? = null
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CameraTextureCaptureDialog(
+                        mode = CameraCaptureMode.PBR_MATERIAL,
+                        maxDimension = 512,
+                        initialCapturedBitmap = sampleBmp,
+                        memoryTrimEvents = trimEvents,
+                        onPbrBufferStateChanged = { latestBuffers.set(it) },
+                        onCaptured = { _, _ -> },
+                        onPbrCaptured = { maps, _ -> capturedMaps = maps },
+                        onDismiss = {},
+                        pbrSynthesizer = { size, rgba, params ->
+                            if (size == 512) {
+                                buffersDuringFullResConfirm.set(latestBuffers.get())
+                            }
+                            PbrMaterialSynthesizer.synthesize(size, rgba, params)
+                        },
+                    )
+                }
+            }
+
+            // Wait until initial preview synthesis + channel bitmap are resident.
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                val snap = latestBuffers.get()
+                snap != null &&
+                    snap.hasCapturedBitmap &&
+                    snap.hasPreviewSourceRgba &&
+                    snap.hasSynthesizedMaps &&
+                    snap.hasChannelBitmap
+            }
+
+            // NORMAL trim clears pbrChannelBitmap when idle while keeping capturedBitmap and synthesized preview maps.
+            trimEvents.value = ViewerHost.MemoryTrimEvent(sequence = 1L, tier = MemoryTrimTier.NORMAL)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                val snap = latestBuffers.get()
+                snap != null && !snap.hasChannelBitmap
+            }
+            val afterNormal = requireNotNull(latestBuffers.get())
+            assertTrue("NORMAL trim must preserve capturedBitmap", afterNormal.hasCapturedBitmap)
+            assertFalse("NORMAL trim must clear pbrChannelBitmap", afterNormal.hasChannelBitmap)
+            assertTrue("NORMAL trim preserves pbrPreviewSourceRgba", afterNormal.hasPreviewSourceRgba)
+            assertTrue("NORMAL trim preserves synthesizedPbrMaps", afterNormal.hasSynthesizedMaps)
+            assertFalse("capturedBitmap must remain unrecycled", sampleBmp.isRecycled)
+
+            // AGGRESSIVE trim also clears pbrPreviewSourceRgba and synthesizedPbrMaps while keeping capturedBitmap intact.
+            trimEvents.value = ViewerHost.MemoryTrimEvent(sequence = 2L, tier = MemoryTrimTier.AGGRESSIVE)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                val snap = latestBuffers.get()
+                snap != null && !snap.hasPreviewSourceRgba && !snap.hasSynthesizedMaps
+            }
+            val afterAggressive = requireNotNull(latestBuffers.get())
+            assertTrue("AGGRESSIVE trim must preserve capturedBitmap", afterAggressive.hasCapturedBitmap)
+            assertFalse("AGGRESSIVE trim must clear pbrPreviewSourceRgba", afterAggressive.hasPreviewSourceRgba)
+            assertFalse("AGGRESSIVE trim must clear synthesizedPbrMaps", afterAggressive.hasSynthesizedMaps)
+            assertFalse("AGGRESSIVE trim must clear pbrChannelBitmap", afterAggressive.hasChannelBitmap)
+            assertFalse("capturedBitmap must remain unrecycled after AGGRESSIVE trim", sampleBmp.isRecycled)
+
+            // Tapping a channel chip rebuilds preview buffers, then confirming clears them before full-res synthesis.
+            composeRule.onNodeWithTag("camera_pbr_channel_normal").performScrollTo().performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                val snap = latestBuffers.get()
+                snap != null &&
+                    snap.hasPreviewSourceRgba &&
+                    snap.hasSynthesizedMaps &&
+                    snap.hasChannelBitmap &&
+                    runCatching {
+                        val _ = composeRule.onNodeWithTag("camera_capture_use_btn").assertIsEnabled()
+                        true
+                    }.getOrDefault(false)
+            }
+
+            composeRule.onNodeWithTag("camera_capture_use_btn").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { capturedMaps != null }
+
+            val duringConfirm = requireNotNull(buffersDuringFullResConfirm.get())
+            assertFalse("pbrPreviewSourceRgba must be cleared before full-res synthesis", duringConfirm.hasPreviewSourceRgba)
+            assertFalse("synthesizedPbrMaps must be cleared before full-res synthesis", duringConfirm.hasSynthesizedMaps)
+            assertFalse("pbrChannelBitmap must be cleared before full-res synthesis", duringConfirm.hasChannelBitmap)
+            assertEquals(512, capturedMaps?.size)
+        } finally {
             if (!sampleBmp.isRecycled) sampleBmp.recycle()
         }
     }

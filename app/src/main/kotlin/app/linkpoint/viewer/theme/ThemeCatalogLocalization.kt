@@ -210,6 +210,9 @@ fun FeaturedDesignCombo.localizedLabelResOrNull(): Int? = labelRes ?: when (id) 
     "liquid_glass_light" -> R.string.settings_theme_combo_liquid_glass_light_label
     "pipboy_3000" -> R.string.settings_theme_combo_pipboy_3000_label
     "mojave_amber" -> R.string.settings_theme_combo_mojave_amber_label
+    "pipboy_vault_blue" -> R.string.settings_theme_combo_pipboy_vault_blue_label
+    "pipboy_monochrome" -> R.string.settings_theme_combo_pipboy_monochrome_label
+    "pipboy_field_manual" -> R.string.settings_theme_combo_pipboy_field_manual_label
     "metro_zune_hd" -> R.string.settings_theme_combo_metro_zune_hd_label
     "winamp_classic_combo" -> R.string.settings_theme_combo_winamp_classic_combo_label
     "win95_desktop" -> R.string.settings_theme_combo_win95_desktop_label

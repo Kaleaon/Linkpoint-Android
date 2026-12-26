@@ -1196,48 +1196,112 @@ class HudOverlayContrastAndSafeAreaTest {
     fun minimapRadarLayersMaintainChromeContrastAcrossAll128PaletteModes() {
         assertEquals(64, Palettes.ALL.size)
         val modes = listOf(
-            "standard" to LayoutPacks.DEFAULT,
-            "void" to LayoutPacks.LCARS,
+            Triple("standard", LayoutPacks.DEFAULT, false),
+            Triple("void", LayoutPacks.LCARS, false),
+            Triple("high_contrast", LayoutPacks.DEFAULT, true),
+            Triple("void_high_contrast", LayoutPacks.LCARS, true),
         )
         for (palette in Palettes.ALL) {
-            for ((modeName, layout) in modes) {
-                val cs = buildLinkpointColorScheme(palette, layout)
-                val extra = buildLinkpointExtraColors(palette, layout)
+            for ((modeName, layout, highContrast) in modes) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, layout, scheme = cs)
                 val mapPalette = extra.mapCartographicPalette()
-                val radar = resolveMinimapRadarContrastColors(cs, extra, mapPalette)
+                val radar = resolveMinimapRadarContrastColors(
+                    colorScheme = cs,
+                    extra = extra,
+                    mapPalette = mapPalette,
+                    highContrast = highContrast,
+                )
+                val minRatio = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
                 val washFill = mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA)
                 val tag = "${palette.key}+$modeName"
+
+                assertEquals(
+                    "$tag minimap FOV cone fill alpha must remain translucent",
+                    0.22f,
+                    radar.fovConeFillColor.alpha,
+                    0.005f,
+                )
 
                 assertDualLayerSceneContrast(
                     "$tag minimap property line",
                     radar.propertyLineColor,
                     radar.propertyLineHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap object dot",
                     radar.objectDotColor,
                     radar.objectDotHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap shout ring",
                     radar.shoutRingColor,
                     radar.shoutRingHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap chat ring",
                     radar.chatRingColor,
                     radar.chatRingHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
                 assertDualLayerSceneContrast(
                     "$tag minimap whisper ring",
                     radar.whisperRingColor,
                     radar.whisperRingHalo,
                     baseFill = washFill,
+                    minRatio = minRatio,
                 )
+                assertDualLayerSceneContrast(
+                    "$tag minimap FOV cone outline",
+                    radar.fovConeOutlineColor,
+                    radar.fovConeOutlineHalo,
+                    baseFill = washFill,
+                    minRatio = minRatio,
+                )
+                assertDualLayerSceneContrast(
+                    "$tag minimap waypoint line",
+                    radar.waypointLineColor,
+                    radar.waypointLineHalo,
+                    baseFill = washFill,
+                    minRatio = minRatio,
+                )
+
+                val surfaceBackdrop = cs.surfaceContainerLow.copy(alpha = 1f)
+                val surfacePairs = listOf(
+                    "FOV cone outline" to (radar.fovConeOutlineColor to radar.fovConeOutlineHalo),
+                    "waypoint line" to (radar.waypointLineColor to radar.waypointLineHalo),
+                )
+                for ((layerName, pair) in surfacePairs) {
+                    val (fg, halo) = pair
+                    val fgVsSurface = ColorContrast.contrastRatio(fg, surfaceBackdrop)
+                    assertTrue(
+                        "$tag minimap $layerName vs surfaceContainerLow contrast $fgVsSurface < $minRatio",
+                        fgVsSurface >= minRatio,
+                    )
+                    val underHalo = compositeOver(washFill, surfaceBackdrop)
+                    val renderedHalo = compositeOver(halo, underHalo)
+                    val renderedFg = compositeOver(fg, renderedHalo)
+                    val fgVsHalo = ColorContrast.contrastRatio(renderedFg, renderedHalo)
+                    assertTrue(
+                        "$tag minimap $layerName over surfaceContainerLow: fg vs halo contrast $fgVsHalo < $minRatio",
+                        fgVsHalo >= minRatio,
+                    )
+                    val bestOverSurface = maxOf(
+                        ColorContrast.contrastRatio(renderedFg, surfaceBackdrop),
+                        ColorContrast.contrastRatio(renderedHalo, surfaceBackdrop),
+                    )
+                    assertTrue(
+                        "$tag minimap $layerName over surfaceContainerLow: best contrast $bestOverSurface < $minRatio",
+                        bestOverSurface >= minRatio,
+                    )
+                }
             }
         }
     }

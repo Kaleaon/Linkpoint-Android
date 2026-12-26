@@ -237,6 +237,16 @@ class GlesPlanetContextRecoveryTest {
         return display
     }
 
+    private fun attachAndCreateSurface(
+        renderer: GlesPlanetRenderer,
+        holder: FakeSurfaceHolder,
+        display: Display? = null,
+    ) {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        renderer.attachSurface(FakeSurfaceView(context, holder, fakeDisplay = display))
+        renderer.surfaceCreated(holder)
+    }
+
     private fun createMeshes(): GeneratedPlanetMeshes {
         val terrain = PlanetMesh(
             positions = floatArrayOf(0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f),
@@ -293,7 +303,7 @@ class GlesPlanetContextRecoveryTest {
             renderer.onMeshesLoaded(meshes)
             glContext.nextAttachStatus = GlesEglStatus.CONTEXT_LOST
 
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
 
             assertEquals("glContext.destroy() called once during recovery", 1, glContext.destroyCalls)
             assertEquals("glContext.attachWindowSurface() called with recovery surface", 1, glContext.attachWindowCalls)
@@ -325,7 +335,7 @@ class GlesPlanetContextRecoveryTest {
         val meshes = createMeshes()
 
         try {
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
             renderer.onMeshesLoaded(meshes)
             assertEquals(1, glOps.compileCalls)
             assertEquals(listOf(24, 6, 3), glOps.uploadedIndexCounts)
@@ -370,7 +380,7 @@ class GlesPlanetContextRecoveryTest {
         val meshes = createMeshes()
 
         try {
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
             assertEquals(listOf(24), glOps.uploadedIndexCounts)
 
             glContext.nextMakeCurrentStatus = GlesEglStatus.CONTEXT_LOST
@@ -399,7 +409,7 @@ class GlesPlanetContextRecoveryTest {
         val meshes = createMeshes()
 
         try {
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
             assertNull(renderer.retainedMeshes)
 
             glContext.nextMakeCurrentStatus = GlesEglStatus.CONTEXT_LOST
@@ -427,7 +437,7 @@ class GlesPlanetContextRecoveryTest {
         val holder = FakeSurfaceHolder(surface)
 
         try {
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
             surface.release()
             assertFalse(surface.isValid)
 
@@ -456,7 +466,7 @@ class GlesPlanetContextRecoveryTest {
             glContext.nextAttachStatus = GlesEglStatus.CONTEXT_LOST
             glContext.attachWindowSuccess = false
 
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
 
             assertEquals(1, glContext.destroyCalls)
             assertEquals(1, glContext.attachWindowCalls)
@@ -483,7 +493,7 @@ class GlesPlanetContextRecoveryTest {
         val meshes = createMeshes()
 
         try {
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
             renderer.onMeshesLoaded(meshes)
 
             // resetGlHandles() must preserve retainedMeshes so recovery can re-upload them.
@@ -528,7 +538,7 @@ class GlesPlanetContextRecoveryTest {
             // 1. Initial attach before window attachment (sv.display == null) safely keeps default display.
             renderer.attachSurface(surfaceView1)
             assertEquals(1, holder1.addCallbackCalls)
-            assertEquals(0, holder1.removeCallbackCalls)
+            assertEquals(1, holder1.removeCallbackCalls)
             assertEquals(60f, renderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
             assertTrue(renderer.vsyncDirty)
 
@@ -537,10 +547,12 @@ class GlesPlanetContextRecoveryTest {
             renderer.surfaceCreated(holder1)
             assertEquals(120f, renderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
 
-            // 3. Re-attaching a new SurfaceView detaches the previous surface holder callback.
+            // 3. Re-attaching a new SurfaceView detaches the previous surface holder callback and window surface.
             renderer.attachSurface(surfaceView2)
-            assertEquals(1, holder1.removeCallbackCalls)
+            assertEquals(2, holder1.removeCallbackCalls)
             assertEquals(1, holder2.addCallbackCalls)
+            assertEquals(1, holder2.removeCallbackCalls)
+            assertFalse("replacement attach detaches prior EGL window surface", glContext.hasWindowSurface)
             assertEquals(120f, renderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
 
             // 4. surfaceChanged picks up a display change on the hosted SurfaceView.
@@ -582,12 +594,13 @@ class GlesPlanetContextRecoveryTest {
             tex.release()
         }
 
-        // Direct surfaceCreated without attachSurface falls back cleanly to Display.DEFAULT_DISPLAY.
+        // Attached surface with null display falls back cleanly to Display.DEFAULT_DISPLAY,
+        // while direct surfaceCreated without attachSurface is rejected by SurfaceCallbackPolicy.
         val fallbackRenderer = createRenderer(FakeGlesPlanetContext(), RecordingGlOps())
         val (fallbackTex, fallbackSurface) = createValidSurface()
         val fallbackHolder = FakeSurfaceHolder(fallbackSurface)
         try {
-            fallbackRenderer.surfaceCreated(fallbackHolder)
+            attachAndCreateSurface(fallbackRenderer, fallbackHolder, display = null)
             assertEquals(60f, fallbackRenderer.displayPowerMonitor.telemetry.value.refreshRateHz, 0.01f)
         } finally {
             fallbackRenderer.destroy()
@@ -653,7 +666,7 @@ class GlesPlanetContextRecoveryTest {
         val holder = FakeSurfaceHolder(surface)
 
         try {
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
             assertEquals("Swap interval stays 1 when presentation time is supported", listOf(1), glContext.appliedSwapIntervals)
 
             val period30 = GlesPresentationPacingPolicy.targetFramePeriodNanos(30f)
@@ -707,7 +720,7 @@ class GlesPlanetContextRecoveryTest {
         val holder = FakeSurfaceHolder(surface)
 
         try {
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
             assertEquals(
                 "30 FPS on 60 Hz must forward swap interval 2 when presentation time is unsupported",
                 2,
@@ -778,7 +791,7 @@ class GlesPlanetContextRecoveryTest {
         val holder = FakeSurfaceHolder(surface)
 
         try {
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
             assertTrue("ADPF session should be active after surfaceCreated", adpfController.isActive)
             assertTrue("Initial normal mode should not enable preferPowerEfficiency", preferPowerCalls.isEmpty())
 
@@ -822,7 +835,7 @@ class GlesPlanetContextRecoveryTest {
         val meshes = createMeshes()
 
         try {
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
             renderer.onMeshesLoaded(meshes)
             assertEquals(1, glContext.attachStatusCalls)
             assertEquals(0, glContext.detachCalls)
@@ -883,7 +896,7 @@ class GlesPlanetContextRecoveryTest {
         val meshes = createMeshes()
 
         try {
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
             renderer.onMeshesLoaded(meshes)
             assertEquals(1, glOps.compileCalls)
 
@@ -921,7 +934,7 @@ class GlesPlanetContextRecoveryTest {
         val holder1 = FakeSurfaceHolder(surface1)
 
         try {
-            invalidRenderer.surfaceCreated(holder1)
+            attachAndCreateSurface(invalidRenderer, holder1)
             surface1.release()
             assertFalse(surface1.isValid)
 
@@ -953,7 +966,7 @@ class GlesPlanetContextRecoveryTest {
         val holder2 = FakeSurfaceHolder(surface2)
 
         try {
-            failingRenderer.surfaceCreated(holder2)
+            attachAndCreateSurface(failingRenderer, holder2)
             failingCtx.nextSwapStatus = GlesEglStatus.SURFACE_ERROR
             failingCtx.nextAttachStatus = GlesEglStatus.SURFACE_ERROR
             failingRenderer.doFrame(100_000_000L)
@@ -984,7 +997,7 @@ class GlesPlanetContextRecoveryTest {
         val holder = FakeSurfaceHolder(surface)
 
         try {
-            renderer.surfaceCreated(holder)
+            attachAndCreateSurface(renderer, holder)
             renderer.destroy()
             val detachBefore = glContext.detachCalls
             val attachBefore = glContext.attachStatusCalls
@@ -996,6 +1009,70 @@ class GlesPlanetContextRecoveryTest {
         } finally {
             surface.release()
             tex.release()
+        }
+    }
+
+    @Test
+    fun `attachSurface replacement detaches prior EGL window surface and ignores stale holder callbacks`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val (tex1, surface1) = createValidSurface()
+        val (tex2, surface2) = createValidSurface()
+        val holder1 = FakeSurfaceHolder(surface1)
+        val holder2 = FakeSurfaceHolder(surface2)
+        val surfaceView1 = FakeSurfaceView(context, holder1, fakeDisplay = null)
+        val surfaceView2 = FakeSurfaceView(context, holder2, fakeDisplay = null)
+
+        try {
+            renderer.attachSurface(surfaceView1)
+            renderer.surfaceCreated(holder1)
+            assertTrue(glContext.hasWindowSurface)
+            assertSame(surface1, glContext.lastAttachedSurface)
+
+            // Re-attaching the same SurfaceView deduplicates callbacks without detaching EGL surface.
+            val detachBeforeSameAttach = glContext.detachCalls
+            renderer.attachSurface(surfaceView1)
+            assertEquals(detachBeforeSameAttach, glContext.detachCalls)
+            assertTrue(glContext.hasWindowSurface)
+
+            // Replacing SurfaceView immediately detaches the prior window surface even before surfaceCreated(holder2).
+            renderer.attachSurface(surfaceView2)
+            assertEquals(detachBeforeSameAttach + 1, glContext.detachCalls)
+            assertFalse(glContext.hasWindowSurface)
+
+            // New holder attaches its window surface.
+            renderer.surfaceCreated(holder2)
+            assertTrue(glContext.hasWindowSurface)
+            assertSame(surface2, glContext.lastAttachedSurface)
+
+            // Stale surfaceCreated, surfaceChanged, and surfaceDestroyed from holder1 must be ignored.
+            val attachCallsBeforeStale = glContext.attachStatusCalls
+            val makeCurrentCallsBeforeStale = glContext.makeCurrentStatusCalls
+            val detachCallsBeforeStale = glContext.detachCalls
+            renderer.surfaceCreated(holder1)
+            renderer.surfaceChanged(holder1, 0, 640, 480)
+            renderer.surfaceDestroyed(holder1)
+            assertEquals(attachCallsBeforeStale, glContext.attachStatusCalls)
+            assertEquals(makeCurrentCallsBeforeStale, glContext.makeCurrentStatusCalls)
+            assertEquals(detachCallsBeforeStale, glContext.detachCalls)
+            assertTrue(glContext.hasWindowSurface)
+            assertSame(surface2, glContext.lastAttachedSurface)
+
+            // After destroy(), callbacks for the active holder2 are also ignored.
+            renderer.destroy()
+            val detachAfterDestroy = glContext.detachCalls
+            renderer.surfaceCreated(holder2)
+            renderer.surfaceChanged(holder2, 0, 800, 600)
+            renderer.surfaceDestroyed(holder2)
+            assertEquals(detachAfterDestroy, glContext.detachCalls)
+        } finally {
+            renderer.destroy()
+            surface1.release()
+            tex1.release()
+            surface2.release()
+            tex2.release()
         }
     }
 }

@@ -15,7 +15,7 @@ import kotlin.math.PI
 class WorldMovementAndMinimapStateTest {
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
+        val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         val files = when (file.name) {
@@ -36,6 +36,14 @@ class WorldMovementAndMinimapStateTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)

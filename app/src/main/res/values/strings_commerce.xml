@@ -671,6 +671,9 @@
     <string name="upload_bulk_edit_done">Done</string>
     <string name="upload_bulk_edit_name_label">Asset Name</string>
     <string name="upload_bulk_empty_queue">No assets in upload queue</string>
+    <string name="upload_bulk_error_fee_increased">Upload fee changed after the quote expired. Re-quote to confirm the new fee.</string>
+    <string name="upload_bulk_error_insufficient_balance">Insufficient L$ balance for the updated upload fee.</string>
+    <string name="upload_bulk_error_quote_missing">Upload quote is missing. Request a quote before uploading.</string>
     <string name="upload_bulk_error_spool_missing">Spooled upload payload is missing. Re-add the file to upload.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d item · Balance %2$s</item>

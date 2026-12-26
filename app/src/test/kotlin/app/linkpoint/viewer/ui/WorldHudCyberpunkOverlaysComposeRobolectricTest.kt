@@ -722,6 +722,60 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
     }
 
+    @Test
+    fun cyberpunkHudOverlaysUpgradeBorderWidthAndFloorsUnderHighContrastOverride() {
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 202L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "High Contrast Resident",
+                    secondaryText = "3.2 m",
+                    screenX = 200f,
+                    screenY = 220f,
+                    distanceMeters = 3.2f,
+                    arcScore = 42_000,
+                    complexitySeverity = AvatarComplexitySeverity.NEAR_LIMIT,
+                    isJellyDoll = false,
+                ),
+            ),
+        )
+        var highContrast by mutableStateOf(false)
+        var observedHudBorderWidth = 0.dp
+        var observedHighContrast = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("vaporwave"),
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = highContrast,
+            ) {
+                val look = app.linkpoint.viewer.theme.LocalLinkpointLook.current
+                observedHudBorderWidth = look.hudOverlayBorderWidth
+                observedHighContrast = look.highContrast
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ProjectedWorldLabelOverlay(
+                        labelsFlow = labelsFlow,
+                        visible = true,
+                        allowAvatarNames = true,
+                        complexityXRayEnabled = true,
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("Standard mode must keep highContrast = false", observedHighContrast)
+        assertEquals("Standard Cyberpunk HUD overlay border must remain 1.5.dp", 1.5.dp, observedHudBorderWidth)
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        assertTrue("High-contrast override must set look.highContrast = true", observedHighContrast)
+        assertEquals("High-contrast Cyberpunk HUD overlay border must thicken to 2.dp", 2.dp, observedHudBorderWidth)
+        val _ = composeRule.onNodeWithTag("world_projected_label_overlay").assertExists()
+    }
+
     private fun compositeOver(fg: Color, bg: Color): Color {
         val a = fg.alpha.coerceIn(0f, 1f)
         val inv = 1f - a

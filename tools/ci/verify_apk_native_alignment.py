@@ -28,7 +28,12 @@ from pathlib import Path
 
 DEFAULT_EXPECTED_ABIS: tuple[str, ...] = ("arm64-v8a", "armeabi-v7a")
 SIXTY_FOUR_BIT_ABIS: frozenset[str] = frozenset({"arm64-v8a", "x86_64"})
-DISALLOWED_NATIVE_LIBS: frozenset[str] = frozenset({"libfilamat-jni.so"})
+DISALLOWED_NATIVE_LIB_REASONS: dict[str, str] = {
+    "libfilamat-jni.so": "build-time matc precompiles all .filamat shaders; filamat-android must not be bundled",
+    "libmlkit_google_ocr_pipeline.so": "OCR uses unbundled play-services-mlkit-text-recognition; bundled text-recognition must not be packaged",
+    "liblanguage_id_l2c_jni.so": "Language ID uses unbundled play-services-mlkit-language-id; bundled language-id must not be packaged",
+}
+DISALLOWED_NATIVE_LIBS: frozenset[str] = frozenset(DISALLOWED_NATIVE_LIB_REASONS)
 DEFAULT_MIN_PAGE_SIZE = 16384  # 0x4000 (16 KB)
 DEFAULT_MAX_APK_BYTES = 220_200_960  # 210 MiB unminified universal ARM release APK ceiling
 PREFERRED_BUILD_TOOLS_VERSION = "37.0.0"
@@ -294,9 +299,12 @@ def verify_apk(
                 abi, lib_name = parts[1], parts[2]
                 libs_by_abi.setdefault(abi, set()).add(lib_name)
                 if lib_name in disallowed_set:
+                    reason = DISALLOWED_NATIVE_LIB_REASONS.get(
+                        lib_name,
+                        "native library is on the disallowed list",
+                    )
                     errors.append(
-                        f"Disallowed native library packaged in APK: {name} "
-                        "(build-time matc precompiles all .filamat shaders; filamat-android must not be bundled)"
+                        f"Disallowed native library packaged in APK: {name} ({reason})"
                     )
 
                 if abi in SIXTY_FOUR_BIT_ABIS:

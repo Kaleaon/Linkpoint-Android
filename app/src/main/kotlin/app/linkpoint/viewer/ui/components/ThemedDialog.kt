@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -75,6 +76,7 @@ import app.linkpoint.viewer.ui.LocalSoftKeyRegistry
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.RegisterSoftKeys
 import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import kotlinx.coroutines.CancellationException
@@ -131,7 +133,13 @@ internal fun modalChromeTokens(
         resolvedLook = resolved,
         glassEnabled = glassEnabled,
     )
-    val (headerFg, headerBgRef) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
+    val (headerFg, headerBgRef) = LookResolver.headerColorsFor(
+        layout = pack,
+        accentColor = accentColor,
+        colorScheme = colorScheme,
+        extra = extra,
+        highContrast = resolved.highContrast,
+    )
 
     val surfaceTreatment = LookResolver.surfaceTreatmentFor(pack)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
@@ -490,6 +498,7 @@ fun ThemedModalDialog(
     if (dimBehind) {
         RegisterBackdropBlurOverlay()
     }
+    // ui-audio-primitive: ThemedDialog wraps Compose Dialog with dialog open/close audio
     Dialog(
         onDismissRequest = {
             if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
@@ -510,11 +519,18 @@ fun ThemedModalDialog(
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 val dialogView = LocalView.current
+                val imeVisible = rememberImeVisible()
                 val renderSoftKeyBar = showSoftKeyBar &&
                     LocalKeypadMode.current.isKeypadActive &&
-                    !rememberImeVisible()
+                    !imeVisible
                 val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
+                    if (
+                        softKeyRegistry?.dispatchComposeKeyEvent(
+                            keyEvent,
+                            focusedView = dialogView,
+                            isImeVisible = imeVisible,
+                        ) == true
+                    ) {
                         true
                     } else if (
                         isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -565,6 +581,7 @@ fun ThemedModalDialog(
                             Box(
                                 modifier = if (safePane.isConstrained && properties.dismissOnClickOutside) {
                                     Modifier.pointerInput(Unit) {
+                                        // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
                                         detectTapGestures {}
                                     }
                                 } else {
@@ -670,6 +687,39 @@ fun resolveAdaptiveDialogSpec(
 }
 
 /**
+ * Pure, JVM-testable resolver computing the effective maximum width for [ThemedDialog].
+ *
+ * Computes `availableWidthDp * widthFraction` (using [safePaneWidthDp] when constrained on a
+ * separating foldable or [windowWidthDp] otherwise) and caps it at [dialogMaxWidth] when
+ * specified. Applying `Modifier.widthIn(max = resolvedMaxWidth).fillMaxWidth()` preserves the
+ * `widthFraction` margin on phones and narrow panes while letting tablets use the full
+ * [dialogMaxWidth] budget without an extra fractional reduction.
+ */
+internal fun resolveThemedDialogMaxWidth(
+    windowWidthDp: Dp,
+    dialogMaxWidth: Dp,
+    widthFraction: Float = 0.92f,
+    safePaneWidthDp: Dp = Dp.Unspecified,
+): Dp {
+    val availableWidthDp = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
+        safePaneWidthDp
+    } else {
+        windowWidthDp
+    }
+    val clampedFraction = widthFraction.coerceIn(0f, 1f)
+    val fractionalWidth = if (availableWidthDp != Dp.Unspecified && availableWidthDp > 0.dp) {
+        availableWidthDp * clampedFraction
+    } else {
+        Dp.Unspecified
+    }
+    return when {
+        fractionalWidth == Dp.Unspecified -> dialogMaxWidth
+        dialogMaxWidth == Dp.Unspecified -> fractionalWidth
+        else -> fractionalWidth.coerceAtMost(dialogMaxWidth)
+    }
+}
+
+/**
  * Shared layout-pack-native modal dialog replacing raw Material 3 `AlertDialog` across Linkpoint.
  *
  * Applies [LocalLinkpointLook] and [panelChromeStyle] (shape, contrast-verified border, pack
@@ -728,6 +778,7 @@ fun ThemedDialog(
                 style = style,
                 accentColor = accentColor,
                 titleModifier = Modifier.linkpointFocusableHeader(focusRequester),
+                hasFocusableHeaderPadding = true,
                 subtitle = subtitle,
                 onClose = if (showCloseButton) handleDismiss else null,
                 closeTestTag = closeTestTag,
@@ -866,6 +917,7 @@ internal fun ThemedDialog(
     }
 
     RegisterBackdropBlurOverlay()
+    // ui-audio-primitive: ThemedAlertDialog wraps Compose Dialog with dialog open/close audio
     Dialog(
         onDismissRequest = {
             if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
@@ -942,12 +994,19 @@ internal fun ThemedDialog(
                     } else {
                         effectiveMaxHeight
                     }
+                    val resolvedMaxWidth = resolveThemedDialogMaxWidth(
+                        windowWidthDp = windowWidthDp,
+                        dialogMaxWidth = dialogMaxWidth,
+                        widthFraction = widthFraction,
+                        safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+                    )
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
                     val dialogView = LocalView.current
+                    val imeVisible = rememberImeVisible()
                     val baseModifier = modifier
                         .safeAreaChromePadding()
-                        .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
-                        .fillMaxWidth(widthFraction)
+                        .then(if (resolvedMaxWidth != Dp.Unspecified) Modifier.widthIn(max = resolvedMaxWidth) else Modifier)
+                        .fillMaxWidth()
                         .then(
                             when {
                                 fillMaxHeight -> Modifier.fillMaxHeight()
@@ -959,6 +1018,7 @@ internal fun ThemedDialog(
                         .then(
                             if (safePane.isConstrained) {
                                 Modifier.pointerInput(Unit) {
+                                    // ui-audio-quiet: consumes interior alert dialog taps so backdrop scrim does not dismiss
                                     detectTapGestures {}
                                 }
                             } else {
@@ -967,7 +1027,13 @@ internal fun ThemedDialog(
                         )
                         .accessibleOverlayPane(paneTitleText)
                         .onPreviewKeyEvent { keyEvent ->
-                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
+                            if (
+                                softKeyRegistry?.dispatchComposeKeyEvent(
+                                    keyEvent,
+                                    focusedView = dialogView,
+                                    isImeVisible = imeVisible,
+                                ) == true
+                            ) {
                                 true
                             } else if (
                                 isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -1059,7 +1125,7 @@ internal fun ThemedDialog(
                                             PaddingValues(
                                                 start = dialogPad,
                                                 end = dialogPad,
-                                                top = (dialogPad * 0.5f).coerceAtLeast(6.dp),
+                                                top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
                                                 bottom = dialogPad,
                                             ),
                                         ),

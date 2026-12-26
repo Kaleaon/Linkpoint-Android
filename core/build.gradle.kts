@@ -17,6 +17,7 @@ import java.time.Duration
 
 plugins {
     id("linkpoint.build-logic")
+    id("linkpoint.git-hooks")
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.kotlin.serialization)
 }
@@ -70,7 +71,7 @@ if (hasTestFixtures) {
         runtimeClasspath += mcpSchema.output
     }
     tasks.named<Copy>("processTestFixturesResources") {
-        from(rootProject.layout.projectDirectory.file("tools/ci/canonical_workloads.json")) {
+        from(isolated.rootProject.projectDirectory.file("tools/ci/canonical_workloads.json")) {
             into("app/linkpoint/core/benchmark")
         }
     }
@@ -207,10 +208,11 @@ if (settingsTest != null) {
     )
 }
 
-tasks.withType<JavaCompile> { options.release.set(17) }
+tasks.withType<JavaCompile>().configureEach { options.release.set(17) }
 
 dependencies {
     "mcpSchemaImplementation"(libs.kotlinx.serialization.json)
+    api(project(":wear-contract"))
     api(libs.kotlinx.coroutines.core)
     api(libs.kotlinx.serialization.json)
     if (hasUnitTestSources) {
@@ -317,7 +319,7 @@ if (benchmarkTest != null) {
     tasks.named("check") {
         dependsOn("compileBenchmarkTestKotlin")
     }
-    val rootProjectDir = rootProject.layout.projectDirectory
+    val rootProjectDir = isolated.rootProject.projectDirectory
     val coreBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")

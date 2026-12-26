@@ -68,6 +68,7 @@ import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SwitchControlStyle
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.HairlineSliderTrackColors
 import app.linkpoint.viewer.ui.components.MacAquaSliderOrbColors
 import app.linkpoint.viewer.ui.components.PanelLeadingBadge
@@ -157,6 +158,7 @@ class SkinControlProfileComposeRobolectricTest {
         for (tag in expectedTags) {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
         }
+        val _ = composeRule.onNodeWithTag("skin_slider_thumb_orbital", useUnmergedTree = true).assertExists()
 
         // MAC_AQUA uses AQUA_GEL indicators; FRUTIGER_AERO uses AERO_GLOSS; LIQUID_GLASS uses FROSTED_GLASS.
         val aquaGlassTags = listOf(
@@ -175,6 +177,47 @@ class SkinControlProfileComposeRobolectricTest {
         for (tag in frostedGlassTags) {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
         }
+    }
+
+    @Test
+    fun orbitalFrostedBackdropScopeAlignsLocalLinkpointLookControlTokens() {
+        val palette = Palettes.byKey("stargate_atlantis")
+        var capturedPrimary: Color? = null
+        var capturedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
+                LinkpointTheme(palette = palette, layout = LayoutPacks.ORBITAL) {
+                    FrostedBackdropScope(active = true) {
+                        capturedPrimary = MaterialTheme.colorScheme.primary
+                        capturedLook = LocalLinkpointLook.current
+                        Column {
+                            SkinSwitchIndicator(checked = true, enabled = true)
+                            SkinCheckboxIndicator(checked = true, enabled = true)
+                            SkinRadioIndicator(selected = true, enabled = true)
+                            SkinSlider(value = 0.5f, onValueChange = {})
+                        }
+                    }
+                }
+            }
+        }
+
+        val primary = requireNotNull(capturedPrimary)
+        val look = requireNotNull(capturedLook)
+        assertEquals(
+            "FrostedBackdropScope must align LocalLinkpointLook.controlTrackOn with calibrated MaterialTheme.colorScheme.primary",
+            primary,
+            look.controlTrackOn,
+        )
+        val thumbContrast = ColorContrast.contrastRatio(look.controlThumbOn, look.controlTrackOn)
+        assertTrue(
+            "FrostedBackdropScope controlThumbOn contrast ${"%.2f".format(thumbContrast)}:1 must be >= 4.5:1",
+            thumbContrast >= ColorContrast.WCAG_AA_TEXT - 0.01,
+        )
+        val _ = composeRule.onNodeWithTag("skin_switch_orbital").assertExists()
+        val _ = composeRule.onNodeWithTag("skin_checkbox_orbital").assertExists()
+        val _ = composeRule.onNodeWithTag("skin_radio_orbital").assertExists()
+        val _ = composeRule.onNodeWithTag("skin_slider_thumb_orbital", useUnmergedTree = true).assertExists()
     }
 
     @Test

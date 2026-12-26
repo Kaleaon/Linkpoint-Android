@@ -23,6 +23,7 @@ import app.linkpoint.viewer.world.gles.GlesDrawItem
 import app.linkpoint.viewer.world.gles.GlesFramebufferInvalidationPolicy
 import app.linkpoint.viewer.world.gles.GlesMeshBuffer
 import app.linkpoint.viewer.world.gles.GlesOffscreenGlHooks
+import app.linkpoint.viewer.world.gles.GlesPlanarReflectionCullingState
 import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
@@ -32,9 +33,11 @@ import app.linkpoint.viewer.world.gles.GlesWaterPrimRenderer
 import app.linkpoint.viewer.world.gles.MAX_GL_ERROR_DRAIN_ITERATIONS
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
 import app.linkpoint.viewer.world.gles.filterOpaqueDrawItemsForReflectionPass
+import app.linkpoint.viewer.world.gles.filterTransparentDrawItemsForReflectionPass
 import app.linkpoint.viewer.world.gles.isGlesOptionalPostAllowed
 import app.linkpoint.viewer.world.gles.shouldUseGlesWaterRefraction
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SceneDrawCandidate
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -1093,5 +1096,350 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         val reflOpaque = filterOpaqueDrawItemsForReflectionPass(allOpaque, reflCuller, reflectionOnlyIds, reflOut)
         assertTrue("Tower must be drawn in planar reflection pass", reflOpaque.any { it.localId == 1001L })
         assertTrue("Elevated avatar must be drawn in planar reflection pass", reflOpaque.any { it.localId == 1002L })
+    }
+
+    @Test
+    fun transparentReflectionFilteringPreservesOrderMasksAndFrustumRulesAndRespectsBudgetGate() {
+        val waterHeight = 20f
+        val pose = CameraPose(
+            eye = Vec3(128f, 100f, 26f),
+            center = Vec3(128f, 114f, 19f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 55f,
+        )
+        val reflCuller = FrustumCuller.fromMirroredCamera(
+            pose = pose,
+            waterHeight = waterHeight,
+            aspect = 16f / 9f,
+            near = 0.25f,
+            far = 128f,
+        )
+
+        fun makeTransparentItem(
+            localId: Long,
+            pos: Vec3,
+            radius: Float,
+            isRigged: Boolean = false,
+        ): GlesDrawItem<Int> {
+            val m = floatArrayOf(
+                1f, 0f, 0f, 0f,
+                0f, 1f, 0f, 0f,
+                0f, 0f, 1f, 0f,
+                pos.x, pos.y, pos.z, 1f,
+            )
+            return GlesDrawItem(
+                localId = localId,
+                mesh = localId.toInt(),
+                modelMatrix = m,
+                textureGlId = 2,
+                colorR = 1f,
+                colorG = 1f,
+                colorB = 1f,
+                colorA = 0.6f,
+                isRigged = isRigged,
+                worldBoundingRadius = radius,
+            )
+        }
+
+        // Back-to-front sorted transparent items:
+        // 1. Water-reflection-only glass facade above horizon -> KEEP
+        // 2. Mirror-only off-frustum transparent prop -> EXCLUDE from water reflection
+        // 3. Static main-pass foliage inside mirrored frustum -> KEEP
+        // 4. Static main-pass glass behind camera (outside mirrored frustum) -> EXCLUDE
+        // 5. Rigged avatar hair -> KEEP conservatively
+        val farWaterReflGlass = makeTransparentItem(2001L, Vec3(128f, 128f, 34f), 2f)
+        val mirrorOnlyGlass = makeTransparentItem(2002L, Vec3(128f, 128f, 34f), 2f)
+        val shoreFoliage = makeTransparentItem(2003L, Vec3(128f, 118f, 22f), 2f)
+        val behindCameraGlass = makeTransparentItem(2004L, Vec3(128f, 60f, 24f), 1f)
+        val riggedHair = makeTransparentItem(2005L, Vec3(128f, 60f, 24f), 1f, isRigged = true)
+
+        val transparentInput = listOf(
+            farWaterReflGlass,
+            mirrorOnlyGlass,
+            shoreFoliage,
+            behindCameraGlass,
+            riggedHair,
+        )
+        val scratch = ArrayList<GlesDrawItem<Int>>()
+        val filtered = filterTransparentDrawItemsForReflectionPass(
+            transparentItems = transparentInput,
+            reflectionCuller = reflCuller,
+            reflectionOnlyLocalIds = setOf(2001L),
+            out = scratch,
+            allReflectionOnlyLocalIds = setOf(2001L, 2002L),
+        )
+
+        assertEquals(listOf(2001L, 2003L, 2005L), filtered.map { it.localId })
+        assertTrue("Filter must reuse caller scratch list", filtered === scratch)
+
+        // Verify GlesPlanarReflectionCullingState records visibility masks and reuses reflTransparentScratch.
+        val cullingState = GlesPlanarReflectionCullingState()
+        cullingState.updateFrustum(
+            eligible = true,
+            pose = pose,
+            fovDegrees = 55f,
+            safeAspect = 16f / 9f,
+            near = 0.25f,
+            farDist = 128f,
+            waterHeight = waterHeight,
+        )
+        val waterOnlyObj = SimObject(
+            localId = 2001L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 34f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(2f, 2f, 2f),
+        )
+        val mirrorOnlyObj = SimObject(
+            localId = 2002L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 34f),
+            rotation = Quat(0f, 0f, 0f, 1f),
+            scale = Vec3(2f, 2f, 2f),
+        )
+        cullingState.recordReflectionOnlyCandidates(
+            listOf(
+                SceneDrawCandidate(
+                    obj = waterOnlyObj,
+                    pos = waterOnlyObj.position,
+                    rot = waterOnlyObj.rotation,
+                    distSq = 100f,
+                    priorityTier = 1,
+                    reflectionOnly = true,
+                    visibilityMask = SceneDrawCandidate.PASS_WATER_REFLECTION,
+                ),
+                SceneDrawCandidate(
+                    obj = mirrorOnlyObj,
+                    pos = mirrorOnlyObj.position,
+                    rot = mirrorOnlyObj.rotation,
+                    distSq = 100f,
+                    priorityTier = 1,
+                    reflectionOnly = true,
+                    visibilityMask = SceneDrawCandidate.PASS_PLANAR_MIRROR,
+                ),
+            ),
+        )
+        assertTrue(2001L in cullingState.waterReflectionOnlyLocalIds)
+        assertFalse(2002L in cullingState.waterReflectionOnlyLocalIds)
+        assertTrue(2002L in cullingState.planarMirrorOnlyLocalIds)
+
+        // Verify transparent reflection performance/tier gate.
+        assertTrue(
+            GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
+                deviceTier = DeviceTier.STANDARD,
+                gpuOverloaded = false,
+                thermalThrottling = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertTrue(
+            GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
+                deviceTier = DeviceTier.HIGH_END,
+                gpuOverloaded = false,
+                thermalThrottling = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertFalse(
+            "Constrained tier must skip transparent reflection draws",
+            GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
+                deviceTier = DeviceTier.CONSTRAINED,
+                gpuOverloaded = false,
+                thermalThrottling = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertFalse(
+            "GPU overload must skip transparent reflection draws",
+            GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
+                deviceTier = DeviceTier.HIGH_END,
+                gpuOverloaded = true,
+                thermalThrottling = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertFalse(
+            "Thermal throttling must skip transparent reflection draws",
+            GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
+                deviceTier = DeviceTier.HIGH_END,
+                gpuOverloaded = false,
+                thermalThrottling = true,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            ),
+        )
+        assertFalse(
+            "BALANCED budget tier must shed transparent reflection draws while keeping opaque reflections",
+            GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
+                deviceTier = DeviceTier.STANDARD,
+                gpuOverloaded = false,
+                thermalThrottling = false,
+                budgetTier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            ),
+        )
+    }
+
+    @Test
+    fun planarReflectionPassAllocatesMipmapsGeneratesThemInEndPassAndAccountsMipBytes() {
+        val glFramebufferComplete = 0x8CD5
+        val glTextureMinFilter = 0x2801
+        val glLinear = 0x2601
+        val glLinearMipmapLinear = 0x2703
+
+        assertEquals(1, GlesWaterPlanarReflectionPass.computeMipLevels(0, 0))
+        assertEquals(1, GlesWaterPlanarReflectionPass.computeMipLevels(1, 1))
+        assertEquals(10, GlesWaterPlanarReflectionPass.computeMipLevels(540, 960))
+        assertEquals(11, GlesWaterPlanarReflectionPass.computeMipLevels(1024, 576))
+
+        // Verify computeAllocatedTargetBytes accounts for mip levels accurately.
+        val singleLevelBytes = GlesWaterPlanarReflectionPass.computeAllocatedTargetBytes(
+            width = 512,
+            height = 256,
+            hasColorTexture = true,
+            colorBytesPerPixel = 4,
+            hasDepthRenderbuffer = true,
+            depthBytesPerPixel = 4,
+            mipLevels = 1,
+        )
+        val fullMipLevels = GlesWaterPlanarReflectionPass.computeMipLevels(512, 256)
+        assertEquals(10, fullMipLevels)
+        val mipmappedBytes = GlesWaterPlanarReflectionPass.computeAllocatedTargetBytes(
+            width = 512,
+            height = 256,
+            hasColorTexture = true,
+            colorBytesPerPixel = 4,
+            hasDepthRenderbuffer = true,
+            depthBytesPerPixel = 4,
+            mipLevels = fullMipLevels,
+        )
+        assertTrue(
+            "Mipmapped allocation ($mipmappedBytes) must exceed single-level ($singleLevelBytes)",
+            mipmappedBytes > singleLevelBytes,
+        )
+
+        fun runLifecycle(
+            isEs3: Boolean,
+            gpuMipmapsSupported: Boolean,
+        ): Triple<GlesWaterPlanarReflectionPass, List<Int>, List<String>> {
+            val minFilters = mutableListOf<Int>()
+            val events = mutableListOf<String>()
+            var nextId = 10
+            val pass = GlesWaterPlanarReflectionPass(
+                isEs3 = isEs3,
+                gpuMipmapsSupported = gpuMipmapsSupported,
+                gl = GlesOffscreenGlHooks(
+                    glBindFramebuffer = { _, fbo -> events += "bindFbo:$fbo" },
+                    glViewport = { _, _, _, _ -> },
+                    glInvalidateFramebuffer = { _, _ -> events += "invalidate" },
+                    glGenFramebuffers = { _, out, off -> out[off] = nextId++ },
+                    glDeleteFramebuffers = { _, _, _ -> },
+                    glGenTextures = { _, out, off -> out[off] = nextId++ },
+                    glDeleteTextures = { _, _, _ -> },
+                    glGenRenderbuffers = { _, out, off -> out[off] = nextId++ },
+                    glDeleteRenderbuffers = { _, _, _ -> },
+                    glFramebufferTexture2D = { _, _, _, _, _ -> },
+                    glCheckFramebufferStatus = { glFramebufferComplete },
+                    glGetError = { 0 },
+                    glBindRenderbuffer = { _, _ -> },
+                    glRenderbufferStorage = { _, _, _, _ -> },
+                    glFramebufferRenderbuffer = { _, _, _, _ -> },
+                    glActiveTexture = { },
+                    glBindTexture = { _, tex -> events += "bindTex:$tex" },
+                    glTexParameteri = { _, pname, param ->
+                        if (pname == glTextureMinFilter) {
+                            minFilters += param
+                        }
+                    },
+                    glTexImage2D = { _, _, _, _, _, _, _, _, _ -> },
+                    glGenerateMipmap = { events += "genMipmap" },
+                ),
+            )
+            val began = pass.beginPass(
+                viewportWidth = 1080,
+                viewportHeight = 1920,
+                wantHdrColorTarget = false,
+                restoreFbo = 7,
+            )
+            if (began) {
+                pass.endPass(
+                    restoreFbo = 7,
+                    restoreViewportX = 0,
+                    restoreViewportY = 0,
+                    restoreWidth = 1080,
+                    restoreHeight = 1920,
+                )
+            }
+            return Triple(pass, minFilters, events)
+        }
+
+        // 1. ES 3.0 with GPU mipmaps enabled: configures GL_LINEAR_MIPMAP_LINEAR, calls glGenerateMipmap after unbinding FBO.
+        val (mipPass, mipFilters, mipEvents) = runLifecycle(isEs3 = true, gpuMipmapsSupported = true)
+        assertTrue(mipPass.isReadyThisFrame)
+        assertTrue("Expected GL_LINEAR_MIPMAP_LINEAR min filter", glLinearMipmapLinear in mipFilters)
+        assertEquals(9f, mipPass.maxLod, 1e-5f)
+        val genMipIdx = mipEvents.indexOf("genMipmap")
+        val restoreFboIdx = mipEvents.lastIndexOf("bindFbo:7")
+        assertTrue("endPass must call glGenerateMipmap when GPU mipmaps are supported", genMipIdx >= 0)
+        assertTrue("glGenerateMipmap must occur after unbinding reflection FBO", genMipIdx > restoreFboIdx)
+        val singleTargetBytes = GlesWaterPlanarReflectionPass.computeAllocatedTargetBytes(
+            width = 540,
+            height = 960,
+            hasColorTexture = true,
+            colorBytesPerPixel = 4,
+            hasDepthRenderbuffer = true,
+            depthBytesPerPixel = 4,
+            mipLevels = 1,
+        )
+        assertTrue(
+            "Allocated target bytes (${mipPass.allocatedTargetBytes}) must include mip chain (> $singleTargetBytes)",
+            mipPass.allocatedTargetBytes > singleTargetBytes,
+        )
+
+        // 2. ES 3.0 with GPU mipmaps disabled (e.g., software renderer guardrail): single-level fallback, maxLod = 0, no glGenerateMipmap.
+        val (noMipPass, noMipFilters, noMipEvents) = runLifecycle(isEs3 = true, gpuMipmapsSupported = false)
+        assertTrue(noMipPass.isReadyThisFrame)
+        assertTrue("Expected GL_LINEAR min filter without GPU mipmaps", glLinear in noMipFilters)
+        assertFalse("Must not request GL_LINEAR_MIPMAP_LINEAR when mipmaps disabled", glLinearMipmapLinear in noMipFilters)
+        assertEquals(0f, noMipPass.maxLod, 1e-5f)
+        assertFalse("Must not call glGenerateMipmap when gpuMipmapsSupported is false", "genMipmap" in noMipEvents)
+        assertTrue(
+            "Single-level fallback must allocate fewer bytes than mipmapped target",
+            noMipPass.allocatedTargetBytes < mipPass.allocatedTargetBytes,
+        )
+
+        // 3. ES 2.0 allocates zero resources and never calls glGenerateMipmap.
+        val (es2Pass, es2Filters, es2Events) = runLifecycle(isEs3 = false, gpuMipmapsSupported = true)
+        assertFalse(es2Pass.hasAllocatedTargets)
+        assertEquals(0f, es2Pass.maxLod, 1e-5f)
+        assertEquals(0L, es2Pass.allocatedTargetBytes)
+        assertTrue(es2Filters.isEmpty())
+        assertFalse("genMipmap" in es2Events)
+    }
+
+    @Test
+    fun es3WaterShaderUsesMatrixProjectedTextureLodReflectionsAndAnimatedShorelineFoamWhileEs2StaysClean() {
+        val waterEs3 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = true)
+        val waterEs2 = GlesShaderCatalog.shaderPair(GlesShaderProgramId.WATER, useEs3 = false)
+
+        // ES 3.0 matrix-projected roughness-scaled textureLod planar reflection contract.
+        assertTrue(waterEs3.fragmentSource.contains("uniform highp mat4 uPlanarReflectionMatrix;"))
+        assertTrue(waterEs3.fragmentSource.contains("uniform vec4 uPlanarReflectionParams;"))
+        assertTrue(waterEs3.fragmentSource.contains("highp vec4 planarClip = uPlanarReflectionMatrix * vec4(vWorldPos, 1.0);"))
+        assertTrue(waterEs3.fragmentSource.contains("float planarLod = clamp(uPlanarReflectionParams.x, 0.0, 1.0) * max(uPlanarReflectionParams.y, 0.0);"))
+        assertTrue(waterEs3.fragmentSource.contains("textureLod(uPlanarReflectionMap, reflUv, planarLod)"))
+
+        // ES 3.0 animated shoreline foam contract from columnDepth, n.xy, and wakeSlope.
+        assertTrue(waterEs3.fragmentSource.contains("float shoreFoam = 0.0;"))
+        assertTrue(waterEs3.fragmentSource.contains("float foamDepthBand = 1.0 - smoothstep(0.02, max(uPlanarReflectionParams.z, 0.05), columnDepth);"))
+        assertTrue(waterEs3.fragmentSource.contains("float slopeBoost = clamp(length(n.xy) * 2.5 + length(wakeSlope) * 6.0, 0.0, 1.0);"))
+        assertTrue(waterEs3.fragmentSource.contains("vec3 foamTint = clamp(uUnderwaterOptics.yzw + uLightColor * 0.85, vec3(0.0), vec3(1.5));"))
+        assertTrue(waterEs3.fragmentSource.contains("waterSurface = mix(waterSurface, foamTint, clamp(shoreFoam, 0.0, 0.85));"))
+
+        // ES 2.0 must remain free of ES 3.0 textureLod and planar reflection / foam uniforms.
+        assertFalse(waterEs2.fragmentSource.contains("textureLod"))
+        assertFalse(waterEs2.fragmentSource.contains("uPlanarReflectionMatrix"))
+        assertFalse(waterEs2.fragmentSource.contains("uPlanarReflectionParams"))
+        assertFalse(waterEs2.fragmentSource.contains("shoreFoam"))
     }
 }

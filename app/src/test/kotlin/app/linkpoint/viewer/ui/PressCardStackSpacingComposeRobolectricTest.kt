@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
@@ -11,28 +12,37 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.AgentExperiencesState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.DirPlaceResult
+import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.model.GroupNoticeDigestRefreshState
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
+import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.StarterAvatarCategory
+import app.linkpoint.core.model.StarterOutfitEntry
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarComplexitySeverity
+import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.viewer.CompanionAltState
 import app.linkpoint.viewer.CompanionInboxItem
 import app.linkpoint.viewer.ScreenSubViewRegistry
@@ -47,6 +57,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceRuleStyle
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -540,5 +551,218 @@ class PressCardStackSpacingComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("grid_search_result_card").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("grid_search_result_loading").assertIsDisplayed()
+    }
+
+    @Test
+    fun experiencesScreenStacksFlushOnPressAndPreservesListSpacingOnDefault() {
+        val host = createHost("press_experiences_spacing_test")
+        val expA = UUID.fromString("00000000-0000-4000-8000-000000000201")
+        val expB = UUID.fromString("00000000-0000-4000-8000-000000000202")
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionFlow(
+            host.session,
+            "_agentExperiences",
+            AgentExperiencesState(
+                allowedIds = listOf(expA, expB),
+                summaries = mapOf(
+                    expA to ExperienceSummary(experienceId = expA, name = "Aether Transit", ownerName = "Linden Lab"),
+                    expB to ExperienceSummary(experienceId = expB, name = "Clockwork Arcade", ownerName = "Atelier"),
+                ),
+                loaded = true,
+                capabilitiesAvailable = true,
+                canManage = true,
+            ),
+        )
+
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                ExperiencesScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val pressCardA = composeRule.onNodeWithTag("experience_row_$expA").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressCardB = composeRule.onNodeWithTag("experience_row_$expB").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressInspectA = composeRule.onNodeWithTag("experience_inspect_$expA", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val pressGap = pressCardB.top.value - pressCardA.bottom.value
+        assertTrue("Expected 0dp gap between experience cards on Press, actual=$pressGap dp", abs(pressGap) <= 1f)
+        assertTrue(
+            "Expected experience card content flush on Press, cardLeft=${pressCardA.left.value} contentLeft=${pressInspectA.left.value}",
+            abs(pressInspectA.left.value - pressCardA.left.value) <= 1f,
+        )
+
+        composeRule.runOnIdle { activePack = LayoutPacks.ALL.first() }
+        composeRule.waitForIdle()
+
+        val defaultCardA = composeRule.onNodeWithTag("experience_row_$expA").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultCardB = composeRule.onNodeWithTag("experience_row_$expB").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultGap = defaultCardB.top.value - defaultCardA.bottom.value
+        assertTrue("Expected non-zero listSpacing gap on default layout pack, actual=$defaultGap dp", defaultGap >= 5f)
+    }
+
+    @Test
+    fun groupsNoticesDigestStacksFlushOnPressWithHeaderSeparation() {
+        val host = createHost("press_groups_digest_spacing_test")
+        val groupId = UUID.fromString("00000000-0000-4000-8000-000000000301")
+        val noticeA = UUID.fromString("00000000-0000-4000-8000-000000000311")
+        val noticeB = UUID.fromString("00000000-0000-4000-8000-000000000312")
+        val groups = listOf(GroupInfo(id = groupId, name = "Builders Guild", acceptNotices = true))
+        val notices = listOf(
+            GroupNoticeDigestItem(
+                noticeId = noticeA,
+                groupId = groupId,
+                groupName = "Builders Guild",
+                subject = "Workshop Schedule",
+                fromName = "Alice Vance",
+                timestampMs = 1_700_000_200_000L,
+                hasAttachment = false,
+            ),
+            GroupNoticeDigestItem(
+                noticeId = noticeB,
+                groupId = groupId,
+                groupName = "Builders Guild",
+                subject = "Texture Pack Update",
+                fromName = "Bram Novak",
+                timestampMs = 1_700_000_100_000L,
+                hasAttachment = false,
+            ),
+        )
+
+        composeRule.setContent {
+            val scope = rememberCoroutineScope()
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                GroupsNoticesDigestSubView(
+                    host = host,
+                    groups = groups,
+                    mergedNotices = notices,
+                    refreshState = GroupNoticeDigestRefreshState(),
+                    cachedLastRefreshedAtMs = null,
+                    isConnected = true,
+                    disconnectedMsg = "Disconnected",
+                    uiScope = scope,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val cardA = composeRule.onNodeWithTag("groups_digest_row_$noticeA").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val cardB = composeRule.onNodeWithTag("groups_digest_row_$noticeB").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val gap = cardB.top.value - cardA.bottom.value
+        assertTrue("Expected 0dp gap between group notice digest cards on Press, actual=$gap dp", abs(gap) <= 1f)
+
+        val searchField = composeRule.onNodeWithTag("groups_digest_search_input").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val headerToCardGap = cardA.top.value - searchField.bottom.value
+        assertTrue(
+            "Expected preserved separation between digest controls and first notice card on Press, actual=$headerToCardGap dp",
+            headerToCardGap >= 5f,
+        )
+    }
+
+    @Test
+    fun gesturesScreenStacksFlushOnPressAndPreservesNonPressSpacing() {
+        val gestureA = UUID.fromString("00000000-0000-4000-8000-000000000401")
+        val gestureB = UUID.fromString("00000000-0000-4000-8000-000000000402")
+        val activeGestures = listOf(
+            ActiveGesture(itemId = gestureA, assetId = UUID.fromString("00000000-0000-4000-8000-000000000411"), name = "Bow", loaded = true),
+            ActiveGesture(itemId = gestureB, assetId = UUID.fromString("00000000-0000-4000-8000-000000000412"), name = "Wave", loaded = true),
+        )
+
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = activePack) {
+                GesturesScreenContent(
+                    activeGestures = activeGestures,
+                    inventoryGestures = emptyList(),
+                    filterDispatcher = Dispatchers.Unconfined,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val listBoundsPress = composeRule.onNodeWithTag("gestures_list").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressRowA = composeRule.onNodeWithTag("gesture_active_row_$gestureA").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val pressRowB = composeRule.onNodeWithTag("gesture_active_row_$gestureB").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected flush left edge for gesture row content on Press, listLeft=${listBoundsPress.left.value} rowLeft=${pressRowA.left.value}",
+            abs(pressRowA.left.value - listBoundsPress.left.value) <= 1f,
+        )
+        val pressInterRowDistance = pressRowB.top.value - pressRowA.bottom.value
+
+        composeRule.runOnIdle { activePack = LayoutPacks.ALL.first() }
+        composeRule.waitForIdle()
+
+        val defaultRowA = composeRule.onNodeWithTag("gesture_active_row_$gestureA").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultRowB = composeRule.onNodeWithTag("gesture_active_row_$gestureB").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val defaultInterRowDistance = defaultRowB.top.value - defaultRowA.bottom.value
+        assertTrue(
+            "Expected Press gesture stack to eliminate list gap compared to default pack (press=$pressInterRowDistance dp, default=$defaultInterRowDistance dp)",
+            defaultInterRowDistance - pressInterRowDistance >= 3f,
+        )
+    }
+
+    @Test
+    fun outfitsStartersListModeStacksFlushOnPressAndPreservesGridGap() {
+        val host = createHost("press_outfits_starters_spacing_test")
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000500")
+        val starterA = UUID.fromString("00000000-0000-4000-8000-000000000501")
+        val starterB = UUID.fromString("00000000-0000-4000-8000-000000000502")
+        val snapshot = OutfitsInventorySnapshot(
+            starterOutfitsRootId = rootId,
+            starterOutfitFolders = listOf(
+                StarterOutfitEntry(
+                    folder = InventoryFolder(id = starterA, parentId = rootId, name = "Avery", typeDefault = -1, version = 1),
+                    category = StarterAvatarCategory.MESH,
+                    categoryLabel = "Mesh",
+                ),
+                StarterOutfitEntry(
+                    folder = InventoryFolder(id = starterB, parentId = rootId, name = "Blake", typeDefault = -1, version = 1),
+                    category = StarterAvatarCategory.CLASSIC,
+                    categoryLabel = "Classic",
+                ),
+            ),
+            loadedStarterFolderIds = setOf(starterA, starterB),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PRESS) {
+                OutfitsStartersSubView(
+                    host = host,
+                    outfitsSnapshot = snapshot,
+                    isConnected = true,
+                    isOutfitMutationBusy = false,
+                    busyOutfitId = null,
+                    status = null,
+                    onStatus = {},
+                    onWearStarter = {},
+                    fetchInventoryFolders = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Switch from default grid mode to 1-column list mode.
+        val _ = composeRule.onNodeWithTag("starters_view_mode_toggle").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val listCardA = composeRule.onNodeWithTag("starter_card_$starterA").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val listCardB = composeRule.onNodeWithTag("starter_card_$starterB").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val listGap = listCardB.top.value - listCardA.bottom.value
+        assertTrue("Expected 0dp gap between starter cards in Press list mode, actual=$listGap dp", abs(listGap) <= 1f)
+
+        // Toggle back to grid mode and verify grid spacing is preserved.
+        val _ = composeRule.onNodeWithTag("starters_view_mode_toggle").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val gridCardA = composeRule.onNodeWithTag("starter_card_$starterA").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val gridCardB = composeRule.onNodeWithTag("starter_card_$starterB").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val gridSpacing = if (abs(gridCardB.top.value - gridCardA.top.value) <= 2f) {
+            gridCardB.left.value - gridCardA.right.value
+        } else {
+            gridCardB.top.value - gridCardA.bottom.value
+        }
+        assertTrue("Expected preserved grid spacing in Press grid mode, actual=$gridSpacing dp", gridSpacing >= 5f)
     }
 }

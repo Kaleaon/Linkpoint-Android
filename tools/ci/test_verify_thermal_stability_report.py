@@ -1629,6 +1629,172 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertIn("Upstream instrumentation step outcome: `failure`", md_partial)
             self.assertIn("`filament`", md_partial)
             self.assertNotIn("**MISSING**", md_partial)
+            self.assertNotIn("### Validation Errors", md_partial)
+
+    def test_step_outcome_failure_preserves_corrupt_json_and_invalid_baseline_errors(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # Corrupt JSON report with valid baseline: exits 0, shows parse error, suppresses
+            # missing-artifact and missing-baseline errors, and does not claim no JSON reports were produced.
+            corrupt_dir = root / "corrupt"
+            corrupt_dir.mkdir()
+            (corrupt_dir / "thermal-stability-report-filament.json").write_text(
+                "{not valid json", encoding="utf-8"
+            )
+            summary_corrupt = root / "summary_corrupt.md"
+            err_corrupt = io.StringIO()
+            with contextlib.redirect_stderr(err_corrupt):
+                rc_corrupt = verifier.main([
+                    "--results-dir",
+                    str(corrupt_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--step-outcome",
+                    "failure",
+                    "--summary-file",
+                    str(summary_corrupt),
+                ])
+            self.assertEqual(rc_corrupt, 0)
+            self.assertEqual(err_corrupt.getvalue(), "")
+            md_corrupt = summary_corrupt.read_text(encoding="utf-8")
+            self.assertIn("Upstream instrumentation step outcome: `failure`", md_corrupt)
+            self.assertNotIn("produced no thermal stability JSON reports", md_corrupt)
+            self.assertIn("no valid thermal stability summaries", md_corrupt)
+            self.assertIn("see validation errors below", md_corrupt)
+            self.assertIn("### Validation Errors", md_corrupt)
+            self.assertIn("failed to parse JSON", md_corrupt)
+            self.assertNotIn("No SceneDiagnostics snapshots", md_corrupt)
+            self.assertNotIn("Missing thermal stability", md_corrupt)
+
+            # Invalid baseline file with empty results dir: exits 0, shows baseline error,
+            # suppresses missing-report errors, and does not claim no JSON reports were produced.
+            empty_dir = root / "empty"
+            empty_dir.mkdir()
+            bad_baseline = root / "bad_baseline.json"
+            bad_baseline.write_text("{broken baseline", encoding="utf-8")
+            summary_bad_baseline = root / "summary_bad_baseline.md"
+            err_bad_baseline = io.StringIO()
+            with contextlib.redirect_stderr(err_bad_baseline):
+                rc_bad_baseline = verifier.main([
+                    "--results-dir",
+                    str(empty_dir),
+                    "--baseline",
+                    str(bad_baseline),
+                    "--step-outcome",
+                    "failure",
+                    "--summary-file",
+                    str(summary_bad_baseline),
+                ])
+            self.assertEqual(rc_bad_baseline, 0)
+            self.assertEqual(err_bad_baseline.getvalue(), "")
+            md_bad_baseline = summary_bad_baseline.read_text(encoding="utf-8")
+            self.assertNotIn("produced no thermal stability JSON reports", md_bad_baseline)
+            self.assertIn("no valid thermal stability summaries", md_bad_baseline)
+            self.assertIn("### Validation Errors", md_bad_baseline)
+            self.assertIn(str(bad_baseline), md_bad_baseline)
+            self.assertNotIn("No thermal stability reports", md_bad_baseline)
+
+    def test_step_outcome_failure_preserves_partial_validation_regression_and_breach_warnings(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            # Partial report (filament only; gles missing) with a schema/validation error and a
+            # soft regression warning: exits 0, omits missing-backend errors and MISSING rows,
+            # and preserves both validation errors and soft regression warnings.
+            partial_dir = root / "partial_warn_err"
+            partial_dir.mkdir()
+            report = _valid_report("filament")
+            baseline_nominal_final = baseline["backends"]["filament"]["phases"]["nominal"]["finalEmaFrameTimeMs"]
+            # Push finalEmaFrameTimeMs by +25% (between default 20% soft and 30% hard thresholds)
+            # while keeping pacingRatio within ceiling.
+            elevated_ema = round(baseline_nominal_final * 1.25, 2)
+            report["phases"][0]["finalEmaFrameTimeMs"] = elevated_ema
+            report["phases"][0]["emaFrameTimeMs"] = elevated_ema
+            report["phases"][0]["maxEmaFrameTimeMs"] = max(report["phases"][0]["maxEmaFrameTimeMs"], elevated_ema)
+            report["passed"] = False
+            report["violations"] = ["[filament] synthetic validation violation"]
+            (partial_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(report), encoding="utf-8"
+            )
+            summary_partial = root / "summary_partial.md"
+            err_partial = io.StringIO()
+            with contextlib.redirect_stderr(err_partial):
+                rc_partial = verifier.main([
+                    "--results-dir",
+                    str(partial_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--step-outcome",
+                    "failure",
+                    "--summary-file",
+                    str(summary_partial),
+                ])
+            self.assertEqual(rc_partial, 0)
+            self.assertEqual(err_partial.getvalue(), "")
+            md_partial = summary_partial.read_text(encoding="utf-8")
+            self.assertIn("`filament`", md_partial)
+            self.assertNotIn("**MISSING**", md_partial)
+            self.assertNotIn("Missing thermal stability", md_partial)
+            self.assertNotIn("No SceneDiagnostics snapshots", md_partial)
+            self.assertIn("### Soft Regression Warnings", md_partial)
+            self.assertIn("Soft thermal pacing regression in filament phase=nominal", md_partial)
+            self.assertIn("metric=finalEmaFrameTimeMs", md_partial)
+            self.assertIn("### Validation Errors", md_partial)
+            self.assertIn("report passed=False", md_partial)
+
+            # Partial report with breach warnings in candidate refresh mode on upstream failure:
+            # exits 0, does not write baseline, suppresses missing-backend errors, and renders breach warnings.
+            breach_dir = root / "partial_breach"
+            breach_dir.mkdir()
+            breached_report = _valid_report(
+                "filament",
+                oscillation_count=6,
+                recovery_tier="BALANCED",
+                saw_balanced_to_full=False,
+            )
+            breached_report["passed"] = False
+            breached_report["phases"][0]["pacingBudgetPassed"] = False
+            breached_report["phases"][0]["finalEmaFrameTimeMs"] = 60.0
+            breached_report["phases"][0]["emaFrameTimeMs"] = 60.0
+            breached_report["phases"][0]["maxEmaFrameTimeMs"] = 65.0
+            breached_report["phases"][0]["pacingRatio"] = 60.0 / 16.67
+            breached_report["violations"] = [
+                "[filament] Phase nominal exceeded pacing budget: ratio=3.60, limit=2.60"
+            ]
+            (breach_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(breached_report), encoding="utf-8"
+            )
+            out_baseline = root / "candidate_suppressed.json"
+            summary_breach = root / "summary_breach.md"
+            err_breach = io.StringIO()
+            with contextlib.redirect_stderr(err_breach):
+                rc_breach = verifier.main([
+                    "--results-dir",
+                    str(breach_dir),
+                    "--baseline",
+                    baseline_path,
+                    "--write-baseline",
+                    str(out_baseline),
+                    "--allow-ceiling-breach-candidate",
+                    "--no-fail-on-regression",
+                    "--step-outcome",
+                    "failure",
+                    "--summary-file",
+                    str(summary_breach),
+                ])
+            self.assertEqual(rc_breach, 0)
+            self.assertFalse(out_baseline.exists())
+            self.assertEqual(err_breach.getvalue(), "")
+            md_breach = summary_breach.read_text(encoding="utf-8")
+            self.assertIn("### Candidate Baseline Threshold & Pacing Violations (Review Required)", md_breach)
+            self.assertIn("exceeded pacing budget", md_breach)
+            self.assertNotIn("Missing thermal stability", md_breach)
+            self.assertNotIn("**MISSING**", md_breach)
 
     def test_step_outcome_success_still_fails_when_reports_missing_and_renders_outcome(self) -> None:
         baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline.json")

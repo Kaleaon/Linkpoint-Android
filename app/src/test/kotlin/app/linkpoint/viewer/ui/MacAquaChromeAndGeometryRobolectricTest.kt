@@ -69,6 +69,7 @@ import app.linkpoint.viewer.ui.components.macAquaGelSpecularPeak
 import app.linkpoint.viewer.ui.components.resolveDesktopChatSayAquaGelStyle
 import app.linkpoint.viewer.ui.components.resolveMacAquaButtonGelStyle
 import app.linkpoint.viewer.ui.components.resolveMacAquaControlGelColors
+import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -604,6 +605,13 @@ class MacAquaChromeAndGeometryRobolectricTest {
                             shape = RectangleShape,
                             modifier = Modifier.testTag("aqua_btn_custom_shape"),
                         ) { Text("Square") }
+
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.PRIMARY,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("aqua_btn_rounded_shape"),
+                        ) { Text("Rounded") }
                     }
                 }
             }
@@ -614,6 +622,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            foreground = Color.White,
+            alternateForeground = cs.onSurface,
             pressed = false,
             cornerRadius = 999.dp,
         )
@@ -622,6 +632,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            foreground = Color.White,
+            alternateForeground = cs.onSurface,
             pressed = true,
             cornerRadius = 999.dp,
         )
@@ -679,6 +691,13 @@ class MacAquaChromeAndGeometryRobolectricTest {
         assertTrue(
             "Custom shape button must attach ThemedMacAquaGelElement with cornerRadius=0.0.dp, got: $customShapeMods",
             customShapeMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=0.0.dp") },
+        )
+        val roundedShapeMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_btn_rounded_shape").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Custom rounded button must preserve cornerRadius=10.0.dp, got: $roundedShapeMods",
+            roundedShapeMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=10.0.dp") },
         )
 
         // Disabling LocalGlassEffectsEnabled keeps ThemedMacAquaGelElement attached and falls back to flat fill.
@@ -744,6 +763,20 @@ class MacAquaChromeAndGeometryRobolectricTest {
                         )
                         ThemedChip(
                             onClick = {},
+                            label = { Text("Rounded Selected") },
+                            selected = true,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("aqua_chip_rounded_selected"),
+                        )
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Rounded Unselected") },
+                            selected = false,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("aqua_chip_rounded_unselected"),
+                        )
+                        ThemedChip(
+                            onClick = {},
                             label = { Text("Disabled Selected") },
                             selected = true,
                             enabled = false,
@@ -766,6 +799,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            foreground = look.chipActiveContent,
+            alternateForeground = cs.onSurface,
             pressed = false,
             cornerRadius = 999.dp,
         )
@@ -774,6 +809,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            foreground = look.chipActiveContent,
+            alternateForeground = cs.onSurface,
             pressed = true,
             cornerRadius = 999.dp,
         )
@@ -839,13 +876,27 @@ class MacAquaChromeAndGeometryRobolectricTest {
             )
         }
 
-        // Custom shape uses 0.dp gel corner radius and relies on clip(resolvedShape).
+        // RectangleShape uses 0.dp gel corner radius; custom rounded shapes preserve their uniform radius.
         val customShapeMods = collectModifierNamesAndStrings(
             composeRule.onNodeWithTag("aqua_chip_custom_shape").fetchSemanticsNode(),
         )
         assertTrue(
             "Custom shape selected chip must attach ThemedMacAquaGelElement with cornerRadius=0.0.dp, got: $customShapeMods",
             customShapeMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=0.0.dp") },
+        )
+        val roundedSelectedMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_chip_rounded_selected").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Custom rounded selected chip must preserve cornerRadius=10.0.dp, got: $roundedSelectedMods",
+            roundedSelectedMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=10.0.dp") },
+        )
+        val roundedUnselectedMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_chip_rounded_unselected").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Custom rounded unselected chip must preserve cornerRadius=10.0.dp, got: $roundedUnselectedMods",
+            roundedUnselectedMods.any { (name, desc) -> name == "ThemedMacAquaPorcelainSurfaceElement" && desc.contains("cornerRadius=10.0.dp") },
         )
 
         // Disabled chips do not attach Aqua gel or porcelain modifiers.
@@ -950,12 +1001,16 @@ class MacAquaChromeAndGeometryRobolectricTest {
             }
         }
 
+        val look = LookResolver.resolve(LayoutPacks.MAC_AQUA, cs, lp)
+        val tabRowStyle = resolveThemedTabRowStyle(look = look, colorScheme = cs)
         val expectedRadius = LayoutPacks.MAC_AQUA.navIndicatorRadius.topStart
         val expectedUnpressed = resolveMacAquaButtonGelStyle(
             containerColor = cs.primaryContainer,
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            foreground = tabRowStyle.contentColor,
+            alternateForeground = cs.onSurface,
             pressed = false,
             cornerRadius = expectedRadius,
         )
@@ -964,6 +1019,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            foreground = tabRowStyle.contentColor,
+            alternateForeground = cs.onSurface,
             pressed = true,
             cornerRadius = expectedRadius,
         )
@@ -1115,6 +1172,12 @@ class MacAquaChromeAndGeometryRobolectricTest {
                             shape = RectangleShape,
                             modifier = Modifier.testTag("aqua_tonal_icon_btn_custom_shape"),
                         ) { Text("S") }
+
+                        ThemedFilledTonalIconButton(
+                            onClick = {},
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("aqua_tonal_icon_btn_rounded_shape"),
+                        ) { Text("R") }
                     }
                 }
             }
@@ -1125,6 +1188,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            foreground = cs.onSecondaryContainer,
+            alternateForeground = cs.onSurface,
             pressed = false,
             cornerRadius = 999.dp,
         )
@@ -1133,6 +1198,8 @@ class MacAquaChromeAndGeometryRobolectricTest {
             primary = cs.primary,
             scrim = cs.scrim,
             specularHighlight = lp.specularHighlight,
+            foreground = cs.onSecondaryContainer,
+            alternateForeground = cs.onSurface,
             pressed = true,
             cornerRadius = 999.dp,
         )
@@ -1192,6 +1259,13 @@ class MacAquaChromeAndGeometryRobolectricTest {
         assertTrue(
             "Custom shape tonal icon button must attach ThemedMacAquaGelElement with cornerRadius=0.0.dp, got: $customShapeMods",
             customShapeMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=0.0.dp") },
+        )
+        val roundedShapeMods = collectModifierNamesAndStrings(
+            composeRule.onNodeWithTag("aqua_tonal_icon_btn_rounded_shape").fetchSemanticsNode(),
+        )
+        assertTrue(
+            "Custom rounded tonal icon button must preserve cornerRadius=10.0.dp, got: $roundedShapeMods",
+            roundedShapeMods.any { (name, desc) -> name == "ThemedMacAquaGelElement" && desc.contains("cornerRadius=10.0.dp") },
         )
 
         // Disabling LocalGlassEffectsEnabled keeps ThemedMacAquaGelElement attached for flat fill fallback.
@@ -1328,19 +1402,22 @@ class MacAquaChromeAndGeometryRobolectricTest {
                     badgeBounds.bottom <= tabBounds.bottom + 0.5.dp,
             )
             assertTrue(
-                "count=$count: Chat label (${labelBounds.left}) must leave >= 18.dp for the leading icon inside nav_tab_chat (${tabBounds.left})",
-                labelBounds.left - tabBounds.left >= 18.dp,
+                "count=$count: badge ($badgeBounds) overlaid on the icon must sit above Chat label ($labelBounds) without overlapping it",
+                badgeBounds.bottom <= labelBounds.top + 1.dp,
             )
+            val iconBounds = composeRule.onNodeWithTag("nav_tab_icon_chat", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
             assertTrue(
-                "count=$count: badge ($badgeBounds) must sit to the right of Chat label ($labelBounds) without overlapping icon or label",
-                badgeBounds.left >= labelBounds.right - 0.5.dp,
+                "count=$count: icon ($iconBounds) must sit above Chat label ($labelBounds)",
+                iconBounds.bottom <= labelBounds.top + 1.dp,
             )
             if (sel == NavDestination.CHAT) {
                 val activeDotBounds = composeRule.onNodeWithTag("mac_aqua_active_dot_chat", useUnmergedTree = true)
                     .getUnclippedBoundsInRoot()
                 assertTrue(
-                    "count=$count: active dot ($activeDotBounds) must sit to the left of Chat label ($labelBounds)",
-                    activeDotBounds.right <= labelBounds.left + 0.5.dp,
+                    "count=$count: active dot ($activeDotBounds) must sit below Chat label ($labelBounds) inside nav_tab_chat ($tabBounds)",
+                    activeDotBounds.top >= labelBounds.bottom - 0.5.dp &&
+                        activeDotBounds.bottom <= tabBounds.bottom + 0.5.dp,
                 )
             }
 

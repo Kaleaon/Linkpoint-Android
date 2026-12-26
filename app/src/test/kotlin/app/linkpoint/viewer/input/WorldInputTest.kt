@@ -50,12 +50,12 @@ class WorldInputTest {
     fun textInputFocusSuppresses3dBindings() {
         val controller = WorldInputController(InputConfig.DEFAULT)
         controller.worldActive = true
-        controller.textInputFocused = true
+        val focusLease = controller.acquireTextInputFocus()
 
         assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
         assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
 
-        controller.textInputFocused = false
+        focusLease.release()
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
         assertTrue(controller.axes.value.moveForward > 0.5f)
     }
@@ -477,7 +477,7 @@ class WorldInputTest {
         assertFalse(controller.axes.value.hardwareActive)
 
         // While typing in chat, analog sticks, triggers, and HAT axes must return false and leave axes unchanged.
-        controller.textInputFocused = true
+        val focusLease = controller.acquireTextInputFocus()
         assertFalse(
             controller.dispatchMotionDirect(
                 rawLeftX = 0.9f,
@@ -495,7 +495,7 @@ class WorldInputTest {
 
         // Dismissing text input re-enables analog motion; transitioning back to neutral returns true once,
         // and subsequent neutral idle packets return false without refreshing lastHardwareMs.
-        controller.textInputFocused = false
+        focusLease.release()
         assertTrue(controller.dispatchMotionDirect(rawLeftY = -1.0f))
         assertTrue(controller.axes.value.moveForward > 0.9f)
         assertTrue(controller.axes.value.hardwareActive)
@@ -1753,7 +1753,7 @@ class WorldInputTest {
         controller.worldActive = true
         controller.overlayOpen = false // Docked viewport tool or Camera Controls open (non-modal)
         controller.viewportFocused = true
-        controller.textInputFocused = false
+        assertFalse(controller.textInputFocused)
 
         val emittedActions = ArrayList<WorldAction>()
         val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined)
@@ -1851,14 +1851,14 @@ class WorldInputTest {
             assertEquals(actionsBeforeUnfocus, emittedActions.size)
 
             // 3. Focusing a text field inside a docked panel suppresses both keyboard and gamepad world bindings.
-            controller.textInputFocused = true
+            val focusLease = controller.acquireTextInputFocus()
             assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
             assertFalse(controller.dispatchMotionDirect(rawLeftY = -1f))
             assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BUTTON_A, down = true, isGamepad = true))
             assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
 
             // 4. Returning focus to the 3D viewport while the docked panel stays open restores keyboard and gamepad movement.
-            controller.textInputFocused = false
+            focusLease.release()
             controller.viewportFocused = true
             assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
             assertTrue(controller.axes.value.moveForward > 0.5f)
@@ -2381,14 +2381,29 @@ class WorldInputTest {
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_W, down = true))
         assertTrue(controller.axes.value.moveForward > 0.5f)
 
-        controller.textInputFocused = true
+        val leaseA = controller.acquireTextInputFocus()
+        assertTrue(leaseA.isActive)
         assertTrue(controller.textInputFocused)
         assertTrue(controller.textInputFocusedState.value)
+        assertEquals(1, controller.activeTextInputFocusCount)
         assertEquals(0f, controller.axes.value.moveForward, 1e-4f)
 
-        controller.textInputFocused = false
+        // Overlapping second lease keeps focus true and does not emit duplicate transitions.
+        val leaseB = controller.acquireTextInputFocus()
+        assertEquals(2, controller.activeTextInputFocusCount)
+        leaseA.release()
+        assertFalse(leaseA.isActive)
+        // Duplicate release on leaseA is an idempotent no-op and must not release leaseB.
+        leaseA.release()
+        assertTrue(controller.textInputFocused)
+        assertTrue(controller.textInputFocusedState.value)
+        assertEquals(1, controller.activeTextInputFocusCount)
+
+        leaseB.close()
+        assertFalse(leaseB.isActive)
         assertFalse(controller.textInputFocused)
         assertFalse(controller.textInputFocusedState.value)
+        assertEquals(0, controller.activeTextInputFocusCount)
 
         assertEquals(listOf(false, true, false), observed)
         collectJob.cancel()
@@ -2582,7 +2597,7 @@ class WorldInputTest {
         assertEquals(0, triggerCount)
 
         // Blocked when textInputFocused
-        controller.textInputFocused = true
+        val focusLease = controller.acquireTextInputFocus()
         assertFalse(
             controller.dispatchGestureHotkeyDirect(
                 keyCode = KeyEvent.KEYCODE_F5,
@@ -2592,7 +2607,7 @@ class WorldInputTest {
                 onTriggered = { triggerCount++ },
             ),
         )
-        controller.textInputFocused = false
+        focusLease.release()
 
         // Blocked when overlayOpen
         controller.overlayOpen = true

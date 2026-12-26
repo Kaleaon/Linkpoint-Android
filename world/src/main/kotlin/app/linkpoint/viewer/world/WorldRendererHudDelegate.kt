@@ -449,6 +449,10 @@ internal class WorldRendererHudDelegate(
             if (sceneDepthPass.isReady) {
                 sceneDepthPass.releaseTarget()
             }
+            sceneDepthTargetValid = false
+            sceneDepthWasActive = false
+            sceneDepthLastPose = null
+            sceneDepthFramesSinceRedraw = 0
         }
     }
 

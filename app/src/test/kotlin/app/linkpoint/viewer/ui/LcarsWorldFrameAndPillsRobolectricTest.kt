@@ -8,21 +8,32 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -43,7 +54,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.components.LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
+import app.linkpoint.viewer.ui.components.resolveLcarsWorldBadgeReservedWidth
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -216,36 +229,138 @@ class LcarsWorldFrameAndPillsRobolectricTest {
     @Test
     fun compactLcarsPillColors_meetWcagAaContrastAcrossAllPalettes() {
         val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        assertEquals(64, Palettes.ALL.size)
         for (palette in Palettes.ALL) {
             val cs = buildLinkpointColorScheme(palette, lcarsLayout)
-            val blockColors = listOf(cs.primary, cs.secondary, cs.tertiary, cs.primaryContainer, cs.secondary, cs.tertiary)
-            val blockOnColors =
-                listOf(cs.onPrimary, cs.onSecondary, cs.onTertiary, cs.onPrimaryContainer, cs.onSecondary, cs.onTertiary)
+            val lcars = resolveLcarsChromeColors(cs)
 
-            val activeFg = ColorContrast.bestOnColor(
-                container = cs.onBackground,
-                preferred = cs.background,
-                alternate = cs.scrim,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
             assertTrue(
                 "Active LCARS pill contrast failed for palette ${palette.key}",
-                ColorContrast.contrastRatio(activeFg, cs.onBackground) >= ColorContrast.WCAG_AA_TEXT,
+                ColorContrast.contrastRatio(lcars.activePrimaryBlock.foreground, lcars.activePrimaryBlock.background) >=
+                    ColorContrast.WCAG_AA_TEXT,
+            )
+            assertTrue(
+                "Active LCARS pill background vs rail backdrop failed 3.0:1 for palette ${palette.key}",
+                ColorContrast.contrastRatio(lcars.activePrimaryBlock.background, cs.background) >=
+                    ColorContrast.WCAG_AA_CHROME,
             )
 
-            blockColors.forEachIndexed { idx, bg ->
-                val fg = ColorContrast.bestOnColor(
-                    container = bg,
-                    preferred = blockOnColors[idx],
-                    alternate = cs.scrim,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+            lcars.inactivePrimaryBlocks.forEachIndexed { idx, block ->
+                assertTrue(
+                    "Inactive LCARS pill #$idx background must be opaque for palette ${palette.key}",
+                    block.background.alpha == 1f,
                 )
                 assertTrue(
-                    "Inactive LCARS pill #$idx contrast failed for palette ${palette.key}",
-                    ColorContrast.contrastRatio(fg, bg) >= ColorContrast.WCAG_AA_TEXT,
+                    "Inactive LCARS pill #$idx vs background failed 3.0:1 for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.background, cs.background) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Inactive LCARS pill #$idx vs surface failed 3.0:1 for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.background, cs.surface) >= ColorContrast.WCAG_AA_CHROME,
+                )
+                assertTrue(
+                    "Inactive LCARS pill #$idx fg contrast failed for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.foreground, block.background) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Inactive LCARS pill #$idx code contrast failed for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.codeColor, block.background) >= ColorContrast.WCAG_AA_TEXT,
+                )
+            }
+
+            assertTrue(
+                "Active LCARS sub-view pill vs background failed 3.0:1 for palette ${palette.key}",
+                ColorContrast.contrastRatio(lcars.activeSubViewBlock.background, cs.background) >=
+                    ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Active LCARS sub-view pill vs inactive sub-view pill failed 3.0:1 for palette ${palette.key}",
+                ColorContrast.contrastRatio(lcars.activeSubViewBlock.background, lcars.inactiveSubViewBlock.background) >=
+                    ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "Inactive LCARS sub-view border vs background failed 3.0:1 for palette ${palette.key}",
+                lcars.inactiveSubViewBlock.borderColor.alpha == 1f &&
+                    ColorContrast.contrastRatio(lcars.inactiveSubViewBlock.borderColor, cs.background) >=
+                    ColorContrast.WCAG_AA_CHROME,
+            )
+            for (block in listOf(lcars.activeSubViewBlock, lcars.inactiveSubViewBlock)) {
+                assertTrue(
+                    "LCARS sub-view fg contrast failed for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.foreground, block.background) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "LCARS sub-view code contrast failed for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.codeColor, block.background) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "LCARS sub-view badge fg contrast failed for palette ${palette.key}",
+                    ColorContrast.contrastRatio(block.badgeForeground, block.badgeBackground) >=
+                        ColorContrast.WCAG_AA_TEXT,
                 )
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun wideLcarsSubViewPills_showNonColorActiveIndicatorAndPreserveTouchTargets() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+
+        fun labelFontWeight(subId: String): FontWeight? {
+            val node = composeRule.onNodeWithTag("lcars_subview_chat_$subId").fetchSemanticsNode()
+            val results = mutableListOf<TextLayoutResult>()
+            val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+            assertNotNull("Expected GetTextLayoutResult on lcars_subview_chat_$subId", action)
+            val _ = action!!.invoke(results)
+            assertTrue("Expected at least one text layout on lcars_subview_chat_$subId", results.isNotEmpty())
+            return results.first().layoutInput.style.fontWeight
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = true,
+                            viewportWidthDp = 1024.dp,
+                            selected = NavDestination.CHAT,
+                            onSelect = {},
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Initially "local" is selected: leading accent bar and Bold label appear only on "local".
+        val _ = composeRule.onNodeWithTag("lcars_subview_chat_local_active_indicator", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("lcars_subview_chat_im_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        composeRule.onNodeWithTag("lcars_subview_chat_group_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(FontWeight.Bold, labelFontWeight("local"))
+        assertEquals(FontWeight.Medium, labelFontWeight("im"))
+        assertEquals(FontWeight.Medium, labelFontWeight("group"))
+
+        for (subId in listOf("local", "im", "group")) {
+            val subBounds = composeRule.onNodeWithTag("lcars_subview_chat_$subId").getUnclippedBoundsInRoot()
+            assertTrue("Sub-view $subId width (${subBounds.width}) must be >= 48.dp", subBounds.width >= 48.dp)
+            assertTrue("Sub-view $subId height (${subBounds.height}) must be >= 48.dp", subBounds.height >= 48.dp)
+        }
+
+        // Switching to "im" moves the leading accent bar and Bold label weight to "im".
+        val _ = composeRule.onNodeWithTag("lcars_subview_chat_im").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("lcars_subview_chat_local_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("lcars_subview_chat_im_active_indicator", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithTag("lcars_subview_chat_group_active_indicator", useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(FontWeight.Medium, labelFontWeight("local"))
+        assertEquals(FontWeight.Bold, labelFontWeight("im"))
+        assertEquals(FontWeight.Medium, labelFontWeight("group"))
     }
 
     @Test
@@ -1142,6 +1257,180 @@ class LcarsWorldFrameAndPillsRobolectricTest {
 
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
+    fun compactHeightNarrowBookPosture673dp_suppressesRailPreservesHingeSplitAndShellConsistency() {
+        runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
+        val viewportWidth = 673.dp
+        val viewportHeight = 420.dp
+        val hingeCenterDp = 336.5.dp
+        var activeChrome by mutableStateOf(NavChrome.LCARS_SPLIT_FRAME)
+        var observedPolicy: ShellCompactHeightPolicy? = null
+        var observedLeadingPaneSpanDp: Dp? = null
+
+        composeRule.setContent {
+            val densityScale = LocalDensity.current.density
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = (332f * densityScale).toInt(),
+                    top = 0,
+                    right = (341f * densityScale).toInt(),
+                    bottom = (viewportHeight.value * densityScale).toInt(),
+                ),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            val isWide = shouldUseWideNavChrome(availWidthDp = viewportWidth.value, posture = bookPosture)
+            val packForChrome = LayoutPacks.ALL.firstOrNull { it.navChrome == activeChrome }
+                ?: LayoutPacks.DEFAULT.copy(navChrome = activeChrome)
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = packForChrome) {
+                    Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = activeChrome,
+                            state = makeState(
+                                isWide = isWide,
+                                isCompactHeight = true,
+                                viewportWidthDp = viewportWidth,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                            ).copy(layout = packForChrome),
+                        ) {
+                            observedPolicy = LocalShellCompactHeightPolicy.current
+                            var containerOrigin by remember { mutableStateOf(Offset.Zero) }
+                            var containerWidthPx by remember { mutableFloatStateOf(0f) }
+                            var containerHeightPx by remember { mutableFloatStateOf(0f) }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .onGloballyPositioned { coords ->
+                                        containerOrigin = coords.positionInWindow()
+                                        containerWidthPx = coords.size.width.toFloat()
+                                        containerHeightPx = coords.size.height.toFloat()
+                                    },
+                            ) {
+                                FoldableTwoPaneScaffold(
+                                    splitMode = SplitCockpitMode.BOOK,
+                                    posture = bookPosture,
+                                    containerOriginInWindow = containerOrigin,
+                                    containerWidthPx = containerWidthPx,
+                                    containerHeightPx = containerHeightPx,
+                                    showSecondary = true,
+                                    primaryContent = { paneModifier ->
+                                        observedLeadingPaneSpanDp = LocalFoldableLeadingPaneSpanDp.current
+                                        Box(paneModifier.testTag("narrow_book_primary_pane"))
+                                    },
+                                    secondaryContent = { paneModifier ->
+                                        Box(paneModifier.testTag("narrow_book_secondary_pane"))
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // LCARS: suppresses start rail, keeps compact bottom bar, and aligns FoldableTwoPaneScaffold to physical hinge.
+        assertTrue(
+            "673dp compact-height BOOK LCARS must omit shell_lcars_rail",
+            composeRule.onAllNodesWithTag("shell_lcars_rail", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
+        val _ = composeRule.onNodeWithTag("shell_lcars_bar").assertExists()
+        assertEquals(
+            ShellCompactHeightPolicy(
+                isCompactHeight = true,
+                useStartRail = false,
+                hideBottomBar = false,
+                collapseHeaderToSingleLine = true,
+                mergeHeaderIntoRail = false,
+            ),
+            observedPolicy,
+        )
+        val lcarsLeadingSpan = observedLeadingPaneSpanDp
+        assertNotNull("673dp compact-height BOOK LCARS must align to physical hinge (not 50/50 fallback)", lcarsLeadingSpan)
+        assertTrue(
+            "673dp compact-height BOOK leading pane ($lcarsLeadingSpan) must be >= ${BOOK_MIN_PANE_WIDTH_DP}.dp",
+            lcarsLeadingSpan!! >= BOOK_MIN_PANE_WIDTH_DP.dp,
+        )
+        val lcarsHingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val lcarsHingeCenterDp = (lcarsHingeBounds.left + lcarsHingeBounds.right) * 0.5f
+        assertTrue(
+            "LCARS hinge spacer center ($lcarsHingeCenterDp) must align to physical hinge center ($hingeCenterDp)",
+            abs((lcarsHingeCenterDp - hingeCenterDp).value) <= 2f,
+        )
+
+        // Metro Pivot: suppresses start rail and mounts compact bottom appbar without mixed chrome.
+        composeRule.runOnUiThread {
+            observedPolicy = null
+            observedLeadingPaneSpanDp = null
+            activeChrome = NavChrome.TOP_PIVOT
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "673dp compact-height BOOK Metro Pivot must omit shell_metro_rail",
+            composeRule.onAllNodesWithTag("shell_metro_rail", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
+        val _ = composeRule.onNodeWithTag("shell_metro_appbar").assertExists()
+        observedPolicy?.let { policy ->
+            assertFalse("673dp compact-height BOOK Metro Pivot must keep useStartRail=false", policy.useStartRail)
+            assertFalse("673dp compact-height BOOK Metro Pivot must keep hideBottomBar=false", policy.hideBottomBar)
+            assertFalse("673dp compact-height BOOK Metro Pivot must keep mergeHeaderIntoRail=false", policy.mergeHeaderIntoRail)
+        }
+        val metroLeadingSpan = observedLeadingPaneSpanDp
+        assertNotNull("673dp compact-height BOOK Metro Pivot must align to physical hinge (not 50/50 fallback)", metroLeadingSpan)
+        assertTrue(
+            "673dp compact-height BOOK Metro Pivot leading pane ($metroLeadingSpan) must be >= ${BOOK_MIN_PANE_WIDTH_DP}.dp",
+            metroLeadingSpan!! >= BOOK_MIN_PANE_WIDTH_DP.dp,
+        )
+
+        // All 21 NavChrome shells suppress start rails consistently on 673dp compact-height BOOK viewports.
+        val railTags = listOf(
+            "shell_polished_rail",
+            "shell_terminal_rail",
+            "shell_lcars_rail",
+            "shell_metro_rail",
+            "shell_rule_rail_rail",
+            "shell_press_rail",
+            "shell_orbital_rail",
+            "shell_compact_rail",
+            "shell_cyberpunk_rail",
+        )
+        for (chrome in NavChrome.entries) {
+            composeRule.runOnUiThread {
+                observedPolicy = null
+                activeChrome = chrome
+            }
+            composeRule.waitForIdle()
+
+            for (railTag in railTags) {
+                val railNodes = composeRule.onAllNodesWithTag(railTag, useUnmergedTree = true).fetchSemanticsNodes()
+                assertTrue(
+                    "673dp compact-height BOOK for $chrome must suppress '$railTag'",
+                    railNodes.isEmpty(),
+                )
+            }
+            observedPolicy?.let { policy ->
+                assertFalse(
+                    "673dp compact-height BOOK for $chrome must keep LocalShellCompactHeightPolicy.useStartRail=false",
+                    policy.useStartRail,
+                )
+                assertFalse(
+                    "673dp compact-height BOOK for $chrome must keep LocalShellCompactHeightPolicy.hideBottomBar=false",
+                    policy.hideBottomBar,
+                )
+                assertFalse(
+                    "673dp compact-height BOOK for $chrome must keep LocalShellCompactHeightPolicy.mergeHeaderIntoRail=false",
+                    policy.mergeHeaderIntoRail,
+                )
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun wideFlatViewportWithIme_shrinksLcarsRailActivatesOverflowAndAvoidsDoubleContentPadding() {
         runBlocking { testHost().errorRecoveryManager.setOnlineStatus(true) }
         val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
@@ -1238,16 +1527,56 @@ class LcarsWorldFrameAndPillsRobolectricTest {
 
     @Test
     fun resolveLcarsWorldChromePolicy_coversAllFormFactorsBoundariesAndKeypadMode() {
-        // 360x800 phone: keeps top header + bottom bar in World and non-World.
+        // 360x800 phone: projected area 86.28% >= 85%, keeps top header + bottom bar in World and non-World.
         val phone360 = resolveShellCompactHeightPolicy(isWide = false, isCompactHeight = false, windowWidthDp = 360.dp)
         assertEquals(
             LcarsWorldChromePolicy(mergeHeaderIntoRail = false, collapseTopBarIntoBottomBar = false),
-            resolveLcarsWorldChromePolicy(isWorldMode = true, compactPolicy = phone360, lcarsViewportWidth = 360.dp),
+            resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = phone360,
+                lcarsViewportWidth = 360.dp,
+                lcarsViewportHeight = 800.dp,
+            ),
         )
+
+        // Mid-height phones (360x560, 360x640, 412x640): projected area 80.88%-83.25% < 85%,
+        // collapse top bar into bottom bar in World, keep top bar when IME hides bottom bar, restore on non-World.
+        for ((width, height) in listOf(360.dp to 560.dp, 360.dp to 640.dp, 412.dp to 640.dp)) {
+            val midPhone = resolveShellCompactHeightPolicy(isWide = false, isCompactHeight = false, windowWidthDp = width)
+            val worldPolicy = resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = midPhone,
+                lcarsViewportWidth = width,
+                lcarsViewportHeight = height,
+            )
+            assertFalse("$width x $height World must not merge into rail", worldPolicy.mergeHeaderIntoRail)
+            assertTrue("$width x $height World must collapse top bar into bottom bar", worldPolicy.collapseTopBarIntoBottomBar)
+            assertTrue("$width x $height World must omit top bar", worldPolicy.omitTopBar)
+            val imePolicy = resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = midPhone,
+                lcarsViewportWidth = width,
+                lcarsViewportHeight = height,
+                bottomBarAvailable = false,
+            )
+            assertFalse("$width x $height World with IME must keep top bar", imePolicy.omitTopBar)
+            val chatPolicy = resolveLcarsWorldChromePolicy(
+                isWorldMode = false,
+                compactPolicy = midPhone,
+                lcarsViewportWidth = width,
+                lcarsViewportHeight = height,
+            )
+            assertFalse("$width x $height non-World must restore top bar", chatPolicy.omitTopBar)
+        }
 
         // 320x533 compact-height phone: collapses top bar into bottom bar in World, restores in non-World.
         val phone320 = resolveShellCompactHeightPolicy(isWide = false, isCompactHeight = true, windowWidthDp = 320.dp)
-        val phone320World = resolveLcarsWorldChromePolicy(isWorldMode = true, compactPolicy = phone320, lcarsViewportWidth = 320.dp)
+        val phone320World = resolveLcarsWorldChromePolicy(
+            isWorldMode = true,
+            compactPolicy = phone320,
+            lcarsViewportWidth = 320.dp,
+            lcarsViewportHeight = 533.dp,
+        )
         assertFalse(phone320World.mergeHeaderIntoRail)
         assertTrue(phone320World.collapseTopBarIntoBottomBar)
         assertTrue(phone320World.omitTopBar)
@@ -1256,37 +1585,170 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             isWorldMode = true,
             compactPolicy = phone320,
             lcarsViewportWidth = 320.dp,
+            lcarsViewportHeight = 533.dp,
             bottomBarAvailable = false,
         )
         assertFalse(phone320WithIme.collapseTopBarIntoBottomBar)
         assertFalse(phone320WithIme.omitTopBar)
-        assertFalse(resolveLcarsWorldChromePolicy(isWorldMode = false, compactPolicy = phone320, lcarsViewportWidth = 320.dp).omitTopBar)
+        assertFalse(
+            resolveLcarsWorldChromePolicy(
+                isWorldMode = false,
+                compactPolicy = phone320,
+                lcarsViewportWidth = 320.dp,
+                lcarsViewportHeight = 533.dp,
+            ).omitTopBar,
+        )
 
         // 640x360 compact landscape: merges header into start rail in both World and non-World.
         val land640 = resolveShellCompactHeightPolicy(isWide = false, isCompactHeight = true, windowWidthDp = 640.dp)
-        assertTrue(resolveLcarsWorldChromePolicy(isWorldMode = true, compactPolicy = land640, lcarsViewportWidth = 640.dp).mergeHeaderIntoRail)
-        assertTrue(resolveLcarsWorldChromePolicy(isWorldMode = false, compactPolicy = land640, lcarsViewportWidth = 640.dp).mergeHeaderIntoRail)
+        assertTrue(
+            resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = land640,
+                lcarsViewportWidth = 640.dp,
+                lcarsViewportHeight = 360.dp,
+            ).mergeHeaderIntoRail,
+        )
+        assertTrue(
+            resolveLcarsWorldChromePolicy(
+                isWorldMode = false,
+                compactPolicy = land640,
+                lcarsViewportWidth = 640.dp,
+                lcarsViewportHeight = 360.dp,
+            ).mergeHeaderIntoRail,
+        )
 
-        // 720-959dp tablets/foldables: merge header into rail in World, restore LcarsElbowHeader in non-World.
-        for (width in listOf(720.dp, 840.dp, 959.dp)) {
-            val wideCompact = resolveShellCompactHeightPolicy(isWide = true, isCompactHeight = false, windowWidthDp = width)
-            val worldPolicy = resolveLcarsWorldChromePolicy(isWorldMode = true, compactPolicy = wideCompact, lcarsViewportWidth = width)
-            assertTrue("Width $width World mode must merge header into rail", worldPolicy.mergeHeaderIntoRail)
-            assertFalse("Width $width World mode must not collapse into bottom bar", worldPolicy.collapseTopBarIntoBottomBar)
+        // Tabletop foldables (673x600, 800x600, 840x673): posture suppresses start rail so vertical
+        // chrome never crosses the hinge; projected area 82.51%-84.44% < 85% collapses top bar into bottom bar.
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 290, right = 840, bottom = 310),
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+        )
+        for ((width, height) in listOf(673.dp to 600.dp, 800.dp to 600.dp, 840.dp to 673.dp)) {
+            val tabletopCompact = resolveShellCompactHeightPolicy(
+                isWide = true,
+                isCompactHeight = false,
+                windowWidthDp = width,
+                posture = tabletopPosture,
+            )
+            assertFalse("Tabletop $width x $height must suppress start rail", tabletopCompact.useStartRail)
+            val worldPolicy = resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = tabletopCompact,
+                lcarsViewportWidth = width,
+                lcarsViewportHeight = height,
+            )
+            assertFalse("Tabletop $width x $height must not merge into rail", worldPolicy.mergeHeaderIntoRail)
+            assertTrue("Tabletop $width x $height World must collapse into bottom bar", worldPolicy.collapseTopBarIntoBottomBar)
             assertFalse(
-                "Width $width non-World mode must restore top header",
-                resolveLcarsWorldChromePolicy(isWorldMode = false, compactPolicy = wideCompact, lcarsViewportWidth = width).omitTopBar,
+                "Tabletop $width x $height World with IME must keep top bar",
+                resolveLcarsWorldChromePolicy(
+                    isWorldMode = true,
+                    compactPolicy = tabletopCompact,
+                    lcarsViewportWidth = width,
+                    lcarsViewportHeight = height,
+                    bottomBarAvailable = false,
+                ).omitTopBar,
+            )
+            assertFalse(
+                "Tabletop $width x $height non-World must restore top bar",
+                resolveLcarsWorldChromePolicy(
+                    isWorldMode = false,
+                    compactPolicy = tabletopCompact,
+                    lcarsViewportWidth = width,
+                    lcarsViewportHeight = height,
+                ).omitTopBar,
             )
         }
 
-        // >= 960dp wide tablets (960dp boundary and 1024x768): preserve top LcarsElbowHeader in World.
-        for (width in listOf(LCARS_WORLD_RAIL_MERGE_MAX_WIDTH, 1024.dp)) {
+        // Narrower and short wide tablets: projected area < 85% merges header into rail in World, restores on non-World.
+        for ((width, height) in listOf(720.dp to 1024.dp, 840.dp to 720.dp, 960.dp to 600.dp, 1024.dp to 600.dp)) {
             val wideTablet = resolveShellCompactHeightPolicy(isWide = true, isCompactHeight = false, windowWidthDp = width)
+            val worldPolicy = resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = wideTablet,
+                lcarsViewportWidth = width,
+                lcarsViewportHeight = height,
+            )
+            assertTrue("$width x $height World mode must merge header into rail", worldPolicy.mergeHeaderIntoRail)
+            assertFalse("$width x $height World mode must not collapse into bottom bar", worldPolicy.collapseTopBarIntoBottomBar)
             assertFalse(
-                "Width $width World mode must keep LcarsElbowHeader",
-                resolveLcarsWorldChromePolicy(isWorldMode = true, compactPolicy = wideTablet, lcarsViewportWidth = width).omitTopBar,
+                "$width x $height non-World mode must restore top header",
+                resolveLcarsWorldChromePolicy(
+                    isWorldMode = false,
+                    compactPolicy = wideTablet,
+                    lcarsViewportWidth = width,
+                    lcarsViewportHeight = height,
+                ).omitTopBar,
             )
         }
+
+        // 1024x768 tablet at 1.0x (76dp rail -> 85.82% >= 85%) preserves top LcarsElbowHeader,
+        // while 1.5x Large Type (114dp rail -> 82.35% < 85%) merges header into rail.
+        val tablet1024 = resolveShellCompactHeightPolicy(isWide = true, isCompactHeight = false, windowWidthDp = 1024.dp)
+        assertFalse(
+            "1024x768 at 1.0x World mode must keep LcarsElbowHeader",
+            resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = tablet1024,
+                lcarsViewportWidth = 1024.dp,
+                lcarsViewportHeight = 768.dp,
+                railWidth = 76.dp,
+            ).omitTopBar,
+        )
+        val tablet1024LargeType = resolveLcarsWorldChromePolicy(
+            isWorldMode = true,
+            compactPolicy = tablet1024,
+            lcarsViewportWidth = 1024.dp,
+            lcarsViewportHeight = 768.dp,
+            railWidth = computeAdaptiveRailWidth(baseWidth = 76.dp, fontScale = 1.5f, windowWidthDp = 1024.dp),
+        )
+        assertTrue("1024x768 at 1.5x World mode must merge header into rail", tablet1024LargeType.mergeHeaderIntoRail)
+        assertFalse(
+            "1024x768 at 1.5x non-World mode must restore top header",
+            resolveLcarsWorldChromePolicy(
+                isWorldMode = false,
+                compactPolicy = tablet1024,
+                lcarsViewportWidth = 1024.dp,
+                lcarsViewportHeight = 768.dp,
+                railWidth = computeAdaptiveRailWidth(baseWidth = 76.dp, fontScale = 1.5f, windowWidthDp = 1024.dp),
+            ).omitTopBar,
+        )
+
+        // Exact area-budget boundary transition: with 84dp horizontal chrome and 50dp top bar on 1000dp width,
+        // projected fraction = (916 * (h - 50)) / (1000 * h) >= 0.85 iff h >= 45800 / 66 = 693.94dp.
+        val boundaryTablet = resolveShellCompactHeightPolicy(isWide = true, isCompactHeight = false, windowWidthDp = 1000.dp)
+        assertTrue(
+            "1000x693dp (84.99%) must merge header into rail",
+            resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = boundaryTablet,
+                lcarsViewportWidth = 1000.dp,
+                lcarsViewportHeight = 693.dp,
+            ).mergeHeaderIntoRail,
+        )
+        assertFalse(
+            "1000x694dp (85.00%) must keep top header",
+            resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = boundaryTablet,
+                lcarsViewportWidth = 1000.dp,
+                lcarsViewportHeight = 694.dp,
+            ).omitTopBar,
+        )
+
+        // Non-positive container height safely falls back to compactPolicy.isCompactHeight without NaN/crash.
+        assertFalse(
+            resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = phone360,
+                lcarsViewportWidth = 360.dp,
+                lcarsViewportHeight = 0.dp,
+            ).omitTopBar,
+        )
 
         // Keypad mode at 320x533 never switches to a start rail.
         val keypad320 = resolveShellCompactHeightPolicy(
@@ -1296,7 +1758,326 @@ class LcarsWorldFrameAndPillsRobolectricTest {
             keypadActive = true,
         )
         assertFalse(keypad320.useStartRail)
-        assertFalse(resolveLcarsWorldChromePolicy(isWorldMode = true, compactPolicy = keypad320, lcarsViewportWidth = 320.dp).mergeHeaderIntoRail)
+        assertFalse(
+            resolveLcarsWorldChromePolicy(
+                isWorldMode = true,
+                compactPolicy = keypad320,
+                lcarsViewportWidth = 320.dp,
+                lcarsViewportHeight = 533.dp,
+            ).mergeHeaderIntoRail,
+        )
+    }
+
+    @Test
+    fun resolveLcarsWorldBadgeReservedWidth_scalesWithFontAndIntegratesWithBalanceFolding() {
+        val base1x = resolveLcarsWorldBadgeReservedWidth(
+            badgeHorizontalPadding = 8.dp,
+            panelGap = 4.dp,
+            effectiveFontScale = 1.0f,
+        )
+        assertEquals((8 * 2 + LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP + 4).dp, base1x)
+
+        val largeType13x = resolveLcarsWorldBadgeReservedWidth(
+            badgeHorizontalPadding = 8.dp,
+            panelGap = 4.dp,
+            effectiveFontScale = 1.3f,
+        )
+        assertEquals(98.dp, largeType13x)
+        assertTrue("1.3x reserved badge width ($largeType13x) must exceed 1.0x ($base1x)", largeType13x > base1x)
+
+        // Larger measured label width takes precedence over the font-scaled floor.
+        val measuredWide = resolveLcarsWorldBadgeReservedWidth(
+            badgeHorizontalPadding = 8.dp,
+            panelGap = 4.dp,
+            effectiveFontScale = 1.0f,
+            measuredLabelWidth = 74.dp,
+        )
+        assertEquals(94.dp, measuredWide)
+
+        // Negative or non-finite inputs clamp safely.
+        val sanitized = resolveLcarsWorldBadgeReservedWidth(
+            badgeHorizontalPadding = (-4).dp,
+            panelGap = (-2).dp,
+            effectiveFontScale = Float.NaN,
+            measuredLabelWidth = (-10).dp,
+        )
+        assertEquals(LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP.dp, sanitized)
+
+        // Compact 360dp folds balance at both 1.0x and 1.3x when badge width is reserved.
+        assertTrue(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 360,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = base1x.value,
+            ),
+        )
+        assertTrue(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 360,
+                fontScale = 1.3f,
+                largeTypeEnabled = true,
+                reservedLeadingWidthDp = largeType13x.value,
+            ),
+        )
+
+        // Wider compact phones (e.g. 450dp) keep balance inline at 1.0x and fold at 1.3x.
+        assertFalse(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 450,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = base1x.value,
+            ),
+        )
+        assertTrue(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 450,
+                fontScale = 1.3f,
+                largeTypeEnabled = true,
+                reservedLeadingWidthDp = largeType13x.value,
+            ),
+        )
+
+        // Ultra-compact (< 360dp) still folds with 0.dp reserved width (badge omitted).
+        assertTrue(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 320,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = 0f,
+            ),
+        )
+    }
+
+    @Test
+    fun compactWorldHeader360x800dp_atDefaultAndLargeType_foldsBalanceAndPreservesTitleWidthAndTouchTargets() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port")
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
+        var largeTypeOverride by mutableStateOf(false)
+        var balanceClicks = 0
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScaleOverride),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = lcarsLayout,
+                    largeTypeEnabled = largeTypeOverride,
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                                viewportWidthDp = 360.dp,
+                            ).copy(
+                                onOpenBalance = { balanceClicks++ },
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((scale, largeType) in listOf(1.0f to false, 1.3f to true)) {
+            composeRule.runOnUiThread {
+                fontScaleOverride = scale
+                largeTypeOverride = largeType
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Compact World LCARS title slot width (${titleSlotBounds.width}) must stay >= 120.dp at 360x800dp (${scale}x)",
+                titleSlotBounds.width >= 120.dp,
+            )
+            assertTrue(
+                "Compact World LCARS title slot right (${titleSlotBounds.right}) must not overlap mute button (${muteBounds.left}) at ${scale}x",
+                titleSlotBounds.right <= muteBounds.left + 1.dp,
+            )
+            assertTrue("Mute button width (${muteBounds.width}) >= 48.dp at ${scale}x", muteBounds.width >= 47.5.dp)
+            assertTrue("Mute button height (${muteBounds.height}) >= 48.dp at ${scale}x", muteBounds.height >= 47.5.dp)
+            assertTrue("Overflow button width (${moreBounds.width}) >= 48.dp at ${scale}x", moreBounds.width >= 47.5.dp)
+            assertTrue("Overflow button height (${moreBounds.height}) >= 48.dp at ${scale}x", moreBounds.height >= 47.5.dp)
+
+            val clicksBefore = balanceClicks
+            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Tapping folded topbar_balance_menu_item in compact World LCARS at ${scale}x must invoke onOpenBalance",
+                clicksBefore + 1,
+                balanceClicks,
+            )
+        }
+    }
+
+    @Test
+    fun resolveLcarsEffectiveNavBarWidth_subtractsCollapsedOverflowTriggerAndEndPadding() {
+        assertEquals(
+            327.dp,
+            resolveLcarsEffectiveNavBarWidth(
+                viewportWidth = 380.dp,
+                collapseTopBarIntoBottomBar = true,
+                barHorizontalPadding = 5.dp,
+            ),
+        )
+        assertEquals(
+            347.dp,
+            resolveLcarsEffectiveNavBarWidth(
+                viewportWidth = 400.dp,
+                collapseTopBarIntoBottomBar = true,
+                barHorizontalPadding = 5.dp,
+            ),
+        )
+        assertEquals(
+            359.dp,
+            resolveLcarsEffectiveNavBarWidth(
+                viewportWidth = 412.dp,
+                collapseTopBarIntoBottomBar = true,
+                barHorizontalPadding = 5.dp,
+            ),
+        )
+        assertEquals(
+            400.dp,
+            resolveLcarsEffectiveNavBarWidth(
+                viewportWidth = 400.dp,
+                collapseTopBarIntoBottomBar = false,
+                barHorizontalPadding = 5.dp,
+            ),
+        )
+    }
+
+    private fun assertTabLabelUnclipped(label: String, context: String) {
+        val node = composeRule.onNodeWithText(label, useUnmergedTree = true).fetchSemanticsNode()
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        assertTrue("Expected GetTextLayoutResult semantics action on '$label' ($context)", action != null)
+        assertTrue("Expected TextLayoutResult to populate for '$label' ($context)", action!!.invoke(results))
+        assertTrue("Expected at least one TextLayoutResult for '$label' ($context)", results.isNotEmpty())
+        val layout = results.first()
+        assertEquals(
+            "'$label' must render on a single line in $context",
+            1,
+            layout.lineCount,
+        )
+        assertFalse(
+            "'$label' must not ellipsize in $context (size=${layout.size}, lineRight=${layout.getLineRight(0)})",
+            layout.isLineEllipsized(0),
+        )
+        assertFalse(
+            "'$label' must not overflow height in $context (size=${layout.size}, height=${layout.multiParagraph.height})",
+            layout.didOverflowHeight,
+        )
+        assertTrue(
+            "'$label' painted lineRight (${layout.getLineRight(0)}) must fit within width (${layout.size.width}) in $context",
+            layout.getLineRight(0) <= layout.size.width + 0.5f,
+        )
+    }
+
+    @Test
+    fun collapsedLcarsBottomBar_at400dp_scrollsWithUnclippedFullLabelsThrough130xFontScale() {
+        RuntimeEnvironment.setQualifiers("w400dp-h533dp-port")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        val fontScaleState = androidx.compose.runtime.mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = baseDensity.density,
+                    fontScale = fontScaleState.floatValue,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                    Box(Modifier.size(width = 400.dp, height = 533.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                                isCompactHeight = true,
+                                viewportWidthDp = 400.dp,
+                            ).copy(host = host),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+
+        for (scale in listOf(1.0f, 1.15f, 1.30f)) {
+            composeRule.runOnUiThread { fontScaleState.floatValue = scale }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(
+                hasScrollAction() and hasAnyAncestor(hasTestTag("shell_lcars_bar")),
+            ).assertExists()
+            for (dest in NavDestination.COMPACT_ITEMS) {
+                val fullLabel = app.getString(dest.labelRes).uppercase()
+                assertTabLabelUnclipped(fullLabel, "400dp collapsed LCARS World @ ${scale}x")
+            }
+        }
+    }
+
+    @Test
+    fun collapsedLcarsBottomBar_at440dpDefaultFont_alignsShortLabelAndTalkBackSemantics() {
+        RuntimeEnvironment.setQualifiers("w440dp-h533dp-port")
+        RuntimeEnvironment.setFontScale(1.0f)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                Box(Modifier.size(width = 440.dp, height = 533.dp)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                        state = makeState(
+                            isWide = false,
+                            selected = NavDestination.WORLD,
+                            onSelect = {},
+                            isCompactHeight = true,
+                            viewportWidthDp = 440.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val inventoryNode = composeRule.onNodeWithTag("nav_tab_${NavDestination.INVENTORY.testTagKey}").fetchSemanticsNode()
+        assertEquals(
+            "440dp collapsed LCARS bar (effective 387dp < 400dp) must render short INV label at 1.0x",
+            listOf(app.getString(NavDestination.INVENTORY.compactShortLabelRes).uppercase()),
+            inventoryNode.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
+        )
+        assertEquals(
+            "440dp collapsed LCARS bar must preserve full Inventory TalkBack description when showing INV",
+            listOf(app.getString(NavDestination.INVENTORY.labelRes)),
+            inventoryNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        assertTabLabelUnclipped(
+            app.getString(NavDestination.INVENTORY.compactShortLabelRes).uppercase(),
+            "440dp collapsed LCARS World @ 1.0x",
+        )
     }
 }
 
@@ -1316,6 +2097,9 @@ class LcarsWorldViewportMatrixRobolectricTest(
         val expectMergeHeaderIntoRail: Boolean,
         val expectCollapseIntoBottomBar: Boolean,
         val expectTopHeaderRestoredOnChat: Boolean,
+        val fontScale: Float = 1.0f,
+        val expectScrollableBottomBar: Boolean = false,
+        val tabletopPosture: Boolean = false,
     ) {
         val expectOmitTopBar: Boolean
             get() = expectMergeHeaderIntoRail || expectCollapseIntoBottomBar
@@ -1381,6 +2165,103 @@ class LcarsWorldViewportMatrixRobolectricTest(
                     expectMergeHeaderIntoRail = false,
                     expectCollapseIntoBottomBar = true,
                     expectTopHeaderRestoredOnChat = true,
+                    expectScrollableBottomBar = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "380x533dp",
+                    widthDp = 380.dp,
+                    heightDp = 533.dp,
+                    qualifiers = "w380dp-h533dp-port",
+                    isWide = false,
+                    isCompactHeight = true,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 1.0f,
+                    expectScrollableBottomBar = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "380x533dp-font115",
+                    widthDp = 380.dp,
+                    heightDp = 533.dp,
+                    qualifiers = "w380dp-h533dp-port",
+                    isWide = false,
+                    isCompactHeight = true,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 1.15f,
+                    expectScrollableBottomBar = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "380x533dp-font130",
+                    widthDp = 380.dp,
+                    heightDp = 533.dp,
+                    qualifiers = "w380dp-h533dp-port",
+                    isWide = false,
+                    isCompactHeight = true,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 1.30f,
+                    expectScrollableBottomBar = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "412x533dp",
+                    widthDp = 412.dp,
+                    heightDp = 533.dp,
+                    qualifiers = "w412dp-h533dp-port",
+                    isWide = false,
+                    isCompactHeight = true,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 1.0f,
+                    expectScrollableBottomBar = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "412x533dp-font115",
+                    widthDp = 412.dp,
+                    heightDp = 533.dp,
+                    qualifiers = "w412dp-h533dp-port",
+                    isWide = false,
+                    isCompactHeight = true,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 1.15f,
+                    expectScrollableBottomBar = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "412x533dp-font130",
+                    widthDp = 412.dp,
+                    heightDp = 533.dp,
+                    qualifiers = "w412dp-h533dp-port",
+                    isWide = false,
+                    isCompactHeight = true,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 1.30f,
+                    expectScrollableBottomBar = true,
                 ),
             ),
             arrayOf(
@@ -1425,18 +2306,148 @@ class LcarsWorldViewportMatrixRobolectricTest(
                     expectTopHeaderRestoredOnChat = true,
                 ),
             ),
+            arrayOf(
+                ViewportCase(
+                    name = "360x560dp",
+                    widthDp = 360.dp,
+                    heightDp = 560.dp,
+                    qualifiers = "w360dp-h560dp-port",
+                    isWide = false,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "360x640dp",
+                    widthDp = 360.dp,
+                    heightDp = 640.dp,
+                    qualifiers = "w360dp-h640dp-port",
+                    isWide = false,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "412x640dp",
+                    widthDp = 412.dp,
+                    heightDp = 640.dp,
+                    qualifiers = "w412dp-h640dp-port",
+                    isWide = false,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "673x600dp-tabletop",
+                    widthDp = 673.dp,
+                    heightDp = 600.dp,
+                    qualifiers = "w673dp-h600dp-land",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                    tabletopPosture = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "800x600dp-tabletop",
+                    widthDp = 800.dp,
+                    heightDp = 600.dp,
+                    qualifiers = "w800dp-h600dp-land",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                    tabletopPosture = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "840x673dp-tabletop",
+                    widthDp = 840.dp,
+                    heightDp = 673.dp,
+                    qualifiers = "w840dp-h673dp-land",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = false,
+                    expectCollapseIntoBottomBar = true,
+                    expectTopHeaderRestoredOnChat = true,
+                    tabletopPosture = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "960x600dp",
+                    widthDp = 960.dp,
+                    heightDp = 600.dp,
+                    qualifiers = "w960dp-h600dp-land",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "1024x600dp",
+                    widthDp = 1024.dp,
+                    heightDp = 600.dp,
+                    qualifiers = "w1024dp-h600dp-land",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = true,
+                ),
+            ),
+            arrayOf(
+                ViewportCase(
+                    name = "1024x768dp-1.5x",
+                    widthDp = 1024.dp,
+                    heightDp = 768.dp,
+                    qualifiers = "w1024dp-h768dp-land",
+                    isWide = true,
+                    isCompactHeight = false,
+                    isUltraCompactWidth = false,
+                    expectMergeHeaderIntoRail = true,
+                    expectCollapseIntoBottomBar = false,
+                    expectTopHeaderRestoredOnChat = true,
+                    fontScale = 1.5f,
+                ),
+            ),
         )
     }
 
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
-
     @Test
     fun worldViewportMatrix_meetsBudgetTouchTargetsActionsBannerAndHeaderRestoration() {
         RuntimeEnvironment.setQualifiers(spec.qualifiers)
-        val host = testHost()
+        RuntimeEnvironment.setFontScale(spec.fontScale)
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
         host.networkMonitor.setOnlineStatus(true)
         runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
         val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
@@ -1444,32 +2455,56 @@ class LcarsWorldViewportMatrixRobolectricTest(
 
         try {
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
-                    Box(Modifier.size(width = spec.widthDp, height = spec.heightDp)) {
-                        LinkpointNavChromeShell(
-                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
-                            state = ShellChromeState(
-                                title = "Welcome Island",
-                                subtitle = "Welcome Island · 128,128",
-                                balance = "L$1,250",
-                                isWide = spec.isWide,
-                                isCompactHeight = spec.isCompactHeight,
-                                isUltraCompactWidth = spec.isUltraCompactWidth,
-                                viewportWidthDp = spec.widthDp,
-                                snack = SnackbarHostState(),
-                                host = host,
-                                onOpenBalance = {},
-                                onOpenMyProfile = {},
-                                onOpenAppearance = {},
-                                onLogout = {},
-                                selectedDestination = selected,
-                                onSelectDestination = { selected = it },
-                                layout = LocalLinkpointLayout.current,
-                                look = LocalLinkpointLook.current,
-                                packGeometry = LpLayoutModel.geometryFor("lcars"),
-                            ),
-                        ) {
-                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                val baseDensity = LocalDensity.current
+                val posture = if (spec.tabletopPosture) {
+                    val hingeMidPx = ((spec.heightDp.value * 0.5f) * baseDensity.density).toInt()
+                    val hingeHalfPx = (10f * baseDensity.density).toInt()
+                    WindowPostureState(
+                        kind = DevicePostureKind.TABLETOP,
+                        hingeBoundsPx = HingeBoundsPx(
+                            left = 0,
+                            top = (hingeMidPx - hingeHalfPx).coerceAtLeast(0),
+                            right = (spec.widthDp.value * baseDensity.density).toInt(),
+                            bottom = hingeMidPx + hingeHalfPx,
+                        ),
+                        isSeparating = true,
+                        occlusionType = FoldingFeature.OcclusionType.FULL,
+                        foldState = FoldingFeature.State.HALF_OPENED,
+                    )
+                } else {
+                    WindowPostureState.FLAT
+                }
+                CompositionLocalProvider(
+                    LocalWindowPosture provides posture,
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = spec.fontScale),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                        Box(Modifier.size(width = spec.widthDp, height = spec.heightDp)) {
+                            LinkpointNavChromeShell(
+                                navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                                state = ShellChromeState(
+                                    title = "Welcome Island",
+                                    subtitle = "Welcome Island · 128,128",
+                                    balance = "L$1,250",
+                                    isWide = spec.isWide,
+                                    isCompactHeight = spec.isCompactHeight,
+                                    isUltraCompactWidth = spec.isUltraCompactWidth,
+                                    viewportWidthDp = spec.widthDp,
+                                    snack = SnackbarHostState(),
+                                    host = host,
+                                    onOpenBalance = {},
+                                    onOpenMyProfile = {},
+                                    onOpenAppearance = {},
+                                    onLogout = {},
+                                    selectedDestination = selected,
+                                    onSelectDestination = { selected = it },
+                                    layout = LocalLinkpointLayout.current,
+                                    look = LocalLinkpointLook.current,
+                                    packGeometry = LpLayoutModel.geometryFor("lcars"),
+                                ),
+                            ) {
+                                Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                            }
                         }
                     }
                 }
@@ -1495,9 +2530,14 @@ class LcarsWorldViewportMatrixRobolectricTest(
                     worldBounds.top <= 0.5.dp,
                 )
                 val railBounds = composeRule.onNodeWithTag("shell_lcars_rail").getUnclippedBoundsInRoot()
+                val expectedRailWidth = computeAdaptiveRailWidth(
+                    baseWidth = 76.dp,
+                    fontScale = spec.fontScale,
+                    windowWidthDp = spec.widthDp,
+                )
                 assertTrue(
-                    "[${spec.name}] Slim World rail width (${railBounds.width}) must stay 76.dp",
-                    railBounds.width in 74.dp..78.dp,
+                    "[${spec.name}] Slim World rail width (${railBounds.width}) must stay near $expectedRailWidth",
+                    railBounds.width in (expectedRailWidth - 2.dp)..(expectedRailWidth + 2.dp),
                 )
                 val badgeBounds = composeRule.onNodeWithTag("shell_lcars_rail_badge").getUnclippedBoundsInRoot()
                 assertTrue(
@@ -1530,7 +2570,9 @@ class LcarsWorldViewportMatrixRobolectricTest(
                     worldBounds.top <= 0.5.dp,
                 )
                 val barBounds = composeRule.onNodeWithTag("shell_lcars_bar").getUnclippedBoundsInRoot()
-                assertTrue("[${spec.name}] Bottom bar height (${barBounds.height}) must be <= 52.dp", barBounds.height <= 52.5.dp)
+                if (spec.fontScale <= 1.0f) {
+                    assertTrue("[${spec.name}] Bottom bar height (${barBounds.height}) must be <= 52.dp", barBounds.height <= 52.5.dp)
+                }
 
                 val triggerBounds = composeRule.onNodeWithTag("shell_lcars_bar_header_actions_button").getUnclippedBoundsInRoot()
                 assertTrue("[${spec.name}] Bottom bar trigger width (${triggerBounds.width}) >= 48.dp", triggerBounds.width >= 48.dp)
@@ -1540,10 +2582,32 @@ class LcarsWorldViewportMatrixRobolectricTest(
                     triggerBounds.right <= spec.widthDp + 0.5.dp,
                 )
 
+                if (spec.expectScrollableBottomBar) {
+                    val _ = composeRule.onNode(
+                        hasScrollAction() and hasAnyAncestor(hasTestTag("shell_lcars_bar")),
+                    ).assertExists()
+                }
+
                 for (dest in NavDestination.COMPACT_ITEMS) {
                     val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
                     assertTrue("[${spec.name}] Compact tab ${dest.testTagKey} width (${tabBounds.width}) >= 48.dp", tabBounds.width >= 48.dp)
                     assertTrue("[${spec.name}] Compact tab ${dest.testTagKey} height (${tabBounds.height}) >= 48.dp", tabBounds.height >= 48.dp)
+                    if (spec.expectScrollableBottomBar) {
+                        val expectedLabel = app.getString(dest.labelRes).uppercase()
+                        val textNode = composeRule.onNodeWithText(expectedLabel, useUnmergedTree = true).fetchSemanticsNode()
+                        val results = mutableListOf<TextLayoutResult>()
+                        val action = textNode.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+                        assertTrue("[${spec.name}] Expected GetTextLayoutResult on '$expectedLabel'", action != null)
+                        assertTrue("[${spec.name}] Expected TextLayoutResult for '$expectedLabel'", action!!.invoke(results))
+                        val layout = results.first()
+                        assertEquals("[${spec.name}] '$expectedLabel' must stay single-line", 1, layout.lineCount)
+                        assertFalse("[${spec.name}] '$expectedLabel' must not ellipsize", layout.isLineEllipsized(0))
+                        assertFalse("[${spec.name}] '$expectedLabel' must not overflow height", layout.didOverflowHeight)
+                        assertTrue(
+                            "[${spec.name}] '$expectedLabel' painted lineRight (${layout.getLineRight(0)}) must fit within width (${layout.size.width})",
+                            layout.getLineRight(0) <= layout.size.width + 0.5f,
+                        )
+                    }
                 }
 
                 val _ = composeRule.onNodeWithTag("shell_lcars_bar_header_actions_button").performClick()
@@ -1562,6 +2626,7 @@ class LcarsWorldViewportMatrixRobolectricTest(
                         assertTrue("[${spec.name}] Rail tab ${dest.testTagKey} width (${tabBounds.width}) >= 48.dp", tabBounds.width >= 48.dp)
                         assertTrue("[${spec.name}] Rail tab ${dest.testTagKey} height (${tabBounds.height}) >= 48.dp", tabBounds.height >= 48.dp)
                     }
+                    val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
                 } else {
                     val _ = composeRule.onNodeWithTag("shell_lcars_bar").assertExists()
                     for (dest in NavDestination.COMPACT_ITEMS) {
@@ -1569,8 +2634,13 @@ class LcarsWorldViewportMatrixRobolectricTest(
                         assertTrue("[${spec.name}] Compact tab ${dest.testTagKey} width (${tabBounds.width}) >= 48.dp", tabBounds.width >= 48.dp)
                         assertTrue("[${spec.name}] Compact tab ${dest.testTagKey} height (${tabBounds.height}) >= 48.dp", tabBounds.height >= 48.dp)
                     }
+                    composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+                    val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+                    composeRule.waitForIdle()
+                    val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+                    val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+                    composeRule.waitForIdle()
                 }
-                val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
             }
 
             // 3. Offline ErrorRecoveryBanner visibility when top bar is omitted (and also when present)
@@ -1589,7 +2659,7 @@ class LcarsWorldViewportMatrixRobolectricTest(
                     "[${spec.name}] Switching to CHAT must restore taller top chrome (${chatBounds.top} > ${worldBounds.top})",
                     chatBounds.top > worldBounds.top,
                 )
-                if (spec.isWide) {
+                if (spec.isWide && !spec.tabletopPosture) {
                     val _ = composeRule.onNodeWithTag("shell_lcars_elbow_header").assertExists()
                 } else {
                     val _ = composeRule.onNodeWithTag("shell_header_title_slot").assertExists()
@@ -1597,6 +2667,7 @@ class LcarsWorldViewportMatrixRobolectricTest(
                 }
             }
         } finally {
+            RuntimeEnvironment.setFontScale(1.0f)
             runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
         }
     }

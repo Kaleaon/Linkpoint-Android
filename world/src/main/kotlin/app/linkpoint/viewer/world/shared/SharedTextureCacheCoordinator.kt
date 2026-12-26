@@ -237,6 +237,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val mediaLastUsed = HashMap<UUID, Long>()
     private var mediaBytesUsed = 0L
     private val assetBytes = HashMap<TextureCacheKey, Long>()
+    private val residentBytesById = ConcurrentHashMap<UUID, Long>()
     private val evictedTextureCount = java.util.concurrent.atomic.AtomicLong(0L)
     private val evictedTextureBytes = java.util.concurrent.atomic.AtomicLong(0L)
 
@@ -247,6 +248,21 @@ class SharedTextureCacheCoordinator<T : Any>(
     val previewMipCount: Int get() = textures.values.count { backend.isPreviewMip(it) }
     var upgradedOnGpuCount: Int = 0
         private set
+
+    /**
+     * Thread-safe, lock-free lookup of currently resident GPU bytes for [id] (sum of uploaded
+     * mip chains and media surfaces for that UUID), or `null` when not currently resident.
+     * Never triggers texture downloads or render-thread locks.
+     */
+    fun residentBytesForTexture(id: UUID): Long? = residentBytesById[id]?.takeIf { it > 0L }
+
+    private fun adjustResidentBytes(id: UUID, deltaBytes: Long) {
+        if (deltaBytes == 0L) return
+        val _ = residentBytesById.compute(id) { _, current ->
+            val next = (current ?: 0L) + deltaBytes
+            if (next <= 0L) null else next
+        }
+    }
 
     private fun recordGpuEviction(bytes: Long) {
         val _ = evictedTextureCount.incrementAndGet()
@@ -1009,6 +1025,7 @@ class SharedTextureCacheCoordinator<T : Any>(
     private fun evictResident(key: TextureCacheKey) {
         val removed = textures.remove(key) ?: return
         val bytes = assetBytes.remove(key) ?: lru.bytesOf(LruEntryKey.Asset(key))
+        adjustResidentBytes(key.id, -bytes)
         lru.remove(LruEntryKey.Asset(key))
         val _ = residentFullKeys.remove(key)
         if (!hasAnyMediaResident(key.id) && !hasAnyFullNonMediaResident(key.id)) {
@@ -1022,14 +1039,16 @@ class SharedTextureCacheCoordinator<T : Any>(
     }
 
     private fun recordResident(key: TextureCacheKey, uploaded: T, byteSize: Long, markUsedThisFrame: Boolean) {
+        val clampedBytes = byteSize.coerceAtLeast(0L)
+        val prevBytes = assetBytes.put(key, clampedBytes) ?: 0L
+        adjustResidentBytes(key.id, clampedBytes - prevBytes)
         textures[key] = uploaded
-        assetBytes[key] = byteSize.coerceAtLeast(0L)
         if (!backend.isPreviewMip(uploaded)) {
             val _ = residentFullKeys.add(key)
             val _ = residentFullIds.add(key.id)
             pruneCompletedHints(key.id)
         }
-        lru.recordInsert(LruEntryKey.Asset(key), byteSize, markUsedThisFrame = markUsedThisFrame)
+        lru.recordInsert(LruEntryKey.Asset(key), clampedBytes, markUsedThisFrame = markUsedThisFrame)
     }
 
     private fun promoteFromPreview(
@@ -1057,8 +1076,10 @@ class SharedTextureCacheCoordinator<T : Any>(
         val oldBytes = lru.bytesOf(lruKey)
         evictFor((newBytes - oldBytes).coerceAtLeast(0L))
         backend.destroyPromotedPreview(key.id, existing, upgraded)
+        val clampedNewBytes = newBytes.coerceAtLeast(0L)
+        val prevAssetBytes = assetBytes.put(key, clampedNewBytes) ?: 0L
+        adjustResidentBytes(key.id, clampedNewBytes - prevAssetBytes)
         textures[key] = upgraded
-        assetBytes[key] = newBytes.coerceAtLeast(0L)
         if (!backend.isPreviewMip(upgraded)) {
             val _ = residentFullKeys.add(key)
             val _ = residentFullIds.add(key.id)
@@ -1187,6 +1208,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                 }
                 val prevBytes = mediaBytes.remove(key) ?: 0L
                 mediaBytesUsed = (mediaBytesUsed - prevBytes + bytes).coerceAtLeast(0L)
+                adjustResidentBytes(id, bytes - prevBytes)
                 mediaTextures[key] = replacement
                 val _ = residentMediaKeys.add(key)
                 mediaBytes[key] = bytes
@@ -1278,6 +1300,7 @@ class SharedTextureCacheCoordinator<T : Any>(
             val _ = residentMediaKeys.remove(key)
             val freedBytes = mediaBytes.remove(key) ?: 0L
             mediaBytesUsed = (mediaBytesUsed - freedBytes).coerceAtLeast(0L)
+            adjustResidentBytes(id, -freedBytes)
             if (removed != null) {
                 backend.destroyPrunedMedia(id, removed)
                 recordGpuEviction(freedBytes)
@@ -1296,6 +1319,7 @@ class SharedTextureCacheCoordinator<T : Any>(
                 val key = victim.key
                 val removed = textures.remove(key)
                 val freedBytes = assetBytes.remove(key) ?: 0L
+                adjustResidentBytes(key.id, -freedBytes)
                 if (removed != null) {
                     backend.destroyEvictedTexture(key.id, removed)
                     recordGpuEviction(freedBytes)
@@ -1548,6 +1572,7 @@ class SharedTextureCacheCoordinator<T : Any>(
         }
         for ((key, _) in evicted) {
             val freedBytes = assetBytes.remove(key) ?: lru.bytesOf(LruEntryKey.Asset(key))
+            adjustResidentBytes(key.id, -freedBytes)
             lru.remove(LruEntryKey.Asset(key))
             recordGpuEviction(freedBytes)
         }
@@ -1557,19 +1582,36 @@ class SharedTextureCacheCoordinator<T : Any>(
     }
 
     fun destroy() {
+        teardown(destroyBackendResources = true)
+    }
+
+    /**
+     * Detaches the [TextureFetcher] completion listener and clears CPU-side queues and tracking
+     * maps after a graphics context loss, without invoking backend GPU deletion callbacks.
+     */
+    fun resetAfterContextLoss() {
+        teardown(destroyBackendResources = false)
+    }
+
+    private fun teardown(destroyBackendResources: Boolean) {
         destroyed = true
         fetcher.removeCompletionListener(fetcherCompletionListener)
         clearReadyEvents()
         clearFailedEvents()
         loadQueue.clear()
         queuedHints.clear()
-        for (t in textures.values) backend.destroyOnTeardown(t)
+        if (destroyBackendResources) {
+            for (t in textures.values) backend.destroyOnTeardown(t)
+        }
         textures.clear()
         assetBytes.clear()
+        residentBytesById.clear()
         residentFullKeys.clear()
         residentFullIds.clear()
         lru.clear()
-        for (t in mediaTextures.values) backend.destroyOnTeardown(t)
+        if (destroyBackendResources) {
+            for (t in mediaTextures.values) backend.destroyOnTeardown(t)
+        }
         mediaTextures.clear()
         residentMediaKeys.clear()
         mediaSizes.clear()

@@ -1062,6 +1062,14 @@ class CameraRig {
 
     private var sitForcedMouselook: Boolean = false
     private var sitPreviousMode: CameraMode? = null
+    private var appliedSitCamera: AppliedSitCamera? = null
+
+    private data class AppliedSitCamera(
+        val eyeOffset: Vec3,
+        val atOffset: Vec3,
+        val forceMouselook: Boolean,
+        val targetId: UUID?,
+    )
 
     /** Stateful scripted follow-camera controller (`SetFollowCamProperties` / `ClearFollowCamProperties`). */
     private val followCam = FollowCamController()
@@ -1406,6 +1414,21 @@ class CameraRig {
         targetId: UUID? = null,
     ) {
         val hasSitOffsets = eyeOffset != Vec3.ZERO || atOffset != Vec3.ZERO
+        val incoming = AppliedSitCamera(
+            eyeOffset = eyeOffset,
+            atOffset = atOffset,
+            forceMouselook = forceMouselook,
+            targetId = targetId,
+        )
+        val activeOffsetsMatch = if (hasSitOffsets) {
+            sitEyeOffset == eyeOffset && sitAtOffset == atOffset && sitTargetId == targetId
+        } else {
+            sitEyeOffset == null && sitAtOffset == null && sitTargetId == null
+        }
+        if (appliedSitCamera == incoming && activeOffsetsMatch) {
+            return
+        }
+        appliedSitCamera = incoming
         if (hasSitOffsets) {
             sitEyeOffset = eyeOffset
             sitAtOffset = atOffset
@@ -1480,6 +1503,7 @@ class CameraRig {
     /** Clear any active sit camera overrides so standard orbit/follow camera resumes. */
     fun clearSitCamera() {
         clearSitOffsets()
+        appliedSitCamera = null
         val wasSitForced = sitForcedMouselook
         val priorMode = sitPreviousMode
         sitForcedMouselook = false
@@ -1667,6 +1691,7 @@ class CameraRig {
         sitTargetId = other.sitTargetId
         sitForcedMouselook = other.sitForcedMouselook
         sitPreviousMode = other.sitPreviousMode
+        appliedSitCamera = other.appliedSitCamera
         followCam.copyFrom(other.followCam)
         cameraConstraintPlane = other.cameraConstraintPlane
         disableCameraConstraints = other.disableCameraConstraints

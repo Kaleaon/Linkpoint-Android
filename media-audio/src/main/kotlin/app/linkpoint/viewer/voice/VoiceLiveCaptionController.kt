@@ -106,6 +106,19 @@ data class VoiceCaptionSegment(
     }
 }
 
+/**
+ * Immutable snapshot of cleared voice caption transcript state returned by
+ * [VoiceLiveCaptionController.clearTranscript] so callers can offer an Undo restore.
+ */
+data class VoiceCaptionTranscriptSnapshot(
+    val segments: List<VoiceCaptionSegment>,
+    val partialSegment: VoiceCaptionSegment? = null,
+) {
+    /** Whether this snapshot has neither finalized segments nor a non-blank partial caption. */
+    val isEmpty: Boolean
+        get() = segments.isEmpty() && partialSegment?.text.isNullOrBlank()
+}
+
 /** UI-observable state for incoming WebRTC voice live captions and session transcripts. */
 data class VoiceCaptionState(
     val supported: Boolean = false,
@@ -1119,16 +1132,55 @@ class VoiceLiveCaptionController(
         }
     }
 
-    /** Clears stored session transcript lines and any live partial caption. */
-    fun clearTranscript() {
+    /**
+     * Clears stored session transcript lines and any live partial caption, returning a
+     * [VoiceCaptionTranscriptSnapshot] that can be passed to [restoreTranscript] for Undo.
+     */
+    @IgnorableReturnValue
+    fun clearTranscript(): VoiceCaptionTranscriptSnapshot = synchronized(lock) {
+        val current = _state.value
+        val snapshot = VoiceCaptionTranscriptSnapshot(
+            segments = current.segments,
+            partialSegment = current.partialSegment,
+        )
+        cancelTranslationJobsLocked()
+        _state.value = current.copy(
+            segments = emptyList(),
+            partialSegment = null,
+            activeCaptionsBySpeaker = emptyMap(),
+            error = null,
+            pendingModelDownload = null,
+        )
+        snapshot
+    }
+
+    /**
+     * Restores a previously cleared [snapshot] ahead of any newer captions captured since
+     * [clearTranscript], honoring [maxStoredSegmentsLimit] and preserving any active live partial.
+     */
+    fun restoreTranscript(snapshot: VoiceCaptionTranscriptSnapshot) {
+        if (snapshot.isEmpty) return
         synchronized(lock) {
-            cancelTranslationJobsLocked()
-            _state.value = _state.value.copy(
-                segments = emptyList(),
-                partialSegment = null,
-                activeCaptionsBySpeaker = emptyMap(),
-                error = null,
-                pendingModelDownload = null,
+            val current = _state.value
+            val existingIds = current.segments.mapTo(HashSet(current.segments.size)) { it.id }
+            val prepended = snapshot.segments.filter { it.id !in existingIds }
+            val merged = prepended + current.segments
+            val retained = if (merged.size > maxStoredSegmentsLimit) {
+                merged.takeLast(maxStoredSegmentsLimit)
+            } else {
+                merged
+            }
+            val nextPartial = current.partialSegment
+                ?: snapshot.partialSegment?.takeIf { it.text.isNotBlank() }
+            val nextPendingPrompt = cancelEvictedTranslationJobsLocked(retained)
+            _state.value = current.copy(
+                segments = retained,
+                partialSegment = nextPartial,
+                activeCaptionsBySpeaker = VoiceCaptionState.buildActiveCaptionsBySpeaker(
+                    segments = retained,
+                    partialSegment = nextPartial,
+                ),
+                pendingModelDownload = nextPendingPrompt,
             )
         }
     }

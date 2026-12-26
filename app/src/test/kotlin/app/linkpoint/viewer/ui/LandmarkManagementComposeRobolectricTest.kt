@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -557,6 +559,152 @@ class LandmarkManagementComposeRobolectricTest {
             host.session.setRlvaEnabled(false)
             host.rlvaEnabled.value = false
         }
+    }
+
+    @Test
+    fun worldMapLandmarksPanelLazyColumnComposesFewerThan25RowsFor200LandmarksAndPreservesLibraryGuard() {
+        val rootId = UUID(0L, 1L)
+        val landmarksFolderId = UUID(0L, 2L)
+        val favoritesFolderId = UUID(0L, 3L)
+        val libraryRootId = UUID(0L, 4L)
+        val libraryLandmarksId = UUID(0L, 5L)
+        val clutterFolderId = UUID(0L, 6L)
+
+        val libraryItem = InventoryItem(
+            id = UUID(1L, 0L),
+            parentId = libraryLandmarksId,
+            name = "000 Library Hub",
+            assetType = 3,
+            invType = 3,
+            description = "Read-only library landmark",
+            assetId = UUID(2L, 0L),
+        )
+        val danglingFavLink = InventoryItem(
+            id = UUID(3L, 1L),
+            parentId = favoritesFolderId,
+            name = "0000 Dangling Favorite",
+            assetType = 24,
+            invType = 3,
+            description = "Unloaded target",
+            assetId = UUID(999L, 999L),
+        )
+        val personalLandmarks = (1..198).map { idx ->
+            InventoryItem(
+                id = UUID(1L, idx.toLong()),
+                parentId = landmarksFolderId,
+                name = "Landmark ${idx.toString().padStart(3, '0')}",
+                assetType = 3,
+                invType = 3,
+                description = "Personal landmark $idx",
+                assetId = UUID(2L, idx.toLong()),
+            )
+        }
+        val nonLandmarks = (1..5_000).map { idx ->
+            InventoryItem(
+                id = UUID(10L, idx.toLong()),
+                parentId = clutterFolderId,
+                name = "Clutter $idx",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID(20L, idx.toLong()),
+            )
+        }
+        val inv = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                landmarksFolderId to InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1),
+                favoritesFolderId to InventoryFolder(favoritesFolderId, rootId, "Favorites", 23, 1),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+                libraryLandmarksId to InventoryFolder(libraryLandmarksId, libraryRootId, "Library Landmarks", 3, 1),
+                clutterFolderId to InventoryFolder(clutterFolderId, rootId, "Objects", 6, 1),
+            ),
+            items = mapOf(
+                landmarksFolderId to personalLandmarks,
+                favoritesFolderId to listOf(danglingFavLink),
+                libraryLandmarksId to listOf(libraryItem),
+                clutterFolderId to nonLandmarks,
+            ),
+            loaded = setOf(rootId, landmarksFolderId, favoritesFolderId, libraryRootId, libraryLandmarksId, clutterFolderId),
+        )
+
+        val displayLandmarks = WorldMapLandmarksLogic.buildDisplayList(
+            resolved = mapOf(
+                libraryItem.id to ResolvedLandmark(
+                    itemId = libraryItem.id,
+                    assetId = libraryItem.assetId,
+                    name = libraryItem.name,
+                    description = libraryItem.description,
+                    isFavorite = false,
+                    regionHandle = MapTiles.regionHandle(1001, 1000),
+                    regionName = "Welcome Island",
+                    gridX = 1001,
+                    gridY = 1000,
+                    status = ResolvedLandmark.Status.RESOLVED,
+                ),
+            ),
+            favorites = listOf(danglingFavLink),
+            allLandmarks = listOf(libraryItem) + personalLandmarks,
+            inv = inv,
+        )
+        assertEquals(200, displayLandmarks.size)
+
+        var canMutateChecks = 0
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMapLandmarksPanel(
+                    landmarks = displayLandmarks,
+                    onLocateLandmark = {},
+                    onTeleportLandmark = {},
+                    onRefreshLandmarks = {},
+                    onShareSlurl = {},
+                    onEditLandmark = {},
+                    onDeleteLandmark = {},
+                    canMutateLandmark = { lm ->
+                        canMutateChecks++
+                        val item = inv.findLandmarkItem(lm.itemId)
+                        item != null && PlacesUiLogic.canMutateLandmark(item, inv)
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val composedRowCount = composeRule.onAllNodes(
+            SemanticsMatcher("world_map_landmark_row_prefix") { node ->
+                node.config.getOrElseNullable(SemanticsProperties.TestTag) { null }
+                    ?.startsWith("world_map_landmark_row_") == true
+            },
+        ).fetchSemanticsNodes().size
+
+        assertTrue("Expected at least 1 visible landmark row composed, got $composedRowCount", composedRowCount > 0)
+        assertTrue(
+            "LazyColumn must compose fewer than 25 row nodes initially for 200 landmarks, got $composedRowCount",
+            composedRowCount < 25,
+        )
+        assertEquals(
+            "Closed landmark rows must not evaluate canMutateLandmark during initial composition",
+            0,
+            canMutateChecks,
+        )
+        assertFalse(
+            "Rendering 200 landmarks in WorldMapLandmarksPanel must leave itemById uninitialized",
+            inv.isItemByIdInitialized(),
+        )
+
+        // Opening the Library landmark overflow menu must disable Edit & Delete and still leave itemById uninitialized
+        val _ = composeRule.onNodeWithTag("world_map_landmark_more_${libraryItem.id}").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_map_landmark_action_share_${libraryItem.id}").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("world_map_landmark_action_edit_${libraryItem.id}").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("world_map_landmark_action_delete_${libraryItem.id}").assertIsNotEnabled()
+        assertTrue("Opening overflow menu must evaluate canMutateLandmark", canMutateChecks > 0)
+        assertFalse(
+            "Checking Library landmark mutability must leave InventoryState.itemById uninitialized",
+            inv.isItemByIdInitialized(),
+        )
     }
 
     @Suppress("UNCHECKED_CAST")

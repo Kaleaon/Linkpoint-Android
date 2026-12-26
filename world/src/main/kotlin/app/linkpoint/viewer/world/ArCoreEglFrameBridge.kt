@@ -26,15 +26,97 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 /**
+ * Reference-counted ownership handle for a single [ImageReader] generation.
+ *
+ * Tracks in-flight [AcquiredArCoreHardwareBuffer] leases belonging to this generation so that
+ * mid-session camera resizes, EGL failures, and bridge teardown never call `ImageReader.close()`
+ * while Filament is still sampling an acquired [HardwareBuffer]. Once [retire] is called,
+ * [closeReader] runs immediately if zero buffers are in flight, or is deferred until the final
+ * in-flight buffer invokes [onBufferReleased].
+ *
+ * Thread-safe and idempotent across the ARCore EGL worker thread, Filament render thread, and
+ * Filament's asynchronous buffer-release callback thread.
+ */
+internal class ArCoreImageReaderGeneration<R : Any>(
+    val reader: R,
+    private val closeReader: (R) -> Unit,
+) {
+    private val lock = Any()
+    private var inFlightBuffers: Int = 0
+    private var retired: Boolean = false
+    private var closed: Boolean = false
+
+    val isClosed: Boolean
+        get() = synchronized(lock) { closed }
+
+    val isRetired: Boolean
+        get() = synchronized(lock) { retired }
+
+    val inFlightCount: Int
+        get() = synchronized(lock) { inFlightBuffers }
+
+    /**
+     * Acquire an in-flight buffer lease on this generation.
+     * Returns `false` if this generation has already been retired or closed.
+     */
+    fun tryAcquireBuffer(): Boolean = synchronized(lock) {
+        if (retired || closed) return false
+        inFlightBuffers++
+        true
+    }
+
+    /**
+     * Release one in-flight buffer lease. If this generation is already retired and the in-flight
+     * count reaches zero, closes [reader] exactly once outside the lock.
+     */
+    fun onBufferReleased() {
+        val shouldClose = synchronized(lock) {
+            if (inFlightBuffers > 0) {
+                inFlightBuffers--
+            }
+            if (retired && !closed && inFlightBuffers == 0) {
+                closed = true
+                true
+            } else {
+                false
+            }
+        }
+        if (shouldClose) {
+            val _ = runCatching { closeReader(reader) }
+        }
+    }
+
+    /**
+     * Retire this generation. Closes [reader] immediately when no buffers are in flight; otherwise
+     * defers closing until the last in-flight buffer releases. Idempotent.
+     */
+    fun retire() {
+        val shouldClose = synchronized(lock) {
+            retired = true
+            if (!closed && inFlightBuffers == 0) {
+                closed = true
+                true
+            } else {
+                false
+            }
+        }
+        if (shouldClose) {
+            val _ = runCatching { closeReader(reader) }
+        }
+    }
+}
+
+/**
  * Ownership handle for a GPU-backed [HardwareBuffer] acquired from an [ImageReader] ring on the
  * dedicated ARCore EGL thread. Calling [release] is idempotent and closes both the [HardwareBuffer]
- * and its backing [Image] exactly once.
+ * and its backing [Image] exactly once before notifying [onReleased].
  */
 internal class AcquiredArCoreHardwareBuffer(
     private val image: Image,
     val hardwareBuffer: HardwareBuffer,
     val width: Int,
     val height: Int,
+    private val onReleased: (() -> Unit)? = null,
 ) {
     private val released = AtomicBoolean(false)
 
@@ -43,6 +125,7 @@ internal class AcquiredArCoreHardwareBuffer(
         if (!released.compareAndSet(false, true)) return
         val _ = runCatching { hardwareBuffer.close() }
         val _ = runCatching { image.close() }
+        onReleased?.invoke()
     }
 }
 
@@ -157,6 +240,8 @@ internal class ArCoreEglFrameBridge(
     private var desiredSubjectScale: Float = Float.NaN
 
     private var workerThread: HandlerThread? = null
+
+    @Volatile
     private var workerHandler: Handler? = null
 
     /**
@@ -176,7 +261,7 @@ internal class ArCoreEglFrameBridge(
     private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
     private var pbufferSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var windowSurface: EGLSurface = EGL14.EGL_NO_SURFACE
-    private var imageReader: ImageReader? = null
+    private var imageReaderGeneration: ArCoreImageReaderGeneration<ImageReader>? = null
     private var ringWidth: Int = 0
     private var ringHeight: Int = 0
     private var oesTextureId: Int = 0
@@ -685,7 +770,10 @@ internal class ArCoreEglFrameBridge(
             reader.close()
             return false
         }
-        imageReader = reader
+        imageReaderGeneration = ArCoreImageReaderGeneration(
+            reader = reader,
+            closeReader = { retiredReader -> retiredReader.close() },
+        )
         windowSurface = winSurf
         ringWidth = width
         ringHeight = height
@@ -693,7 +781,7 @@ internal class ArCoreEglFrameBridge(
     }
 
     private fun blitOesToHardwareBufferOnEglThread(): AcquiredArCoreHardwareBuffer? {
-        val reader = imageReader ?: return null
+        val generation = imageReaderGeneration ?: return null
         val quad = quadVertexBuffer ?: return null
         if (windowSurface == EGL14.EGL_NO_SURFACE || blitProgram == 0 || oesTextureId <= 0) return null
         if (!makeSurfaceCurrentOnEglThread(windowSurface)) return null
@@ -718,9 +806,14 @@ internal class ArCoreEglFrameBridge(
             return null
         }
 
-        val image = runCatching { reader.acquireLatestImage() }.getOrNull() ?: return null
+        val image = runCatching { generation.reader.acquireLatestImage() }.getOrNull() ?: return null
         val hb = image.hardwareBuffer
         if (hb == null) {
+            val _ = runCatching { image.close() }
+            return null
+        }
+        if (!generation.tryAcquireBuffer()) {
+            val _ = runCatching { hb.close() }
             val _ = runCatching { image.close() }
             return null
         }
@@ -729,6 +822,7 @@ internal class ArCoreEglFrameBridge(
             hardwareBuffer = hb,
             width = ringWidth,
             height = ringHeight,
+            onReleased = generation::onBufferReleased,
         )
     }
 
@@ -754,10 +848,8 @@ internal class ArCoreEglFrameBridge(
             val _ = EGL14.eglDestroySurface(eglDisplay, windowSurface)
             windowSurface = EGL14.EGL_NO_SURFACE
         }
-        imageReader?.let { reader ->
-            val _ = runCatching { reader.close() }
-        }
-        imageReader = null
+        imageReaderGeneration?.retire()
+        imageReaderGeneration = null
         ringWidth = 0
         ringHeight = 0
     }

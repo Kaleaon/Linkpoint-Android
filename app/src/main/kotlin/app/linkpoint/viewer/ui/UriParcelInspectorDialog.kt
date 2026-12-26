@@ -72,6 +72,7 @@ internal fun UriParcelInspectorDialog(host: ViewerHost) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                 )
+                val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.End),

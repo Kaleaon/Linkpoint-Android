@@ -68,6 +68,7 @@ class HudRenderer(
         val rootEntity: Int,
         val members: HashMap<Long, WorldRenderer.Drawn> = HashMap(),
         val texAnimMemberIds: ArrayList<Long> = ArrayList(),
+        val spinningMemberIds: ArrayList<Long> = ArrayList(),
         var placements: List<HudPrimPlacement> = emptyList(),
         var extents: HudExtents? = null,
         var fingerprint: Int = 0,
@@ -96,6 +97,8 @@ class HudRenderer(
     private val hudCamera: Camera = engine.createCamera(hudCameraEntity)
     private val slots = LinkedHashMap<Long, HudSlot>()
     private val texAnimUvScratch = FloatArray(TextureAnimParams.UV_SCRATCH_SIZE)
+    private val angularTransformScratch = FloatArray(7)
+    private val angularMatrixScratch = FloatArray(16)
     private var aspect = 1f
 
     val hasPendingHudAssets: Boolean get() = syncGate.hasPendingHudAssets
@@ -398,6 +401,44 @@ class HudRenderer(
         }
     }
 
+    /** Step live `llTargetOmega` angular velocity transforms on spinning HUD prims without rebuilding slot geometry. */
+    fun stepAngularKinematics(nowNanos: Long) {
+        if (destroyed || slots.isEmpty() || !host.canShowHuds()) return
+        var hasAnySpinning = false
+        for (slot in slots.values) {
+            if (slot.spinningMemberIds.isNotEmpty()) {
+                hasAnySpinning = true
+                break
+            }
+        }
+        if (!hasAnySpinning) return
+        batchScope.withLocalTransformTransaction {
+            for (slot in slots.values) {
+                val spinIds = slot.spinningMemberIds
+                if (spinIds.isEmpty()) continue
+                val rootObj = session.scene.get(slot.hudId) ?: continue
+                val _ = HudAngularKinematicsStepper.step(
+                    spinningMemberIds = spinIds,
+                    members = slot.members,
+                    rootObj = rootObj,
+                    scene = session.scene,
+                    nowNanos = nowNanos,
+                    transformScratch = angularTransformScratch,
+                    matrixScratch = angularMatrixScratch,
+                    applyTransform = { d, matrix ->
+                        val inst = tm.getInstance(d.entity)
+                        if (inst != 0) {
+                            tm.setTransform(inst, matrix)
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                )
+            }
+        }
+    }
+
     /** Active visible HUD face draw calls across all mounted HUD linksets. */
     val activeDrawCalls: Int
         get() {
@@ -544,13 +585,47 @@ class HudRenderer(
                     ) ?: continue
                     slot.members[p.obj.localId] = d
                     if (p.obj.textureAnim?.isEnabled == true) {
-                        slot.texAnimMemberIds.add(p.obj.localId)
+                        val _ = slot.texAnimMemberIds.add(p.obj.localId)
                     }
-                    val m = Geometry.transform(
-                        p.position.x, p.position.y, p.position.z,
-                        p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w,
-                        kotlin.math.abs(p.obj.scale.x), kotlin.math.abs(p.obj.scale.y), kotlin.math.abs(p.obj.scale.z),
-                    )
+                    val isSpinning = session.scene.hasActiveRelativeKinematics(p.obj, rootObj)
+                    if (isSpinning) {
+                        val _ = slot.spinningMemberIds.add(p.obj.localId)
+                    }
+                    val m = if (isSpinning &&
+                        session.scene.interpolatedRelativeTransformInto(
+                            o = p.obj,
+                            root = rootObj,
+                            out = angularTransformScratch,
+                            offset = 0,
+                            nowNanos = session.scene.currentTimeNanos(),
+                        )
+                    ) {
+                        Geometry.transform(
+                            angularTransformScratch[0],
+                            angularTransformScratch[1],
+                            angularTransformScratch[2],
+                            angularTransformScratch[3],
+                            angularTransformScratch[4],
+                            angularTransformScratch[5],
+                            angularTransformScratch[6],
+                            kotlin.math.abs(p.obj.scale.x),
+                            kotlin.math.abs(p.obj.scale.y),
+                            kotlin.math.abs(p.obj.scale.z),
+                        )
+                    } else {
+                        Geometry.transform(
+                            p.position.x,
+                            p.position.y,
+                            p.position.z,
+                            p.rotation.x,
+                            p.rotation.y,
+                            p.rotation.z,
+                            p.rotation.w,
+                            kotlin.math.abs(p.obj.scale.x),
+                            kotlin.math.abs(p.obj.scale.y),
+                            kotlin.math.abs(p.obj.scale.z),
+                        )
+                    }
                     val inst = tm.getInstance(d.entity)
                     tm.setTransform(inst, m)
                     tm.setParent(inst, tm.getInstance(slot.rootEntity))
@@ -566,6 +641,7 @@ class HudRenderer(
         for (d in slot.members.values) host.destroyDrawn(d)
         slot.members.clear()
         slot.texAnimMemberIds.clear()
+        slot.spinningMemberIds.clear()
         slot.placements = emptyList()
         slot.extents = null
         slot.incomplete = false
@@ -591,5 +667,56 @@ class HudRenderer(
 
     private companion object {
         val DEFAULT_APPEARANCE = FaceAppearance(FaceAppearance.NULL_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)
+    }
+}
+
+/**
+ * Pure-Kotlin, allocation-free per-frame stepper for spinning HUD prim transforms (`llTargetOmega`),
+ * shared by [HudRenderer.stepAngularKinematics] and JVM unit tests.
+ */
+internal object HudAngularKinematicsStepper {
+    inline fun <D> step(
+        spinningMemberIds: List<Long>,
+        members: Map<Long, D>,
+        rootObj: SimObject,
+        scene: SceneStore,
+        nowNanos: Long,
+        transformScratch: FloatArray,
+        matrixScratch: FloatArray,
+        applyTransform: (D, FloatArray) -> Boolean,
+    ): Int {
+        var updated = 0
+        for (i in spinningMemberIds.indices) {
+            val localId = spinningMemberIds[i]
+            val d = members[localId] ?: continue
+            val memberObj = scene.get(localId) ?: continue
+            if (!scene.interpolatedRelativeTransformInto(
+                    o = memberObj,
+                    root = rootObj,
+                    out = transformScratch,
+                    offset = 0,
+                    nowNanos = nowNanos,
+                )
+            ) {
+                continue
+            }
+            val _ = Geometry.transform(
+                transformScratch[0],
+                transformScratch[1],
+                transformScratch[2],
+                transformScratch[3],
+                transformScratch[4],
+                transformScratch[5],
+                transformScratch[6],
+                kotlin.math.abs(memberObj.scale.x),
+                kotlin.math.abs(memberObj.scale.y),
+                kotlin.math.abs(memberObj.scale.z),
+                out = matrixScratch,
+            )
+            if (applyTransform(d, matrixScratch)) {
+                updated++
+            }
+        }
+        return updated
     }
 }

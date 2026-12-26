@@ -107,7 +107,7 @@ fragment {
         float t3 = pow(0.98, t2 * l) - 1.0;
         float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;
         float fogL = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);
-        float fogD = pow(0.98, l * kd);
+        vec3 fogD = exp(-l * kd * vec3(0.045, 0.0202, 0.014));
         // Volumetric lighting (Killer Frost water prims, spec §3 `V`, 0/1;
         // Phase 5 track, step (c)+(d)): a trunk choice — the spec gives
         // the key but no formula, and a true light-shaft pass (a
@@ -143,7 +143,7 @@ fragment {
             float snellWeight = clamp(materialParams.uSnellStrength, 0.0, 1.0);
             float upCos = clamp(-viewDir.z, 0.0, 1.0);
             float snellWindow = smoothstep(0.58, 0.74, upCos);
-            float depthTrans = exp(-e0 * kd * 0.12) * fogD;
+            vec3 depthTrans = exp(-e0 * kd * 0.12) * fogD;
             vec3 skyTransmit = materialParams.uSkyZenithColor * depthTrans;
             vec3 tirColor = color * 0.68 + fogLinear * 0.18;
             vec3 snellColor = mix(tirColor, mix(color, skyTransmit, 0.55), snellWindow);

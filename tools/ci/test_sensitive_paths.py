@@ -181,7 +181,7 @@ class GlobAndClassificationTest(unittest.TestCase):
             "gradlew.bat",
             "gradle/wrapper/gradle-wrapper.properties",
             "gradle/wrapper/gradle-wrapper.jar",
-            "gradle/signing.gradle.kts",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "macrobenchmark/build.gradle.kts",
@@ -236,7 +236,7 @@ class GlobAndClassificationTest(unittest.TestCase):
                 and sp.normalize_repo_path(entry).endswith((".gradle", ".gradle.kts"))
             }
         )
-        self.assertIn("gradle/signing.gradle.kts", tracked_gradle_scripts)
+        self.assertIn("build-logic/build.gradle.kts", tracked_gradle_scripts)
 
         policy = sp.load_sensitive_path_policy(repo_root=REPO_ROOT)
         security_patterns = policy["security"]

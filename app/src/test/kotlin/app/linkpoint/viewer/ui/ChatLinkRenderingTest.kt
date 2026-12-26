@@ -24,7 +24,11 @@ class ChatLinkRenderingTest {
             .joinToString("\n") { File(viewerDir(), it).readText() }
         val worldChatSrc = File(viewerDir(), "ui/WorldChatBar.kt").readText()
         val rootSrc = File(viewerDir(), "ui/Root.kt").readText()
-        val hostSrc = File(viewerDir(), "ViewerHost.kt").readText()
+        val hostSrc = listOf(
+            File(viewerDir(), "ViewerHost.kt"),
+            File("../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
+            File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
+        ).first { it.isFile }.readText()
 
         assertTrue(chatSrc.contains("LinkifiedMessageText("))
         assertTrue(chatSrc.contains("host.handleViewerUri"))

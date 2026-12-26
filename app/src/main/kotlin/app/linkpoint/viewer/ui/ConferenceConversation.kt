@@ -640,8 +640,12 @@ internal fun ConferenceConversationView(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .heightIn(max = 360.dp),
+                            .adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 360.dp,
+                                useWeightOnBottomSheet = true,
+                            )
+                            .testTag("conference_roster_list"),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
                         items(participants, key = { it.first }) { (pid, pname) ->
@@ -737,7 +741,6 @@ private fun ConferenceChatComposerSection(
         },
         hint = stringResource(R.string.chat_message_hint, LocaleFormatters.isolateBidi(conference.title)),
         errorMessage = conferenceError,
-        onFocusChange = { host.worldInput.textInputFocused = it },
         dictationKey = conferenceDraftKey,
         canAutoSend = true,
         onDictationError = { conferenceError = it },

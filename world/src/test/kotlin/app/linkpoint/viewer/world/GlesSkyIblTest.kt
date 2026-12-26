@@ -1432,12 +1432,17 @@ class GlesSkyIblTest {
         assertTrue("Normal trim keeps dynamic cubemap texture bound", manager.hasDynamicCubemapTexture)
         assertEquals(229_360L, manager.estimatedGpuBytes)
 
-        // 2. Aggressive trim deletes dynamic cubemap texture, shuts down idle worker, and drops dynamic bytes.
+        // 2. Aggressive trim deletes dynamic cubemap texture, shuts down idle worker, clears DynamicCubemap tables, and drops dynamic bytes.
+        assertTrue(DynamicCubemap.hasBaseLevel0Table)
+        assertTrue(DynamicCubemap.hasBaseTangentBasis)
         manager.trimMemory(aggressive = true)
         assertFalse(manager.hasDynamicCubemapTexture)
         assertFalse(manager.isDynamicCubemapReady)
         assertFalse("Aggressive trim must shut down idle lazy worker", manager.hasActiveWorkerExecutor)
         assertTrue(executors.last().isShutdown)
+        assertFalse("Aggressive trim must clear DynamicCubemap baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+        assertFalse("Aggressive trim must clear DynamicCubemap baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+        assertTrue("Aggressive trim must clear DynamicCubemap ggxTablesBySize", DynamicCubemap.cachedGgxTableSizes.isEmpty())
         assertEquals(65_536L + 32_760L, manager.estimatedGpuBytes)
 
         // Re-sync lazily spawns a fresh worker and rebuilds 64x64 dynamic cubemap.
@@ -1447,14 +1452,19 @@ class GlesSkyIblTest {
         assertTrue(manager.pollAndUpload(allowDynamicUpload = true))
         assertTrue(manager.hasRgba8ScratchBuf)
         assertTrue(manager.hasRetainedWorkerScratch)
+        assertTrue(DynamicCubemap.hasBaseLevel0Table)
+        assertTrue(DynamicCubemap.hasBaseTangentBasis)
         assertEquals(229_360L, manager.estimatedGpuBytes)
 
-        // 3. Tier downgrade (STANDARD -> CONSTRAINED) deletes dynamic cubemap, releases scratch, switches to 32x32.
+        // 3. Tier downgrade (STANDARD -> CONSTRAINED) deletes dynamic cubemap, releases scratch, drops 64x64 tables, switches to 32x32.
         manager.updateDeviceTier(DeviceTier.CONSTRAINED)
         assertEquals(32, manager.activeCubemapSize)
         assertFalse(manager.hasRgba8ScratchBuf)
         assertFalse(manager.hasRetainedWorkerScratch)
         assertFalse("Tier downgrade must delete 64x64 dynamic cubemap", manager.hasDynamicCubemapTexture)
+        assertFalse("Tier downgrade must drop 64x64 baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+        assertFalse("Tier downgrade must drop 64x64 baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+        assertFalse("Tier downgrade must drop 64x64 GGX table", DynamicCubemap.cachedGgxTableSizes.contains(64))
         assertEquals(65_536L + 32_760L, manager.estimatedGpuBytes)
 
         // Rebuild at 32x32, then disable dynamicSkyIbl.

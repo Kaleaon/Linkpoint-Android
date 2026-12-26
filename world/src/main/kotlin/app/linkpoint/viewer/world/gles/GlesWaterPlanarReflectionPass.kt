@@ -1,13 +1,17 @@
 package app.linkpoint.viewer.world.gles
 
 import android.opengl.GLES20
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ResolvedPlanarMirror
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
+import kotlin.math.floor
+import kotlin.math.ln
 
 /**
  * Reusable OpenGL ES 3.0 half-resolution planar reflection pass for the region water surface
@@ -28,6 +32,7 @@ import app.linkpoint.viewer.world.shared.SceneDrawCandidate
  */
 internal class GlesWaterPlanarReflectionPass(
     private val isEs3: Boolean,
+    private val gpuMipmapsSupported: Boolean = true,
     private val gl: GlesOffscreenGlHooks = GlesOffscreenGlHooks(),
 ) {
     private val target = GlesPlanarOffscreenTarget(isEs3 = isEs3, gl = gl)
@@ -49,7 +54,10 @@ internal class GlesWaterPlanarReflectionPass(
     /** True when the allocated color texture is an HDR floating-point target. */
     val isHdrColorTargetActive: Boolean get() = target.isHdrColorTargetActive
 
-    /** Exact GPU bytes currently allocated for the planar reflection color and depth targets. */
+    /** Maximum valid `textureLod` mip index for [reflectionTextureId] (`0f` when unmipped). */
+    val maxLod: Float get() = (target.targetMipLevels - 1).coerceAtLeast(0).toFloat()
+
+    /** Exact GPU bytes currently allocated for the planar reflection color (including mips) and depth targets. */
     val allocatedTargetBytes: Long
         get() = computeAllocatedTargetBytes(
             width = target.targetWidth,
@@ -58,6 +66,7 @@ internal class GlesWaterPlanarReflectionPass(
             colorBytesPerPixel = target.activeColorTarget.bytesPerPixel,
             hasDepthRenderbuffer = target.depthRb != 0,
             depthBytesPerPixel = target.depthBytesPerPixel,
+            mipLevels = target.targetMipLevels,
         )
 
     /** Clear per-frame readiness before deciding whether to execute this pass. */
@@ -81,13 +90,15 @@ internal class GlesWaterPlanarReflectionPass(
         val (w, h) = computeTargetDimensions(viewportWidth, viewportHeight)
         if (w < MIN_TARGET_DIM || h < MIN_TARGET_DIM) return false
 
-        if (target.needsReallocation(w, h, wantHdrColorTarget) &&
-            !target.allocateTarget(w, h, wantHdrColorTarget, restoreFbo)
-        ) {
-            releaseTargets()
-            broken = true
-            gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
-            return false
+        if (target.needsReallocation(w, h, wantHdrColorTarget)) {
+            val mipLevels = if (gpuMipmapsSupported) computeMipLevels(w, h) else 1
+            if (!target.allocateTarget(w, h, wantHdrColorTarget, restoreFbo, mipLevels = mipLevels)) {
+                releaseTargets()
+                broken = true
+                gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, restoreFbo)
+                gl.glActiveTexture(GLES20.GL_TEXTURE0)
+                return false
+            }
         }
 
         gl.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, target.fbo)
@@ -121,6 +132,12 @@ internal class GlesWaterPlanarReflectionPass(
             restoreWidth.coerceAtLeast(1),
             restoreHeight.coerceAtLeast(1),
         )
+        if (renderedThisFrame && target.colorTex != 0 && gpuMipmapsSupported && target.targetMipLevels > 1) {
+            gl.glActiveTexture(GLES20.GL_TEXTURE0)
+            gl.glBindTexture(GLES20.GL_TEXTURE_2D, target.colorTex)
+            gl.glGenerateMipmap(GLES20.GL_TEXTURE_2D)
+            gl.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        }
     }
 
     /**
@@ -206,6 +223,13 @@ internal class GlesWaterPlanarReflectionPass(
         /** Upper cap on reflection FBO dimension (pixels) to bound memory bandwidth on 4K displays. */
         const val MAX_TARGET_DIM: Int = 1024
 
+        /** Compute mipmap level count for a [width] x [height] 2D reflection texture. */
+        fun computeMipLevels(width: Int, height: Int): Int {
+            val maxDim = maxOf(width, height)
+            if (maxDim <= 1) return 1
+            return floor(ln(maxDim.toDouble()) / ln(2.0)).toInt() + 1
+        }
+
         fun computeAllocatedTargetBytes(
             width: Int,
             height: Int,
@@ -213,18 +237,41 @@ internal class GlesWaterPlanarReflectionPass(
             colorBytesPerPixel: Int,
             hasDepthRenderbuffer: Boolean,
             depthBytesPerPixel: Int,
+            mipLevels: Int = 1,
         ): Long {
             if (width <= 0 || height <= 0) return 0L
-            val pixels = width.toLong() * height.toLong()
             var total = 0L
             if (hasColorTexture && colorBytesPerPixel > 0) {
-                total += pixels * colorBytesPerPixel.toLong()
+                var w = width
+                var h = height
+                val levels = mipLevels.coerceAtLeast(1)
+                for (level in 0 until levels) {
+                    total += w.toLong() * h.toLong() * colorBytesPerPixel.toLong()
+                    w = (w / 2).coerceAtLeast(1)
+                    h = (h / 2).coerceAtLeast(1)
+                }
             }
             if (hasDepthRenderbuffer && depthBytesPerPixel > 0) {
-                total += pixels * depthBytesPerPixel.toLong()
+                total += width.toLong() * height.toLong() * depthBytesPerPixel.toLong()
             }
             return total
         }
+
+        /**
+         * Pure-Kotlin gate deciding whether filtered transparent scene items (`buckets.transparent`)
+         * should be submitted during the water planar reflection pass. Sheds transparent reflection
+         * draws under GPU overload, thermal throttling, constrained tiers, or non-FULL governor
+         * budgets so opaque water reflections remain available without frame drops.
+         */
+        fun shouldRenderTransparentReflections(
+            deviceTier: DeviceTier,
+            gpuOverloaded: Boolean,
+            thermalThrottling: Boolean = false,
+            budgetTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        ): Boolean = deviceTier != DeviceTier.CONSTRAINED &&
+            !gpuOverloaded &&
+            !thermalThrottling &&
+            budgetTier == AdaptiveFrameGovernor.BudgetTier.FULL
 
         /**
          * Pure-Kotlin gate deciding whether the half-resolution ES 3.0 planar water reflection
@@ -386,6 +433,7 @@ internal class GlesPlanarReflectionCullingState {
     val mainOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     val mainTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     val reflOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
+    val reflTransparentScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(128)
     val planarMirrorOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
     val localProbeOpaqueScratch = ArrayList<GlesDrawItem<GlesMeshBuffer>>(256)
 
@@ -561,6 +609,14 @@ internal class GlesPlanarReflectionCullingState {
         reflectionCuller = reflectionFrustumCuller,
         reflectionOnlyLocalIds = waterReflectionOnlyLocalIds,
         out = reflOpaqueScratch,
+        allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
+    )
+
+    fun filterReflectionTransparent(transparent: List<GlesDrawItem<GlesMeshBuffer>>): List<GlesDrawItem<GlesMeshBuffer>> = filterTransparentDrawItemsForReflectionPass(
+        transparentItems = transparent,
+        reflectionCuller = reflectionFrustumCuller,
+        reflectionOnlyLocalIds = waterReflectionOnlyLocalIds,
+        out = reflTransparentScratch,
         allReflectionOnlyLocalIds = reflectionOnlyLocalIds,
     )
 

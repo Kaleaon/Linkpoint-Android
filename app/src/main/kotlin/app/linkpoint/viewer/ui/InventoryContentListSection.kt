@@ -74,6 +74,14 @@ internal fun ColumnScope.InventoryContentListSection(
     libraryPath: List<UUID>,
     onPathChange: (List<UUID>) -> Unit,
     onLibraryPathChange: (List<UUID>) -> Unit,
+    onNavigateToLocation: (InventoryNavigationLocation) -> Unit = { target ->
+        host.inventoryNavigation.navigateToLocation(target)
+        when (target.tab) {
+            InventoryTab.LIBRARY -> onLibraryPathChange(target.path)
+            InventoryTab.ALL -> onPathChange(target.path)
+            else -> Unit
+        }
+    },
     filterQuery: String,
     onFilterQueryChange: (String) -> Unit,
     nowEpochSec: Long,
@@ -270,9 +278,11 @@ internal fun ColumnScope.InventoryContentListSection(
                         folder = f,
                         inv = inv,
                         showLocation = visible.isGlobalSearch,
+                        isOpenSimGrid = isOpenSimGrid,
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = f.id in selectionState.selectedIds,
                         isHighlighted = f.id == highlightedEntryId,
+                        isFocused = f.id == focusedEntryId,
                         busy = mutationBusy,
                         onOpen = {
                             clearActiveSelection()
@@ -285,10 +295,9 @@ internal fun ColumnScope.InventoryContentListSection(
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
                                 val targetPath = inv.navigationPathTo(f.id)
-                                host.inventoryNavigation.navigateToLocation(
+                                onNavigateToLocation(
                                     InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
                                 )
-                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
@@ -322,6 +331,7 @@ internal fun ColumnScope.InventoryContentListSection(
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = i.id in selectionState.selectedIds,
                         isHighlighted = i.id == highlightedEntryId,
+                        isFocused = i.id == focusedEntryId,
                         busy = mutationBusy,
                         enableCrossPaneDrag = enableCrossPaneDrag,
                         onPrimaryTap = { handlePrimaryItemTap(i) },
@@ -368,10 +378,9 @@ internal fun ColumnScope.InventoryContentListSection(
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
                                 val targetPath = inv.navigationPathTo(f.id)
-                                host.inventoryNavigation.navigateToLocation(
+                                onNavigateToLocation(
                                     InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
                                 )
-                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
@@ -463,6 +472,10 @@ internal fun ColumnScope.InventoryContentListSection(
                 },
                 onMove = {
                     showBulkMovePicker = true
+                },
+                onCreateFolderFromSelection = {
+                    bulkCreateFolderName = ""
+                    showBulkCreateFolderDialog = true
                 },
                 onDeleteToTrash = { confirmBulkDelete = true },
                 onRestoreFromTrash = {
@@ -584,6 +597,7 @@ internal fun InventoryBulkActionBar(
     canCopySelection: Boolean,
     onCopySelection: () -> Unit,
     onMove: () -> Unit,
+    onCreateFolderFromSelection: () -> Unit = {},
     onDeleteToTrash: () -> Unit,
     onRestoreFromTrash: () -> Unit,
     onRestoreToWorld: () -> Unit = {},
@@ -714,6 +728,24 @@ internal fun InventoryBulkActionBar(
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.world_inventory_restore_to_world))
+                        }
+                    }
+                    if (capabilities.canCreateFolderFromSelection) {
+                        ThemedButton(
+                            onClick = onCreateFolderFromSelection,
+                            enabled = !busy,
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("inventory_bulk_new_folder"),
+                        ) {
+                            Icon(
+                                LinkpointIcons.Inventory.FolderCreate,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.social_info_new_folder))
                         }
                     }
                     ThemedButton(

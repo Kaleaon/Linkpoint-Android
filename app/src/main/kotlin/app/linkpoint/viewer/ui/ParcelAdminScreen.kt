@@ -33,7 +33,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -52,6 +51,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -312,6 +312,7 @@ private class ParcelAdminScreenState(
     var pendingReturnSelectedIds by mutableStateOf<List<UUID>?>(null)
     var pendingBanTarget by mutableStateOf<PendingParcelBanTarget?>(null)
     var activeTexturePickerTarget by mutableStateOf<ParcelTexturePickerTarget?>(null)
+    var showBudgetInspector by mutableStateOf(false)
     var showEditDetails by mutableStateOf(true)
 
     var landToolMode by mutableStateOf(ParcelLandToolMode.PARCEL_BOUNDS)
@@ -464,6 +465,7 @@ private class ParcelAdminScreenState(
                 } else {
                     liveParcel.snapshotId ?: Messages.NULL_UUID
                 },
+                seeAvatars = if (action == ParcelSaveAction.FLAGS) currentDraft.seeAvatars else liveParcel.seeAvatars,
             )
         if (!sent) {
             retryAction = null
@@ -617,12 +619,6 @@ fun ParcelAdminScreen(host: ViewerHost) {
             hasLandResourcesCap = hasLandResourcesCap,
         )
 
-        DisposableEffect(host.worldInput) {
-            onDispose {
-                host.worldInput.textInputFocused = false
-            }
-        }
-
         LaunchedEffect(activeTab, p?.localId) {
             if (p != null && p.localId >= 0) {
                 when (activeTab) {
@@ -692,9 +688,19 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
         val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
         val screenPadding = LocalLinkpointLook.current.densityTokens.screenPadding
+        val contentWidthPolicy = if (
+            p != null &&
+            activeDraft != null &&
+            activeTab == ParcelAdminTab.TERRAFORM &&
+            landToolMode == ParcelLandToolMode.PARCEL_BOUNDS
+        ) {
+            PanelContentWidthPolicy.FULL_WORKSPACE
+        } else {
+            PanelContentWidthPolicy.READING
+        }
         ResponsiveScreenContainer(
             modifier = Modifier.fillMaxSize(),
-            widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+            widthPolicy = contentWidthPolicy,
             contentPadding = if (hasShellOverlayBottom) {
                 PaddingValues(start = screenPadding, top = screenPadding, end = screenPadding)
             } else {
@@ -721,7 +727,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                     }
                 },
                 fillHeight = true,
-                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+                widthPolicy = contentWidthPolicy,
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
@@ -1065,6 +1071,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 p = p,
                                 activeDraft = activeDraft,
                                 canManage = canManage,
+                                hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
                                 isConnected = isConnected,
                             )
                         }
@@ -1744,6 +1751,7 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
     p: ParcelInfo,
     activeDraft: ParcelEditDraft,
     canManage: Boolean,
+    hasParcelPropertiesUpdateCap: Boolean,
     isConnected: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
@@ -1909,6 +1917,80 @@ private fun ParcelAdminScreenState.PermissionsTabContent(
         onChooseSnapshot = { activeTexturePickerTarget = ParcelTexturePickerTarget.PLACE_SNAPSHOT },
     )
 
+    val seeAvatarsSupported = hasParcelPropertiesUpdateCap && p.haveNewParcelLimitData
+    val seeAvatarsEnabled = canManage && seeAvatarsSupported
+    val seeAvatarsChecked = if (seeAvatarsSupported) activeDraft.seeAvatars else true
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        shape = MaterialTheme.shapes.medium,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier =
+        Modifier
+            .fillMaxWidth()
+            .testTag("parcel_avatar_privacy_card"),
+    ) {
+        Column(
+            modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(LocalLinkpointDensity.current.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.VisibilityOff,
+                    contentDescription = null,
+                    tint = cs.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                ThemedSectionTitle(stringResource(R.string.settings_parcel_admin_avatar_privacy_title))
+            }
+            if (!seeAvatarsSupported) {
+                Text(
+                    text = stringResource(R.string.settings_parcel_admin_see_avatars_unsupported),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("parcel_see_avatars_unsupported_note"),
+                )
+            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.settings_parcel_admin_see_avatars_title),
+                summary = stringResource(R.string.settings_parcel_admin_see_avatars_summary),
+                checked = seeAvatarsChecked,
+                onCheckedChange = { on ->
+                    if (seeAvatarsEnabled) {
+                        draft = activeDraft.withSeeAvatars(on)
+                    }
+                },
+                enabled = seeAvatarsEnabled,
+                modifier = Modifier.testTag("parcel_see_avatars_switch"),
+            )
+            if (seeAvatarsSupported && !seeAvatarsChecked) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    modifier = Modifier.testTag("parcel_see_avatars_private_caption"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.Locked,
+                        contentDescription = null,
+                        tint = cs.primary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_parcel_admin_see_avatars_private_caption),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.primary,
+                    )
+                }
+            }
+        }
+    }
+
     ThemedSectionTitle(stringResource(R.string.world_parcel_section_rights_flags))
     val flagDefs =
         listOf(
@@ -2024,6 +2106,7 @@ private fun ParcelAdminScreenState.ObjectsTabContent(
         onToggleScriptInfo = landResourcesController::toggleScriptInfo,
         landResourcesState = landResourcesController.state,
         onRefreshScriptInfo = landResourcesController.refresh,
+        onOpenBudgetInspector = { showBudgetInspector = true },
     )
 }
 
@@ -2546,21 +2629,33 @@ private fun ParcelAdminScreenState.TerraformTabContent(
             valueRange = 2f..12f,
             unit = SliderValueUnit.METERS,
         )
+        val canTerraform = host.session.canTerraformCurrentParcel(parcel = p, region = region)
         val terraformActionLabel = stringResource(terraformAction.labelRes())
         ThemedButton(
             onClick = {
-                host.session.terraformLand(
+                val applied = host.session.terraformLand(
                     terraformAction,
                     brushSize = brushSize,
                     radiusMeters = brushRadius,
                 )
                 retryAction = null
-                actionFeedback =
+                actionFeedback = if (applied) {
                     AsyncActionFeedback.Success(
                         "Applied $terraformActionLabel brush around avatar.",
                     )
+                } else {
+                    AsyncActionFeedback.Error(
+                        ctx.getString(
+                            if (region?.blockTerraform == true) {
+                                R.string.world_terrain_sculpt_blocked_region
+                            } else {
+                                R.string.world_terrain_sculpt_blocked_parcel
+                            },
+                        ),
+                    )
+                }
             },
-            enabled = canManage,
+            enabled = canTerraform,
             modifier =
             Modifier
                 .fillMaxWidth()
@@ -2589,7 +2684,7 @@ private fun ParcelAdminScreenState.TerraformTabContent(
                 )
             },
             variant = ThemedButtonVariant.OUTLINED,
-            enabled = canManage && isConnected,
+            enabled = canTerraform && isConnected,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -2603,9 +2698,27 @@ private fun ParcelAdminScreenState.TerraformTabContent(
             Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
             Text(stringResource(R.string.settings_parcel_admin_undo_terrain))
         }
+        ThemedButton(
+            onClick = {
+                val _ = host.requestAppNavigation(
+                    tab = "WORLD",
+                    clearMoreScreen = true,
+                    worldTool = ActiveWorldTool.TERRAIN_SCULPT.name,
+                )
+            },
+            variant = ThemedButtonVariant.TONAL,
+            enabled = isConnected,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_terraform_open_3d_sculpt"),
+        ) {
+            Text(stringResource(R.string.world_terrain_sculpt_open_3d_button))
+        }
     }
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ParcelAdminScreenState.ConfirmationDialogs(
     p: ParcelInfo?,
@@ -2651,6 +2764,23 @@ private fun ParcelAdminScreenState.ConfirmationDialogs(
                 }
             },
         )
+    }
+
+    if (showBudgetInspector) {
+        app.linkpoint.viewer.ui.components.ThemedBottomSheet(
+            onDismissRequest = { showBudgetInspector = false },
+            title = stringResource(R.string.world_parcel_budget_title),
+            closeTestTag = "parcel_budget_inspector_close_btn",
+            scrollableBody = false,
+            archetype = app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype.CONTENT_READER,
+            modifier = Modifier.testTag("parcel_budget_inspector_sheet"),
+        ) {
+            ParcelBudgetInspectorSheet(
+                host = host,
+                onClose = { showBudgetInspector = false },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 
     val returnTypeToConfirm = pendingReturnType
@@ -2777,7 +2907,8 @@ internal fun ParcelBoundsSelectorSection(
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
     val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
-    val terrainTile by host.terrainTileBitmap.collectAsStateWithLifecycle()
+    val terrainTileBitmap by host.terrainTileBitmap.collectAsStateWithLifecycle()
+    val terrainTile = remember(terrainTileBitmap) { terrainTileBitmap?.asImageBitmap() }
     val canDivideOrJoin = remember(parcel, groups, estateCovenant, host.session.selfId) {
         host.session.canDivideOrJoinParcel(parcel)
     }

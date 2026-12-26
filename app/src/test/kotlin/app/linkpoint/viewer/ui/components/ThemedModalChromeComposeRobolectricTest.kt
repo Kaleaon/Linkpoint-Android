@@ -1019,4 +1019,74 @@ class ThemedModalChromeComposeRobolectricTest {
             0.5f,
         )
     }
+
+    @Test
+    fun lcarsFocusableHeaderAppliesInsetPaddingAndFocusInLtrAndRtl() {
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        val headerFocusRequester = FocusRequester()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("lcars_tng"),
+                    layout = LayoutPacks.LCARS,
+                ) {
+                    Column {
+                        Text(
+                            text = "LCARS TELEMETRY OVERRIDE",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.testTag("lcars_header_unpadded_ref"),
+                        )
+                        Text(
+                            text = "LCARS TELEMETRY OVERRIDE",
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier
+                                .linkpointFocusableHeader(headerFocusRequester)
+                                .testTag("lcars_header_padded"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val expectedHorizontalDelta = AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING * 2
+        val expectedVerticalDelta = AccessibleControlsDefaults.FOCUSABLE_HEADER_VERTICAL_PADDING * 2
+
+        for (direction in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            layoutDirection = direction
+            composeRule.runOnIdle {
+                headerFocusRequester.requestFocus()
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule
+                .onNode(isHeading() and isFocusable())
+                .assertIsFocused()
+
+            val unpaddedBounds = composeRule
+                .onNodeWithTag("lcars_header_unpadded_ref")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val paddedBounds = composeRule
+                .onNodeWithTag("lcars_header_padded")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+
+            val widthDelta = (paddedBounds.right - paddedBounds.left) - (unpaddedBounds.right - unpaddedBounds.left)
+            val heightDelta = (paddedBounds.bottom - paddedBounds.top) - (unpaddedBounds.bottom - unpaddedBounds.top)
+
+            assertEquals(
+                "LCARS focusable header width delta in $direction must match 2x horizontal inset padding",
+                expectedHorizontalDelta.value,
+                widthDelta.value,
+                1f,
+            )
+            assertEquals(
+                "LCARS focusable header height delta in $direction must match 2x vertical inset padding",
+                expectedVerticalDelta.value,
+                heightDelta.value,
+                1f,
+            )
+        }
+    }
 }

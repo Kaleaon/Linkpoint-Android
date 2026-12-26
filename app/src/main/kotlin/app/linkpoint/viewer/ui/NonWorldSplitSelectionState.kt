@@ -1,15 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import app.linkpoint.core.model.ChatEntry
+import app.linkpoint.core.model.ChatKind
+import app.linkpoint.core.model.ConferenceChatEntry
+import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.model.PaymentNotice
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AreaSearchItem
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistType
@@ -42,6 +48,89 @@ internal fun ChatDetailSelection.draftStorageKey(): String = when (this) {
     is ChatDetailSelection.Im -> "im:$peerId"
     is ChatDetailSelection.Conference -> "conference:$sessionId"
     is ChatDetailSelection.Group -> "group:$groupId"
+}
+
+/** Default maximum number of recent messages displayed by [ChatDetailInspector]. */
+internal const val DEFAULT_CHAT_DETAIL_MESSAGE_LIMIT = 8
+
+/** Lightweight, immutable display model for a message rendered in [ChatDetailInspector]. */
+@Immutable
+internal data class ChatDetailMessage(
+    val fromName: String,
+    val text: String,
+    val timestampMs: Long,
+)
+
+/**
+ * Resolves up to [maxMessages] most recent messages in chronological order for [selection] across
+ * local/IM [chat], [conferenceChat], and [groupChat] streams.
+ *
+ * One-to-one IM threads derive their session key via [Messages.imSessionId] when [selfId] is
+ * available, falling back safely to [ChatDetailSelection.Im.peerId] when disconnected.
+ */
+internal fun selectChatDetailMessages(
+    selection: ChatDetailSelection,
+    chat: List<ChatEntry>,
+    conferenceChat: Map<UUID, List<ConferenceChatEntry>>,
+    groupChat: Map<UUID, List<GroupChatEntry>>,
+    selfId: UUID?,
+    maxMessages: Int = DEFAULT_CHAT_DETAIL_MESSAGE_LIMIT,
+): List<ChatDetailMessage> {
+    if (maxMessages <= 0) return emptyList()
+    return when (selection) {
+        ChatDetailSelection.Local ->
+            chat
+                .asSequence()
+                .filter { it.kind == ChatKind.LOCAL || it.kind == ChatKind.OBJECT_IM }
+                .toList()
+                .takeLast(maxMessages)
+                .map { entry ->
+                    ChatDetailMessage(
+                        fromName = entry.fromName,
+                        text = entry.text,
+                        timestampMs = entry.timestampMs,
+                    )
+                }
+
+        is ChatDetailSelection.Im -> {
+            val expectedSessionId = selfId?.let { Messages.imSessionId(it, selection.peerId) }
+                ?: selection.peerId
+            chat
+                .asSequence()
+                .filter { it.kind == ChatKind.IM && it.sessionId == expectedSessionId }
+                .toList()
+                .takeLast(maxMessages)
+                .map { entry ->
+                    ChatDetailMessage(
+                        fromName = entry.fromName,
+                        text = entry.text,
+                        timestampMs = entry.timestampMs,
+                    )
+                }
+        }
+
+        is ChatDetailSelection.Conference -> conferenceChat[selection.sessionId]
+            .orEmpty()
+            .takeLast(maxMessages)
+            .map { entry ->
+                ChatDetailMessage(
+                    fromName = entry.fromName,
+                    text = entry.text,
+                    timestampMs = entry.timestampMs,
+                )
+            }
+
+        is ChatDetailSelection.Group -> groupChat[selection.groupId]
+            .orEmpty()
+            .takeLast(maxMessages)
+            .map { entry ->
+                ChatDetailMessage(
+                    fromName = entry.fromName,
+                    text = entry.text,
+                    timestampMs = entry.timestampMs,
+                )
+            }
+    }
 }
 
 /** One-shot request from [InventoryDetailInspector] asking [InventoryScreen] to open an item. */

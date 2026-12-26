@@ -60,6 +60,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
@@ -73,6 +74,9 @@ class MeshUploadStudioComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     private val sampleColladaBytes: ByteArray =
         """
@@ -224,15 +228,7 @@ class MeshUploadStudioComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("mesh_studio_summary_strip").assertIsDisplayed()
 
         // Capture screenshot of the LOD tab + pinned fee tray for visual verification
-        val captureResult = runCatching {
-            val bitmap = composeRule.onNodeWithTag("studio_capture_root").captureToImage().asAndroidBitmap()
-            FileOutputStream(File("/tmp/mesh_upload_studio_lod.png")).use { out ->
-                val _ = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-        }
-        captureResult.exceptionOrNull()?.let { err ->
-            System.err.println("Screenshot capture skipped: ${err::class.simpleName}: ${err.message}")
-        }
+        captureRootScreenshot("studio_capture_root", "mesh_upload_studio_lod.png")
 
         // Decrease Medium LOD triangle limit -> invalidates quote and re-encodes
         val _ = composeRule.onNodeWithTag("mesh_lod_dec_medium").performClick()
@@ -552,7 +548,7 @@ class MeshUploadStudioComposeRobolectricTest {
 
         val summaryNode = composeRule.onNodeWithTag("mesh_studio_summary_strip").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
         assertTrue("Summary strip overflows 320dp viewport", summaryNode.boundsInRoot.right <= rootBounds.right + 1f)
-        captureRootScreenshot("studio_reflow_root", "/tmp/mesh_upload_studio_lod_200pct.png")
+        captureRootScreenshot("studio_reflow_root", "mesh_upload_studio_lod_200pct.png")
 
         // Verify Physics tab reflow and unclipped telemetry
         val _ = composeRule.onNodeWithTag("mesh_studio_tab_physics").performScrollTo().performClick()
@@ -561,7 +557,7 @@ class MeshUploadStudioComposeRobolectricTest {
         val physTelemetry = composeRule.onNodeWithTag("mesh_physics_telemetry_row").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
         assertTrue("Physics dropdown overflows 320dp viewport", physDropdown.boundsInRoot.right <= rootBounds.right + 1f)
         assertTrue("Physics telemetry overflows 320dp viewport", physTelemetry.boundsInRoot.right <= rootBounds.right + 1f)
-        captureRootScreenshot("studio_reflow_root", "/tmp/mesh_upload_studio_physics_200pct.png")
+        captureRootScreenshot("studio_reflow_root", "mesh_upload_studio_physics_200pct.png")
 
         // Verify Options tab scale stepper reflow and >= 48.dp touch targets
         val _ = composeRule.onNodeWithTag("mesh_studio_tab_options").performScrollTo().performClick()
@@ -574,7 +570,51 @@ class MeshUploadStudioComposeRobolectricTest {
         assertTrue("Scale stepper buttons overlap readout", scaleDecNode.boundsInRoot.right <= scaleValNode.boundsInRoot.left + 1f)
         assertTrue("Scale readout overlaps increase button", scaleValNode.boundsInRoot.right <= scaleIncNode.boundsInRoot.left + 1f)
         assertTrue("Scale stepper overflows 320dp viewport", scaleIncNode.boundsInRoot.right <= rootBounds.right + 1f)
-        captureRootScreenshot("studio_reflow_root", "/tmp/mesh_upload_studio_options_200pct.png")
+        captureRootScreenshot("studio_reflow_root", "mesh_upload_studio_options_200pct.png")
+    }
+
+    @Test
+    fun transcodeEmbeddedTextureToJ2cConvertsPngAndJpegAndRejectsCorruptBytes() {
+        val srcBitmap = Bitmap.createBitmap(12, 10, Bitmap.Config.ARGB_8888)
+        for (y in 0 until 10) {
+            for (x in 0 until 12) {
+                srcBitmap.setPixel(x, y, android.graphics.Color.argb(255, (x * 20) and 0xFF, (y * 25) and 0xFF, 128))
+            }
+        }
+        val pngBytes = java.io.ByteArrayOutputStream().use { out ->
+            val _ = srcBitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.toByteArray()
+        }
+        val jpegBytes = java.io.ByteArrayOutputStream().use { out ->
+            val _ = srcBitmap.compress(Bitmap.CompressFormat.JPEG, 90, out)
+            out.toByteArray()
+        }
+        srcBitmap.recycle()
+
+        val j2cFromPng = transcodeEmbeddedTextureToJ2c(pngBytes, index = 0)
+        assertTrue("PNG must transcode to JPEG2000 SOC header", app.linkpoint.core.scene.MeshUploadEncoder.isJpeg2000Codestream(j2cFromPng))
+        val decodedPng = app.linkpoint.core.image.J2kDecoder.decode(j2cFromPng)
+        assertTrue("Encoded width must be power of two <= 1024", decodedPng.width in 4..1024 && (decodedPng.width and (decodedPng.width - 1)) == 0)
+        assertTrue("Encoded height must be power of two <= 1024", decodedPng.height in 4..1024 && (decodedPng.height and (decodedPng.height - 1)) == 0)
+
+        val j2cFromJpeg = transcodeEmbeddedTextureToJ2c(jpegBytes, index = 1)
+        assertTrue("JPEG must transcode to JPEG2000 SOC header", app.linkpoint.core.scene.MeshUploadEncoder.isJpeg2000Codestream(j2cFromJpeg))
+        val decodedJpeg = app.linkpoint.core.image.J2kDecoder.decode(j2cFromJpeg)
+        assertTrue("Encoded width must be power of two <= 1024", decodedJpeg.width in 4..1024 && (decodedJpeg.width and (decodedJpeg.width - 1)) == 0)
+        assertTrue("Encoded height must be power of two <= 1024", decodedJpeg.height in 4..1024 && (decodedJpeg.height and (decodedJpeg.height - 1)) == 0)
+
+        // Already-valid .j2c passes through without re-encoding
+        val passthrough = transcodeEmbeddedTextureToJ2c(j2cFromPng, index = 2)
+        assertTrue("Already-valid .j2c must pass through untouched", passthrough === j2cFromPng)
+
+        // Corrupt image bytes fail cleanly with descriptive IllegalArgumentException
+        val corruptError = org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            val _ = transcodeEmbeddedTextureToJ2c(byteArrayOf(0x01, 0x02, 0x03, 0x04), index = 0)
+        }
+        assertTrue(
+            "Corrupt texture error must be descriptive: ${corruptError.message}",
+            corruptError.message.orEmpty().contains("embedded texture", ignoreCase = true),
+        )
     }
 
     private fun hasSelectableGroupAncestor(node: SemanticsNode): Boolean {
@@ -588,15 +628,16 @@ class MeshUploadStudioComposeRobolectricTest {
         return false
     }
 
-    private fun captureRootScreenshot(tag: String, outputPath: String) {
+    private fun captureRootScreenshot(tag: String, fileName: String) {
+        val outputFile = tempFolder.newFile(fileName)
         val result = runCatching {
             val bitmap = composeRule.onNodeWithTag(tag).captureToImage().asAndroidBitmap()
-            FileOutputStream(File(outputPath)).use { out ->
+            FileOutputStream(outputFile).use { out ->
                 val _ = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
         }
         result.exceptionOrNull()?.let { err ->
-            System.err.println("Screenshot capture skipped for $outputPath: ${err::class.simpleName}: ${err.message}")
+            System.err.println("Screenshot capture skipped for ${outputFile.absolutePath}: ${err::class.simpleName}: ${err.message}")
         }
     }
 }

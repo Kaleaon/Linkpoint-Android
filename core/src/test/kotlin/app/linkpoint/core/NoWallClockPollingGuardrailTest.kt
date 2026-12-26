@@ -114,6 +114,51 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
+    fun rejectsCountDownLatchAwaitPollingLoopsAndAllowsSingleCallLatchAwait() {
+        val badSample =
+            """
+            package app.linkpoint.core
+            import java.util.concurrent.CountDownLatch
+            import java.util.concurrent.TimeUnit
+            class BadLatchPollingTest {
+                fun wallClockLatchPolling(latch: CountDownLatch) {
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                    while (!ready && System.nanoTime() < deadline) {
+                        val _ = latch.await(50, TimeUnit.MILLISECONDS)
+                    }
+                }
+                fun counterBoundedLatchPolling(latch: CountDownLatch) {
+                    var attempts = 0
+                    while (!ready && attempts < 20) {
+                        val _ = latch.await(25L, TimeUnit.MILLISECONDS)
+                        attempts++
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val badViolations = WallClockPollingScanner.scanSource("BadLatchPollingTest.kt", badSample)
+        assertEquals("Expected wall-clock and counter-bounded latch polling violations: $badViolations", 2, badViolations.size)
+        assertEquals(1, badViolations.count { it.reason.contains("Wall-clock polling loop") })
+        assertEquals(1, badViolations.count { it.reason.contains("Counter-bounded polling loop") })
+
+        val goodSample =
+            """
+            package app.linkpoint.core
+            import java.util.concurrent.CountDownLatch
+            import java.util.concurrent.TimeUnit
+            class GoodLatchWaitTest {
+                fun singleCallLatchWait(latch: CountDownLatch) {
+                    assertTrue(latch.await(5, TimeUnit.SECONDS))
+                }
+            }
+            """.trimIndent()
+
+        val goodViolations = WallClockPollingScanner.scanSource("GoodLatchWaitTest.kt", goodSample)
+        assertTrue("Single-call latch.await(5, TimeUnit.SECONDS) must not be flagged: $goodViolations", goodViolations.isEmpty())
+    }
+
+    @Test
     fun rejectsNestedParenAndMultilineWhilePollingLoops() {
         val sample =
             """

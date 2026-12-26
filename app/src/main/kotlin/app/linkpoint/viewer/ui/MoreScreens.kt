@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -802,7 +801,7 @@ fun MoreScreen(
                                 }
                                 if (sectionTiles.isNotEmpty()) {
                                     val sectionElevation =
-                                        if (navChrome == NavChrome.SKEUOMORPH) {
+                                        if (navChrome == NavChrome.SKEUOMORPH || navChrome == NavChrome.MAC_AQUA) {
                                             look.cardElevation
                                         } else {
                                             0.dp
@@ -1019,7 +1018,7 @@ private fun MoreHubTile(
         )
     }
     val tileElevation =
-        if (navChrome == NavChrome.SKEUOMORPH) {
+        if (navChrome == NavChrome.SKEUOMORPH || navChrome == NavChrome.MAC_AQUA) {
             look.cardElevation
         } else {
             0.dp
@@ -1073,6 +1072,7 @@ private fun MoreHubTile(
                     containerColor = tileSurfaceColor,
                     colorScheme = cs,
                     cutSize = 5.dp,
+                    highContrast = LocalLinkpointLook.current.highContrast,
                 )
             }
 
@@ -1204,23 +1204,7 @@ private fun MoreSubscreenContent(
 
         MoreScreen.GESTURES -> GesturesScreen(host)
 
-        MoreScreen.AREA_SEARCH -> {
-            val densityTokens = LocalLinkpointLook.current.densityTokens
-            val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-            ResponsiveScreenContainer(
-                contentPadding = if (hasShellOverlayBottom) {
-                    PaddingValues(
-                        start = densityTokens.screenPadding,
-                        top = densityTokens.screenPadding,
-                        end = densityTokens.screenPadding,
-                    )
-                } else {
-                    null
-                },
-            ) {
-                AreaSearchPanel(host = host)
-            }
-        }
+        MoreScreen.AREA_SEARCH -> AreaSearchWorkspaceHost(host = host, useDefaultPaddingWithoutShellOverlay = true)
 
         MoreScreen.GROUPS -> GroupsScreen(host)
 
@@ -1719,6 +1703,7 @@ internal fun MoreProfileCard(
                 Modifier.artDecoSteppedFrame(
                     metallic = LocalLinkpoint.current.metallic,
                     fallbackAccent = cs.primary,
+                    surfaceBackground = hubChrome.profileSurfaceColor,
                 )
             }
 
@@ -1759,6 +1744,7 @@ internal fun MoreProfileCard(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = hubChrome.profileSurfaceColor,
+                    highContrast = look.highContrast,
                 )
                 Modifier.cyberpunkTacticalFrame(
                     borderColor = tactical.border,
@@ -1800,6 +1786,7 @@ internal fun MoreProfileCard(
         }
     val profileElevation =
         when (look.previewCardChrome) {
+            PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.SKEUOMORPH_TACTILE,
             PreviewCardChrome.STARGATE_COMMAND,
             PreviewCardChrome.CYBERPUNK_CHAMFER,
@@ -1817,7 +1804,7 @@ internal fun MoreProfileCard(
         contentColor = if (isFrostedProfile) look.liquidGlassForeground else null,
         border = profileCardBorder,
         useDefaultBorder = false,
-        applySurfaceTreatment = false,
+        applySurfaceTreatment = look.previewCardChrome == PreviewCardChrome.MAC_AQUA_PINSTRIPE,
         tonalElevation = profileElevation,
         shadowElevation = profileElevation,
         modifier =

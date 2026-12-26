@@ -371,7 +371,7 @@ internal fun resolveLinkpointSnackbarStyle(
         )
         look.borderStroke(color = safeColor, width = stroke.width)
     }
-    val border = resolveStargateChromeFramingSpec(
+    val border = resolveChromeSurfaceFramingSpec(
         pack = pack,
         colorScheme = colorScheme,
         containerColor = containerColor,
@@ -379,6 +379,7 @@ internal fun resolveLinkpointSnackbarStyle(
         chamferSize = 8.dp,
         strokeWidth = 1.25.dp,
         showChevronNotches = false,
+        showTopEdgeTicks = false,
     ).surfaceBorder
     val elevation = when (look.overlayShadowPolicy) {
         ShadowPolicy.NONE -> 0.dp
@@ -503,13 +504,15 @@ fun LinkpointSnackbarHost(
                     .fillMaxWidth()
                     // guardrail-allow-literal-padding: snackbar surface clearance invariant across IME and nav bar insets
                     .padding(12.dp)
-                    .stargateChromeSurfaceFrame(
+                    .rememberChromeSurfaceFrame(
                         pack = pack,
                         colorScheme = cs,
                         containerColor = style.containerColor,
                         chamferSize = 8.dp,
                         strokeWidth = 1.25.dp,
                         showChevronNotches = false,
+                        showTopEdgeTicks = false,
+                        includeCyberpunkCornerTicks = true,
                     )
                     .testTag("linkpoint_snackbar_surface"),
             ) {

@@ -48,6 +48,7 @@ import app.linkpoint.viewer.land.LandWatchdogTimeFormat
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDateTimePickerRow
@@ -745,6 +746,7 @@ internal fun ParcelGeneralLandWatchdogAction(host: ViewerHost) {
         ThemedDialog(
             title = stringResource(R.string.land_watchdog_panel_title),
             onDismissRequest = { showLandWatchdogDialog = false },
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
             modifier = Modifier.testTag("parcel_land_watchdog_dialog"),
             confirmButton = {
                 ThemedButton(

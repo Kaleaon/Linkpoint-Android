@@ -1,18 +1,26 @@
 package app.linkpoint.viewer.ui
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
+import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -20,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Locale
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -193,5 +202,60 @@ class LocalTypingIndicatorRobolectricTest {
         setLocalTypingPeers(host.session, emptyMap())
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("local_typing_indicator").assertDoesNotExist()
+    }
+
+    @Test
+    fun nameplateSubtitleUsesLocalizedTypingStringResourceAndOverlayRendersTypingNameplate() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val englishFormat = app.getString(R.string.world_nameplate_distance_typing)
+        assertEquals("8.2 m · typing…", formatAvatarNameplateSubtitle("8.2 m", isTyping = true, distanceTypingFormat = englishFormat))
+        assertEquals("8.2 m", formatAvatarNameplateSubtitle("8.2 m", isTyping = false, distanceTypingFormat = englishFormat))
+        assertNull(formatAvatarNameplateSubtitle(null, isTyping = true, distanceTypingFormat = englishFormat))
+        assertNull(formatAvatarNameplateSubtitle("", isTyping = true, distanceTypingFormat = englishFormat))
+
+        val germanConfig = Configuration(app.resources.configuration).apply { setLocale(Locale.GERMAN) }
+        val germanFormat = app.createConfigurationContext(germanConfig).getString(R.string.world_nameplate_distance_typing)
+        assertEquals("8.2 m · tippt…", formatAvatarNameplateSubtitle("8.2 m", isTyping = true, distanceTypingFormat = germanFormat))
+
+        val avatarId = UUID.randomUUID()
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 101L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "Aria Vance",
+                    secondaryText = "8.2 m",
+                    screenX = 160f,
+                    screenY = 200f,
+                    distanceMeters = 8.2f,
+                    avatarFullId = avatarId,
+                    isTyping = true,
+                ),
+                ProjectedWorldLabel(
+                    localId = 101L,
+                    kind = ProjectedWorldLabelKind.CHAT_BUBBLE,
+                    text = "Setting up the lights",
+                    secondaryText = null,
+                    screenX = 160f,
+                    screenY = 170f,
+                    distanceMeters = 8.2f,
+                    avatarFullId = avatarId,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(320.dp)) {
+                    ProjectedWorldLabelOverlay(
+                        labelsFlow = labelsFlow,
+                        visible = true,
+                        allowAvatarNames = true,
+                        allowChatBubbles = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
     }
 }

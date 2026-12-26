@@ -529,7 +529,21 @@ data class GltfMaterial(
         }.toString()
     }
 
+    /**
+     * Wrap [toGltfJson] inside Second Life's binary LLSD material asset envelope
+     * (`version = "1.1"`, `type = "GLTF 2.0"`, `data = <glTF JSON>`), the inverse of
+     * [parseAsset] and the payload uploaded via `UpdateMaterialAgentInventory`.
+     */
+    fun encodeAsset(): ByteArray = LlsdBinary.encode(
+        mapOf(
+            "version" to ASSET_VERSION,
+            "type" to ASSET_TYPE,
+            "data" to toGltfJson(),
+        ),
+    )
+
     companion object {
+        const val ASSET_VERSION = "1.1"
         const val ASSET_TYPE = "GLTF 2.0"
         const val DEFAULT_IOR = 1.5f
         val ACCEPTED_ASSET_VERSIONS = setOf("1.0", "1.1")

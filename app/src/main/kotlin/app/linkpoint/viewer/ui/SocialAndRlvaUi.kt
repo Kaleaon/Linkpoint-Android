@@ -3,6 +3,9 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +14,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.StopCircle
@@ -21,6 +26,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -28,11 +37,20 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.LovenseConfig
 import app.linkpoint.core.tools.LovenseStatusSnapshot
+import app.linkpoint.core.tools.RlvaAuditEntry
+import app.linkpoint.core.tools.RlvaAuditOutcome
+import app.linkpoint.core.tools.RlvaCommandCategory
+import app.linkpoint.core.tools.RlvaEngine
+import app.linkpoint.core.tools.RlvaRestriction
+import app.linkpoint.core.tools.RlvaTrustPolicy
+import app.linkpoint.core.tools.RlvaTrustPreset
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -41,36 +59,142 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.ThemedTab
+import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import java.util.UUID
 
+/** Tab destinations inside the unified RLVa Safety Hub. */
+enum class RlvaHubTab {
+    ACTIVE_LOCKS,
+    TRUST_POLICIES,
+    COMMAND_LOG,
+}
+
+@Composable
+internal fun rlvaPresetDisplayName(preset: RlvaTrustPreset): String = when (preset) {
+    RlvaTrustPreset.STRICT_OWNER_ONLY -> stringResource(R.string.social_rlva_preset_strict_owner_only)
+    RlvaTrustPreset.FURNITURE_SAFE -> stringResource(R.string.social_rlva_preset_furniture_safe)
+    RlvaTrustPreset.ROLEPLAY_RELAY -> stringResource(R.string.social_rlva_preset_roleplay_relay)
+    RlvaTrustPreset.CUSTOM -> stringResource(R.string.social_rlva_preset_custom)
+}
+
+@Composable
+private fun rlvaPresetDescription(preset: RlvaTrustPreset): String = when (preset) {
+    RlvaTrustPreset.STRICT_OWNER_ONLY -> stringResource(R.string.social_rlva_preset_strict_owner_only_desc)
+    RlvaTrustPreset.FURNITURE_SAFE -> stringResource(R.string.social_rlva_preset_furniture_safe_desc)
+    RlvaTrustPreset.ROLEPLAY_RELAY -> stringResource(R.string.social_rlva_preset_roleplay_relay_desc)
+    RlvaTrustPreset.CUSTOM -> stringResource(R.string.social_rlva_preset_custom_desc)
+}
+
+@Composable
+private fun rlvaCategoryLabel(category: RlvaCommandCategory): String = when (category) {
+    RlvaCommandCategory.MOVEMENT_AND_SIT -> stringResource(R.string.social_rlva_cat_movement_sit)
+    RlvaCommandCategory.TELEPORT_AND_MAP -> stringResource(R.string.social_rlva_cat_teleport_map)
+    RlvaCommandCategory.OUTFIT_AND_INVENTORY -> stringResource(R.string.social_rlva_cat_outfit_inventory)
+    RlvaCommandCategory.CHAT_AND_IM -> stringResource(R.string.social_rlva_cat_chat_im)
+    RlvaCommandCategory.CAMERA_AND_VISION -> stringResource(R.string.social_rlva_cat_camera_vision)
+    RlvaCommandCategory.WORLD_AND_ENVIRONMENT -> stringResource(R.string.social_rlva_cat_world_environment)
+}
+
+@Composable
+private fun rlvaCategorySummary(category: RlvaCommandCategory): String = when (category) {
+    RlvaCommandCategory.MOVEMENT_AND_SIT -> stringResource(R.string.social_rlva_cat_movement_sit_desc)
+    RlvaCommandCategory.TELEPORT_AND_MAP -> stringResource(R.string.social_rlva_cat_teleport_map_desc)
+    RlvaCommandCategory.OUTFIT_AND_INVENTORY -> stringResource(R.string.social_rlva_cat_outfit_inventory_desc)
+    RlvaCommandCategory.CHAT_AND_IM -> stringResource(R.string.social_rlva_cat_chat_im_desc)
+    RlvaCommandCategory.CAMERA_AND_VISION -> stringResource(R.string.social_rlva_cat_camera_vision_desc)
+    RlvaCommandCategory.WORLD_AND_ENVIRONMENT -> stringResource(R.string.social_rlva_cat_world_environment_desc)
+}
+
+@Composable
+private fun rlvaRestrictionDescription(behaviour: String): String = when (behaviour.lowercase()) {
+    "unsit" -> stringResource(R.string.social_rlva_desc_unsit)
+    "sit" -> stringResource(R.string.social_rlva_desc_sit)
+    "sitground" -> stringResource(R.string.social_rlva_desc_sitground)
+    "fly" -> stringResource(R.string.social_rlva_desc_fly)
+    "alwaysrun" -> stringResource(R.string.social_rlva_desc_alwaysrun)
+    "temprun" -> stringResource(R.string.social_rlva_desc_temprun)
+    "standtp" -> stringResource(R.string.social_rlva_desc_standtp)
+    "sittp" -> stringResource(R.string.social_rlva_desc_sittp)
+    "tplure" -> stringResource(R.string.social_rlva_desc_tplure)
+    "tplm" -> stringResource(R.string.social_rlva_desc_tplm)
+    "tploc" -> stringResource(R.string.social_rlva_desc_tploc)
+    "showworldmap" -> stringResource(R.string.social_rlva_desc_showworldmap)
+    "showminimap" -> stringResource(R.string.social_rlva_desc_showminimap)
+    "showloc" -> stringResource(R.string.social_rlva_desc_showloc)
+    "showinv" -> stringResource(R.string.social_rlva_desc_showinv)
+    "detach" -> stringResource(R.string.social_rlva_desc_detach)
+    "remattach" -> stringResource(R.string.social_rlva_desc_remattach)
+    "addattach" -> stringResource(R.string.social_rlva_desc_addattach)
+    "remoutfit" -> stringResource(R.string.social_rlva_desc_remoutfit)
+    "addoutfit" -> stringResource(R.string.social_rlva_desc_addoutfit)
+    "share" -> stringResource(R.string.social_rlva_desc_share)
+    "sendchat" -> stringResource(R.string.social_rlva_desc_sendchat)
+    "recvchat" -> stringResource(R.string.social_rlva_desc_recvchat)
+    "sendim" -> stringResource(R.string.social_rlva_desc_sendim)
+    "recvim" -> stringResource(R.string.social_rlva_desc_recvim)
+    "shownames", "shownametags" -> stringResource(R.string.social_rlva_desc_shownames)
+    "camunlock" -> stringResource(R.string.social_rlva_desc_camunlock)
+    "camdistmin", "camdistmax", "camzoommin", "camzoommax" -> stringResource(R.string.social_rlva_desc_camdist)
+    "setsphere" -> stringResource(R.string.social_rlva_desc_setsphere)
+    "setenv" -> stringResource(R.string.social_rlva_desc_setenv)
+    "rez" -> stringResource(R.string.social_rlva_desc_rez)
+    "fartouch" -> stringResource(R.string.social_rlva_desc_fartouch)
+    "showhud" -> stringResource(R.string.social_rlva_desc_showhud)
+    "touchhud", "touchall" -> stringResource(R.string.social_rlva_desc_touchhud)
+    else -> stringResource(R.string.social_rlva_desc_generic)
+}
+
 /**
- * Audit panel showing active Firestorm-compatible RLVa restrictions grouped by issuing object,
- * with a one-tap emergency clear button. RLVa is strictly OFF by default in Settings.
+ * Unified three-tab **RLVa Safety Hub** (`Active Locks`, `Trust Policies`, `Command Log`)
+ * with per-object release, plain-language lock descriptions, granular trust policy toggles,
+ * auditable command diagnostics, and a persistent safe-word emergency release footer.
+ * RLVa is strictly OFF by default in Settings.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RlvaAuditSheet(
     host: ViewerHost,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     embeddedInSheet: Boolean = false,
+    initialTab: RlvaHubTab = RlvaHubTab.ACTIVE_LOCKS,
 ) {
     val enabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val restrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val auditLog by host.session.rlvaAuditLog.collectAsStateWithLifecycle()
+    val trustPolicy by host.rlvaTrustPolicy.collectAsStateWithLifecycle()
+    val trustedOwners by host.rlvaTrustedOwners.collectAsStateWithLifecycle()
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    var selectedTab by rememberSaveable(initialTab) { mutableStateOf(initialTab) }
+
+    val activePresetLabel = rlvaPresetDisplayName(trustPolicy.preset)
+    val activeCountSubtitle = pluralStringResource(
+        R.plurals.social_rlva_audit_panel_subtitle_active,
+        restrictions.size,
+        restrictions.size,
+    )
+    val blockedCount = remember(auditLog) {
+        auditLog.count { it.outcome != RlvaAuditOutcome.APPLIED }
+    }
 
     ThemedToolPanel(
-        title = stringResource(R.string.social_rlva_audit_panel_title),
+        title = stringResource(R.string.social_rlva_hub_title),
         subtitle = if (!enabled) {
             stringResource(R.string.social_rlva_audit_panel_subtitle_off)
         } else {
-            pluralStringResource(R.plurals.social_rlva_audit_panel_subtitle_active, restrictions.size, restrictions.size)
+            stringResource(R.string.social_rlva_hub_subtitle_with_policy, activeCountSubtitle, activePresetLabel)
         },
         accentColor = if (restrictions.isNotEmpty()) cs.tertiary else cs.primary,
         onClose = onClose,
@@ -78,19 +202,17 @@ fun RlvaAuditSheet(
         modifier = modifier.testTag("rlva_audit_sheet"),
         footer = if (enabled) {
             {
-                if (restrictions.isNotEmpty()) {
-                    ThemedHudChip(
-                        label = stringResource(R.string.social_rlva_emergency_clear_all),
-                        icon = Icons.Filled.LockOpen,
-                        active = true,
-                        accent = cs.error,
-                        onClick = {
-                            host.session.rlva.clearAll()
-                            host.session.setRlvaEnabled(enabled)
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("rlva_emergency_clear"),
-                    )
-                }
+                ThemedHudChip(
+                    label = stringResource(R.string.social_rlva_emergency_clear_all),
+                    icon = Icons.Filled.LockOpen,
+                    active = true,
+                    accent = cs.error,
+                    onClick = { host.clearAllRlvaRestrictions() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("rlva_emergency_clear"),
+                )
 
                 ThemedHudChip(
                     label = stringResource(R.string.social_rlva_disable),
@@ -99,7 +221,10 @@ fun RlvaAuditSheet(
                         host.setRlvaEnabled(false)
                         onClose()
                     },
-                    modifier = Modifier.fillMaxWidth().testTag("rlva_disable_button"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("rlva_disable_button"),
                 )
             }
         } else {
@@ -115,15 +240,125 @@ fun RlvaAuditSheet(
             return@ThemedToolPanel
         }
 
-        if (restrictions.isEmpty()) {
+        ThemedTabRow(
+            selectedTabIndex = selectedTab.ordinal,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("rlva_hub_tab_row"),
+        ) {
+            ThemedTab(
+                selected = selectedTab == RlvaHubTab.ACTIVE_LOCKS,
+                onClick = { selectedTab = RlvaHubTab.ACTIVE_LOCKS },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("rlva_hub_tab_locks"),
+                text = {
+                    Text(
+                        text = stringResource(R.string.social_rlva_tab_active_locks),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+            ThemedTab(
+                selected = selectedTab == RlvaHubTab.TRUST_POLICIES,
+                onClick = { selectedTab = RlvaHubTab.TRUST_POLICIES },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("rlva_hub_tab_policies"),
+                text = {
+                    Text(
+                        text = stringResource(R.string.social_rlva_tab_trust_policies),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+            ThemedTab(
+                selected = selectedTab == RlvaHubTab.COMMAND_LOG,
+                onClick = { selectedTab = RlvaHubTab.COMMAND_LOG },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("rlva_hub_tab_log"),
+                text = {
+                    val baseLabel = stringResource(R.string.social_rlva_tab_command_log)
+                    Text(
+                        text = if (blockedCount > 0) "$baseLabel ($blockedCount)" else baseLabel,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+            )
+        }
+
+        val groupedRestrictions = remember(restrictions) {
+            restrictions.groupBy { it.objectId }.entries.toList()
+        }
+        val lastBlocked = remember(auditLog) {
+            auditLog.firstOrNull { it.outcome != RlvaAuditOutcome.APPLIED }
+        }
+
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .heightIn(max = 280.dp)
+                .testTag("rlva_hub_scroll_list"),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        ) {
+            when (selectedTab) {
+                RlvaHubTab.ACTIVE_LOCKS -> rlvaActiveLocksTabItems(
+                    host = host,
+                    restrictions = restrictions,
+                    groupedRestrictions = groupedRestrictions,
+                    lastBlocked = lastBlocked,
+                    trustPolicy = trustPolicy,
+                    onOpenCommandLog = { selectedTab = RlvaHubTab.COMMAND_LOG },
+                )
+
+                RlvaHubTab.TRUST_POLICIES -> rlvaTrustPoliciesTabItems(
+                    trustPolicy = trustPolicy,
+                    onSelectPreset = host::setRlvaTrustPreset,
+                    onToggleCategory = host::setRlvaCategoryAllowed,
+                )
+
+                RlvaHubTab.COMMAND_LOG -> rlvaCommandLogTabItems(
+                    auditLog = auditLog,
+                    trustedOwners = trustedOwners,
+                    onTrustOwner = { ownerId -> val _ = host.trustRlvaOwnerFromLog(ownerId) },
+                    onClearLog = host::clearRlvaAuditLog,
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.rlvaActiveLocksTabItems(
+    host: ViewerHost,
+    restrictions: List<RlvaRestriction>,
+    groupedRestrictions: List<Map.Entry<UUID, List<RlvaRestriction>>>,
+    lastBlocked: RlvaAuditEntry?,
+    trustPolicy: RlvaTrustPolicy,
+    onOpenCommandLog: () -> Unit,
+) {
+    if (restrictions.isEmpty()) {
+        item(key = "active_locks_empty") {
+            val cs = MaterialTheme.colorScheme
             Text(
                 text = stringResource(R.string.social_social_and_rlva_rlva_is_active_no_objects),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("rlva_active_locks_empty"),
             )
-        } else {
+        }
+    } else {
+        item(key = "active_guards_summary") {
+            val cs = MaterialTheme.colorScheme
+            val look = LocalLinkpointLook.current
             val rlva = host.session.rlva
             val activeFlags = buildList {
+                if (!rlva.canUnsit()) add(stringResource(R.string.social_rlva_flag_unsit_locked))
                 if (!rlva.canFly()) add(stringResource(R.string.social_rlva_flag_fly_locked))
                 if (!rlva.canAlwaysRun()) add(stringResource(R.string.social_rlva_flag_always_run_locked))
                 if (!rlva.canTempRun()) add(stringResource(R.string.social_rlva_flag_sprint_locked))
@@ -154,36 +389,348 @@ fun RlvaAuditSheet(
                 if (rlva.visionSphereState().active) add(stringResource(R.string.social_rlva_flag_vision_sphere))
             }
             if (activeFlags.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.social_social_and_rlva_active_rlva_3_4_guards, activeFlags.joinToString(" · ")),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = cs.tertiary,
-                    modifier = Modifier.testTag("rlva_active_guards_summary"),
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rlva_active_guards_summary"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.System.PermissionsShield,
+                        contentDescription = null,
+                        tint = cs.tertiary,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.social_social_and_rlva_active_rlva_3_4_guards, activeFlags.joinToString(" · ")),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = cs.tertiary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
+        }
+
+        items(groupedRestrictions, key = { "obj_${it.key}" }) { (objectId, list) ->
+            val cs = MaterialTheme.colorScheme
+            val look = LocalLinkpointLook.current
+            val selfAgentId = host.session.selfId
             val objectFallback = stringResource(R.string.social_rlva_object_fallback)
-            val grouped = restrictions.groupBy { it.objectId }
-            LazyColumn(
+            val objName = list.firstOrNull()?.objectName?.ifBlank { objectFallback } ?: objectFallback
+            val ownerId = list.firstOrNull()?.ownerId ?: RlvaEngine.NULL_UUID
+            val ownerLabel = when {
+                selfAgentId != null && ownerId == selfAgentId -> stringResource(R.string.social_rlva_owner_self)
+
+                ownerId != RlvaEngine.NULL_UUID && trustPolicy.preset == RlvaTrustPreset.FURNITURE_SAFE ->
+                    stringResource(R.string.social_rlva_owner_public_furniture)
+
+                ownerId != RlvaEngine.NULL_UUID ->
+                    stringResource(R.string.social_rlva_owner_uuid, ownerId.toString().take(8))
+
+                else -> null
+            }
+            ThemedCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .heightIn(max = 260.dp),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    .testTag("rlva_object_card_$objectId"),
+                contentPadding = PaddingValues(look.densityTokens.listSpacing),
             ) {
-                items(grouped.entries.toList(), key = { it.key }) { (_, list) ->
-                    val objName = list.firstOrNull()?.objectName?.ifBlank { objectFallback } ?: objectFallback
-                    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                        ThemedSectionTitle(objName)
-                        for (r in list) {
-                            val label = if (r.option.isBlank()) "@${r.behaviour}=n" else "@${r.behaviour}:${r.option}=n"
-                            Text(
-                                text = "  $label",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = cs.onSurface,
-                            )
+                Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = objName,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        ThemedButton(
+                            onClick = { host.releaseRlvaObject(objectId) },
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("rlva_release_object_$objectId"),
+                        ) {
+                            Text(stringResource(R.string.social_rlva_release_object))
                         }
                     }
-                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                    ) {
+                        for (r in list) {
+                            val rawCode = if (r.option.isBlank()) "@${r.behaviour}=n" else "@${r.behaviour}:${r.option}=n"
+                            val plainDesc = rlvaRestrictionDescription(r.behaviour)
+                            ThemedCard(
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                containerColor = cs.surfaceContainer,
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = plainDesc,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = cs.onSurface,
+                                    )
+                                    Text(
+                                        text = "($rawCode)",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                                        color = cs.secondary,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (ownerLabel != null) {
+                        Text(
+                            text = ownerLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (lastBlocked != null) {
+        item(key = "last_blocked_preview") {
+            val cs = MaterialTheme.colorScheme
+            val look = LocalLinkpointLook.current
+            ThemedCard(
+                onClick = onOpenCommandLog,
+                contentPadding = PaddingValues(horizontal = look.densityTokens.listSpacing, vertical = look.densityTokens.compactSpacing),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("rlva_last_blocked_preview"),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(
+                                R.string.social_rlva_last_blocked_preview,
+                                lastBlocked.rawCommand,
+                                lastBlocked.objectName,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(R.string.social_rlva_view_command_log),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = cs.primary,
+                            fontWeight = FontWeight.Medium,
+                        )
+                    }
+                    Icon(
+                        imageVector = LinkpointIcons.Nav.ChevronRight,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+private fun LazyListScope.rlvaTrustPoliciesTabItems(
+    trustPolicy: RlvaTrustPolicy,
+    onSelectPreset: (RlvaTrustPreset) -> Unit,
+    onToggleCategory: (RlvaCommandCategory, Boolean) -> Unit,
+) {
+    item(key = "presets") {
+        val cs = MaterialTheme.colorScheme
+        val look = LocalLinkpointLook.current
+        Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing)) {
+            ThemedSectionTitle(stringResource(R.string.social_rlva_presets_title))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
+            ) {
+                for (preset in RlvaTrustPreset.entries) {
+                    ThemedChip(
+                        selected = trustPolicy.preset == preset,
+                        onClick = { onSelectPreset(preset) },
+                        label = { Text(rlvaPresetDisplayName(preset)) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("rlva_preset_${preset.name.lowercase()}"),
+                    )
+                }
+            }
+            Text(
+                text = rlvaPresetDescription(trustPolicy.preset),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            ThemedSectionTitle(stringResource(R.string.social_rlva_categories_title))
+        }
+    }
+    items(RlvaCommandCategory.entries, key = { "cat_${it.name}" }) { category ->
+        ThemedSwitchRow(
+            title = rlvaCategoryLabel(category),
+            summary = rlvaCategorySummary(category),
+            checked = trustPolicy.isCategoryAllowed(category),
+            onCheckedChange = { allowed -> onToggleCategory(category, allowed) },
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("rlva_category_toggle_${category.name.lowercase()}"),
+        )
+    }
+}
+
+private fun LazyListScope.rlvaCommandLogTabItems(
+    auditLog: List<RlvaAuditEntry>,
+    trustedOwners: Set<UUID>,
+    onTrustOwner: (UUID) -> Unit,
+    onClearLog: () -> Unit,
+) {
+    item(key = "log_header") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.End,
+        ) {
+            ThemedButton(
+                onClick = onClearLog,
+                enabled = auditLog.isNotEmpty(),
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("rlva_clear_log_button"),
+            ) {
+                Text(stringResource(R.string.social_rlva_log_clear))
+            }
+        }
+    }
+
+    if (auditLog.isEmpty()) {
+        item(key = "log_empty") {
+            val cs = MaterialTheme.colorScheme
+            Text(
+                text = stringResource(R.string.social_rlva_log_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("rlva_command_log_empty"),
+            )
+        }
+    } else {
+        itemsIndexed(
+            items = auditLog,
+            key = { index, entry -> "log_${index}_${entry.timestampMs}_${entry.objectId}_${entry.rawCommand}" },
+        ) { _, entry ->
+            val cs = MaterialTheme.colorScheme
+            val look = LocalLinkpointLook.current
+            val statusLabel = when (entry.outcome) {
+                RlvaAuditOutcome.APPLIED -> stringResource(R.string.social_rlva_log_status_applied)
+                RlvaAuditOutcome.BLOCKED_BY_POLICY -> stringResource(R.string.social_rlva_log_status_blocked_policy)
+                RlvaAuditOutcome.REJECTED_OWNER -> stringResource(R.string.social_rlva_log_status_rejected_owner)
+            }
+            val statusColor = when (entry.outcome) {
+                RlvaAuditOutcome.APPLIED -> cs.primary
+                RlvaAuditOutcome.BLOCKED_BY_POLICY -> cs.secondary
+                RlvaAuditOutcome.REJECTED_OWNER -> cs.error
+            }
+            val canTrustOwner = entry.outcome == RlvaAuditOutcome.REJECTED_OWNER &&
+                entry.ownerId != RlvaEngine.NULL_UUID
+            val alreadyTrusted = entry.ownerId in trustedOwners
+
+            ThemedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("rlva_log_entry_${entry.outcome.name.lowercase()}"),
+                contentPadding = PaddingValues(look.densityTokens.listSpacing),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = entry.rawCommand,
+                            style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            text = statusLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = statusColor,
+                        )
+                    }
+                    Text(
+                        text = stringResource(
+                            R.string.social_rlva_log_entry_meta,
+                            entry.objectName,
+                            rlvaCategoryLabel(entry.category),
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (entry.ownerId != RlvaEngine.NULL_UUID) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.social_rlva_owner_uuid, entry.ownerId.toString()),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (canTrustOwner) {
+                                if (alreadyTrusted) {
+                                    Text(
+                                        text = stringResource(R.string.social_rlva_log_owner_trusted),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cs.primary,
+                                    )
+                                } else {
+                                    ThemedButton(
+                                        onClick = { onTrustOwner(entry.ownerId) },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        modifier = Modifier
+                                            .defaultMinSize(minHeight = 48.dp)
+                                            .testTag("rlva_trust_owner_${entry.ownerId}"),
+                                    ) {
+                                        Text(stringResource(R.string.social_rlva_log_trust_owner))
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

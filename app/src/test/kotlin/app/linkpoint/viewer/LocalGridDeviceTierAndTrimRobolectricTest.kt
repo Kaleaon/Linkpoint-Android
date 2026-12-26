@@ -2,11 +2,13 @@ package app.linkpoint.viewer
 
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.sim.LocalGridServer
+import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.OarImportResult
 import app.linkpoint.core.sim.OarLimitExceededException
 import app.linkpoint.core.sim.OarLimitType
 import app.linkpoint.core.sim.OarReadLimits
 import app.linkpoint.viewer.ui.formatOarImportError
+import app.linkpoint.viewer.ui.formatOarImportNotice
 import app.linkpoint.viewer.ui.importOarFromStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -113,5 +115,41 @@ class LocalGridDeviceTierAndTrimRobolectricTest {
             OarLimitExceededException(OarLimitType.MAX_PRIMS, 1024L, "raw prims"),
         )
         assertTrue("Expected prim limit message, got: $primsMsg", primsMsg.contains("prim limit"))
+    }
+
+    @Test
+    fun destinationScreensFormatOarImportNoticeReportsLoadedAndSkippedAssetCountsAccurately() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val twoPrims = listOf(
+            LocalScenePrim(1L, "Arch", 128f, 128f, 25f, 1f, 1f, 1f),
+            LocalScenePrim(2L, "Pillar", 130f, 128f, 25f, 1f, 1f, 3f),
+        )
+
+        val allLoaded = formatOarImportNotice(
+            app,
+            OarImportResult(
+                prims = twoPrims,
+                assetEntryCount = 4,
+                regionName = "Builder Island",
+                loadedAssetCount = 4,
+                skippedAssetCount = 0,
+            ),
+        )
+        assertEquals("Imported 2 prims (4 assets loaded) from Builder Island.", allLoaded)
+
+        val partialWithSkipped = formatOarImportNotice(
+            app,
+            OarImportResult(
+                prims = twoPrims.take(1),
+                assetEntryCount = 5,
+                regionName = null,
+                loadedAssetCount = 2,
+                skippedAssetCount = 3,
+            ),
+        )
+        assertEquals(
+            "Imported 1 prim (2 assets loaded, 3 skipped) from ${LocalGridServer.REGION_NAME}.",
+            partialWithSkipped,
+        )
     }
 }

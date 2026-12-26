@@ -136,13 +136,17 @@ class WinampVisualSnapshotTest {
         }
     }
 
-    private fun captureRootSnapshot(settleTimeMs: Long = 0L) {
+    private fun captureRootSnapshot(
+        settleTimeMs: Long = 0L,
+        interactionMode: LayoutInteractionMode = LayoutInteractionMode.TOUCH,
+    ) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
         val configName = WinampVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
         VisualSnapshotTestSupport.captureAndAssertSurfaceInvariants(
             composeRule = composeRule,
             surfaceId = configName,
             configName = configName,
+            interactionMode = interactionMode,
         )
     }
 
@@ -650,7 +654,7 @@ class WinampVisualSnapshotTest {
                 }
             }
         }
-        captureRootSnapshot()
+        captureRootSnapshot(interactionMode = LayoutInteractionMode.DESKTOP_POINTER)
     }
 
     @Test

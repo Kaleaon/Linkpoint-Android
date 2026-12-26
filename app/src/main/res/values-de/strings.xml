@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Flächenanker zurücksetzen und Objekt neu platzieren</string>
     <string name="ar_inspector_action_reset_view">Ansicht zurücksetzen</string>
     <string name="ar_inspector_action_reset_view_cd">3D-Orbit-Kameraansicht zurücksetzen</string>
+    <string name="ar_inspector_action_retry_camera">Kamera aktivieren</string>
+    <string name="ar_inspector_action_retry_camera_cd">Kameraberechtigung anfordern, um den AR-Modus zu aktivieren</string>
     <string name="ar_inspector_close_cd">Raum-Inspektor schließen</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Land-Impact %4$d</string>
@@ -239,6 +241,7 @@
     <string name="core_notice_cannot_create_in_library_folder">In der Bibliothek können keine Ordner erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_gesture">In der Bibliothek können keine Gesten erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_landmark">Landmarken können nicht in der Bibliothek gespeichert werden.</string>
+    <string name="core_notice_cannot_create_in_library_material">In der Bibliothek können keine Materialien erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_notecard">In der Bibliothek können keine Notizkarten erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_script">In der Bibliothek können keine Skripte erstellt werden.</string>
     <string name="core_notice_cannot_create_in_library_upload">In die Bibliothek können keine Elemente hochgeladen werden.</string>
@@ -322,6 +325,7 @@
     <string name="core_notice_inv_rename_folder_failed">Inventarordner konnte nicht umbenannt werden.</string>
     <string name="core_notice_inv_rename_item_failed">Inventarobjekt konnte nicht umbenannt werden.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Favoriten-Landmarke konnte nicht gelöst werden.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Standard-Freigabeberechtigungen konnten nicht auf das neue Inventarobjekt angewendet werden.</string>
     <string name="core_notice_inventory_root_unavailable">Der Stammordner des Inventars ist noch nicht verfügbar.</string>
     <string name="core_notice_item_already_rezzing">%1$s wird bereits gerezzt.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s kann nicht in der Welt gerezzt werden.</string>
@@ -1108,6 +1112,11 @@
         <item quantity="one">%1$d-Element verschieben</item>
         <item quantity="other">%1$d-Elemente verschieben</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">In %1$s · %2$d ausgewähltes Objekt</item>
+        <item quantity="other">In %1$s · %2$d ausgewählte Objekte</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Neuer Ordner aus Auswahl</string>
     <string name="inventory_bulk_past_copied">Kopiert</string>
     <string name="inventory_bulk_past_deleted">Dauerhaft gelöscht</string>
     <string name="inventory_bulk_past_detached">Abgeschieden</string>
@@ -1505,6 +1514,12 @@
     <string name="inventory_undo_renamed">Umbenannt in %1$s</string>
     <string name="inventory_undo_target_missing">Rückgängig nicht möglich: Objekt oder Ordner existiert nicht mehr.</string>
     <string name="inventory_undo_trashed">%1$s in den Papierkorb verschoben</string>
+    <string name="inventory_ungroup_folder">Ordner auflösen</string>
+    <string name="inventory_ungroup_folder_body">Direkte Inhalte von %1$s nach %2$s verschieben und %1$s in den Papierkorb verschieben?</string>
+    <string name="inventory_ungroup_folder_confirm">Auflösen</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s ist leer und enthält nichts zum Auflösen.</string>
+    <string name="inventory_ungroup_folder_past">Aufgelöst</string>
+    <string name="inventory_ungroup_folder_verb">Auflösen</string>
     <string name="inventory_unprotect_folder">Ordnerschutz aufheben</string>
     <string name="inventory_window_numbered_title">Inventar #%1$d</string>
     <string name="link_manager_action_clean_up">Bereinigen</string>
@@ -2212,8 +2227,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s ungelesene IM</string>
     <string name="presence_widget_unread_im_cd_other">%1$s ungelesene IMs</string>
     <string name="profile_classifieds_load_failed">Kleinanzeigen konnten nicht aus dem Grid geladen werden.</string>
+    <string name="profile_im_disconnected_feedback">Verbinde dich mit einem Grid, bevor du eine Sofortnachricht sendest.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s ist offline. Deine Nachricht wird für die Zustellung eingereiht.</string>
     <string name="profile_load_failed">Das Raster antwortete nicht.</string>
     <string name="profile_notes_load_failed">Notizen konnten nicht aus dem Grid geladen werden.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Verbinde dich mit einem Grid, bevor du ein Teleport-Angebot sendest.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s ist offline. Teleport-Angebot kann nicht gesendet werden.</string>
+    <string name="profile_offer_tp_unavailable_state">Offline nicht verfügbar</string>
     <string name="profile_open_editor">Vollständigen Profil-Editor öffnen</string>
     <string name="profile_picks_empty">Für diesen Bewohner wurden noch keine Empfehlungen geladen.</string>
     <string name="profile_picks_load_failed">Auswahl konnte nicht aus dem Grid geladen werden.</string>
@@ -2282,6 +2302,52 @@
     <string name="render_fallback_dismiss_cd">Kündigungsfrist für Render-Ausweichhinweise</string>
     <string name="render_fallback_settings_action">Grafikeinstellungen</string>
     <string name="render_fallback_title">Umstieg auf OpenGL ES</string>
+    <string name="script_dialog_delete_macro_cd">Makro %1$s löschen</string>
+    <string name="script_dialog_history_close_preview">Ausblenden</string>
+    <string name="script_dialog_history_empty">In dieser Sitzung wurden noch keine Skriptdialoge aufgezeichnet.</string>
+    <string name="script_dialog_history_muted_notice">Dieses Objekt oder sein Eigentümer ist stummgeschaltet.</string>
+    <string name="script_dialog_history_outcome_dismissed">Verworfen</string>
+    <string name="script_dialog_history_outcome_replied">Beantwortet</string>
+    <string name="script_dialog_history_outcome_selected">Ausgewählt: %1$s</string>
+    <string name="script_dialog_history_outcome_superseded">Ersetzt</string>
+    <string name="script_dialog_history_reopen">Erneut öffnen</string>
+    <string name="script_dialog_history_staleness_notice">Aus dem Sitzungsverlauf erneut geöffnet — LSL-Skript-Listener können nach 60 Sekunden ablaufen.</string>
+    <string name="script_dialog_macro_cancel">Abbrechen</string>
+    <plurals name="script_dialog_macro_chip_label">
+        <item quantity="one">%1$s · %2$d Schritt</item>
+        <item quantity="other">%1$s · %2$d Schritte</item>
+    </plurals>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Makro %1$s abgeschlossen (%2$d Schritt).</item>
+        <item quantity="other">Makro %1$s abgeschlossen (%2$d Schritte).</item>
+    </plurals>
+    <string name="script_dialog_macro_halted_cancelled">Makro %1$s angehalten.</string>
+    <string name="script_dialog_macro_halted_different_object">Makro %1$s pausiert: Ein anderes Objekt hat einen Dialog geöffnet.</string>
+    <string name="script_dialog_macro_halted_disconnected">Makro %1$s pausiert: Verbindung zum Simulator getrennt.</string>
+    <string name="script_dialog_macro_halted_failed">Makro %1$s pausiert: Antwort konnte nicht gesendet werden.</string>
+    <string name="script_dialog_macro_halted_missing">Makro %1$s pausiert: Schaltfläche „%2$s“ nicht gefunden.</string>
+    <string name="script_dialog_macro_halted_muted">Makro %1$s pausiert: Objekt oder Eigentümer ist stummgeschaltet.</string>
+    <string name="script_dialog_macro_halted_textbox">Makro %1$s pausiert: Texteingabe wurde erwartet.</string>
+    <string name="script_dialog_macro_halted_timeout">Makro %1$s pausiert: Das Skript hat nicht innerhalb von 4 s geantwortet.</string>
+    <string name="script_dialog_macro_name_label">Makroname</string>
+    <string name="script_dialog_macro_running">Ausführung von %1$s: Schritt %2$d/%3$d…</string>
+    <string name="script_dialog_macro_save">Speichern</string>
+    <string name="script_dialog_macro_stop">Stoppen</string>
+    <string name="script_dialog_pin_action_cd">%1$s anheften</string>
+    <string name="script_dialog_pinned_indicator_cd">Angeheftet</string>
+    <string name="script_dialog_record_macro">Makro aufzeichnen</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Makro wird aufgezeichnet: %1$d / %2$d Schritt</item>
+        <item quantity="other">Makro wird aufgezeichnet: %1$d / %2$d Schritte</item>
+    </plurals>
+    <string name="script_dialog_recording_empty_hint">Tippe auf Schaltflächen dieses Objekts, um Schritte aufzuzeichnen.</string>
+    <string name="script_dialog_recording_stop_save">Stoppen &amp; Speichern (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">Makro %1$s ausführen</string>
+    <string name="script_dialog_select_button_cd">%1$s auswählen</string>
+    <string name="script_dialog_shortcuts_heading">Kurzbefehle für dieses Objekt</string>
+    <string name="script_dialog_tab_active">Aktiv</string>
+    <string name="script_dialog_tab_history">Verlauf (%1$d)</string>
+    <string name="script_dialog_unpin_action_cd">%1$s lösen</string>
     <string name="service_action_disconnect">Trennen</string>
     <string name="service_action_mute_readout">Vorlesen stummschalten</string>
     <string name="service_action_return">Zurück</string>
@@ -2961,6 +3027,10 @@
     <string name="world_hud_loupe_toggle">4x-Lupe</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">HUD-Makro löschen</string>
+    <string name="world_hud_macro_delete_confirm_action">Löschen</string>
+    <string name="world_hud_macro_delete_confirm_body">HUD-Makro \"%1$s\" löschen? Sie müssen es erneut aufzeichnen, um es wiederherzustellen.</string>
+    <string name="world_hud_macro_delete_confirm_title">HUD-Makro löschen?</string>
+    <string name="world_hud_macro_deleted_status">HUD-Makro gelöscht: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">Ziel-HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Makro nach unten verschieben</string>
     <string name="world_hud_macro_move_up_cd">Makro nach oben verschieben</string>

@@ -838,4 +838,88 @@ class CacheStorageBreakdownComposeRobolectricTest {
             host.cacheOverview.value = originalOverview
         }
     }
+
+    @Test
+    fun sharedStoragePanelRendersLocalizedSpatialPinsAndPerformanceDeckLabels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val mib = AssetCacheManager.BYTES_PER_MIB
+        val pinsBytes = 2L * mib
+        val deckBytes = 1L * mib
+
+        val testOverview = CacheOverview(
+            totalBytesUsed = 4L * mib,
+            totalLimitBytes = 2048L * mib,
+            freeDiskBytes = 4L * AssetCacheManager.BYTES_PER_GIB,
+            externalLocation = false,
+            rootPath = "/tmp/cache/grids/agni",
+            buckets = CacheBucket.entries.map { bucket ->
+                BucketStats(
+                    bucket = bucket,
+                    bytesUsed = if (bucket == CacheBucket.TEXTURES) 4L * mib else 0L,
+                    limitBytes = 256L * mib,
+                    entryCount = if (bucket == CacheBucket.TEXTURES) 1 else 0,
+                    hits = 0L,
+                    misses = 0L,
+                    enabled = true,
+                )
+            },
+            activeGridKey = Grid.AGNI.key,
+            allGridsBytesUsed = 4L * mib,
+            cachedGridCount = 1,
+            gridEntries = listOf(
+                GridCacheSummary(gridKey = Grid.AGNI.key, bytesUsed = 4L * mib, isActive = true),
+            ),
+            activeGridBytesUsed = 4L * mib,
+            sharedExternalBytesUsed = pinsBytes + deckBytes,
+            sharedExternalContributorBytes = linkedMapOf(
+                AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS to pinsBytes,
+                AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK to deckBytes,
+            ),
+            sharedReclaimableExternalBytes = 0L,
+            sharedPreservedExternalBytes = pinsBytes + deckBytes,
+            clearAllReclaimableBytes = 4L * mib,
+        )
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        LazyColumn {
+                            storageAndCacheSettingsItems(host)
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(testOverview)
+            }
+            composeRule.waitForIdle()
+
+            val expectedEntries = listOf(
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS,
+                    app.getString(R.string.settings_cache_shared_spatial_pins_label),
+                    pinsBytes,
+                ),
+                Triple(
+                    AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK,
+                    app.getString(R.string.settings_cache_shared_performance_deck_label),
+                    deckBytes,
+                ),
+            )
+            for ((contributorId, expectedLabel, bytes) in expectedEntries) {
+                val row = composeRule.onNodeWithTag("settings_cache_shared_row_$contributorId")
+                val _ = row.performScrollTo()
+                val _ = row.assertIsDisplayed()
+                val _ = composeRule.onNodeWithText(expectedLabel).assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("settings_cache_shared_size_$contributorId")
+                    .assertTextContains(AssetCacheManager.formatBytes(bytes))
+            }
+        } finally {
+            host.cacheOverview.value = originalOverview
+        }
+    }
 }

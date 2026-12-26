@@ -987,6 +987,75 @@ class PspXmbShellAccessibilityRobolectricTest {
     }
 
     @Test
+    fun allCanonicalPalettesPassHighContrastFloorsOverClampedXmbSilkWaveRibbons() {
+        assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(
+                palette = palette,
+                layout = LayoutPacks.PSP_XMB,
+                highContrast = true,
+            )
+            val backdropBases = listOf(
+                cs.background,
+                cs.surfaceContainerLow,
+                cs.surfaceContainerLow.copy(alpha = ColorContrast.XMB_WAVE_BACKDROP_MID_ALPHA).compositeOver(cs.background),
+            )
+            val ribbons = ColorContrast.resolveXmbSilkWaveRibbons(cs, highContrast = true)
+            assertEquals("Expected 3 silk wave ribbons", 3, ribbons.size)
+
+            for (base in backdropBases) {
+                for (ribbon in ribbons) {
+                    val waveRibbon = ribbon.fillColor.compositeOver(base)
+                    val waveCrestOverRibbon = ribbon.crestColor.compositeOver(waveRibbon)
+                    val waveCrestOverBase = ribbon.crestColor.compositeOver(base)
+
+                    for (surface in listOf(waveRibbon, waveCrestOverRibbon, waveCrestOverBase)) {
+                        val onSurfaceRatio = ColorContrast.contrastRatio(cs.onSurface, surface)
+                        assertTrue(
+                            "Palette ${palette.key} (HC): onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
+                            onSurfaceRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                        )
+
+                        val onSurfaceVariantRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, surface)
+                        assertTrue(
+                            "Palette ${palette.key} (HC): onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
+                            onSurfaceVariantRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                        )
+
+                        val primaryRatio = ColorContrast.contrastRatio(cs.primary, surface)
+                        assertTrue(
+                            "Palette ${palette.key} (HC): primary contrast $primaryRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}",
+                            primaryRatio >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun resolveXmbSilkWaveRibbonsReturnsZeroAlphaWhenCustomSchemeFailsBaseFloor() {
+        val baseScheme = buildLinkpointColorScheme(
+            palette = Palettes.ALL.first(),
+            layout = LayoutPacks.PSP_XMB,
+            highContrast = true,
+        )
+        val failingScheme = baseScheme.copy(
+            onSurface = baseScheme.background,
+            onSurfaceVariant = baseScheme.background,
+            primary = baseScheme.background,
+        )
+
+        val ribbons = ColorContrast.resolveXmbSilkWaveRibbons(failingScheme, highContrast = true)
+        assertEquals("Expected 3 silk wave ribbons", 3, ribbons.size)
+        for (ribbon in ribbons) {
+            assertEquals("Expected zero-alpha fill when base scheme fails floor", 0f, ribbon.fillColor.alpha, 0f)
+            assertEquals("Expected zero-alpha crest when base scheme fails floor", 0f, ribbon.crestColor.alpha, 0f)
+        }
+    }
+
+    @Test
     fun allCanonicalPalettesMeetNonTextContrastForPspXmbFrostedCardBorders() {
         assertTrue("Expected at least 64 canonical palettes", Palettes.ALL.size >= 64)
 

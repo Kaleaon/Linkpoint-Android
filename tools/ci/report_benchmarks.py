@@ -2187,18 +2187,18 @@ def compare_against_baseline(
     }
 
 
-def extract_p95_only_rerun_suites(
+def extract_regression_rerun_suites(
     comparison: dict[str, Any],
     parse_errors: list[dict[str, str]],
     file_count: int,
 ) -> list[str]:
-    """Return sorted unique suite names when failures are exclusively tail regressions (p95 or p05)."""
+    """Return sorted unique suite names when failures are exclusively hard regressions (median, p95, or p05)."""
     if file_count == 0 or parse_errors:
         return []
     failures = comparison.get("failures") or []
     if not failures:
         return []
-    if any(item.get("kind") not in ("p95_regression", "p05_regression") for item in failures):
+    if any(item.get("kind") not in REGRESSION_FAILURE_KINDS for item in failures):
         return []
     rows_by_key = {row["key"]: row for row in (comparison.get("rows") or []) if "key" in row}
     suites: set[str] = set()
@@ -2209,6 +2209,15 @@ def extract_p95_only_rerun_suites(
         if suite:
             suites.add(suite)
     return sorted(suites)
+
+
+def extract_p95_only_rerun_suites(
+    comparison: dict[str, Any],
+    parse_errors: list[dict[str, str]],
+    file_count: int,
+) -> list[str]:
+    """Backward-compatible alias for extract_regression_rerun_suites."""
+    return extract_regression_rerun_suites(comparison, parse_errors, file_count)
 
 
 def extract_spread_rerun_suites(
@@ -2279,6 +2288,14 @@ def merge_rerun_suite_records(
     return merged
 
 
+def _optional_finite_float(val: Any) -> float | None:
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        fval = float(val)
+        if math.isfinite(fval):
+            return fval
+    return None
+
+
 def apply_p95_confirmation(
     comparison: dict[str, Any],
     confirm_records: dict[str, dict[str, Any]],
@@ -2289,13 +2306,13 @@ def apply_p95_confirmation(
     min_delta_abs: float | None = None,
     min_delta_rel_cap: float | None = None,
 ) -> None:
-    """Reconcile pass-1 p95_regression failures against targeted confirmation rerun records.
+    """Reconcile pass-1 hard regression failures (median, p95, p05) against targeted confirmation rerun records.
 
-    Clears a pass-1 p95_regression to a WARN entry (recording both pass-1 and confirmation
-    values) only when the confirmation pass is below p95HardThresholdPct (or within the noise
-    floor) and does not introduce a hard median regression. Repeated p95 breaches, missing
-    confirmation reports, and non-p95 failures (hard median regressions, missing metrics)
-    remain FAIL.
+    Clears a pass-1 hard regression in REGRESSION_FAILURE_KINDS to a WARN entry (recording both
+    pass-1 and confirmation values) only when the confirmation record passes both median and tail
+    hard thresholds (or within their noise floors) for that metric. Repeated median or tail hard
+    breaches, missing confirmation reports, and non-regression failures (missing metrics,
+    unbaselined metrics, parse errors) remain FAIL.
     """
     failures = comparison.get("failures")
     if not failures:
@@ -2337,12 +2354,9 @@ def apply_p95_confirmation(
 
     for item in failures:
         failure_kind = item.get("kind")
-        if failure_kind not in ("p95_regression", "p05_regression"):
+        if failure_kind not in REGRESSION_FAILURE_KINDS:
             remaining_failures.append(item)
             continue
-
-        is_p05 = failure_kind == "p05_regression"
-        tail_label = "p05" if is_p05 else "p95"
 
         key = str(item.get("key") or "")
         row = rows_by_key.get(key)
@@ -2355,39 +2369,150 @@ def apply_p95_confirmation(
 
         unit = str(row.get("unit") or base.get("unit") or "")
         direction = str(row.get("direction") or base.get("direction") or "lower_is_better")
-        base_median = float(base.get("median", 0.0))
-        base_tail_raw = base.get(tail_label)
-        base_tail = (
-            float(base_tail_raw)
-            if isinstance(base_tail_raw, (int, float))
-            and not isinstance(base_tail_raw, bool)
-            and math.isfinite(float(base_tail_raw))
-            else None
-        )
+        base_median = _optional_finite_float(base.get("median"))
+        if base_median is None:
+            remaining_failures.append(item)
+            continue
+
+        hard_pct = float(base.get("hardThresholdPct", default_hard))
+        p95_hard_pct = float(base.get("p95HardThresholdPct", default_p95_hard))
+        metric_min_abs_override = float(base["minDeltaAbs"]) if "minDeltaAbs" in base else None
+        allow_uncapped = bool(base.get("allowUncappedNoiseFloor", False))
+
+        base_p05 = _optional_finite_float(base.get("p05"))
+        base_p95 = _optional_finite_float(base.get("p95"))
+
+        if failure_kind == "regression":
+            use_p05_tail = direction == "higher_is_better" and base_p05 is not None
+            tail_label = "p05" if use_p05_tail else ("p95" if base_p95 is not None else None)
+            base_tail = base_p05 if use_p05_tail else base_p95
+
+            confirm_median = _optional_finite_float(confirm_rec.get("median")) if isinstance(confirm_rec, dict) else None
+            if confirm_rec is None or confirm_median is None:
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": (
+                        f"{item['message']} "
+                        f"Confirmation rerun did not produce a median report for {key}; keeping FAIL."
+                    ),
+                })
+                continue
+
+            confirm_tail: float | None = None
+            if tail_label is not None:
+                confirm_tail = _optional_finite_float(confirm_rec.get(tail_label))
+                if confirm_tail is None:
+                    remaining_failures.append({
+                        "key": key,
+                        "kind": failure_kind,
+                        "message": (
+                            f"{item['message']} "
+                            f"Confirmation rerun did not produce a {tail_label} report for {key}; keeping FAIL."
+                        ),
+                    })
+                    continue
+
+            median_noise_floor = resolve_noise_floor(
+                base_median,
+                unit,
+                metric_override=metric_min_abs_override,
+                default_min_abs=default_min_abs,
+                min_delta_abs_by_unit=unit_floors,
+                min_delta_rel_cap=default_min_rel_cap,
+                allow_uncapped=allow_uncapped,
+            )
+            confirm_med_abs_diff = abs(confirm_median - base_median)
+            confirm_med_reg = compute_regression_pct(confirm_median, base_median, direction)
+            confirm_med_delta = _raw_delta_pct(confirm_median, base_median)
+            confirm_med_breached = confirm_med_abs_diff >= median_noise_floor and confirm_med_reg >= hard_pct
+
+            row["confirmMedian"] = confirm_median
+            row["confirmMedianDeltaPct"] = confirm_med_delta
+
+            confirm_tail_breached = False
+            confirm_tail_reg = 0.0
+            if tail_label is not None and base_tail is not None and confirm_tail is not None:
+                tail_noise_floor = resolve_noise_floor(
+                    base_tail,
+                    unit,
+                    metric_override=metric_min_abs_override,
+                    default_min_abs=default_min_abs,
+                    min_delta_abs_by_unit=unit_floors,
+                    min_delta_rel_cap=default_min_rel_cap,
+                    allow_uncapped=allow_uncapped,
+                )
+                confirm_tail_abs_diff = abs(confirm_tail - base_tail)
+                confirm_tail_reg = compute_regression_pct(confirm_tail, base_tail, direction)
+                confirm_tail_delta = _raw_delta_pct(confirm_tail, base_tail)
+                confirm_tail_breached = (
+                    confirm_tail_abs_diff >= tail_noise_floor and confirm_tail_reg >= p95_hard_pct
+                )
+                if tail_label == "p05":
+                    row["confirmP05"] = confirm_tail
+                    row["confirmP05DeltaPct"] = confirm_tail_delta
+                else:
+                    row["confirmP95"] = confirm_tail
+                    row["confirmP95DeltaPct"] = confirm_tail_delta
+
+            pass1_med = row.get("actualMedian")
+            pass1_med_reg = row.get("regressionPct")
+            pass1_med_str = f"{float(pass1_med):.4f} {unit}".strip() if pass1_med is not None else "n/a"
+            pass1_med_reg_str = f"{float(pass1_med_reg):+.1f}%" if pass1_med_reg is not None else "n/a"
+
+            if not confirm_med_breached and not confirm_tail_breached:
+                cleared_keys.add(key)
+                warnings.append({
+                    "key": key,
+                    "kind": "median_confirmation_cleared",
+                    "message": (
+                        f"Transient median spike in {key} cleared on confirmation rerun: "
+                        f"pass1 median={pass1_med_str} ({pass1_med_reg_str}), "
+                        f"confirm median={confirm_median:.4f} {unit} ({confirm_med_reg:+.1f}%) "
+                        f"vs baseline median={base_median:.4f} {unit} (hard threshold={hard_pct:.1f}%)."
+                    ),
+                })
+            else:
+                reason = (
+                    f"confirm {tail_label}={confirm_tail:.4f} {unit} ({confirm_tail_reg:+.1f}%, hard threshold={p95_hard_pct:.1f}%)"
+                    if confirm_tail_breached and not confirm_med_breached and tail_label is not None and confirm_tail is not None
+                    else f"confirm median={confirm_median:.4f} {unit} ({confirm_med_reg:+.1f}%, hard threshold={hard_pct:.1f}%)"
+                )
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": (
+                        f"Confirmed hard median regression in {key}: "
+                        f"pass1 median={pass1_med_str} ({pass1_med_reg_str}), "
+                        f"{reason} vs baseline median={base_median:.4f} {unit}."
+                    ),
+                })
+            continue
+
+        is_p05 = failure_kind == "p05_regression"
+        tail_label = "p05" if is_p05 else "p95"
+        base_tail = base_p05 if is_p05 else base_p95
         if base_tail is None:
             remaining_failures.append(item)
             continue
 
         pass1_tail = row.get("actualP05" if is_p05 else "actualP95")
         pass1_tail_reg = row.get("p05RegressionPct" if is_p05 else "p95RegressionPct")
-        hard_pct = float(base.get("hardThresholdPct", default_hard))
-        p95_hard_pct = float(base.get("p95HardThresholdPct", default_p95_hard))
-        metric_min_abs_override = float(base["minDeltaAbs"]) if "minDeltaAbs" in base else None
-        allow_uncapped = bool(base.get("allowUncappedNoiseFloor", False))
 
-        if confirm_rec is None or (is_p05 and confirm_rec.get("p05") is None):
+        confirm_tail = _optional_finite_float(confirm_rec.get(tail_label)) if isinstance(confirm_rec, dict) else None
+        confirm_median = _optional_finite_float(confirm_rec.get("median")) if isinstance(confirm_rec, dict) else None
+        if confirm_rec is None or confirm_tail is None or confirm_median is None:
+            missing_label = "median" if (confirm_rec is not None and confirm_tail is not None and confirm_median is None) else tail_label
             remaining_failures.append({
                 "key": key,
                 "kind": failure_kind,
                 "message": (
                     f"{item['message']} "
-                    f"Confirmation rerun did not produce a {tail_label} report for {key}; keeping FAIL."
+                    f"Confirmation rerun did not produce a {missing_label} report for {key}; keeping FAIL."
                 ),
             })
             continue
 
-        confirm_tail = float(confirm_rec[tail_label])
-        confirm_median = float(confirm_rec["median"])
         tail_noise_floor = resolve_noise_floor(
             base_tail,
             unit,
@@ -2411,7 +2536,10 @@ def apply_p95_confirmation(
         confirm_tail_delta = _raw_delta_pct(confirm_tail, base_tail)
         confirm_med_abs_diff = abs(confirm_median - base_median)
         confirm_med_reg = compute_regression_pct(confirm_median, base_median, direction)
+        confirm_med_delta = _raw_delta_pct(confirm_median, base_median)
 
+        row["confirmMedian"] = confirm_median
+        row["confirmMedianDeltaPct"] = confirm_med_delta
         if is_p05:
             row["confirmP05"] = confirm_tail
             row["confirmP05DeltaPct"] = confirm_tail_delta
@@ -2459,6 +2587,9 @@ def apply_p95_confirmation(
         row = rows_by_key.get(key)
         if row is not None and key not in remaining_failure_keys:
             row["status"] = STATUS_WARN
+
+
+apply_regression_confirmation = apply_p95_confirmation
 
 
 def build_baseline_document(
@@ -3004,11 +3135,13 @@ def build_arg_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--write-p95-rerun-suites",
+        "--write-regression-rerun-suites",
+        dest="write_p95_rerun_suites",
         default="",
         help=(
             "Write sorted suite names (one per line) to this path when hard failures are "
-            "exclusively p95_regression (with zero median regressions, missing metrics, or "
-            "parse errors); otherwise write an empty file."
+            "exclusively hard regressions (median, p95, or p05) with zero missing/unbaselined "
+            "metrics or parse errors; otherwise write an empty file."
         ),
     )
     ap.add_argument(
@@ -3026,8 +3159,8 @@ def build_arg_parser() -> argparse.ArgumentParser:
         default=[],
         help=(
             "Directory, JSON file, or glob pattern containing targeted confirmation rerun "
-            "reports (may be repeated). Clears pass-1 p95_regression failures to WARN only "
-            "when the confirmation pass is below p95HardThresholdPct."
+            "reports (may be repeated). Clears pass-1 median or tail hard regression failures "
+            "to WARN only when the confirmation pass passes both median and tail hard thresholds."
         ),
     )
     ap.add_argument(

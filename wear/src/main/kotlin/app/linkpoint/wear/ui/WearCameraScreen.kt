@@ -18,10 +18,8 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TitleCard
@@ -129,7 +127,7 @@ internal fun WearCameraScreen(
         }
 
         item {
-            Button(
+            WearAudioButton(
                 onClick = {
                     localCountdown = 0
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 0))
@@ -150,7 +148,7 @@ internal fun WearCameraScreen(
         }
 
         item {
-            Button(
+            WearAudioButton(
                 onClick = {
                     localCountdown = 3
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 3))
@@ -171,7 +169,7 @@ internal fun WearCameraScreen(
         }
 
         item {
-            CompactButton(
+            WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {

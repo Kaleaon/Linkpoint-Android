@@ -237,4 +237,74 @@ class OfflineOutboxSyncCoordinatorTest {
         assertTrue(store.loadItems(scope).isEmpty())
         assertTrue("Staged .pfs file must be deleted once sync succeeds", !stagedFile.exists())
     }
+
+    @Test
+    fun deferredStudioBuildSyncPersistsQuotedFeeAndParcelMismatchAndClearsQuoteOnEdit() = runTest {
+        val rootDir = File(tempFolder.root, "sync_studio_build_quote_and_parcel")
+        val store = OfflineOutboxStore(rootDir = rootDir, keyProvider = { newAesKey() })
+        val scope = "agni_builder"
+        val stagedFile = store.stageStudioBuild(scope, projectId = "proj-kiosk", enqueueId = "sync-qp") { out ->
+            out.write("kiosk-pfs-data".toByteArray())
+        }
+
+        val item = (
+            store.enqueueStudioBuildSync(
+                accountScope = scope,
+                projectId = "proj-kiosk",
+                projectName = "Kiosk",
+                pfsFilePath = stagedFile.absolutePath,
+                targetRegionName = "Ahern",
+                targetParcelName = "Welcome Area",
+                uploadBundledAssets = true,
+                approvedUploadFeeLinden = 10,
+                conflictResolution = app.linkpoint.core.scene.StudioBuildConflictResolution.SKIP_CONFLICTS,
+            ) as OfflineOutboxResult.Ok
+            ).value
+
+        var nextResult: StudioBuildSyncGatewayResult = StudioBuildSyncGatewayResult.Failed(
+            code = OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
+            quotedUploadFeeLinden = 70,
+        )
+        val gateway = object : OfflineOutboxSyncGateway {
+            override fun isConnected(): Boolean = true
+            override fun currentAccountScope(): String = scope
+            override suspend fun sendInstantMessage(peerId: UUID, messageBody: String, peerDisplayName: String) {}
+            override suspend fun createNotecard(title: String, description: String, bodyText: String) {}
+            override suspend fun wearOutfitFolder(folderId: UUID, replace: Boolean): OutfitActionResult = OutfitActionResult.Success()
+            override suspend fun syncStudioBuild(
+                payload: OfflineOutboxPayload.DeferredStudioBuildSync,
+            ): StudioBuildSyncGatewayResult = nextResult
+        }
+
+        val coordinator = OfflineOutboxSyncCoordinator(store, gateway)
+
+        // 1. Fee approval required persists quoted L$ amount on the failed item.
+        val feeReport = coordinator.syncApproved(scope, setOf(item.id))
+        assertEquals(1, feeReport.failedCount)
+        val failedFeeItem = store.loadItems(scope).single()
+        assertEquals(OfflineOutboxSyncFailureCode.BUILD_UPLOAD_FEE_APPROVAL_REQUIRED, failedFeeItem.lastErrorCode)
+        assertEquals(70, failedFeeItem.lastQuotedUploadFeeLinden)
+
+        // 2. Updating the fee clears the stale quote.
+        val updated = (
+            store.updateStudioBuildSync(
+                accountScope = scope,
+                itemId = item.id,
+                uploadBundledAssets = true,
+                approvedUploadFeeLinden = 70,
+                conflictResolution = app.linkpoint.core.scene.StudioBuildConflictResolution.SKIP_CONFLICTS,
+                targetRegionName = "Ahern",
+            ) as OfflineOutboxResult.Ok
+            ).value
+        assertEquals(null, updated.lastQuotedUploadFeeLinden)
+
+        // 3. Parcel mismatch persists BUILD_PARCEL_MISMATCH without a quoted fee and keeps .pfs on disk.
+        nextResult = StudioBuildSyncGatewayResult.Failed(OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH)
+        val parcelReport = coordinator.syncApproved(scope, setOf(item.id))
+        assertEquals(listOf(OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH), parcelReport.failureCodes)
+        val failedParcelItem = store.loadItems(scope).single()
+        assertEquals(OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH, failedParcelItem.lastErrorCode)
+        assertEquals(null, failedParcelItem.lastQuotedUploadFeeLinden)
+        assertTrue(stagedFile.isFile)
+    }
 }

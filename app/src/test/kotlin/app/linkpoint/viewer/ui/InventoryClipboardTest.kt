@@ -11,7 +11,6 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
 import java.util.UUID
@@ -225,12 +224,9 @@ class InventoryClipboardTest {
     }
 
     @Test
-    fun clipboardClearsWhenCopiedItemOrAncestorFolderDeleted() {
+    fun clipboardClearsWhenAncestorFolderDeleted() {
         val state = state()
         val clipboard = InventoryClipboardItem.from(notecard)
-        assertTrue(InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, notecard.id))
-        assertFalse(InventoryClipboardPolicy.shouldClearOnItemDeleted(clipboard, noCopy.id))
-        assertFalse(InventoryClipboardPolicy.shouldClearOnItemDeleted(null, notecard.id))
         assertTrue(
             InventoryClipboardPolicy.shouldClearOnFolderDeleted(state, clipboard, nestedId),
         )
@@ -268,24 +264,27 @@ class InventoryClipboardTest {
             state,
             listOf(notecard, noCopy, linkToNotecard),
         )
-        assertTrue(InventoryClipboardPolicy.canPasteAny(state, customId, clipboard))
         assertEquals(
             listOf(notecard.id),
             InventoryClipboardPolicy.pasteCopyEntries(state, customId, clipboard)
                 .map { it.itemId },
         )
-        assertFalse(InventoryClipboardPolicy.canPasteAny(state, trashId, clipboard))
+        assertTrue(
+            InventoryClipboardPolicy.pasteCopyEntries(state, trashId, clipboard).isEmpty(),
+        )
         assertTrue(
             InventoryClipboardPolicy.pasteCopyEntries(state, cofId, clipboard).isEmpty(),
         )
-        assertFalse(
-            InventoryClipboardPolicy.canPasteAny(
+        assertTrue(
+            InventoryClipboardPolicy.pasteCopyEntries(
                 state,
                 customId,
                 listOf(InventoryClipboardItem.from(noCopy)),
-            ),
+            ).isEmpty(),
         )
-        assertFalse(InventoryClipboardPolicy.canPasteAny(state, customId, emptyList()))
+        assertTrue(
+            InventoryClipboardPolicy.pasteCopyEntries(state, customId, emptyList()).isEmpty(),
+        )
     }
 
     @Test
@@ -306,18 +305,19 @@ class InventoryClipboardTest {
             folderLink,
             InventoryClipboardItem.from(noCopy),
         )
-        assertTrue(InventoryClipboardPolicy.canPasteAsLinkAny(state, customId, clipboard))
         assertEquals(
             listOf(notecard.id, noCopy.id),
             InventoryClipboardPolicy.pasteLinkPayloads(state, customId, clipboard)
                 .map { it.targetId },
         )
-        assertFalse(InventoryClipboardPolicy.canPasteAsLinkAny(state, libraryId, clipboard))
+        assertTrue(
+            InventoryClipboardPolicy.pasteLinkPayloads(state, libraryId, clipboard).isEmpty(),
+        )
         assertTrue(
             InventoryClipboardPolicy.pasteLinkPayloads(state, trashId, clipboard).isEmpty(),
         )
-        assertFalse(
-            InventoryClipboardPolicy.canPasteAsLinkAny(state, customId, listOf(folderLink)),
+        assertTrue(
+            InventoryClipboardPolicy.pasteLinkPayloads(state, customId, listOf(folderLink)).isEmpty(),
         )
     }
 
@@ -364,7 +364,7 @@ class InventoryClipboardTest {
     }
 
     @Test
-    fun shouldClearOnItemAndFolderDeletedMatchLinksTargetingDeletedSubtree() {
+    fun shouldClearOnFolderDeletedMatchesLinksTargetingDeletedSubtree() {
         val base = state()
         val otherItem = item("10000000-0000-4000-8000-000000000017", customId, name = "Other")
         val linkToLink = item(
@@ -403,10 +403,6 @@ class InventoryClipboardTest {
             canOwnerCopy = false,
             assetId = nestedId,
         )
-
-        assertTrue(InventoryClipboardPolicy.shouldClearOnItemDeleted(linkClip, notecard.id))
-        assertTrue(InventoryClipboardPolicy.shouldClearOnItemDeleted(linkClip, linkToNotecard.id))
-        assertFalse(InventoryClipboardPolicy.shouldClearOnItemDeleted(linkClip, otherItem.id))
 
         assertTrue(InventoryClipboardPolicy.shouldClearOnFolderDeleted(state, linkClip, nestedId))
         assertTrue(InventoryClipboardPolicy.shouldClearOnFolderDeleted(state, chainedClip, nestedId))
@@ -492,75 +488,6 @@ class InventoryClipboardTest {
         assertEquals(18, payload.invType)
         assertEquals("Winter Jacket", payload.name)
         assertEquals("BoM layer 3", payload.description)
-    }
-
-    @Test
-    fun executePasteLinkBatchPassesFullPayloadsAndIsolatesPerItemErrors() = runBlocking {
-        val first = InventoryPasteLinkPayload(
-            targetId = UUID.fromString("10000000-0000-4000-8000-000000000911"),
-            assetType = InventoryActionLogic.ASSET_LINK,
-            invType = 7,
-            name = "First Note",
-            description = "desc 1",
-        )
-        val failing = InventoryPasteLinkPayload(
-            targetId = UUID.fromString("10000000-0000-4000-8000-000000000912"),
-            assetType = InventoryActionLogic.ASSET_LINK,
-            invType = 18,
-            name = "Broken Wearable",
-            description = "desc 2",
-        )
-        val third = InventoryPasteLinkPayload(
-            targetId = UUID.fromString("10000000-0000-4000-8000-000000000913"),
-            assetType = InventoryActionLogic.ASSET_LINK,
-            invType = 6,
-            name = "Third Attachment",
-            description = "desc 3",
-        )
-
-        val received = mutableListOf<InventoryPasteLinkPayload>()
-        val partialResult = InventoryClipboardPolicy.executePasteLinkBatch(
-            listOf(first, failing, third),
-        ) { payload ->
-            received += payload
-            if (payload.targetId == failing.targetId) {
-                throw IOException("Server rejected stale target")
-            }
-            UUID.randomUUID()
-        }
-
-        assertEquals(listOf(first, failing, third), received)
-        assertEquals(listOf(first, third), partialResult.succeededPayloads)
-        assertEquals(1, partialResult.failedCount)
-        assertEquals(failing, partialResult.failedPayloads.single().first)
-        assertTrue(partialResult.hasFailures)
-        assertFalse(partialResult.allFailed)
-
-        val allFailedResult = InventoryClipboardPolicy.executePasteLinkBatch(
-            listOf(first, failing),
-        ) { _ ->
-            throw IllegalStateException("offline")
-        }
-        assertEquals(0, allFailedResult.succeededCount)
-        assertEquals(2, allFailedResult.failedCount)
-        assertTrue(allFailedResult.allFailed)
-
-        val attemptedBeforeCancel = mutableListOf<UUID>()
-        try {
-            val _ = InventoryClipboardPolicy.executePasteLinkBatch(
-                listOf(first, failing, third),
-            ) { payload ->
-                attemptedBeforeCancel += payload.targetId
-                if (payload.targetId == failing.targetId) {
-                    throw CancellationException("cancelled")
-                }
-                UUID.randomUUID()
-            }
-            fail("CancellationException must propagate out of executePasteLinkBatch")
-        } catch (_: CancellationException) {
-            // Expected
-        }
-        assertEquals(listOf(first.targetId, failing.targetId), attemptedBeforeCancel)
     }
 
     @Test
@@ -670,7 +597,6 @@ class InventoryClipboardTest {
             ),
         )
         assertTrue(InventoryClipboardPolicy.pasteCopyEntries(mutatedState, customId, clipboard).isEmpty())
-        assertFalse(InventoryClipboardPolicy.canPasteAny(mutatedState, customId, clipboard))
 
         // Direct deleted/trashed/COF items and links targeting a trashed item are rejected.
         assertNull(
@@ -698,7 +624,6 @@ class InventoryClipboardTest {
             ),
         )
         assertTrue(InventoryClipboardPolicy.pasteLinkPayloads(mutatedState, customId, clipboard).isEmpty())
-        assertFalse(InventoryClipboardPolicy.canPasteAsLinkAny(mutatedState, customId, clipboard))
 
         // A loaded link moved into Trash or Current Outfit is rejected even when its target is still valid.
         val trashedLink = linkToNotecard.copy(parentId = trashedSubId)
@@ -770,60 +695,6 @@ class InventoryClipboardTest {
     }
 
     @Test
-    fun executeBatchPasteIsolatesPerItemErrorsAndPrunesMissingItems() = runBlocking {
-        val base = state()
-        val missingItem = item("10000000-0000-4000-8000-000000000020", nestedId, name = "Deleted On Server")
-        val transientItem = item("10000000-0000-4000-8000-000000000021", nestedId, name = "Transient Fail")
-        val liveState = base.copy(
-            items = base.items + (nestedId to (base.items[nestedId].orEmpty() + transientItem)),
-        )
-        val clipboard = listOf(
-            InventoryClipboardItem.from(missingItem),
-            InventoryClipboardItem.from(notecard),
-            InventoryClipboardItem.from(transientItem),
-            InventoryClipboardItem.from(linkToNotecard).copy(assetId = missingItem.id),
-        )
-
-        val attempted = mutableListOf<UUID>()
-        val result = InventoryClipboardPolicy.executeBatchPaste(
-            items = listOf(clipboard[0], clipboard[1], clipboard[2]),
-            itemIdOf = { it.itemId },
-            clipboard = { clipboard },
-            inventoryState = { liveState },
-        ) { entry ->
-            attempted.add(entry.itemId)
-            when (entry.itemId) {
-                missingItem.id -> throw IllegalArgumentException("Item not found: ${entry.itemId}")
-                transientItem.id -> throw IOException("Temporary network error")
-            }
-        }
-
-        // All entries were attempted despite the first one failing.
-        assertEquals(listOf(missingItem.id, notecard.id, transientItem.id), attempted)
-        assertEquals(listOf(notecard.id), result.succeeded.map { it.itemId })
-        assertEquals(listOf(missingItem.id, transientItem.id), result.failures.map { it.first.itemId })
-        // Missing item and link pointing to missing item are pruned; valid and transiently failed items stay.
-        assertEquals(
-            listOf(notecard.id, transientItem.id),
-            result.prunedClipboard.map { it.itemId },
-        )
-    }
-
-    @Test(expected = CancellationException::class)
-    fun executeBatchPasteRethrowsCancellationException() = runBlocking {
-        val state = state()
-        val entry = InventoryClipboardItem.from(notecard)
-        val _ = InventoryClipboardPolicy.executeBatchPaste(
-            items = listOf(entry),
-            itemIdOf = { it.itemId },
-            clipboard = { listOf(entry) },
-            inventoryState = { state },
-        ) {
-            throw CancellationException("Cancelled")
-        }
-    }
-
-    @Test
     fun sameGridAndAccountAllowsPasteAndUnloadedLinkResolution() {
         val state = state()
         val gridA = "agni"
@@ -837,15 +708,6 @@ class InventoryClipboardTest {
         assertEquals(listOf(gridA, gridA), clipboard.map { it.gridCacheKey })
         assertEquals(listOf(agentA, agentA), clipboard.map { it.agentId })
 
-        assertTrue(
-            InventoryClipboardPolicy.canPasteAny(
-                state,
-                customId,
-                clipboard,
-                activeGridCacheKey = gridA,
-                activeAgentId = agentA,
-            ),
-        )
         assertEquals(
             listOf(notecard.id),
             InventoryClipboardPolicy.pasteCopyEntries(
@@ -855,15 +717,6 @@ class InventoryClipboardTest {
                 activeGridCacheKey = gridA,
                 activeAgentId = agentA,
             ).map { it.itemId },
-        )
-        assertTrue(
-            InventoryClipboardPolicy.canPasteAsLinkAny(
-                state,
-                customId,
-                clipboard,
-                activeGridCacheKey = gridA,
-                activeAgentId = agentA,
-            ),
         )
         assertEquals(
             listOf(notecard.id),
@@ -911,15 +764,6 @@ class InventoryClipboardTest {
             agentId = agentA,
         )
 
-        assertFalse(
-            InventoryClipboardPolicy.canPasteAny(
-                state,
-                customId,
-                clipboard,
-                activeGridCacheKey = gridB,
-                activeAgentId = agentA,
-            ),
-        )
         assertTrue(
             InventoryClipboardPolicy.pasteCopyEntries(
                 state,
@@ -928,15 +772,6 @@ class InventoryClipboardTest {
                 activeGridCacheKey = gridB,
                 activeAgentId = agentA,
             ).isEmpty(),
-        )
-        assertFalse(
-            InventoryClipboardPolicy.canPasteAsLinkAny(
-                state,
-                customId,
-                clipboard,
-                activeGridCacheKey = gridB,
-                activeAgentId = agentA,
-            ),
         )
         assertTrue(
             InventoryClipboardPolicy.pasteLinkPayloads(
@@ -967,15 +802,6 @@ class InventoryClipboardTest {
             InventoryClipboardItem.from(notecard, gridCacheKey = gridA, agentId = agentA),
         )
 
-        assertFalse(
-            InventoryClipboardPolicy.canPasteAny(
-                state,
-                customId,
-                clipboard,
-                activeGridCacheKey = gridA,
-                activeAgentId = agentB,
-            ),
-        )
         assertTrue(
             InventoryClipboardPolicy.pasteCopyEntries(
                 state,
@@ -984,15 +810,6 @@ class InventoryClipboardTest {
                 activeGridCacheKey = gridA,
                 activeAgentId = agentB,
             ).isEmpty(),
-        )
-        assertFalse(
-            InventoryClipboardPolicy.canPasteAsLinkAny(
-                state,
-                customId,
-                clipboard,
-                activeGridCacheKey = gridA,
-                activeAgentId = agentB,
-            ),
         )
         assertTrue(
             InventoryClipboardPolicy.pasteLinkPayloads(
@@ -1004,25 +821,25 @@ class InventoryClipboardTest {
             ).isEmpty(),
         )
         // Disconnected / no active agent must reject scoped entries.
-        assertFalse(
-            InventoryClipboardPolicy.canPasteAny(
+        assertTrue(
+            InventoryClipboardPolicy.pasteCopyEntries(
                 state,
                 customId,
                 clipboard,
                 activeGridCacheKey = gridA,
                 activeAgentId = null,
-            ),
+            ).isEmpty(),
         )
         // Unscoped entries must fail closed against an active grid/account session.
         val unscoped = listOf(InventoryClipboardItem.from(notecard))
-        assertFalse(
-            InventoryClipboardPolicy.canPasteAny(
+        assertTrue(
+            InventoryClipboardPolicy.pasteCopyEntries(
                 state,
                 customId,
                 unscoped,
                 activeGridCacheKey = gridA,
                 activeAgentId = agentA,
-            ),
+            ).isEmpty(),
         )
     }
 
@@ -1068,9 +885,15 @@ class InventoryClipboardTest {
         val copyableClip = InventoryClipboardItem.from(libraryCopyable)
         assertTrue(copyableClip.canPasteCopy)
         assertTrue(InventoryClipboardPolicy.canPaste(stateWithLibrary, customId, copyableClip))
-        assertTrue(InventoryClipboardPolicy.canPasteAny(stateWithLibrary, customId, listOf(copyableClip)))
+        assertEquals(
+            listOf(libraryCopyable.id),
+            InventoryClipboardPolicy.pasteCopyEntries(stateWithLibrary, customId, listOf(copyableClip))
+                .map { it.itemId },
+        )
         assertFalse(InventoryClipboardPolicy.canPasteAsLink(stateWithLibrary, customId, copyableClip))
-        assertFalse(InventoryClipboardPolicy.canPasteAsLinkAny(stateWithLibrary, customId, listOf(copyableClip)))
+        assertTrue(
+            InventoryClipboardPolicy.pasteLinkPayloads(stateWithLibrary, customId, listOf(copyableClip)).isEmpty(),
+        )
         assertNull(InventoryClipboardPolicy.resolvePasteLinkTarget(stateWithLibrary, copyableClip))
 
         // Non-copyable and linked Library items: hidden from clipboard Copy completely.
@@ -1143,7 +966,6 @@ class InventoryClipboardTest {
         assertTrue(writable.isVisible)
         assertEquals(InventoryClipboardDestinationState.WRITABLE_FOLDER, writable.destinationState)
         assertTrue(writable.canReceivePaste)
-        assertFalse(writable.showReadOnlyHint)
         assertEquals(listOf(notecard.id, noCopy.id, linkToNotecard.id), writable.liveEntries.map { it.itemId })
         assertEquals(3, writable.liveCount)
         assertTrue(writable.canPaste)
@@ -1163,7 +985,6 @@ class InventoryClipboardTest {
             assertTrue(readOnly.isVisible)
             assertEquals(InventoryClipboardDestinationState.READ_ONLY_FOLDER, readOnly.destinationState)
             assertFalse(readOnly.canReceivePaste)
-            assertTrue(readOnly.showReadOnlyHint)
             assertFalse(readOnly.canPaste)
             assertFalse(readOnly.canPasteAsLink)
             assertEquals(0, readOnly.copyCount)
@@ -1179,7 +1000,6 @@ class InventoryClipboardTest {
         assertTrue(noTarget.isVisible)
         assertEquals(InventoryClipboardDestinationState.NO_TARGET_FOLDER, noTarget.destinationState)
         assertFalse(noTarget.canReceivePaste)
-        assertFalse(noTarget.showReadOnlyHint)
         assertFalse(noTarget.canPaste)
         assertFalse(noTarget.canPasteAsLink)
 

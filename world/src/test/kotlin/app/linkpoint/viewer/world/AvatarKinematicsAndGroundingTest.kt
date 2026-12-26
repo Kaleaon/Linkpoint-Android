@@ -7,14 +7,19 @@ import app.linkpoint.core.net.Received
 import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.Vec4
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 class AvatarKinematicsAndGroundingTest {
@@ -91,5 +96,178 @@ class AvatarKinematicsAndGroundingTest {
             "Expected grounded pelvisZ (${state.pose.pelvisZ}) < ungrounded (${ungrounded.pelvisZ})",
             state.pose.pelvisZ < ungrounded.pelvisZ - 0.10f,
         )
+    }
+
+    @Test
+    fun wornAttachmentTransformsAndSignatureAdvanceOverTimeForSpinningRootAndChild() {
+        val baseNs = 2_000_000_000L
+        val store = SceneStore(clockNanos = { baseNs })
+        val avatar = SimObject(
+            localId = 10L,
+            fullId = UUID(0x10L, 0x10L),
+            pcode = PCode.AVATAR,
+            scale = Vec3(0.45f, 0.6f, AvatarRig.REST_HEIGHT),
+            position = Vec3(128f, 128f, 21f),
+            rotation = Quat.IDENTITY,
+        )
+        val staticAttach = SimObject(
+            localId = 11L,
+            fullId = UUID(0x10L, 0x11L),
+            parentId = 10L,
+            attachmentPoint = 6, // Right Hand
+            position = Vec3(0.1f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.2f, 0.2f, 0.2f),
+        )
+        val spinningRoot = SimObject(
+            localId = 12L,
+            fullId = UUID(0x10L, 0x12L),
+            parentId = 10L,
+            attachmentPoint = 6, // Right Hand
+            position = Vec3(0f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.2f, 0.2f, 0.2f),
+            angularVelocity = Vec3(0f, 0f, (PI / 2.0).toFloat()),
+            motionTimestampNanos = baseNs,
+        )
+        val spinningChild = SimObject(
+            localId = 13L,
+            fullId = UUID(0x10L, 0x13L),
+            parentId = 12L,
+            position = Vec3(0.5f, 0f, 0f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(0.1f, 0.1f, 0.1f),
+        )
+        store.putForTest(avatar)
+        store.putForTest(staticAttach)
+        store.putForTest(spinningRoot)
+        store.putForTest(spinningChild)
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        val t0 = baseNs
+        val t1 = baseNs + 1_000_000_000L // +1.0s => 90 deg rotation (past 0.5s clamp)
+
+        // Static attachment signature must remain stable across timestamps (preserves cache hits).
+        val staticSig0 = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+            avatar = avatar,
+            avatarWorldPos = avatar.position,
+            avatarWorldRot = avatar.rotation,
+            ownerPoseRevision = 1L,
+            attachRoot = staticAttach,
+            member = staticAttach,
+            scene = store,
+            isRigged = false,
+            nowNanos = t0,
+        )
+        val staticSig1 = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+            avatar = avatar,
+            avatarWorldPos = avatar.position,
+            avatarWorldRot = avatar.rotation,
+            ownerPoseRevision = 1L,
+            attachRoot = staticAttach,
+            member = staticAttach,
+            scene = store,
+            isRigged = false,
+            nowNanos = t1,
+        )
+        assertEquals(staticSig0, staticSig1)
+
+        // Spinning attachment root and child signatures must advance with nowNanos to bypass static caches.
+        val spinRootSig0 = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+            avatar = avatar,
+            avatarWorldPos = avatar.position,
+            avatarWorldRot = avatar.rotation,
+            ownerPoseRevision = 1L,
+            attachRoot = spinningRoot,
+            member = spinningRoot,
+            scene = store,
+            isRigged = false,
+            nowNanos = t0,
+        )
+        val spinRootSig1 = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+            avatar = avatar,
+            avatarWorldPos = avatar.position,
+            avatarWorldRot = avatar.rotation,
+            ownerPoseRevision = 1L,
+            attachRoot = spinningRoot,
+            member = spinningRoot,
+            scene = store,
+            isRigged = false,
+            nowNanos = t1,
+        )
+        assertNotEquals(spinRootSig0, spinRootSig1)
+
+        val spinChildSig0 = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+            avatar = avatar,
+            avatarWorldPos = avatar.position,
+            avatarWorldRot = avatar.rotation,
+            ownerPoseRevision = 1L,
+            attachRoot = spinningRoot,
+            member = spinningChild,
+            scene = store,
+            isRigged = false,
+            nowNanos = t0,
+        )
+        val spinChildSig1 = SharedAvatarPoseCoordinator.attachmentTransformSignature(
+            avatar = avatar,
+            avatarWorldPos = avatar.position,
+            avatarWorldRot = avatar.rotation,
+            ownerPoseRevision = 1L,
+            attachRoot = spinningRoot,
+            member = spinningChild,
+            scene = store,
+            isRigged = false,
+            nowNanos = t1,
+        )
+        assertNotEquals(spinChildSig0, spinChildSig1)
+
+        // attachmentWorldTransform and attachmentWorldTransformInto must advance orientation and match each other.
+        val tr0 = coordinator.attachmentWorldTransform(
+            avatar = avatar,
+            avatarWorldPos = avatar.position,
+            avatarWorldRot = avatar.rotation,
+            attachRoot = spinningRoot,
+            member = spinningChild,
+            scene = store,
+            isRigged = false,
+            nowNanos = t0,
+        )!!
+        val tr1 = coordinator.attachmentWorldTransform(
+            avatar = avatar,
+            avatarWorldPos = avatar.position,
+            avatarWorldRot = avatar.rotation,
+            attachRoot = spinningRoot,
+            member = spinningChild,
+            scene = store,
+            isRigged = false,
+            nowNanos = t1,
+        )!!
+        // 90 deg rotation means dot product of quaternions is cos(45 deg) ~= 0.7071
+        assertEquals(0.7071f, abs(tr0.second.dot(tr1.second)), 1e-3f)
+        // Child at 0.5m radius swings by sqrt(0.5^2 + 0.5^2) ~= 0.7071m
+        val deltaPos = tr1.first - tr0.first
+        assertEquals(sqrt(0.5f), deltaPos.length(), 1e-3f)
+
+        val scratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
+        assertTrue(
+            coordinator.attachmentWorldTransformInto(
+                avatar = avatar,
+                avatarWorldPos = avatar.position,
+                avatarWorldRot = avatar.rotation,
+                attachRoot = spinningRoot,
+                member = spinningChild,
+                scene = store,
+                isRigged = false,
+                out = scratch,
+                nowNanos = t1,
+            ),
+        )
+        assertEquals(tr1.first.x, scratch.px, 1e-5f)
+        assertEquals(tr1.first.y, scratch.py, 1e-5f)
+        assertEquals(tr1.first.z, scratch.pz, 1e-5f)
+        assertEquals(1f, abs(tr1.second.dot(Quat(scratch.qx, scratch.qy, scratch.qz, scratch.qw))), 1e-5f)
+        assertEquals(tr1.third.x, scratch.sx, 1e-5f)
+        assertEquals(tr1.third.y, scratch.sy, 1e-5f)
+        assertEquals(tr1.third.z, scratch.sz, 1e-5f)
     }
 }

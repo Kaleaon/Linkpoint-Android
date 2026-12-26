@@ -60,6 +60,7 @@ class UiAudioPolicyCoordinator constructor(
         if (!isAppInForeground()) return false
         if (isVoiceActive()) return false
         if (audioFocusCoordinator.hasHigherThanMediaFocus) return false
+        if (audioFocusCoordinator.isExternalMediaFocusPaused) return false
         return true
     }
 
@@ -109,6 +110,7 @@ class UiAudioPolicyCoordinator constructor(
         if (!isAppInForeground()) return false
         if (isVoiceActive()) return false
         if (audioFocusCoordinator.hasHigherThanMediaFocus) return false
+        if (audioFocusCoordinator.isExternalMediaFocusPaused) return false
         return policyGate.allowsUiChime(
             respectSoundEffectsSetting = respectSoundEffectsSetting,
             bypassDnd = bypassDnd,

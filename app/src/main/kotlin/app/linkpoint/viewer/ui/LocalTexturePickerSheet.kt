@@ -555,6 +555,7 @@ internal fun LocalTexturePickerSheet(
     if (showCameraDialog) {
         CameraTextureCaptureDialog(
             maxDimension = textureStore.maxDimension,
+            memoryTrimEvents = host?.creativeToolTrimEvent,
             onCaptured = { bitmap, suggestedName ->
                 showCameraDialog = false
                 if (isImporting) {

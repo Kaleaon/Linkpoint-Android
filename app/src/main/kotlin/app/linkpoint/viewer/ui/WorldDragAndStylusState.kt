@@ -19,6 +19,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.shared.GizmoHandleId
+import app.linkpoint.viewer.world.shared.MeasurePinId
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -72,7 +73,13 @@ internal class WorldDragAndStylusState {
             stylusHoverPickJob = null
             val handleLabel = when (gizmoHit) {
                 is GizmoHandleId.Axis -> gizmoHit.axis.name
+
                 is GizmoHandleId.JointPin -> gizmoHit.displayName
+
+                is GizmoHandleId.MeasurePin -> when (gizmoHit.pin) {
+                    MeasurePinId.POINT_A -> "A"
+                    MeasurePinId.POINT_B -> "B"
+                }
             }
             stylusHoverState = StylusHoverState(
                 xPx = x,

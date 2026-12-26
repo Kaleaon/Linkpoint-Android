@@ -4,9 +4,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -26,6 +30,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -37,6 +42,10 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
     boxScope: BoxScope,
 ) {
     with(boxScope) {
+        val showRegionSpatialPins = shouldShowProjectedSpatialPins(
+            privacyShieldActive = privacyShield.isActive,
+            hasActiveRegionSpatialPins = activeRegionSpatialPins.isNotEmpty(),
+        )
         // Projected 2D hover text & avatar nameplate overlay: strictly above WorldSurfaceView
         // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
         ProjectedWorldLabelOverlay(
@@ -49,7 +58,8 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                         effectiveShowChatBubbles ||
                         effectiveShowVoiceCaptionBubbles ||
                         complexityXRayEnabled ||
-                        (!privacyShield.isActive && activeRegionSpatialPins.isNotEmpty())
+                        objectBudgetXRayEnabled ||
+                        showRegionSpatialPins
                     ),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
@@ -59,7 +69,12 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             onSelectXRayAvatar = { label ->
                 resolveXRayAvatarPickHit(host.session.scene, label)?.let { openPick(it, preferRadial = false) }
             },
-            showSpatialPins = !privacyShield.isActive,
+            objectBudgetXRayEnabled = objectBudgetXRayEnabled,
+            onSelectBudgetObject = { label ->
+                host.setParcelBudgetFocusLocalId(label.localId)
+                openTool(ActiveWorldTool.PARCEL_BUDGET)
+            },
+            showSpatialPins = showRegionSpatialPins,
             selectedSpatialPinId = inspectedSpatialPinId,
             onSelectSpatialPin = { pinId -> openInspectSpatialPin(pinId) },
         )
@@ -94,7 +109,11 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
         ViewportGizmoOverlay(
             stateFlow = renderer.projectedGizmoState,
             visible = !zenMode && !capturing360 && !anyOverlayOpen &&
-                (activeTool == ActiveWorldTool.BUILD_STUDIO || activeTool == ActiveWorldTool.POSER),
+                (
+                    activeTool == ActiveWorldTool.BUILD_STUDIO ||
+                        activeTool == ActiveWorldTool.POSER ||
+                        activeTool == ActiveWorldTool.TERRAIN_SCULPT
+                    ),
             onModeChange = { gizmoMode = it },
             onCoordFrameToggle = {
                 gizmoCoordFrame = if (gizmoCoordFrame == GizmoCoordFrame.WORLD) {
@@ -104,8 +123,57 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                 }
             },
             onSnapToggle = { gizmoSnapEnabled = !gizmoSnapEnabled },
+            onMeasureReset = ::resetMeasurePins,
+            onMeasureSwapPins = ::swapMeasurePins,
+            onMeasureAvatarSilhouetteToggle = {
+                measureShowAvatarSilhouette = !measureShowAvatarSilhouette
+            },
+            onMeasureAvatarHeightCycle = ::cycleMeasureAvatarHeight,
             topHudClearance = hudTopClearance,
         )
+
+        if (activeTool == ActiveWorldTool.TERRAIN_SCULPT && !zenMode && !capturing360 && !anyOverlayOpen) {
+            val terrainParcel = host.session.parcel.collectAsStateWithLifecycle().value
+            val terrainRegion = host.session.region.collectAsStateWithLifecycle().value
+            val terrainCanTerraform = host.session.canTerraformCurrentParcel(
+                parcel = terrainParcel,
+                region = terrainRegion,
+            )
+            val regionBlocksTerraform = terrainRegion?.blockTerraform == true
+            TerrainSculptTopStatusPill(
+                elevationMeters = terrainSculptLiveElevation,
+                lockedHeightMeters = if (terrainSculptAction == app.linkpoint.core.model.TerraformAction.FLATTEN) {
+                    terrainSculptLockedHeight
+                } else {
+                    null
+                },
+                stylusPressure = terrainSculptStylusPressure,
+                strengthFraction = terrainSculptStrength,
+                canTerraform = terrainCanTerraform,
+                regionBlocksTerraform = regionBlocksTerraform,
+                isConnected = isConnected,
+                undoFeedback = terrainSculptUndoFeedback,
+                onUndo = {
+                    val result = runCatching { host.session.undoTerraform() }
+                    terrainSculptUndoFeedback = if (result.isSuccess) {
+                        performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.CONFIRM)
+                        ctx.getString(R.string.world_terrain_sculpt_undo_sent)
+                    } else {
+                        performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.REJECT)
+                        ctx.getString(R.string.shell_reconnecting_action_unavailable)
+                    }
+                },
+                onClose = {
+                    terrainSculptSampleMode = false
+                    activeTool = ActiveWorldTool.NONE
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(top = hudTopClearance, start = 16.dp, end = 16.dp)
+                    .widthIn(max = 420.dp),
+            )
+        }
 
         dragAndStylusState.activeWorldDropPreview?.let { preview ->
             CockpitDropZoneOverlay(
@@ -179,6 +247,11 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
     }
 }
 
+internal fun shouldShowProjectedSpatialPins(
+    privacyShieldActive: Boolean,
+    hasActiveRegionSpatialPins: Boolean,
+): Boolean = !privacyShieldActive && hasActiveRegionSpatialPins
+
 @Composable
 private fun BoxScope.WorldCenterReticle(
     capturing360: Boolean,
@@ -189,19 +262,42 @@ private fun BoxScope.WorldCenterReticle(
     if (!capturing360 && (isMouselook || hardwareActive)) {
         val cs = MaterialTheme.colorScheme
         val lp = LocalLinkpoint.current
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(20.dp)
-                .themedBorder(color = lp.reticleHalo, width = 2.dp, shape = CircleShape)
-                .testTag("world_mouselook_reticle"),
-            contentAlignment = Alignment.Center,
-        ) {
+        val look = LocalLinkpointLook.current
+        if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .testTag("world_mouselook_reticle"),
+            ) {
+                val strokeWidthPx = 1.5.dp.toPx()
+                val haloPadPx = 2.dp.toPx()
+                val radius = (size.minDimension * 0.5f - (strokeWidthPx + haloPadPx) * 0.5f)
+                    .coerceAtLeast(1f)
+                drawCyberpunkOctagonWireframe(
+                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    radius = radius,
+                    strokeColor = cs.primary,
+                    haloColor = lp.reticleHalo,
+                    strokeWidthPx = strokeWidthPx,
+                    haloPadPx = haloPadPx,
+                )
+            }
+        } else {
             Box(
                 modifier = Modifier
-                    .size(16.dp)
-                    .themedBorder(color = cs.primary, width = 1.5.dp, shape = CircleShape),
-            )
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .themedBorder(color = lp.reticleHalo, width = 2.dp, shape = CircleShape)
+                    .testTag("world_mouselook_reticle"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .themedBorder(color = cs.primary, width = 1.5.dp, shape = CircleShape),
+                )
+            }
         }
     }
 }

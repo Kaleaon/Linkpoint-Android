@@ -1,0 +1,513 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.Immutable
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
+import androidx.compose.ui.unit.isSpecified
+import kotlin.math.ceil
+import kotlin.math.floor
+
+internal val SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT = 52.dp
+internal val SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT = 48.dp
+internal val SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT = 48.dp
+internal val SHELL_FIT_RAIL_DENSE_MIN_HEIGHT = 30.dp
+internal val SHELL_FIT_RAIL_MIN_GAP = 2.dp
+internal val SHELL_FIT_RAIL_MIN_HEADER_HEIGHT = 28.dp
+internal val SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT = 16.dp
+internal val SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT = 24.dp
+
+/**
+ * Fixed vertical chrome budget passed from wide-screen shells to [ScrollableShellRail] or
+ * [DecoratedScrollableShellRail] so [computeFitRailMetrics] accounts for conditional merged
+ * [ShellCompactRailHeaderSection] headers, dividers, uncounted `Column` spacing gaps, and optional
+ * persistent header or wordmark chrome.
+ */
+@Immutable
+internal data class ShellRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+private fun sanitizeShellRailBudgetDp(value: Dp): Dp = if (value.isSpecified && value.isFinite) value.coerceAtLeast(0.dp) else 0.dp
+
+/**
+ * Shared rail chrome budget resolver for wide-screen shells rendering a conditional
+ * [ShellCompactRailHeaderSection] + [ThemedHorizontalDivider] and/or a persistent custom header
+ * (such as [ShellStackedRailWordmark]).
+ *
+ * Negative, unspecified, or non-finite [Dp] inputs are clamped to `0.dp`, and non-finite or `< 1f`
+ * [fontScale] values are clamped to `1f`.
+ *
+ * Because [computeFitRailMetrics] allocates at most 1 header slot (and therefore 1 header-to-item
+ * gap), each additional fixed child rendered inside the rail `Column` when [mergeHeaderIntoRail]
+ * is `true` adds 1 uncounted `Column` spacing gap to [ShellRailChromeBudget.extraFixedHeight]:
+ * - With no persistent custom header and a merged divider (`hasMergedDivider = true`),
+ *   `extraFixedHeight` includes `dividerThickness + baseGap`.
+ * - With a persistent custom header and a merged divider, `extraFixedHeight` includes
+ *   `dividerThickness + baseGap * 2`.
+ */
+internal fun resolveShellRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp = 0.dp,
+    hasMergedDivider: Boolean = true,
+    customBaseHeaderHeight: Dp = 0.dp,
+    customMinHeaderHeight: Dp = 0.dp,
+    customMinHeaderFontScaledHeight: Dp = 0.dp,
+    baseExtraFixedHeight: Dp = 0.dp,
+    fontScale: Float = 1f,
+): ShellRailChromeBudget {
+    val safeGap = sanitizeShellRailBudgetDp(baseGap)
+    val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val safeBaseExtraFixed = sanitizeShellRailBudgetDp(baseExtraFixedHeight)
+
+    val safeCustomMinHeader = sanitizeShellRailBudgetDp(customMinHeaderHeight) +
+        sanitizeShellRailBudgetDp(customMinHeaderFontScaledHeight) * safeFontScale
+    val safeCustomBaseHeader = maxOf(
+        sanitizeShellRailBudgetDp(customBaseHeaderHeight),
+        safeCustomMinHeader,
+    )
+    val hasCustomHeader = safeCustomBaseHeader > 0.dp
+
+    if (!mergeHeaderIntoRail) {
+        return ShellRailChromeBudget(
+            baseHeaderHeight = safeCustomBaseHeader,
+            minHeaderHeight = if (hasCustomHeader) safeCustomMinHeader else SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+            extraFixedHeight = safeBaseExtraFixed,
+        )
+    }
+
+    val uncountedGaps = (if (hasMergedDivider) 1 else 0) + (if (hasCustomHeader) 1 else 0)
+    val mergedDividerHeight = if (hasMergedDivider) safeDivider else 0.dp
+    return ShellRailChromeBudget(
+        baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeCustomBaseHeader,
+        minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + safeCustomMinHeader,
+        extraFixedHeight = safeBaseExtraFixed + mergedDividerHeight + safeGap * uncountedGaps,
+    )
+}
+
+/**
+ * Solved vertical layout budget for a wide-screen navigation rail produced by [computeFitRailMetrics].
+ */
+internal data class FitRailMetrics(
+    val itemHeight: Dp,
+    val subItemHeight: Dp,
+    val headerHeight: Dp,
+    val itemSpacing: Dp,
+    val totalHeight: Dp,
+    val requiresScroll: Boolean,
+    val compressionPass: Int,
+)
+
+internal val ShellRailFitMetricsKey: SemanticsPropertyKey<FitRailMetrics> =
+    SemanticsPropertyKey("ShellRailFitMetrics")
+
+internal var SemanticsPropertyReceiver.shellRailFitMetrics: FitRailMetrics by ShellRailFitMetricsKey
+
+/**
+ * Pure four-pass vertical rail height solver modeled on `fitRailHeights` in `linkpoint-design`
+ * (`docs/react/src/components/ConsoleFrame.jsx`).
+ *
+ * When total content height exceeds [availableHeight]:
+ * - Pass 1 scales item and sub-item heights proportionally down to [primaryItemMinHeight] /
+ *   [primarySubItemMinHeight].
+ * - Pass 2 reduces inter-item gap down to [minGap] (`2.dp`).
+ * - Pass 3 reduces header or arm height down to [minHeaderHeight] (`28.dp`) when present.
+ * - Pass 4 scales item and sub-item heights down to [secondaryItemMinHeight] /
+ *   [secondarySubItemMinHeight] and sets [FitRailMetrics.requiresScroll] if content still overflows.
+ */
+internal fun computeFitRailMetrics(
+    availableHeight: Dp,
+    itemCount: Int,
+    subItemCount: Int = 0,
+    baseItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_ITEM_HEIGHT,
+    baseSubItemHeight: Dp = SHELL_FIT_RAIL_DEFAULT_SUB_ITEM_HEIGHT,
+    baseHeaderHeight: Dp = 0.dp,
+    baseGap: Dp = 4.dp,
+    primaryItemMinHeight: Dp = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+    primarySubItemMinHeight: Dp = 44.dp,
+    minGap: Dp = SHELL_FIT_RAIL_MIN_GAP,
+    minHeaderHeight: Dp = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
+    secondaryItemMinHeight: Dp = primaryItemMinHeight,
+    secondarySubItemMinHeight: Dp = primarySubItemMinHeight,
+    extraFixedHeight: Dp = 0.dp,
+    pinnedPrimaryItemCount: Int = 0,
+    fontScale: Float = 1f,
+): FitRailMetrics {
+    val safeItemCount = itemCount.coerceAtLeast(0)
+    val safeSubCount = subItemCount.coerceAtLeast(0)
+    val safePinnedCount = pinnedPrimaryItemCount.coerceIn(0, safeItemCount)
+    val compressibleItemCount = safeItemCount - safePinnedCount
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val fontScaleDelta = safeFontScale - 1f
+    val scaledFloorIncrement = if (fontScaleDelta > 0f) {
+        ceil((SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT.value * fontScaleDelta).toDouble()).toFloat().dp
+    } else {
+        0.dp
+    }
+    val rawBaseItem = baseItemHeight.coerceAtLeast(0.dp)
+    val safeBaseItem = if (rawBaseItem > 0.dp && fontScaleDelta > 0f) {
+        ceil((rawBaseItem.value * safeFontScale).toDouble()).toFloat().dp
+    } else {
+        rawBaseItem
+    }
+    val rawBaseSub = if (safeSubCount > 0) baseSubItemHeight.coerceAtLeast(0.dp) else 0.dp
+    val safeBaseSub = if (rawBaseSub > 0.dp && fontScaleDelta > 0f) {
+        ceil((rawBaseSub.value * safeFontScale).toDouble()).toFloat().dp
+    } else {
+        rawBaseSub
+    }
+    val safeBaseHeader = baseHeaderHeight.coerceAtLeast(0.dp)
+    val safeBaseGap = baseGap.coerceAtLeast(0.dp)
+    val safeExtraFixed = extraFixedHeight.coerceAtLeast(0.dp)
+
+    val totalSlots = safeItemCount + safeSubCount + (if (safeBaseHeader > 0.dp) 1 else 0)
+    val gapCount = (totalSlots - 1).coerceAtLeast(0)
+
+    fun calcTotal(
+        itemH: Dp,
+        subH: Dp,
+        headerH: Dp,
+        gap: Dp,
+        pinnedItemH: Dp = itemH,
+    ): Dp = pinnedItemH * safePinnedCount +
+        itemH * compressibleItemCount +
+        subH * safeSubCount +
+        headerH +
+        gap * gapCount +
+        safeExtraFixed
+
+    var itemH = safeBaseItem
+    var subH = safeBaseSub
+    var headerH = safeBaseHeader
+    var gap = safeBaseGap
+    var total = calcTotal(itemH, subH, headerH, gap)
+
+    if (!availableHeight.isSpecified || !availableHeight.isFinite || total <= availableHeight) {
+        return FitRailMetrics(
+            itemHeight = itemH,
+            subItemHeight = subH,
+            headerHeight = headerH,
+            itemSpacing = gap,
+            totalHeight = total,
+            requiresScroll = false,
+            compressionPass = 0,
+        )
+    }
+
+    val targetHeight = availableHeight.coerceAtLeast(0.dp)
+
+    // Pass 1: proportionally compress item & sub-item heights down to primary floors.
+    val scaledPrimaryItemMin = primaryItemMinHeight.coerceAtLeast(0.dp).let {
+        if (it > 0.dp) it + scaledFloorIncrement else 0.dp
+    }
+    val scaledPrimarySubMin = primarySubItemMinHeight.coerceAtLeast(0.dp).let {
+        if (it > 0.dp) it + scaledFloorIncrement else 0.dp
+    }
+    val primaryItemFloor = minOf(safeBaseItem, scaledPrimaryItemMin)
+    val primarySubFloor = if (safeSubCount > 0) minOf(safeBaseSub, scaledPrimarySubMin) else 0.dp
+    val pass1Fixed = headerH + gap * gapCount + safeExtraFixed
+    val pass1Budget = (targetHeight - pass1Fixed).coerceAtLeast(0.dp)
+    val baseItemsTotal = safeBaseItem * safeItemCount + safeBaseSub * safeSubCount
+    if (baseItemsTotal > 0.dp) {
+        val scale = (pass1Budget.value / baseItemsTotal.value).coerceIn(0f, 1f)
+        itemH = floor((safeBaseItem * scale).value.toDouble()).toFloat().dp.coerceIn(primaryItemFloor, safeBaseItem)
+        if (safeSubCount > 0) {
+            subH = floor((safeBaseSub * scale).value.toDouble()).toFloat().dp.coerceIn(primarySubFloor, safeBaseSub)
+        }
+    }
+    total = calcTotal(itemH, subH, headerH, gap)
+    if (total <= targetHeight) {
+        return FitRailMetrics(
+            itemHeight = itemH,
+            subItemHeight = subH,
+            headerHeight = headerH,
+            itemSpacing = gap,
+            totalHeight = total,
+            requiresScroll = false,
+            compressionPass = 1,
+        )
+    }
+
+    // Pass 2: compress inter-item gap down to minGap (default 2.dp).
+    val gapFloor = minOf(gap, minGap.coerceAtLeast(0.dp))
+    if (gapCount > 0 && gap > gapFloor) {
+        val excess = total - targetHeight
+        val reductionPerGap = excess / gapCount
+        gap = floor((gap - reductionPerGap).value.toDouble()).toFloat().dp.coerceIn(gapFloor, gap)
+        total = calcTotal(itemH, subH, headerH, gap)
+    }
+    if (total <= targetHeight) {
+        return FitRailMetrics(
+            itemHeight = itemH,
+            subItemHeight = subH,
+            headerHeight = headerH,
+            itemSpacing = gap,
+            totalHeight = total,
+            requiresScroll = false,
+            compressionPass = 2,
+        )
+    }
+
+    // Pass 3: compress header / arm height down to minHeaderHeight (default 28.dp) when present.
+    val headerFloor = minOf(headerH, minHeaderHeight.coerceAtLeast(0.dp))
+    if (headerH > headerFloor) {
+        val excess = total - targetHeight
+        headerH = floor((headerH - excess).value.toDouble()).toFloat().dp.coerceIn(headerFloor, headerH)
+        total = calcTotal(itemH, subH, headerH, gap)
+    }
+    if (total <= targetHeight) {
+        return FitRailMetrics(
+            itemHeight = itemH,
+            subItemHeight = subH,
+            headerHeight = headerH,
+            itemSpacing = gap,
+            totalHeight = total,
+            requiresScroll = false,
+            compressionPass = 3,
+        )
+    }
+
+    // Pass 4: proportionally compress non-pinned item & sub-item heights down to secondary minimum floors,
+    // keeping pinned active primary items budgeted at their Pass 1-3 floor height.
+    val pinnedItemH = itemH
+    val scaledSecondaryItemMin = secondaryItemMinHeight.coerceAtLeast(0.dp).let {
+        if (it > 0.dp) it + scaledFloorIncrement else 0.dp
+    }
+    val scaledSecondarySubMin = secondarySubItemMinHeight.coerceAtLeast(0.dp).let {
+        if (it > 0.dp) it + scaledFloorIncrement else 0.dp
+    }
+    val secondaryItemFloor = minOf(itemH, scaledSecondaryItemMin)
+    val secondarySubFloor = if (safeSubCount > 0) minOf(subH, scaledSecondarySubMin) else 0.dp
+    val pass4Fixed = headerH + gap * gapCount + safeExtraFixed + pinnedItemH * safePinnedCount
+    val pass4Budget = (targetHeight - pass4Fixed).coerceAtLeast(0.dp)
+    val currentItemsTotal = itemH * compressibleItemCount + subH * safeSubCount
+    if (currentItemsTotal > 0.dp) {
+        val scale = (pass4Budget.value / currentItemsTotal.value).coerceIn(0f, 1f)
+        if (compressibleItemCount > 0) {
+            itemH = floor((itemH * scale).value.toDouble()).toFloat().dp.coerceIn(secondaryItemFloor, itemH)
+        }
+        if (safeSubCount > 0) {
+            subH = floor((subH * scale).value.toDouble()).toFloat().dp.coerceIn(secondarySubFloor, subH)
+        }
+    }
+    total = calcTotal(itemH, subH, headerH, gap, pinnedItemH = pinnedItemH)
+    if (total > targetHeight && compressibleItemCount > 0 && itemH > secondaryItemFloor) {
+        val excess = total - targetHeight
+        itemH = floor((itemH - excess / compressibleItemCount).value.toDouble()).toFloat().dp.coerceIn(secondaryItemFloor, itemH)
+        total = calcTotal(itemH, subH, headerH, gap, pinnedItemH = pinnedItemH)
+    }
+    if (total > targetHeight && safeSubCount > 0 && subH > secondarySubFloor) {
+        val excess = total - targetHeight
+        subH = floor((subH - excess / safeSubCount).value.toDouble()).toFloat().dp.coerceIn(secondarySubFloor, subH)
+        total = calcTotal(itemH, subH, headerH, gap, pinnedItemH = pinnedItemH)
+    }
+    return FitRailMetrics(
+        itemHeight = itemH,
+        subItemHeight = subH,
+        headerHeight = headerH,
+        itemSpacing = gap,
+        totalHeight = total,
+        requiresScroll = total > targetHeight,
+        compressionPass = 4,
+    )
+}
+
+/**
+ * Solved metrics and effective top spacer padding for [AdaptiveM3NavigationRail].
+ */
+@Immutable
+internal data class AdaptiveM3RailMetrics(
+    val fitMetrics: FitRailMetrics,
+    val appliedTopSpacerHeight: Dp,
+)
+
+/**
+ * Solves [AdaptiveM3NavigationRail] metrics so [topSpacerHeight] is budgeted and applied only when
+ * the rail fits without compression (`compressionPass == 0`), and reclaimed completely whenever
+ * compression is needed.
+ */
+internal fun resolveAdaptiveM3RailMetrics(
+    availableHeight: Dp,
+    topSpacerHeight: Dp,
+    itemCount: Int,
+    baseItemHeight: Dp,
+    baseHeaderHeight: Dp,
+    baseGap: Dp,
+    primaryItemMinHeight: Dp,
+    minHeaderHeight: Dp,
+    extraFixedHeight: Dp,
+    fontScale: Float = 1f,
+): AdaptiveM3RailMetrics {
+    val safeTopSpacer = sanitizeShellRailBudgetDp(topSpacerHeight)
+    val fullAvailableHeight = if (availableHeight.isSpecified && availableHeight.isFinite) {
+        availableHeight.coerceAtLeast(0.dp)
+    } else {
+        Dp.Unspecified
+    }
+    val uncompressedAvailableHeight = if (fullAvailableHeight.isSpecified) {
+        (fullAvailableHeight - safeTopSpacer).coerceAtLeast(0.dp)
+    } else {
+        Dp.Unspecified
+    }
+    val uncompressedMetrics = computeFitRailMetrics(
+        availableHeight = uncompressedAvailableHeight,
+        itemCount = itemCount,
+        baseItemHeight = baseItemHeight,
+        baseHeaderHeight = baseHeaderHeight,
+        baseGap = baseGap,
+        primaryItemMinHeight = primaryItemMinHeight,
+        minHeaderHeight = minHeaderHeight,
+        extraFixedHeight = extraFixedHeight,
+        fontScale = fontScale,
+    )
+    val useTopSpacer = safeTopSpacer > 0.dp && uncompressedMetrics.compressionPass == 0
+    val resolvedMetrics = if (useTopSpacer || safeTopSpacer <= 0.dp) {
+        uncompressedMetrics
+    } else {
+        computeFitRailMetrics(
+            availableHeight = fullAvailableHeight,
+            itemCount = itemCount,
+            baseItemHeight = baseItemHeight,
+            baseHeaderHeight = baseHeaderHeight,
+            baseGap = baseGap,
+            primaryItemMinHeight = primaryItemMinHeight,
+            minHeaderHeight = minHeaderHeight,
+            extraFixedHeight = extraFixedHeight,
+            fontScale = fontScale,
+        )
+    }
+    return AdaptiveM3RailMetrics(
+        fitMetrics = resolvedMetrics,
+        appliedTopSpacerHeight = if (useTopSpacer) safeTopSpacer else 0.dp,
+    )
+}
+
+private val PIPBOY_RAIL_HEADER_LABEL_HEIGHT = 28.dp
+private val PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT = 168.dp
+
+/**
+ * Fixed vertical chrome budget passed from [PipBoyConsoleShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the font-scaled `PIP-OS` label, divider rules, extra
+ * `Column` gaps, conditional 48dp [ShellCompactRailHeaderSection], and font-scaled
+ * [PipBoyRailTelemetryBlock].
+ */
+@Immutable
+internal data class PipBoyRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolvePipBoyRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dockTelemetryInRail: Boolean,
+    dividerThickness: Dp,
+    fontScale: Float = 1f,
+): PipBoyRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val headerLabelHeight = PIPBOY_RAIL_HEADER_LABEL_HEIGHT * safeFontScale
+    val telemetryFixedHeight = if (dockTelemetryInRail) {
+        PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT * safeFontScale + safeDivider + safeGap * 2
+    } else {
+        0.dp
+    }
+    return if (mergeHeaderIntoRail) {
+        val mergedHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + headerLabelHeight
+        PipBoyRailChromeBudget(
+            baseHeaderHeight = mergedHeaderHeight,
+            minHeaderHeight = mergedHeaderHeight,
+            extraFixedHeight = safeDivider * 2 + safeGap * 3 + telemetryFixedHeight,
+        )
+    } else {
+        PipBoyRailChromeBudget(
+            baseHeaderHeight = headerLabelHeight,
+            minHeaderHeight = headerLabelHeight,
+            extraFixedHeight = safeDivider + safeGap + telemetryFixedHeight,
+        )
+    }
+}
+
+internal fun shouldDockPipBoyTelemetryInRail(
+    useStartRail: Boolean,
+    availableRailHeight: Dp,
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+    fontScale: Float = 1f,
+    itemCount: Int = NavDestination.ALL_ITEMS.size,
+): Boolean {
+    if (!useStartRail) return false
+    if (!availableRailHeight.isSpecified || !availableRailHeight.isFinite) return true
+    val dockedBudget = resolvePipBoyRailChromeBudget(
+        baseGap = baseGap,
+        mergeHeaderIntoRail = mergeHeaderIntoRail,
+        dockTelemetryInRail = true,
+        dividerThickness = dividerThickness,
+        fontScale = fontScale,
+    )
+    val metrics = computeFitRailMetrics(
+        availableHeight = availableRailHeight,
+        itemCount = itemCount,
+        baseItemHeight = 48.dp,
+        baseHeaderHeight = dockedBudget.baseHeaderHeight,
+        baseGap = baseGap,
+        minHeaderHeight = dockedBudget.minHeaderHeight,
+        extraFixedHeight = dockedBudget.extraFixedHeight,
+        fontScale = fontScale,
+    )
+    return !metrics.requiresScroll
+}
+
+private val TERMINAL_RAIL_NAV_HEADER_HEIGHT = 24.dp
+
+/**
+ * Fixed vertical chrome budget passed from [TerminalWireframeShell] to [ScrollableShellRail] so
+ * [computeFitRailMetrics] accounts for the `// NAV` header label and, when compact landscape mode
+ * merges the top bar into the rail, the 48dp [ShellCompactRailHeaderSection], horizontal divider,
+ * and two extra `Column` gaps.
+ */
+@Immutable
+internal data class TerminalRailChromeBudget(
+    val baseHeaderHeight: Dp,
+    val minHeaderHeight: Dp,
+    val extraFixedHeight: Dp,
+)
+
+internal fun resolveTerminalRailChromeBudget(
+    baseGap: Dp,
+    mergeHeaderIntoRail: Boolean,
+    dividerThickness: Dp,
+    fontScale: Float = 1f,
+): TerminalRailChromeBudget {
+    val safeGap = baseGap.coerceAtLeast(0.dp)
+    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
+    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
+    val navHeaderHeight = if (safeFontScale > 1f) {
+        ceil((TERMINAL_RAIL_NAV_HEADER_HEIGHT.value * safeFontScale).toDouble()).toFloat().dp
+    } else {
+        TERMINAL_RAIL_NAV_HEADER_HEIGHT
+    }
+    return if (mergeHeaderIntoRail) {
+        val mergedHeaderHeight = navHeaderHeight + SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT
+        TerminalRailChromeBudget(
+            baseHeaderHeight = mergedHeaderHeight,
+            minHeaderHeight = mergedHeaderHeight,
+            extraFixedHeight = safeDivider + safeGap * 2,
+        )
+    } else {
+        TerminalRailChromeBudget(
+            baseHeaderHeight = navHeaderHeight,
+            minHeaderHeight = navHeaderHeight,
+            extraFixedHeight = 0.dp,
+        )
+    }
+}

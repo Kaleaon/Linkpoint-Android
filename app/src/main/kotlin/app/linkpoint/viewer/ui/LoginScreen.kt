@@ -1048,7 +1048,7 @@ internal fun resolveOrbitalLoginBeaconColor(
 }
 
 @Composable
-private fun ColumnScope.LoginBrandHeader(
+internal fun ColumnScope.LoginBrandHeader(
     brandHeader: String,
 ) {
     val crtEnabled = LocalCrtEffectsEnabled.current
@@ -1437,11 +1437,14 @@ private fun ColumnScope.LoginBrandHeader(
         }
 
         LoginHeaderStyle.DOCK_PILL -> {
+            val isFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+                LocalGlassEffectsEnabled.current
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
                 containerColor = look.headerBackground,
-                borderColor = look.headerDividerColor,
+                contentColor = if (isFrostedGlass) null else look.headerForeground,
+                borderColor = if (isFrostedGlass) null else look.headerDividerColor,
                 modifier = Modifier.testTag("login_header_polished"),
             ) {
                 Row(
@@ -1459,7 +1462,7 @@ private fun ColumnScope.LoginBrandHeader(
                         text = "${layout.localizedName()} · ${stringResource(R.string.shell_login_tab_sign_in)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = look.headerForeground,
+                        color = LocalContentColor.current,
                     )
                 }
             }
@@ -1590,30 +1593,8 @@ private fun ColumnScope.LoginStatusBanners(
     onShowDisconnectChatSheetChange: (Boolean) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val queuedActionLabel: String? = when (val upload = pendingInboundUpload) {
-        is PendingInboundUpload.StagedImage ->
-            stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
-
-        is PendingInboundUpload.StagedImageBatch ->
-            pluralStringResource(
-                R.plurals.inbound_share_login_ready_image_batch,
-                upload.items.size,
-                upload.items.size,
-            )
-
-        PendingInboundUpload.OpenTextureMode ->
-            stringResource(R.string.inbound_share_login_ready_texture_mode)
-
-        is PendingInboundUpload.SharedText ->
-            stringResource(R.string.inbound_share_login_ready_text)
-
-        is PendingInboundUpload.LocalTexturePromotion ->
-            stringResource(R.string.inbound_share_login_ready_image, upload.displayName)
-
-        is PendingInboundUpload.LocalPbrMaterialPromotion ->
-            stringResource(R.string.upload_pbr_pack_banner, upload.displayName)
-
-        null -> when (val textShare = pendingInboundTextShare) {
+    val queuedActionLabel: String? = pendingInboundUpload?.let { pendingInboundUploadBannerLabel(it) }
+        ?: when (val textShare = pendingInboundTextShare) {
             null -> when (val shortcut = pendingShortcutAction) {
                 PendingShortcutAction.TeleportHome ->
                     stringResource(R.string.inbound_share_login_ready_home)
@@ -1642,7 +1623,6 @@ private fun ColumnScope.LoginStatusBanners(
                 stringResource(R.string.inbound_share_login_ready_text_choose)
             }
         }
-    }
     if (queuedActionLabel != null) {
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
@@ -1756,8 +1736,9 @@ private fun ColumnScope.LoginStatusBanners(
         val canReconnect =
             bannerActions.showReconnect && !working && name.isNotBlank() &&
                 (password.isNotEmpty() || passwordOptional) && effectiveTosAccepted
-        val reconnectLabel = if (!notice.regionName.isNullOrBlank()) {
-            stringResource(R.string.login_reconnect_region, notice.regionName)
+        val noticeRegion = notice.regionName
+        val reconnectLabel = if (!noticeRegion.isNullOrBlank()) {
+            stringResource(R.string.login_reconnect_region, noticeRegion)
         } else {
             stringResource(R.string.login_reconnect_generic)
         }
@@ -3534,6 +3515,7 @@ private fun LoginResponsiveLayout(
             val primaryScrollState = rememberScrollState()
             val secondaryScrollState = rememberScrollState()
             val isBookTwoPane = splitMode == SplitCockpitMode.BOOK && supportsGridSplash
+            val isBookFormOnly = splitMode == SplitCockpitMode.BOOK && !supportsGridSplash
             val isTabletopTwoPane = splitMode == SplitCockpitMode.TABLETOP && supportsGridSplash
             val isTabletopFormOnly = splitMode == SplitCockpitMode.TABLETOP && !supportsGridSplash
             val isCompactSplashSelection = !wideLayout && !isBookTwoPane && !isTabletopTwoPane
@@ -3694,11 +3676,11 @@ private fun LoginResponsiveLayout(
             }
 
             val scaffoldSplitMode = when {
-                isBookTwoPane -> SplitCockpitMode.BOOK
+                isBookTwoPane || isBookFormOnly -> SplitCockpitMode.BOOK
                 isTabletopTwoPane || isTabletopFormOnly -> SplitCockpitMode.TABLETOP
                 else -> SplitCockpitMode.NONE
             }
-            val scaffoldShowSecondary = isBookTwoPane || isTabletopTwoPane || isTabletopFormOnly
+            val scaffoldShowSecondary = isBookTwoPane || isBookFormOnly || isTabletopTwoPane || isTabletopFormOnly
 
             FoldableTwoPaneScaffold(
                 splitMode = scaffoldSplitMode,
@@ -3713,11 +3695,13 @@ private fun LoginResponsiveLayout(
                 bookFallbackSecondaryWeight = 1.05f,
                 swapPanesInTabletop = isTabletopTwoPane,
                 fallbackToSinglePaneInTabletopWithoutHinge = isTabletopFormOnly,
+                fallbackToSinglePaneInBookWithoutHinge = isBookFormOnly,
                 verticalHingeDividerColor = cs.outlineVariant,
                 primaryContent = { paneModifier ->
                     when {
-                        isBookTwoPane -> {
-                            val leadingPaneWidthDp = LocalFoldableLeadingPaneSpanDp.current ?: (maxWidth * 0.5f)
+                        isBookTwoPane || isBookFormOnly -> {
+                            val leadingPaneWidthDp =
+                                LocalFoldableLeadingPaneSpanDp.current ?: if (isBookFormOnly) maxWidth else (maxWidth * 0.5f)
                             val bookWrapTopBar = effectiveScale >= 1.3f || leadingPaneWidthDp < 480.dp
                             Column(
                                 modifier = paneModifier
@@ -4567,7 +4551,7 @@ private fun LoginHandoffBanner(
             stringResource(R.string.shell_login_handoff_banner_local)
 
         !active.regionName.isNullOrBlank() ->
-            stringResource(R.string.shell_login_handoff_banner_region, active.regionName, active.tab)
+            stringResource(R.string.shell_login_handoff_banner_region, active.regionName.orEmpty(), active.tab)
 
         else ->
             stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
@@ -4832,6 +4816,7 @@ internal fun LoginCardShell(
                         containerColor = look.cardSurface,
                         colorScheme = cs,
                         cutSize = resolveLoginCardShellChamferSize(layout),
+                        highContrast = look.highContrast,
                     )
                 }
 

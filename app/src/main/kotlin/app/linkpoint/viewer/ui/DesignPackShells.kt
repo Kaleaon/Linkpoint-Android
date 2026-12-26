@@ -1,10 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,7 +12,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
@@ -38,7 +32,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.ImageShader
 import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
@@ -61,15 +54,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isFinite
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.PresenceStatus
@@ -84,7 +78,6 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.borderStroke
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -95,7 +88,6 @@ import app.linkpoint.viewer.ui.components.FrostedBackdropScope
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.StargateChevronSegmentCache
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedNavigationBarItem
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -106,6 +98,8 @@ import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
@@ -189,54 +183,6 @@ fun CrtScanlineOverlay(
     )
 }
 
-private val PIPBOY_RAIL_HEADER_LABEL_HEIGHT = 28.dp
-private val PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT = 168.dp
-
-/**
- * Fixed vertical chrome budget passed from [PipBoyConsoleShell] to [ScrollableShellRail] so
- * [computeFitRailMetrics] accounts for the font-scaled `PIP-OS` label, divider rules, extra
- * `Column` gaps, conditional 48dp [ShellCompactRailHeaderSection], and font-scaled
- * [PipBoyRailTelemetryBlock].
- */
-@Immutable
-internal data class PipBoyRailChromeBudget(
-    val baseHeaderHeight: Dp,
-    val minHeaderHeight: Dp,
-    val extraFixedHeight: Dp,
-)
-
-internal fun resolvePipBoyRailChromeBudget(
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dockTelemetryInRail: Boolean,
-    dividerThickness: Dp,
-    fontScale: Float = 1f,
-): PipBoyRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
-    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
-    val headerLabelHeight = PIPBOY_RAIL_HEADER_LABEL_HEIGHT * safeFontScale
-    val telemetryFixedHeight = if (dockTelemetryInRail) {
-        PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT * safeFontScale + safeDivider + safeGap * 2
-    } else {
-        0.dp
-    }
-    return if (mergeHeaderIntoRail) {
-        val mergedHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + headerLabelHeight
-        PipBoyRailChromeBudget(
-            baseHeaderHeight = mergedHeaderHeight,
-            minHeaderHeight = mergedHeaderHeight,
-            extraFixedHeight = safeDivider * 2 + safeGap * 3 + telemetryFixedHeight,
-        )
-    } else {
-        PipBoyRailChromeBudget(
-            baseHeaderHeight = headerLabelHeight,
-            minHeaderHeight = headerLabelHeight,
-            extraFixedHeight = safeDivider + safeGap + telemetryFixedHeight,
-        )
-    }
-}
-
 /**
  * 9. Pip-Boy: authentic wrist-console CRT shell with notched top category tabs,
  * monospace bracketed headers, bottom segmented telemetry bar, and optional CRT scanline overlay.
@@ -248,15 +194,14 @@ internal fun PipBoyConsoleShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val pipBoyContrastTokens = resolvePipBoyRuntimeContrastTokens(
-        colorScheme = cs,
-        isLight = lp.isLight,
-        trackOutline = lp.trackOutline,
-    )
+    val pipBoyContrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
     val crtEnabled = LocalCrtEffectsEnabled.current
-    val presence by state.host.session.presenceConfig.collectAsStateWithLifecycle()
-    val agentPosition by state.host.session.agentPosition.collectAsStateWithLifecycle()
-    val simTelemetry by state.host.session.simTelemetry.collectAsStateWithLifecycle()
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -272,29 +217,50 @@ internal fun PipBoyConsoleShell(
         selectedDestination = state.selectedDestination,
     )
     val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
-    val dockTelemetryInRail = compactPolicy.useStartRail
-    val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
     var worldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
     var floatingTelemetryHeightPx by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
+    val effectiveFontScale = currentEffectiveFontScale()
+    val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
+    val railVerticalPadding = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp)
+    val safeVerticalInsets = with(density) {
+        val insets = safeAreaChromeInsets()
+        (insets.getTop(this) + insets.getBottom(this)).toDp()
+    }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(cs.background)
             .testTag("shell_pipboy_root"),
     ) {
+        val railAvailableHeight = if (maxHeight.isFinite) {
+            (maxHeight - safeVerticalInsets - railVerticalPadding * 2).coerceAtLeast(0.dp)
+        } else {
+            Dp.Unspecified
+        }
+        val dockTelemetryInRail = compactPolicy.useStartRail && (
+            compactPolicy.mergeHeaderIntoRail ||
+                collapseHeaderToSingleLine ||
+                shouldDockPipBoyTelemetryInRail(
+                    useStartRail = compactPolicy.useStartRail,
+                    availableRailHeight = railAvailableHeight,
+                    baseGap = railBaseGap,
+                    mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                    dividerThickness = chromeRuleWidth,
+                    fontScale = effectiveFontScale,
+                )
+            )
         Row(Modifier.fillMaxSize()) {
             if (compactPolicy.useStartRail) {
-                val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 6.dp)
                 val railBudget = resolvePipBoyRailChromeBudget(
                     baseGap = railBaseGap,
                     mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
                     dockTelemetryInRail = dockTelemetryInRail,
                     dividerThickness = chromeRuleWidth,
-                    fontScale = currentEffectiveFontScale(),
+                    fontScale = effectiveFontScale,
                 )
                 ScrollableShellRail(
                     baseWidth = resolvePackRailBaseWidth(packGeometry),
@@ -305,7 +271,7 @@ internal fun PipBoyConsoleShell(
                         .testTag("shell_pipboy_rail"),
                     // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
-                        vertical = (spacingUnit * 0.75f).coerceIn(6.dp, 10.dp),
+                        vertical = railVerticalPadding,
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
                     ),
                     baseGap = railBaseGap,
@@ -315,6 +281,7 @@ internal fun PipBoyConsoleShell(
                     extraFixedHeight = railBudget.extraFixedHeight,
                     overflowFadeColor = cs.surface,
                 ) {
+                    val isCompressed = fitMetrics.compressionPass > 0
                     if (compactPolicy.mergeHeaderIntoRail) {
                         ShellCompactRailHeaderSection(state = state)
                         ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
@@ -324,46 +291,54 @@ internal fun PipBoyConsoleShell(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = cs.primary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                     )
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
                     val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                     NavDestination.ALL_ITEMS.forEach { dest ->
                         val active = state.isDestinationActive(dest)
-                        Row(
+                        Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .railItemModifier(selected = active, destination = dest)
                                 .clip(navShape)
                                 .background(if (active) activeTabColors.container else Color.Transparent)
-                                .themedBorder(color = if (active) cs.primary else cs.outlineVariant, width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp), shape = navShape)
+                                .themedBorder(
+                                    color = if (active) cs.primary else cs.outlineVariant,
+                                    width = if (active) chromeRuleWidth else (chromeRuleWidth * 0.75f).coerceAtLeast(1.dp),
+                                    shape = navShape,
+                                )
                                 .shellTabSelectable(
                                     selected = active,
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .shellChatDropTarget(state, dest, navShape)
-                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = if (fitMetrics.compressionPass > 0) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding)
+                                .padding(
+                                    horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                    vertical = if (isCompressed) {
+                                        LocalLinkpointDensity.current.microSpacing
+                                    } else {
+                                        LocalLinkpointDensity.current.compactSpacing
+                                    },
+                                )
                                 .testTag("nav_tab_${dest.testTagKey}"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                            contentAlignment = Alignment.Center,
                         ) {
-                            ShellBadgedTabIcon(
+                            ShellVerticalRailItemContent(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
-                                tint = if (active) activeTabColors.content else cs.onSurfaceVariant,
-                                iconSize = 16.dp,
                                 active = active,
-                            )
-                            Text(
-                                text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                color = if (active) activeTabColors.content else cs.onSurfaceVariant,
-                                softWrap = true,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
+                                isCompressed = isCompressed,
+                                iconTint = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                iconSize = if (isCompressed) 16.dp else 18.dp,
+                                labelText = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                                labelColor = if (active) activeTabColors.content else cs.onSurfaceVariant,
+                                labelFontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                labelModifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("nav_tab_label_${dest.testTagKey}"),
+                                modifier = Modifier.fillMaxWidth(),
                             )
                         }
                     }
@@ -373,10 +348,7 @@ internal fun PipBoyConsoleShell(
                             color = cs.primary.copy(alpha = 0.7f),
                         )
                         PipBoyRailTelemetryBlock(
-                            positionValue = formatPipBoyCoordinates(agentPosition),
-                            status = presence.status,
-                            statusLabel = linkStatusLabel,
-                            simTelemetry = simTelemetry,
+                            session = state.host.session,
                             balanceValue = formattedBalance,
                             crtStateLabel = crtStateLabel,
                             borderWidth = chromeRuleWidth,
@@ -406,17 +378,14 @@ internal fun PipBoyConsoleShell(
                         ShellHeaderWithBottomRule(
                             overlayRule = collapseHeaderToSingleLine,
                             rule = {
-                                // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
-                                if (!compactPolicy.useStartRail && !collapseHeaderToSingleLine) {
+                                // Relocate read-only telemetry beneath the header when not docked in the rail.
+                                if (!dockTelemetryInRail && !collapseHeaderToSingleLine) {
                                     PipBoyTelemetryStrip(
-                                        agentPosition = agentPosition,
-                                        presenceStatus = presence.status,
-                                        presenceStatusLabel = linkStatusLabel,
-                                        simTelemetry = simTelemetry,
+                                        session = state.host.session,
                                         balance = state.balance,
                                         crtEnabled = crtEnabled,
                                         borderWidth = chromeRuleWidth,
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
+                                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                         modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                                     )
                                 }
@@ -456,8 +425,8 @@ internal fun PipBoyConsoleShell(
                                 },
                                 modifier = Modifier.padding(
                                     start = LocalLinkpointDensity.current.listSpacing,
-                                    end = 4.dp,
-                                    top = if (dockTelemetryInRail || collapseHeaderToSingleLine) 0.dp else 4.dp,
+                                    end = LocalLinkpointDensity.current.microSpacing,
+                                    top = if (dockTelemetryInRail || collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.microSpacing,
                                     bottom = if (dockTelemetryInRail || collapseHeaderToSingleLine) 0.dp else 2.dp,
                                 ),
                             )
@@ -465,182 +434,160 @@ internal fun PipBoyConsoleShell(
                     }
                 },
                 bottomBar = {
-                    if (state.isWide) {
-                        ShellBottomBarContainer(
-                            minHeight = dockBarHeight,
-                            color = cs.surface,
-                            border = chromeBorder,
-                            tonalElevation = chromeElevation,
-                            shadowElevation = chromeElevation,
-                            modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
-                        ) {
-                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.8f))
-                            PipBoyTelemetryStrip(
-                                agentPosition = agentPosition,
-                                presenceStatus = presence.status,
-                                presenceStatusLabel = linkStatusLabel,
-                                simTelemetry = simTelemetry,
-                                balance = state.balance,
-                                crtEnabled = crtEnabled,
-                                borderWidth = chromeRuleWidth,
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
-                            )
-                        }
+                    val borderColor = cs.primary
+                    val tabBg = cs.background
+                    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    val currentDestination by rememberUpdatedState(state.selectedDestination)
+                    val currentOnSelect by rememberUpdatedState(state.onSelectDestination)
+                    val swipeThresholdPx = with(density) { 48.dp.toPx() }
+                    val isCompactDockScrollable = rememberShouldScrollCompactNavBar()
+                    val compactDockMinHeight = if (isCompactWorldMode) {
+                        PIPBOY_COMPACT_WORLD_DOCK_MIN_HEIGHT
                     } else {
-                        val borderColor = cs.primary
-                        val tabBg = cs.background
-                        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                        val currentDestination by rememberUpdatedState(state.selectedDestination)
-                        val currentOnSelect by rememberUpdatedState(state.onSelectDestination)
-                        val swipeThresholdPx = with(density) { 48.dp.toPx() }
-                        val isCompactDockScrollable = rememberShouldScrollCompactNavBar()
-                        val compactDockMinHeight = if (isCompactWorldMode) {
-                            PIPBOY_COMPACT_WORLD_DOCK_MIN_HEIGHT
-                        } else {
-                            dockBarHeight
-                        }
-                        ShellBottomBarContainer(
-                            minHeight = compactDockMinHeight,
-                            color = cs.surface,
-                            border = chromeBorder,
-                            tonalElevation = chromeElevation,
-                            shadowElevation = chromeElevation,
-                            modifier = Modifier
-                                .semantics { isTraversalGroup = true }
-                                .linkpointFocusable()
-                                .onKeyEvent { event ->
-                                    if (event.type != KeyEventType.KeyDown) {
-                                        false
+                        dockBarHeight
+                    }
+                    ShellBottomBarContainer(
+                        minHeight = compactDockMinHeight,
+                        color = cs.surface,
+                        border = chromeBorder,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
+                        modifier = Modifier
+                            .semantics { isTraversalGroup = true }
+                            .linkpointFocusable()
+                            // ui-audio-quiet: D-pad dock stepping delegates to destination selection callback
+                            .onKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) {
+                                    false
+                                } else {
+                                    val step = when (event.key) {
+                                        Key.DirectionRight -> if (isRtl) -1 else 1
+                                        Key.DirectionLeft -> if (isRtl) 1 else -1
+                                        else -> 0
+                                    }
+                                    if (step != 0) {
+                                        val compact = currentDestination.compactSelection()
+                                        val target = stepCompactDestination(compact, step)
+                                        if (target != compact) {
+                                            currentOnSelect(target)
+                                        }
+                                        true
                                     } else {
-                                        val step = when (event.key) {
-                                            Key.DirectionRight -> if (isRtl) -1 else 1
-                                            Key.DirectionLeft -> if (isRtl) 1 else -1
-                                            else -> 0
-                                        }
-                                        if (step != 0) {
-                                            val compact = currentDestination.compactSelection()
-                                            val target = stepCompactDestination(compact, step)
-                                            if (target != compact) {
-                                                currentOnSelect(target)
-                                            }
-                                            true
-                                        } else {
-                                            false
-                                        }
+                                        false
                                     }
                                 }
-                                .testTag("shell_pipboy_bottom_dock")
-                                .then(
-                                    if (isCompactDockScrollable) {
-                                        Modifier
-                                    } else {
-                                        Modifier.pointerInput(swipeThresholdPx, isRtl) {
-                                            var accumulatedDragX = 0f
-                                            var handledSwipe = false
-                                            detectHorizontalDragGestures(
-                                                onDragStart = {
-                                                    accumulatedDragX = 0f
-                                                    handledSwipe = false
-                                                },
-                                                onDragCancel = {
-                                                    accumulatedDragX = 0f
-                                                    handledSwipe = false
-                                                },
-                                                onDragEnd = {
-                                                    accumulatedDragX = 0f
-                                                    handledSwipe = false
-                                                },
-                                                onHorizontalDrag = { _, dragAmount ->
-                                                    if (handledSwipe) return@detectHorizontalDragGestures
-                                                    accumulatedDragX += dragAmount
-                                                    val step = when {
-                                                        accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
-                                                        accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
-                                                        else -> 0
+                            }
+                            .testTag("shell_pipboy_bottom_dock")
+                            .then(
+                                if (isCompactDockScrollable) {
+                                    Modifier
+                                } else {
+                                    Modifier.pointerInput(swipeThresholdPx, isRtl) {
+                                        var accumulatedDragX = 0f
+                                        var handledSwipe = false
+                                        detectHorizontalDragGestures(
+                                            onDragStart = {
+                                                accumulatedDragX = 0f
+                                                handledSwipe = false
+                                            },
+                                            onDragCancel = {
+                                                accumulatedDragX = 0f
+                                                handledSwipe = false
+                                            },
+                                            onDragEnd = {
+                                                accumulatedDragX = 0f
+                                                handledSwipe = false
+                                            },
+                                            onHorizontalDrag = { _, dragAmount ->
+                                                if (handledSwipe) return@detectHorizontalDragGestures
+                                                accumulatedDragX += dragAmount
+                                                val step = when {
+                                                    accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
+                                                    accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
+                                                    else -> 0
+                                                }
+                                                if (step != 0) {
+                                                    handledSwipe = true
+                                                    val currentCompact = currentDestination.compactSelection()
+                                                    val target = stepCompactDestination(currentCompact, step)
+                                                    if (target != currentCompact) {
+                                                        currentOnSelect(target)
                                                     }
-                                                    if (step != 0) {
-                                                        handledSwipe = true
-                                                        val currentCompact = currentDestination.compactSelection()
-                                                        val target = stepCompactDestination(currentCompact, step)
-                                                        if (target != currentCompact) {
-                                                            currentOnSelect(target)
-                                                        }
-                                                    }
-                                                },
-                                            )
-                                        }
-                                    },
-                                ),
-                        ) {
-                            AdaptiveCompactNavBar(
-                                items = NavDestination.COMPACT_ITEMS,
-                                selectedItem = state.selectedDestination.compactSelection(),
-                                overflowFadeColor = cs.surface,
-                                modifier = Modifier.drawBehind {
-                                    val stroke = chromeRuleWidth.toPx()
-                                    drawLine(
-                                        color = borderColor.copy(alpha = 0.75f),
-                                        start = Offset(0f, stroke / 2f),
-                                        end = Offset(size.width, stroke / 2f),
-                                        strokeWidth = stroke,
-                                    )
-                                },
-                                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                                contentPadding = PaddingValues(horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
-                                horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
-                                scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
-                                verticalAlignment = Alignment.Top,
-                                minScrollItemWidth = 56.dp,
-                            ) { dest, itemModifier, isScrollable ->
-                                val active = state.selectedDestination.compactSelection() == dest
-                                Box(
-                                    modifier = itemModifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .drawBehind {
-                                            if (active) {
-                                                val s = chromeRuleWidth.toPx()
-                                                val bottomY = size.height - 4.dp.toPx()
-                                                // Fill inverted notched tab opening upward into console screen
-                                                drawRect(
-                                                    color = tabBg,
-                                                    topLeft = Offset(0f, 0f),
-                                                    size = Size(size.width, bottomY),
-                                                )
-                                                // Left, bottom, and right descending notch borders
-                                                drawLine(borderColor, Offset(s / 2f, 0f), Offset(s / 2f, bottomY), s)
-                                                drawLine(borderColor, Offset(0f, bottomY), Offset(size.width, bottomY), s)
-                                                drawLine(borderColor, Offset(size.width - s / 2f, 0f), Offset(size.width - s / 2f, bottomY), s)
-                                            }
-                                        }
-                                        .shellTabSelectable(
-                                            selected = active,
-                                            shape = navShape,
-                                            onClick = { state.onSelectDestination(dest) },
+                                                }
+                                            },
                                         )
-                                        .padding(
-                                            horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
-                                            vertical = if (isCompactWorldMode) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                                        )
-                                        .testTag("nav_tab_${dest.testTagKey}"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(if (isScrollable) 4.dp else 2.dp),
-                                    ) {
-                                        Text(
-                                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                            style = if (isScrollable) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            letterSpacing = if (isScrollable) 1.1.sp else 0.4.sp,
-                                            color = if (active) cs.primary else cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                            modifier = if (isScrollable) Modifier else Modifier.weight(1f, fill = false),
-                                        )
-                                        ShellTabBadge(count = state.badgeCount(dest), destination = dest, active = active)
                                     }
+                                },
+                            ),
+                    ) {
+                        AdaptiveCompactNavBar(
+                            items = NavDestination.COMPACT_ITEMS,
+                            selectedItem = state.selectedDestination.compactSelection(),
+                            overflowFadeColor = cs.surface,
+                            modifier = Modifier.drawBehind {
+                                val stroke = chromeRuleWidth.toPx()
+                                drawLine(
+                                    color = borderColor.copy(alpha = 0.75f),
+                                    start = Offset(0f, stroke / 2f),
+                                    end = Offset(size.width, stroke / 2f),
+                                    strokeWidth = stroke,
+                                )
+                            },
+                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
+                            contentPadding = PaddingValues(horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
+                            horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
+                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
+                            verticalAlignment = Alignment.Top,
+                            minScrollItemWidth = 56.dp,
+                        ) { dest, itemModifier, isScrollable ->
+                            val active = state.selectedDestination.compactSelection() == dest
+                            Box(
+                                modifier = itemModifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .drawBehind {
+                                        if (active) {
+                                            val s = chromeRuleWidth.toPx()
+                                            val bottomY = size.height - 4.dp.toPx()
+                                            // Fill inverted notched tab opening upward into console screen
+                                            drawRect(
+                                                color = tabBg,
+                                                topLeft = Offset(0f, 0f),
+                                                size = Size(size.width, bottomY),
+                                            )
+                                            // Left, bottom, and right descending notch borders
+                                            drawLine(borderColor, Offset(s / 2f, 0f), Offset(s / 2f, bottomY), s)
+                                            drawLine(borderColor, Offset(0f, bottomY), Offset(size.width, bottomY), s)
+                                            drawLine(borderColor, Offset(size.width - s / 2f, 0f), Offset(size.width - s / 2f, bottomY), s)
+                                        }
+                                    }
+                                    .shellTabSelectable(
+                                        selected = active,
+                                        shape = navShape,
+                                        onClick = { state.onSelectDestination(dest) },
+                                    )
+                                    .padding(
+                                        horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
+                                        vertical = if (isCompactWorldMode) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                    )
+                                    .testTag("nav_tab_${dest.testTagKey}"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(if (isScrollable) 4.dp else 2.dp),
+                                ) {
+                                    Text(
+                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
+                                        style = if (isScrollable) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        letterSpacing = if (isScrollable) 1.1.sp else 0.4.sp,
+                                        color = if (active) cs.primary else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                        modifier = if (isScrollable) Modifier else Modifier.weight(1f, fill = false),
+                                    )
+                                    ShellTabBadge(count = state.badgeCount(dest), destination = dest, active = active)
                                 }
                             }
                         }
@@ -676,14 +623,11 @@ internal fun PipBoyConsoleShell(
                                         .background(cs.hudOverlaySurface(state.look)),
                                 ) {
                                     PipBoyTelemetryStrip(
-                                        agentPosition = agentPosition,
-                                        presenceStatus = presence.status,
-                                        presenceStatusLabel = linkStatusLabel,
-                                        simTelemetry = simTelemetry,
+                                        session = state.host.session,
                                         balance = state.balance,
                                         crtEnabled = crtEnabled,
                                         borderWidth = chromeRuleWidth,
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
+                                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
                                         modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                                     )
                                     ThemedHorizontalDivider(
@@ -749,12 +693,17 @@ private fun PipBoyWorldTelemetryToggleButton(
                 .themedBorder(color = cs.primary, width = borderWidth, shape = buttonShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = LinkpointIcons.Status.Activity,
-                contentDescription = null,
-                tint = if (expanded) activeColors.content else cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Activity,
+                    contentDescription = null,
+                    tint = if (expanded) activeColors.content else cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -787,20 +736,34 @@ internal fun shouldUsePipBoyTwoRowTelemetryGrid(
     maxWidth < PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD
 
 @Composable
+private fun collectPipBoyCoordinates(session: ViewerSession): String {
+    val coordinatesFlow = remember(session) {
+        session.agentPosition
+            .map(::formatPipBoyCoordinates)
+            .distinctUntilChanged()
+    }
+    val coordinates by coordinatesFlow.collectAsStateWithLifecycle(
+        initialValue = formatPipBoyCoordinates(session.agentPosition.value),
+    )
+    return coordinates
+}
+
+@Composable
 private fun PipBoyTelemetryStrip(
-    agentPosition: Vec3?,
-    presenceStatus: PresenceStatus,
-    presenceStatusLabel: String,
-    simTelemetry: SimTelemetry,
+    session: ViewerSession,
     balance: String,
     crtEnabled: Boolean,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
+    val presence by session.presenceConfig.collectAsStateWithLifecycle()
+    val simTelemetry by session.simTelemetry.collectAsStateWithLifecycle()
+    val presenceStatus = presence.status
+    val presenceStatusLabel = presenceStatus.localizedShortLabel().uppercase(Locale.getDefault())
     val scale = currentEffectiveFontScale()
     val posLabel = stringResource(R.string.shell_pipboy_telemetry_pos)
-    val posValue = formatPipBoyCoordinates(agentPosition)
+    val posValue = collectPipBoyCoordinates(session)
     val balanceValue = formatPipBoyBalanceValue(balance)
     val crtLabel = stringResource(R.string.shell_pipboy_telemetry_crt)
     val crtValue = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
@@ -930,15 +893,17 @@ internal fun resolvePipBoyLinkGaugeBars(
 
 @Composable
 private fun PipBoyRailTelemetryBlock(
-    positionValue: String,
-    status: PresenceStatus,
-    statusLabel: String,
-    simTelemetry: SimTelemetry,
+    session: ViewerSession,
     balanceValue: String,
     crtStateLabel: String,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val presence by session.presenceConfig.collectAsStateWithLifecycle()
+    val simTelemetry by session.simTelemetry.collectAsStateWithLifecycle()
+    val positionValue = collectPipBoyCoordinates(session)
+    val status = presence.status
+    val statusLabel = status.localizedShortLabel().uppercase(Locale.getDefault())
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -990,13 +955,14 @@ private fun PipBoyTelemetryCell(
         value
     }
     val cellDescription = stringResource(R.string.shell_pipboy_telemetry_cell_cd, label, spokenValue)
+    val cellBackground = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
     val cellModifier = modifier
-        .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
+        .background(cellBackground, cellShape)
         .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
         .semantics(mergeDescendants = true) {
             contentDescription = cellDescription
         }
-        .padding(horizontal = 6.dp, vertical = if (stacked) 3.dp else 4.dp)
+        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = if (stacked) 3.dp else LocalLinkpointDensity.current.microSpacing)
     if (stacked) {
         Column(
             modifier = cellModifier,
@@ -1062,11 +1028,14 @@ private fun PipBoyLinkGaugeCell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
-        colorScheme = cs,
-        isLight = lp.isLight,
-        trackOutline = lp.trackOutline,
-    )
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
+    val cellBackground = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     val linkLabel = stringResource(R.string.shell_design_pack_link)
     val filledBars = resolvePipBoyLinkGaugeBars(status, simTelemetry)
@@ -1079,12 +1048,12 @@ private fun PipBoyLinkGaugeCell(
     )
     Column(
         modifier = modifier
-            .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
+            .background(cellBackground, cellShape)
             .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
             .semantics(mergeDescendants = true) {
                 contentDescription = linkDescription
             }
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Row(
@@ -1207,6 +1176,70 @@ internal fun resolveStargateRailChromeBudget(
     }
 }
 
+private val STARGATE_COMPACT_INLINE_MIN_WIDTH: Dp = 480.dp
+private val STARGATE_COMPACT_INLINE_WIDE_WIDTH: Dp = 600.dp
+private val STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH: Dp = 76.dp
+private val STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH: Dp = 64.dp
+private val STARGATE_COMPACT_INLINE_STRIP_HEIGHT: Dp = 10.dp
+private val STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT: Dp = 4.dp
+private val STARGATE_FULL_STRIP_HEIGHT: Dp = 10.dp
+
+internal enum class StargateHeaderChevronMode {
+    FULL_ROW,
+    COMPACT_INLINE,
+    COMPACT_HAIRLINE,
+}
+
+@Immutable
+internal data class StargateHeaderChevronLayout(
+    val mode: StargateHeaderChevronMode,
+    val stripWidth: Dp = Dp.Unspecified,
+    val stripHeight: Dp,
+)
+
+/**
+ * Resolves how [StargateCommandShell] renders its 7-chevron telemetry strip across normal-height
+ * and compact-height viewports, matching the tiered degradation model in
+ * [resolveDesktopMenuStargateTelemetryLayout]:
+ * - Normal height (`!collapseHeaderToSingleLine`): full-width 10dp strip + locked-sector readout.
+ * - Compact height with effective width >= 480dp: compact 64-76dp x 10dp inline strip inside the
+ *   single-line header row (keeping total header height <= 48dp and omitting the text readout).
+ * - Compact height with effective width < 480dp (narrow phones or elevated font scale >= 1.5x):
+ *   slim 4dp full-width hairline strip above the single-line header row so title and actions keep
+ *   full horizontal width.
+ */
+internal fun resolveStargateHeaderChevronLayout(
+    collapseHeaderToSingleLine: Boolean,
+    viewportWidth: Dp,
+    fontScale: Float = 1f,
+): StargateHeaderChevronLayout {
+    if (!collapseHeaderToSingleLine) {
+        return StargateHeaderChevronLayout(
+            mode = StargateHeaderChevronMode.FULL_ROW,
+            stripHeight = STARGATE_FULL_STRIP_HEIGHT,
+        )
+    }
+    val effectiveWidth = (viewportWidth.coerceAtLeast(0.dp).value / fontScale.coerceAtLeast(1f)).dp
+    return when {
+        effectiveWidth >= STARGATE_COMPACT_INLINE_WIDE_WIDTH -> StargateHeaderChevronLayout(
+            mode = StargateHeaderChevronMode.COMPACT_INLINE,
+            stripWidth = STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH,
+            stripHeight = STARGATE_COMPACT_INLINE_STRIP_HEIGHT,
+        )
+
+        effectiveWidth >= STARGATE_COMPACT_INLINE_MIN_WIDTH -> StargateHeaderChevronLayout(
+            mode = StargateHeaderChevronMode.COMPACT_INLINE,
+            stripWidth = STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH,
+            stripHeight = STARGATE_COMPACT_INLINE_STRIP_HEIGHT,
+        )
+
+        else -> StargateHeaderChevronLayout(
+            mode = StargateHeaderChevronMode.COMPACT_HAIRLINE,
+            stripHeight = STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT,
+        )
+    }
+}
+
 /**
  * 10. Stargate Command: angular tactical shell crowned by a 7-chevron telemetry strip
  * with active chevron lock indicator and geometric bottom/side navigation.
@@ -1235,6 +1268,12 @@ internal fun StargateCommandShell(
     val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth, fallback = 1.25.dp)
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
+    val viewportWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
+    val chevronLayout = resolveStargateHeaderChevronLayout(
+        collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine,
+        viewportWidth = viewportWidth,
+        fontScale = currentEffectiveFontScale(),
+    )
     val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
     val railBudget = resolveStargateRailChromeBudget(
         baseGap = railBaseGap,
@@ -1306,73 +1345,31 @@ internal fun StargateCommandShell(
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
-                        if (isCompressed) {
-                            Column(
-                                modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                            ) {
+                        ShellVerticalRailItemContent(
+                            destination = dest,
+                            badgeCount = state.badgeCount(dest),
+                            active = active,
+                            isCompressed = isCompressed,
+                            iconTint = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
+                            labelText = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
+                                    horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
+                                ),
+                            iconSize = if (isCompressed) 15.dp else 18.dp,
+                            labelColor = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
+                            labelFontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            leadingChrome = {
                                 StargateChevronLockBar(
                                     active = active,
                                     activeColor = railTabChromeColors.activeContent,
                                     inactiveColor = railTabChromeColors.inactiveLockBar,
                                     modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                                ) {
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = state.badgeCount(dest),
-                                        tint = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
-                                        iconSize = 15.dp,
-                                        active = active,
-                                    )
-                                    Text(
-                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                        softWrap = true,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                }
-                            }
-                        } else {
-                            Column(
-                                modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                            ) {
-                                StargateChevronLockBar(
-                                    active = active,
-                                    activeColor = railTabChromeColors.activeContent,
-                                    inactiveColor = railTabChromeColors.inactiveLockBar,
-                                    modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
-                                )
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
-                                    iconSize = 18.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }
@@ -1389,45 +1386,60 @@ internal fun StargateCommandShell(
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
                     // 7-chevron telemetry strip + technical coordinate lock readout
-                    if (!compactPolicy.collapseHeaderToSingleLine) {
-                        BoxWithConstraints(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp),
-                        ) {
-                            val rowSpacing = 8.dp
-                            val minStripWidth = minOf(96.dp, maxWidth * 0.35f)
-                            val readoutMaxWidth = (maxWidth - minStripWidth - rowSpacing).coerceAtLeast(0.dp)
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                    when (chevronLayout.mode) {
+                        StargateHeaderChevronMode.FULL_ROW -> {
+                            BoxWithConstraints(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp),
                             ) {
-                                StargateChevronStrip(
-                                    activeSector = activeSector,
-                                    destinationLabel = destinationLabel,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(10.dp),
-                                )
-                                Text(
-                                    text = stringResource(
-                                        R.string.shell_design_pack_chv_0_locked,
-                                        activeSector.chevronNumber,
-                                        sectorLabelUpper,
-                                    ),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 1.sp,
-                                    color = stargateColors.labelColor,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .widthIn(max = readoutMaxWidth)
-                                        .testTag("stargate_chevron_readout"),
-                                )
+                                val rowSpacing = 8.dp
+                                val minStripWidth = minOf(96.dp, maxWidth * 0.35f)
+                                val readoutMaxWidth = (maxWidth - minStripWidth - rowSpacing).coerceAtLeast(0.dp)
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(rowSpacing),
+                                ) {
+                                    StargateChevronStrip(
+                                        activeSector = activeSector,
+                                        destinationLabel = destinationLabel,
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(chevronLayout.stripHeight),
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.shell_design_pack_chv_0_locked,
+                                            activeSector.chevronNumber,
+                                            sectorLabelUpper,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 1.sp,
+                                        color = stargateColors.labelColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier
+                                            .widthIn(max = readoutMaxWidth)
+                                            .testTag("stargate_chevron_readout"),
+                                    )
+                                }
                             }
                         }
+
+                        StargateHeaderChevronMode.COMPACT_HAIRLINE -> {
+                            StargateChevronStrip(
+                                activeSector = activeSector,
+                                destinationLabel = destinationLabel,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding)
+                                    .height(chevronLayout.stripHeight),
+                            )
+                        }
+
+                        StargateHeaderChevronMode.COMPACT_INLINE -> Unit
                     }
                     val chevronSectorSubtitle = if (state.subtitle.isNotBlank()) {
                         "$sectorLabelUpper · ${state.subtitle.uppercase(Locale.getDefault())}"
@@ -1449,12 +1461,33 @@ internal fun StargateCommandShell(
                             titleColor = stargateColors.labelColor,
                             titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.4.sp,
-                            modifier = Modifier.padding(
-                                start = LocalLinkpointDensity.current.screenPadding,
-                                end = 4.dp,
-                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
-                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
-                            ),
+                            trailingActions = {
+                                if (chevronLayout.mode == StargateHeaderChevronMode.COMPACT_INLINE) {
+                                    val inlineSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                                    StargateChevronStrip(
+                                        activeSector = activeSector,
+                                        destinationLabel = destinationLabel,
+                                        modifier = Modifier
+                                            .width(chevronLayout.stripWidth)
+                                            .height(chevronLayout.stripHeight),
+                                    )
+                                    Spacer(Modifier.width(inlineSpacing))
+                                    HeaderActionIcons(
+                                        state = state,
+                                        reservedLeadingWidthDp = chevronLayout.stripWidth + inlineSpacing,
+                                    )
+                                } else {
+                                    HeaderActionIcons(state)
+                                }
+                            },
+                            modifier = Modifier
+                                .testTag("shell_stargate_header")
+                                .padding(
+                                    start = LocalLinkpointDensity.current.screenPadding,
+                                    end = LocalLinkpointDensity.current.microSpacing,
+                                    top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
+                                    bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                ),
                         )
                     }
                 }
@@ -1502,7 +1535,7 @@ internal fun StargateCommandShell(
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
-                                .padding(vertical = 6.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                .padding(vertical = LocalLinkpointDensity.current.compactSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1634,154 +1667,6 @@ internal fun resolveStargateTabChromeColors(
     )
 }
 
-@Immutable
-internal data class StargateChevronStripColors(
-    val active: Color,
-    val engaged: Color,
-    val idle: Color,
-    val activeHighlight: Color,
-    val engagedHighlight: Color,
-)
-
-internal fun resolveStargateChevronStripColors(
-    colorScheme: ColorScheme,
-    surfaceBackground: Color = colorScheme.surfaceContainerLow,
-): StargateChevronStripColors {
-    val bg = surfaceBackground.copy(alpha = 1f)
-    val tactical = stargateTacticalColors(colorScheme, surfaceBackground = bg)
-    val activeHighlight = ColorContrast.bestOnColor(
-        container = tactical.chevronActive,
-        preferred = colorScheme.onPrimary,
-        alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-    val engagedHighlight = ColorContrast.bestOnColor(
-        container = tactical.chevronIdle,
-        preferred = colorScheme.onPrimary,
-        alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-    return StargateChevronStripColors(
-        active = tactical.chevronActive,
-        engaged = tactical.chevronIdle,
-        idle = tactical.chevronUnengaged,
-        activeHighlight = activeHighlight,
-        engagedHighlight = engagedHighlight,
-    )
-}
-
-@Composable
-internal fun StargateChevronStrip(
-    activeSector: StargateChevronSector,
-    destinationLabel: String,
-    modifier: Modifier = Modifier,
-    onEngagementSnapshot: ((List<Float>) -> Unit)? = null,
-    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
-) {
-    val cs = MaterialTheme.colorScheme
-    val stripColors = resolveStargateChevronStripColors(cs, surfaceBackground = surfaceBackground)
-    val motion = LocalLinkpointMotion.current
-    val sectorLabel = stringResource(activeSector.labelRes)
-    val stripStateDescription = stringResource(
-        R.string.shell_stargate_chevron_strip_state,
-        activeSector.chevronNumber,
-        StargateChevronSector.CHEVRON_COUNT,
-        sectorLabel,
-        destinationLabel,
-    )
-    val activeChevron = activeSector.chevronIndex
-    val colorSpec = remember(motion) {
-        if (motion.isMotionCollapsed) snap<Color>() else motion.toggleSlideSpec<Color>()
-    }
-    val floatSpec = remember(motion) {
-        if (motion.isMotionCollapsed) snap<Float>() else motion.toggleSlideSpec<Float>()
-    }
-    val chevronColors = List(StargateChevronSector.CHEVRON_COUNT) { index ->
-        val targetColor = when {
-            index == activeChevron -> stripColors.active
-            index < activeChevron -> stripColors.engaged
-            else -> stripColors.idle
-        }
-        val animatedColor by animateColorAsState(
-            targetValue = targetColor,
-            animationSpec = colorSpec,
-            label = "stargateChevronColor_$index",
-        )
-        if (motion.isMotionCollapsed) targetColor else animatedColor
-    }
-    val chevronProgress = List(StargateChevronSector.CHEVRON_COUNT) { index ->
-        val targetProgress = when {
-            index == activeChevron -> 1f
-            index < activeChevron -> 0.65f
-            else -> 0f
-        }
-        val animatedProgress by animateFloatAsState(
-            targetValue = targetProgress,
-            animationSpec = floatSpec,
-            label = "stargateChevronEngagement_$index",
-        )
-        if (motion.isMotionCollapsed) targetProgress else animatedProgress
-    }
-    if (onEngagementSnapshot != null) {
-        SideEffect {
-            onEngagementSnapshot(chevronProgress)
-        }
-    }
-    val chevronPath = remember { Path() }
-    val segmentCache = remember { StargateChevronSegmentCache() }
-    Canvas(
-        modifier = modifier
-            .clipToBounds()
-            .testTag("stargate_chevron_strip")
-            .semantics {
-                stateDescription = stripStateDescription
-            },
-    ) {
-        val count = StargateChevronSector.CHEVRON_COUNT
-        if (count <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
-        val segments = segmentCache.getOrCompute(
-            totalWidth = size.width,
-            count = count,
-            preferredGapPx = 6.dp.toPx(),
-            isRtl = layoutDirection == LayoutDirection.Rtl,
-        )
-        if (segments.isEmpty()) return@Canvas
-        for (segment in segments) {
-            val i = segment.logicalIndex
-            val left = segment.left
-            val segWidth = segment.width
-            val color = chevronColors[i]
-            val progress = chevronProgress[i].coerceIn(0f, 1f)
-            val tip = 4.dp.toPx().coerceAtMost(segWidth * 0.25f)
-            chevronPath.rewind()
-            chevronPath.moveTo(left + tip, 0f)
-            chevronPath.lineTo(left + segWidth - tip, 0f)
-            chevronPath.lineTo(left + segWidth, size.height)
-            chevronPath.lineTo(left, size.height)
-            chevronPath.close()
-            drawPath(path = chevronPath, color = color)
-            if (progress > 0.01f) {
-                val availableSpan = (segWidth - tip * 2f).coerceAtLeast(0f)
-                val insetSpan = availableSpan * progress
-                val highlightLeft = left + tip + (availableSpan - insetSpan) * 0.5f
-                val highlightHeight = (size.height * 0.28f).coerceIn(0f, size.height)
-                if (insetSpan > 0f && highlightHeight > 0f) {
-                    val highlightBase = if (i == activeChevron) {
-                        stripColors.activeHighlight
-                    } else {
-                        stripColors.engagedHighlight
-                    }
-                    drawRect(
-                        color = highlightBase.copy(alpha = 0.35f * progress),
-                        topLeft = Offset(highlightLeft, 0f),
-                        size = Size(insetSpan, highlightHeight),
-                    )
-                }
-            }
-        }
-    }
-}
-
 internal val LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET: Dp = 10.dp
 
 /**
@@ -1880,6 +1765,12 @@ internal fun LiquidGlassShell(
     val dockPillShape = RoundedCornerShape(dockPillRadius)
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val isWorldDestination = state.selectedDestination == NavDestination.WORLD
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
+    val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
+        windowWidthDp = bookDockWidthDp,
+        fontScale = currentEffectiveFontScale(),
+    )
 
     val mergedHeaderErrorBannerActive = if (compactPolicy.mergeHeaderIntoRail) {
         rememberErrorRecoveryBannerActive(state.host)
@@ -1974,7 +1865,10 @@ internal fun LiquidGlassShell(
                     },
                 ),
         ) {
-            CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+            CompositionLocalProvider(
+                LocalShellOverlayInsets provides overlayInsets,
+                LocalShellLeadingPaneBottomDock provides (showBottomDock && bookDockWidthDp != null),
+            ) {
                 content()
             }
         }
@@ -2067,8 +1961,8 @@ internal fun LiquidGlassShell(
                                     )
                                     .shellChatDropTarget(state, dest, navShape)
                                     .padding(
-                                        vertical = if (isCompressed) 2.dp else 6.dp,
-                                        horizontal = if (isCompressed) 2.dp else 4.dp,
+                                        vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
+                                        horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
                                     )
                                     .testTag("nav_tab_${dest.testTagKey}")
                                 Column(
@@ -2123,18 +2017,30 @@ internal fun LiquidGlassShell(
                     ),
             ) {}
         } else {
+            val useBookLeadingTopChrome = bookLeadingPaneWidthDp != null
+            val bookRailCanopyMaxWidth = if (useBookLeadingTopChrome && compactPolicy.useStartRail) {
+                (bookLeadingPaneWidthDp - startOverlayInsetDp - panelGap * 2).coerceAtLeast(0.dp)
+            } else {
+                null
+            }
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = !compactPolicy.useStartRail,
+                applyStatusBarsPadding = !compactPolicy.useStartRail && !useBookLeadingTopChrome,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .then(if (compactPolicy.useStartRail) Modifier.padding(start = startOverlayInsetDp) else Modifier)
+                    .align(if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter)
+                    .then(
+                        when {
+                            compactPolicy.useStartRail -> Modifier.padding(start = startOverlayInsetDp)
+                            bookLeadingPaneWidthDp != null -> Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                            else -> Modifier
+                        },
+                    )
                     .onSizeChanged { topBarHeightPx = it.height }
                     .then(
-                        if (compactPolicy.useStartRail) {
-                            Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
-                        } else {
-                            Modifier
+                        when {
+                            compactPolicy.useStartRail -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                            useBookLeadingTopChrome -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Start)
+                            else -> Modifier
                         },
                     ),
             ) {
@@ -2143,14 +2049,23 @@ internal fun LiquidGlassShell(
                         .fillMaxWidth()
                         .padding(
                             horizontal = panelGap,
-                            vertical = if (collapseHeader) 0.dp else 4.dp,
+                            vertical = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.microSpacing,
                         ),
-                    contentAlignment = Alignment.TopCenter,
+                    contentAlignment = if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter,
                 ) {
                     Box(
                         modifier = Modifier
                             .then(
                                 when {
+                                    bookRailCanopyMaxWidth != null -> {
+                                        val maxCanopyWidth = if (state.isWide) {
+                                            minOf(400.dp, bookRailCanopyMaxWidth)
+                                        } else {
+                                            bookRailCanopyMaxWidth
+                                        }
+                                        Modifier.widthIn(max = maxCanopyWidth).fillMaxWidth()
+                                    }
+
                                     state.isWide -> Modifier.widthIn(max = 400.dp).fillMaxWidth()
 
                                     state.isUltraCompactWidth && isWorldDestination -> {
@@ -2188,12 +2103,12 @@ internal fun LiquidGlassShell(
                                 trailingActions = {
                                     HeaderActionIcons(
                                         state = state,
-                                        forceCollapseSecondary = state.isWide,
+                                        forceCollapseSecondary = state.isWide || bookDockWidthDp != null,
                                     )
                                 },
                                 modifier = Modifier.padding(
                                     start = if (state.isUltraCompactWidth) LocalLinkpointDensity.current.screenPadding else LocalLinkpointDensity.current.sectionSpacing,
-                                    end = if (state.isUltraCompactWidth) 4.dp else 6.dp,
+                                    end = if (state.isUltraCompactWidth) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing,
                                     top = if (collapseHeader) 0.dp else 2.dp,
                                     bottom = if (collapseHeader) 0.dp else 2.dp,
                                 ),
@@ -2231,10 +2146,23 @@ internal fun LiquidGlassShell(
             }
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter)
+                    .then(
+                        if (bookDockWidthDp != null) {
+                            Modifier.widthIn(max = bookDockWidthDp)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .fillMaxWidth()
                     .onSizeChanged { bottomDockHeightPx = it.height }
-                    .safeBottomBarPadding()
+                    .then(
+                        if (bookDockWidthDp != null) {
+                            Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+                        } else {
+                            Modifier.safeBottomBarPadding()
+                        },
+                    )
                     .padding(horizontal = panelGap, vertical = dockOuterVerticalPadding),
             ) {
                 Box(
@@ -2268,6 +2196,7 @@ internal fun LiquidGlassShell(
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
+                            forceScroll = forceScrollBookDock,
                             overflowFadeColor = cs.surfaceContainerHigh,
                             surfaceTreatment = look.surfaceTreatment,
                             overflowChevronInset = LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET,
@@ -2291,7 +2220,7 @@ internal fun LiquidGlassShell(
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
-                                    .padding(vertical = 4.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                    .padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -2472,7 +2401,8 @@ internal fun M3ExpressiveShell(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
                                 tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                iconSize = if (isCompressed) 20.dp else 24.dp,
+                                modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
+                                iconSize = if (isCompressed) 18.dp else 24.dp,
                                 active = active,
                             )
                         },
@@ -2482,8 +2412,9 @@ internal fun M3ExpressiveShell(
                                 fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                                 textAlign = TextAlign.Center,
                                 softWrap = true,
-                                maxLines = 2,
+                                maxLines = if (isCompressed) 1 else 2,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
                             )
                         },
                         colors = NavigationRailItemDefaults.colors(
@@ -2541,12 +2472,15 @@ internal fun M3ExpressiveShell(
                         subtitleFontWeight = FontWeight.SemiBold,
                         minHeight = packGeometry.toolbarHeightDp.dp,
                         collapseToSingleLine = collapseHeader,
-                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
                     )
                 }
             },
             bottomBar = {
-                if (rememberShouldScrollCompactNavBar()) {
+                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+                    viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
+                )
+                if (rememberShouldScrollCompactNavBar() || bookLeadingPaneWidthDp != null) {
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,
@@ -2578,7 +2512,7 @@ internal fun M3ExpressiveShell(
                                         onClick = { state.onSelectDestination(dest) },
                                     )
                                     .semantics { selected = active }
-                                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -2587,7 +2521,7 @@ internal fun M3ExpressiveShell(
                                     modifier = Modifier
                                         .clip(navShape)
                                         .background(if (active) cs.primaryContainer else Color.Transparent)
-                                        .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = 4.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     ShellBadgedTabIcon(

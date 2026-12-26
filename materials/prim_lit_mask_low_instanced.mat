@@ -1,0 +1,60 @@
+// Second Life prim and mesh faces, INSTANCED-TINT LOW-TIER LIT MASKED
+// for DeviceTier.CONSTRAINED GPUs.
+// Dedicated lazy-loaded variant of prim_lit_mask_low.mat enabling PBR_LIT_INSTANCED_TINT
+// (uUseInstanceColors + uInstanceColors[64]) for multi-tint static hardware instancing batches.
+//!define PBR_LIT_SKIP_LOCAL_BOX_PROBE
+//!define PBR_LIT_INSTANCED_TINT
+material {
+    name : prim_lit_mask_low_instanced,
+    shadingModel : lit,
+    quality : low,
+    blending : masked,
+    instanced : true,
+    maskThreshold : 0.5,
+    alphaToCoverage : true,
+    doubleSided : false,
+    postLightingBlending : transparent,
+    variantFilter : [ stereo, fog ],
+    parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
+//!include pbr_lit_params.glsl
+    ],
+    requires : [ uv0, tangents ]
+}
+
+fragment {
+#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1
+//!include pbr_lit_helpers.glsl
+//!include pbr_water_fog_helpers.glsl
+//!include pbr_projector_helper.glsl
+
+    void material(inout MaterialInputs material) {
+//!include pbr_lit_base_sample.glsl
+        float sharpenedAlpha = clamp(
+            (c.a - getMaskThreshold()) / max(fwidth(c.a), 1e-4) + 0.5,
+            0.0,
+            1.0
+        );
+        material.baseColor = vec4(c.rgb, sharpenedAlpha);
+//!include pbr_lit_channels.glsl
+        emissive += c.rgb * materialParams.uGlow;
+        if (materialParams.uEmissiveMask > 0.5) {
+            emissive += c.rgb * tex.a;
+        }
+        material.emissive = vec4(emissive, 1.0);
+//!include pbr_lit_normal_and_post.glsl
+        vec3 fragPos = getWorldPosition();
+        float exposure = getExposure();
+        if (fragPos.z > materialParams.uWaterHeight) {
+//!include pbr_aerial_fog.glsl
+            material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);
+        } else {
+//!include pbr_water_fog.glsl
+            material.postLightingColor = vec4(
+                (postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,
+                clamp(1.0 - D, 0.0, 1.0)
+            );
+        }
+    }
+}

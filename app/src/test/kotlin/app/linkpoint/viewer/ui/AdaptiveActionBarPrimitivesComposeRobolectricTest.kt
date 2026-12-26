@@ -526,6 +526,10 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
                     .assertIsDisplayed()
                     .fetchSemanticsNode()
                     .boundsInRoot
+                val portraitBounds = composeRule.onNodeWithTag("profile_hero_portrait", useUnmergedTree = true)
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode()
+                    .boundsInRoot
                 val nameBounds = composeRule.onNodeWithTag("profile_display_name", useUnmergedTree = true)
                     .assertIsDisplayed()
                     .fetchSemanticsNode()
@@ -536,19 +540,19 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
                     .boundsInRoot
 
                 assertTrue(
-                    "profile_display_name ($nameBounds) must stay inside profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
-                    nameBounds.top >= bannerBounds.top - 1f &&
-                        nameBounds.bottom <= bannerBounds.bottom + 1f &&
-                        nameBounds.left >= bannerBounds.left - 1f &&
-                        nameBounds.right <= bannerBounds.right + 1f,
+                    "profile_hero_portrait ($portraitBounds) must overlap bottom edge of profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
+                    portraitBounds.top < bannerBounds.bottom && portraitBounds.bottom > bannerBounds.bottom,
                 )
                 assertTrue(
-                    "profile_status_line ($statusBounds) must stay inside profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
-                    statusBounds.top >= bannerBounds.top - 1f &&
-                        statusBounds.bottom <= bannerBounds.bottom + 1f &&
-                        statusBounds.left >= bannerBounds.left - 1f &&
-                        statusBounds.right <= bannerBounds.right + 1f,
+                    "profile_display_name ($nameBounds) must render below profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
+                    nameBounds.top >= bannerBounds.bottom - 1f,
                 )
+                assertTrue(
+                    "profile_status_line ($statusBounds) must render below profile_hero_banner ($bannerBounds) at ${widthDp}dp/${fontScale}x",
+                    statusBounds.top >= bannerBounds.bottom - 1f,
+                )
+                assertNodeWithinHorizontalViewport("profile_display_name", widthDp.toFloat())
+                assertNodeWithinHorizontalViewport("profile_status_line", widthDp.toFloat())
 
                 assertNodeWithinHorizontalViewport("profile_im_btn", widthDp.toFloat())
                 assertNodeWithinHorizontalViewport("profile_offer_tp_btn", widthDp.toFloat())

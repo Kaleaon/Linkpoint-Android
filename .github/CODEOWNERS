@@ -20,6 +20,7 @@
 
 # security
 /app/src/main/kotlin/app/linkpoint/viewer/security/ @Kaleaon
+/viewer-host/src/main/kotlin/app/linkpoint/viewer/security/ @Kaleaon
 /.github/workflows/ @Kaleaon
 /.github/actions/ @Kaleaon
 /.github/rulesets/ @Kaleaon
@@ -41,13 +42,14 @@
 /gradle/verification-metadata.xml @Kaleaon
 /gradle/verification-keyring.keys @Kaleaon
 /gradle/libs.versions.toml @Kaleaon
-/gradle/signing.gradle.kts @Kaleaon
 /gradle.properties @Kaleaon
 /app/build.gradle.kts @Kaleaon
 /viewer-contracts/build.gradle.kts @Kaleaon
 /world/build.gradle.kts @Kaleaon
 /viewer-data/build.gradle.kts @Kaleaon
 /media-audio/build.gradle.kts @Kaleaon
+/viewer-host/build.gradle.kts @Kaleaon
+/wear-contract/build.gradle.kts @Kaleaon
 /core/build.gradle.kts @Kaleaon
 /mockgrid/build.gradle.kts @Kaleaon
 /wear/build.gradle.kts @Kaleaon
@@ -65,9 +67,13 @@
 /viewer-data/src/main/kotlin/app/linkpoint/viewer/data/SecretStore.kt @Kaleaon
 /core/src/main/kotlin/app/linkpoint/core/net/EndpointPolicy.kt @Kaleaon
 /app/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt @Kaleaon
+/viewer-host/src/main/kotlin/app/linkpoint/viewer/diagnostics/AutoBugReporter.kt @Kaleaon
 /app/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt @Kaleaon
+/viewer-host/src/main/kotlin/app/linkpoint/viewer/update/UpdateSigner.kt @Kaleaon
 /app/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt @Kaleaon
+/viewer-host/src/main/kotlin/app/linkpoint/viewer/update/UpdateChecker.kt @Kaleaon
 /app/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt @Kaleaon
+/viewer-host/src/main/kotlin/app/linkpoint/viewer/update/UpdateInstaller.kt @Kaleaon
 /app/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt @Kaleaon
 /viewer-data/src/main/kotlin/app/linkpoint/viewer/net/ParcelMediaHttpGuard.kt @Kaleaon
 /core/src/main/kotlin/app/linkpoint/core/login/AccountKey.kt @Kaleaon

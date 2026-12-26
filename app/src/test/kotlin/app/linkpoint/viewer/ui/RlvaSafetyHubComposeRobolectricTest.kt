@@ -1,0 +1,170 @@
+package app.linkpoint.viewer.ui
+
+import android.app.Application
+import android.content.Context
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.tools.RlvaCommandCategory
+import app.linkpoint.core.tools.RlvaOwnerVerificationMode
+import app.linkpoint.core.tools.RlvaTrustPreset
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class RlvaSafetyHubComposeRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun createHost(prefsName: String): ViewerHost {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val sp = app.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        return ViewerHost(app, Prefs(sp))
+    }
+
+    @Test
+    fun activeLocksTabReleasesSingleObjectWithoutClearingOtherObjects() {
+        val host = createHost("rlva_hub_release_single_prefs")
+        host.setRlvaEnabled(true)
+
+        val chairId = UUID.fromString("20000000-0000-4000-8000-000000000001")
+        val collarId = UUID.fromString("20000000-0000-4000-8000-000000000002")
+        val _ = host.session.rlva.processCommand(chairId, "Velvet Lounge Chair", "@unsit=n,fly=n")
+        val _ = host.session.rlva.processCommand(collarId, "Obsidian Collar v4", "@tplure=n")
+        host.session.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Verify 48dp touch targets on tabs, release button, and emergency footer.
+        val _ = composeRule.onNodeWithTag("rlva_hub_tab_locks").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("rlva_hub_tab_policies").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("rlva_hub_tab_log").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("rlva_release_object_$chairId").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("rlva_emergency_clear").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("rlva_disable_button").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+
+        // Plain-language label alongside raw @behaviour code.
+        val _ = composeRule.onNodeWithText("Prevent Standing", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("(@unsit=n)", substring = true).assertIsDisplayed()
+
+        // Release only the chair; collar must remain active.
+        val _ = composeRule.onNodeWithTag("rlva_release_object_$chairId").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, host.session.rlvaRestrictions.value.size)
+        assertEquals(collarId, host.session.rlvaRestrictions.value.single().objectId)
+        assertTrue(host.session.rlva.canUnsit())
+        assertFalse(host.session.rlva.canAcceptTeleportLure())
+    }
+
+    @Test
+    fun trustPoliciesTabAppliesPresetAndCategoryTogglesWithPinnedEmergencyFooter() {
+        val host = createHost("rlva_hub_policies_prefs")
+        host.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    initialTab = RlvaHubTab.TRUST_POLICIES,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Emergency footer remains reachable on the Trust Policies tab.
+        val _ = composeRule.onNodeWithTag("rlva_emergency_clear").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rlva_disable_button").assertIsDisplayed()
+
+        // Selecting Furniture Safe updates host & session trust policy.
+        val _ = composeRule.onNodeWithTag("rlva_preset_furniture_safe")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(RlvaTrustPreset.FURNITURE_SAFE, host.rlvaTrustPolicy.value.preset)
+        assertTrue(host.rlvaTrustPolicy.value.isCategoryAllowed(RlvaCommandCategory.MOVEMENT_AND_SIT))
+        assertFalse(host.rlvaTrustPolicy.value.isCategoryAllowed(RlvaCommandCategory.OUTFIT_AND_INVENTORY))
+        assertTrue(host.rlvaTrustPolicy.value.allowNonOwnerSafeCategories)
+    }
+
+    @Test
+    fun commandLogTabShowsRejectedOwnerWithTrustOwnerAndClearLogActions() {
+        val host = createHost("rlva_hub_command_log_prefs")
+        host.setRlvaEnabled(true)
+
+        val relayId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+        val friendOwnerId = UUID.fromString("30000000-0000-4000-8000-000000000099")
+        host.session.recordRlvaRejectedOwnerCommand(
+            objectId = relayId,
+            objectName = "Club Relay",
+            ownerId = friendOwnerId,
+            rawMessage = "@tpto:100/200/30=force",
+            timestampMs = 5_000L,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    initialTab = RlvaHubTab.COMMAND_LOG,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Rejected owner", substring = true).assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rlva_trust_owner_$friendOwnerId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(friendOwnerId in host.rlvaTrustedOwners.value)
+        assertEquals(RlvaOwnerVerificationMode.TRUSTED_OWNERS, host.rlvaOwnerVerificationMode.value)
+
+        val _ = composeRule.onNodeWithTag("rlva_clear_log_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(host.session.rlvaAuditLog.value.isEmpty())
+    }
+}

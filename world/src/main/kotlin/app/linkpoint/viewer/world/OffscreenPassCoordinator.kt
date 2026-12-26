@@ -18,7 +18,7 @@ internal fun AdaptiveFrameGovernor.BudgetTier.toOffscreenPassBudgetTier(): Offsc
 }
 
 /**
- * Pure-Kotlin per-frame candidate inputs for all six offscreen passes coordinated within a single
+ * Pure-Kotlin per-frame candidate inputs for all seven offscreen passes coordinated within a single
  * `beginFrame`..`endFrame` command buffer.
  */
 internal data class OffscreenFramePassCandidates(
@@ -38,6 +38,8 @@ internal data class OffscreenFramePassCandidates(
     val planarMirrorMissingTarget: Boolean = false,
     val waterPlanarReflectionEligible: Boolean = false,
     val waterPlanarReflectionMissingTarget: Boolean = false,
+    val sceneDepthEligible: Boolean = false,
+    val sceneDepthMissingTarget: Boolean = false,
     val localProbeEligible: Boolean = false,
     val localProbePrefiltering: Boolean = false,
     val localProbeMissingTarget: Boolean = false,
@@ -45,7 +47,7 @@ internal data class OffscreenFramePassCandidates(
 
 /**
  * Coordinates the shared [OffscreenPassBudgetArbiter] across `runPreViewFramePasses` and
- * `renderMonoOffscreenPassesAndMainView` (including `renderExternalOnlyFrame`) so all six
+ * `renderMonoOffscreenPassesAndMainView` (including `renderExternalOnlyFrame`) so all seven
  * offscreen passes consume from one per-frame cost budget.
  */
 internal class OffscreenPassFrameCoordinator(
@@ -102,6 +104,13 @@ internal class OffscreenPassFrameCoordinator(
                 eligible = candidates.waterPlanarReflectionEligible,
                 costUnits = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
                 missingOrInvalidTarget = candidates.waterPlanarReflectionMissingTarget,
+                isOptional = true,
+            ),
+            OffscreenPassRequest(
+                pass = OffscreenPassKind.SCENE_DEPTH,
+                eligible = candidates.sceneDepthEligible,
+                costUnits = FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST,
+                missingOrInvalidTarget = candidates.sceneDepthMissingTarget,
                 isOptional = true,
             ),
             OffscreenPassRequest(

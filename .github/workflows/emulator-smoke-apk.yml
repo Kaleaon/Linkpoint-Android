@@ -40,6 +40,13 @@ jobs:
           cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
+      - name: Set up and restore ccache (read-only)
+        id: restore-ccache
+        uses: ./.github/actions/setup-ccache
+        with:
+          profile: debug-x86_64
+          fallback_profiles: benchmark-x86_64
+
       # Manual, disposable emulator builds must never receive production signing
       # or bug-report ingest secrets. Use the runner's default debug keystore.
       - name: Assemble debug APK for x86_64
@@ -51,6 +58,7 @@ jobs:
           fi
           ./gradlew :app:assembleDebug \
             -Plinkpoint.debugAbis=x86_64 \
+            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
             --no-build-cache \
             --no-configuration-cache \

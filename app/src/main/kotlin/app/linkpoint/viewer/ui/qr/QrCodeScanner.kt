@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui.qr
 
-import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,27 +24,10 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.safeLaunch
-import com.google.android.gms.common.ConnectionResult
-import com.google.android.gms.common.GoogleApiAvailability
 import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
 import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import kotlinx.coroutines.launch
-
-/** Abstraction for checking Google Play Services availability (injectable for unit tests). */
-fun interface GmsAvailabilityChecker {
-    fun isPlayServicesAvailable(context: Context): Boolean
-
-    companion object {
-        val Default: GmsAvailabilityChecker =
-            GmsAvailabilityChecker { context ->
-                runCatching {
-                    GoogleApiAvailability.getInstance().isGooglePlayServicesAvailable(context) ==
-                        ConnectionResult.SUCCESS
-                }.getOrDefault(false)
-            }
-    }
-}
 
 /**
  * Remembers a zero-permission QR scanner launcher backed by Google Play Services Code Scanner

@@ -345,4 +345,209 @@ class ScriptAssistantAndLinterTest {
         assertEquals("touch_start", sluaSnippet.matchedSnippetId)
         assertTrue(sluaSnippet.textToInsert.contains("LLEvents.on(\"touch_start\""))
     }
+
+    @Test
+    fun linterCountsSluaCallbackArgumentsWithoutCountingBodyCommas() {
+        val sluaWithCallbacks = """
+            LLEvents.on("touch_start", function(detected)
+                local a, b = 1, 2
+                local c = if a > 0 then 10 else 20
+                ll.Say(0, "Touched " .. tostring(a + b + c))
+            end)
+
+            LLTimers.every(1.0, function()
+                local x, y, z = 1, 2, 3
+                if x < y then
+                    ll.OwnerSay(tostring(x + y + z))
+                end
+            end)
+        """.trimIndent()
+        assertEquals(
+            emptyList<ScriptLintDiagnostic>(),
+            ScriptOfflineLinter.lint(sluaWithCallbacks, ScriptLanguage.SLUA),
+        )
+
+        // Still catches genuine wrong arg count when a callback call is missing an argument
+        val missingCallbackArg = """
+            LLEvents.on(function(detected)
+                local a, b = 1, 2
+                ll.Say(0, tostring(a + b))
+            end)
+        """.trimIndent()
+        val diags = ScriptOfflineLinter.lint(missingCallbackArg, ScriptLanguage.SLUA)
+        assertTrue("Expected WRONG_ARG_COUNT for 1-arg LLEvents.on, got $diags", diags.any { it.code == "WRONG_ARG_COUNT" })
+    }
+
+    @Test
+    fun lslLessThanComparisonsInsideCallsDoNotTriggerFalseArgCountOrSignatureErrors() {
+        val validLslWithComparisons = """
+            default
+            {
+                state_entry()
+                {
+                    integer a = 1;
+                    integer b = 2;
+                    llSay(a < b, "ok");
+                    llSay(0 < b, "ok");
+                    llSay(llGetUnixTime() < 100, "ok");
+                    llSetText("Open", <1.0, 0.4, 0.4>, 1.0);
+                    llSay(0, (string)<1.0, 2.0, 3.0>);
+                }
+            }
+        """.trimIndent()
+        assertEquals(
+            emptyList<ScriptLintDiagnostic>(),
+            ScriptOfflineLinter.lint(validLslWithComparisons, ScriptLanguage.LSL),
+        )
+
+        // Signature hint advances past comma following an LSL `<` comparison
+        val cmpAfterIdent = "llSay(a < b, \"msg\""
+        val hintIdent = ScriptAssistantEngine.activeSignatureHint(cmpAfterIdent, cmpAfterIdent.length, ScriptLanguage.LSL)
+        assertNotNull(hintIdent)
+        assertEquals("llSay", hintIdent!!.functionName)
+        assertEquals(1, hintIdent.activeParamIndex)
+
+        val cmpAfterNumber = "llSay(0 < b, \"msg\""
+        val hintNumber = ScriptAssistantEngine.activeSignatureHint(cmpAfterNumber, cmpAfterNumber.length, ScriptLanguage.LSL)
+        assertNotNull(hintNumber)
+        assertEquals(1, hintNumber!!.activeParamIndex)
+
+        val cmpAfterCall = "llSay(llGetUnixTime() < 100, \"msg\""
+        val hintCall = ScriptAssistantEngine.activeSignatureHint(cmpAfterCall, cmpAfterCall.length, ScriptLanguage.LSL)
+        assertNotNull(hintCall)
+        assertEquals(1, hintCall!!.activeParamIndex)
+
+        // LSL vector literal after type cast still masks internal commas
+        val vectorAfterCast = "llSetText((string)<1.0, 2.0, "
+        val hintCastVec = ScriptAssistantEngine.activeSignatureHint(vectorAfterCast, vectorAfterCast.length, ScriptLanguage.LSL)
+        assertNotNull(hintCastVec)
+        assertEquals(0, hintCastVec!!.activeParamIndex)
+    }
+
+    @Test
+    fun linterAcceptsNestedSluaIfExpressionsAndStillCatchesUnclosedStatementIf() {
+        val nestedIfExpressions = """
+            local function classify(a, b, c)
+                local x = if a then if b then 1 else 2 else 3
+                local y = if a then 1 else if b then 2 else 3
+                local z = if a then 1 elseif b then if c then 2 else 3 else 4
+                return if x > 0 then if y > 0 then z else y else x
+            end
+        """.trimIndent()
+        assertEquals(
+            emptyList<ScriptLintDiagnostic>(),
+            ScriptOfflineLinter.lint(nestedIfExpressions, ScriptLanguage.SLUA),
+        )
+
+        // Statement `if` nested inside statement `if` without its own `end` must still error
+        val missingNestedEnd = """
+            if a then
+                if b then
+                    ll.Say(0, "nested")
+            end
+        """.trimIndent()
+        val diags = ScriptOfflineLinter.lint(missingNestedEnd, ScriptLanguage.SLUA)
+        assertTrue("Expected SLUA_UNCLOSED_BLOCK, got $diags", diags.any { it.code == "SLUA_UNCLOSED_BLOCK" })
+    }
+
+    @Test
+    fun midIdentifierCompletionReplacesFullTokenWithoutTrailingSuffix() {
+        // Without trailing '('
+        val lslMid = "llSetOldName"
+        val lslMidCursor = "llSet".length
+        val lslSuggestions = ScriptAssistantEngine.suggestCompletions(lslMid, lslMidCursor, ScriptLanguage.LSL)
+        val setText = lslSuggestions.first { it.displayName == "llSetText" }
+        assertEquals(0, setText.replaceStart)
+        assertEquals(lslMid.length, setText.replaceEnd)
+        val appliedNoParen = ScriptAssistantEngine.applyCompletion(lslMid, setText)
+        assertEquals("llSetText()", appliedNoParen.text)
+        assertEquals("llSetText(".length, appliedNoParen.cursorOffset)
+
+        // With trailing '(' after the suffix
+        val lslMidWithParen = "llSetOldName(\"hi\", <1,1,1>, 1.0);"
+        val lslSuggestionsParen = ScriptAssistantEngine.suggestCompletions(lslMidWithParen, lslMidCursor, ScriptLanguage.LSL)
+        val setTextParen = lslSuggestionsParen.first { it.displayName == "llSetText" }
+        assertEquals("llSetText", setTextParen.insertText)
+        assertEquals("llSetOldName".length, setTextParen.replaceEnd)
+        val appliedWithParen = ScriptAssistantEngine.applyCompletion(lslMidWithParen, setTextParen)
+        assertEquals("llSetText(\"hi\", <1,1,1>, 1.0);", appliedWithParen.text)
+        assertEquals("llSetText".length, appliedWithParen.cursorOffset)
+
+        // SLua dot-qualified mid-identifier completion
+        val sluaMid = "ll.SetOld(0)"
+        val sluaCursor = "ll.Set".length
+        val sluaSuggestions = ScriptAssistantEngine.suggestCompletions(sluaMid, sluaCursor, ScriptLanguage.SLUA)
+        val sluaSetText = sluaSuggestions.first { it.displayName == "ll.SetText" }
+        val appliedSlua = ScriptAssistantEngine.applyCompletion(sluaMid, sluaSetText)
+        assertEquals("ll.SetText(0)", appliedSlua.text)
+    }
+
+    @Test
+    fun sluaLongBracketStringsAreRecognizedByCursorScannerAutocompleteAndSignatureHints() {
+        val insideLongStr = "local s = [[ll.S"
+        val lexSimple = ScriptCursorContextScanner.scanToOffset(insideLongStr, insideLongStr.length, ScriptLanguage.SLUA)
+        assertTrue("Expected inString inside [[...]]", lexSimple.inString)
+        assertTrue(
+            "Expected no completions inside [[...]]",
+            ScriptAssistantEngine.suggestCompletions(insideLongStr, insideLongStr.length, ScriptLanguage.SLUA).isEmpty(),
+        )
+
+        val insideLevelLongStr = "local s = [=[some ]] text ll.S"
+        val lexLevel = ScriptCursorContextScanner.scanToOffset(insideLevelLongStr, insideLevelLongStr.length, ScriptLanguage.SLUA)
+        assertTrue("Expected inString inside [=[...]=]", lexLevel.inString)
+        assertTrue(
+            "Expected no completions inside [=[...]=]",
+            ScriptAssistantEngine.suggestCompletions(insideLevelLongStr, insideLevelLongStr.length, ScriptLanguage.SLUA).isEmpty(),
+        )
+
+        // After closing ]=], code context resumes
+        val afterLongStr = "local s = [=[hello]=]\nll.S"
+        val lexAfter = ScriptCursorContextScanner.scanToOffset(afterLongStr, afterLongStr.length, ScriptLanguage.SLUA)
+        assertTrue(!lexAfter.inString && !lexAfter.inComment)
+        assertTrue(
+            ScriptAssistantEngine.suggestCompletions(afterLongStr, afterLongStr.length, ScriptLanguage.SLUA).isNotEmpty(),
+        )
+
+        // Commas and parens inside [[...]] / [=[...]=] do not corrupt activeSignatureHint
+        val callWithLongStr = "ll.Say(0, [=[hello, world (not a call) ]=]"
+        val hint = ScriptAssistantEngine.activeSignatureHint(callWithLongStr, callWithLongStr.length, ScriptLanguage.SLUA)
+        assertNotNull(hint)
+        assertEquals("ll.Say", hint!!.functionName)
+        assertEquals(1, hint.activeParamIndex)
+    }
+
+    @Test
+    fun dictationFormatterTreatsBlockCommentsAsPlainTextWithoutSnippetExpansion() {
+        val lslBlock = "/* note: "
+        val lslFormatted = ScriptDictationFormatter.format(
+            source = lslBlock,
+            cursorOffset = lslBlock.length,
+            transcript = "touch start",
+            language = ScriptLanguage.LSL,
+            commentMode = true,
+        )
+        assertNull(lslFormatted.matchedSnippetId)
+        assertEquals("touch start", lslFormatted.textToInsert)
+
+        val lslBlockNeedsSpace = "/*note"
+        val lslSpaced = ScriptDictationFormatter.format(
+            source = lslBlockNeedsSpace,
+            cursorOffset = lslBlockNeedsSpace.length,
+            transcript = "say hello",
+            language = ScriptLanguage.LSL,
+        )
+        assertNull(lslSpaced.matchedSnippetId)
+        assertEquals(" say hello", lslSpaced.textToInsert)
+
+        val sluaBlock = "--[[ note: "
+        val sluaFormatted = ScriptDictationFormatter.format(
+            source = sluaBlock,
+            cursorOffset = sluaBlock.length,
+            transcript = "touch start",
+            language = ScriptLanguage.SLUA,
+            commentMode = true,
+        )
+        assertNull(sluaFormatted.matchedSnippetId)
+        assertEquals("touch start", sluaFormatted.textToInsert)
+    }
 }

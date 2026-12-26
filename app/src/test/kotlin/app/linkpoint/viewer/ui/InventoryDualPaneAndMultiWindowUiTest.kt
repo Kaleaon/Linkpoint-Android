@@ -16,12 +16,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -619,5 +621,270 @@ class InventoryDualPaneAndMultiWindowUiTest {
         composeRule.runOnIdle { mode = "desktop_floater" }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("non_world_side_pane_toggle").assertDoesNotExist()
+    }
+
+    @Test
+    fun secondaryPaneBackNavigationPreservesPrimaryInventoryNavigation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryPaneCoordinator.clear()
+        host.inventoryUndoCoordinator.clear()
+        host.inventoryNavigation.reset()
+        host.session.rlva.clearAll()
+        host.setRlvaEnabled(false)
+        setSessionInventory(host.session, sampleInventory())
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.inventoryNavigation.navigateToAllPath(listOf(folderAlpha), recordHistory = false)
+        val initialPrimaryHistory = host.inventoryNavigation.history.value
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            CompositionLocalProvider(
+                LocalSnackbarHostState provides snack,
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.size(width = 640.dp, height = 720.dp)) {
+                        InventoryScreen(
+                            host = host,
+                            instanceId = InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID,
+                            showInlineTabs = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Navigate into Folder Beta in the secondary pane, then step back.
+        composeRule.onNodeWithText("Folder Beta", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+        val afterOpenState = host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID)
+        assertEquals(listOf(folderBeta), afterOpenState.path)
+        assertTrue(
+            "Expected secondary navHistory.canGoBack after opening Folder Beta, got ${afterOpenState.navigationHistory}",
+            afterOpenState.navigationHistory.canGoBack,
+        )
+
+        composeRule.onNodeWithTag("inventory_nav_back").assertIsDisplayed().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        val afterBackState = host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID)
+        assertEquals(
+            "afterOpen=${afterOpenState.navigationHistory}, afterBack=${afterBackState.navigationHistory}, subView=${afterBackState.activeSubView}",
+            emptyList<UUID>(),
+            afterBackState.path,
+        )
+
+        // Primary navigation controller remains completely untouched.
+        assertEquals("all", host.inventoryNavigation.activeSubViewKey())
+        assertEquals(listOf(folderAlpha), host.inventoryNavigation.allPath.value)
+        assertEquals(emptyList<UUID>(), host.inventoryNavigation.libraryPath.value)
+        assertEquals(initialPrimaryHistory, host.inventoryNavigation.history.value)
+    }
+
+    @Test
+    fun secondaryPaneLinkedFolderTapPreservesPrimaryInventoryNavigation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryPaneCoordinator.clear()
+        host.inventoryUndoCoordinator.clear()
+        host.inventoryNavigation.reset()
+        host.session.rlva.clearAll()
+        host.setRlvaEnabled(false)
+
+        val folderLinkItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000099"),
+            parentId = rootId,
+            name = "Shortcut to Beta",
+            assetType = InventoryActionLogic.ASSET_LINK_FOLDER,
+            invType = 8,
+            description = "",
+            assetId = folderBeta,
+        )
+        val invWithFolderLink = sampleInventory().copy(
+            items = linkedMapOf(
+                rootId to listOf(folderLinkItem),
+                folderAlpha to listOf(itemJacket),
+            ),
+        )
+        setSessionInventory(host.session, invWithFolderLink)
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.inventoryNavigation.navigateToAllPath(listOf(folderAlpha), recordHistory = false)
+        val initialPrimaryHistory = host.inventoryNavigation.history.value
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            CompositionLocalProvider(
+                LocalSnackbarHostState provides snack,
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.size(width = 480.dp, height = 720.dp)) {
+                        InventoryScreen(
+                            host = host,
+                            instanceId = InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID,
+                            showInlineTabs = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Tap the folder link in the secondary pane; only the secondary pane should open Folder Beta.
+        composeRule.onNodeWithText("Shortcut to Beta").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            listOf(folderBeta),
+            host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID).path,
+        )
+        assertEquals("all", host.inventoryNavigation.activeSubViewKey())
+        assertEquals(listOf(folderAlpha), host.inventoryNavigation.allPath.value)
+        assertEquals(initialPrimaryHistory, host.inventoryNavigation.history.value)
+    }
+
+    @Test
+    fun secondaryPaneFilteredTabFolderOpenPreservesPrimaryInventoryNavigation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryPaneCoordinator.clear()
+        host.inventoryUndoCoordinator.clear()
+        host.inventoryNavigation.reset()
+        host.session.rlva.clearAll()
+        host.setRlvaEnabled(false)
+
+        val inboxFolderId = UUID.fromString("00000000-0000-4000-8000-000000000050")
+        val inboxPackId = UUID.fromString("00000000-0000-4000-8000-000000000051")
+        val invWithInbox = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderAlpha to InventoryFolder(folderAlpha, rootId, "Folder Alpha", -1, 1),
+                folderBeta to InventoryFolder(folderBeta, rootId, "Folder Beta", -1, 1),
+                inboxFolderId to InventoryFolder(inboxFolderId, rootId, "Received Items", 50, 1),
+                inboxPackId to InventoryFolder(inboxPackId, inboxFolderId, "Inbox Delivery Pack", -1, 1),
+            ),
+            items = linkedMapOf(
+                folderAlpha to listOf(itemJacket),
+            ),
+            loaded = setOf(rootId, folderAlpha, folderBeta, inboxFolderId, inboxPackId),
+        )
+        setSessionInventory(host.session, invWithInbox)
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.inventoryNavigation.navigateToAllPath(listOf(folderAlpha), recordHistory = false)
+        val initialPrimaryHistory = host.inventoryNavigation.history.value
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            CompositionLocalProvider(
+                LocalSnackbarHostState provides snack,
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    Box(Modifier.size(width = 480.dp, height = 720.dp)) {
+                        InventoryScreen(
+                            host = host,
+                            instanceId = InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID,
+                            showInlineTabs = true,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Switch secondary pane to INBOX tab and open the subfolder inside Received Items.
+        composeRule.onNodeWithTag("inventory_inline_tab_inbox").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            "inbox",
+            host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID).activeSubView,
+        )
+
+        composeRule.onNodeWithText("Inbox Delivery Pack", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+
+        val secondaryState = host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID)
+        assertEquals("all", secondaryState.activeSubView)
+        assertEquals(listOf(inboxFolderId, inboxPackId), secondaryState.path)
+
+        // Primary navigation controller stays at Folder Alpha on "all" with untouched history.
+        assertEquals("all", host.inventoryNavigation.activeSubViewKey())
+        assertEquals(listOf(folderAlpha), host.inventoryNavigation.allPath.value)
+        assertEquals(initialPrimaryHistory, host.inventoryNavigation.history.value)
+    }
+
+    @Test
+    fun secondaryPanePipBoyTabSwitchAndFolderOpenPreservePrimaryInventoryNavigation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.inventoryPaneCoordinator.clear()
+        host.inventoryUndoCoordinator.clear()
+        host.inventoryNavigation.reset()
+        host.session.rlva.clearAll()
+        host.setRlvaEnabled(false)
+
+        val inboxFolderId = UUID.fromString("00000000-0000-4000-8000-000000000060")
+        val inboxPackId = UUID.fromString("00000000-0000-4000-8000-000000000061")
+        val invWithInbox = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderAlpha to InventoryFolder(folderAlpha, rootId, "Folder Alpha", -1, 1),
+                folderBeta to InventoryFolder(folderBeta, rootId, "Folder Beta", -1, 1),
+                inboxFolderId to InventoryFolder(inboxFolderId, rootId, "Received Items", 50, 1),
+                inboxPackId to InventoryFolder(inboxPackId, inboxFolderId, "PipBoy Inbox Pack", -1, 1),
+            ),
+            items = linkedMapOf(
+                folderAlpha to listOf(itemJacket),
+            ),
+            loaded = setOf(rootId, folderAlpha, folderBeta, inboxFolderId, inboxPackId),
+        )
+        setSessionInventory(host.session, invWithInbox)
+        setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+        host.inventoryNavigation.navigateToAllPath(listOf(folderAlpha), recordHistory = false)
+        val initialPrimaryHistory = host.inventoryNavigation.history.value
+
+        composeRule.setContent {
+            val snack = remember { SnackbarHostState() }
+            CompositionLocalProvider(
+                LocalSnackbarHostState provides snack,
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.PIP_BOY) {
+                    Box(Modifier.size(width = 480.dp, height = 720.dp)) {
+                        InventoryScreen(
+                            host = host,
+                            instanceId = InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID,
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Switch tab via Pip-Boy thumb tabs in the secondary pane.
+        composeRule.onNodeWithTag("inventory_tab_inbox").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "inbox",
+            host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID).activeSubView,
+        )
+        assertEquals("all", host.inventoryNavigation.activeSubViewKey())
+        assertEquals(listOf(folderAlpha), host.inventoryNavigation.allPath.value)
+        assertEquals(initialPrimaryHistory, host.inventoryNavigation.history.value)
+
+        // Open the inbox folder from the secondary Pip-Boy pane.
+        composeRule.onNodeWithText("PipBoy Inbox Pack", useUnmergedTree = true).performClick()
+        composeRule.waitForIdle()
+
+        val secondaryState = host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID)
+        assertEquals("all", secondaryState.activeSubView)
+        assertEquals(listOf(inboxFolderId, inboxPackId), secondaryState.path)
+        assertEquals("all", host.inventoryNavigation.activeSubViewKey())
+        assertEquals(listOf(folderAlpha), host.inventoryNavigation.allPath.value)
+        assertEquals(initialPrimaryHistory, host.inventoryNavigation.history.value)
     }
 }

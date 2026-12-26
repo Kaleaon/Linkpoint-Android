@@ -15,10 +15,8 @@ import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TitleCard
@@ -131,7 +129,7 @@ internal fun WearOutfitsScreen(
         } else {
             items(norm.outfits, key = { it.folderId }) { outfit ->
                 val isActive = outfit.folderId == norm.activeOutfitId
-                Button(
+                WearAudioButton(
                     onClick = {
                         onWearOutfit(
                             WearCommand.WearSavedOutfit(
@@ -176,7 +174,7 @@ internal fun WearOutfitsScreen(
         }
 
         item {
-            CompactButton(
+            WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {

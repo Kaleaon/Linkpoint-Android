@@ -32,16 +32,22 @@ object LlMesh {
     }
 
     /**
-     * Parsed LLSD header of a `.llmesh` asset. Only geometry LODs (`high_lod`, `medium_lod`,
-     * `low_lod`, `lowest_lod`) and optional `skin` ranges are exposed; unrendered `physics_convex`
-     * and `physics_mesh` blocks are intentionally omitted so callers never fetch them over HTTP Range.
+     * Parsed LLSD header of a `.llmesh` asset. Geometry LODs (`high_lod`, `medium_lod`,
+     * `low_lod`, `lowest_lod`) and optional `skin` ranges are fetched for normal rendering;
+     * optional [physicsConvexRange] and [physicsMeshRange] offsets are recorded so the
+     * Physics Shapes overlay can fetch them on demand only when enabled.
      */
     data class Header(
         val headerEnd: Int,
         val lodRanges: Map<String, BlockRange>,
         val skinRange: BlockRange?,
         val hasSkin: Boolean = skinRange != null,
+        val physicsConvexRange: BlockRange? = null,
+        val physicsMeshRange: BlockRange? = null,
     ) {
+        val hasPhysicsConvex: Boolean get() = physicsConvexRange != null
+        val hasPhysicsMesh: Boolean get() = physicsMeshRange != null
+
         /**
          * Returns available LOD names ordered for [preferred]: step down to cheaper LODs first,
          * then step up (matching [LlMesh.decode]).
@@ -180,11 +186,15 @@ object LlMesh {
         val skinMap = map["skin"].asLlsdMap()
         val skinRange = extractRange(skinMap)
         val declaredSkin = skinMap?.let { (it["size"] as? Number)?.toInt() ?: 0 }?.let { it > 0 } ?: false
+        val physicsConvexRange = extractRange(map["physics_convex"].asLlsdMap())
+        val physicsMeshRange = extractRange(map["physics_mesh"].asLlsdMap())
         return Header(
             headerEnd = parsed.end,
             lodRanges = lodRanges,
             skinRange = skinRange,
             hasSkin = declaredSkin || skinRange != null,
+            physicsConvexRange = physicsConvexRange,
+            physicsMeshRange = physicsMeshRange,
         )
     }
 
@@ -239,6 +249,204 @@ object LlMesh {
         } finally {
             inflater.end()
         }
+    }
+
+    /**
+     * Decodes a pre-fetched zlib-compressed `physics_mesh` slice into triangle [MeshFace]s.
+     * Uses the same LLSD submesh array schema (`Position`, `PositionDomain`, `TriangleList`) as LODs.
+     */
+    fun decodePhysicsMeshSlice(
+        physicsMeshSliceBytes: ByteArray,
+        maxInflatedBytes: Int = DEFAULT_MAX_INFLATED_BYTES,
+    ): List<MeshFace> {
+        val safeMaxInflated = maxInflatedBytes.coerceAtLeast(1)
+        require(physicsMeshSliceBytes.isNotEmpty()) { "Mesh physics_mesh slice is empty" }
+        val inflater = Inflater()
+        val scratch = ByteArray(INFLATE_SCRATCH_BYTES)
+        try {
+            val block = LlsdBinary.parse(
+                inflate(physicsMeshSliceBytes, 0, physicsMeshSliceBytes.size, safeMaxInflated, inflater, scratch),
+            )
+            return faces(
+                block.value.asLlsdList() ?: throw IllegalArgumentException("Mesh physics_mesh block is not an array"),
+                jointCount = 0,
+            )
+        } finally {
+            inflater.end()
+        }
+    }
+
+    /**
+     * Decodes a pre-fetched zlib-compressed `physics_convex` slice into renderable convex-hull
+     * [MeshFace]s. Supports both decomposed `HullList` + `Positions` hulls and single-hull
+     * `BoundingVerts` quantized U16 point sets in `[Min, Max]` domain.
+     */
+    fun decodePhysicsConvexSlice(
+        physicsConvexSliceBytes: ByteArray,
+        maxInflatedBytes: Int = DEFAULT_MAX_INFLATED_BYTES,
+    ): List<MeshFace> {
+        val safeMaxInflated = maxInflatedBytes.coerceAtLeast(1)
+        require(physicsConvexSliceBytes.isNotEmpty()) { "Mesh physics_convex slice is empty" }
+        val inflater = Inflater()
+        val scratch = ByteArray(INFLATE_SCRATCH_BYTES)
+        try {
+            val parsed = LlsdBinary.parse(
+                inflate(physicsConvexSliceBytes, 0, physicsConvexSliceBytes.size, safeMaxInflated, inflater, scratch),
+            )
+            val m = parsed.value.asLlsdMap()
+                ?: throw IllegalArgumentException("Mesh physics_convex block is not a map")
+            val min = floats(m["Min"]) ?: floatArrayOf(-0.5f, -0.5f, -0.5f)
+            val max = floats(m["Max"]) ?: floatArrayOf(0.5f, 0.5f, 0.5f)
+            val out = ArrayList<MeshFace>()
+
+            val hullList = m["HullList"] as? ByteArray
+            val positionsBytes = m["Positions"] as? ByteArray
+            if (hullList != null && hullList.isNotEmpty() && positionsBytes != null && positionsBytes.size >= 18) {
+                var byteOffset = 0
+                for ((hullIndex, countByte) in hullList.withIndex()) {
+                    val count = countByte.toInt() and 0xFF
+                    if (count <= 0) continue
+                    val hullBytes = count * 6
+                    if (byteOffset + hullBytes > positionsBytes.size) break
+                    val pts = decodeQuantizedPositions(positionsBytes, byteOffset, count, min, max)
+                    byteOffset += hullBytes
+                    buildConvexHullFace(hullIndex, pts)?.let { out += it }
+                }
+            }
+
+            if (out.isEmpty()) {
+                val boundingVerts = m["BoundingVerts"] as? ByteArray
+                if (boundingVerts != null && boundingVerts.size >= 18) {
+                    val count = boundingVerts.size / 6
+                    val pts = decodeQuantizedPositions(boundingVerts, 0, count, min, max)
+                    buildConvexHullFace(0, pts)?.let { out += it }
+                }
+            }
+
+            return out
+        } finally {
+            inflater.end()
+        }
+    }
+
+    private fun decodeQuantizedPositions(
+        bytes: ByteArray,
+        byteOffset: Int,
+        count: Int,
+        min: FloatArray,
+        max: FloatArray,
+    ): FloatArray {
+        val pos = FloatArray(count * 3)
+        for (i in 0 until count) {
+            val base = byteOffset + i * 6
+            for (a in 0..2) {
+                pos[i * 3 + a] = min[a] + u16(bytes, base + a * 2) / 65535f * (max[a] - min[a])
+            }
+        }
+        return pos
+    }
+
+    /**
+     * Builds a closed triangle fan / convex-hull approximation [MeshFace] from a hull point cloud.
+     * For >= 4 non-coplanar points, computes an exact gift-wrapped / incremental convex hull;
+     * falls back to the hull's AABB box when points are degenerate or coplanar.
+     */
+    private fun buildConvexHullFace(faceIndex: Int, pts: FloatArray): MeshFace? {
+        val n = pts.size / 3
+        if (n < 3) return null
+        if (n == 3) {
+            val idx = intArrayOf(0, 1, 2)
+            return MeshFace(faceIndex, pts, computeSmoothNormals(pts, idx), FloatArray(n * 2), idx)
+        }
+        // Compute tight AABB of the hull vertices and, for small point clouds (typical SL hulls have 4..64 verts),
+        // triangulate outward-facing hull faces via convex hull half-space test.
+        val hullIndices = ArrayList<Int>()
+        if (n <= 64) {
+            val eps = 1e-4f
+            for (i in 0 until n) {
+                val ax = pts[i * 3]
+                val ay = pts[i * 3 + 1]
+                val az = pts[i * 3 + 2]
+                for (j in i + 1 until n) {
+                    val bx = pts[j * 3] - ax
+                    val by = pts[j * 3 + 1] - ay
+                    val bz = pts[j * 3 + 2] - az
+                    for (k in j + 1 until n) {
+                        val cx = pts[k * 3] - ax
+                        val cy = pts[k * 3 + 1] - ay
+                        val cz = pts[k * 3 + 2] - az
+                        val nx = by * cz - bz * cy
+                        val ny = bz * cx - bx * cz
+                        val nz = bx * cy - by * cx
+                        val nLenSq = nx * nx + ny * ny + nz * nz
+                        if (nLenSq < 1e-10f) continue
+                        var posCount = 0
+                        var negCount = 0
+                        for (m in 0 until n) {
+                            if (m == i || m == j || m == k) continue
+                            val d = (pts[m * 3] - ax) * nx + (pts[m * 3 + 1] - ay) * ny + (pts[m * 3 + 2] - az) * nz
+                            if (d > eps) {
+                                posCount++
+                            } else if (d < -eps) {
+                                negCount++
+                            }
+                            if (posCount > 0 && negCount > 0) break
+                        }
+                        if (posCount == 0 && negCount > 0) {
+                            hullIndices.add(i)
+                            hullIndices.add(j)
+                            hullIndices.add(k)
+                        } else if (negCount == 0 && posCount > 0) {
+                            hullIndices.add(i)
+                            hullIndices.add(k)
+                            hullIndices.add(j)
+                        }
+                    }
+                }
+            }
+        }
+        if (hullIndices.size >= 12) {
+            val idx = hullIndices.toIntArray()
+            return MeshFace(faceIndex, pts, computeSmoothNormals(pts, idx), FloatArray(n * 2), idx)
+        }
+        // Fallback: tight AABB box for degenerate/large hull point clouds.
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var minZ = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        var maxZ = Float.NEGATIVE_INFINITY
+        for (i in 0 until n) {
+            val x = pts[i * 3]
+            val y = pts[i * 3 + 1]
+            val z = pts[i * 3 + 2]
+            if (x < minX) minX = x
+            if (y < minY) minY = y
+            if (z < minZ) minZ = z
+            if (x > maxX) maxX = x
+            if (y > maxY) maxY = y
+            if (z > maxZ) maxZ = z
+        }
+        if (!minX.isFinite() || !maxX.isFinite()) return null
+        val boxPos = floatArrayOf(
+            minX, minY, minZ,
+            maxX, minY, minZ,
+            maxX, maxY, minZ,
+            minX, maxY, minZ,
+            minX, minY, maxZ,
+            maxX, minY, maxZ,
+            maxX, maxY, maxZ,
+            minX, maxY, maxZ,
+        )
+        val boxIdx = intArrayOf(
+            0, 2, 1, 0, 3, 2,
+            4, 5, 6, 4, 6, 7,
+            0, 1, 5, 0, 5, 4,
+            2, 3, 7, 2, 7, 6,
+            1, 2, 6, 1, 6, 5,
+            3, 0, 4, 3, 4, 7,
+        )
+        return MeshFace(faceIndex, boxPos, computeSmoothNormals(boxPos, boxIdx), FloatArray(16), boxIdx)
     }
 
     /** Decode the best available level of detail, or the one named by [preferred]. Throws on malformed assets. */

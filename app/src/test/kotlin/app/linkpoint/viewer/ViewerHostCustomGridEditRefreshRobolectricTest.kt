@@ -38,6 +38,8 @@ import java.io.File
 import java.net.InetSocketAddress
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -723,6 +725,148 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
         } finally {
             server1.stop(0)
             server2.stop(0)
+            host.webViewStorage.backend = originalWebView
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun updateCustomGridPurgesOldGridStorageWhileCompanionSessionIsActive() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        app.getSharedPreferences(AppSearchIndexManager.SCOPE_REGISTRY_PREFS_NAME, Context.MODE_PRIVATE).edit { clear() }
+
+        val originalAppSearch = host.appSearchIndexManager
+        val originalWebView = host.webViewStorage.backend
+        val searchBackend = SimpleInMemorySearchBackend()
+        val testSearchManager = AppSearchIndexManager(
+            context = app,
+            ioDispatcher = UnconfinedTestDispatcher(),
+            backendFactory = { searchBackend },
+        )
+        val fakeWebView = FakeWebViewProfileBackend(multiProfileSupported = true)
+        host.appSearchIndexManager = testSearchManager
+        host.webViewStorage.backend = fakeWebView
+
+        val holdLatch = CountDownLatch(1)
+        val holdServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        holdServer.createContext("/") { exchange ->
+            val _ = holdLatch.await(15, TimeUnit.SECONDS)
+            exchange.sendResponseHeaders(503, -1)
+            exchange.close()
+        }
+        holdServer.start()
+
+        val server1 = startGridInfoServer("Companion Old Endpoint", "https://companion-old.example/welcome")
+        val server2 = startGridInfoServer("Companion New Endpoint", "https://companion-new.example/welcome")
+        try {
+            val initial = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid(
+                        rawUri = "http://127.0.0.1:${server1.address.port}/",
+                        customLabel = "Companion Migrating Grid",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val oldCacheKey = GridCacheKey.fromGrid(initial)
+            awaitActiveGridCacheKey(host, oldCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            val companionGrid = Grid(
+                key = "custom-companion-purge-test",
+                label = "Companion Purge Hold Grid",
+                loginUrl = "http://127.0.0.1:${holdServer.address.port}/",
+                allowCleartextCaps = true,
+            )
+            val companionProfile = SavedAccountProfile(
+                gridKey = companionGrid.key,
+                gridLabel = companionGrid.label,
+                residentName = "Companion Purge Alt",
+                startLocation = "last",
+            )
+            val started = host.companionSessionManager.startCompanion(
+                profile = companionProfile,
+                grid = companionGrid,
+                password = "companion-password",
+                mfaHash = "",
+                tosAccepted = true,
+            )
+            assertTrue("Expected companion alt to start", started is CompanionStartResult.Started)
+            assertTrue(host.companionSessionManager.hasActiveCompanionSessions())
+            assertTrue(host.isAnySessionActiveOrReconnecting())
+            assertFalse(host.isPrimarySessionActiveOrReconnecting())
+
+            val oldAccountScope = prefs.canonicalAccountScope(initial.key, "Alice Companion")
+            val oldCacheFile = File(host.caches.gridDirectory(oldCacheKey).apply { mkdirs() }, "orphaned-companion.dat")
+            oldCacheFile.writeBytes(ByteArray(64) { 7 })
+            val oldWebViewProfile = GridWebViewStorageManager.profileNameForGridKey(oldCacheKey)
+            val _ = fakeWebView.profiles.add(oldWebViewProfile)
+            runBlocking {
+                assertTrue(
+                    testSearchManager.syncLandmarks(
+                        oldAccountScope,
+                        listOf(LandmarkIndexEntry(id = "lm_comp_old", name = "Old Companion Landmark", regionName = "OldRegion", x = 128, y = 128, z = 25)),
+                    ),
+                )
+            }
+            val draftKey = NotecardDraftKey.Edit(UUID.randomUUID())
+            assertTrue(host.notecardDraftStore.save(oldAccountScope, draftKey, NotecardDraft(draftKey, "Old", "body", 10L)))
+            val nowMs = System.currentTimeMillis()
+            host.chatLogStore.append(
+                oldAccountScope,
+                ChatLogRecord(nowMs, "local", "Local", "Alice", "old companion grid message", outgoing = false),
+            )
+            val oldReminder = buildReminder("rem_old_companion_update", oldCacheKey, nowMs)
+            val _ = EventReminderScheduler.scheduleReminder(app, oldReminder, nowMs = nowMs)
+
+            val updated = runBlocking {
+                withTimeout(10_000L) {
+                    host.updateCustomGrid(
+                        existingKey = initial.key,
+                        rawUri = "http://127.0.0.1:${server2.address.port}/",
+                        customLabel = "Companion Migrating Grid v2",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            val newCacheKey = GridCacheKey.fromGrid(updated)
+            assertNotEquals(oldCacheKey, newCacheKey)
+            awaitActiveGridCacheKey(host, newCacheKey)
+            awaitGridCacheIdleBlocking(host)
+
+            assertEquals(newCacheKey, prefs.activeGridCacheKey)
+            assertEquals(newCacheKey, host.activeGridCacheKey.value)
+            assertEquals(newCacheKey, host.caches.activeGridKey())
+            assertFalse("Old disk cache file must be purged while companion alt runs", oldCacheFile.exists())
+            assertTrue("Old WebView profile must be deleted while companion alt runs", oldWebViewProfile in fakeWebView.deletedProfiles)
+            assertFalse("Old WebView profile must no longer exist", oldWebViewProfile in fakeWebView.profiles)
+            runBlocking {
+                assertTrue(
+                    "Old AppSearch docs must be purged while companion alt runs",
+                    testSearchManager.search("", accountScope = oldAccountScope).isEmpty(),
+                )
+            }
+            assertFalse("Old notecard draft must be purged while companion alt runs", host.notecardDraftStore.exists(oldAccountScope, draftKey))
+            assertTrue("Old GridCacheKey chat logs must be purged while companion alt runs", host.chatLogStore.loadAll(oldAccountScope).isEmpty())
+            assertFalse(
+                "Old GridCacheKey reminder must be cancelled while companion alt runs",
+                EventReminderStore.loadAll(app).any { it.id == oldReminder.id },
+            )
+            assertTrue(
+                "Companion alt must remain active for ViewerService keepalive",
+                host.companionSessionManager.hasActiveCompanionSessions(),
+            )
+            assertTrue(host.isAnySessionActiveOrReconnecting())
+            assertFalse(host.isPrimarySessionActiveOrReconnecting())
+        } finally {
+            holdLatch.countDown()
+            runBlocking { host.companionSessionManager.disconnectAll() }
+            holdServer.stop(0)
+            server1.stop(0)
+            server2.stop(0)
+            host.appSearchIndexManager = originalAppSearch
             host.webViewStorage.backend = originalWebView
         }
     }

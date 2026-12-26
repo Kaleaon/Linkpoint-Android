@@ -65,6 +65,7 @@ internal fun ParcelObjectsSection(
     onToggleScriptInfo: () -> Unit,
     landResourcesState: ResourceLoadState<LandResourcesReport>,
     onRefreshScriptInfo: () -> Unit,
+    onOpenBudgetInspector: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val primFraction = computePrimUsageFraction(parcel.totalPrims, parcel.maxPrims)
@@ -108,6 +109,19 @@ internal fun ParcelObjectsSection(
                 contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
                 modifier = Modifier.fillMaxWidth().height(8.dp),
             )
+        }
+    }
+
+    if (onOpenBudgetInspector != null) {
+        ThemedButton(
+            onClick = onOpenBudgetInspector,
+            variant = ThemedButtonVariant.PRIMARY,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("parcel_objects_budget_inspector_open"),
+        ) {
+            Text(stringResource(R.string.world_parcel_budget_open_button))
         }
     }
 

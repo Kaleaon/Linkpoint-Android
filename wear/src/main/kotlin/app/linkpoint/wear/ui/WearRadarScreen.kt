@@ -15,9 +15,7 @@ import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.Text
 import app.linkpoint.core.wear.WearRadarSnapshot
@@ -70,7 +68,7 @@ internal fun WearRadarScreen(
                     stringResource(R.string.wear_radar_distance_m, meters.roundToInt())
                 } ?: stringResource(R.string.wear_region_unknown)
 
-                Button(
+                WearAudioButton(
                     onClick = {},
                     enabled = false,
                     colors = ButtonDefaults.filledTonalButtonColors(),
@@ -98,7 +96,7 @@ internal fun WearRadarScreen(
         }
 
         item {
-            CompactButton(
+            WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {

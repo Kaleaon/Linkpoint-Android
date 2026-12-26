@@ -1,13 +1,20 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -15,6 +22,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ChatEntry
@@ -27,6 +36,7 @@ import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -35,6 +45,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
@@ -169,7 +180,7 @@ class TerminalChatAndChipChromeComposeRobolectricTest {
         )
         assertEquals(terminalAlertStyle.bubbleSurface, keywordMatch.surfaceStyle.containerColor)
         val keywordBorder = requireNotNull(keywordMatch.surfaceStyle.border)
-        assertEquals(2.dp, keywordBorder.width)
+        assertEquals(1.dp, keywordBorder.width)
 
         val defaultCs = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT)
         val defaultExtra = buildLinkpointExtraColors(palette, LayoutPacks.DEFAULT)
@@ -191,7 +202,7 @@ class TerminalChatAndChipChromeComposeRobolectricTest {
         assertEquals(defaultCs.surfaceContainer, defaultIncoming.surfaceStyle.containerColor)
         val defaultIncomingBorder = requireNotNull(defaultIncoming.surfaceStyle.border)
         assertEquals(
-            defaultCs.outlineVariant.copy(alpha = 0.45f),
+            defaultCs.outlineVariant,
             (defaultIncomingBorder.brush as SolidColor).value,
         )
     }
@@ -376,5 +387,268 @@ class TerminalChatAndChipChromeComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithText("Local").assertIsDisplayed()
         composeRule.onNodeWithText("> LOCAL").assertDoesNotExist()
+    }
+
+    private fun extractSubtreeBorderWidthsDp(rootLayoutInfo: LayoutInfo): List<Dp> {
+        val widths = mutableListOf<Dp>()
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.add(rootLayoutInfo)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            for (info in current.getModifierInfo()) {
+                val modifier = info.modifier
+                if (!modifier.javaClass.name.contains("BorderModifier")) continue
+                val widthField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                    .mapNotNull { cls -> runCatching { cls.getDeclaredField("width") }.getOrNull() }
+                    .firstOrNull()
+                val widthDp = widthField?.let { field ->
+                    field.isAccessible = true
+                    when (val value = field.get(modifier)) {
+                        is Dp -> value
+                        is Float -> value.dp
+                        else -> null
+                    }
+                }
+                if (widthDp != null) {
+                    widths.add(widthDp)
+                }
+            }
+            val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+            val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
+            for (child in children) {
+                if (child is LayoutInfo) {
+                    queue.add(child)
+                }
+            }
+        }
+        return widths
+    }
+
+    @Test
+    fun transcriptListAndPipBoyTerminalLogRowEnforceUnifiedBorderWidthsAcrossTerminalAndPipBoy() {
+        val messages = listOf(
+            TranscriptMessage(
+                id = 301L,
+                senderId = null,
+                senderHeader = "SysOp",
+                actionSenderName = "SysOp",
+                bodyText = "Telemetry uplink nominal in sector alpha.",
+                outgoing = false,
+                timestampMs = 1_700_000_000_000L,
+                isObject = false,
+                isHistorical = false,
+            ),
+            TranscriptMessage(
+                id = 302L,
+                senderId = null,
+                senderHeader = "Watch",
+                actionSenderName = "Watch",
+                bodyText = "Beacon uplink alert only.",
+                outgoing = false,
+                timestampMs = 1_700_000_030_000L,
+                isObject = false,
+                isHistorical = false,
+            ),
+            TranscriptMessage(
+                id = 303L,
+                senderId = null,
+                senderHeader = "You",
+                actionSenderName = "You",
+                bodyText = "Holding steady.",
+                outgoing = true,
+                timestampMs = 1_700_000_060_000L,
+                isObject = false,
+                isHistorical = false,
+            ),
+        )
+        val matcher = KeywordAlertMatcher.compile(
+            config = KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "uplink",
+                watchLocalChat = true,
+            ),
+        )
+
+        var activePack by mutableStateOf(LayoutPacks.TERMINAL)
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = highContrast,
+            ) {
+                Column(Modifier.width(411.dp).fillMaxSize()) {
+                    TranscriptList(
+                        messages = messages,
+                        emptyMessage = "No messages",
+                        clipboardLabel = "Chat",
+                        rowTestTagPrefix = "border_test_row_",
+                        keywordMatcher = matcher,
+                        keywordScope = KeywordAlertScope.LOCAL_CHAT,
+                        searchQuery = "sector",
+                        activeSearchMatch = TranscriptSearchMatch(
+                            messageIndex = 0,
+                            messageId = 301L,
+                            field = TranscriptSearchField.BODY,
+                            occurrenceIndex = 0,
+                            start = 28,
+                            end = 34,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    PipBoyTerminalLogRow(
+                        formattedTime = "12:00",
+                        highlightedSender = AnnotatedString("Fallback"),
+                        senderColor = Color.Green,
+                        isOutgoing = false,
+                        isHistorical = false,
+                        isKeywordMatch = true,
+                        isActiveSearchMessage = true,
+                        containerColor = Color.Black,
+                        borderColor = Color.Yellow,
+                        keywordAlertStateA11y = "Keyword alert",
+                        messageActionLabel = "Actions",
+                        rowTestTag = "fallback_terminal_log_row",
+                        actionsRowTestTag = "fallback_terminal_log_row_actions",
+                        onOpenActions = {},
+                    ) {
+                        Text("Fallback row")
+                    }
+                }
+            }
+        }
+
+        // 1. Standard TERMINAL: all rows (active search + keyword, keyword-only, outgoing, fallback) stay 1dp.
+        for (tag in listOf("border_test_row_301", "border_test_row_302", "border_test_row_303", "fallback_terminal_log_row")) {
+            val widths = extractSubtreeBorderWidthsDp(
+                composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo,
+            )
+            assertTrue("Expected border on $tag under standard TERMINAL", widths.isNotEmpty())
+            assertEquals("Standard TERMINAL $tag border width", 1.dp, widths.first())
+        }
+
+        // 2. High-contrast TERMINAL: all rows expand to 2dp.
+        highContrast = true
+        composeRule.waitForIdle()
+        for (tag in listOf("border_test_row_301", "border_test_row_302", "border_test_row_303", "fallback_terminal_log_row")) {
+            val widths = extractSubtreeBorderWidthsDp(
+                composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo,
+            )
+            assertTrue("Expected border on $tag under high-contrast TERMINAL", widths.isNotEmpty())
+            assertEquals("High-contrast TERMINAL $tag border width", 2.dp, widths.first())
+        }
+
+        // 3. Standard PIP_BOY: emphasized rows stay 2dp, normal rows stay 1.5dp.
+        highContrast = false
+        activePack = LayoutPacks.PIP_BOY
+        composeRule.waitForIdle()
+        for (tag in listOf("border_test_row_301", "border_test_row_302", "fallback_terminal_log_row")) {
+            val widths = extractSubtreeBorderWidthsDp(
+                composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo,
+            )
+            assertTrue("Expected border on $tag under standard PIP_BOY", widths.isNotEmpty())
+            assertEquals("Standard PIP_BOY emphasized $tag border width", 2.dp, widths.first())
+        }
+        val pipBoyNormalWidths = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag("border_test_row_303").fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue("Expected border on standard PIP_BOY normal row", pipBoyNormalWidths.isNotEmpty())
+        assertEquals("Standard PIP_BOY normal row border width", 1.5.dp, pipBoyNormalWidths.first())
+
+        // 4. High-contrast PIP_BOY: all rows use 2dp borders.
+        highContrast = true
+        composeRule.waitForIdle()
+        for (tag in listOf("border_test_row_301", "border_test_row_302", "border_test_row_303", "fallback_terminal_log_row")) {
+            val widths = extractSubtreeBorderWidthsDp(
+                composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo,
+            )
+            assertTrue("Expected border on $tag under high-contrast PIP_BOY", widths.isNotEmpty())
+            assertEquals("High-contrast PIP_BOY $tag border width", 2.dp, widths.first())
+        }
+    }
+
+    @Test
+    fun highContrastTerminalAndPipBoyChatRowBordersMeetFourPointFiveContrastFloor() {
+        val palette = Palettes.ALL.first()
+        for (pack in listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)) {
+            val cs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra, highContrast = true)
+            assertTrue("${pack.key} highContrast flag should be true", look.highContrast)
+            assertEquals("${pack.key} high-contrast emphasisBorderWidth", 2.dp, look.emphasisBorderWidth())
+
+            val alertStyle = KeywordAlertStyleResolver.resolveFromAccent(
+                rawAccent = extra.warn,
+                baseSurface = cs.surfaceContainer,
+                onSurface = cs.onSurface,
+            )
+            val bg = cs.background.copy(alpha = 1f)
+
+            val states = listOf(
+                Triple(false, false, "normal_incoming"),
+                Triple(true, false, "keyword_only"),
+                Triple(false, true, "active_search_only"),
+                Triple(true, true, "active_search_and_keyword"),
+            )
+            for ((isKeyword, isActiveSearch, label) in states) {
+                val visuals = resolveChatTranscriptRowVisuals(
+                    look = look,
+                    colorScheme = cs,
+                    resolvedAlertStyle = alertStyle,
+                    isKeywordMatch = isKeyword,
+                    isHistorical = false,
+                    isOutgoing = false,
+                    isActiveSearchMessage = isActiveSearch,
+                )
+                val border = requireNotNull(visuals.surfaceStyle.border)
+                assertEquals("${pack.key} $label high-contrast border width", 2.dp, border.width)
+                val borderColor = (border.brush as SolidColor).value
+                val rowBg = ColorContrast.compositeOver(visuals.surfaceStyle.containerColor, bg)
+                val bgRatio = ColorContrast.compositedContrastRatio(borderColor, bg)
+                val rowRatio = ColorContrast.compositedContrastRatio(borderColor, rowBg)
+                assertTrue(
+                    "${pack.key} $label border contrast against background ($bgRatio) < 4.5",
+                    bgRatio >= LookResolver.HIGH_CONTRAST_CHROME_FLOOR,
+                )
+                assertTrue(
+                    "${pack.key} $label border contrast against row fill ($rowRatio) < 4.5",
+                    rowRatio >= LookResolver.HIGH_CONTRAST_CHROME_FLOOR,
+                )
+            }
+
+            // When both isKeywordMatch and isActiveSearchMessage are true, active search color takes precedence.
+            val searchOnly = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isOutgoing = false,
+                isActiveSearchMessage = true,
+            )
+            val searchAndKeyword = resolveChatTranscriptRowVisuals(
+                look = look,
+                colorScheme = cs,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = true,
+                isHistorical = false,
+                isOutgoing = false,
+                isActiveSearchMessage = true,
+            )
+            val searchAndKeywordColor = (requireNotNull(searchAndKeyword.surfaceStyle.border).brush as SolidColor).value
+            val expectedActiveSearchColor = look.resolveInteractiveBorderColor(
+                color = cs.secondary,
+                containerColor = searchAndKeyword.surfaceStyle.containerColor,
+                extraBackgrounds = listOf(cs.background),
+            )
+            assertEquals(
+                "${pack.key} active search border must take precedence over keyword alert border",
+                expectedActiveSearchColor,
+                searchAndKeywordColor,
+            )
+            assertEquals(2.dp, requireNotNull(searchOnly.surfaceStyle.border).width)
+        }
     }
 }

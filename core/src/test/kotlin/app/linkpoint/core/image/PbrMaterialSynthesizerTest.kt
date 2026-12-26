@@ -1,6 +1,8 @@
 package app.linkpoint.core.image
 
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
@@ -181,5 +183,50 @@ class PbrMaterialSynthesizerTest {
         val idx = 0
         assertEquals(255, maps.ormRgbaBottomUp[idx + 1].toInt() and 0xFF)
         assertEquals(0, maps.ormRgbaBottomUp[idx + 2].toInt() and 0xFF)
+    }
+
+    @Test
+    fun `reuseInputBuffer overwrites input in place and produces bit-exact maps`() {
+        val size = 64
+        val params = PbrSynthesisParams(
+            seamBlendWidth = 0.25f,
+            normalStrength = 2.5f,
+            invertNormalY = true,
+            roughnessBias = 0.6f,
+            metallicFactor = 0.2f,
+        )
+        val sourceCopy = gradientRgba(size)
+        val ownedBuffer = sourceCopy.copyOf()
+
+        val reference = PbrMaterialSynthesizer.synthesize(
+            size = size,
+            rgbaBottomUp = sourceCopy,
+            params = params,
+            reuseInputBuffer = false,
+        )
+        val reused = PbrMaterialSynthesizer.synthesize(
+            size = size,
+            rgbaBottomUp = ownedBuffer,
+            params = params,
+            reuseInputBuffer = true,
+        )
+
+        assertSame(
+            "Expected reuseInputBuffer=true to reuse owned input array as baseColorRgbaBottomUp",
+            ownedBuffer,
+            reused.baseColorRgbaBottomUp,
+        )
+        assertArrayEquals(reference.baseColorRgbaBottomUp, reused.baseColorRgbaBottomUp)
+        assertArrayEquals(reference.normalRgbaBottomUp, reused.normalRgbaBottomUp)
+        assertArrayEquals(reference.ormRgbaBottomUp, reused.ormRgbaBottomUp)
+
+        val unblendedOwned = gradientRgba(size)
+        val unblended = PbrMaterialSynthesizer.synthesize(
+            size = size,
+            rgbaBottomUp = unblendedOwned,
+            params = params.copy(seamBlendWidth = 0f),
+            reuseInputBuffer = true,
+        )
+        assertSame(unblendedOwned, unblended.baseColorRgbaBottomUp)
     }
 }

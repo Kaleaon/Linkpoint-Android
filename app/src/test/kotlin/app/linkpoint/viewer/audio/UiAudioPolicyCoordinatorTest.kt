@@ -1304,9 +1304,9 @@ class UiAudioPolicyCoordinatorTest {
     @Test
     fun viewerHostAndSoundScreenWirePolicyCoordinatorContracts() {
         val rootDir = listOf(File("."), File("..")).first {
-            File(it, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
+            File(it, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
         }
-        val viewerHostSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val viewerHostSrc = File(rootDir, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
         assertTrue(viewerHostSrc.contains("isAppInForeground = { appInForeground.value }"))
         assertTrue(viewerHostSrc.contains("uiSounds.onAppBackgrounded()"))
         assertTrue(viewerHostSrc.contains("notificationTonePreview.stop()"))

@@ -3,7 +3,6 @@ package app.linkpoint.core.scene
 import app.linkpoint.core.diagnostics.MeshAssetDiagnosticReport
 import app.linkpoint.core.diagnostics.MeshAssetDiagnostics
 import app.linkpoint.core.diagnostics.MeshAssetSourceKind
-import app.linkpoint.core.util.XmlSupport
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -13,7 +12,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import org.w3c.dom.Element
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -39,6 +37,7 @@ data class ColladaMaterialInfo(
     val metallicFactor: Float = 0f,
     val roughnessFactor: Float = 0.85f,
     val emissiveFactor: FloatArray = floatArrayOf(0f, 0f, 0f),
+    val textureIndex: Int = -1,
 )
 
 /**
@@ -117,45 +116,9 @@ object ColladaToGltfConverter {
         val rotateZUp = options.convertToYUp && upAxis == "Z_UP"
         val rotateXUp = options.convertToYUp && upAxis == "X_UP"
 
-        // 2. Parse <library_effects> and <library_materials>
-        val effectsById = parseEffects(doc.getElementsByTagName("effect"))
-        val materials = ArrayList<ColladaMaterialInfo>()
-        val materialIndexById = LinkedHashMap<String, Int>()
-        val matNodes = doc.getElementsByTagName("material")
-        for (i in 0 until matNodes.length) {
-            val matEl = matNodes.item(i) as? Element ?: continue
-            val matId = matEl.getAttribute("id").ifBlank { continue }
-            val matName = matEl.getAttribute("name").ifBlank { matId }
-            val instEffect = XmlSupport.firstChildByTag(matEl, "instance_effect")
-            val effectId = instEffect?.getAttribute("url")?.removePrefix("#").orEmpty()
-            val effectInfo = effectsById[effectId]
-            val info = ColladaMaterialInfo(
-                id = matId,
-                name = matName,
-                baseColorFactor = effectInfo?.baseColorFactor ?: floatArrayOf(1f, 1f, 1f, 1f),
-                metallicFactor = effectInfo?.metallicFactor ?: 0f,
-                roughnessFactor = effectInfo?.roughnessFactor ?: 0.85f,
-                emissiveFactor = effectInfo?.emissiveFactor ?: floatArrayOf(0f, 0f, 0f),
-            )
-            materialIndexById[matId] = materials.size
-            if (matName.isNotBlank() && matName !in materialIndexById) {
-                materialIndexById[matName] = materials.size
-            }
-            materials += info
-        }
-
-        // Fallback symbol -> target id map from <bind_material><instance_material> for scene-less or unbound symbols
-        val symbolToMaterialIdx = HashMap<String, Int>()
-        val instMats = doc.getElementsByTagName("instance_material")
-        for (i in 0 until instMats.length) {
-            val im = instMats.item(i) as? Element ?: continue
-            val symbol = im.getAttribute("symbol")
-            val target = im.getAttribute("target").removePrefix("#")
-            val idx = materialIndexById[target]
-            if (symbol.isNotBlank() && idx != null) {
-                symbolToMaterialIdx[symbol] = idx
-            }
-        }
+        // 2. Parse <library_images>, <library_effects>, and <library_materials>
+        val materialTable = ColladaDomParser.parseMaterials(doc)
+        val materials = materialTable.materials
 
         // 3. Parse resolved <library_visual_scenes> instances (or raw <library_geometries> fallback)
         val primitives = ColladaDomParser.parseScenePrimitives(doc).map { prim ->
@@ -176,9 +139,22 @@ object ColladaToGltfConverter {
             } else {
                 computeSmoothNormals(posArr, prim.indices, fallback = Vec3(0f, 1f, 0f))
             }
-            val matIdx = materialIndexById[prim.materialSymbol] ?: symbolToMaterialIdx[prim.materialSymbol]
+            val matIdx = materialTable.resolveMaterialIndex(prim.materialSymbol)
+            val matInfo = matIdx?.let { materials.getOrNull(it) }
+            val materialKey = matInfo?.name ?: prim.materialSymbol
+            val diffuseColor = matInfo?.baseColorFactor?.copyOf() ?: floatArrayOf(1f, 1f, 1f, 1f)
+            val textureIndex = matInfo?.textureIndex ?: -1
             PrimitiveWithMaterial(
-                submesh = MeshUploadEncoder.SubmeshInput(prim.name, posArr, normArr, prim.uvs, prim.indices),
+                submesh = MeshUploadEncoder.SubmeshInput(
+                    name = prim.name,
+                    positions = posArr,
+                    normals = normArr,
+                    uvs = prim.uvs,
+                    indices = prim.indices,
+                    materialKey = materialKey,
+                    diffuseColor = diffuseColor,
+                    textureIndex = textureIndex,
+                ),
                 materialIndex = matIdx,
             )
         }
@@ -477,61 +453,6 @@ object ColladaToGltfConverter {
 
         val readableJson = prettyJson.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), gltfRoot)
         return readableJson to glb.array()
-    }
-
-    private fun parseEffects(effectNodes: org.w3c.dom.NodeList): Map<String, ColladaMaterialInfo> {
-        val out = HashMap<String, ColladaMaterialInfo>()
-        for (i in 0 until effectNodes.length) {
-            val eff = effectNodes.item(i) as? Element ?: continue
-            val id = eff.getAttribute("id").ifBlank { continue }
-            val profile = XmlSupport.firstChildByTag(eff, "profile_COMMON") ?: continue
-            val tech = XmlSupport.firstChildByTag(profile, "technique") ?: continue
-            val shader = XmlSupport.firstChildByTag(tech, "phong")
-                ?: XmlSupport.firstChildByTag(tech, "blinn")
-                ?: XmlSupport.firstChildByTag(tech, "lambert")
-                ?: XmlSupport.firstChildByTag(tech, "constant")
-                ?: continue
-            val diffuseColor = XmlSupport.firstChildByTag(XmlSupport.firstChildByTag(shader, "diffuse"), "color")
-                ?.textContent?.let(ColladaDomParser::parseFloatList)
-            val emissionColor = XmlSupport.firstChildByTag(XmlSupport.firstChildByTag(shader, "emission"), "color")
-                ?.textContent?.let(ColladaDomParser::parseFloatList)
-            val shininess = XmlSupport.firstChildByTag(XmlSupport.firstChildByTag(shader, "shininess"), "float")
-                ?.textContent?.trim()?.toFloatOrNull()
-            val baseColor = if (diffuseColor != null && diffuseColor.size >= 3) {
-                floatArrayOf(
-                    diffuseColor[0].coerceIn(0f, 1f),
-                    diffuseColor[1].coerceIn(0f, 1f),
-                    diffuseColor[2].coerceIn(0f, 1f),
-                    diffuseColor.getOrElse(3) { 1f }.coerceIn(0f, 1f),
-                )
-            } else {
-                floatArrayOf(1f, 1f, 1f, 1f)
-            }
-            val emissive = if (emissionColor != null && emissionColor.size >= 3) {
-                floatArrayOf(
-                    emissionColor[0].coerceIn(0f, 1f),
-                    emissionColor[1].coerceIn(0f, 1f),
-                    emissionColor[2].coerceIn(0f, 1f),
-                )
-            } else {
-                floatArrayOf(0f, 0f, 0f)
-            }
-            // Convert Collada Phong/Blinn shininess (0..128) to approximate PBR roughness (1..0.15)
-            val roughness = if (shininess != null && shininess >= 0f) {
-                (1f - (shininess.coerceIn(0f, 128f) / 128f) * 0.85f).coerceIn(0.15f, 1f)
-            } else {
-                0.85f
-            }
-            out[id] = ColladaMaterialInfo(
-                id = id,
-                name = id,
-                baseColorFactor = baseColor,
-                metallicFactor = 0f,
-                roughnessFactor = roughness,
-                emissiveFactor = emissive,
-            )
-        }
-        return out
     }
 
     private fun transformVec3Array(

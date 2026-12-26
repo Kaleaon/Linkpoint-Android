@@ -34,7 +34,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.CapabilityResourceResult
-import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
@@ -155,10 +154,13 @@ internal fun ChatDetailInspector(
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val chat by host.session.chat.collectAsStateWithLifecycle()
+    val conferenceChat by host.session.conferenceChat.collectAsStateWithLifecycle()
+    val groupChat by host.session.groupChat.collectAsStateWithLifecycle()
     val connState by host.session.state.collectAsStateWithLifecycle()
     val region by host.session.region.collectAsStateWithLifecycle()
     val nearby by host.session.nearby.collectAsStateWithLifecycle()
     val isConnected = connState == ConnectionState.CONNECTED
+    val selfId = host.session.selfId
     val thread = selectionState.selectedChatThread
     val draftKey = remember(thread) { thread.draftStorageKey() }
     var replyDraft by rememberSaveable(draftKey) { mutableStateOf("") }
@@ -170,15 +172,8 @@ internal fun ChatDetailInspector(
         is ChatDetailSelection.Group -> thread.groupName.ifBlank { "—" }
     }
 
-    val recentMessages = remember(chat, thread) {
-        chat.filter { entry ->
-            when (thread) {
-                ChatDetailSelection.Local -> entry.kind == ChatKind.LOCAL || entry.kind == ChatKind.OBJECT_IM
-                is ChatDetailSelection.Im -> entry.kind == ChatKind.IM && entry.sessionId == thread.peerId
-                is ChatDetailSelection.Conference -> entry.kind == ChatKind.IM && entry.sessionId == thread.sessionId
-                is ChatDetailSelection.Group -> entry.kind == ChatKind.IM && entry.sessionId == thread.groupId
-            }
-        }.takeLast(8)
+    val recentMessages = remember(thread, chat, conferenceChat, groupChat, selfId) {
+        selectChatDetailMessages(thread, chat, conferenceChat, groupChat, selfId)
     }
 
     Column(
@@ -316,6 +311,7 @@ internal fun inventoryDetailPrimaryActionLabelRes(
     InventoryPrimaryTapDecision.OPEN_NOTECARD_READER -> R.string.social_info_read
     InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW -> R.string.notecard_action_preview
     InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR -> R.string.social_info_edit
+    InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR -> R.string.social_info_edit
     InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW -> R.string.media_action_play
     InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW -> R.string.notecard_action_preview
     InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> R.string.notecard_action_open
@@ -387,6 +383,7 @@ internal fun InventoryDetailInspector(
     }
 
     fun dispatchUndo(
+        expectedCommand: InventoryUndoCommand,
         reselectItemId: UUID? = null,
         restoredSuccessMessage: String? = null,
     ) {
@@ -394,7 +391,7 @@ internal fun InventoryDetailInspector(
         isUndoBusy = true
         actionCoordinator.scope.launch {
             try {
-                when (val outcome = itemActionController.undoLastMutation()) {
+                when (val outcome = itemActionController.undoLastMutation(expectedCommand = expectedCommand)) {
                     is InventoryUndoOutcome.Applied -> {
                         val didRestoreItem = reselectItemId != null &&
                             outcome.command is InventoryUndoCommand.Trash &&
@@ -624,13 +621,14 @@ internal fun InventoryDetailInspector(
                                                             R.string.split_detail_inventory_renamed_notice,
                                                             LocaleFormatters.isolateBidi(renameResult.newName),
                                                         )
-                                                        if (renameResult.undoCommand != null) {
+                                                        val undoCommand = renameResult.undoCommand
+                                                        if (undoCommand != null) {
                                                             actionCoordinator.showUndo(
                                                                 message = noticeMessage,
                                                                 undoLabel = ctx.getString(R.string.shell_undo_action),
                                                                 clearOnNullSelection = false,
                                                             ) {
-                                                                dispatchUndo()
+                                                                dispatchUndo(expectedCommand = undoCommand)
                                                             }
                                                         } else {
                                                             actionCoordinator.showStatus(
@@ -811,6 +809,7 @@ internal fun InventoryDetailInspector(
                                                             clearOnNullSelection = false,
                                                         ) {
                                                             dispatchUndo(
+                                                                expectedCommand = trashResult.undoCommand,
                                                                 reselectItemId = trashResult.itemId,
                                                                 restoredSuccessMessage = ctx.getString(
                                                                     R.string.split_detail_inventory_restored_notice,

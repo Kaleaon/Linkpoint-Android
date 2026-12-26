@@ -48,6 +48,7 @@ internal fun buildStudioEditKindLabels(): BuildStudioEditKindLabels {
         BuildEditKind.SHAPE to stringResource(R.string.world_build_edit_kind_shape),
         BuildEditKind.TEXTURE to stringResource(R.string.world_build_edit_kind_texture),
         BuildEditKind.LEGACY_MATERIAL to stringResource(R.string.world_build_edit_kind_legacy_material),
+        BuildEditKind.PBR_MATERIAL to stringResource(R.string.world_build_edit_kind_pbr_material),
         BuildEditKind.FEATURES to stringResource(R.string.world_build_edit_kind_features),
         BuildEditKind.OBJECT_FLAGS to stringResource(R.string.world_build_edit_kind_object_flags),
         BuildEditKind.OBJECT_SALE to stringResource(R.string.world_build_edit_kind_object_sale),
@@ -384,7 +385,7 @@ private fun BuildStudioGroupPickerDialog(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = 48.dp)
-                            .testTag("build_group_option_${group.id}"),
+                            .testTagForGroupId("build_group_option", group.id),
                     ) {
                         Text(group.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }

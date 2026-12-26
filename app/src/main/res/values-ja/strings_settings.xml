@@ -35,7 +35,9 @@
     <string name="avatar_render_settings_filter_all">すべて (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">常時描画 (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">%2$d 件中 %1$d 件の上書きを使用中</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="other">%2$d 件中 %1$d 件の上書きを使用中</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">フレンド</string>
     <string name="avatar_render_settings_meta_friend_and_updated">フレンド · %1$s</string>
     <string name="avatar_render_settings_open_button">アバター描画設定</string>
@@ -463,6 +465,27 @@
     <string name="quick_routine_stealth_away_step_1">退席中ステータス</string>
     <string name="quick_routine_stealth_away_step_2">ポーズをリセット</string>
     <string name="quick_routine_stealth_away_summary">移動停止、退席中に設定、アバターポーズをリセット</string>
+    <string name="region_debug_console_capability_unavailable">利用不可</string>
+    <string name="region_debug_console_clear_cd">コンソールをクリア</string>
+    <string name="region_debug_console_clipboard_label">リージョンデバッグコンソール</string>
+    <string name="region_debug_console_copied_feedback">コンソール出力をクリップボードにコピーしました。</string>
+    <string name="region_debug_console_copy_cd">コンソール出力をコピー</string>
+    <string name="region_debug_console_empty_hint">上のクイックコマンドを選択するか、下にシミュレーターコマンドを入力してください。</string>
+    <string name="region_debug_console_history_next_cd">次のコマンド</string>
+    <string name="region_debug_console_history_prev_cd">前のコマンド</string>
+    <string name="region_debug_console_input_cd">シミュレーターコンソールコマンド</string>
+    <string name="region_debug_console_input_placeholder">シミュレーターコマンドを入力…</string>
+    <string name="region_debug_console_open_btn">リージョンデバッグコンソール</string>
+    <string name="region_debug_console_open_cd">リージョンデバッグコンソールを開く</string>
+    <string name="region_debug_console_quick_chip_cd">コマンド %1$s を挿入</string>
+    <string name="region_debug_console_region_divider">%1$s に移動しました</string>
+    <string name="region_debug_console_send">送信</string>
+    <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
+    <string name="region_debug_console_title">リージョンデバッグコンソール</string>
+    <string name="region_debug_console_unavailable_capability">このリージョンは SimConsoleAsync または SimConsole を提供していません。</string>
+    <string name="region_debug_console_unavailable_disconnected">リージョンデバッグコンソールを使用するにはシミュレーターに接続してください。</string>
+    <string name="region_debug_console_unavailable_permissions">シミュレーターコンソールコマンドを実行するには、エステート管理者またはリージョン所有者の権限が必要です。</string>
+    <string name="region_debug_console_unknown_region">—</string>
     <string name="render_engine_filament_subtitle">物理的に基づくPBR材料、空IBL、カスケード太陽の影、および花</string>
     <string name="render_engine_gles_subtitle">軽量GLES 3.0(ES 2.0フォールバック付き)シェーダー&amp;Lumiyaでモデル化されたドローリストエンジン</string>
     <string name="settings_abandon_land_confirm">土地を放棄</string>
@@ -684,7 +707,7 @@
         <item quantity="other">このセッションで古いアセット %1$d 件（%2$s）を自動削除しました。</item>
     </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">自動ディスク スペースの浄化</string>
-    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">閾値やキャッシュを下回る無料のストレージが90%に達すると、古いキャッシュされたファイルを自動的に軽減し、最近のアバターglTFとテクスチャを長持ちさせます。</string>
+    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">空きストレージがしきい値を下回るかキャッシュが90%に達すると、古いキャッシュファイルを自動的に削除し、最近のアバター glTF とテクスチャをより長く保持します。</string>
     <string name="settings_cache_settings_cancel">キャンセル</string>
     <string name="settings_cache_settings_clear">クリア</string>
     <string name="settings_cache_settings_clear_all">全てクリア</string>
@@ -699,7 +722,7 @@
     <string name="settings_cache_settings_clear_saved_passwords">保存したパスワードをクリア?</string>
     <string name="settings_cache_settings_free_space">空き容量: %1$s</string>
     <string name="settings_cache_settings_max_total_limit">最高の合計の限界: %1$s</string>
-    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最低の自由なディスク スペース ヘッドルーム:%1$s</string>
+    <string name="settings_cache_settings_minimum_free_disk_space_headroom">最小空きディスク容量の余裕: %1$s</string>
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">注意: 設定されたキャップは、現在の空き容量を超える — LRU の eviction は、自動的にキャッシュをトリムして、スペースを安全に保ちます。</string>
     <string name="settings_cache_settings_purge_older_assets_now">Purge 古い Assets 今のところ</string>
     <string name="settings_cache_settings_remove_passwords">パスワードを削除します。</string>
@@ -721,9 +744,11 @@
     <string name="settings_cache_shared_offline_outbox_label">オフライン送信キュー</string>
     <string name="settings_cache_shared_offline_studio_project_label">オフラインスタジオプロジェクト</string>
     <string name="settings_cache_shared_outfit_lookbook_label">アウトフィットルックブックサムネイル</string>
+    <string name="settings_cache_shared_performance_deck_label">パフォーマンスデッキ</string>
     <string name="settings_cache_shared_rent_leases_label">レンタル契約</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行ジャーナル索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
+    <string name="settings_cache_shared_spatial_pins_label">空間ピン</string>
     <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
     <string name="settings_cache_shared_studio_build_sync_label">ビルドスタジオ同期マニフェスト</string>
@@ -1147,6 +1172,7 @@
     <string name="settings_estate_admin_tab_debug">デバッグ</string>
     <string name="settings_estate_admin_tab_estate">エステート</string>
     <string name="settings_estate_admin_tab_experiences">エクスペリエンス</string>
+    <string name="settings_estate_admin_tab_pathfinding">パスファインディング</string>
     <string name="settings_estate_admin_tab_region">リージョン</string>
     <string name="settings_estate_admin_tab_terrain">地形</string>
     <string name="settings_estate_admin_terrain_apply">地形の変更を適用</string>
@@ -1224,6 +1250,61 @@
     <string name="settings_estate_admin_terrain_xfer_upload_timeout">シミュレーターへの RAW 地形ファイルのアップロードがタイムアウトしました。</string>
     <string name="settings_estate_admin_tp_home_all">全員をホームへテレポート</string>
     <string name="settings_estate_admin_tp_home_resident">住人をホームへテレポート</string>
+    <string name="settings_estate_pathfinding_capsule_horizontal">水平</string>
+    <string name="settings_estate_pathfinding_capsule_vertical">垂直</string>
+    <string name="settings_estate_pathfinding_character_capsule">カプセル: %1$s · %2$s m × %3$s m</string>
+    <string name="settings_estate_pathfinding_character_cpu">%1$s ミリ秒</string>
+    <string name="settings_estate_pathfinding_character_owner">所有者: %1$s</string>
+    <string name="settings_estate_pathfinding_character_return">返却</string>
+    <string name="settings_estate_pathfinding_character_returned">%1$s の返却をリクエストしました</string>
+    <string name="settings_estate_pathfinding_character_take">取得</string>
+    <string name="settings_estate_pathfinding_character_taken">%1$s の取得をリクエストしました</string>
+    <string name="settings_estate_pathfinding_character_teleported">%1$s へテレポート中</string>
+    <string name="settings_estate_pathfinding_character_tp">テレポート</string>
+    <string name="settings_estate_pathfinding_characters_empty">このリージョンにはアクティブなパスファインディングキャラクターがありません。</string>
+    <string name="settings_estate_pathfinding_edit_linkset_title">パスファインディングリンクセットを編集</string>
+    <string name="settings_estate_pathfinding_filter_placeholder">名前または種類でリンクセットを絞り込み</string>
+    <string name="settings_estate_pathfinding_invalid_walkability">0 から 100 までの整数パーセントを入力してください。</string>
+    <string name="settings_estate_pathfinding_linkset_meta">%1$d LI · 所有者: %2$s</string>
+    <string name="settings_estate_pathfinding_linkset_update_failed">パスファインディングリンクセットを更新できませんでした。</string>
+    <string name="settings_estate_pathfinding_linkset_updated">%1$s を更新しました（ナビメッシュの再ベイク待ち）</string>
+    <string name="settings_estate_pathfinding_linksets_empty">一致するパスファインディングリンクセットがありません。</string>
+    <string name="settings_estate_pathfinding_rebake_btn">リージョンを再ベイク</string>
+    <string name="settings_estate_pathfinding_rebake_failed">ナビメッシュの再ベイクを開始できませんでした。</string>
+    <string name="settings_estate_pathfinding_rebake_started">ナビメッシュの再ベイクをリクエストしました。</string>
+    <string name="settings_estate_pathfinding_rebaking_status">ナビメッシュの再ベイクをリクエスト中…</string>
+    <string name="settings_estate_pathfinding_refresh_btn">パスファインディングを更新</string>
+    <string name="settings_estate_pathfinding_refresh_failed">パスファインディングデータを更新できませんでした。</string>
+    <string name="settings_estate_pathfinding_refreshed">パスファインディングデータを更新しました。</string>
+    <string name="settings_estate_pathfinding_refreshing">パスファインディングデータを読み込み中…</string>
+    <string name="settings_estate_pathfinding_save_btn">保存</string>
+    <string name="settings_estate_pathfinding_status_building">ナビメッシュ: 構築中…</string>
+    <string name="settings_estate_pathfinding_status_building_sub">シミュレーターがリージョンのナビメッシュを再構築しています</string>
+    <string name="settings_estate_pathfinding_status_complete">ナビメッシュ: 最新</string>
+    <string name="settings_estate_pathfinding_status_complete_sub">リージョンのナビメッシュは最新の状態です</string>
+    <string name="settings_estate_pathfinding_status_pending">ナビメッシュ: 変更保留中</string>
+    <string name="settings_estate_pathfinding_status_pending_sub">パスファインディングの変更を適用するにはリージョンを再ベイクしてください</string>
+    <string name="settings_estate_pathfinding_status_unknown">ナビメッシュ: 状態不明</string>
+    <string name="settings_estate_pathfinding_status_unknown_sub">更新してリージョンのナビメッシュ状態を取得します</string>
+    <string name="settings_estate_pathfinding_subview_characters">キャラクター（%1$d）</string>
+    <string name="settings_estate_pathfinding_subview_linksets">リンクセット（%1$d）</string>
+    <string name="settings_estate_pathfinding_terrain_edit">編集</string>
+    <string name="settings_estate_pathfinding_terrain_update_failed">地形の歩行可能度を更新できませんでした。</string>
+    <string name="settings_estate_pathfinding_terrain_updated">地形の歩行可能度を更新しました（ナビメッシュの再ベイク待ち）</string>
+    <string name="settings_estate_pathfinding_terrain_walkability">地形の歩行可能度</string>
+    <string name="settings_estate_pathfinding_type_dynamic_obstacle">移動可能な障害物</string>
+    <string name="settings_estate_pathfinding_type_dynamic_phantom">移動可能なファントム</string>
+    <string name="settings_estate_pathfinding_type_exclusion_volume">除外ボリューム</string>
+    <string name="settings_estate_pathfinding_type_material_volume">マテリアルボリューム</string>
+    <string name="settings_estate_pathfinding_type_static_obstacle">静的障害物</string>
+    <string name="settings_estate_pathfinding_type_walkable">歩行可能</string>
+    <string name="settings_estate_pathfinding_unavailable_body">このリージョンは Second Life のパスファインディング機能（RetrieveNavMeshSrc）を提供していません。</string>
+    <string name="settings_estate_pathfinding_unavailable_title">パスファインディングを利用できません</string>
+    <string name="settings_estate_pathfinding_walkability_a">タイプ A (%)</string>
+    <string name="settings_estate_pathfinding_walkability_b">タイプ B (%)</string>
+    <string name="settings_estate_pathfinding_walkability_c">タイプ C (%)</string>
+    <string name="settings_estate_pathfinding_walkability_d">タイプ D (%)</string>
+    <string name="settings_estate_pathfinding_walkability_summary">歩行可能度 A: %1$d%% · B: %2$d%% · C: %3$d%% · D: %4$d%%</string>
     <string name="settings_estate_telehub_add_spawnpoint">スポーン地点を追加</string>
     <string name="settings_estate_telehub_connect">テレハブに接続</string>
     <string name="settings_estate_telehub_disconnect">テレハブを切断</string>
@@ -1712,6 +1793,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">list[index] の読み取りと代入を標準LSLリスト呼び出しに変換します。</string>
     <string name="settings_lsl_preproc_lazy_lists_title">遅延リスト</string>
     <string name="settings_lsl_preproc_local_folder_not_set">未設定（インベントリのみから解決）</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">このフォルダへのアクセス権が取り消されました。フォルダを再選択するかクリアしてください。</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">選択したフォルダへのアクセス権を保持できませんでした。以前のフォルダ設定を維持します。</string>
     <string name="settings_lsl_preproc_local_folder_title">ローカル #include フォルダ</string>
     <string name="settings_lsl_preproc_optimizer_summary">アップロード前に未使用のグローバル変数とユーザー関数を除去します。</string>
     <string name="settings_lsl_preproc_optimizer_title">デッドコード最適化</string>
@@ -1734,7 +1817,7 @@
     <string name="settings_maturity_error_update_failed_detail">アカウントのレーティング更新に失敗しました: %1$s</string>
     <string name="settings_maturity_ineligible">このアカウントでは利用できません（上限: %1$s）。</string>
     <string name="settings_maturity_notice_disconnected">サーバー同期されたアカウントのレーティングを表示・変更するにはグリッドに接続してください。</string>
-    <string name="settings_maturity_notice_unsupported">このグリッドはレーティング設定の変更に対応していません。</string>
+    <string name="settings_maturity_notice_unsupported">このグリッドはレーティング設定コントロールを提供していません。ここではレーティングを変更できません。</string>
     <string name="settings_maturity_option_adult">アダルト (A)</string>
     <string name="settings_maturity_option_general">一般 (G)</string>
     <string name="settings_maturity_option_moderate">モデレート (M)</string>
@@ -2018,9 +2101,12 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">下書きに適用 (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">キャンセル</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s（%2$d 件変更）</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="other">%1$d 件変更</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">インポートプレビューを閉じる</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">%1$s を折りたたむ</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d 件変更 · %2$d 件未変更</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">XML エラーを閉じる</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">選択した XML ファイルは空です。</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">選択した XML ファイルには認識可能なシェイプパラメータが含まれていません。</string>
@@ -2034,6 +2120,9 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">この XML はアバターの性別を男性から女性に変更し、性別固有のスライダーを更新します。</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">この XML はアバターの性別を女性から男性に変更し、性別固有のスライダーを更新します。</string>
     <string name="settings_outfits_appearance_xml_import_too_large">選択した XML ファイルは 512 KB の安全上限を超えています。</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="other">%1$d 件の未変更スライダー</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">サポートされていない linden_genepool XML バージョンです。バージョン 1.0 が必要です。</string>
     <string name="settings_outfits_default_shape_name">マイシェイプ</string>
     <string name="settings_outfits_discard_slot_undo">%1$sの未保存の変更を破棄しました</string>
@@ -2124,6 +2213,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">区画の自動返却タイマーを更新しました（シミュレーター確認済み）。</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 または正の分数を入力してください。</string>
     <string name="settings_parcel_admin_auto_return_label">自動返却時間（分、0 = オフ）</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">アバターのプライバシー</string>
     <string name="settings_parcel_admin_ban_duration_always">無期限</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">手動で解除するまで永久に禁止します</string>
     <string name="settings_parcel_admin_ban_duration_expired">期限切れ</string>
@@ -2238,6 +2328,10 @@
     <string name="settings_parcel_admin_search_show_directory">検索に場所を表示</string>
     <string name="settings_parcel_admin_search_snapshot">場所のスナップショット</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">場所のスナップショットを選択</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">プライベート区画：隣接区画から非表示</string>
+    <string name="settings_parcel_admin_see_avatars_summary">オフにすると、隣接する区画からアバターとローカルチャットが非表示になります</string>
+    <string name="settings_parcel_admin_see_avatars_title">他の区画のアバターがこの区画のアバターを見たりチャットしたりできる</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">このリージョンは区画のアバタープライバシーに対応していません。</string>
     <string name="settings_parcel_admin_selected_resident">選択: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">ジェスチャーやオブジェクトの音をパーセル境界内に限定します</string>
     <string name="settings_parcel_admin_sound_local_title">サウンドをこのパーセルに制限</string>
@@ -2302,16 +2396,17 @@
     <plurals name="settings_rlva_enabled_summary">
         <item quantity="other">有効 (制限%1$d件) — 装着中オブジェクトから@コマンドを発行できます</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">有効な制限を隠す</string>
-    <string name="settings_rlva_inspect_active_restrictions">有効な制限を確認 (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">RLVa セーフティハブを閉じる</string>
     <string name="settings_rlva_mode_allow_all">全てを許可する</string>
     <string name="settings_rlva_mode_allow_all_desc">警告: 所有者チェック無効 — 範囲内の任意のオブジェクトは、RLVa @commands を発行することができます。</string>
     <string name="settings_rlva_mode_owner_only">所有者のみ</string>
     <string name="settings_rlva_mode_owner_only_desc">アバターが所有するオブジェクトのみRLVa @commandsを実行できます。</string>
     <string name="settings_rlva_mode_trusted_owners">信頼できる所有者</string>
     <string name="settings_rlva_mode_trusted_owners_desc">RLVa@commands は、独自のオブジェクトから、以下の信頼できる所有者の UUID から許可します。</string>
+    <string name="settings_rlva_open_safety_hub">RLVa セーフティハブを開く（%1$d件有効）</string>
     <string name="settings_rlva_owner_verification_title">コマンド オーナー 検証</string>
     <string name="settings_rlva_remove_trusted_owner_cd">信頼できる所有者%1$sを削除します</string>
+    <string name="settings_rlva_trust_policy_summary">信頼ポリシー: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">追加する</string>
     <string name="settings_rlva_trusted_owner_empty">信頼できる所有者はまだ追加されていません。 オブジェクトを許可するために、上記のアバターUUIDを貼り付けます。</string>
     <string name="settings_rlva_trusted_owner_invalid">有効なゼロ以外の UUID（例: a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6）を入力してください。</string>
@@ -2418,6 +2513,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune メトロ</string>
     <string name="settings_theme_combo_mojave_amber_label">モハビアンバー</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">フィールドマニュアル</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">モノクロ</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">ボルトブルー</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">スキューモーフィズム</string>
     <string name="settings_theme_combo_stargate_atlantis_label">アトランティス</string>

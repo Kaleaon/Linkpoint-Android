@@ -26,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.util.Collections
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.AbstractExecutorService
 import java.util.concurrent.ConcurrentHashMap
@@ -353,7 +354,7 @@ class SharedTextureStreamerWorkerPoolTest {
             // Case 2: True parallel race across two threads using a CyclicBarrier.
             repeat(8) { iteration ->
                 pool.clear()
-                val raceId = UUID.fromString("33333333-0000-0000-0000-${String.format("%012d", iteration)}")
+                val raceId = UUID.fromString("33333333-0000-0000-0000-${String.format(Locale.ROOT, "%012d", iteration)}")
                 assertTrue(pool.prefetchTextureMipAsync(fetcher, raceId, targetMaxDimension = 32, priorityScore = 1f))
                 assertEquals(1, pool.pumpAsyncStreams(fetcher, maxDispatches = 4))
                 capturingExecutor.taskSubmitted.awaitConditionBlocking(

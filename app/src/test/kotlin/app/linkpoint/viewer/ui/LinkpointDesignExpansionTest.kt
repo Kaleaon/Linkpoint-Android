@@ -23,6 +23,8 @@ class LinkpointDesignExpansionTest {
             File("viewer-data", relPath),
             File("../media-audio", relPath),
             File("media-audio", relPath),
+            File("../viewer-host", relPath),
+            File("viewer-host", relPath),
         )
         val file =
             candidates.firstOrNull { it.exists() }

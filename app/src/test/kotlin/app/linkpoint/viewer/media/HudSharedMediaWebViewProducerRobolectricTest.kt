@@ -449,4 +449,139 @@ class HudSharedMediaWebViewProducerRobolectricTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun inWorldPrimAndBodyAttachmentRenderAtLowPriorityScaleUpOnFocusAndFreeBitmapOnRangeExitOrToggleOff() {
+        AppMediaAudioHostBridge.install()
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            var cameraPos = Vec3(128f, 128f, 25f)
+            val worldPrimId = UUID.randomUUID()
+            session.scene.putForTest(
+                SimObject(
+                    localId = 720L,
+                    fullId = worldPrimId,
+                    attachmentPoint = 0,
+                    position = Vec3(132f, 128f, 25f),
+                    mediaEntries = listOf(
+                        MediaEntry(
+                            homeUrl = "https://example.com/inworld-tv",
+                            currentUrl = "https://example.com/inworld-tv",
+                            autoPlay = true,
+                            autoLoop = true,
+                            widthPx = 512,
+                            heightPx = 256,
+                        ),
+                    ),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+            session.focusObjectMedia(worldPrimId, 0)
+            session.clearObjectMediaFocus()
+            session.playObjectMedia(worldPrimId, 0)
+
+            val bodyAttachmentId = UUID.randomUUID()
+            session.scene.putForTest(
+                SimObject(
+                    localId = 721L,
+                    fullId = bodyAttachmentId,
+                    attachmentPoint = 1, // Chest (non-HUD attachment)
+                    position = Vec3(129f, 128f, 25f),
+                    mediaEntries = listOf(
+                        MediaEntry(
+                            homeUrl = "https://example.com/chest-display",
+                            currentUrl = "https://example.com/chest-display",
+                            autoPlay = true,
+                            autoLoop = true,
+                            widthPx = 128,
+                            heightPx = 64,
+                        ),
+                    ),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+            session.focusObjectMedia(bodyAttachmentId, 0)
+            session.clearObjectMediaFocus()
+            session.playObjectMedia(bodyAttachmentId, 0)
+
+            val createdSurfaces = mutableListOf<AndroidOffscreenWebViewSurface>()
+            var mediaEnabled = true
+            var globalMuted = false
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { width, height, onCrash ->
+                    AndroidOffscreenWebViewSurface(
+                        context = app,
+                        initialWidth = width,
+                        initialHeight = height,
+                        onRenderProcessGone = onCrash,
+                        webViewFactory = WebViewLocaleGuard::createWebView,
+                    ).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+                referencePositionProvider = { cameraPos },
+                maxWorldMediaDistanceMeters = 20f,
+                distanceHysteresisMeters = 2f,
+                mediaEnabledProvider = { mediaEnabled },
+                isMutedProvider = { globalMuted },
+            )
+
+            // Both in-world prim and body attachment render; unfocused 512x256 prim is capped to 256x128.
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(2, producer.activePoolSize)
+            val initialFrames = session.drainMediaFrames().associateBy { it.objectId }
+            assertEquals(256, initialFrames[worldPrimId]!!.frame.textureWidth)
+            assertEquals(128, initialFrames[worldPrimId]!!.frame.textureHeight)
+            assertEquals(128, initialFrames[bodyAttachmentId]!!.frame.textureWidth)
+            assertEquals(64, initialFrames[bodyAttachmentId]!!.frame.textureHeight)
+            val worldSurface = createdSurfaces.first { it.loadedUrl == "https://example.com/inworld-tv" }
+            val bodySurface = createdSurfaces.first { it.loadedUrl == "https://example.com/chest-display" }
+            val lowResBitmap = worldSurface.reusableBitmap
+            assertNotNull(lowResBitmap)
+            assertTrue(worldSurface.isMuted)
+            assertTrue(bodySurface.isMuted)
+
+            // Focusing the in-world prim scales it up to 512x256 and unmutes while globalMuted == false.
+            session.focusObjectMedia(worldPrimId, 0)
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            val focusedFrame = session.drainMediaFrames().single()
+            assertEquals(worldPrimId, focusedFrame.objectId)
+            assertEquals(512, focusedFrame.frame.textureWidth)
+            assertEquals(256, focusedFrame.frame.textureHeight)
+            assertTrue(lowResBitmap!!.isRecycled)
+            assertFalse(worldSurface.isMuted)
+
+            // Unfocusing and moving camera out of range evicts the prim and recycles its Bitmap.
+            session.clearObjectMediaFocus()
+            val bodyBitmap = bodySurface.reusableBitmap
+            assertNotNull(bodyBitmap)
+            cameraPos = Vec3(200f, 128f, 25f) // > 20 + 2m away
+            nowMs += 600L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertTrue(worldSurface.isDestroyed)
+            assertTrue(bodySurface.isDestroyed)
+            assertTrue(bodyBitmap!!.isRecycled)
+
+            // Moving back in range re-admits them, then disabling global media toggle clears them immediately.
+            cameraPos = Vec3(128f, 128f, 25f)
+            nowMs += 600L
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(2, producer.activePoolSize)
+            val _ = session.drainMediaFrames()
+
+            mediaEnabled = false
+            nowMs += 600L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertTrue(createdSurfaces.all { it.isDestroyed })
+        } finally {
+            scope.cancel()
+        }
+    }
 }

@@ -178,7 +178,8 @@ class ArCoreTierLightingAndTrimGuardTest {
     fun deactivationAndAggressiveTrimCloseArCoreSessionAndDestroySceneLayer() {
         val events = mutableListOf<String>()
 
-        // 1. Deactivating passthrough closes ARCore session, resets tracking, destroys scene layer, and restores lighting.
+        // 1. Deactivating passthrough destroys and flushes the Filament scene layer BEFORE closing
+        // the ARCore session bridge, resetting tracking, and restoring lighting.
         teardownArCorePassthroughLifecycle(
             hasActiveSession = true,
             hasSceneLayer = true,
@@ -189,7 +190,7 @@ class ArCoreTierLightingAndTrimGuardTest {
             restoreLighting = { events.add("restore_lighting") },
         )
         assertEquals(
-            listOf("close_session", "reset_tracking", "destroy_scene_layer", "restore_lighting"),
+            listOf("destroy_scene_layer", "close_session", "reset_tracking", "restore_lighting"),
             events,
         )
 
@@ -432,5 +433,169 @@ class ArCoreTierLightingAndTrimGuardTest {
         assertTrue(immediateQueue.isEmpty())
         assertTrue(delayedQueue.isEmpty())
         assertFalse(pendingTrim.isPending)
+    }
+
+    @Test
+    fun arSpatialInspectorDeactivationOnPauseAndArToggleOffFlushesStreamBeforeReleasingBridge() {
+        for (trigger in listOf("pause", "ar_toggle_off")) {
+            val events = mutableListOf<String>()
+            var sceneLayerAlive = true
+            var bridgeAlive = true
+            var sessionActive = true
+            var lightingOverride = true
+
+            teardownArCorePassthroughLifecycle(
+                hasActiveSession = sessionActive || bridgeAlive,
+                hasSceneLayer = sceneLayerAlive,
+                hasLightingOverride = lightingOverride,
+                pauseAndCloseSession = {
+                    assertFalse(
+                        "Scene layer stream must be destroyed and flushed before bridge release on $trigger",
+                        sceneLayerAlive,
+                    )
+                    bridgeAlive = false
+                    sessionActive = false
+                    events += "$trigger:release_bridge"
+                },
+                destroySceneLayer = {
+                    assertTrue(
+                        "Bridge must still be alive while Filament stream flushes on $trigger",
+                        bridgeAlive,
+                    )
+                    sceneLayerAlive = false
+                    events += "$trigger:destroy_and_flush_scene_layer"
+                },
+                resetTrackingStatus = { events += "$trigger:reset_tracking" },
+                restoreLighting = {
+                    lightingOverride = false
+                    events += "$trigger:restore_lighting"
+                },
+            )
+
+            assertEquals(
+                listOf(
+                    "$trigger:destroy_and_flush_scene_layer",
+                    "$trigger:release_bridge",
+                    "$trigger:reset_tracking",
+                    "$trigger:restore_lighting",
+                ),
+                events,
+            )
+        }
+    }
+
+    @Test
+    fun arSpatialInspectorBoundedDestroyFlushesStreamBeforeBridgeReleaseAndHandlesStalledBackend() {
+        // 1. Healthy backend: initial flush -> destroy & flush ARCore stream -> release bridge -> rest of destroy.
+        val healthyEvents = mutableListOf<String>()
+        var bridgeReleased = false
+        val healthyCompleted = destroyArSpatialInspectorRendererBounded(
+            flushAndWait = {
+                healthyEvents += "flush"
+                true
+            },
+            hasAnySwapChain = { true },
+            onInitialFlushTimeout = { healthyEvents += "initial_timeout" },
+            onPostSwapChainFlushTimeout = { healthyEvents += "post_swapchain_timeout" },
+            destroyArCoreSceneLayer = {
+                assertFalse("Bridge must stay alive during stream teardown flush", bridgeReleased)
+                healthyEvents += "destroy_ar_scene_layer"
+                true
+            },
+            releaseArCoreBridge = {
+                bridgeReleased = true
+                healthyEvents += "release_ar_bridge"
+            },
+            abandonArCoreSceneLayerCpuOnly = { healthyEvents += "abandon_ar_scene_layer" },
+            destroyRemainingSceneResources = {
+                healthyEvents += "destroy_remaining_scene"
+                true
+            },
+            abandonRemainingResourcesCpuOnly = { healthyEvents += "abandon_remaining" },
+            destroyAllSwapChains = { healthyEvents += "destroy_swapchains" },
+            abandonAllSwapChains = { healthyEvents += "abandon_swapchains" },
+            destroyEngineAndCoreHandles = { healthyEvents += "destroy_engine" },
+            onAbandonStalledBackend = { stage -> healthyEvents += "abandon_backend:$stage" },
+        )
+        assertTrue(healthyCompleted)
+        assertEquals(
+            listOf(
+                "flush",
+                "destroy_ar_scene_layer",
+                "release_ar_bridge",
+                "destroy_remaining_scene",
+                "destroy_swapchains",
+                "flush",
+                "destroy_engine",
+            ),
+            healthyEvents,
+        )
+
+        // 2. Wedged backend on initial flush: skips native ARCore scene layer destroy, abandons CPU-only and releases bridge.
+        val wedgedEvents = mutableListOf<String>()
+        val wedgedCompleted = destroyArSpatialInspectorRendererBounded(
+            flushAndWait = {
+                wedgedEvents += "flush_timeout"
+                false
+            },
+            hasAnySwapChain = { true },
+            onInitialFlushTimeout = { wedgedEvents += "initial_timeout" },
+            onPostSwapChainFlushTimeout = { wedgedEvents += "post_swapchain_timeout" },
+            destroyArCoreSceneLayer = {
+                wedgedEvents += "destroy_ar_scene_layer"
+                true
+            },
+            releaseArCoreBridge = { wedgedEvents += "release_ar_bridge" },
+            abandonArCoreSceneLayerCpuOnly = { wedgedEvents += "abandon_ar_scene_layer" },
+            destroyRemainingSceneResources = {
+                wedgedEvents += "destroy_remaining_scene"
+                true
+            },
+            abandonRemainingResourcesCpuOnly = { wedgedEvents += "abandon_remaining" },
+            destroyAllSwapChains = { wedgedEvents += "destroy_swapchains" },
+            abandonAllSwapChains = { wedgedEvents += "abandon_swapchains" },
+            destroyEngineAndCoreHandles = { wedgedEvents += "destroy_engine" },
+            onAbandonStalledBackend = { stage -> wedgedEvents += "abandon_backend:$stage" },
+        )
+        assertFalse(wedgedCompleted)
+        assertFalse("Wedged backend must not invoke native ARCore scene layer destroy", "destroy_ar_scene_layer" in wedgedEvents)
+        assertFalse("Wedged backend must not invoke engine.destroy()", "destroy_engine" in wedgedEvents)
+        assertTrue("Wedged backend must abandon ARCore scene layer CPU-only", "abandon_ar_scene_layer" in wedgedEvents)
+        assertTrue("Wedged backend must still release ARCore EGL bridge", "release_ar_bridge" in wedgedEvents)
+
+        // 3. Stream flush timeout mid-teardown: still releases bridge and abandons native engine destroy cleanly.
+        val streamTimeoutEvents = mutableListOf<String>()
+        val streamTimeoutCompleted = destroyArSpatialInspectorRendererBounded(
+            flushAndWait = {
+                streamTimeoutEvents += "flush"
+                true
+            },
+            hasAnySwapChain = { true },
+            onInitialFlushTimeout = { streamTimeoutEvents += "initial_timeout" },
+            onPostSwapChainFlushTimeout = { streamTimeoutEvents += "post_swapchain_timeout" },
+            destroyArCoreSceneLayer = {
+                streamTimeoutEvents += "destroy_ar_scene_layer_timeout"
+                false
+            },
+            releaseArCoreBridge = { streamTimeoutEvents += "release_ar_bridge" },
+            abandonArCoreSceneLayerCpuOnly = { streamTimeoutEvents += "abandon_ar_scene_layer" },
+            destroyRemainingSceneResources = {
+                streamTimeoutEvents += "destroy_remaining_scene"
+                true
+            },
+            abandonRemainingResourcesCpuOnly = { streamTimeoutEvents += "abandon_remaining" },
+            destroyAllSwapChains = { streamTimeoutEvents += "destroy_swapchains" },
+            abandonAllSwapChains = { streamTimeoutEvents += "abandon_swapchains" },
+            destroyEngineAndCoreHandles = { streamTimeoutEvents += "destroy_engine" },
+            onAbandonStalledBackend = { stage -> streamTimeoutEvents += "abandon_backend:$stage" },
+        )
+        assertFalse(streamTimeoutCompleted)
+        assertFalse("Stream flush timeout must skip remaining native scene destroy", "destroy_remaining_scene" in streamTimeoutEvents)
+        assertFalse("Stream flush timeout must skip native engine destroy", "destroy_engine" in streamTimeoutEvents)
+        assertTrue("Stream flush timeout must release bridge", "release_ar_bridge" in streamTimeoutEvents)
+        assertTrue(
+            "Stream flush timeout must report scene-teardown-flush-timeout abandonment",
+            "abandon_backend:scene-teardown-flush-timeout" in streamTimeoutEvents,
+        )
     }
 }

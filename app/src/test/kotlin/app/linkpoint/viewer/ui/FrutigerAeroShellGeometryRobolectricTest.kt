@@ -236,7 +236,7 @@ class FrutigerAeroShellGeometryRobolectricTest {
             rawUnobstructedFraction >= 0.87f,
         )
 
-        // Short landscape viewport must still activate horizontal compressed Row tabs.
+        // Short landscape viewport keeps vertical icon-over-label stacking in compressed tabs.
         for (dest in NavDestination.ALL_ITEMS.filterNot { it == NavDestination.MORE }) {
             val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
             val iconBounds = composeRule.onNodeWithTag("nav_tab_icon_${dest.testTagKey}", useUnmergedTree = true).getUnclippedBoundsInRoot()
@@ -246,12 +246,12 @@ class FrutigerAeroShellGeometryRobolectricTest {
                 tabBounds.height >= 47.5.dp,
             )
             assertTrue(
-                "Landscape compressed tab ${dest.name} must lay out icon left of label (iconRight=${iconBounds.right}, labelLeft=${labelBounds.left})",
-                iconBounds.right <= labelBounds.left + 1.dp,
+                "Landscape compressed tab ${dest.name} must stack icon above label (iconBottom=${iconBounds.bottom}, labelTop=${labelBounds.top})",
+                iconBounds.bottom <= labelBounds.top + 1.dp,
             )
             assertTrue(
-                "Landscape compressed tab ${dest.name} icon and label must overlap vertically (icon=${iconBounds.top}..${iconBounds.bottom}, label=${labelBounds.top}..${labelBounds.bottom})",
-                iconBounds.top < labelBounds.bottom && labelBounds.top < iconBounds.bottom,
+                "Landscape compressed tab ${dest.name} icon and label must fit inside tab bounds (tab=${tabBounds.top}..${tabBounds.bottom}, iconTop=${iconBounds.top}, labelBottom=${labelBounds.bottom})",
+                iconBounds.top >= tabBounds.top - 0.5.dp && labelBounds.bottom <= tabBounds.bottom + 0.5.dp,
             )
         }
 
@@ -384,8 +384,8 @@ class FrutigerAeroShellGeometryRobolectricTest {
                 tabBounds.height >= 47.5.dp,
             )
             assertTrue(
-                "Pass 1 tablet rail tab ${dest.name} must use compact horizontal row layout (iconRight=${iconBounds.right}, labelLeft=${labelBounds.left})",
-                iconBounds.right <= labelBounds.left + 1.dp,
+                "Pass 1 tablet rail tab ${dest.name} must keep vertical icon-over-label layout (iconBottom=${iconBounds.bottom}, labelTop=${labelBounds.top})",
+                iconBounds.bottom <= labelBounds.top + 1.dp,
             )
             assertTrue(
                 "Pass 1 tablet rail tab ${dest.name} icon and label must fit inside tab bounds without clipping (tab=${tabBounds.top}..${tabBounds.bottom}, iconTop=${iconBounds.top}, labelBottom=${labelBounds.bottom})",

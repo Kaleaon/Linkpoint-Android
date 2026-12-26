@@ -124,7 +124,7 @@ internal fun GroupThreadSwitcherStrip(
                             LinkpointBadge(
                                 count = unreadCount,
                                 contentDescription = unreadCd,
-                                tag = "group_thread_chip_unread_${g.id}",
+                                tag = groupIdTestTag("group_thread_chip_unread", g.id),
                             )
                         }
                     } else {
@@ -132,7 +132,7 @@ internal fun GroupThreadSwitcherStrip(
                     },
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("group_thread_chip_${g.id}"),
+                        .testTagForGroupId("group_thread_chip", g.id),
                 )
             }
             if (partitionedGroups.overflow.isNotEmpty()) {
@@ -149,7 +149,7 @@ internal fun GroupThreadSwitcherStrip(
                     OverflowMenuAction(
                         label = overflowLabel,
                         icon = if (g.id in activeSessions) LinkpointIcons.Avatar.NearbyGroup else null,
-                        testTag = "group_thread_overflow_${g.id}",
+                        testTag = groupIdTestTag("group_thread_overflow", g.id),
                         onClick = { onSelectGroup(g) },
                     )
                 }

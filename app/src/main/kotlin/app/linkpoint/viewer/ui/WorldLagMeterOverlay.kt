@@ -107,6 +107,8 @@ internal fun WorldLagMeterOverlay(
     scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     maxHeight: Dp = Dp.Unspecified,
     telemetryVerbosity: TelemetryVerbosity = TelemetryVerbosity.SIMPLE,
+    expanded: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -115,7 +117,15 @@ internal fun WorldLagMeterOverlay(
     val density = look.densityTokens
     val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
     val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
-    var expanded by rememberSaveable { mutableStateOf(initialExpanded) }
+    var internalExpanded by rememberSaveable { mutableStateOf(initialExpanded) }
+    val isExpanded = expanded ?: internalExpanded
+    val setExpanded: (Boolean) -> Unit = { next ->
+        if (onExpandedChange != null) {
+            onExpandedChange(next)
+        } else {
+            internalExpanded = next
+        }
+    }
     var clientExpanded by rememberSaveable { mutableStateOf(false) }
     var networkExpanded by rememberSaveable { mutableStateOf(true) }
     var simulatorExpanded by rememberSaveable { mutableStateOf(true) }
@@ -163,14 +173,22 @@ internal fun WorldLagMeterOverlay(
     val maxWidthCeiling = computePerfOverlayMaxWidthCeiling(clampedScale)
         .coerceAtLeast(HUD_PERF_OVERLAY_MIN_WIDTH)
     val effectiveMaxWidth = maxWidth.coerceIn(HUD_PERF_OVERLAY_MIN_WIDTH, maxWidthCeiling)
-    val headerReserveDp = maxOf(58.dp, (56f * clampedScale).dp)
-    val bodyMaxHeight = if (maxHeight != Dp.Unspecified) {
-        (maxHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET) - headerReserveDp).coerceAtLeast(0.dp)
+    val isCompactBudget = maxHeight != Dp.Unspecified && maxHeight <= 140.dp
+    val scaledCardPadding = if (isCompactBudget) {
+        (8f * clampedScale).dp.coerceAtMost(10.dp)
     } else {
-        420.dp
+        (density.cardPadding.value * clampedScale).dp
     }
-    val scaledCardPadding = (density.cardPadding.value * clampedScale).dp
-    val scaledListSpacing = (density.listSpacing.value * clampedScale).dp
+    val scaledListSpacing = if (isCompactBudget) {
+        4.dp
+    } else {
+        (density.listSpacing.value * clampedScale).dp
+    }
+    val outerHeightModifier = if (maxHeight != Dp.Unspecified) {
+        Modifier.heightIn(max = maxHeight.coerceAtLeast(HUD_MIN_TOUCH_TARGET))
+    } else {
+        Modifier
+    }
 
     ThemedHudSurface(
         modifier = modifier
@@ -181,7 +199,7 @@ internal fun WorldLagMeterOverlay(
         paneTitle = stringResource(R.string.world_tools_lag_meter),
         onDismissRequest = onDisableOverlay,
     ) {
-        Column {
+        Column(modifier = outerHeightModifier) {
             if (isStargate) {
                 val isLive = assessment.freshness == SimStatsFreshness.LIVE
                 val chevronAccentColor = if (isLive) accentColor else cs.onSurfaceVariant
@@ -197,9 +215,9 @@ internal fun WorldLagMeterOverlay(
                         .padding(
                             start = (10f * clampedScale).dp,
                             end = (10f * clampedScale).dp,
-                            top = (6f * clampedScale).dp,
+                            top = if (isCompactBudget) 2.dp else (6f * clampedScale).dp,
                         )
-                        .height((4f * clampedScale).dp)
+                        .height(if (isCompactBudget) 3.dp else (4f * clampedScale).dp)
                         .testTag("world_lag_meter_stargate_chevron_accent"),
                 )
             } else if (isPipBoy) {
@@ -218,9 +236,9 @@ internal fun WorldLagMeterOverlay(
                         .padding(
                             start = (10f * clampedScale).dp,
                             end = (10f * clampedScale).dp,
-                            top = (6f * clampedScale).dp,
+                            top = if (isCompactBudget) 2.dp else (6f * clampedScale).dp,
                         )
-                        .height((4f * clampedScale).dp)
+                        .height(if (isCompactBudget) 3.dp else (4f * clampedScale).dp)
                         .testTag("world_lag_meter_pipboy_health_gauge"),
                 )
             }
@@ -228,18 +246,24 @@ internal fun WorldLagMeterOverlay(
                 worldStats = worldStats,
                 simTelemetry = simTelemetry,
                 assessment = assessment,
-                expanded = expanded,
-                onToggleExpanded = { expanded = !expanded },
+                expanded = isExpanded,
+                onToggleExpanded = { setExpanded(!isExpanded) },
                 onClose = onDisableOverlay,
                 scale = clampedScale,
                 telemetryVerbosity = telemetryVerbosity,
+                compactBudget = isCompactBudget,
             )
-            if (expanded) {
+            if (isExpanded) {
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                val bodyHeightModifier = if (maxHeight != Dp.Unspecified) {
+                    Modifier.weight(1f, fill = false)
+                } else {
+                    Modifier.heightIn(max = 420.dp)
+                }
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = bodyMaxHeight)
+                        .then(bodyHeightModifier)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = scaledCardPadding, vertical = scaledListSpacing)
                         .testTag("world_lag_meter_expanded_body"),
@@ -251,13 +275,16 @@ internal fun WorldLagMeterOverlay(
                         nowMs = effectiveNowMs,
                         regionName = regionName,
                         scale = clampedScale,
+                        telemetryVerbosity = telemetryVerbosity,
                     )
                     LagMeterClientSection(
                         worldStats = worldStats,
+                        assessment = assessment,
                         trackedGpuMb = trackedGpuMb,
                         expanded = clientExpanded,
                         onToggle = { clientExpanded = !clientExpanded },
                         scale = clampedScale,
+                        telemetryVerbosity = telemetryVerbosity,
                     )
                     LagMeterNetworkSection(
                         simTelemetry = simTelemetry,
@@ -266,6 +293,7 @@ internal fun WorldLagMeterOverlay(
                         expanded = networkExpanded,
                         onToggle = { networkExpanded = !networkExpanded },
                         scale = clampedScale,
+                        telemetryVerbosity = telemetryVerbosity,
                     )
                     LagMeterSimulatorSection(
                         simTelemetry = simTelemetry,
@@ -273,6 +301,7 @@ internal fun WorldLagMeterOverlay(
                         expanded = simulatorExpanded,
                         onToggle = { simulatorExpanded = !simulatorExpanded },
                         scale = clampedScale,
+                        telemetryVerbosity = telemetryVerbosity,
                     )
                 }
             }
@@ -290,6 +319,7 @@ private fun LagMeterHeaderRow(
     onClose: () -> Unit,
     scale: Float,
     telemetryVerbosity: TelemetryVerbosity,
+    compactBudget: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -351,8 +381,8 @@ private fun LagMeterHeaderRow(
             .padding(
                 start = (10f * scale).dp,
                 end = (2f * scale).dp,
-                top = (4f * scale).dp,
-                bottom = (4f * scale).dp,
+                top = if (compactBudget) 1.dp else (4f * scale).dp,
+                bottom = if (compactBudget) 1.dp else (4f * scale).dp,
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy((density.listSpacing.value * scale / 2f).dp),
@@ -490,7 +520,9 @@ private fun LagMeterCauseSection(
     nowMs: Long,
     regionName: String?,
     scale: Float,
+    telemetryVerbosity: TelemetryVerbosity,
 ) {
+    val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
@@ -558,6 +590,7 @@ private fun LagMeterCauseSection(
         cause = primary?.cause ?: LagCause.NONE,
         regionLabel = regionLabel,
         ageLabel = ageLabel,
+        isSimple = isSimple,
     )
 
     val isLive = assessment.freshness == SimStatsFreshness.LIVE
@@ -610,12 +643,15 @@ private fun LagMeterCauseSection(
 @Composable
 private fun LagMeterClientSection(
     worldStats: WorldStats,
+    assessment: LagMeterAssessment,
     trackedGpuMb: Int,
     expanded: Boolean,
     onToggle: () -> Unit,
     scale: Float,
+    telemetryVerbosity: TelemetryVerbosity,
 ) {
     val cs = MaterialTheme.colorScheme
+    val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
     val monoSmall = MaterialTheme.typography.labelSmall
         .withTelemetryTabularMono()
         .scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
@@ -631,54 +667,88 @@ private fun LagMeterClientSection(
     val hasDraw = hasPacing || worldStats.drawCalls > 0 || worldStats.triangleCount > 0
     val drawCallsText = if (hasDraw) LocaleFormatters.formatInteger(worldStats.drawCalls) else "—"
     val kTrisText = if (hasDraw) LocaleFormatters.formatDecimal(worldStats.triangleCount / 1000f, decimals = 1) else "—"
+    val simpleClientSummary = if (worldStats.fps > 0) {
+        stringResource(
+            R.string.world_stats_simple_fps_summary,
+            localizedSimpleHealthLabel(assessment.client.severity),
+            worldStats.fps,
+            "",
+        )
+    } else {
+        stringResource(R.string.world_stats_simple_fps_measuring)
+    }
 
     LagMeterCollapsibleSection(
         title = stringResource(R.string.world_lag_meter_section_client),
-        subtitle = stringResource(
-            R.string.world_lag_meter_client_summary,
-            fpsText,
-            worldStats.targetFps,
-            frameTimeText,
-            trackedGpuMb,
-        ),
+        subtitle = if (isSimple) {
+            simpleClientSummary
+        } else {
+            stringResource(
+                R.string.world_lag_meter_client_summary,
+                fpsText,
+                worldStats.targetFps,
+                frameTimeText,
+                trackedGpuMb,
+            )
+        },
         expanded = expanded,
         onToggle = onToggle,
         sectionTag = "world_lag_meter_client_section",
         headerTag = "world_lag_meter_client_header",
         scale = scale,
     ) {
-        Text(
-            text = stringResource(
-                R.string.world_lag_meter_client_details,
-                drawCallsText,
-                kTrisText,
-                worldStats.drawn,
-                worldStats.objectsInRegion,
-            ),
-            style = monoSmall,
-            color = cs.onSurfaceVariant,
-        )
-        Text(
-            text = stringResource(
-                R.string.world_lag_meter_client_pacing,
-                p50Text,
-                p95Text,
-                worldStats.avatars,
-            ),
-            style = monoSmall,
-            color = cs.onSurfaceVariant,
-        )
-        if (worldStats.meshesPending > 0 || worldStats.texturesPending > 0) {
+        if (isSimple) {
             Text(
                 text = pluralStringResource(
-                    R.plurals.world_lag_meter_client_pending,
-                    worldStats.meshesPending,
-                    worldStats.meshesPending,
-                    worldStats.texturesPending,
+                    R.plurals.world_stats_simple_avatars,
+                    worldStats.avatars,
+                    worldStats.avatars,
+                    "",
                 ),
                 style = monoSmall,
                 color = cs.onSurfaceVariant,
             )
+            if (worldStats.meshesPending > 0 || worldStats.texturesPending > 0) {
+                Text(
+                    text = stringResource(R.string.world_stats_simple_loading),
+                    style = monoSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+        } else {
+            Text(
+                text = stringResource(
+                    R.string.world_lag_meter_client_details,
+                    drawCallsText,
+                    kTrisText,
+                    worldStats.drawn,
+                    worldStats.objectsInRegion,
+                ),
+                style = monoSmall,
+                color = cs.onSurfaceVariant,
+            )
+            Text(
+                text = stringResource(
+                    R.string.world_lag_meter_client_pacing,
+                    p50Text,
+                    p95Text,
+                    worldStats.avatars,
+                ),
+                style = monoSmall,
+                color = cs.onSurfaceVariant,
+            )
+            if (worldStats.meshesPending > 0 || worldStats.texturesPending > 0) {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.world_lag_meter_client_pending,
+                        worldStats.meshesPending,
+                        worldStats.meshesPending,
+                        worldStats.texturesPending,
+                    ),
+                    style = monoSmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -691,9 +761,11 @@ private fun LagMeterNetworkSection(
     expanded: Boolean,
     onToggle: () -> Unit,
     scale: Float,
+    telemetryVerbosity: TelemetryVerbosity,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
     val monoSmall = MaterialTheme.typography.labelSmall
         .withTelemetryTabularMono()
         .scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
@@ -721,11 +793,22 @@ private fun LagMeterNetworkSection(
         headerTag = "world_lag_meter_network_header",
         scale = scale,
     ) {
-        Text(
-            text = stringResource(R.string.world_lag_meter_network_summary, pingText, lossText),
-            style = monoSmall,
-            color = cs.onSurface,
-        )
+        if (isSimple) {
+            Text(
+                text = stringResource(
+                    R.string.world_lag_meter_network_simple_summary,
+                    localizedSimpleHealthLabel(assessment.network.severity),
+                ),
+                style = monoSmall,
+                color = cs.onSurface,
+            )
+        } else {
+            Text(
+                text = stringResource(R.string.world_lag_meter_network_summary, pingText, lossText),
+                style = monoSmall,
+                color = cs.onSurface,
+            )
+        }
         Text(
             text = freshnessLabel,
             style = monoSmall,
@@ -742,10 +825,12 @@ private fun LagMeterSimulatorSection(
     expanded: Boolean,
     onToggle: () -> Unit,
     scale: Float,
+    telemetryVerbosity: TelemetryVerbosity,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val density = LocalLinkpointLook.current.densityTokens
+    val isSimple = telemetryVerbosity == TelemetryVerbosity.SIMPLE
     val monoSmall = MaterialTheme.typography.labelSmall
         .withTelemetryTabularMono()
         .scaledForHudOverlay(scale, LocalLinkpointPackGeometry.current.minMetadataDp)
@@ -768,80 +853,121 @@ private fun LagMeterSimulatorSection(
         headerTag = "world_lag_meter_simulator_header",
         scale = scale,
     ) {
-        Text(
-            text = stringResource(R.string.world_lag_meter_sim_summary, simFpsText, dilationText, physicsFpsText),
-            style = monoSmall,
-            color = cs.onSurface,
-        )
-        Text(
-            text = stringResource(R.string.world_lag_meter_sim_counts, agentsText, scriptsText),
-            style = monoSmall,
-            color = cs.onSurfaceVariant,
-        )
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Column(verticalArrangement = Arrangement.spacedBy((density.listSpacing.value * scale / 2f).dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
-            ) {
-                LagSubsystemTile(
-                    label = stringResource(R.string.world_lag_meter_sub_scripts),
-                    valueMs = simTelemetry.scriptsTimeMs,
-                    highlighted = dominant == ServerSubsystem.SCRIPTS,
-                    highlightColor = highlightColor,
-                    scale = scale,
-                    modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_scripts"),
-                )
-                LagSubsystemTile(
-                    label = stringResource(R.string.world_lag_meter_sub_physics),
-                    valueMs = simTelemetry.physicsTimeMs,
-                    highlighted = dominant == ServerSubsystem.PHYSICS,
-                    highlightColor = highlightColor,
-                    scale = scale,
-                    modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_physics"),
+        if (isSimple) {
+            Text(
+                text = stringResource(
+                    R.string.world_lag_meter_sim_simple_summary,
+                    localizedSimpleHealthLabel(assessment.server.severity),
+                ),
+                style = monoSmall,
+                color = cs.onSurface,
+            )
+            simTelemetry.activeAgents?.let { activeAgents ->
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.world_stats_simple_avatars,
+                        activeAgents,
+                        activeAgents,
+                        "",
+                    ),
+                    style = monoSmall,
+                    color = cs.onSurfaceVariant,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
+            if (
+                dominant != null &&
+                assessment.freshness == SimStatsFreshness.LIVE &&
+                (assessment.server.severity == LagSeverity.WARNING || assessment.server.severity == LagSeverity.CRITICAL)
             ) {
-                LagSubsystemTile(
-                    label = stringResource(R.string.world_lag_meter_sub_agent),
-                    valueMs = simTelemetry.agentTimeMs,
-                    highlighted = dominant == ServerSubsystem.AGENT,
-                    highlightColor = highlightColor,
-                    scale = scale,
-                    modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_agent"),
-                )
-                LagSubsystemTile(
-                    label = stringResource(R.string.world_lag_meter_sub_net),
-                    valueMs = simTelemetry.netTimeMs,
-                    highlighted = dominant == ServerSubsystem.NET,
-                    highlightColor = highlightColor,
-                    scale = scale,
-                    modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_net"),
+                val dominantLabel = when (dominant) {
+                    ServerSubsystem.SCRIPTS -> stringResource(R.string.world_lag_meter_sub_scripts)
+                    ServerSubsystem.PHYSICS -> stringResource(R.string.world_lag_meter_sub_physics)
+                    ServerSubsystem.AGENT -> stringResource(R.string.world_lag_meter_sub_agent)
+                    ServerSubsystem.NET -> stringResource(R.string.world_lag_meter_sub_net)
+                    ServerSubsystem.IMAGE -> stringResource(R.string.world_lag_meter_sub_image)
+                }
+                Text(
+                    text = stringResource(R.string.world_lag_meter_sim_simple_bottleneck, dominantLabel),
+                    style = monoSmall,
+                    color = highlightColor,
                 )
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
-            ) {
-                LagSubsystemTile(
-                    label = stringResource(R.string.world_lag_meter_sub_image),
-                    valueMs = simTelemetry.imageTimeMs,
-                    highlighted = dominant == ServerSubsystem.IMAGE,
-                    highlightColor = highlightColor,
-                    scale = scale,
-                    modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_image"),
-                )
-                LagSubsystemTile(
-                    label = stringResource(R.string.world_lag_meter_sub_frame),
-                    valueMs = simTelemetry.frameTimeMs,
-                    highlighted = false,
-                    highlightColor = highlightColor,
-                    scale = scale,
-                    modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_frame"),
-                )
+        } else {
+            Text(
+                text = stringResource(R.string.world_lag_meter_sim_summary, simFpsText, dilationText, physicsFpsText),
+                style = monoSmall,
+                color = cs.onSurface,
+            )
+            Text(
+                text = stringResource(R.string.world_lag_meter_sim_counts, agentsText, scriptsText),
+                style = monoSmall,
+                color = cs.onSurfaceVariant,
+            )
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+            Column(verticalArrangement = Arrangement.spacedBy((density.listSpacing.value * scale / 2f).dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
+                ) {
+                    LagSubsystemTile(
+                        label = stringResource(R.string.world_lag_meter_sub_scripts),
+                        valueMs = simTelemetry.scriptsTimeMs,
+                        highlighted = dominant == ServerSubsystem.SCRIPTS,
+                        highlightColor = highlightColor,
+                        scale = scale,
+                        modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_scripts"),
+                    )
+                    LagSubsystemTile(
+                        label = stringResource(R.string.world_lag_meter_sub_physics),
+                        valueMs = simTelemetry.physicsTimeMs,
+                        highlighted = dominant == ServerSubsystem.PHYSICS,
+                        highlightColor = highlightColor,
+                        scale = scale,
+                        modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_physics"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
+                ) {
+                    LagSubsystemTile(
+                        label = stringResource(R.string.world_lag_meter_sub_agent),
+                        valueMs = simTelemetry.agentTimeMs,
+                        highlighted = dominant == ServerSubsystem.AGENT,
+                        highlightColor = highlightColor,
+                        scale = scale,
+                        modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_agent"),
+                    )
+                    LagSubsystemTile(
+                        label = stringResource(R.string.world_lag_meter_sub_net),
+                        valueMs = simTelemetry.netTimeMs,
+                        highlighted = dominant == ServerSubsystem.NET,
+                        highlightColor = highlightColor,
+                        scale = scale,
+                        modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_net"),
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy((6f * scale).dp),
+                ) {
+                    LagSubsystemTile(
+                        label = stringResource(R.string.world_lag_meter_sub_image),
+                        valueMs = simTelemetry.imageTimeMs,
+                        highlighted = dominant == ServerSubsystem.IMAGE,
+                        highlightColor = highlightColor,
+                        scale = scale,
+                        modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_image"),
+                    )
+                    LagSubsystemTile(
+                        label = stringResource(R.string.world_lag_meter_sub_frame),
+                        valueMs = simTelemetry.frameTimeMs,
+                        highlighted = false,
+                        highlightColor = highlightColor,
+                        scale = scale,
+                        modifier = Modifier.weight(1f).testTag("world_lag_meter_sub_frame"),
+                    )
+                }
             }
         }
     }
@@ -1094,22 +1220,43 @@ private fun localizedLagCauseMessage(
     cause: LagCause,
     regionLabel: String,
     ageLabel: String,
+    isSimple: Boolean,
 ): String = when (cause) {
     LagCause.NONE -> stringResource(R.string.world_lag_meter_status_healthy)
-    LagCause.CLIENT_UNMEASURED -> stringResource(R.string.world_lag_meter_cause_client_unmeasured)
+
+    LagCause.CLIENT_UNMEASURED -> if (isSimple) {
+        stringResource(R.string.world_stats_simple_fps_measuring)
+    } else {
+        stringResource(R.string.world_lag_meter_cause_client_unmeasured)
+    }
+
     LagCause.CLIENT_LOADING_ASSETS -> stringResource(R.string.world_lag_meter_cause_client_loading_assets)
+
     LagCause.CLIENT_HIGH_VRAM -> stringResource(R.string.world_lag_meter_cause_client_high_vram)
+
     LagCause.CLIENT_LOW_FPS -> stringResource(R.string.world_lag_meter_cause_client_low_fps)
+
     LagCause.TELEMETRY_STALE -> stringResource(R.string.world_lag_meter_cause_telemetry_stale, ageLabel)
+
     LagCause.TELEMETRY_NO_SAMPLE -> stringResource(R.string.world_lag_meter_cause_telemetry_no_sample)
+
     LagCause.NETWORK_NO_PING -> stringResource(R.string.world_lag_meter_cause_network_no_ping)
+
     LagCause.NETWORK_PACKET_LOSS -> stringResource(R.string.world_lag_meter_cause_network_packet_loss)
+
     LagCause.NETWORK_HIGH_PING -> stringResource(R.string.world_lag_meter_cause_network_high_ping)
+
     LagCause.SERVER_NO_DATA -> stringResource(R.string.world_lag_meter_cause_server_no_data)
+
     LagCause.SERVER_SCRIPTS -> stringResource(R.string.world_lag_meter_cause_server_scripts, regionLabel)
+
     LagCause.SERVER_PHYSICS -> stringResource(R.string.world_lag_meter_cause_server_physics, regionLabel)
+
     LagCause.SERVER_AGENTS -> stringResource(R.string.world_lag_meter_cause_server_agents, regionLabel)
+
     LagCause.SERVER_NET -> stringResource(R.string.world_lag_meter_cause_server_net, regionLabel)
+
     LagCause.SERVER_IMAGES -> stringResource(R.string.world_lag_meter_cause_server_images, regionLabel)
+
     LagCause.SERVER_GENERAL -> stringResource(R.string.world_lag_meter_cause_server_general, regionLabel)
 }

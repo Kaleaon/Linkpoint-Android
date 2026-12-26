@@ -145,6 +145,7 @@ class AssetUploadFlowTest {
 
         val step1Requests = CopyOnWriteArrayList<Map<String, Any?>>()
         val step2Payloads = CopyOnWriteArrayList<ByteArray>()
+        val step2ContentTypes = CopyOnWriteArrayList<String>()
         val step2Calls = AtomicInteger(0)
 
         val seedUrl = "https://fake.grid/seed"
@@ -234,6 +235,7 @@ class AssetUploadFlowTest {
                 uploaderUrl -> {
                     val call = step2Calls.incrementAndGet()
                     step2Payloads += body.copyOf()
+                    step2ContentTypes += contentType
                     HttpResponse(
                         200,
                         Llsd.toXml(
@@ -322,10 +324,21 @@ class AssetUploadFlowTest {
 
                 val balanceReqsBefore = sim.received.count { it == Msg.MoneyBalanceRequest }
 
-                // Step 2: Confirm upload — must transmit encoded LLMesh bytes, update _inventory, and call refreshBalance()
-                val result = session.confirmAssetUpload(quote, pkg.llMeshBytes)
+                // Step 2: Confirm upload — must transmit LLSD XML asset_resources with application/llsd+xml,
+                // update _inventory, and call refreshBalance()
+                val step2XmlPayload = MeshUploadEncoder.serializeAssetResourcesXml(resources)
+                val result = session.confirmAssetUpload(quote, step2XmlPayload)
                 assertEquals(1, step2Calls.get())
-                assertArrayEquals(pkg.llMeshBytes, step2Payloads.single())
+                assertEquals("application/llsd+xml", step2ContentTypes.single())
+                assertArrayEquals(step2XmlPayload, step2Payloads.single())
+                val parsedStep2 = Llsd.parseXml(step2Payloads.single()).asLlsdMap()
+                assertNotNull("Step 2 mesh payload must parse as LLSD XML map", parsedStep2)
+                assertEquals("MUT_Unspecified", parsedStep2!!["metric"])
+                val step2MeshList = parsedStep2["mesh_list"].asLlsdList()
+                assertNotNull("Step 2 LLSD map must include mesh_list", step2MeshList)
+                assertArrayEquals(pkg.llMeshBytes, step2MeshList!!.single() as ByteArray)
+                assertNotNull("Step 2 LLSD map must include texture_list", parsedStep2["texture_list"].asLlsdList())
+                assertNotNull("Step 2 LLSD map must include instance_list", parsedStep2["instance_list"].asLlsdList())
                 assertEquals(mintedAssetId, result.assetId)
                 assertEquals(mintedItemId, result.inventoryItemId)
 
@@ -349,10 +362,10 @@ class AssetUploadFlowTest {
                 // blank new_asset on a mesh upload falls back to the real
                 // item id, and a BoM new_inventory_item falls back to the
                 // real asset id; neither sentinel reaches inventory.
-                val sentinelAssetResult = session.confirmAssetUpload(quote, pkg.llMeshBytes)
+                val sentinelAssetResult = session.confirmAssetUpload(quote, step2XmlPayload)
                 assertEquals(mintedItemId2, sentinelAssetResult.assetId)
                 assertEquals(mintedItemId2, sentinelAssetResult.inventoryItemId)
-                val sentinelItemResult = session.confirmAssetUpload(quote, pkg.llMeshBytes)
+                val sentinelItemResult = session.confirmAssetUpload(quote, step2XmlPayload)
                 assertEquals(mintedAssetId3, sentinelItemResult.assetId)
                 assertEquals(mintedAssetId3, sentinelItemResult.inventoryItemId)
                 val allItems = session.inventory.value.items.values.flatten()
@@ -363,7 +376,7 @@ class AssetUploadFlowTest {
                 // Both ids sentinel: no minted asset/item, so it fails
                 // like a completion that returned neither id.
                 val _ = assertThrows(java.io.IOException::class.java) {
-                    runBlocking { session.confirmAssetUpload(quote, pkg.llMeshBytes) }
+                    runBlocking { session.confirmAssetUpload(quote, step2XmlPayload) }
                 }
             } finally {
                 try {
@@ -775,6 +788,154 @@ class AssetUploadFlowTest {
                     "Default confirmAssetUpload must still trigger refreshBalance()",
                     sim.received.count { it == Msg.MoneyBalanceRequest } > balanceReqsBefore,
                 )
+            } finally {
+                try {
+                    session.logout()
+                } catch (_: Throwable) {
+                }
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun uploadMeshModelSendsLlsdXmlAndNonMeshUploadsKeepOctetStream(): Unit = runBlocking {
+        val rootFolderId = UUID.randomUUID()
+        val objectsFolderId = UUID.randomUUID()
+        val texturesFolderId = UUID.randomUUID()
+        val mintedAssetId = UUID.randomUUID()
+        val mintedItemId = UUID.randomUUID()
+
+        val seedUrl = "https://fake.grid/seed"
+        val capUrl = "https://fake.grid/cap/new_file"
+        val uploaderUrl = "https://fake.grid/cap/uploader/content_type"
+
+        val step2Records = CopyOnWriteArrayList<Pair<String, ByteArray>>()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                seedUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("NewFileAgentInventory" to capUrl)).toByteArray(Charsets.UTF_8),
+                )
+
+                capUrl -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        mapOf(
+                            "state" to "upload",
+                            "uploader" to uploaderUrl,
+                            "upload_price" to 10,
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                uploaderUrl -> {
+                    step2Records += (contentType to body.copyOf())
+                    HttpResponse(
+                        200,
+                        Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "new_asset" to mintedAssetId,
+                                "new_inventory_item" to mintedItemId,
+                            ),
+                        ).toByteArray(Charsets.UTF_8),
+                    )
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
+            val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(
+                    LoginResult(
+                        agentId = sim.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = UUID.randomUUID().toString(),
+                        circuitCode = 45,
+                        simIp = "127.0.0.1",
+                        simPort = sim.socket.localPort,
+                        seedCapability = seedUrl,
+                        firstName = "Mesh",
+                        lastName = "Uploader",
+                        regionX = 256000,
+                        regionY = 256256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = rootFolderId.toString(),
+                        mfaHash = null,
+                        raw = emptyMap(),
+                        inventorySkeleton = listOf(
+                            app.linkpoint.core.model.InventoryFolder(rootFolderId, null, "My Inventory", 8, 1),
+                            app.linkpoint.core.model.InventoryFolder(objectsFolderId, rootFolderId, "Objects", 6, 1),
+                            app.linkpoint.core.model.InventoryFolder(texturesFolderId, rootFolderId, "Textures", 0, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "upload capability loaded") { session.hasUploadCapability() }
+
+                val model = buildGridMesh(cells = 3)
+                val pkg = MeshUploadEncoder.encodeMultiLodPackage(model)
+
+                // 1. uploadMeshModel without explicit assetResources builds default LLSD XML map
+                val _ = session.uploadMeshModel(name = "DefaultMesh", llMeshBytes = pkg.llMeshBytes)
+                val (ct1, body1) = step2Records[0]
+                assertEquals("application/llsd+xml", ct1)
+                val parsed1 = Llsd.parseXml(body1).asLlsdMap()!!
+                assertEquals("MUT_Unspecified", parsed1["metric"])
+                assertArrayEquals(pkg.llMeshBytes, parsed1["mesh_list"].asLlsdList()!!.single() as ByteArray)
+                assertTrue(parsed1["texture_list"].asLlsdList()!!.isEmpty())
+                assertEquals(1, parsed1["instance_list"].asLlsdList()!!.size)
+
+                // 2. uploadMeshModel with explicit assetResources sends that exact LLSD XML map
+                val explicitResources = MeshUploadEncoder.buildAssetResources(model, pkg.llMeshBytes, pkg.boundsSize)
+                val _ = session.uploadMeshModel(
+                    name = "ExplicitMesh",
+                    llMeshBytes = pkg.llMeshBytes,
+                    assetResources = explicitResources,
+                )
+                val (ct2, body2) = step2Records[1]
+                assertEquals("application/llsd+xml", ct2)
+                assertArrayEquals(MeshUploadEncoder.serializeAssetResourcesXml(explicitResources), body2)
+
+                // 3. Non-mesh uploads continue to send application/octet-stream
+                val sampleBytes = byteArrayOf(0xFF.toByte(), 0x4F, 0xFF.toByte(), 0x51)
+                val nonMeshQuotes = listOf(
+                    session.requestTextureUploadQuote(name = "Tex"),
+                    session.requestSoundUploadQuote(name = "Snd"),
+                    session.requestAnimationUploadQuote(name = "Anim"),
+                    session.requestMaterialUploadQuote(name = "Mat"),
+                    session.requestNotecardUploadQuote(name = "Note"),
+                    session.requestScriptUploadQuote(name = "Script"),
+                )
+                for (q in nonMeshQuotes) {
+                    assertEquals("application/octet-stream", q.uploadContentType)
+                    val _ = session.confirmAssetUpload(q, sampleBytes, syncFolder = false, refreshBalanceAfter = false)
+                }
+                val nonMeshRecords = step2Records.drop(2)
+                assertEquals(nonMeshQuotes.size, nonMeshRecords.size)
+                nonMeshRecords.forEach { (ct, body) ->
+                    assertEquals("application/octet-stream", ct)
+                    assertArrayEquals(sampleBytes, body)
+                }
             } finally {
                 try {
                     session.logout()

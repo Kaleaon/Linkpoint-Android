@@ -7,13 +7,13 @@ import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.J2kException
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
+import app.linkpoint.core.voice.VoiceApmConfig
 import app.linkpoint.core.voice.VoiceProcessingSettings
 import app.linkpoint.viewer.audio.AndroidVorbisAudioTranscoder
 import app.linkpoint.viewer.audio.NativeVorbisEncoder
 import app.linkpoint.viewer.ui.AssetUploadLogic
 import app.linkpoint.viewer.ui.MeshConversionStage
 import app.linkpoint.viewer.ui.UploadAssetKind
-import app.linkpoint.viewer.voice.LinkpointAudioProcessingFactory
 import app.linkpoint.viewer.voice.NativeVoiceApmBridge
 import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.NativeTextureCompressor
@@ -215,19 +215,22 @@ class NativeJniSmokeInstrumentationTest {
         val available = NativeVoiceApmBridge.isAvailable()
         assertTrue(available || !available)
 
-        val factory = LinkpointAudioProcessingFactory(VoiceProcessingSettings.DEFAULT)
-        val nativePtr = factory.createNative()
+        val nativePtr = NativeVoiceApmBridge.createAndConfigure(
+            VoiceApmConfig.fromSettings(VoiceProcessingSettings.DEFAULT),
+        )
         if (!available) {
             assertEquals(0L, nativePtr)
         }
-        val _ = factory.applySettings(
-            VoiceProcessingSettings(
-                echoCancellation = true,
-                automaticGainControl = true,
-                noiseSuppressionLevel = VoiceProcessingSettings.NS_HIGH,
+        val _ = NativeVoiceApmBridge.applyConfig(
+            nativePtr,
+            VoiceApmConfig.fromSettings(
+                VoiceProcessingSettings(
+                    echoCancellation = true,
+                    automaticGainControl = true,
+                    noiseSuppressionLevel = VoiceProcessingSettings.NS_HIGH,
+                ),
             ),
         )
-        factory.release()
     }
 
     @Test

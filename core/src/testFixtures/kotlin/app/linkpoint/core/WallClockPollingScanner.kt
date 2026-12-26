@@ -1024,10 +1024,10 @@ object WallClockPollingScanner {
                                     if (containsSleepOrDelay(bodyTokens)) {
                                         val reason =
                                             when {
-                                                isWallClock -> "Wall-clock polling loop with delay()/Thread.sleep()"
+                                                isWallClock -> "Wall-clock polling loop with delay()/Thread.sleep()/CountDownLatch.await()"
 
                                                 mutatesAnyIdentifier(bodyTokens, counterCandidates) ->
-                                                    "Counter-bounded polling loop with delay()/Thread.sleep()"
+                                                    "Counter-bounded polling loop with delay()/Thread.sleep()/CountDownLatch.await()"
 
                                                 else -> null
                                             }
@@ -1615,6 +1615,40 @@ object WallClockPollingScanner {
                 tokens[i + 3].kind == TokenKind.LPAREN
             ) {
                 return true
+            }
+            if (
+                i > 0 &&
+                tokens[i - 1].kind == TokenKind.DOT &&
+                tok.kind == TokenKind.IDENT &&
+                tok.text == "await" &&
+                i + 1 < tokens.size &&
+                tokens[i + 1].kind == TokenKind.LPAREN
+            ) {
+                val closeParen = findMatching(tokens, i + 1, TokenKind.LPAREN, TokenKind.RPAREN)
+                if (closeParen != -1) {
+                    val argTokens = tokens.subList(i + 2, closeParen)
+                    if (isTimedAwaitArgs(argTokens)) {
+                        return true
+                    }
+                }
+            }
+        }
+        return false
+    }
+
+    private fun isTimedAwaitArgs(argTokens: List<Token>): Boolean {
+        if (argTokens.isEmpty()) return false
+        if (argTokens.any { it.kind == TokenKind.IDENT && it.text == "TimeUnit" }) return true
+        var parenDepth = 0
+        var braceDepth = 0
+        for (tok in argTokens) {
+            when (tok.kind) {
+                TokenKind.LPAREN -> parenDepth++
+                TokenKind.RPAREN -> if (parenDepth > 0) parenDepth--
+                TokenKind.LBRACE -> braceDepth++
+                TokenKind.RBRACE -> if (braceDepth > 0) braceDepth--
+                TokenKind.COMMA -> if (parenDepth == 0 && braceDepth == 0) return true
+                else -> {}
             }
         }
         return false

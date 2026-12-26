@@ -372,7 +372,7 @@ internal fun TryOnFloatingBar(
     val expandCd = stringResource(R.string.try_on_bar_expand_cd, state.activeDemoName)
 
     ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
         modifier = modifier

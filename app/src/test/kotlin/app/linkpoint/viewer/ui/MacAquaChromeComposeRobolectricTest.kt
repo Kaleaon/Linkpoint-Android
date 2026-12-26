@@ -261,6 +261,48 @@ class MacAquaChromeComposeRobolectricTest {
 
     private fun collectModifierNames(root: SemanticsNode): List<String> = collectModifierEntries(root).map { it.first }
 
+    private fun extractShadowElevations(node: SemanticsNode): List<Float> = node.layoutInfo
+        .getModifierInfo()
+        .map { it.modifier }
+        .mapNotNull { modifier ->
+            generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+                .flatMap { it.declaredFields.asSequence() }
+                .firstOrNull { field ->
+                    field.name == "shadowElevation" &&
+                        (field.type == Float::class.javaPrimitiveType || field.type == Float::class.javaObjectType)
+                }
+                ?.let { field ->
+                    field.isAccessible = true
+                    field.get(modifier) as? Float
+                }
+        }
+
+    private fun collectSurfaceAndDirectChildModifierNames(node: SemanticsNode): List<String> {
+        val result = mutableListOf<String>()
+        fun appendLayoutNodeModifiers(layoutNode: Any) {
+            val modifierInfoMethod = layoutNode.javaClass.methods.firstOrNull {
+                it.name == "getModifierInfo" && it.parameterCount == 0
+            }
+            val modifierInfos = modifierInfoMethod?.invoke(layoutNode) as? List<*> ?: return
+            for (entry in modifierInfos) {
+                if (entry == null) continue
+                val modMethod = entry.javaClass.methods.firstOrNull {
+                    it.name == "getModifier" && it.parameterCount == 0
+                }
+                val modifier = modMethod?.invoke(entry) ?: continue
+                result += modifier.javaClass.simpleName
+            }
+        }
+        val rootLayoutNode = node.layoutInfo
+        appendLayoutNodeModifiers(rootLayoutNode)
+        val childrenMethod = rootLayoutNode.javaClass.methods.firstOrNull {
+            (it.name == "getChildren" || it.name.startsWith("getChildren\$")) && it.parameterCount == 0
+        }
+        val children = childrenMethod?.invoke(rootLayoutNode) as? List<*>
+        children?.filterNotNull()?.forEach(::appendLayoutNodeModifiers)
+        return result
+    }
+
     @Test
     fun loginScreenRendersMacAquaHeaderWithAquaPinstripe() {
         val app = testApp()
@@ -480,6 +522,31 @@ class MacAquaChromeComposeRobolectricTest {
             "Profile card right edge (${profileBounds.right}) must not overflow list right edge (${listBounds.right})",
             profileBounds.right <= listBounds.right + 1.dp,
         )
+        val profileSemanticsNode = profileNode.fetchSemanticsNode()
+        val profileShadows = extractShadowElevations(profileSemanticsNode)
+        assertTrue(
+            "Expected non-zero shadowElevation on more_item_my_profile under MAC_AQUA, got $profileShadows",
+            profileShadows.any { it > 0f },
+        )
+        val profileModifiers = collectSurfaceAndDirectChildModifierNames(profileSemanticsNode)
+        assertTrue(
+            "Expected ThemedMacAquaPorcelainSurfaceElement on more_item_my_profile under MAC_AQUA, got $profileModifiers",
+            "ThemedMacAquaPorcelainSurfaceElement" in profileModifiers,
+        )
+
+        val sectionCardNode = composeRule.onNodeWithTag("more_section_card_world_and_assets")
+        val _ = sectionCardNode.assertExists().assertIsDisplayed()
+        val sectionCardSemanticsNode = sectionCardNode.fetchSemanticsNode()
+        val sectionCardShadows = extractShadowElevations(sectionCardSemanticsNode)
+        assertTrue(
+            "Expected non-zero shadowElevation on more_section_card_world_and_assets under MAC_AQUA, got $sectionCardShadows",
+            sectionCardShadows.any { it > 0f },
+        )
+        val sectionCardModifiers = collectSurfaceAndDirectChildModifierNames(sectionCardSemanticsNode)
+        assertTrue(
+            "Expected ThemedMacAquaPorcelainSurfaceElement on more_section_card_world_and_assets under MAC_AQUA, got $sectionCardModifiers",
+            "ThemedMacAquaPorcelainSurfaceElement" in sectionCardModifiers,
+        )
 
         val tilesNode = composeRule.onNodeWithTag("more_section_grid_world_and_assets")
         val _ = tilesNode.assertExists().assertIsDisplayed()
@@ -502,6 +569,17 @@ class MacAquaChromeComposeRobolectricTest {
             assertTrue(
                 "Tile ${tile.name} right edge (${tileBounds.right}) must not overflow list right edge (${listBounds.right})",
                 tileBounds.right <= listBounds.right + 1.dp,
+            )
+            val tileSemanticsNode = tileNode.fetchSemanticsNode()
+            val tileShadows = extractShadowElevations(tileSemanticsNode)
+            assertTrue(
+                "Expected non-zero shadowElevation on more_item_${tile.name.lowercase()} under MAC_AQUA, got $tileShadows",
+                tileShadows.any { it > 0f },
+            )
+            val tileModifiers = collectSurfaceAndDirectChildModifierNames(tileSemanticsNode)
+            assertTrue(
+                "Expected ThemedMacAquaPorcelainSurfaceElement on more_item_${tile.name.lowercase()} under MAC_AQUA, got $tileModifiers",
+                "ThemedMacAquaPorcelainSurfaceElement" in tileModifiers,
             )
         }
     }

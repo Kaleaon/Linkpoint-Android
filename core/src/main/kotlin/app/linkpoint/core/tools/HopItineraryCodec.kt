@@ -3,7 +3,6 @@ package app.linkpoint.core.tools
 import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 import java.util.UUID
 
 /** Visit lifecycle state of a stop inside a [HopItinerary]. */
@@ -146,7 +145,7 @@ object HopTourShareCodec {
         if (encodedStops.isEmpty()) return null
         val payload =
             "$SCHEME_LINKPOINT://$HOST_TOUR?name=${encodeQuery(cleanName)}&s=${encodedStops.joinToString(STOP_SEPARATOR)}"
-        if (payload.toByteArray(StandardCharsets.UTF_8).size > MAX_QR_PAYLOAD_BYTES) {
+        if (payload.toByteArray(Charsets.UTF_8).size > MAX_QR_PAYLOAD_BYTES) {
             return null
         }
         return payload
@@ -277,9 +276,9 @@ object HopTourShareCodec {
 
     private fun sanitizeComponent(raw: String): String = raw.trim().replace("\n", " ").replace("\r", " ")
 
-    private fun encodeQuery(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8.name()).replace("+", "%20")
+    private fun encodeQuery(value: String): String = URLEncoder.encode(value, Charsets.UTF_8.name()).replace("+", "%20")
 
-    private fun decodeQuery(value: String): String? = runCatching { URLDecoder.decode(value, StandardCharsets.UTF_8.name()) }.getOrNull()
+    private fun decodeQuery(value: String): String? = runCatching { URLDecoder.decode(value, Charsets.UTF_8.name()) }.getOrNull()
 
     private fun encodePart(value: String): String = encodeQuery(value)
         .replace("~", "%7E")

@@ -71,6 +71,7 @@ enum class EstateAdminTab(val testTag: String, val labelRes: Int) {
     ESTATE("estate_admin_tab_estate", R.string.settings_estate_admin_tab_estate),
     COVENANT("estate_admin_tab_covenant", R.string.settings_estate_admin_tab_covenant),
     EXPERIENCES("estate_admin_tab_experiences", R.string.settings_estate_admin_tab_experiences),
+    PATHFINDING("estate_admin_tab_pathfinding", R.string.settings_estate_admin_tab_pathfinding),
 }
 
 enum class EstateAccessListKind(
@@ -178,6 +179,9 @@ fun EstateAdminTabs(
     var pendingObjectReturn by remember { mutableStateOf<PendingObjectReturn?>(null) }
     var showEstateMessageDialog by remember { mutableStateOf(false) }
     var showTelehubDialog by remember { mutableStateOf(false) }
+    var showRegionDebugConsoleSheet by remember { mutableStateOf(false) }
+    val capabilities by host.session.capabilities.collectAsStateWithLifecycle()
+    val activeSimConsoleCap = remember(capabilities) { resolveActiveSimConsoleCapability(capabilities) }
 
     // Trigger non-blocking name/group-name resolution whenever estate lists update.
     LaunchedEffect(estateAccess, isConnected) {
@@ -620,7 +624,10 @@ fun EstateAdminTabs(
 
             EstateAdminTab.DEBUG -> EstateDebugTabContent(
                 host = host,
+                isConnected = isConnected,
+                canManageEstate = canManageEstate,
                 canEdit = canEdit,
+                simConsoleCapability = activeSimConsoleCap,
                 disconnectedMsg = disconnectedMsg,
                 onStatus = onStatus,
                 disableScripts = disableScripts,
@@ -646,6 +653,7 @@ fun EstateAdminTabs(
                 onReturnOthersLandOnlyChange = { returnOthersLandOnly = it },
                 onReturnAllEstateRegionsChange = { returnAllEstateRegions = it },
                 onRequestObjectReturnConfirm = { pendingObjectReturn = it },
+                onOpenRegionDebugConsole = { showRegionDebugConsoleSheet = true },
             )
 
             EstateAdminTab.ESTATE -> {
@@ -777,6 +785,13 @@ fun EstateAdminTabs(
             )
 
             EstateAdminTab.EXPERIENCES -> EstateExperiencesTabContent(host, isConnected, canManageEstate)
+
+            EstateAdminTab.PATHFINDING -> EstatePathfindingTabContent(
+                host = host,
+                isConnected = isConnected,
+                disconnectedMsg = disconnectedMsg,
+                onStatus = onStatus,
+            )
         }
 
         ThemedButton(
@@ -957,6 +972,13 @@ fun EstateAdminTabs(
             onStatus = onStatus,
         )
     }
+
+    if (showRegionDebugConsoleSheet) {
+        RegionDebugConsoleHostSheet(
+            host = host,
+            onDismiss = { showRegionDebugConsoleSheet = false },
+        )
+    }
 }
 
 @Composable
@@ -1005,7 +1027,10 @@ private fun EstateResidentPickerDialog(
 @Composable
 private fun EstateDebugTabContent(
     host: ViewerHost,
+    isConnected: Boolean,
+    canManageEstate: Boolean,
     canEdit: Boolean,
+    simConsoleCapability: app.linkpoint.core.model.RegionDebugConsoleCapability,
     disconnectedMsg: String,
     onStatus: (String) -> Unit,
     disableScripts: Boolean,
@@ -1028,6 +1053,7 @@ private fun EstateDebugTabContent(
     onReturnOthersLandOnlyChange: (Boolean) -> Unit,
     onReturnAllEstateRegionsChange: (Boolean) -> Unit,
     onRequestObjectReturnConfirm: (PendingObjectReturn) -> Unit,
+    onOpenRegionDebugConsole: () -> Unit,
 ) {
     val context = LocalContext.current
     val resolvedReturnTarget = remember(
@@ -1089,6 +1115,70 @@ private fun EstateDebugTabContent(
             )
         },
     )
+    EstateRegionDebugConsoleCard(
+        isConnected = isConnected,
+        canManageEstate = canManageEstate,
+        simConsoleCapability = simConsoleCapability,
+        onOpenConsole = onOpenRegionDebugConsole,
+    )
+}
+
+@Composable
+private fun EstateRegionDebugConsoleCard(
+    isConnected: Boolean,
+    canManageEstate: Boolean,
+    simConsoleCapability: app.linkpoint.core.model.RegionDebugConsoleCapability,
+    onOpenConsole: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val unavailableReason: String? = when {
+        !isConnected -> stringResource(R.string.region_debug_console_unavailable_disconnected)
+
+        !canManageEstate -> stringResource(R.string.region_debug_console_unavailable_permissions)
+
+        simConsoleCapability == app.linkpoint.core.model.RegionDebugConsoleCapability.NONE ->
+            stringResource(R.string.region_debug_console_unavailable_capability)
+
+        else -> null
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLow,
+        borderColor = cs.outlineVariant,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("estate_debug_console_card"),
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+        ) {
+            ThemedButton(
+                onClick = onOpenConsole,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("estate_debug_open_console_btn"),
+            ) {
+                Icon(
+                    imageVector = app.linkpoint.viewer.theme.LinkpointIcons.System.DebugConsole,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                Text(stringResource(R.string.region_debug_console_open_btn))
+            }
+            if (unavailableReason != null) {
+                Text(
+                    text = unavailableReason,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.testTag("estate_debug_console_unavailable_reason"),
+                )
+            }
+        }
+    }
 }
 
 @Composable

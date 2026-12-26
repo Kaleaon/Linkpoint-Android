@@ -2,14 +2,30 @@ package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.model.AssetUploadResult
+import app.linkpoint.core.model.CategoryDefaultPermissions
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.DefaultCreationPermissions
+import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.UploadQuoteExpiredException
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -22,6 +38,7 @@ import org.junit.Test
 import java.io.File
 import java.nio.file.Files
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class AssetUploadBulkQueueTest {
@@ -278,6 +295,214 @@ class AssetUploadBulkQueueTest {
         assertEquals(1, result.requotedCount)
         assertEquals(listOf(staleQuote.uploaderUrl, freshQuote.uploaderUrl), seenUrls)
         assertTrue(AssetUploadLogic.isQuoteExpiredError(RuntimeException(UploadQuoteExpiredException("expired"))))
+    }
+
+    @Test
+    fun sequentialRunnerFailsUnquotedItemsWithoutRequestingQuoteOrConfirming() = runTest {
+        val item = sampleItem(id = 1, assetName = "unquoted_asset", status = BulkUploadItemStatus.READY, quote = null)
+        var freshQuoteCalls = 0
+        var confirmCalls = 0
+        val statuses = mutableListOf<Pair<BulkUploadItemStatus, String?>>()
+
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = listOf(item),
+            initialQuotes = emptyMap(),
+            requestFreshQuote = {
+                freshQuoteCalls++
+                sampleQuote(it.assetName)
+            },
+            confirmUpload = { _, _ ->
+                confirmCalls++
+                error("confirmUpload must not be called for unquoted items")
+            },
+            onItemUpdated = { _, status, _, _, err -> val _ = statuses.add(status to err) },
+            missingQuoteMessage = "Missing quote",
+        )
+
+        assertTrue(result.succeededItemIds.isEmpty())
+        assertEquals(mapOf(1 to "Missing quote"), result.failedItemErrors)
+        assertEquals(0, freshQuoteCalls)
+        assertEquals(0, confirmCalls)
+        assertEquals(0, result.requotedCount)
+        assertEquals(BulkUploadItemStatus.FAILED to "Missing quote", statuses.last())
+    }
+
+    @Test
+    fun sequentialRunnerAbortsExpiredRequoteWhenFeeIncreasesOrIsNegative() = runTest {
+        val folderId = UUID.randomUUID()
+        val item1 = sampleItem(id = 1, assetName = "price_up", status = BulkUploadItemStatus.QUOTED)
+        val item2 = sampleItem(id = 2, assetName = "price_negative", status = BulkUploadItemStatus.QUOTED)
+        val stale1 = sampleQuote("price_up", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/1", folderId = folderId)
+        val higher1 = sampleQuote("price_up", uploadPrice = 20, uploaderUrl = "https://sim.example.test/fresh/1", folderId = folderId)
+        val stale2 = sampleQuote("price_negative", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/2", folderId = folderId)
+        val negative2 = sampleQuote("price_negative", uploadPrice = -5, uploaderUrl = "https://sim.example.test/fresh/2", folderId = folderId)
+        val confirmedUrls = mutableListOf<String>()
+        val finalQuotes = mutableMapOf<Int, AssetUploadQuote?>()
+
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = listOf(item1, item2),
+            initialQuotes = mapOf(1 to stale1, 2 to stale2),
+            requestFreshQuote = { item -> if (item.id == 1) higher1 else negative2 },
+            confirmUpload = { quote, _ ->
+                val _ = confirmedUrls.add(quote.uploaderUrl)
+                throw UploadQuoteExpiredException("One-time URL expired")
+            },
+            onItemUpdated = { id, status, quote, _, _ ->
+                if (status == BulkUploadItemStatus.FAILED) {
+                    finalQuotes[id] = quote
+                }
+            },
+            currentBalanceProvider = { 1000 },
+            feeIncreasedMessage = "Fee changed",
+        )
+
+        assertTrue(result.succeededItemIds.isEmpty())
+        assertEquals(mapOf(1 to "Fee changed", 2 to "Fee changed"), result.failedItemErrors)
+        assertEquals(2, result.requotedCount)
+        assertEquals(listOf(stale1.uploaderUrl, stale2.uploaderUrl), confirmedUrls)
+        assertEquals(stale1, finalQuotes[1])
+        assertEquals(stale2, finalQuotes[2])
+    }
+
+    @Test
+    fun sequentialRunnerAbortsExpiredRequoteWhenBalanceIsInsufficientOrUnavailable() = runTest {
+        val folderId = UUID.randomUUID()
+        val itemInsufficient = sampleItem(id = 1, assetName = "low_bal", status = BulkUploadItemStatus.QUOTED)
+        val itemUnavailable = sampleItem(id = 2, assetName = "null_bal", status = BulkUploadItemStatus.QUOTED)
+        val stale1 = sampleQuote("low_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/low", folderId = folderId)
+        val fresh1 = sampleQuote("low_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/fresh/low", folderId = folderId)
+        val stale2 = sampleQuote("null_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/null", folderId = folderId)
+        val fresh2 = sampleQuote("null_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/fresh/null", folderId = folderId)
+        val confirmedUrls = mutableListOf<String>()
+        var currentBalance: Int? = 5
+
+        val insufficientResult = BulkUploadRunner.runSequentialBulkUpload(
+            items = listOf(itemInsufficient),
+            initialQuotes = mapOf(1 to stale1),
+            requestFreshQuote = { fresh1 },
+            confirmUpload = { quote, _ ->
+                val _ = confirmedUrls.add(quote.uploaderUrl)
+                throw UploadQuoteExpiredException("Expired")
+            },
+            currentBalanceProvider = { currentBalance },
+            insufficientBalanceMessage = "Insufficient L$",
+        )
+
+        assertTrue(insufficientResult.succeededItemIds.isEmpty())
+        assertEquals(mapOf(1 to "Insufficient L$"), insufficientResult.failedItemErrors)
+        assertEquals(1, insufficientResult.requotedCount)
+        assertEquals(listOf(stale1.uploaderUrl), confirmedUrls)
+
+        confirmedUrls.clear()
+        currentBalance = null
+        val unavailableResult = BulkUploadRunner.runSequentialBulkUpload(
+            items = listOf(itemUnavailable),
+            initialQuotes = mapOf(2 to stale2),
+            requestFreshQuote = { fresh2 },
+            confirmUpload = { quote, _ ->
+                val _ = confirmedUrls.add(quote.uploaderUrl)
+                throw UploadQuoteExpiredException("Expired")
+            },
+            currentBalanceProvider = { currentBalance },
+            insufficientBalanceMessage = "Insufficient L$",
+        )
+
+        assertTrue(unavailableResult.succeededItemIds.isEmpty())
+        assertEquals(mapOf(2 to "Insufficient L$"), unavailableResult.failedItemErrors)
+        assertEquals(1, unavailableResult.requotedCount)
+        assertEquals(listOf(stale2.uploaderUrl), confirmedUrls)
+    }
+
+    @Test
+    fun sequentialRunnerAllowsEqualLowerAndFreeRequotesWithBalanceChecks() = runTest {
+        val folderId = UUID.randomUUID()
+        val items = listOf(
+            sampleItem(id = 1, assetName = "equal_fee", status = BulkUploadItemStatus.QUOTED),
+            sampleItem(id = 2, assetName = "lower_fee", status = BulkUploadItemStatus.QUOTED),
+            sampleItem(id = 3, assetName = "free_fee", status = BulkUploadItemStatus.QUOTED),
+        )
+        val staleQuotes = mapOf(
+            1 to sampleQuote("equal_fee", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/1", folderId = folderId),
+            2 to sampleQuote("lower_fee", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/2", folderId = folderId),
+            3 to sampleQuote("free_fee", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/3", folderId = folderId),
+        )
+        val freshQuotes = mapOf(
+            1 to sampleQuote("equal_fee", uploadPrice = 10, uploaderUrl = "https://sim.example.test/fresh/1", folderId = folderId),
+            2 to sampleQuote("lower_fee", uploadPrice = 5, uploaderUrl = "https://sim.example.test/fresh/2", folderId = folderId),
+            3 to sampleQuote("free_fee", uploadPrice = 0, uploaderUrl = "https://sim.example.test/fresh/3", folderId = folderId),
+        )
+        val balances = ArrayDeque(listOf<Int?>(10, 5, null))
+
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = items,
+            initialQuotes = staleQuotes,
+            requestFreshQuote = { item -> freshQuotes.getValue(item.id) },
+            confirmUpload = { quote, _ ->
+                if (quote.uploaderUrl.contains("/stale/")) {
+                    throw UploadQuoteExpiredException("Expired")
+                }
+                AssetUploadResult(
+                    assetId = UUID.randomUUID(),
+                    inventoryItemId = UUID.randomUUID(),
+                    folderId = quote.folderId,
+                    uploadPrice = quote.uploadPrice,
+                )
+            },
+            currentBalanceProvider = { balances.removeFirst() },
+        )
+
+        assertEquals(listOf(1, 2, 3), result.succeededItemIds)
+        assertTrue(result.failedItemErrors.isEmpty())
+        assertEquals(3, result.requotedCount)
+    }
+
+    @Test
+    fun parallelRunnerIsolatesRequoteGuardRejectionsAndCompletesApprovedSiblings() = runTest {
+        val folderId = UUID.randomUUID()
+        val items = listOf(
+            sampleItem(id = 1, assetName = "ok_one", status = BulkUploadItemStatus.QUOTED),
+            sampleItem(id = 2, assetName = "fee_jump", status = BulkUploadItemStatus.QUOTED),
+            sampleItem(id = 3, assetName = "low_bal", status = BulkUploadItemStatus.QUOTED),
+            sampleItem(id = 4, assetName = "ok_two", status = BulkUploadItemStatus.QUOTED),
+        )
+        val initialQuotes = mapOf(
+            1 to sampleQuote("ok_one", uploadPrice = 10, uploaderUrl = "https://sim.example.test/ok/1", folderId = folderId),
+            2 to sampleQuote("fee_jump", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/2", folderId = folderId),
+            3 to sampleQuote("low_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/3", folderId = folderId),
+            4 to sampleQuote("ok_two", uploadPrice = 10, uploaderUrl = "https://sim.example.test/ok/4", folderId = folderId),
+        )
+
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = items,
+            initialQuotes = initialQuotes,
+            maxConcurrency = 4,
+            requestFreshQuote = { item ->
+                when (item.id) {
+                    2 -> sampleQuote("fee_jump", uploadPrice = 25, uploaderUrl = "https://sim.example.test/fresh/2", folderId = folderId)
+                    3 -> sampleQuote("low_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/fresh/3", folderId = folderId)
+                    else -> error("Unexpected requote for ${item.id}")
+                }
+            },
+            confirmUpload = { quote, _ ->
+                delay(10L)
+                if (quote.uploaderUrl.contains("/stale/")) {
+                    throw UploadQuoteExpiredException("Expired")
+                }
+                AssetUploadResult(
+                    assetId = UUID.randomUUID(),
+                    inventoryItemId = UUID.randomUUID(),
+                    folderId = quote.folderId,
+                    uploadPrice = quote.uploadPrice,
+                )
+            },
+            currentBalanceProvider = { 5 },
+            feeIncreasedMessage = "Fee increased",
+            insufficientBalanceMessage = "Balance too low",
+        )
+
+        assertEquals(listOf(1, 4), result.succeededItemIds)
+        assertEquals(mapOf(2 to "Fee increased", 3 to "Balance too low"), result.failedItemErrors)
+        assertEquals(2, result.requotedCount)
     }
 
     @Test
@@ -766,5 +991,218 @@ class AssetUploadBulkQueueTest {
         assertTrue(job.isCancelled)
         assertEquals("All 3 in-flight upload workers must be cancelled", 3, cancelled.get())
         assertEquals("Cancellation must not be reported as item FAILED status", 0, failedCallbacks.get())
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionStateFlow(session: ViewerSession, fieldName: String, value: T) {
+        val field = ViewerSession::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        val flow = field.get(session) as MutableStateFlow<T>
+        flow.value = value
+    }
+
+    @Test
+    fun bulkQuoteUsesPerCategoryDefaultsWhenUnmodifiedAndHonorsExplicitToggleOverride() = runBlocking {
+        // Untouched chips resolve to null so ViewerSession applies per-category defaults.
+        assertNull(
+            resolveBulkBatchNextOwnerMask(
+                permManuallyEdited = false,
+                permModify = true,
+                permCopy = true,
+                permTransfer = true,
+            ),
+        )
+        val explicitMask = resolveBulkBatchNextOwnerMask(
+            permManuallyEdited = true,
+            permModify = false,
+            permCopy = false,
+            permTransfer = true,
+        )
+        assertEquals(
+            (ObjectPermissionsLogic.PERM_MOVE or ObjectPermissionsLogic.PERM_TRANSFER).toInt(),
+            explicitMask,
+        )
+
+        val customPerms = DefaultCreationPermissions(
+            uploads = CategoryDefaultPermissions(
+                nextOwnerModify = false,
+                nextOwnerCopy = true,
+                nextOwnerTransfer = false,
+                shareWithGroup = true,
+                allowEveryoneCopy = false,
+            ),
+            scripts = CategoryDefaultPermissions(
+                nextOwnerModify = false,
+                nextOwnerCopy = false,
+                nextOwnerTransfer = true,
+                shareWithGroup = false,
+                allowEveryoneCopy = true,
+            ),
+            notecards = CategoryDefaultPermissions(
+                nextOwnerModify = true,
+                nextOwnerCopy = true,
+                nextOwnerTransfer = false,
+                shareWithGroup = true,
+                allowEveryoneCopy = true,
+            ),
+        )
+
+        val postedBodies = CopyOnWriteArrayList<Map<String, Any?>>()
+        val fakeHttp = object : Http {
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val parsed = Llsd.parseXml(body).asLlsdMap()
+                if (parsed != null) {
+                    val _ = postedBodies.add(parsed)
+                }
+                val resp = Llsd.toXml(
+                    mapOf(
+                        "state" to "upload",
+                        "uploader" to "https://sim.example.test/upload/bulk",
+                        "upload_price" to 0,
+                    ),
+                )
+                return HttpResponse(200, resp.toByteArray())
+            }
+
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = ViewerSession(
+            http = fakeHttp,
+            scope = scope,
+            defaultCreationPermissions = { customPerms },
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        setSessionStateFlow(session, "_state", ConnectionState.CONNECTED)
+        setSessionStateFlow(
+            session,
+            "_capabilities",
+            mapOf("NewFileAgentInventory" to "https://sim.example.test/cap/newfile"),
+        )
+
+        val textureItem = sampleItem(
+            id = 1,
+            fileName = "brick.png",
+            assetName = "brick",
+            kind = UploadAssetKind.IMAGE,
+        )
+        val scriptItem = BulkUploadItem(
+            id = 2,
+            sourceUri = "content://test/door.lsl",
+            fileName = "door.lsl",
+            assetName = "door",
+            kind = UploadAssetKind.TEXT,
+            status = BulkUploadItemStatus.READY,
+            inspection = AssetInspection.Text(
+                isLslScript = true,
+                lineCount = 1,
+                charCount = 28,
+                previewSnippet = "default { state_entry() {} }",
+                byteSize = 28,
+            ),
+            payloadBytes = "default { state_entry() {} }".toByteArray(),
+        )
+        val notecardItem = BulkUploadItem(
+            id = 3,
+            sourceUri = "content://test/readme.txt",
+            fileName = "readme.txt",
+            assetName = "readme",
+            kind = UploadAssetKind.TEXT,
+            status = BulkUploadItemStatus.READY,
+            inspection = AssetInspection.Text(
+                isLslScript = false,
+                lineCount = 1,
+                charCount = 11,
+                previewSnippet = "Hello world",
+                byteSize = 11,
+            ),
+            payloadBytes = "Hello world".toByteArray(),
+        )
+
+        try {
+            // 1. Unmodified mixed batch (nextOwnerMask = null) sends per-category defaults.
+            val unmodifiedMask = resolveBulkBatchNextOwnerMask(
+                permManuallyEdited = false,
+                permModify = customPerms.uploads.nextOwnerModify,
+                permCopy = customPerms.uploads.nextOwnerCopy,
+                permTransfer = customPerms.uploads.nextOwnerTransfer,
+            )
+            val _ = requestQuoteForBulkItem(
+                session = session,
+                defaultAssetName = "Asset",
+                meshNotSupportedMsg = "Mesh not supported",
+                item = textureItem,
+                description = "bulk",
+                targetFolderId = null,
+                nextOwnerMask = unmodifiedMask,
+            )
+            val _ = requestQuoteForBulkItem(
+                session = session,
+                defaultAssetName = "Asset",
+                meshNotSupportedMsg = "Mesh not supported",
+                item = scriptItem,
+                description = "bulk",
+                targetFolderId = null,
+                nextOwnerMask = unmodifiedMask,
+            )
+            val _ = requestQuoteForBulkItem(
+                session = session,
+                defaultAssetName = "Asset",
+                meshNotSupportedMsg = "Mesh not supported",
+                item = notecardItem,
+                description = "bulk",
+                targetFolderId = null,
+                nextOwnerMask = unmodifiedMask,
+            )
+
+            assertEquals(3, postedBodies.size)
+            assertEquals(customPerms.uploads.nextOwnerMask.toInt(), (postedBodies[0]["next_owner_mask"] as Number).toInt())
+            assertEquals(customPerms.uploads.groupMask.toInt(), (postedBodies[0]["group_mask"] as Number).toInt())
+            assertEquals(customPerms.uploads.everyoneMask.toInt(), (postedBodies[0]["everyone_mask"] as Number).toInt())
+
+            assertEquals(customPerms.scripts.nextOwnerMask.toInt(), (postedBodies[1]["next_owner_mask"] as Number).toInt())
+            assertEquals(customPerms.scripts.groupMask.toInt(), (postedBodies[1]["group_mask"] as Number).toInt())
+            assertEquals(customPerms.scripts.everyoneMask.toInt(), (postedBodies[1]["everyone_mask"] as Number).toInt())
+
+            assertEquals(customPerms.notecards.nextOwnerMask.toInt(), (postedBodies[2]["next_owner_mask"] as Number).toInt())
+            assertEquals(customPerms.notecards.groupMask.toInt(), (postedBodies[2]["group_mask"] as Number).toInt())
+            assertEquals(customPerms.notecards.everyoneMask.toInt(), (postedBodies[2]["everyone_mask"] as Number).toInt())
+
+            // 2. Explicit user toggle override applies the override nextOwnerMask across the batch.
+            postedBodies.clear()
+            for (item in listOf(textureItem, scriptItem, notecardItem)) {
+                val _ = requestQuoteForBulkItem(
+                    session = session,
+                    defaultAssetName = "Asset",
+                    meshNotSupportedMsg = "Mesh not supported",
+                    item = item,
+                    description = "bulk",
+                    targetFolderId = null,
+                    nextOwnerMask = explicitMask,
+                )
+            }
+            assertEquals(3, postedBodies.size)
+            for (req in postedBodies) {
+                assertEquals(explicitMask, (req["next_owner_mask"] as Number).toInt())
+            }
+            assertEquals(customPerms.uploads.groupMask.toInt(), (postedBodies[0]["group_mask"] as Number).toInt())
+            assertEquals(customPerms.scripts.everyoneMask.toInt(), (postedBodies[1]["everyone_mask"] as Number).toInt())
+            assertEquals(customPerms.notecards.groupMask.toInt(), (postedBodies[2]["group_mask"] as Number).toInt())
+        } finally {
+            scope.cancel()
+        }
     }
 }

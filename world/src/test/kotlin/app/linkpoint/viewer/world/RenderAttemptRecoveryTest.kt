@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -20,6 +21,11 @@ import org.junit.Test
  * capability refresh, and staged optional-material failures staying non-fatal.
  */
 class RenderAttemptRecoveryTest {
+
+    @After
+    fun tearDown() {
+        RenderBackendProbe.resetGpuRendererCacheForTests()
+    }
 
     @Test
     fun interruptedFilamentAttemptRecoversToGles() {

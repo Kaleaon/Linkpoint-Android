@@ -37,12 +37,6 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
 
-enum class GroupListSortMode {
-    RECENT_ACTIVITY,
-    UNREAD_FIRST,
-    ALPHABETICAL,
-}
-
 /**
  * Pure filtering and sorting helper shared by `GroupsScreen`, the Roles sub-view group picker,
  * and `GroupsChat`. Preserves `ViewerSession._groups` base ordering while projecting user-selected

@@ -563,10 +563,7 @@ jobs:
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-
+          profile: release-arm
 
       - name: Decode release signing keystore
         id: release-keystore
@@ -655,7 +652,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
       - name: Verify release APK signature and prepare APK, symbol archives, and SHA-256 checksums
         id: apk
@@ -876,6 +873,7 @@ jobs:
           :wear:assembleRelease
           -x lintVitalRelease
           -Plinkpoint.enableSpotless=false
+          -Plinkpoint.skipNativeBuild=true
           --dependency-verification=strict
           --continue
           --build-cache

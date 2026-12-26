@@ -7,6 +7,8 @@ class RailOverflowScrollPolicyTest {
     @Test
     fun finalOverflowStepSnapsToTrueEdgeInsteadOfHidingWithinThreshold() {
         assertEquals(150f, resolveRailOverflowScrollDelta(100, 250, 144f, 12), 0f)
+        assertEquals(146f, resolveRailOverflowScrollDelta(104, 250, 144f, 2), 0f)
+        assertEquals(-146f, resolveRailOverflowScrollDelta(146, 250, -144f, 2), 0f)
         assertEquals(-150f, resolveRailOverflowScrollDelta(150, 250, -144f, 12), 0f)
         assertEquals(130f, resolveRailOverflowScrollDelta(120, 250, 144f, 12), 0f)
         assertEquals(-130f, resolveRailOverflowScrollDelta(130, 250, -144f, 12), 0f)

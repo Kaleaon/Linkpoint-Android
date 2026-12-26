@@ -592,6 +592,48 @@ class NotificationChannelRotationRobolectricTest {
     }
 
     @Test
+    fun appUpdatesEnsureChannelMigratesLegacyChannelOsCustomizationsBeforeDeletingLegacy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val nm = app.getSystemService(NotificationManager::class.java)!!
+        for (channel in nm.notificationChannels.orEmpty()) {
+            nm.deleteNotificationChannel(channel.id)
+        }
+        val customPattern = longArrayOf(0L, 110L, 75L, 220L)
+        nm.createNotificationChannel(
+            NotificationChannel(
+                UpdateNotifications.CHANNEL_ID,
+                "App Updates",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                enableVibration(true)
+                vibrationPattern = customPattern
+                lightColor = Color.CYAN
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_SECRET
+                setShowBadge(false)
+            },
+        )
+
+        UpdateNotifications.ensureChannel(
+            context = app,
+            revision = UpdateNotifications.DEFAULT_CHANNEL_REVISION,
+            toneUri = Prefs.NOTIFICATION_TONE_SILENT,
+        )
+
+        assertNull("Legacy app_updates channel should be deleted after migration", nm.getNotificationChannel(UpdateNotifications.CHANNEL_ID))
+        val v1 = nm.getNotificationChannel(UpdateNotifications.channelId(UpdateNotifications.DEFAULT_CHANNEL_REVISION))
+        assertNotNull(v1)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, v1!!.importance)
+        assertTrue(v1.shouldVibrate())
+        assertArrayEquals(customPattern, v1.vibrationPattern)
+        assertEquals(Color.CYAN, v1.lightColor)
+        assertTrue(v1.shouldShowLights())
+        assertEquals(Notification.VISIBILITY_SECRET, v1.lockscreenVisibility)
+        assertFalse(v1.canShowBadge())
+        assertNull(v1.sound)
+    }
+
+    @Test
     fun missedVoiceCallChannelRotatesVersionedChannelsPreservesOsCustomizationsAndPostsToActiveRevision() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host

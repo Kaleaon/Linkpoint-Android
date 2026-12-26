@@ -534,6 +534,7 @@ internal fun SettingsScreen(
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsStateWithLifecycle()
     val rlvaTrustedOwners by host.rlvaTrustedOwners.collectAsStateWithLifecycle()
+    val rlvaTrustPolicy by host.rlvaTrustPolicy.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val lovenseConfig by host.lovenseConfig.collectAsStateWithLifecycle()
     val lovenseStatus by host.lovenseStatus.collectAsStateWithLifecycle()
@@ -859,12 +860,13 @@ internal fun SettingsScreen(
                             }
 
                             SETTINGS_APPEARANCE_PANEL_KEY -> item(key = "settings_appearance_panel") {
-                                val crtEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
+                                val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
                                 var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
                                 AppearanceStudioLauncherCard(
                                     currentLayoutKey = currentLayout,
                                     currentPaletteKey = currentPalette,
-                                    crtEffectsEnabled = crtEnabled,
+                                    crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                    crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                     onOpenStudio = { showAppearanceStudio = true },
                                     collapsible = descriptor.collapsible,
                                     expanded = panelExpanded,
@@ -1741,6 +1743,15 @@ internal fun SettingsScreen(
                                                 }
                                             }
                                         }
+                                        Text(
+                                            text = stringResource(
+                                                R.string.settings_rlva_trust_policy_summary,
+                                                rlvaPresetDisplayName(rlvaTrustPolicy.preset),
+                                            ),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = cs.onSurfaceVariant,
+                                            modifier = Modifier.testTag("settings_rlva_trust_policy_summary"),
+                                        )
                                         ThemedButton(
                                             onClick = { showRlvaAudit = !showRlvaAudit },
                                             shape = buttonShape,
@@ -1753,9 +1764,9 @@ internal fun SettingsScreen(
                                         ) {
                                             Text(
                                                 if (showRlvaAudit) {
-                                                    stringResource(R.string.settings_rlva_hide_active_restrictions)
+                                                    stringResource(R.string.settings_rlva_hide_safety_hub)
                                                 } else {
-                                                    stringResource(R.string.settings_rlva_inspect_active_restrictions, rlvaRestrictions.size)
+                                                    stringResource(R.string.settings_rlva_open_safety_hub, rlvaRestrictions.size)
                                                 },
                                             )
                                         }

@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.sim.LocalScenePrim
 import kotlinx.serialization.Serializable
@@ -722,8 +723,9 @@ internal fun computeProjectPrimHash(
     promotedTextures: Map<UUID, UUID> = emptyMap(),
     promotedMaterials: Map<UUID, UUID> = emptyMap(),
 ): String {
-    val sb = StringBuilder(512)
-    sb.append("v1|name=").append(prim.name.take(63))
+    val sb = StringBuilder(768)
+    sb.append("v2|name=").append(prim.name.take(63))
+    sb.append("|desc=").append(prim.inspectInfo?.description?.take(127).orEmpty())
     sb.append("|pos=").append(formatVec3(targetPosition))
     sb.append("|rot=").append(formatQuat(targetRotation.normalized()))
     sb.append("|scale=").append(formatVec3(Vec3(prim.sx, prim.sy, prim.sz)))
@@ -738,6 +740,9 @@ internal fun computeProjectPrimHash(
     appendReflectionProbe(sb, prim.reflectionProbe)
     appendTextureEntry(sb, prim.textures, promotedTextures)
     appendMaterialIds(sb, prim.materialIds, promotedMaterials)
+    appendMaterialOverrides(sb, prim.faceMaterialOverrides, promotedTextures)
+    appendLegacyMaterials(sb, prim.faceLegacyMaterials, promotedTextures)
+    appendMediaEntries(sb, prim.mediaEntries)
     return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
 }
 
@@ -749,7 +754,45 @@ internal fun computeProjectPrimHash(
  * are resolved into canonical region-space via [SceneStore.worldTransform] so the hash remains
  * identical before and after simulator `ObjectLink` parent-relative updates arrive.
  */
-internal fun computeLiveObjectHash(obj: SimObject, scene: SceneStore? = null): String {
+internal fun computeLiveObjectHash(
+    obj: SimObject,
+    scene: SceneStore? = null,
+    objectProperties: ObjectPropertiesInfo? = null,
+): String {
+    val worldTransform = if (obj.parentId != 0L && scene != null) {
+        scene.worldTransform(obj)
+    } else {
+        null
+    }
+    val worldPos = worldTransform?.first ?: obj.position
+    val worldRot = (worldTransform?.second ?: obj.rotation).normalized()
+    val sb = StringBuilder(768)
+    sb.append("v2|desc=").append(objectProperties?.description?.take(127).orEmpty())
+    sb.append("|pos=").append(formatVec3(worldPos))
+    sb.append("|rot=").append(formatQuat(worldRot))
+    sb.append("|scale=").append(formatVec3(obj.scale))
+    sb.append("|flags=").append(obj.updateFlags and WIRE_OBJECT_FLAGS_MASK)
+    sb.append("|click=").append(obj.clickAction)
+    sb.append("|animesh=").append(obj.isAnimesh)
+    appendPrimParams(sb, obj.params)
+    appendLight(sb, obj.light)
+    appendLightImage(sb, obj.lightImage, emptyMap())
+    appendFlexible(sb, obj.flexible)
+    appendPhysics(sb, obj.physicsData)
+    appendReflectionProbe(sb, obj.reflectionProbe)
+    appendTextureEntry(sb, obj.textures, emptyMap())
+    appendMaterialIds(sb, obj.materialIds, emptyMap())
+    appendMaterialOverrides(sb, scene?.overridesFor(obj.localId).orEmpty(), emptyMap())
+    appendLegacyMaterials(sb, scene?.localLegacyMaterialsFor(obj.localId).orEmpty(), emptyMap())
+    appendMediaEntries(sb, obj.mediaEntries)
+    return sha256Hex(sb.toString().toByteArray(Charsets.UTF_8))
+}
+
+/**
+ * Legacy `v1|` live object hash retained solely so persisted `v1|` manifests on disk trigger a
+ * safe one-time in-place property reconciliation instead of false remote-drift conflicts.
+ */
+internal fun computeLiveObjectHashV1(obj: SimObject, scene: SceneStore? = null): String {
     val worldTransform = if (obj.parentId != 0L && scene != null) {
         scene.worldTransform(obj)
     } else {
@@ -933,6 +976,168 @@ private fun appendMaterialIds(sb: StringBuilder, materialIds: List<UUID>, promot
             if (idx > 0) sb.append(',')
             val id = materialIds[idx]
             sb.append(promotedMaterials[id] ?: id)
+        }
+    }
+}
+
+private fun appendNullableFloat(sb: StringBuilder, v: Float?) {
+    if (v == null) sb.append("null") else sb.append(formatFloat(v))
+}
+
+private fun appendNullableFloatArray(sb: StringBuilder, arr: FloatArray?) {
+    if (arr == null) {
+        sb.append("null")
+        return
+    }
+    sb.append('[')
+    for (i in arr.indices) {
+        if (i > 0) sb.append(',')
+        sb.append(formatFloat(arr[i]))
+    }
+    sb.append(']')
+}
+
+private fun appendTextureTransform(sb: StringBuilder, t: TextureTransform) {
+    sb.append(formatFloat(t.offsetU)).append(',')
+        .append(formatFloat(t.offsetV)).append(',')
+        .append(formatFloat(t.scaleU)).append(',')
+        .append(formatFloat(t.scaleV)).append(',')
+        .append(formatFloat(t.rotation))
+}
+
+private fun appendMaterialOverrides(
+    sb: StringBuilder,
+    overrides: Map<Int, MaterialOverride>,
+    promotedTextures: Map<UUID, UUID>,
+) {
+    sb.append("|pbrOverrides=")
+    if (overrides.isEmpty()) {
+        sb.append("none")
+        return
+    }
+    val sortedFaces = overrides.keys.sorted()
+    for ((entryIdx, faceIdx) in sortedFaces.withIndex()) {
+        val ov = overrides[faceIdx] ?: continue
+        if (entryIdx > 0) sb.append(';')
+        sb.append(faceIdx).append(':')
+        appendNullableFloatArray(sb, ov.baseColor)
+        sb.append(',')
+        appendNullableFloatArray(sb, ov.emissive)
+        sb.append(',')
+        appendNullableFloat(sb, ov.metallicFactor)
+        sb.append(',')
+        appendNullableFloat(sb, ov.roughnessFactor)
+        sb.append(',')
+        sb.append(ov.alphaMode?.name ?: "null")
+        sb.append(',')
+        appendNullableFloat(sb, ov.alphaCutoff)
+        sb.append(',')
+        sb.append(ov.doubleSided?.toString() ?: "null")
+        sb.append(',')
+        appendNullableFloat(sb, ov.ior)
+        sb.append(',')
+        appendNullableFloat(sb, ov.specularFactor)
+        sb.append(',')
+        appendNullableFloatArray(sb, ov.specularColorFactor)
+        sb.append(",tex=[")
+        var effectiveTexLen = ov.textures.size
+        while (effectiveTexLen > 0 && ov.textures[effectiveTexLen - 1] == null) {
+            effectiveTexLen -= 1
+        }
+        for (i in 0 until effectiveTexLen) {
+            if (i > 0) sb.append(',')
+            val raw = ov.textures[i]
+            val resolved = raw?.let { promotedTextures[it] ?: it }
+            sb.append(resolved?.toString() ?: "null")
+        }
+        sb.append("],xform=[")
+        val sortedSlots = ov.transforms.entries
+            .filter { !it.value.isEmpty }
+            .sortedBy { it.key.ordinal }
+        for ((slotIdx, entry) in sortedSlots.withIndex()) {
+            if (slotIdx > 0) sb.append(',')
+            val x = entry.value
+            sb.append(entry.key.ordinal).append('=')
+            appendNullableFloat(sb, x.offsetU)
+            sb.append('/')
+            appendNullableFloat(sb, x.offsetV)
+            sb.append('/')
+            appendNullableFloat(sb, x.scaleU)
+            sb.append('/')
+            appendNullableFloat(sb, x.scaleV)
+            sb.append('/')
+            appendNullableFloat(sb, x.rotation)
+        }
+        sb.append(']')
+    }
+}
+
+private fun appendLegacyMaterials(
+    sb: StringBuilder,
+    legacyMaterials: Map<Int, LegacyMaterial>,
+    promotedTextures: Map<UUID, UUID>,
+) {
+    sb.append("|legacyMats=")
+    if (legacyMaterials.isEmpty()) {
+        sb.append("none")
+        return
+    }
+    val sortedFaces = legacyMaterials.keys.sorted()
+    for ((entryIdx, faceIdx) in sortedFaces.withIndex()) {
+        val mat = legacyMaterials[faceIdx] ?: continue
+        if (entryIdx > 0) sb.append(';')
+        val norm = mat.normMap?.let { promotedTextures[it] ?: it }
+        val spec = mat.specMap?.let { promotedTextures[it] ?: it }
+        sb.append(faceIdx).append(':')
+            .append(mat.diffuseAlphaMode.name).append(',')
+            .append(mat.alphaMaskCutoff).append(',')
+            .append(norm?.toString() ?: "null").append(',')
+        appendTextureTransform(sb, mat.normTransform)
+        sb.append(',')
+            .append(spec?.toString() ?: "null").append(',')
+        appendTextureTransform(sb, mat.specTransform)
+        sb.append(',')
+            .append(formatFloat(mat.specColorR)).append(',')
+            .append(formatFloat(mat.specColorG)).append(',')
+            .append(formatFloat(mat.specColorB)).append(',')
+            .append(formatFloat(mat.specColorA)).append(',')
+            .append(mat.specExp).append(',')
+            .append(mat.envIntensity)
+    }
+}
+
+private fun appendMediaEntries(sb: StringBuilder, entries: List<MediaEntry?>) {
+    sb.append("|media=")
+    var effectiveSize = entries.size
+    while (effectiveSize > 0 && entries[effectiveSize - 1] == null) {
+        effectiveSize -= 1
+    }
+    if (effectiveSize == 0) {
+        sb.append("none")
+        return
+    }
+    for (idx in 0 until effectiveSize) {
+        if (idx > 0) sb.append(';')
+        val entry = entries[idx]
+        if (entry == null) {
+            sb.append(idx).append(":null")
+        } else {
+            sb.append(idx).append(':')
+                .append(entry.homeUrl).append('|')
+                .append(entry.currentUrl).append('|')
+                .append(entry.autoLoop).append(',')
+                .append(entry.autoPlay).append(',')
+                .append(entry.autoScale).append(',')
+                .append(entry.autoZoom).append(',')
+                .append(entry.controls).append(',')
+                .append(entry.widthPx).append(',')
+                .append(entry.heightPx).append(',')
+                .append(entry.altImageEnable).append(',')
+                .append(entry.firstClickInteract).append(',')
+                .append(entry.whitelistEnable).append(',')
+                .append(entry.whitelist.joinToString("\u001F")).append(',')
+                .append(entry.permsInteract).append(',')
+                .append(entry.permsControl)
         }
     }
 }

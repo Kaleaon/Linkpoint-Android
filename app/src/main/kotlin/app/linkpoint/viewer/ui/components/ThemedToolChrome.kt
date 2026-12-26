@@ -1,11 +1,10 @@
 package app.linkpoint.viewer.ui.components
 
 import android.annotation.SuppressLint
-import android.app.UiModeManager
-import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -42,6 +41,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -81,11 +81,11 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -113,8 +113,6 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.HudChipBorderColorRole
-import app.linkpoint.viewer.theme.HudChipInactiveColorRole
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -122,6 +120,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -173,11 +172,12 @@ internal fun activeAccentForeground(
     accent: Color,
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color = ColorContrast.bestOnColor(
     container = accent,
     preferred = preferredAccentForeground(accent, colorScheme, extra),
     alternate = colorScheme.onSurface,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
+    minRatio = minRatio,
 )
 
 /**
@@ -188,12 +188,13 @@ internal fun activeGlossedAccentForeground(
     accent: Color,
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color = ColorContrast.bestOnGlossedColor(
     base = accent,
     highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
     preferred = preferredAccentForeground(accent, colorScheme, extra),
     alternate = colorScheme.onSurface,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
+    minRatio = minRatio,
 )
 
 /**
@@ -205,9 +206,10 @@ internal fun panelHeaderColors(
     accentColor: Color,
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
+    highContrast: Boolean = false,
 ): Pair<Color, Color> {
     val pack = LayoutPacks.ALL.firstOrNull { it.navChrome == navChrome } ?: LayoutPacks.DEFAULT
-    return LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
+    return LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra, highContrast = highContrast)
 }
 
 internal enum class PanelSpineStyle { NONE, LCARS_ELBOW, ART_DECO_RULE }
@@ -330,7 +332,13 @@ internal fun panelChromeStyle(
     val look = pack.look
     val resolved = resolveLookOrDefault(pack, colorScheme, extra, resolvedLook)
     val chromeProfile = resolved.chromeProfile
-    val (headerFg, _) = LookResolver.headerColorsFor(pack, accentColor, colorScheme, extra)
+    val (headerFg, _) = LookResolver.headerColorsFor(
+        layout = pack,
+        accentColor = accentColor,
+        colorScheme = colorScheme,
+        extra = extra,
+        highContrast = resolved.highContrast,
+    )
 
     val shape: Shape = resolved.panelShape
     val containerColor = resolveChromeSurfaceContainerColor(
@@ -360,9 +368,9 @@ internal fun panelChromeStyle(
             color = ColorContrast.ensureMinContrast(
                 accentColor,
                 if (containerColor.alpha == 0f) resolved.panelSurface else containerColor,
-                ColorContrast.WCAG_AA_CHROME,
+                resolved.chromeFloor,
             ),
-            width = 1.25.dp,
+            width = if (resolved.highContrast) resolved.controlBorderWidth else 1.25.dp,
         )
 
         look.card == CardStyle.FLAT -> resolved.viewportOverlayBorder
@@ -426,7 +434,11 @@ internal fun panelChromeStyle(
         (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
             look.head == HeadStyle.TITLEBAR -> accentColor
 
-        look.card == CardStyle.CHAMFER -> accentColor.copy(alpha = 0.14f)
+        look.card == CardStyle.CHAMFER -> if (resolved.highContrast) {
+            Color.Transparent
+        } else {
+            accentColor.copy(alpha = 0.14f)
+        }
 
         chromeProfile == ChromeProfile.TERMINAL_CRT -> accentColor.copy(alpha = 0.14f)
 
@@ -447,7 +459,7 @@ internal fun panelChromeStyle(
     }
     val titleStyle = when (look.head) {
         HeadStyle.SWEEP -> typography.labelLarge.copy(
-            letterSpacing = if (look.card == CardStyle.CAP) 1.6.sp else pack.headerLetterSpacing.sp,
+            letterSpacing = if (look.card == CardStyle.CAP) resolved.lcars.sweepTitleLetterSpacing else pack.headerLetterSpacing.sp,
             fontWeight = FontWeight.Bold,
         )
 
@@ -591,7 +603,7 @@ internal fun panelChromeStyle(
         chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER -> ColorContrast.ensureMinContrast(
             subtitleColor,
             effectiveHeaderBackground,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         else -> subtitleColor
@@ -646,7 +658,10 @@ internal fun panelChromeStyle(
 
             pack.navChrome == NavChrome.COMPACT_DOCK -> PaddingValues(start = 10.dp, end = 4.dp, top = 4.dp, bottom = 4.dp)
 
-            look.card == CardStyle.CAP -> PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+            look.card == CardStyle.CAP -> PaddingValues(
+                horizontal = resolved.lcars.toolHeaderHorizontalPadding,
+                vertical = resolved.lcars.toolHeaderVerticalPadding,
+            )
 
             look.card in setOf(
                 CardStyle.SOFT,
@@ -666,7 +681,7 @@ internal fun panelChromeStyle(
         subtitlePlacement = subtitlePlacement,
         subtitleStyle = when {
             look.head == HeadStyle.EDITORIAL -> LayoutPacks.editorialMastheadSubtitleStyle(pack, typography)
-            look.card == CardStyle.CAP -> typography.labelSmall.copy(letterSpacing = 1.2.sp)
+            look.card == CardStyle.CAP -> typography.labelSmall.copy(letterSpacing = resolved.lcars.headerTitleLetterSpacing)
             else -> typography.labelSmall
         },
         subtitleColor = subtitleColor,
@@ -733,29 +748,6 @@ private fun frostedPanelCompositeEnvelope(
         highlight = highlight,
         isLight = isLight,
         refractionStrength = 0.95f,
-    )
-}
-
-private fun frostedChipCompositeEnvelope(
-    baseSurface: Color,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-): List<Color> {
-    val opaqueBase = baseSurface.copy(alpha = 1f)
-    val isLight = extra?.isLight ?: (ColorContrast.relativeLuminance(opaqueBase) >= 0.35)
-    val highlight = extra?.specularHighlight ?: ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
-    val frostedTint = ColorContrast.resolveLiquidGlassTint(
-        baseTint = opaqueBase,
-        alpha = 0.74f,
-        highlight = highlight,
-        isLight = isLight,
-        refractionStrength = 0.80f,
-    )
-    return ColorContrast.liquidGlassCompositeEnvelope(
-        tint = frostedTint,
-        highlight = highlight,
-        isLight = isLight,
-        refractionStrength = 0.80f,
     )
 }
 
@@ -852,10 +844,13 @@ internal fun resolveRetroCloseBevelRaised(
     tokens: RetroControlBevelTokens,
 ): Boolean = if (isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
 
+internal val LocalPanelSpineHeaderHeightReporter = compositionLocalOf<((Int) -> Unit)?> { null }
+
 @Composable
 internal fun PanelSpineDecoration(
     spine: PanelSpineStyle,
     accentColor: Color,
+    topSweepBarHeight: Dp? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     when (spine) {
@@ -865,6 +860,7 @@ internal fun PanelSpineDecoration(
             accentColor = accentColor,
             secondaryColor = cs.secondary,
             tertiaryColor = cs.tertiary,
+            topSweepBarHeight = topSweepBarHeight,
         )
 
         PanelSpineStyle.ART_DECO_RULE -> Box(
@@ -885,45 +881,69 @@ internal fun PanelSpineContainer(
     content: @Composable (Modifier) -> Unit,
 ) {
     if (spine != PanelSpineStyle.NONE) {
-        if (fillHeight) {
-            Row(modifier = modifier.fillMaxSize()) {
-                PanelSpineDecoration(spine = spine, accentColor = accentColor)
-                content(Modifier.weight(1f).fillMaxHeight())
+        var measuredHeaderHeightPx by remember { mutableIntStateOf(0) }
+        val density = LocalDensity.current
+        val reportHeaderHeight: (Int) -> Unit = remember {
+            { heightPx ->
+                if (measuredHeaderHeightPx != heightPx) {
+                    measuredHeaderHeightPx = heightPx
+                }
             }
+        }
+        val topSweepBarHeight = if (measuredHeaderHeightPx > 0) {
+            with(density) { measuredHeaderHeightPx.toDp() }
         } else {
-            // Measure panel content first and size the spine decoration to match its measured
-            // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
-            // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
-            val lcars = LocalLinkpointLook.current.lcars
-            val spineWidthDp = when (spine) {
-                PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
-                PanelSpineStyle.ART_DECO_RULE -> 3.dp
-                PanelSpineStyle.NONE -> 0.dp
-            }
-            Layout(
-                modifier = modifier.fillMaxWidth(),
-                content = {
-                    PanelSpineDecoration(spine = spine, accentColor = accentColor)
-                    content(Modifier)
-                },
-            ) { measurables, constraints ->
-                val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
-                val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
-                val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
-                val contentConstraints = constraints.copy(
-                    minWidth = contentMinWidth,
-                    maxWidth = contentMaxWidth,
-                )
-                val contentPlaceable = measurables[1].measure(contentConstraints)
-                val totalHeight = contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-                val spinePlaceable = measurables[0].measure(
-                    Constraints.fixed(width = spineWidthPx, height = totalHeight),
-                )
-                val totalWidth = (spinePlaceable.width + contentPlaceable.width)
-                    .coerceIn(constraints.minWidth, constraints.maxWidth)
-                layout(totalWidth, totalHeight) {
-                    spinePlaceable.placeRelative(0, 0)
-                    contentPlaceable.placeRelative(spinePlaceable.width, 0)
+            null
+        }
+        CompositionLocalProvider(LocalPanelSpineHeaderHeightReporter provides reportHeaderHeight) {
+            if (fillHeight) {
+                Row(modifier = modifier.fillMaxSize()) {
+                    PanelSpineDecoration(
+                        spine = spine,
+                        accentColor = accentColor,
+                        topSweepBarHeight = topSweepBarHeight,
+                    )
+                    content(Modifier.weight(1f).fillMaxHeight())
+                }
+            } else {
+                // Measure panel content first and size the spine decoration to match its measured
+                // height, avoiding IntrinsicSize.Min which crashes SubcomposeLayout descendants
+                // (such as BoxWithConstraints in BuildStudioSheet and ThemedSelectionActionBar).
+                val lcars = LocalLinkpointLook.current.lcars
+                val spineWidthDp = when (spine) {
+                    PanelSpineStyle.LCARS_ELBOW -> lcars.panelSpineTotalWidth
+                    PanelSpineStyle.ART_DECO_RULE -> 3.dp
+                    PanelSpineStyle.NONE -> 0.dp
+                }
+                Layout(
+                    modifier = modifier.fillMaxWidth(),
+                    content = {
+                        PanelSpineDecoration(
+                            spine = spine,
+                            accentColor = accentColor,
+                            topSweepBarHeight = topSweepBarHeight,
+                        )
+                        content(Modifier)
+                    },
+                ) { measurables, constraints ->
+                    val spineWidthPx = spineWidthDp.roundToPx().coerceAtMost(constraints.maxWidth)
+                    val contentMaxWidth = (constraints.maxWidth - spineWidthPx).coerceAtLeast(0)
+                    val contentMinWidth = if (constraints.hasBoundedWidth) contentMaxWidth else 0
+                    val contentConstraints = constraints.copy(
+                        minWidth = contentMinWidth,
+                        maxWidth = contentMaxWidth,
+                    )
+                    val contentPlaceable = measurables[1].measure(contentConstraints)
+                    val totalHeight = contentPlaceable.height.coerceIn(constraints.minHeight, constraints.maxHeight)
+                    val spinePlaceable = measurables[0].measure(
+                        Constraints.fixed(width = spineWidthPx, height = totalHeight),
+                    )
+                    val totalWidth = (spinePlaceable.width + contentPlaceable.width)
+                        .coerceIn(constraints.minWidth, constraints.maxWidth)
+                    layout(totalWidth, totalHeight) {
+                        spinePlaceable.placeRelative(0, 0)
+                        contentPlaceable.placeRelative(spinePlaceable.width, 0)
+                    }
                 }
             }
         }
@@ -1187,38 +1207,41 @@ internal fun cyberpunkTacticalColors(
     colorScheme: ColorScheme,
     accentColor: Color = colorScheme.primary,
     surfaceBackground: Color = colorScheme.surfaceContainerLow,
+    highContrast: Boolean = false,
 ): CyberpunkTacticalColors {
     val bg = surfaceBackground.copy(alpha = 1f)
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
+    val textFloor = ColorContrast.textFloor(highContrast)
     val border = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val tick = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val telemetryActive = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val telemetryIdle = ColorContrast.ensureMinContrast(
         fg = colorScheme.secondary,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val divider = ColorContrast.ensureMinContrast(
         fg = accentColor,
         bg = bg,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
+        minRatio = chromeFloor,
     )
     val labelColor = ColorContrast.bestOnColor(
         container = bg,
         preferred = accentColor,
         alternate = colorScheme.onSurface,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
+        minRatio = textFloor,
     )
     return CyberpunkTacticalColors(
         border = border,
@@ -1308,11 +1331,13 @@ internal fun Modifier.cyberpunkTacticalFrameForSurface(
     strokeWidth: Dp = 2.dp,
     showTopEdgeTicks: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    highContrast: Boolean = false,
 ): Modifier {
     val tacticalColors = cyberpunkTacticalColors(
         colorScheme = colorScheme,
         accentColor = accentColor,
         surfaceBackground = containerColor,
+        highContrast = highContrast,
     )
     return cyberpunkTacticalFrame(
         borderColor = tacticalColors.border,
@@ -1364,10 +1389,12 @@ fun CyberpunkTelemetryHeaderRule(
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ) {
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalLinkpointLook.current.highContrast
     val tactical = cyberpunkTacticalColors(
         colorScheme = cs,
         accentColor = accentColor,
         surfaceBackground = surfaceBackground,
+        highContrast = highContrast,
     )
     Canvas(modifier = modifier.clipToBounds()) {
         if (segmentCount <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
@@ -1528,13 +1555,14 @@ fun Modifier.stargateTacticalFrame(
             val totalNotchW = notchW * 3f + notchGap * 2f
             val startX = (w - totalNotchW) * 0.5f
             val tip = 2.dp.toPx()
+            val notchTop = sw
             for (i in 0 until 3) {
                 val left = startX + i * (notchW + notchGap)
                 notchPath.rewind()
-                notchPath.moveTo(left, half)
-                notchPath.lineTo(left + notchW, half)
-                notchPath.lineTo(left + notchW - tip, half + notchH)
-                notchPath.lineTo(left + tip, half + notchH)
+                notchPath.moveTo(left, notchTop)
+                notchPath.lineTo(left + notchW, notchTop)
+                notchPath.lineTo(left + notchW - tip, notchTop + notchH)
+                notchPath.lineTo(left + tip, notchTop + notchH)
                 notchPath.close()
                 val alpha = if (i == 1) 1f else 0.72f
                 drawPath(path = notchPath, color = chevronColor.copy(alpha = alpha))
@@ -1556,6 +1584,7 @@ internal fun Modifier.stargateTacticalFrameForSurface(
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
     topSurfaceColor: Color? = null,
+    cornerRadii: SurfaceCornerRadii? = null,
 ): Modifier {
     val frameColors = resolveStargateTacticalFrameColors(
         accentColor = accentColor,
@@ -1570,6 +1599,265 @@ internal fun Modifier.stargateTacticalFrameForSurface(
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
         topBorderColor = frameColors.topBorderColor,
+        cornerRadii = cornerRadii,
+    )
+}
+
+/**
+ * Resolved shared chrome corner-frame dispatch, tactical colors (when Stargate or Cyberpunk is
+ * active), and outer `Surface` border policy for persistent bars, dropdowns, and transient
+ * snackbars.
+ */
+@Immutable
+internal data class ChromeSurfaceFramingSpec(
+    val surfaceCornerFrame: SurfaceCornerFrame,
+    val frameOwnsOuterBorder: Boolean,
+    val surfaceBorder: BorderStroke?,
+    val stargateTacticalColors: StargateTacticalColors?,
+    val chamferSize: Dp,
+    val strokeWidth: Dp,
+    val showChevronNotches: Boolean,
+    val cyberpunkTacticalColors: CyberpunkTacticalColors? = null,
+    val showTopEdgeTicks: Boolean = showChevronNotches,
+) {
+    val isTacticalFrame: Boolean
+        get() = surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME ||
+            surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS
+
+    val dividerColor: Color?
+        get() = stargateTacticalColors?.divider ?: cyberpunkTacticalColors?.divider
+}
+
+/**
+ * Resolves shared chrome corner framing, outer `Surface` border suppression via
+ * [resolveChromeSurfaceBorder] (using [LookResolver.toolPanelChromeFor] `frameOwnsOuterBorder` so
+ * both [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] and [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME]
+ * suppress colliding flat borders while [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS] preserves its
+ * fallback border), and WCAG 2.2 AA tactical colors when Stargate or Cyberpunk is active.
+ */
+internal fun resolveChromeSurfaceFramingSpec(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    border: BorderStroke? = null,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
+    highContrast: Boolean = false,
+): ChromeSurfaceFramingSpec {
+    val chrome = LookResolver.toolPanelChromeFor(pack)
+    val surfaceCornerFrame = chrome.surfaceCornerFrame
+    val resolvedBorder = resolveChromeSurfaceBorder(
+        pack = pack,
+        border = border,
+        glassEnabled = false,
+    )
+    val stargateTacticalColors = if (surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME) {
+        stargateTacticalColors(
+            colorScheme = colorScheme,
+            accentColor = accentColor,
+            surfaceBackground = containerColor,
+        )
+    } else {
+        null
+    }
+    val cyberpunkTacticalColors = if (surfaceCornerFrame == SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS) {
+        cyberpunkTacticalColors(
+            colorScheme = colorScheme,
+            accentColor = accentColor,
+            surfaceBackground = containerColor,
+            highContrast = highContrast,
+        )
+    } else {
+        null
+    }
+    return ChromeSurfaceFramingSpec(
+        surfaceCornerFrame = surfaceCornerFrame,
+        frameOwnsOuterBorder = chrome.frameOwnsOuterBorder,
+        surfaceBorder = resolvedBorder,
+        stargateTacticalColors = stargateTacticalColors,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+        cyberpunkTacticalColors = cyberpunkTacticalColors,
+        showTopEdgeTicks = showTopEdgeTicks,
+    )
+}
+
+/**
+ * Exhaustively applies the active [SurfaceCornerFrame] ornament for shared chrome surfaces
+ * (dropdown menus, chat composer, parcel audio bar, and snackbars) with no silent `else`
+ * fallthrough.
+ */
+internal fun Modifier.chromeSurfaceFrame(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    artDecoMetallicStyle: ArtDecoMetallicStyle? = null,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
+    topSurfaceColor: Color? = null,
+    cornerRadius: Dp? = null,
+    bottomCornerRadius: Dp? = null,
+    cornerRadii: SurfaceCornerRadii? = null,
+    cyberpunkCutSize: Dp = 8.dp,
+    includePipBoyBrackets: Boolean = false,
+    includeCyberpunkCornerTicks: Boolean = false,
+    artDecoDrawOuterPerimeter: Boolean = true,
+    highContrast: Boolean = false,
+): Modifier = when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
+    SurfaceCornerFrame.NONE -> this
+
+    SurfaceCornerFrame.PIP_BOY_BRACKETS -> if (includePipBoyBrackets) {
+        pipBoyCornerBrackets(
+            color = resolvePipBoyTacticalAccentColor(
+                accentColor = accentColor,
+                surfaceBackground = containerColor,
+            ),
+        )
+    } else {
+        this
+    }
+
+    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> stargateTacticalFrameForSurface(
+        accentColor = accentColor,
+        containerColor = containerColor,
+        colorScheme = colorScheme,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+        topSurfaceColor = topSurfaceColor,
+        cornerRadii = if (cornerRadii != null || cornerRadius != null || bottomCornerRadius != null) {
+            resolveStargateChromeCornerRadii(
+                cornerRadii = cornerRadii,
+                cornerRadius = cornerRadius,
+                bottomCornerRadius = bottomCornerRadius,
+            )
+        } else {
+            null
+        },
+    )
+
+    SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> if (includeCyberpunkCornerTicks) {
+        cyberpunkTacticalFrameForSurface(
+            accentColor = accentColor,
+            containerColor = containerColor,
+            colorScheme = colorScheme,
+            cutSize = cornerRadius ?: cyberpunkCutSize,
+            showTopEdgeTicks = showTopEdgeTicks,
+            cornerRadii = cornerRadii,
+            highContrast = highContrast,
+        )
+    } else {
+        this
+    }
+
+    SurfaceCornerFrame.ART_DECO_STEPPED_FRAME -> {
+        val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
+            metallic = null,
+            fallbackAccent = accentColor,
+        )
+        artDecoSteppedFrame(
+            style = resolvedStyle,
+            drawOuterPerimeter = artDecoDrawOuterPerimeter,
+        )
+    }
+}
+
+/**
+ * Applies tactical chrome surface framing for [SurfaceCornerFrame.STARGATE_TACTICAL_FRAME] and
+ * [SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS], resolving WCAG 2.2 AA contrast-safe border and
+ * accent colors against [containerColor]. Returns `this` unchanged for non-tactical layout packs.
+ */
+internal fun Modifier.themedChromeSurfaceFrame(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
+    topSurfaceColor: Color? = null,
+    cyberpunkCutSize: Dp = 8.dp,
+    highContrast: Boolean = false,
+): Modifier = when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
+    SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+    SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS,
+    -> chromeSurfaceFrame(
+        pack = pack,
+        colorScheme = colorScheme,
+        containerColor = containerColor,
+        accentColor = accentColor,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+        showTopEdgeTicks = showTopEdgeTicks,
+        topSurfaceColor = topSurfaceColor,
+        cyberpunkCutSize = cyberpunkCutSize,
+        includeCyberpunkCornerTicks = true,
+        highContrast = highContrast,
+    )
+
+    SurfaceCornerFrame.NONE,
+    SurfaceCornerFrame.PIP_BOY_BRACKETS,
+    SurfaceCornerFrame.ART_DECO_STEPPED_FRAME,
+    -> this
+}
+
+/**
+ * Composable entry point for [chromeSurfaceFrame] that resolves [ArtDecoMetallicStyle] via
+ * [rememberChromeArtDecoMetallicStyle] (honoring metallic tokens, reduced-motion, and
+ * high-contrast accessibility state) when [pack] uses [SurfaceCornerFrame.ART_DECO_STEPPED_FRAME].
+ */
+@Composable
+internal fun Modifier.rememberChromeSurfaceFrame(
+    pack: LayoutPack,
+    colorScheme: ColorScheme,
+    containerColor: Color,
+    accentColor: Color = colorScheme.primary,
+    chamferSize: Dp = pack.cornerSmall.coerceAtLeast(4.dp),
+    strokeWidth: Dp = 1.5.dp,
+    showChevronNotches: Boolean = true,
+    showTopEdgeTicks: Boolean = showChevronNotches,
+    topSurfaceColor: Color? = null,
+    cornerRadius: Dp? = null,
+    bottomCornerRadius: Dp? = null,
+    cornerRadii: SurfaceCornerRadii? = null,
+    cyberpunkCutSize: Dp = 8.dp,
+    includePipBoyBrackets: Boolean = false,
+    includeCyberpunkCornerTicks: Boolean = false,
+    artDecoDrawOuterPerimeter: Boolean = true,
+    highContrast: Boolean = LocalLinkpointLook.current.highContrast,
+): Modifier {
+    val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
+        pack = pack,
+        accentColor = accentColor,
+    )
+    return chromeSurfaceFrame(
+        pack = pack,
+        colorScheme = colorScheme,
+        containerColor = containerColor,
+        artDecoMetallicStyle = artDecoMetallicStyle,
+        accentColor = accentColor,
+        chamferSize = chamferSize,
+        strokeWidth = strokeWidth,
+        showChevronNotches = showChevronNotches,
+        showTopEdgeTicks = showTopEdgeTicks,
+        topSurfaceColor = topSurfaceColor,
+        cornerRadius = cornerRadius,
+        bottomCornerRadius = bottomCornerRadius,
+        cornerRadii = cornerRadii,
+        cyberpunkCutSize = cyberpunkCutSize,
+        includePipBoyBrackets = includePipBoyBrackets,
+        includeCyberpunkCornerTicks = includeCyberpunkCornerTicks,
+        artDecoDrawOuterPerimeter = artDecoDrawOuterPerimeter,
+        highContrast = highContrast,
     )
 }
 
@@ -1605,29 +1893,23 @@ internal fun resolveStargateChromeFramingSpec(
     strokeWidth: Dp = 1.5.dp,
     showChevronNotches: Boolean = true,
 ): StargateChromeFramingSpec {
-    val isStargateFrame =
-        LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME
-    val resolvedBorder = resolveChromeSurfaceBorder(
+    val spec = resolveChromeSurfaceFramingSpec(
         pack = pack,
+        colorScheme = colorScheme,
+        containerColor = containerColor,
         border = border,
-        glassEnabled = false,
-    )
-    val tacticalColors = if (isStargateFrame) {
-        stargateTacticalColors(
-            colorScheme = colorScheme,
-            accentColor = accentColor,
-            surfaceBackground = containerColor,
-        )
-    } else {
-        null
-    }
-    return StargateChromeFramingSpec(
-        isStargateFrame = isStargateFrame,
-        surfaceBorder = resolvedBorder,
-        tacticalColors = tacticalColors,
+        accentColor = accentColor,
         chamferSize = chamferSize,
         strokeWidth = strokeWidth,
         showChevronNotches = showChevronNotches,
+    )
+    return StargateChromeFramingSpec(
+        isStargateFrame = spec.surfaceCornerFrame == SurfaceCornerFrame.STARGATE_TACTICAL_FRAME,
+        surfaceBorder = spec.surfaceBorder,
+        tacticalColors = spec.stargateTacticalColors,
+        chamferSize = spec.chamferSize,
+        strokeWidth = spec.strokeWidth,
+        showChevronNotches = spec.showChevronNotches,
     )
 }
 
@@ -1868,11 +2150,13 @@ fun PipBoySegmentedPhosphorGauge(
 ) {
     if (segmentCount <= 0) return
     val cs = MaterialTheme.colorScheme
-    val colors = pipBoyTelemetryColors(
-        colorScheme = cs,
-        accentColor = accentColor,
-        surfaceBackground = surfaceBackground,
-    )
+    val colors = remember(cs, accentColor, surfaceBackground) {
+        pipBoyTelemetryColors(
+            colorScheme = cs,
+            accentColor = accentColor,
+            surfaceBackground = surfaceBackground,
+        )
+    }
     val clampedFilled = filledSegments.coerceIn(0, segmentCount)
     Row(
         modifier = modifier.defaultMinSize(minHeight = 4.dp),
@@ -2108,6 +2392,7 @@ internal fun resolveHudSurfaceTopStripColor(
 internal fun rememberChromeArtDecoMetallicStyle(
     pack: LayoutPack,
     accentColor: Color,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
 ): ArtDecoMetallicStyle? {
     if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
         return null
@@ -2115,12 +2400,13 @@ internal fun rememberChromeArtDecoMetallicStyle(
     val metallic = LocalLinkpoint.current.metallic
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
-    return remember(metallic, accentColor, reducedMotion, highContrast) {
+    return remember(metallic, accentColor, reducedMotion, highContrast, surfaceBackground) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
             fallbackAccent = accentColor,
             reducedMotion = reducedMotion,
             highContrast = highContrast,
+            surfaceBackground = surfaceBackground,
         )
     }
 }
@@ -2144,11 +2430,14 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
     drawRim: Boolean = true,
     glassEnabled: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
+    showChevronNotches: Boolean = true,
 ): Modifier {
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
         accentColor = accentColor,
+        surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
     )
+    val highContrast = LocalLinkpointLook.current.highContrast
     return themedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
@@ -2163,6 +2452,8 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
         glassEnabled = glassEnabled,
         cornerRadii = cornerRadii,
         artDecoMetallicStyle = artDecoMetallicStyle,
+        highContrast = highContrast,
+        showChevronNotches = showChevronNotches,
     )
 }
 
@@ -2180,6 +2471,8 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     glassEnabled: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
     artDecoMetallicStyle: ArtDecoMetallicStyle? = null,
+    highContrast: Boolean = false,
+    showChevronNotches: Boolean = true,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -2246,29 +2539,25 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     return when (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame) {
         SurfaceCornerFrame.PIP_BOY_BRACKETS -> treatmentModifier.pipBoyCornerBrackets(color = accentColor)
 
-        SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> {
-            val tactical = stargateTacticalColors(
-                colorScheme = colorScheme,
-                accentColor = accentColor,
-                surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
-            )
-            treatmentModifier.stargateTacticalFrame(
-                borderColor = tactical.border,
-                chevronColor = tactical.chevronActive,
-                chamferSize = 8.dp,
-                cornerRadii = resolveStargateChromeCornerRadii(
-                    cornerRadii = cornerRadii,
-                    cornerRadius = cornerRadius,
-                    bottomCornerRadius = bottomCornerRadius,
-                ),
-            )
-        }
+        SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> treatmentModifier.stargateTacticalFrameForSurface(
+            accentColor = accentColor,
+            containerColor = containerColorOverride ?: colorScheme.surfaceContainerLow,
+            colorScheme = colorScheme,
+            chamferSize = 8.dp,
+            showChevronNotches = showChevronNotches,
+            cornerRadii = resolveStargateChromeCornerRadii(
+                cornerRadii = cornerRadii,
+                cornerRadius = cornerRadius,
+                bottomCornerRadius = bottomCornerRadius,
+            ),
+        )
 
         SurfaceCornerFrame.CYBERPUNK_CORNER_TICKS -> {
             val tactical = cyberpunkTacticalColors(
                 colorScheme = colorScheme,
                 accentColor = accentColor,
                 surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+                highContrast = highContrast,
             )
             treatmentModifier.cyberpunkCornerTicks(
                 color = tactical.tick,
@@ -2284,6 +2573,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
                 metallic = null,
                 fallbackAccent = accentColor,
+                surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
             )
             treatmentModifier.artDecoSteppedFrame(
                 style = resolvedStyle,
@@ -2390,12 +2680,20 @@ internal fun PanelDividerRule(style: PanelChromeStyle) {
             style = ThemedDividerStyle.DOUBLE_EDITORIAL,
         )
 
-        PanelDividerStyle.ART_DECO_RULE -> ArtDecoRuleHeaderDivider(
-            modifier = Modifier.testTag("panel_art_deco_rule_divider"),
-            metallic = LocalLinkpoint.current.metallic,
-            fallbackAccent = MaterialTheme.colorScheme.primary,
-            showSteppedTicks = true,
-        )
+        PanelDividerStyle.ART_DECO_RULE -> {
+            val panelBg = if (style.containerColor.alpha > 0f) {
+                style.containerColor
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+            ArtDecoRuleHeaderDivider(
+                modifier = Modifier.testTag("panel_art_deco_rule_divider"),
+                metallic = LocalLinkpoint.current.metallic,
+                fallbackAccent = MaterialTheme.colorScheme.primary,
+                showSteppedTicks = true,
+                surfaceBackground = panelBg,
+            )
+        }
     }
 }
 
@@ -2734,7 +3032,7 @@ fun ThemedTerminalBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
@@ -2909,6 +3207,7 @@ fun ThemedToolPanel(
                         Modifier.semantics { heading() }
                     },
                 ),
+                hasFocusableHeaderPadding = headerFocusRequester != null,
                 subtitle = subtitle,
                 onClose = resolvedOnClose,
                 closeTestTag = closeTestTag,
@@ -3207,6 +3506,7 @@ internal fun PanelChromeHeader(
     accentColor: Color,
     modifier: Modifier = Modifier,
     titleModifier: Modifier = Modifier,
+    hasFocusableHeaderPadding: Boolean = false,
     subtitle: String? = null,
     onClose: (() -> Unit)? = null,
     closeTestTag: String? = null,
@@ -3289,10 +3589,18 @@ internal fun PanelChromeHeader(
         style.subtitlePlacement == PanelSubtitlePlacement.IN_HEADER ||
             (isCollapsible && !showDividerAndBelowSubtitle && style.subtitlePlacement == PanelSubtitlePlacement.BELOW_HEADER)
         )
+    val reportHeaderHeight = LocalPanelSpineHeaderHeightReporter.current
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
-            .then(headerBgModifier),
+            .then(headerBgModifier)
+            .then(
+                if (reportHeaderHeight != null) {
+                    Modifier.onSizeChanged { size -> reportHeaderHeight(size.height) }
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         val effectiveFontScale = currentEffectiveFontScale()
         val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
@@ -3309,6 +3617,30 @@ internal fun PanelChromeHeader(
                     accentColor = accentColor,
                 )
             }
+            val horizontalBleed = if (hasFocusableHeaderPadding) {
+                AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING
+            } else {
+                0.dp
+            }
+            val hasLeadingHeaderControl = leadingHeaderContent != null || style.leadingBadge != PanelLeadingBadge.NONE
+            val hasTrailingHeaderControl = onClose != null || isCollapsible || (includeInlineActions && headerActions != null)
+            val startBleed = if (hasLeadingHeaderControl) {
+                horizontalBleed.coerceAtMost(style.headerSpacing)
+            } else {
+                horizontalBleed
+            }
+            val endBleed = if (hasTrailingHeaderControl) {
+                horizontalBleed.coerceAtMost(style.headerSpacing)
+            } else {
+                horizontalBleed
+            }
+            val effectiveTitleModifier = if (startBleed > 0.dp || endBleed > 0.dp) {
+                Modifier
+                    .bleedHeaderFocusPadding(startBleed = startBleed, endBleed = endBleed)
+                    .then(titleModifier)
+            } else {
+                titleModifier
+            }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = style.formatTitle(title),
@@ -3316,7 +3648,7 @@ internal fun PanelChromeHeader(
                     color = style.titleColor,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = titleModifier,
+                    modifier = effectiveTitleModifier,
                 )
                 if (showSubtitleInHeader) {
                     Text(
@@ -3419,6 +3751,34 @@ internal fun PanelChromeHeader(
     }
 }
 
+/**
+ * Compensates for [Modifier.linkpointFocusableHeader]'s horizontal inset padding inside
+ * [PanelChromeHeader] so the title glyphs align flush with the header subtitle and keep full
+ * horizontal budget on compact 2.0x font-scale viewports while the focus ring bleeds cleanly into
+ * adjacent header margin/spacing.
+ */
+private fun Modifier.bleedHeaderFocusPadding(
+    startBleed: Dp,
+    endBleed: Dp,
+): Modifier = layout { measurable, constraints ->
+    val startPx = startBleed.roundToPx().coerceAtLeast(0)
+    val endPx = endBleed.roundToPx().coerceAtLeast(0)
+    val totalBleedPx = startPx + endPx
+    val expandedConstraints = if (constraints.hasBoundedWidth && totalBleedPx > 0) {
+        constraints.copy(
+            maxWidth = constraints.maxWidth + totalBleedPx,
+        )
+    } else {
+        constraints
+    }
+    val placeable = measurable.measure(expandedConstraints)
+    val reportedWidth = (placeable.width - totalBleedPx)
+        .coerceIn(constraints.minWidth, constraints.maxWidth)
+    layout(reportedWidth, placeable.height) {
+        placeable.placeRelative(x = -startPx, y = 0)
+    }
+}
+
 internal val PANEL_HEADER_COMPACT_BREAKPOINT: Dp = 340.dp
 
 internal val PANEL_HEADER_LARGE_FONT_COMPACT_BREAKPOINT: Dp = 600.dp
@@ -3472,210 +3832,6 @@ fun ThemedToolPanelCollapseButton(
             } else {
                 collapseContentDescription
             },
-        )
-    }
-}
-
-/**
- * Computes the foreground and opaque reference background for [ThemedHudChip] in both
- * active and inactive states across all [NavChrome] styles via exhaustive [LookResolver.hudChipChromeFor].
- */
-internal fun hudChipColors(
-    active: Boolean,
-    accent: Color,
-    navChrome: NavChrome,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    glassEnabled: Boolean = true,
-): Pair<Color, Color> {
-    val chipChrome = LookResolver.hudChipChromeFor(navChrome)
-    if (active) {
-        val bg = accent.copy(alpha = 1f)
-        val fg = if (chipChrome.inactiveColorRole == HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH) {
-            activeGlossedAccentForeground(bg, colorScheme, extra)
-        } else {
-            activeAccentForeground(bg, colorScheme, extra)
-        }
-        return fg to bg
-    }
-    return when (chipChrome.inactiveColorRole) {
-        HudChipInactiveColorRole.ACCENT_ON_BACKGROUND -> {
-            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
-            fg to colorScheme.background
-        }
-
-        HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_LOW -> {
-            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
-            fg to colorScheme.surfaceContainerLow
-        }
-
-        HudChipInactiveColorRole.ACCENT_ON_CONTAINER_LOW -> {
-            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
-            fg to colorScheme.surfaceContainerLow
-        }
-
-        HudChipInactiveColorRole.FROSTED_ON_SURFACE_ON_CONTAINER_HIGH -> {
-            val fg = if (glassEnabled) {
-                val backgrounds = listOf(colorScheme.surfaceContainerHigh) + frostedChipCompositeEnvelope(
-                    baseSurface = colorScheme.surfaceContainerHigh,
-                    colorScheme = colorScheme,
-                    extra = extra,
-                )
-                ColorContrast.ensureMinContrastAgainstAll(
-                    colorScheme.onSurface,
-                    backgrounds,
-                    ColorContrast.WCAG_AA_TEXT,
-                )
-            } else {
-                ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
-            }
-            fg to colorScheme.surfaceContainerHigh
-        }
-
-        HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH -> {
-            val fg = ColorContrast.bestOnGlossedColor(
-                base = colorScheme.surfaceContainerHigh,
-                highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
-                preferred = colorScheme.onSurface,
-                alternate = colorScheme.onBackground,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
-            )
-            fg to colorScheme.surfaceContainerHigh
-        }
-
-        HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH -> {
-            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
-            fg to colorScheme.surfaceContainerHigh
-        }
-    }
-}
-
-/**
- * Computes the high-contrast border / accent-bar color for an active stateful [ThemedHudChip]
- * so the non-color active indicator (`2.dp` border on framed [NavChrome] packs or `3.dp` bottom
- * bar on [NavChrome.TOP_PIVOT]) meets WCAG contrast across every palette × layout pair.
- */
-internal fun hudChipActiveBorderColor(
-    accent: Color,
-    navChrome: NavChrome,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-): Color {
-    val bg = accent.copy(alpha = 1f)
-    return if (LookResolver.hudChipChromeFor(navChrome).borderColorRole == HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE) {
-        activeGlossedAccentForeground(bg, colorScheme, extra)
-    } else {
-        activeAccentForeground(bg, colorScheme, extra)
-    }
-}
-
-/**
- * Returns the active visual cue thickness for a stateful [ThemedHudChip] under [navChrome]
- * from [LookResolver.hudChipChromeFor]: `3.dp` bottom bar for [NavChrome.TOP_PIVOT], `1.dp`
- * wireframe border for [NavChrome.BRUTALIST] and [NavChrome.BOTTOM_TERMINAL], and `2.dp` active
- * border for all other framed packs.
- */
-internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.hudChipChromeFor(navChrome).activeCueThickness
-
-/**
- * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for [ThemedHudChip] across all
- * [NavChrome] styles via exhaustive [LookResolver.hudChipChromeFor], including
- * [NavChrome.TOP_PIVOT], [NavChrome.LIQUID_GLASS], and [NavChrome.FRUTIGER_AERO].
- */
-internal fun hudChipBorderColor(
-    active: Boolean,
-    accent: Color,
-    navChrome: NavChrome,
-    colorScheme: ColorScheme,
-    extra: LinkpointColors? = null,
-    glassEnabled: Boolean = true,
-): Color = when (LookResolver.hudChipChromeFor(navChrome).borderColorRole) {
-    HudChipBorderColorRole.ACCENT_ALWAYS -> accent
-
-    HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS -> colorScheme.outlineVariant
-
-    HudChipBorderColorRole.ACCENT_WHEN_ACTIVE -> if (active) accent else colorScheme.outlineVariant
-
-    HudChipBorderColorRole.FROSTED_ACCENT_WHEN_ACTIVE -> when {
-        active -> accent
-
-        glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.outlineVariant,
-            backgrounds = listOf(colorScheme.surfaceContainerHigh) + frostedChipCompositeEnvelope(
-                baseSurface = colorScheme.surfaceContainerHigh,
-                colorScheme = colorScheme,
-                extra = extra,
-            ),
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
-
-        else -> ColorContrast.ensureMinContrast(
-            fg = colorScheme.outlineVariant,
-            bg = colorScheme.surfaceContainerHigh,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
-    }
-
-    HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE -> {
-        val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
-        if (active) {
-            val bg = accent.copy(alpha = 1f)
-            ColorContrast.ensureMinContrastAgainstBoth(
-                fg = accent,
-                bg1 = bg,
-                bg2 = ColorContrast.aeroGlossCompositedSurface(bg, glossHighlight),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-        } else {
-            ColorContrast.ensureMinContrastAgainstAll(
-                fg = colorScheme.outlineVariant,
-                backgrounds = listOf(
-                    colorScheme.background,
-                    colorScheme.surface,
-                    colorScheme.surfaceContainerHigh,
-                    ColorContrast.aeroGlossCompositedSurface(colorScheme.surfaceContainerHigh, glossHighlight),
-                ),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
-        }
-    }
-}
-
-internal data class HudChipBorderPolicy(
-    val modifierBorder: BorderStroke?,
-    val rimBorderColor: Color?,
-    val rimBorderWidth: Dp,
-)
-
-internal fun resolveHudChipBorderPolicy(
-    pack: LayoutPack,
-    isActive: Boolean,
-    effectiveBorder: BorderStroke?,
-    glassEnabled: Boolean = true,
-    inFrostedBackdropHost: Boolean = false,
-): HudChipBorderPolicy {
-    val usesFrostedChipRim = LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
-        !isActive &&
-        glassEnabled &&
-        !inFrostedBackdropHost
-    val solidColor = (effectiveBorder?.brush as? SolidColor)?.value
-    return if (usesFrostedChipRim && (effectiveBorder == null || solidColor != null)) {
-        HudChipBorderPolicy(
-            modifierBorder = null,
-            rimBorderColor = solidColor,
-            rimBorderWidth = effectiveBorder?.width ?: 1.dp,
-        )
-    } else if (LookResolver.retroControlBevelFor(pack).enabled) {
-        HudChipBorderPolicy(
-            modifierBorder = null,
-            rimBorderColor = null,
-            rimBorderWidth = 1.dp,
-        )
-    } else {
-        HudChipBorderPolicy(
-            modifierBorder = effectiveBorder,
-            rimBorderColor = null,
-            rimBorderWidth = 1.dp,
         )
     }
 }
@@ -3863,33 +4019,6 @@ fun ThemedHudIconButton(
     )
 }
 
-/** Theme-adapted compact action pill/tile for the 3D HUD cockpit and toolbars. */
-internal fun hudChipUsesShaderBackdrop(
-    pack: LayoutPack,
-    isActive: Boolean,
-    glassEnabled: Boolean = true,
-    inFrostedBackdropHost: Boolean = false,
-): Boolean = when {
-    LookResolver.surfaceTreatmentFor(pack) == SurfaceTreatment.FROSTED &&
-        !isActive &&
-        glassEnabled &&
-        !inFrostedBackdropHost -> true
-
-    pack.navChrome == NavChrome.FRUTIGER_AERO -> true
-
-    pack.navChrome == NavChrome.MAC_AQUA && isActive -> true
-
-    else -> false
-}
-
-internal fun hudChipFrostedGlassAlpha(enabled: Boolean): Float = if (enabled) 0.74f else 0.74f * 0.38f
-
-internal fun hudChipFrostedCornerRadius(pack: LayoutPack): Dp = if (pack.look.chips || pack.look.card == CardStyle.FROSTED) {
-    999.dp
-} else {
-    pack.cornerSmall.coerceAtLeast(6.dp)
-}
-
 /**
  * Pure, JVM-testable resolver deriving four-corner [SurfaceCornerRadii] from a non-null
  * [ThemedHudSurface] `shapeOverride`. Returns `null` when [shapeOverride] is `null` (preserving
@@ -3910,155 +4039,6 @@ internal fun resolveHudSurfaceOverrideCornerRadii(shapeOverride: Shape?): Surfac
         )
     }
     return null
-}
-
-/**
- * Pure, JVM-testable resolver deriving four-corner [SurfaceCornerRadii] from a chip's
- * [shape] so [Modifier.frutigerAeroGloss] and [Modifier.roundedTactileBevel] conform to both
- * default chip shapes and custom shape overrides (such as `DesktopCameraHud`'s `buttonShape`).
- */
-internal fun resolveHudChipGlossCornerRadii(
-    pack: LayoutPack,
-    shape: Shape,
-): SurfaceCornerRadii {
-    if (shape == RectangleShape) return SurfaceCornerRadii.Zero
-    if (shape is CornerBasedShape) {
-        val probeDensity = Density(1f)
-        val probeSize = Size(1000f, 1000f)
-        return SurfaceCornerRadii(
-            topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
-            topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
-            bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
-            bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
-        )
-    }
-    val fallback = if (pack.look.chips) 999.dp else pack.cornerSmall.coerceAtLeast(0.dp)
-    return SurfaceCornerRadii.all(fallback)
-}
-
-/**
- * Pure, JVM-testable resolver deriving four-corner [SurfaceCornerRadii] from a chip's
- * [shape] so frosted [Modifier.themedLiquidGlass] chips conform to both default pack shapes
- * and custom shape overrides (such as `DesktopCameraHud`'s `buttonShape`).
- */
-internal fun resolveHudChipFrostedCornerRadii(
-    pack: LayoutPack,
-    shape: Shape,
-): SurfaceCornerRadii {
-    if (shape == RectangleShape) return SurfaceCornerRadii.Zero
-    if (shape is CornerBasedShape) {
-        val probeDensity = Density(1f)
-        val probeSize = Size(1000f, 1000f)
-        return SurfaceCornerRadii(
-            topStart = shape.topStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
-            topEnd = shape.topEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
-            bottomEnd = shape.bottomEnd.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
-            bottomStart = shape.bottomStart.toPx(probeSize, probeDensity).coerceAtLeast(0f).dp,
-        )
-    }
-    return SurfaceCornerRadii.all(hudChipFrostedCornerRadius(pack))
-}
-
-internal fun hudChipBackgroundColor(
-    pack: LayoutPack,
-    isActive: Boolean,
-    enabled: Boolean,
-    activeBaseBg: Color,
-    resolvedLook: ResolvedLook,
-    colorScheme: ColorScheme,
-    glassEnabled: Boolean = true,
-    inFrostedBackdropHost: Boolean = false,
-): Color {
-    if (
-        hudChipUsesShaderBackdrop(
-            pack = pack,
-            isActive = isActive,
-            glassEnabled = glassEnabled,
-            inFrostedBackdropHost = inFrostedBackdropHost,
-        )
-    ) {
-        return Color.Transparent
-    }
-    val bg = when {
-        isActive -> activeBaseBg
-        resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.lcars.hudChipInactiveAlpha)
-        else -> resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
-    }
-    return if (enabled || bg == Color.Transparent) bg else bg.copy(alpha = bg.alpha * 0.38f)
-}
-
-internal fun hudChipBorder(
-    showStatefulActiveCue: Boolean,
-    navChrome: NavChrome,
-    resolvedLook: ResolvedLook,
-    chipBorderColor: Color,
-    activeCueColor: Color,
-): BorderStroke? = if (
-    resolvedLook.retroControlBevel.enabled ||
-    navChrome == NavChrome.WINAMP_CLASSIC ||
-    navChrome == NavChrome.WIN95_CLASSIC
-) {
-    null
-} else if (showStatefulActiveCue) {
-    if (navChrome == NavChrome.TOP_PIVOT) {
-        resolvedLook.borderStroke(color = chipBorderColor, width = 1.dp)
-    } else {
-        resolvedLook.borderStroke(color = activeCueColor, width = resolvedLook.hudChipActiveBorderWidth)
-    }
-} else {
-    when {
-        resolvedLook.look.card == CardStyle.TONAL -> null
-
-        resolvedLook.look.card == CardStyle.CAP -> resolvedLook.borderStroke(
-            color = chipBorderColor,
-            width = resolvedLook.lcars.hudSurfaceBorderWidth,
-        )
-
-        else -> resolvedLook.borderStroke(
-            color = chipBorderColor,
-            width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
-        )
-    }
-}
-
-internal fun resolveMacAquaHudChipGel(
-    accent: Color,
-    preferredForeground: Color,
-    colorScheme: ColorScheme,
-    specularHighlight: Color,
-    enabled: Boolean = true,
-): MacAquaGelStyle {
-    val resolved = resolveMacAquaGelStyle(
-        containerColor = accent.copy(alpha = 1f),
-        primary = colorScheme.primary,
-        scrim = colorScheme.scrim,
-        specularHighlight = specularHighlight,
-        foreground = preferredForeground,
-        alternateForeground = colorScheme.onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_TEXT,
-        cornerRadius = 24.dp,
-    )
-    if (enabled) return resolved
-    val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
-    val disabledBase = ColorContrast.blend(
-        surfaceOpaque,
-        resolved.base.copy(alpha = 1f),
-        ThemedControlStateTokens.DISABLED_ALPHA,
-    )
-    return resolveMacAquaGelStyle(
-        containerColor = disabledBase,
-        primary = colorScheme.primary,
-        scrim = colorScheme.scrim,
-        specularHighlight = specularHighlight.copy(alpha = specularHighlight.alpha * 0.55f),
-        foreground = ColorContrast.blend(
-            resolved.contentColor ?: colorScheme.onSurface,
-            disabledBase,
-            0.32f,
-        ),
-        alternateForeground = colorScheme.onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
-        cornerRadius = 24.dp,
-    )
 }
 
 @Composable
@@ -4087,8 +4067,90 @@ fun ThemedHudChip(
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedBackdropHost = LocalFrostedBackdropHost.current
+    val highContrast = LocalHighContrastEnabled.current
+    val stateTokens = rememberThemedControlStateTokens()
+    val chipInteractionSource = remember { MutableInteractionSource() }
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
+    val densityTokens = resolvedLook.densityTokens
+    val displayLabel = when {
+        resolvedLook.isCommandPromptChrome && isActive -> "> ${label.uppercase()}"
+        pack.uppercaseHeaders -> label.uppercase()
+        else -> label
+    }
+    val effectiveContentDescription = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
+    val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
+        Modifier.semantics(mergeDescendants = true) {
+            if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription
+            if (stateDescription != null) this.stateDescription = stateDescription
+        }
+    } else {
+        Modifier
+    }
+    if (!resolvedLook.chipsEnabled && !recessed && role == Role.Tab) {
+        val hairlineTokens = resolveHairlineChipTabTokens(
+            selected = isActive,
+            enabled = enabled,
+            look = resolvedLook,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+        val interactionSource = remember { MutableInteractionSource() }
+        ThemedHairlineChipTab(
+            onClick = onClick,
+            label = {
+                Text(
+                    text = displayLabel,
+                    style = LocalTextStyle.current.copy(
+                        fontFamily = resolvedLook.hudChipLabelFontFamily,
+                        fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.Medium
+                        },
+                        letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
+                )
+            },
+            modifier = modifier
+                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
+                .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = hairlineTokens.shape,
+                    pointerIcon = PointerIcon.Hand,
+                    stateTokens = stateTokens,
+                    drawBorder = false,
+                ),
+            selected = isActive,
+            enabled = enabled,
+            playInteractionSound = playInteractionSound,
+            leadingIcon = icon?.let { iconVector ->
+                {
+                    Icon(
+                        imageVector = iconVector,
+                        contentDescription = null,
+                        tint = hairlineTokens.contentColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            },
+            interactionSource = interactionSource,
+            tokens = hairlineTokens,
+            minTouchTarget = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+            horizontalPadding = densityTokens.hudChipHorizontalPadding,
+            verticalPadding = densityTokens.menuItemVerticalPadding,
+            trailingContent = trailingContent,
+            sound = UiInteractionSound.TAB_SWITCH,
+            suppressSoundWhenSelected = true,
+            semanticsModifier = semanticsModifier,
+        )
+        return
+    }
     val showStatefulActiveCue = isStateful && isActive
     val resolvedShape: Shape = shape ?: resolvedLook.chipShape
     val recessedColors = if (recessed) cs.hudRecessedOverlayColors(resolvedLook) else null
@@ -4111,6 +4173,7 @@ fun ThemedHudChip(
             colorScheme = cs,
             extra = lp,
             glassEnabled = glassEnabled,
+            highContrast = highContrast,
         )
     }
     val activeCueColor = hudChipActiveBorderColor(
@@ -4118,9 +4181,10 @@ fun ThemedHudChip(
         navChrome = pack.navChrome,
         colorScheme = cs,
         extra = lp,
+        highContrast = highContrast,
     )
     val effectiveBg = if (recessedColors != null) {
-        recessedColors.surface
+        if (enabled) recessedColors.surface else stateTokens.hudDisabledContainerColor
     } else {
         hudChipBackgroundColor(
             pack = pack,
@@ -4131,6 +4195,8 @@ fun ThemedHudChip(
             colorScheme = cs,
             glassEnabled = glassEnabled,
             inFrostedBackdropHost = inFrostedBackdropHost,
+            highContrast = highContrast,
+            stateTokens = stateTokens,
         )
     }
     val chipBorderColor = if (recessedColors != null) {
@@ -4151,6 +4217,7 @@ fun ThemedHudChip(
             colorScheme = cs,
             extra = lp,
             glassEnabled = glassEnabled,
+            highContrast = highContrast,
         )
     }
     val border = if (recessedColors != null) {
@@ -4167,23 +4234,22 @@ fun ThemedHudChip(
             activeCueColor = activeCueColor,
         )
     }
-    val densityTokens = resolvedLook.densityTokens
-    val effectiveBorderColor = if (showStatefulActiveCue && pack.navChrome != NavChrome.TOP_PIVOT) {
-        activeCueColor
-    } else {
-        chipBorderColor
+    val disabledBorderColor = when {
+        recessedColors != null -> stateTokens.hudDisabledBorderColor
+        showStatefulActiveCue && pack.navChrome != NavChrome.TOP_PIVOT -> stateTokens.chipDisabledSelectedBorderColor
+        else -> stateTokens.chipDisabledBorderColor
     }
     val effectiveBorder = if (enabled || border == null) {
         border
     } else {
         resolvedLook.borderStroke(
-            color = effectiveBorderColor.copy(alpha = effectiveBorderColor.alpha * 0.38f),
+            color = disabledBorderColor,
             width = border.width,
         )
     }
     val topPivotBarModifier = if (showStatefulActiveCue && pack.navChrome == NavChrome.TOP_PIVOT) {
         val barHeight = hudChipActiveCueThickness(NavChrome.TOP_PIVOT)
-        val barColor = if (enabled) activeCueColor else activeCueColor.copy(alpha = 0.38f)
+        val barColor = if (enabled) activeCueColor else stateTokens.chipDisabledSelectedBorderColor
         Modifier.drawWithContent {
             drawContent()
             val px = barHeight.toPx()
@@ -4195,11 +4261,6 @@ fun ThemedHudChip(
         }
     } else {
         Modifier
-    }
-    val displayLabel = when {
-        resolvedLook.isCommandPromptChrome && isActive -> "> ${label.uppercase()}"
-        pack.uppercaseHeaders -> label.uppercase()
-        else -> label
     }
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
@@ -4223,9 +4284,12 @@ fun ThemedHudChip(
             onClick()
         }
     }
+    val interactionIndication = LocalIndication.current
     val interactionModifier = when {
         checked != null -> Modifier.audioToggleable(
             value = checked,
+            interactionSource = chipInteractionSource,
+            indication = interactionIndication,
             enabled = enabled,
             role = if (role == Role.Button) Role.Checkbox else role,
             sound = { null },
@@ -4234,6 +4298,8 @@ fun ThemedHudChip(
 
         selected != null || role == Role.Tab || role == Role.RadioButton -> Modifier.audioSelectable(
             selected = isActive,
+            interactionSource = chipInteractionSource,
+            indication = interactionIndication,
             enabled = enabled,
             sound = null,
             onClick = hapticClick,
@@ -4241,20 +4307,13 @@ fun ThemedHudChip(
         )
 
         else -> Modifier.audioClickable(
+            interactionSource = chipInteractionSource,
+            indication = interactionIndication,
             enabled = enabled,
             sound = null,
             onClick = hapticClick,
             role = role,
         )
-    }
-    val effectiveContentDescription = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
-    val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
-        Modifier.semantics(mergeDescendants = true) {
-            if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription
-            if (stateDescription != null) this.stateDescription = stateDescription
-        }
-    } else {
-        Modifier
     }
     val macAquaChipGel = if (!recessed && pack.navChrome == NavChrome.MAC_AQUA && isActive) {
         resolveMacAquaHudChipGel(
@@ -4263,18 +4322,16 @@ fun ThemedHudChip(
             colorScheme = cs,
             specularHighlight = lp.specularHighlight,
             enabled = enabled,
+            highContrast = highContrast,
         )
     } else {
         null
     }
-    val stateTokens = rememberThemedControlStateTokens()
     val effectiveFg = macAquaChipGel?.contentColor
         ?: if (enabled) {
             fg
-        } else if (isActive) {
-            stateTokens.chipDisabledSelectedContentColor
         } else {
-            stateTokens.chipDisabledContentColor
+            stateTokens.hudDisabledContentColor
         }
     val skeuomorphChipElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && enabled) {
         if (isActive) {
@@ -4301,7 +4358,10 @@ fun ThemedHudChip(
             val frostedCornerRadii = resolveHudChipFrostedCornerRadii(pack = pack, shape = resolvedShape)
             Modifier.themedLiquidGlass(
                 cornerRadius = frostedCornerRadii.topStart,
-                alpha = hudChipFrostedGlassAlpha(enabled),
+                alpha = hudChipFrostedGlassAlpha(
+                    enabled = enabled,
+                    hudOverlaySurfaceAlpha = resolvedLook.hudOverlaySurfaceAlpha,
+                ),
                 refractionStrength = 0.8f,
                 borderColor = chipBorderPolicy.rimBorderColor,
                 rimWidth = chipBorderPolicy.rimBorderWidth,
@@ -4351,13 +4411,17 @@ fun ThemedHudChip(
         val glossCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
         Modifier.frutigerAeroGloss(
             cornerRadius = glossCornerRadii.topStart,
-            tint = if (enabled) aeroBaseTint else aeroBaseTint.copy(alpha = 0.38f),
+            tint = if (enabled) aeroBaseTint else stateTokens.hudDisabledContainerColor.copy(alpha = 1f),
             drawRim = chipBorderPolicy.modifierBorder == null,
             cornerRadii = glossCornerRadii,
         )
     } else {
         Modifier
     }
+    val drawInteractiveBorder = pack.navChrome != NavChrome.TOP_PIVOT &&
+        !resolvedLook.retroControlBevel.enabled &&
+        !resolvedLook.usesRetroBevelChrome() &&
+        !resolvedLook.usesSkeuomorphTactileBevel()
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         Row(
@@ -4388,6 +4452,15 @@ fun ThemedHudChip(
                     },
                 )
                 .then(topPivotBarModifier)
+                .themedInteractiveState(
+                    interactionSource = chipInteractionSource,
+                    enabled = enabled,
+                    shape = resolvedShape,
+                    pointerIcon = PointerIcon.Hand,
+                    stateTokens = stateTokens,
+                    borderWidth = resolvedLook.controlBorderWidth,
+                    drawBorder = drawInteractiveBorder,
+                )
                 .padding(
                     horizontal = densityTokens.hudChipHorizontalPadding,
                     vertical = densityTokens.menuItemVerticalPadding,
@@ -4614,21 +4687,22 @@ fun ThemedSectionTitle(
         }
         when (sectionChrome.dividerKind) {
             SectionTitleDividerKind.ART_DECO_RULE -> {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 ArtDecoRuleHeaderDivider(
                     metallic = LocalLinkpoint.current.metallic,
                     fallbackAccent = titleColor,
                     showSteppedTicks = true,
+                    surfaceBackground = cs.surface,
                 )
             }
 
             SectionTitleDividerKind.DOUBLE_EDITORIAL -> {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
             }
 
             SectionTitleDividerKind.SINGLE -> {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SINGLE)
             }
 
@@ -4659,6 +4733,7 @@ fun ThemedArtDecoRuleHeader(
                 stepOuterLength = 8.dp,
                 stepInnerLength = 4.dp,
                 stepInset = 2.5.dp,
+                surfaceBackground = cs.surface,
             )
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -4667,6 +4742,7 @@ fun ThemedArtDecoRuleHeader(
             metallic = metallic,
             fallbackAccent = cs.primary,
             showSteppedTicks = true,
+            surfaceBackground = cs.surface,
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -4696,6 +4772,7 @@ fun ThemedArtDecoRuleHeader(
             metallic = metallic,
             fallbackAccent = cs.primary,
             showSteppedTicks = false,
+            surfaceBackground = cs.surface,
         )
     }
 }
@@ -4948,6 +5025,11 @@ data class ArtDecoMetallicStyle(
  * Pure, JVM-testable resolver translating a palette's [MetallicEffect] into Art Deco chrome
  * colors and gradient stops, degrading gracefully to solid accent gold when [reducedMotion]
  * or [highContrast] is enabled, or to solid [fallbackAccent] when [isFocused] is `false`.
+ *
+ * When [surfaceBackground] is non-null (and specified), `solidColor`, `subtleColor` (after
+ * compositing its preferred alpha over [surfaceBackground]), and every stop in `gradientStops`
+ * are calibrated to opaque colors meeting [ColorContrast.WCAG_AA_CHROME] (3.0:1) in standard
+ * mode or [ColorContrast.WCAG_AA_TEXT] (4.5:1) when [highContrast] is `true`.
  */
 fun resolveArtDecoMetallicStyle(
     metallic: MetallicEffect?,
@@ -4955,45 +5037,67 @@ fun resolveArtDecoMetallicStyle(
     reducedMotion: Boolean = false,
     highContrast: Boolean = false,
     isFocused: Boolean = true,
+    surfaceBackground: Color? = null,
 ): ArtDecoMetallicStyle {
+    val calibrationSurface = surfaceBackground?.takeIf { it != Color.Unspecified }?.copy(alpha = 1f)
+    val contrastFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
+    fun calibrate(color: Color): Color = if (calibrationSurface != null) {
+        ColorContrast.ensureMinContrast(
+            fg = ColorContrast.compositeOver(color, calibrationSurface),
+            bg = calibrationSurface,
+            minRatio = contrastFloor,
+        )
+    } else {
+        color
+    }
+
     val active = metallic?.takeIf { it.enabled && isFocused }
     if (active == null) {
+        val solidColor = calibrate(fallbackAccent)
+        val rawSubtle = if (highContrast) {
+            fallbackAccent
+        } else {
+            fallbackAccent.copy(alpha = (fallbackAccent.alpha * 0.55f).coerceIn(0f, 1f))
+        }
+        val subtleColor = if (highContrast) solidColor else calibrate(rawSubtle)
         return ArtDecoMetallicStyle(
             useGradient = false,
-            solidColor = fallbackAccent,
-            subtleColor = if (highContrast) fallbackAccent else fallbackAccent.copy(alpha = (fallbackAccent.alpha * 0.55f).coerceIn(0f, 1f)),
-            gradientStops = listOf(fallbackAccent),
+            solidColor = solidColor,
+            subtleColor = subtleColor,
+            gradientStops = listOf(solidColor),
             variant = null,
             intensity = 0f,
         )
     }
 
     val clampedIntensity = active.intensity.coerceIn(0f, 1f)
-    val baseColor = Color(active.gradient.base)
-    val shadowColor = Color(active.gradient.shadow)
-    val highlightColor = Color(active.gradient.highlight)
-    val shimmerColor = Color(active.gradient.shimmer)
+    val rawBaseColor = Color(active.gradient.base)
+    val baseColor = calibrate(rawBaseColor)
     val useGradient = !reducedMotion && !highContrast && clampedIntensity > 0f
     val stops = if (useGradient) {
         listOf(
-            shadowColor,
+            calibrate(Color(active.gradient.shadow)),
             baseColor,
-            highlightColor,
-            shimmerColor,
+            calibrate(Color(active.gradient.highlight)),
+            calibrate(Color(active.gradient.shimmer)),
             baseColor,
         )
     } else {
         listOf(baseColor)
     }
+    val subtleColor = if (highContrast) {
+        baseColor
+    } else {
+        val preferredSubtle = rawBaseColor.copy(
+            alpha = (0.45f + 0.35f * clampedIntensity).coerceIn(0.45f, 0.85f),
+        )
+        calibrate(preferredSubtle)
+    }
 
     return ArtDecoMetallicStyle(
         useGradient = useGradient,
         solidColor = baseColor,
-        subtleColor = if (highContrast) {
-            baseColor
-        } else {
-            baseColor.copy(alpha = (0.45f + 0.35f * clampedIntensity).coerceIn(0.45f, 0.85f))
-        },
+        subtleColor = subtleColor,
         gradientStops = stops,
         variant = active.variant,
         intensity = clampedIntensity,
@@ -5001,24 +5105,13 @@ fun resolveArtDecoMetallicStyle(
 }
 
 /**
- * Returns `true` when Android's system high-contrast mode (API 34+ `UiModeManager.contrast`)
- * is active (`>= 0.5f`). Falls back safely to `false` on older APIs or preview/test hosts.
+ * Returns `true` when high-contrast mode is active for the current composition by reading
+ * [LocalHighContrastEnabled.current] provided by [app.linkpoint.viewer.theme.LinkpointTheme]
+ * (covering both in-app overrides and live API 34+ `UiModeManager` contrast updates).
+ * Falls back safely to `false` outside `LinkpointTheme` or in previews.
  */
 @Composable
-fun rememberHighContrastEnabled(): Boolean {
-    if (LocalInspectionMode.current) return false
-    val context = LocalContext.current
-    return remember(context) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            runCatching {
-                val uiModeManager = context.getSystemService(UiModeManager::class.java)
-                (uiModeManager?.contrast ?: 0f) >= 0.5f
-            }.getOrDefault(false)
-        } else {
-            false
-        }
-    }
-}
+fun rememberHighContrastEnabled(): Boolean = LocalHighContrastEnabled.current
 
 /**
  * Draws a thin (1-2 dp) Art Deco geometric stepped corner frame with metallic gold hairline
@@ -5060,16 +5153,18 @@ fun Modifier.artDecoSteppedFrame(
     stepInset: Dp = 3.dp,
     isFocused: Boolean = true,
     drawOuterPerimeter: Boolean = true,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surface,
 ): Modifier {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
-    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused) {
+    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused, surfaceBackground) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
             fallbackAccent = fallbackAccent,
             reducedMotion = reducedMotion,
             highContrast = highContrast,
             isFocused = isFocused,
+            surfaceBackground = surfaceBackground,
         )
     }
     return artDecoSteppedFrame(
@@ -5099,16 +5194,14 @@ private fun DrawScope.drawArtDecoSteppedFrame(
     val outerPx = outerStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
     val bracketPx = bracketStrokeWidth.toPx().coerceIn(1f, 2.dp.toPx())
     val brush = style.strokeBrush(size)
-    val subtleBrush = if (style.useGradient) brush else SolidColor(style.subtleColor)
 
-    // 1. Thin outer hairline perimeter
+    // 1. Thin outer hairline perimeter using calibrated subtleColor at full alpha
     if (drawOuterPerimeter) {
         val halfOuter = outerPx / 2f
         drawRect(
-            brush = subtleBrush,
+            color = style.subtleColor,
             topLeft = Offset(halfOuter, halfOuter),
             size = Size((w - outerPx).coerceAtLeast(1f), (h - outerPx).coerceAtLeast(1f)),
-            alpha = if (style.useGradient) 0.72f else 1f,
             style = Stroke(width = outerPx),
         )
     }
@@ -5170,16 +5263,18 @@ fun ArtDecoRuleHeaderDivider(
     fallbackAccent: Color = MaterialTheme.colorScheme.primary,
     showSteppedTicks: Boolean = true,
     isFocused: Boolean = true,
+    surfaceBackground: Color = MaterialTheme.colorScheme.surface,
 ) {
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
     val highContrast = rememberHighContrastEnabled()
-    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused) {
+    val style = remember(metallic, fallbackAccent, reducedMotion, highContrast, isFocused, surfaceBackground) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
             fallbackAccent = fallbackAccent,
             reducedMotion = reducedMotion,
             highContrast = highContrast,
             isFocused = isFocused,
+            surfaceBackground = surfaceBackground,
         )
     }
     Canvas(
@@ -5204,14 +5299,13 @@ fun ArtDecoRuleHeaderDivider(
             strokeWidth = primaryStroke,
         )
 
-        // Inset lower stepped hairline
+        // Inset lower stepped hairline using calibrated subtleColor at full alpha
         val stepInset = if (showSteppedTicks) 8.dp.toPx().coerceAtMost(w * 0.15f) else 0f
         drawLine(
-            brush = brush,
+            color = style.subtleColor,
             start = Offset(stepInset, bottomY),
             end = Offset((w - stepInset).coerceAtLeast(stepInset), bottomY),
             strokeWidth = secondaryStroke,
-            alpha = if (style.useGradient) 0.78f else 0.85f,
         )
 
         if (showSteppedTicks && stepInset >= 3f) {

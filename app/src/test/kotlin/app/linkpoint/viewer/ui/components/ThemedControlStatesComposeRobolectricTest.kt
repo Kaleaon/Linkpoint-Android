@@ -2,7 +2,9 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,24 +30,30 @@ import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -61,7 +69,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.inventory.LinkMatch
@@ -71,6 +82,9 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -83,6 +97,8 @@ import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.ChangeThumbnailActionRow
 import app.linkpoint.viewer.ui.ReplaceAffectedRow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -645,17 +661,53 @@ class ThemedControlStatesComposeRobolectricTest {
     @Test
     fun resolveThemedClickableSurfaceColorsUsesSharedDisabledAlphaToken() {
         val enabledBorder = BorderStroke(1.dp, Color(0xFF336699))
+        val surface = Color(0xFF121212)
+        val container = Color(0xFF222222)
         val disabledColors = resolveThemedClickableSurfaceColors(
             enabled = false,
-            color = Color(0xFF222222),
+            color = container,
             contentColor = Color(0xFFEEEEEE),
             border = enabledBorder,
+            highContrast = false,
+            surfaceColor = surface,
         )
-        val expectedAlpha = Color.White.copy(alpha = ThemedControlStateTokens.DISABLED_ALPHA).alpha
-        assertEquals(expectedAlpha, disabledColors.containerColor.alpha, 0.0001f)
-        assertEquals(expectedAlpha, disabledColors.contentColor.alpha, 0.0001f)
+        assertEquals(
+            ColorContrast.blend(surface, container, ThemedControlStateTokens.DISABLED_ALPHA),
+            disabledColors.containerColor,
+        )
+        assertEquals(1f, disabledColors.contentColor.alpha, 0.0001f)
+        assertTrue(
+            ColorContrast.contrastRatio(disabledColors.contentColor, disabledColors.containerColor) >= ColorContrast.WCAG_AA_CHROME,
+        )
         val disabledBorderColor = (disabledColors.border?.brush as? SolidColor)?.value
-        assertEquals(expectedAlpha, disabledBorderColor?.alpha ?: 0f, 0.0001f)
+        assertNotNull(disabledBorderColor)
+        assertTrue(
+            ColorContrast.contrastRatio(requireNotNull(disabledBorderColor), disabledColors.containerColor) >=
+                ThemedControlStateTokens.DISABLED_BORDER_MIN_CONTRAST,
+        )
+
+        val highContrastDisabled = resolveThemedClickableSurfaceColors(
+            enabled = false,
+            color = container,
+            contentColor = Color(0xFFEEEEEE),
+            border = enabledBorder,
+            highContrast = true,
+            surfaceColor = surface,
+        )
+        assertEquals(
+            ColorContrast.blend(surface, container, ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA),
+            highContrastDisabled.containerColor,
+        )
+        assertTrue(
+            ColorContrast.contrastRatio(highContrastDisabled.contentColor, highContrastDisabled.containerColor) >=
+                ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR,
+        )
+        val hcBorderColor = (highContrastDisabled.border?.brush as? SolidColor)?.value
+        assertNotNull(hcBorderColor)
+        assertTrue(
+            ColorContrast.contrastRatio(requireNotNull(hcBorderColor), highContrastDisabled.containerColor) >=
+                ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR,
+        )
     }
 
     @Test
@@ -1020,6 +1072,145 @@ class ThemedControlStatesComposeRobolectricTest {
         assertEquals(1, assistClicks)
         assertEquals(0, decorativeClicks)
         assertEquals(0, disabledClicks)
+    }
+
+    @Test
+    fun swissGridThemedHudChipRoutesNonRecessedTabsToHairlineAndPreservesRecessedAndButtons() {
+        var selectedTab by mutableStateOf("sign_in")
+        var recessedClicks = 0
+        var buttonClicks = 0
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedScheme by mutableStateOf<androidx.compose.material3.ColorScheme?>(null)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalUiAudioFeedback provides { sound -> capturedSounds.add(sound) },
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first { it.light },
+                    layout = LayoutPacks.SWISS,
+                ) {
+                    capturedLook = LocalLinkpointLook.current
+                    capturedScheme = MaterialTheme.colorScheme
+                    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                        ThemedHudChip(
+                            label = "Sign In",
+                            icon = Icons.Filled.Search,
+                            selected = selectedTab == "sign_in",
+                            role = Role.Tab,
+                            contentDescription = "Sign In Tab",
+                            stateDescription = if (selectedTab == "sign_in") "Active" else "Inactive",
+                            onClick = { selectedTab = "sign_in" },
+                            trailingContent = {
+                                Text("3", modifier = Modifier.testTag("swiss_hud_tab_badge"))
+                            },
+                            modifier = Modifier.testTag("swiss_hud_tab_signin"),
+                        )
+                        ThemedHudChip(
+                            label = "Splash",
+                            selected = selectedTab == "splash",
+                            role = Role.Tab,
+                            onClick = { selectedTab = "splash" },
+                            modifier = Modifier.testTag("swiss_hud_tab_splash"),
+                        )
+                        ThemedHudChip(
+                            label = "HUD Overlay",
+                            selected = false,
+                            role = Role.Tab,
+                            recessed = true,
+                            onClick = { recessedClicks++ },
+                            modifier = Modifier.testTag("swiss_hud_recessed_tab"),
+                        )
+                        ThemedHudChip(
+                            label = "Action",
+                            role = Role.Button,
+                            onClick = { buttonClicks++ },
+                            modifier = Modifier.testTag("swiss_hud_button"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val look = requireNotNull(capturedLook)
+        val cs = requireNotNull(capturedScheme)
+        assertFalse("Swiss Grid must have chipsEnabled == false", look.chipsEnabled)
+
+        val selectedTokens = resolveHairlineChipTabTokens(
+            selected = true,
+            enabled = true,
+            look = look,
+            colorScheme = cs,
+        )
+        assertEquals(Color.Transparent, selectedTokens.containerColor)
+        assertEquals(RectangleShape, selectedTokens.shape)
+        assertEquals(look.chipActiveContainer, selectedTokens.underlineColor)
+
+        // Non-recessed Role.Tab renders hairline tab with badge, semantics, bold selected text, and >= 48dp target.
+        val signInNode = composeRule.onNodeWithTag("swiss_hud_tab_signin")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Tab, signInNode.config.getOrNull(SemanticsProperties.Role))
+        assertEquals(listOf("Sign In Tab"), signInNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertEquals("Active", signInNode.config.getOrNull(SemanticsProperties.StateDescription))
+        val _ = composeRule.onNodeWithTag("swiss_hud_tab_badge", useUnmergedTree = true).assertIsDisplayed()
+
+        val selectedTextLayouts = mutableListOf<TextLayoutResult>()
+        val selectedTextAction = composeRule.onNodeWithText("Sign In", useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue(selectedTextAction.action?.invoke(selectedTextLayouts) == true)
+        assertEquals(FontWeight.Bold, selectedTextLayouts.first().layoutInput.style.fontWeight)
+
+        val unselectedTextLayouts = mutableListOf<TextLayoutResult>()
+        val unselectedTextAction = composeRule.onNodeWithText("Splash", useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue(unselectedTextAction.action?.invoke(unselectedTextLayouts) == true)
+        assertEquals(FontWeight.Medium, unselectedTextLayouts.first().layoutInput.style.fontWeight)
+
+        // Audio: re-tapping selected tab stays silent; switching tab emits TAB_SWITCH.
+        capturedSounds.clear()
+        val _ = composeRule.onNodeWithTag("swiss_hud_tab_signin").performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<UiInteractionSound>(), capturedSounds)
+
+        val _ = composeRule.onNodeWithTag("swiss_hud_tab_splash").performClick()
+        composeRule.waitForIdle()
+        assertEquals("splash", selectedTab)
+        assertEquals(listOf(UiInteractionSound.TAB_SWITCH), capturedSounds)
+
+        // Recessed Role.Tab and Role.Button keep boxed chip styling (SemiBold inactive text, non-transparent containers).
+        val recessedLayouts = mutableListOf<TextLayoutResult>()
+        val recessedAction = composeRule.onNodeWithText("HUD Overlay", useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
+        assertTrue(recessedAction.action?.invoke(recessedLayouts) == true)
+        assertEquals(FontWeight.SemiBold, recessedLayouts.first().layoutInput.style.fontWeight)
+        val _ = composeRule.onNodeWithTag("swiss_hud_recessed_tab")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, recessedClicks)
+
+        val buttonNode = composeRule.onNodeWithTag("swiss_hud_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .fetchSemanticsNode()
+        assertEquals(Role.Button, buttonNode.config.getOrNull(SemanticsProperties.Role))
+        val buttonBg = hudChipBackgroundColor(
+            pack = LayoutPacks.SWISS,
+            isActive = false,
+            enabled = true,
+            activeBaseBg = cs.primary,
+            resolvedLook = look,
+            colorScheme = cs,
+        )
+        assertTrue("Non-tab button chip must retain non-transparent container fill", buttonBg != Color.Transparent)
+        val _ = composeRule.onNodeWithTag("swiss_hud_button").performClick()
+        assertEquals(1, buttonClicks)
     }
 
     @Test
@@ -1843,5 +2034,1009 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, fixedSelected)
         assertEquals(1, scrollableSelected)
+    }
+
+    private data class CapturedInteractiveOverlayDraw(
+        val shape: Shape?,
+        val drawBorder: Boolean?,
+    )
+
+    private fun collectModifierInfosForTag(tag: String): List<androidx.compose.ui.layout.ModifierInfo> {
+        val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+        return node.layoutInfo.getModifierInfo()
+    }
+
+    private fun collectPointerHoverIcons(tag: String): List<PointerIcon> = collectModifierInfosForTag(tag).mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "PointerHoverIconModifierElement") return@mapNotNull null
+        val iconField = mod.javaClass.declaredFields.firstOrNull { it.name == "icon" } ?: return@mapNotNull null
+        iconField.isAccessible = true
+        iconField.get(mod) as? PointerIcon
+    }
+
+    private fun hasHoverableElement(tag: String): Boolean = collectModifierInfosForTag(tag).any { it.modifier.javaClass.simpleName == "HoverableElement" }
+
+    private fun collectInteractiveOverlayDraws(tag: String): List<CapturedInteractiveOverlayDraw> = collectModifierInfosForTag(tag).mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "DrawWithContentElement") return@mapNotNull null
+        val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@mapNotNull null
+        onDrawField.isAccessible = true
+        val lambda = onDrawField.get(mod) ?: return@mapNotNull null
+        var capturedShape: Shape? = null
+        var capturedDrawBorder: Boolean? = null
+        var hasVisuals = false
+        lambda.javaClass.declaredFields.forEach { field ->
+            field.isAccessible = true
+            val value = field.get(lambda)
+            when {
+                value is Shape -> capturedShape = value
+
+                value is Boolean && (field.name.contains("drawBorder") || field.type == java.lang.Boolean.TYPE) ->
+                    capturedDrawBorder = value
+
+                value?.javaClass?.simpleName == "InteractiveStateVisuals" -> hasVisuals = true
+            }
+        }
+        if (hasVisuals) {
+            CapturedInteractiveOverlayDraw(shape = capturedShape, drawBorder = capturedDrawBorder)
+        } else {
+            null
+        }
+    }
+
+    @Test
+    fun pressHairlineChipAndBorderlessTabsSuppressBoxHoverBordersAndAlignOverlayShape() {
+        val tabPacks = listOf(
+            LayoutPacks.PRESS,
+            LayoutPacks.SWISS,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.METRO,
+            LayoutPacks.WIN95,
+            LayoutPacks.SKEUOMORPH,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.TERMINAL,
+        )
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        val enabledChipInteraction = MutableInteractionSource()
+        val disabledChipInteraction = MutableInteractionSource()
+        val enabledTabInteraction = MutableInteractionSource()
+        val disabledTabInteraction = MutableInteractionSource()
+        lateinit var scope: CoroutineScope
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    ThemedChip(
+                        onClick = {},
+                        selected = true,
+                        enabled = true,
+                        interactionSource = enabledChipInteraction,
+                        label = { Text("Press Hairline Chip") },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("press_hairline_chip_enabled"),
+                    )
+                    ThemedChip(
+                        onClick = {},
+                        selected = true,
+                        enabled = false,
+                        interactionSource = disabledChipInteraction,
+                        label = { Text("Press Disabled Chip") },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("press_hairline_chip_disabled"),
+                    )
+                    ThemedTabRow(selectedTabIndex = 0) {
+                        ThemedTab(
+                            selected = true,
+                            onClick = {},
+                            enabled = true,
+                            text = { Text("Enabled Tab") },
+                            interactionSource = enabledTabInteraction,
+                            modifier = Modifier.testTag("interactive_tab_enabled"),
+                        )
+                        ThemedTab(
+                            selected = false,
+                            onClick = {},
+                            enabled = false,
+                            text = { Text("Disabled Tab") },
+                            interactionSource = disabledTabInteraction,
+                            modifier = Modifier.testTag("interactive_tab_disabled"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Press hairline chip (!chipsEnabled): RectangleShape overlay, drawBorder=false, PointerIcon.Hand.
+        assertEquals(
+            "Enabled Press hairline chip must attach PointerIcon.Hand",
+            listOf(PointerIcon.Hand),
+            collectPointerHoverIcons("press_hairline_chip_enabled"),
+        )
+        assertTrue(
+            "Disabled Press hairline chip must not attach a pointer hover icon",
+            collectPointerHoverIcons("press_hairline_chip_disabled").isEmpty(),
+        )
+        assertTrue(
+            "Resting Press hairline chip must not attach interactive overlay draw",
+            collectInteractiveOverlayDraws("press_hairline_chip_enabled").isEmpty(),
+        )
+
+        val chipHover = HoverInteraction.Enter()
+        val disabledChipHover = HoverInteraction.Enter()
+        scope.launch {
+            enabledChipInteraction.emit(chipHover)
+            disabledChipInteraction.emit(disabledChipHover)
+        }
+        composeRule.waitForIdle()
+
+        val hoveredChipDraws = collectInteractiveOverlayDraws("press_hairline_chip_enabled")
+        assertEquals("Hovered Press hairline chip must attach one interactive overlay", 1, hoveredChipDraws.size)
+        assertEquals("Hovered Press hairline chip overlay must use RectangleShape", RectangleShape, hoveredChipDraws.single().shape)
+        assertEquals("Hovered Press hairline chip must disable 4-sided box border", false, hoveredChipDraws.single().drawBorder)
+        assertTrue(
+            "Disabled Press hairline chip must stay inert on hover",
+            collectInteractiveOverlayDraws("press_hairline_chip_disabled").isEmpty(),
+        )
+
+        val chipPress = PressInteraction.Press(Offset.Zero)
+        scope.launch { enabledChipInteraction.emit(chipPress) }
+        composeRule.waitForIdle()
+        val pressedChipDraws = collectInteractiveOverlayDraws("press_hairline_chip_enabled")
+        assertEquals("Pressed Press hairline chip must attach one interactive overlay", 1, pressedChipDraws.size)
+        assertEquals("Pressed Press hairline chip overlay must use RectangleShape", RectangleShape, pressedChipDraws.single().shape)
+        assertEquals("Pressed Press hairline chip must disable 4-sided box border", false, pressedChipDraws.single().drawBorder)
+
+        scope.launch {
+            enabledChipInteraction.emit(PressInteraction.Release(chipPress))
+            enabledChipInteraction.emit(HoverInteraction.Exit(chipHover))
+            disabledChipInteraction.emit(HoverInteraction.Exit(disabledChipHover))
+        }
+        composeRule.waitForIdle()
+
+        // 2. ThemedTab across borderless (TEXT/PIVOT), bevel, and boxed FILL packs.
+        for (pack in tabPacks) {
+            activePack = pack
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "${pack.key} enabled ThemedTab must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                collectPointerHoverIcons("interactive_tab_enabled"),
+            )
+            assertTrue(
+                "${pack.key} disabled ThemedTab must not attach pointer hover icon",
+                collectPointerHoverIcons("interactive_tab_disabled").isEmpty(),
+            )
+
+            val tabHover = HoverInteraction.Enter()
+            val disabledTabHover = HoverInteraction.Enter()
+            scope.launch {
+                enabledTabInteraction.emit(tabHover)
+                disabledTabInteraction.emit(disabledTabHover)
+            }
+            composeRule.waitForIdle()
+
+            val expectedDrawBorder = pack == LayoutPacks.M3_EXPRESSIVE || pack == LayoutPacks.TERMINAL
+            val tabDraws = collectInteractiveOverlayDraws("interactive_tab_enabled")
+            assertEquals("${pack.key} hovered ThemedTab must attach one interactive overlay", 1, tabDraws.size)
+            assertEquals(
+                "${pack.key} hovered ThemedTab drawBorder mismatch",
+                expectedDrawBorder,
+                tabDraws.single().drawBorder,
+            )
+            assertTrue(
+                "${pack.key} disabled ThemedTab must stay inert on hover",
+                collectInteractiveOverlayDraws("interactive_tab_disabled").isEmpty(),
+            )
+
+            scope.launch {
+                enabledTabInteraction.emit(HoverInteraction.Exit(tabHover))
+                disabledTabInteraction.emit(HoverInteraction.Exit(disabledTabHover))
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun themedSegmentedSelectorWiresHoverOverlayAndPointerIconWithBorderlessTabPolicy() {
+        val selectorPacks = listOf(
+            LayoutPacks.PRESS,
+            LayoutPacks.METRO,
+            LayoutPacks.WIN95,
+            LayoutPacks.SKEUOMORPH,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.TERMINAL,
+        )
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        var selectedOption by mutableStateOf("friends")
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    ThemedSegmentedSelector(
+                        options = listOf(
+                            ThemedSegmentedOption(
+                                value = "friends",
+                                label = "Friends",
+                                enabled = true,
+                                testTag = "seg_opt_enabled",
+                            ),
+                            ThemedSegmentedOption(
+                                value = "groups",
+                                label = "Groups",
+                                enabled = false,
+                                testTag = "seg_opt_disabled",
+                            ),
+                        ),
+                        selectedValue = selectedOption,
+                        onSelect = { selectedOption = it },
+                    )
+                }
+            }
+        }
+
+        for (pack in selectorPacks) {
+            activePack = pack
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val expectedDrawBorder = pack == LayoutPacks.M3_EXPRESSIVE || pack == LayoutPacks.TERMINAL
+
+            assertTrue(
+                "${pack.key} enabled segment must attach HoverableElement",
+                hasHoverableElement("seg_opt_enabled"),
+            )
+            assertEquals(
+                "${pack.key} enabled segment must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                collectPointerHoverIcons("seg_opt_enabled"),
+            )
+            assertFalse(
+                "${pack.key} disabled segment must not attach HoverableElement",
+                hasHoverableElement("seg_opt_disabled"),
+            )
+            assertTrue(
+                "${pack.key} disabled segment must not attach pointer hover icon",
+                collectPointerHoverIcons("seg_opt_disabled").isEmpty(),
+            )
+            assertTrue(
+                "${pack.key} resting enabled segment must not attach interactive overlay draw",
+                collectInteractiveOverlayDraws("seg_opt_enabled").isEmpty(),
+            )
+
+            val _ = composeRule.onNodeWithTag("seg_opt_enabled").performMouseInput {
+                enter(center)
+            }
+            composeRule.waitForIdle()
+
+            val hoveredDraws = collectInteractiveOverlayDraws("seg_opt_enabled")
+            assertEquals("${pack.key} hovered segment must attach one interactive overlay", 1, hoveredDraws.size)
+            assertEquals(
+                "${pack.key} hovered segment overlay shape must match segShape",
+                look.segShape,
+                hoveredDraws.single().shape,
+            )
+            assertEquals(
+                "${pack.key} hovered segment drawBorder mismatch",
+                expectedDrawBorder,
+                hoveredDraws.single().drawBorder,
+            )
+
+            val _ = composeRule.onNodeWithTag("seg_opt_enabled").performMouseInput {
+                exit()
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "${pack.key} segment must clear interactive overlay after pointer exit",
+                collectInteractiveOverlayDraws("seg_opt_enabled").isEmpty(),
+            )
+
+            val _ = composeRule.onNodeWithTag("seg_opt_disabled").performMouseInput {
+                enter(center)
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "${pack.key} disabled segment must remain visually inert on hover",
+                collectInteractiveOverlayDraws("seg_opt_disabled").isEmpty(),
+            )
+            val _ = composeRule.onNodeWithTag("seg_opt_disabled").performMouseInput {
+                exit()
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun rememberThemedControlStateTokensCalibratesForFrostedHostsAndHonorsGlassEffectsToggle() {
+        var layoutPack by mutableStateOf(LayoutPacks.LIQUID_GLASS)
+        var glassEnabled by mutableStateOf(true)
+        var inFrostedHost by mutableStateOf(true)
+
+        var observedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
+        var expectedFrosted by mutableStateOf<ThemedControlStateTokens?>(null)
+        var expectedOpaque by mutableStateOf<ThemedControlStateTokens?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.requireByKey("aero"),
+                layout = layoutPack,
+            ) {
+                CompositionLocalProvider(
+                    LocalGlassEffectsEnabled provides glassEnabled,
+                    LocalFrostedBackdropHost provides inFrostedHost,
+                ) {
+                    val look = LocalLinkpointLook.current
+                    val cs = MaterialTheme.colorScheme
+                    val lp = LocalLinkpoint.current
+                    observedTokens = rememberThemedControlStateTokens()
+                    expectedFrosted = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = lp.trackFill,
+                        highContrast = false,
+                        frostedBackdrop = true,
+                        isLight = lp.isLight,
+                        specularHighlight = lp.specularHighlight,
+                    )
+                    expectedOpaque = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = lp.trackFill,
+                        highContrast = false,
+                        frostedBackdrop = false,
+                        isLight = lp.isLight,
+                        specularHighlight = lp.specularHighlight,
+                    )
+                }
+            }
+        }
+
+        // 1. Frosted pack + frosted host + glass enabled -> frosted-calibrated tokens.
+        composeRule.waitForIdle()
+        assertEquals(
+            "Frosted host with LocalGlassEffectsEnabled=true must return frosted-calibrated tokens",
+            expectedFrosted,
+            observedTokens,
+        )
+
+        // 2. Frosted pack + glass disabled -> opaque-calibrated tokens even inside frosted host.
+        glassEnabled = false
+        composeRule.waitForIdle()
+        assertEquals(
+            "LocalGlassEffectsEnabled=false must return opaque-calibrated tokens",
+            expectedOpaque,
+            observedTokens,
+        )
+
+        // 3. Frosted pack outside explicit frosted host + glass enabled -> frosted-calibrated tokens.
+        glassEnabled = true
+        inFrostedHost = false
+        composeRule.waitForIdle()
+        assertEquals(
+            "SurfaceTreatment.FROSTED with LocalGlassEffectsEnabled=true must return frosted-calibrated tokens",
+            expectedFrosted,
+            observedTokens,
+        )
+
+        // 4. Opaque pack outside frosted host + glass enabled -> opaque-calibrated tokens.
+        layoutPack = LayoutPacks.SWISS
+        inFrostedHost = false
+        glassEnabled = true
+        composeRule.waitForIdle()
+        assertEquals(
+            "Opaque layout pack outside frosted host must return opaque-calibrated tokens",
+            expectedOpaque,
+            observedTokens,
+        )
+
+        // 5. Opaque pack inside explicit frosted host + glass enabled -> frosted-calibrated tokens.
+        inFrostedHost = true
+        composeRule.waitForIdle()
+        assertEquals(
+            "Explicit LocalFrostedBackdropHost=true with LocalGlassEffectsEnabled=true must return frosted-calibrated tokens",
+            expectedFrosted,
+            observedTokens,
+        )
+
+        // 6. Opaque pack inside explicit frosted host + glass disabled -> opaque-calibrated tokens.
+        glassEnabled = false
+        composeRule.waitForIdle()
+        assertEquals(
+            "Explicit LocalFrostedBackdropHost=true with LocalGlassEffectsEnabled=false must return opaque-calibrated tokens",
+            expectedOpaque,
+            observedTokens,
+        )
+    }
+
+    private fun layoutChildrenOf(info: androidx.compose.ui.layout.LayoutInfo): List<androidx.compose.ui.layout.LayoutInfo> {
+        val method = info.javaClass.methods.firstOrNull {
+            (it.name == "getChildren" || it.name.startsWith("getChildren$")) && it.parameterCount == 0
+        }
+        val raw = method?.invoke(info) as? List<*> ?: return emptyList()
+        return raw.filterIsInstance<androidx.compose.ui.layout.LayoutInfo>()
+    }
+
+    private fun extractInteractiveOverlayDraws(
+        modifiers: List<androidx.compose.ui.layout.ModifierInfo>,
+    ): List<CapturedInteractiveOverlayDraw> = modifiers.mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "DrawWithContentElement") return@mapNotNull null
+        val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@mapNotNull null
+        onDrawField.isAccessible = true
+        val lambda = onDrawField.get(mod) ?: return@mapNotNull null
+        var capturedShape: Shape? = null
+        var capturedDrawBorder: Boolean? = null
+        var hasVisuals = false
+        lambda.javaClass.declaredFields.forEach { field ->
+            field.isAccessible = true
+            val value = field.get(lambda)
+            when {
+                value is Shape -> capturedShape = value
+
+                value is Boolean && (field.name.contains("drawBorder") || field.type == java.lang.Boolean.TYPE) ->
+                    capturedDrawBorder = value
+
+                value?.javaClass?.simpleName == "InteractiveStateVisuals" -> hasVisuals = true
+            }
+        }
+        if (hasVisuals) {
+            CapturedInteractiveOverlayDraw(shape = capturedShape, drawBorder = capturedDrawBorder)
+        } else {
+            null
+        }
+    }
+
+    private fun collectDescendantInteractiveOverlayDraws(tag: String): List<CapturedInteractiveOverlayDraw> {
+        val root = composeRule.onNodeWithTag(tag).fetchSemanticsNode().layoutInfo
+        val results = mutableListOf<CapturedInteractiveOverlayDraw>()
+        val queue = ArrayDeque<androidx.compose.ui.layout.LayoutInfo>()
+        layoutChildrenOf(root).forEach { queue.add(it) }
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            results += extractInteractiveOverlayDraws(current.getModifierInfo())
+            layoutChildrenOf(current).forEach { queue.add(it) }
+        }
+        return results
+    }
+
+    private fun resolveRenderedTextColor(text: String): Color {
+        val node = composeRule.onNodeWithText(text, useUnmergedTree = true).fetchSemanticsNode()
+        val action = node.config.getOrNull(SemanticsActions.GetTextLayoutResult)
+        val results = mutableListOf<TextLayoutResult>()
+        val _ = action?.action?.invoke(results)
+        return requireNotNull(results.firstOrNull()) {
+            "Expected TextLayoutResult for '$text'"
+        }.layoutInput.style.color
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun toggleRowsWireInteractiveStateIndicatorFlagsAndDisabledTokensAcrossThemeFamilies() {
+        val themePairs = listOf(
+            "cyber_ice" to "m3_expressive",
+            "paper" to "editorial",
+            "noir" to "brutalist",
+            "aero" to "liquid_glass",
+            "win95_classic" to "win95",
+        )
+        var activePair by mutableStateOf(themePairs.first())
+        var switchChecked by mutableStateOf(false)
+        var checkboxChecked by mutableStateOf(false)
+        var radioSelected by mutableStateOf(false)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+        var capturedTokens by mutableStateOf<ThemedControlStateTokens?>(null)
+        var capturedOnSurface by mutableStateOf(Color.Unspecified)
+        var capturedOnSurfaceVariant by mutableStateOf(Color.Unspecified)
+        var capturedSurface by mutableStateOf(Color.Unspecified)
+
+        composeRule.setContent {
+            val (paletteKey, packKey) = activePair
+            LinkpointTheme(
+                palette = Palettes.requireByKey(paletteKey),
+                layout = LayoutPacks.byKey(packKey),
+            ) {
+                val look = LocalLinkpointLook.current
+                val cs = MaterialTheme.colorScheme
+                capturedLook = look
+                capturedTokens = rememberThemedControlStateTokens()
+                capturedOnSurface = cs.onSurface
+                capturedOnSurfaceVariant = cs.onSurfaceVariant
+                capturedSurface = cs.surface
+
+                Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
+                    ThemedSwitchRow(
+                        title = "Switch Enabled",
+                        summary = "Switch Enabled Summary",
+                        checked = switchChecked,
+                        onCheckedChange = { switchChecked = it },
+                        enabled = true,
+                        modifier = Modifier.testTag("toggle_switch_enabled"),
+                    )
+                    ThemedSwitchRow(
+                        title = "Switch Disabled",
+                        summary = "Switch Disabled Summary",
+                        checked = false,
+                        onCheckedChange = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("toggle_switch_disabled"),
+                    )
+                    ThemedCheckboxRow(
+                        title = "Checkbox Enabled",
+                        summary = "Checkbox Enabled Summary",
+                        checked = checkboxChecked,
+                        onCheckedChange = { checkboxChecked = it },
+                        enabled = true,
+                        modifier = Modifier.testTag("toggle_checkbox_enabled"),
+                    )
+                    ThemedCheckboxRow(
+                        title = "Checkbox Disabled",
+                        summary = "Checkbox Disabled Summary",
+                        checked = false,
+                        onCheckedChange = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("toggle_checkbox_disabled"),
+                    )
+                    ThemedRadioRow(
+                        title = "Radio Enabled",
+                        summary = "Radio Enabled Summary",
+                        selected = radioSelected,
+                        onClick = { radioSelected = true },
+                        enabled = true,
+                        modifier = Modifier.testTag("toggle_radio_enabled"),
+                    )
+                    ThemedRadioRow(
+                        title = "Radio Disabled",
+                        summary = "Radio Disabled Summary",
+                        selected = false,
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("toggle_radio_disabled"),
+                    )
+                }
+            }
+        }
+
+        for (pair in themePairs) {
+            activePair = pair
+            composeRule.waitForIdle()
+
+            val ctx = "${pair.first}/${pair.second}"
+            val look = requireNotNull(capturedLook)
+            val tokens = requireNotNull(capturedTokens)
+            val surfaceOpaque = capturedSurface.copy(alpha = 1f)
+
+            assertNotEquals(
+                "$ctx disabled row title token must differ from enabled onSurface",
+                capturedOnSurface,
+                tokens.listRowDisabledTitleColor,
+            )
+            assertTrue(
+                "$ctx listRowDisabledTitleColor must meet WCAG_AA_CHROME against surface",
+                ColorContrast.contrastRatio(tokens.listRowDisabledTitleColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+            )
+            assertTrue(
+                "$ctx disabledSupportingTextColor must meet WCAG_AA_CHROME against surface",
+                ColorContrast.contrastRatio(tokens.disabledSupportingTextColor, surfaceOpaque) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            data class ToggleRowSpec(
+                val name: String,
+                val enabledTag: String,
+                val disabledTag: String,
+                val enabledTitle: String,
+                val enabledSummary: String,
+                val disabledTitle: String,
+                val disabledSummary: String,
+                val indicatorShape: Shape,
+            )
+
+            val specs = listOf(
+                ToggleRowSpec(
+                    name = "ThemedSwitchRow",
+                    enabledTag = "toggle_switch_enabled",
+                    disabledTag = "toggle_switch_disabled",
+                    enabledTitle = "Switch Enabled",
+                    enabledSummary = "Switch Enabled Summary",
+                    disabledTitle = "Switch Disabled",
+                    disabledSummary = "Switch Disabled Summary",
+                    indicatorShape = look.controlTrackShape,
+                ),
+                ToggleRowSpec(
+                    name = "ThemedCheckboxRow",
+                    enabledTag = "toggle_checkbox_enabled",
+                    disabledTag = "toggle_checkbox_disabled",
+                    enabledTitle = "Checkbox Enabled",
+                    enabledSummary = "Checkbox Enabled Summary",
+                    disabledTitle = "Checkbox Disabled",
+                    disabledSummary = "Checkbox Disabled Summary",
+                    indicatorShape = look.checkboxShape,
+                ),
+                ToggleRowSpec(
+                    name = "ThemedRadioRow",
+                    enabledTag = "toggle_radio_enabled",
+                    disabledTag = "toggle_radio_disabled",
+                    enabledTitle = "Radio Enabled",
+                    enabledSummary = "Radio Enabled Summary",
+                    disabledTitle = "Radio Disabled",
+                    disabledSummary = "Radio Disabled Summary",
+                    indicatorShape = look.radioShape,
+                ),
+            )
+
+            for (spec in specs) {
+                // Enabled row resting state: hoverable + hand cursor, no overlay on row or child indicator.
+                assertTrue(
+                    "$ctx ${spec.name} enabled row must attach HoverableElement",
+                    hasHoverableElement(spec.enabledTag),
+                )
+                assertEquals(
+                    "$ctx ${spec.name} enabled row must attach PointerIcon.Hand",
+                    listOf(PointerIcon.Hand),
+                    collectPointerHoverIcons(spec.enabledTag),
+                )
+                assertTrue(
+                    "$ctx ${spec.name} resting enabled row must not attach interactive overlay",
+                    collectInteractiveOverlayDraws(spec.enabledTag).isEmpty(),
+                )
+                assertTrue(
+                    "$ctx ${spec.name} resting child indicator must not attach interactive overlay",
+                    collectDescendantInteractiveOverlayDraws(spec.enabledTag).isEmpty(),
+                )
+
+                // Hovering enabled row activates overlay on both row (tileShape) and child Skin*Indicator.
+                val _ = composeRule.onNodeWithTag(spec.enabledTag).performMouseInput {
+                    enter(center)
+                }
+                composeRule.waitForIdle()
+
+                val hoveredRowDraws = collectInteractiveOverlayDraws(spec.enabledTag)
+                assertEquals(
+                    "$ctx ${spec.name} hovered row must attach one interactive overlay",
+                    1,
+                    hoveredRowDraws.size,
+                )
+                assertEquals(
+                    "$ctx ${spec.name} hovered row overlay shape must match tileShape",
+                    look.tileShape,
+                    hoveredRowDraws.single().shape,
+                )
+                val hoveredIndicatorDraws = collectDescendantInteractiveOverlayDraws(spec.enabledTag)
+                assertEquals(
+                    "$ctx ${spec.name} hovered child indicator must attach one interactive overlay",
+                    1,
+                    hoveredIndicatorDraws.size,
+                )
+                assertEquals(
+                    "$ctx ${spec.name} hovered child indicator shape mismatch",
+                    spec.indicatorShape,
+                    hoveredIndicatorDraws.single().shape,
+                )
+
+                // Pressing enabled row keeps interactive overlay active on row and child indicator.
+                val _ = composeRule.onNodeWithTag(spec.enabledTag).performMouseInput {
+                    press()
+                }
+                composeRule.waitForIdle()
+                assertEquals(
+                    "$ctx ${spec.name} pressed row must attach one interactive overlay",
+                    1,
+                    collectInteractiveOverlayDraws(spec.enabledTag).size,
+                )
+                assertEquals(
+                    "$ctx ${spec.name} pressed child indicator must attach one interactive overlay",
+                    1,
+                    collectDescendantInteractiveOverlayDraws(spec.enabledTag).size,
+                )
+
+                val _ = composeRule.onNodeWithTag(spec.enabledTag).performMouseInput {
+                    release()
+                    exit()
+                }
+                composeRule.waitForIdle()
+                assertTrue(
+                    "$ctx ${spec.name} row must clear interactive overlay after release and exit",
+                    collectInteractiveOverlayDraws(spec.enabledTag).isEmpty(),
+                )
+                assertTrue(
+                    "$ctx ${spec.name} child indicator must clear interactive overlay after release and exit",
+                    collectDescendantInteractiveOverlayDraws(spec.enabledTag).isEmpty(),
+                )
+
+                // Disabled row: no hoverable, no hand cursor, visually inert on pointer hover.
+                assertFalse(
+                    "$ctx ${spec.name} disabled row must not attach HoverableElement",
+                    hasHoverableElement(spec.disabledTag),
+                )
+                assertTrue(
+                    "$ctx ${spec.name} disabled row must not attach pointer hover icon",
+                    collectPointerHoverIcons(spec.disabledTag).isEmpty(),
+                )
+                val _ = composeRule.onNodeWithTag(spec.disabledTag).performMouseInput {
+                    enter(center)
+                }
+                composeRule.waitForIdle()
+                assertTrue(
+                    "$ctx ${spec.name} disabled row must remain inert on hover",
+                    collectInteractiveOverlayDraws(spec.disabledTag).isEmpty(),
+                )
+                assertTrue(
+                    "$ctx ${spec.name} disabled child indicator must remain inert on hover",
+                    collectDescendantInteractiveOverlayDraws(spec.disabledTag).isEmpty(),
+                )
+                val _ = composeRule.onNodeWithTag(spec.disabledTag).performMouseInput {
+                    exit()
+                }
+                composeRule.waitForIdle()
+
+                // Verify enabled vs disabled title and summary text colors use stateTokens.
+                assertEquals(
+                    "$ctx ${spec.name} enabled title color",
+                    capturedOnSurface,
+                    resolveRenderedTextColor(spec.enabledTitle),
+                )
+                assertEquals(
+                    "$ctx ${spec.name} enabled summary color",
+                    capturedOnSurfaceVariant,
+                    resolveRenderedTextColor(spec.enabledSummary),
+                )
+                assertEquals(
+                    "$ctx ${spec.name} disabled title must use listRowDisabledTitleColor",
+                    tokens.listRowDisabledTitleColor,
+                    resolveRenderedTextColor(spec.disabledTitle),
+                )
+                assertEquals(
+                    "$ctx ${spec.name} disabled summary must use disabledSupportingTextColor",
+                    tokens.disabledSupportingTextColor,
+                    resolveRenderedTextColor(spec.disabledSummary),
+                )
+            }
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun themedHudChipExposesHoverAndPressOverlaysWhenEnabledAndSuppressesWhenDisabled() {
+        val chipPacks = listOf(
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.METRO,
+            LayoutPacks.WIN95,
+            LayoutPacks.SKEUOMORPH,
+        )
+        var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    ThemedHudChip(
+                        label = "Camera",
+                        onClick = {},
+                        enabled = true,
+                        modifier = Modifier.testTag("hud_chip_enabled"),
+                    )
+                    ThemedHudChip(
+                        label = "Locked",
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("hud_chip_disabled"),
+                    )
+                }
+            }
+        }
+
+        for (pack in chipPacks) {
+            activePack = pack
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val expectedDrawBorder = pack == LayoutPacks.M3_EXPRESSIVE
+
+            assertTrue(
+                "${pack.key} enabled ThemedHudChip must attach HoverableElement",
+                hasHoverableElement("hud_chip_enabled"),
+            )
+            assertEquals(
+                "${pack.key} enabled ThemedHudChip must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                collectPointerHoverIcons("hud_chip_enabled"),
+            )
+            assertFalse(
+                "${pack.key} disabled ThemedHudChip must not attach HoverableElement",
+                hasHoverableElement("hud_chip_disabled"),
+            )
+            assertTrue(
+                "${pack.key} disabled ThemedHudChip must not attach pointer hover icon",
+                collectPointerHoverIcons("hud_chip_disabled").isEmpty(),
+            )
+            assertTrue(
+                "${pack.key} resting enabled ThemedHudChip must not attach interactive overlay draw",
+                collectInteractiveOverlayDraws("hud_chip_enabled").isEmpty(),
+            )
+
+            val _ = composeRule.onNodeWithTag("hud_chip_enabled").performMouseInput {
+                enter(center)
+            }
+            composeRule.waitForIdle()
+
+            val hoveredDraws = collectInteractiveOverlayDraws("hud_chip_enabled")
+            assertEquals("${pack.key} hovered ThemedHudChip must attach one interactive overlay", 1, hoveredDraws.size)
+            assertEquals(
+                "${pack.key} hovered ThemedHudChip overlay shape must match chipShape",
+                look.chipShape,
+                hoveredDraws.single().shape,
+            )
+            assertEquals(
+                "${pack.key} hovered ThemedHudChip drawBorder mismatch",
+                expectedDrawBorder,
+                hoveredDraws.single().drawBorder,
+            )
+
+            val _ = composeRule.onNodeWithTag("hud_chip_enabled").performMouseInput {
+                press()
+            }
+            composeRule.waitForIdle()
+            val pressedDraws = collectInteractiveOverlayDraws("hud_chip_enabled")
+            assertEquals("${pack.key} pressed ThemedHudChip must attach one interactive overlay", 1, pressedDraws.size)
+            assertEquals(
+                "${pack.key} pressed ThemedHudChip drawBorder mismatch",
+                expectedDrawBorder,
+                pressedDraws.single().drawBorder,
+            )
+
+            val _ = composeRule.onNodeWithTag("hud_chip_enabled").performMouseInput {
+                release()
+                exit()
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "${pack.key} ThemedHudChip must clear interactive overlay after pointer exit",
+                collectInteractiveOverlayDraws("hud_chip_enabled").isEmpty(),
+            )
+
+            val _ = composeRule.onNodeWithTag("hud_chip_disabled").performMouseInput {
+                enter(center)
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "${pack.key} disabled ThemedHudChip must remain visually inert on hover",
+                collectInteractiveOverlayDraws("hud_chip_disabled").isEmpty(),
+            )
+            val _ = composeRule.onNodeWithTag("hud_chip_disabled").performMouseInput {
+                exit()
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun themedClickableSurfaceExposesHoverAndPressOverlaysAndRespectsHighContrast() {
+        val surfacePacks = listOf(
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.WIN95,
+            LayoutPacks.SKEUOMORPH,
+        )
+        var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
+        var highContrast by mutableStateOf(false)
+        lateinit var scope: CoroutineScope
+        val enabledInteraction = MutableInteractionSource()
+        val disabledInteraction = MutableInteractionSource()
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                CompositionLocalProvider(LocalHighContrastEnabled provides highContrast) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        ThemedClickableSurface(
+                            onClick = {},
+                            enabled = true,
+                            interactionSource = enabledInteraction,
+                            modifier = Modifier.testTag("clickable_surface_enabled"),
+                        ) {
+                            Text("Settings Tile")
+                        }
+                        ThemedClickableSurface(
+                            onClick = {},
+                            enabled = false,
+                            interactionSource = disabledInteraction,
+                            modifier = Modifier.testTag("clickable_surface_disabled"),
+                        ) {
+                            Text("Disabled Tile")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in surfacePacks) {
+            activePack = pack
+            highContrast = pack == LayoutPacks.M3_EXPRESSIVE
+            composeRule.waitForIdle()
+
+            val expectedDrawBorder = pack == LayoutPacks.M3_EXPRESSIVE
+
+            assertTrue(
+                "${pack.key} enabled ThemedClickableSurface must attach HoverableElement",
+                hasHoverableElement("clickable_surface_enabled"),
+            )
+            assertEquals(
+                "${pack.key} enabled ThemedClickableSurface must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                collectPointerHoverIcons("clickable_surface_enabled"),
+            )
+            assertFalse(
+                "${pack.key} disabled ThemedClickableSurface must not attach HoverableElement",
+                hasHoverableElement("clickable_surface_disabled"),
+            )
+            assertTrue(
+                "${pack.key} disabled ThemedClickableSurface must not attach pointer hover icon",
+                collectPointerHoverIcons("clickable_surface_disabled").isEmpty(),
+            )
+            assertTrue(
+                "${pack.key} resting enabled ThemedClickableSurface must not attach interactive overlay draw",
+                collectInteractiveOverlayDraws("clickable_surface_enabled").isEmpty(),
+            )
+
+            val hover = HoverInteraction.Enter()
+            val disabledHover = HoverInteraction.Enter()
+            scope.launch {
+                enabledInteraction.emit(hover)
+                disabledInteraction.emit(disabledHover)
+            }
+            composeRule.waitForIdle()
+
+            val hoveredDraws = collectInteractiveOverlayDraws("clickable_surface_enabled")
+            assertEquals("${pack.key} hovered ThemedClickableSurface must attach one interactive overlay", 1, hoveredDraws.size)
+            assertEquals(
+                "${pack.key} hovered ThemedClickableSurface drawBorder mismatch",
+                expectedDrawBorder,
+                hoveredDraws.single().drawBorder,
+            )
+            assertTrue(
+                "${pack.key} disabled ThemedClickableSurface must remain inert on hover",
+                collectInteractiveOverlayDraws("clickable_surface_disabled").isEmpty(),
+            )
+
+            val press = PressInteraction.Press(Offset.Zero)
+            scope.launch { enabledInteraction.emit(press) }
+            composeRule.waitForIdle()
+            val pressedDraws = collectInteractiveOverlayDraws("clickable_surface_enabled")
+            assertEquals("${pack.key} pressed ThemedClickableSurface must attach one interactive overlay", 1, pressedDraws.size)
+            assertEquals(
+                "${pack.key} pressed ThemedClickableSurface drawBorder mismatch",
+                expectedDrawBorder,
+                pressedDraws.single().drawBorder,
+            )
+
+            scope.launch {
+                enabledInteraction.emit(PressInteraction.Release(press))
+                enabledInteraction.emit(HoverInteraction.Exit(hover))
+                disabledInteraction.emit(HoverInteraction.Exit(disabledHover))
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "${pack.key} ThemedClickableSurface must clear interactive overlay after release/exit",
+                collectInteractiveOverlayDraws("clickable_surface_enabled").isEmpty(),
+            )
+        }
     }
 }

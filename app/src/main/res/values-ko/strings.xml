@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">표면 앵커를 재설정하고 대상을 다시 배치</string>
     <string name="ar_inspector_action_reset_view">보기 재설정</string>
     <string name="ar_inspector_action_reset_view_cd">3D 궤도 카메라 보기 재설정</string>
+    <string name="ar_inspector_action_retry_camera">카메라 활성화</string>
+    <string name="ar_inspector_action_retry_camera_cd">AR 모드를 활성화하기 위해 카메라 권한 요청</string>
     <string name="ar_inspector_close_cd">공간 검사기 닫기</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · 랜드 임팩트 %4$d</string>
@@ -83,7 +85,7 @@
     <string name="autopilot_following_status">%1$s 따라가는 중 · %2$s</string>
     <string name="autopilot_walking_status">%1$s(으)로 이동 중 · %2$s</string>
     <string name="camera_mode_follow">으로</string>
-    <string name="camera_mode_free_orbit">무료 Orbit</string>
+    <string name="camera_mode_free_orbit">자유 궤도</string>
     <string name="camera_mode_mouselook">마우스룩</string>
     <string name="camera_mode_pan_only">팬 전용</string>
     <string name="camera_snap_my_angle">내 각도</string>
@@ -233,6 +235,7 @@
     <string name="core_notice_cannot_create_in_library_folder">라이브러리에 폴더를 만들 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_library_gesture">라이브러리에 제스처를 만들 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_library_landmark">라이브러리에 랜드마크를 저장할 수 없습니다.</string>
+    <string name="core_notice_cannot_create_in_library_material">라이브러리에서는 머티리얼을 만들 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_library_notecard">라이브러리에 노트카드를 만들 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_library_script">라이브러리에 스크립트를 만들 수 없습니다.</string>
     <string name="core_notice_cannot_create_in_library_upload">라이브러리로 항목을 업로드할 수 없습니다.</string>
@@ -314,6 +317,7 @@
     <string name="core_notice_inv_rename_folder_failed">인벤토리 폴더 이름을 변경할 수 없습니다.</string>
     <string name="core_notice_inv_rename_item_failed">인벤토리 항목 이름을 변경할 수 없습니다.</string>
     <string name="core_notice_inv_unpin_favorite_failed">즐겨찾기 랜드마크 고정을 해제할 수 없습니다.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">새 인벤토리 항목에 기본 공유 권한을 적용할 수 없습니다.</string>
     <string name="core_notice_inventory_root_unavailable">인벤토리 루트 폴더를 아직 사용할 수 없습니다.</string>
     <string name="core_notice_item_already_rezzing">%1$s을(를) 이미 레즈하는 중입니다.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s은(는) 월드에 레즈할 수 없습니다.</string>
@@ -1079,6 +1083,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">%1$d 항목 이동</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="other">%1$s 내부 · %2$d개 항목 선택됨</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">선택 항목으로 새 폴더 만들기</string>
     <string name="inventory_bulk_past_copied">복사됨</string>
     <string name="inventory_bulk_past_deleted">영구 삭제됨</string>
     <string name="inventory_bulk_past_detached">(주)디지</string>
@@ -1450,6 +1458,12 @@
     <string name="inventory_undo_renamed">%1$s(으)로 이름 변경됨</string>
     <string name="inventory_undo_target_missing">실행 취소할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
     <string name="inventory_undo_trashed">%1$s을(를) 휴지통으로 이동함</string>
+    <string name="inventory_ungroup_folder">폴더 그룹 해제</string>
+    <string name="inventory_ungroup_folder_body">%1$s의 직속 항목을 %2$s(으)로 이동하고 %1$s을(를) 휴지통으로 보낼까요?</string>
+    <string name="inventory_ungroup_folder_confirm">그룹 해제</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s 폴더가 비어 있어 그룹 해제할 항목이 없습니다.</string>
+    <string name="inventory_ungroup_folder_past">그룹 해제됨</string>
+    <string name="inventory_ungroup_folder_verb">그룹 해제 중</string>
     <string name="inventory_unprotect_folder">폴더 보호 해제</string>
     <string name="inventory_window_numbered_title">인벤토리 #%1$d</string>
     <string name="link_manager_action_clean_up">정리</string>
@@ -2126,8 +2140,13 @@
     <string name="presence_widget_unread_im_cd_one">읽지 않은 IM %1$s건</string>
     <string name="presence_widget_unread_im_cd_other">읽지 않은 IM %1$s건</string>
     <string name="profile_classifieds_load_failed">그리드에서 광고를 불러올 수 없습니다.</string>
+    <string name="profile_im_disconnected_feedback">인스턴트 메시지를 보내기 전에 그리드에 연결하세요.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s님이 오프라인입니다. 메시지는 전달 대기열에 저장됩니다.</string>
     <string name="profile_load_failed">그리드는 대답하지 않았다.</string>
     <string name="profile_notes_load_failed">그리드에서 메모를 불러올 수 없습니다.</string>
+    <string name="profile_offer_tp_disconnected_feedback">텔레포트 제안을 보내기 전에 그리드에 연결하세요.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s님이 오프라인입니다. 텔레포트 제안을 보낼 수 없습니다.</string>
+    <string name="profile_offer_tp_unavailable_state">오프라인 상태에서는 사용할 수 없음</string>
     <string name="profile_open_editor">전체 프로필 편집기 열기</string>
     <string name="profile_picks_empty">이 거주민의 추천 장소가 아직 로드되지 않았습니다.</string>
     <string name="profile_picks_load_failed">그리드에서 추천 항목을 불러올 수 없습니다.</string>
@@ -2195,6 +2214,49 @@
     <string name="render_fallback_dismiss_cd">Dismiss 렌더링 fallback 공지</string>
     <string name="render_fallback_settings_action">그래픽 설정</string>
     <string name="render_fallback_title">OpenGL ES로 전환</string>
+    <string name="script_dialog_delete_macro_cd">매크로 %1$s 삭제</string>
+    <string name="script_dialog_history_close_preview">숨기기</string>
+    <string name="script_dialog_history_empty">이 세션에 기록된 스크립트 대화 상자가 아직 없습니다.</string>
+    <string name="script_dialog_history_muted_notice">이 오브젝트 또는 소유자가 음소거되어 있습니다.</string>
+    <string name="script_dialog_history_outcome_dismissed">닫힘</string>
+    <string name="script_dialog_history_outcome_replied">응답함</string>
+    <string name="script_dialog_history_outcome_selected">선택됨: %1$s</string>
+    <string name="script_dialog_history_outcome_superseded">대체됨</string>
+    <string name="script_dialog_history_reopen">다시 열기</string>
+    <string name="script_dialog_history_staleness_notice">세션 기록에서 다시 열었습니다 — LSL 스크립트 리스너는 60초 후 만료될 수 있습니다.</string>
+    <string name="script_dialog_macro_cancel">취소</string>
+    <plurals name="script_dialog_macro_chip_label">
+        <item quantity="other">%1$s · %2$d단계</item>
+    </plurals>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="other">매크로 %1$s 완료(%2$d단계).</item>
+    </plurals>
+    <string name="script_dialog_macro_halted_cancelled">매크로 %1$s 중지됨.</string>
+    <string name="script_dialog_macro_halted_different_object">매크로 %1$s 일시 중지됨: 다른 오브젝트가 대화 상자를 열었습니다.</string>
+    <string name="script_dialog_macro_halted_disconnected">매크로 %1$s 일시 중지됨: 시뮬레이터 연결이 끊겼습니다.</string>
+    <string name="script_dialog_macro_halted_failed">매크로 %1$s 일시 중지됨: 응답을 보낼 수 없습니다.</string>
+    <string name="script_dialog_macro_halted_missing">매크로 %1$s 일시 중지됨: “%2$s” 버튼을 찾을 수 없습니다.</string>
+    <string name="script_dialog_macro_halted_muted">매크로 %1$s 일시 중지됨: 오브젝트 또는 소유자가 음소거되어 있습니다.</string>
+    <string name="script_dialog_macro_halted_textbox">매크로 %1$s 일시 중지됨: 텍스트 입력 프롬프트가 필요합니다.</string>
+    <string name="script_dialog_macro_halted_timeout">매크로 %1$s 일시 중지됨: 스크립트가 4초 이내에 응답하지 않았습니다.</string>
+    <string name="script_dialog_macro_name_label">매크로 이름</string>
+    <string name="script_dialog_macro_running">%1$s 실행 중: %2$d/%3$d단계…</string>
+    <string name="script_dialog_macro_save">저장</string>
+    <string name="script_dialog_macro_stop">중지</string>
+    <string name="script_dialog_pin_action_cd">%1$s 고정</string>
+    <string name="script_dialog_pinned_indicator_cd">고정됨</string>
+    <string name="script_dialog_record_macro">매크로 기록</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="other">매크로 기록 중: %1$d / %2$d단계</item>
+    </plurals>
+    <string name="script_dialog_recording_empty_hint">이 오브젝트의 버튼을 탭하여 단계를 기록하세요.</string>
+    <string name="script_dialog_recording_stop_save">중지 및 저장 (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">매크로 %1$s 실행</string>
+    <string name="script_dialog_select_button_cd">%1$s 선택</string>
+    <string name="script_dialog_shortcuts_heading">이 오브젝트의 단축키</string>
+    <string name="script_dialog_tab_active">활성</string>
+    <string name="script_dialog_tab_history">기록 (%1$d)</string>
+    <string name="script_dialog_unpin_action_cd">%1$s 고정 해제</string>
     <string name="service_action_disconnect">연결 해제</string>
     <string name="service_action_mute_readout">읽기 음소거</string>
     <string name="service_action_return">돌아가기</string>
@@ -2859,6 +2921,10 @@
     <string name="world_hud_loupe_toggle">4배 돋보기</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">HUD 매크로 삭제</string>
+    <string name="world_hud_macro_delete_confirm_action">삭제</string>
+    <string name="world_hud_macro_delete_confirm_body">HUD 매크로 \"%1$s\"을(를) 삭제할까요? 복원하려면 다시 기록해야 합니다.</string>
+    <string name="world_hud_macro_delete_confirm_title">HUD 매크로를 삭제할까요?</string>
+    <string name="world_hud_macro_deleted_status">HUD 매크로 삭제됨: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">대상 HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">매크로 아래로 이동</string>
     <string name="world_hud_macro_move_up_cd">매크로 위로 이동</string>

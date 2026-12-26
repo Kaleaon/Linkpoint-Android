@@ -1,14 +1,45 @@
 package app.linkpoint.core.sim
 
+import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.scene.ClickAction
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.LightImageParams
+import app.linkpoint.core.scene.LightParams
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeParams
+import app.linkpoint.core.scene.SculptInfo
+import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.XmlSupport
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
 import java.util.Locale
+import java.util.UUID
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
 class LocalGridOarCodecTest {
 
@@ -201,6 +232,512 @@ class LocalGridOarCodecTest {
         }
         assertEquals(OarLimitType.MAX_PRIMS, primsEx.limitType)
         assertEquals(2L, primsEx.limitValue)
+    }
+
+    @Test
+    fun exportAndImportRoundTripPreservesLinksetsRotationsShapesTexturesExtraParamsAndAssets() {
+        val texDefaultId = UUID.fromString("11111111-2222-4333-8444-555555555551")
+        val texFace1Id = UUID.fromString("11111111-2222-4333-8444-555555555552")
+        val sculptMeshId = UUID.fromString("11111111-2222-4333-8444-555555555553")
+        val lightProjId = UUID.fromString("11111111-2222-4333-8444-555555555554")
+        val pbrMatId = UUID.fromString("11111111-2222-4333-8444-555555555555")
+        val rootFullId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeee0001")
+        val childAFullId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeee0002")
+        val childBFullId = UUID.fromString("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeee0003")
+
+        val angle = (PI / 3.0).toFloat()
+        val rotRoot = Quat(0f, 0f, sin(angle / 2f), cos(angle / 2f)).normalized()
+        val rotChild = Quat(0.25f, -0.5f, 0.25f, 0.7905694f).normalized()
+
+        val te = TextureEntry(
+            default = FaceAppearance(
+                textureId = texDefaultId,
+                color = floatArrayOf(0.8f, 0.6f, 0.4f, 0.9f),
+                repeatU = 2.5f,
+                repeatV = 1.5f,
+                glow = 0.2f,
+                offsetU = 0.1f,
+                offsetV = -0.25f,
+                rotation = 0.5f,
+                fullbright = true,
+            ),
+            faces = mapOf(
+                1 to FaceAppearance(
+                    textureId = texFace1Id,
+                    color = floatArrayOf(0.2f, 0.9f, 0.3f, 1.0f),
+                    repeatU = 1f,
+                    repeatV = 3f,
+                    glow = 0.0f,
+                ),
+            ),
+        )
+        val shapeParams = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0x10,
+            pathBegin = 0.10f,
+            pathEnd = 0.85f,
+            pathScaleX = 0.75f,
+            pathScaleY = 1.25f,
+            shearX = 0.15f,
+            shearY = -0.20f,
+            twist = 0.45f,
+            twistBegin = -0.30f,
+            radiusOffset = 0.12f,
+            taperX = 0.25f,
+            taperY = -0.15f,
+            revolutions = 2.5f,
+            skew = 0.10f,
+            profileBegin = 0.05f,
+            profileEnd = 0.90f,
+            profileHollow = 0.50f,
+        )
+        val light = LightParams(0.9f, 0.8f, 0.5f, 0.75f, 12.5f, 1.25f, 45f)
+        val lightImage = LightImageParams(lightProjId, 1.2f, 0.4f, 0.15f)
+        val flexible = FlexibleParams(
+            softness = 3,
+            gravity = 0.5f,
+            drag = 2.5f,
+            wind = 1.5f,
+            tension = 2.0f,
+            force = Vec3(0.2f, -0.3f, 0.4f),
+        )
+        val probe = ReflectionProbeParams(
+            ambiance = 0.65f,
+            clipDistance = 0.25f,
+            isBox = true,
+            isDynamic = true,
+            isMirror = false,
+        )
+
+        val root = LocalScenePrim(
+            localId = 10L,
+            name = "Complex Root",
+            x = 128.5f,
+            y = 140.25f,
+            z = 32.75f,
+            sx = 3.0f,
+            sy = 2.0f,
+            sz = 1.5f,
+            fullId = rootFullId,
+            parentId = 0L,
+            linkOrder = 0,
+            rotation = rotRoot,
+            params = shapeParams,
+            textures = te,
+            materialIds = listOf(pbrMatId),
+            light = light,
+            lightImage = lightImage,
+            flexible = flexible,
+            sculpt = SculptInfo(sculptMeshId, 5),
+            reflectionProbe = probe,
+            isAnimesh = true,
+            pcode = PCode.PRIM,
+            clickAction = ClickAction.SIT,
+            updateFlags = 0x00800401L, // Physics | Phantom | CastShadows
+            text = "Hello <OAR> & Friends",
+            textColor = 0xCCDDEE88.toInt(),
+        )
+        val childA = LocalScenePrim(
+            localId = 11L,
+            name = "Child A",
+            x = -1.25f,
+            y = 0.5f,
+            z = 2.0f,
+            sx = 0.75f,
+            sy = 0.75f,
+            sz = 1.25f,
+            fullId = childAFullId,
+            parentId = 10L,
+            linkOrder = 2,
+            rotation = rotChild,
+            params = PrimParams(pathCurve = 0x10, profileCurve = 0, profileHollow = 0.35f),
+            textures = te,
+            clickAction = ClickAction.TOUCH,
+            updateFlags = 0x00000400L, // Phantom
+        )
+        val childB = LocalScenePrim(
+            localId = 12L,
+            name = "Child B",
+            x = 2.0f,
+            y = -0.75f,
+            z = 0.25f,
+            sx = 0.5f,
+            sy = 0.5f,
+            sz = 0.5f,
+            fullId = childBFullId,
+            parentId = 10L,
+            linkOrder = 3,
+        )
+
+        val texBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C, 0x6A, 0x50, 0x20, 0x20)
+        val meshBytes = ByteArray(48) { (it * 5 + 3).toByte() }
+        val matBytes = """{"asset":{"version":"2.0"}}""".toByteArray(Charsets.UTF_8)
+        val assets = linkedMapOf(
+            texDefaultId to OarArchiveAsset(texDefaultId, LocalGridOarCodec.ASSET_TYPE_TEXTURE, "texture.jp2", "assets/${texDefaultId}_texture.jp2", texBytes),
+            sculptMeshId to OarArchiveAsset(sculptMeshId, LocalGridOarCodec.ASSET_TYPE_MESH, "mesh.llmesh", "assets/${sculptMeshId}_mesh.llmesh", meshBytes),
+            pbrMatId to OarArchiveAsset(pbrMatId, LocalGridOarCodec.ASSET_TYPE_MATERIAL, "prmat.dat", "assets/${pbrMatId}_prmat.dat", matBytes),
+        )
+
+        val out = ByteArrayOutputStream()
+        val exported = LocalGridOarCodec.exportOar(
+            regionName = "RoundTrip Region",
+            prims = listOf(root, childA, childB),
+            output = out,
+            assets = assets,
+        )
+        assertEquals(3, exported.primCount)
+        assertEquals(3, exported.assetCount)
+
+        // Verify archive.xml is valid UTF-8 and sets <assets_included>true</assets_included>
+        val oarBytes = out.toByteArray()
+        val archiveXmlBytes = readTarEntryBytes(oarBytes, "archive.xml")
+        assertNotNull("archive.xml must be present", archiveXmlBytes)
+        val archiveXmlText = String(archiveXmlBytes!!, Charsets.UTF_8)
+        assertTrue(archiveXmlText.contains("""encoding="utf-8""""))
+        val archiveDoc = XmlSupport.parseDocument(archiveXmlBytes)
+        val assetsIncluded = XmlSupport.firstChildByTag(archiveDoc.documentElement, "assets_included")?.textContent
+        assertEquals("true", assetsIncluded)
+
+        // Import and verify full fidelity
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oarBytes))
+        assertEquals("RoundTrip Region", imported.regionName)
+        assertEquals(3, imported.prims.size)
+        assertEquals(3, imported.assetEntryCount)
+        assertEquals(3, imported.loadedAssetCount)
+        assertEquals(0, imported.skippedAssetCount)
+
+        val impRoot = imported.prims[0]
+        assertEquals(rootFullId, impRoot.fullId)
+        assertEquals("Complex Root", impRoot.name)
+        assertEquals(0L, impRoot.parentId)
+        assertEquals(0, impRoot.linkOrder)
+        assertEquals(128.5f, impRoot.x, 0.001f)
+        assertEquals(140.25f, impRoot.y, 0.001f)
+        assertEquals(32.75f, impRoot.z, 0.001f)
+        assertEquals(3.0f, impRoot.sx, 0.001f)
+        assertEquals(2.0f, impRoot.sy, 0.001f)
+        assertEquals(1.5f, impRoot.sz, 0.001f)
+        assertQuatApproxEquals(rotRoot, impRoot.rotation)
+        assertEquals(shapeParams.pathCurve, impRoot.params.pathCurve)
+        assertEquals(shapeParams.profileCurve, impRoot.params.profileCurve)
+        assertEquals(shapeParams.pathBegin, impRoot.params.pathBegin, 0.001f)
+        assertEquals(shapeParams.pathEnd, impRoot.params.pathEnd, 0.001f)
+        assertEquals(shapeParams.pathScaleX, impRoot.params.pathScaleX, 0.01f)
+        assertEquals(shapeParams.pathScaleY, impRoot.params.pathScaleY, 0.01f)
+        assertEquals(shapeParams.shearX, impRoot.params.shearX, 0.01f)
+        assertEquals(shapeParams.shearY, impRoot.params.shearY, 0.01f)
+        assertEquals(shapeParams.twist, impRoot.params.twist, 0.01f)
+        assertEquals(shapeParams.twistBegin, impRoot.params.twistBegin, 0.01f)
+        assertEquals(shapeParams.radiusOffset, impRoot.params.radiusOffset, 0.01f)
+        assertEquals(shapeParams.taperX, impRoot.params.taperX, 0.01f)
+        assertEquals(shapeParams.taperY, impRoot.params.taperY, 0.01f)
+        assertEquals(shapeParams.revolutions, impRoot.params.revolutions, 0.02f)
+        assertEquals(shapeParams.skew, impRoot.params.skew, 0.01f)
+        assertEquals(shapeParams.profileBegin, impRoot.params.profileBegin, 0.001f)
+        assertEquals(shapeParams.profileEnd, impRoot.params.profileEnd, 0.001f)
+        assertEquals(shapeParams.profileHollow, impRoot.params.profileHollow, 0.001f)
+
+        assertNotNull(impRoot.textures)
+        assertEquals(texDefaultId, impRoot.textures!!.default.textureId)
+        assertEquals(texFace1Id, impRoot.textures.face(1).textureId)
+        assertTrue(impRoot.textures.default.fullbright)
+
+        assertEquals(SculptInfo(sculptMeshId, 5), impRoot.sculpt)
+        assertTrue(impRoot.isAnimesh)
+        assertEquals(listOf(pbrMatId), impRoot.materialIds)
+        assertNotNull(impRoot.light)
+        assertEquals(12.5f, impRoot.light!!.radius, 0.01f)
+        assertEquals(lightProjId, impRoot.lightImage?.texture)
+        assertNotNull(impRoot.flexible)
+        assertEquals(3, impRoot.flexible!!.softness)
+        assertNotNull(impRoot.reflectionProbe)
+        assertTrue(impRoot.reflectionProbe!!.isBox)
+        assertTrue(impRoot.reflectionProbe.isDynamic)
+        assertEquals(ClickAction.SIT, impRoot.clickAction)
+        assertEquals(0x00800401L, impRoot.updateFlags)
+        assertEquals("Hello <OAR> & Friends", impRoot.text)
+        assertEquals(0xCCDDEE88.toInt(), impRoot.textColor)
+
+        val impChildA = imported.prims[1]
+        assertEquals(childAFullId, impChildA.fullId)
+        assertEquals(impRoot.localId, impChildA.parentId)
+        assertEquals(2, impChildA.linkOrder)
+        assertEquals(-1.25f, impChildA.x, 0.001f)
+        assertEquals(0.5f, impChildA.y, 0.001f)
+        assertEquals(2.0f, impChildA.z, 0.001f)
+        assertQuatApproxEquals(rotChild, impChildA.rotation)
+        assertEquals(0.35f, impChildA.params.profileHollow, 0.001f)
+        assertEquals(0x00000400L, impChildA.updateFlags)
+
+        val impChildB = imported.prims[2]
+        assertEquals(childBFullId, impChildB.fullId)
+        assertEquals(impRoot.localId, impChildB.parentId)
+        assertEquals(3, impChildB.linkOrder)
+        assertEquals(2.0f, impChildB.x, 0.001f)
+        assertEquals(-0.75f, impChildB.y, 0.001f)
+        assertEquals(0.25f, impChildB.z, 0.001f)
+
+        assertArrayEquals(texBytes, imported.assets[texDefaultId]?.data)
+        assertArrayEquals(meshBytes, imported.assets[sculptMeshId]?.data)
+        assertArrayEquals(matBytes, imported.assets[pbrMatId]?.data)
+    }
+
+    @Test
+    fun exportOarSetsAssetsIncludedFalseWhenNoAssetsProvided() {
+        val out = ByteArrayOutputStream()
+        val exported = LocalGridOarCodec.exportOar(
+            regionName = "No Assets",
+            prims = listOf(LocalScenePrim(1L, "Cube", 128f, 128f, 25f, 1f, 1f, 1f)),
+            output = out,
+        )
+        assertEquals(0, exported.assetCount)
+        val archiveXmlBytes = readTarEntryBytes(out.toByteArray(), "archive.xml")!!
+        val archiveDoc = XmlSupport.parseDocument(archiveXmlBytes)
+        assertEquals("false", XmlSupport.firstChildByTag(archiveDoc.documentElement, "assets_included")?.textContent)
+    }
+
+    @Test
+    fun importOarSupportsUtf16XmlAndUstarLongPathPrefixes() {
+        val utf16Settings = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) +
+            "<RegionSettings><RegionName>UTF16 Region</RegionName></RegionSettings>".toByteArray(Charsets.UTF_16LE)
+        val utf16Prim = byteArrayOf(0xFE.toByte(), 0xFF.toByte()) +
+            "<SceneObjectGroup><RootPart><SceneObjectPart><Name>LongPathPrim</Name></SceneObjectPart></RootPart></SceneObjectGroup>"
+                .toByteArray(Charsets.UTF_16BE)
+        val longPrefix = "objects/" + "subdir_".repeat(12) + "leaf"
+        val longName = "prim_with_long_ustar_prefix_name.xml"
+
+        val oarBytes = buildGzipTar { tar ->
+            writeTarEntry(tar, "settings/utf16.xml", utf16Settings)
+            writeTarEntryWithPrefix(tar, prefix = longPrefix, name = longName, data = utf16Prim)
+        }
+
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(oarBytes))
+        assertEquals("UTF16 Region", imported.regionName)
+        assertEquals(1, imported.prims.size)
+        assertEquals("LongPathPrim", imported.prims.single().name)
+    }
+
+    @Test
+    fun importOarRejectsXxeDoctypePathTraversalAndTarLinks() {
+        val xxeXml = """
+            <?xml version="1.0" encoding="utf-8"?>
+            <!DOCTYPE foo [ <!ENTITY xxe SYSTEM "file:///etc/passwd"> ]>
+            <SceneObjectGroup><RootPart><SceneObjectPart><Name>&xxe;</Name></SceneObjectPart></RootPart></SceneObjectGroup>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val xxeOar = buildGzipTar { tar ->
+            writeTarEntry(tar, "objects/xxe.xml", xxeXml)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            val _ = LocalGridOarCodec.importOar(ByteArrayInputStream(xxeOar))
+        }
+
+        val traversalOar = buildGzipTar { tar ->
+            writeTarEntry(tar, "objects/../../etc/passwd.xml", ByteArray(0))
+        }
+        assertThrows(OarMalformedPathException::class.java) {
+            val _ = LocalGridOarCodec.importOar(ByteArrayInputStream(traversalOar))
+        }
+
+        val absPathOar = buildGzipTar { tar ->
+            writeTarEntry(tar, "/objects/abs.xml", ByteArray(0))
+        }
+        assertThrows(OarMalformedPathException::class.java) {
+            val _ = LocalGridOarCodec.importOar(ByteArrayInputStream(absPathOar))
+        }
+
+        val symlinkOar = buildGzipTar { tar ->
+            writeTarEntryWithType(tar, "assets/link.jp2", ByteArray(0), typeFlag = '2')
+        }
+        assertThrows(OarMalformedPathException::class.java) {
+            val _ = LocalGridOarCodec.importOar(ByteArrayInputStream(symlinkOar))
+        }
+    }
+
+    @Test
+    fun importOarEnforcesAssetBudgetsAndReportsLoadedAndSkippedCounts() {
+        val idA = UUID.fromString("22222222-2222-4222-8222-222222222201")
+        val idB = UUID.fromString("22222222-2222-4222-8222-222222222202")
+        val idC = UUID.fromString("22222222-2222-4222-8222-222222222203")
+        val oarBytes = buildGzipTar { tar ->
+            writeTarEntry(tar, "assets/${idA}_texture.jp2", ByteArray(100) { 1 })
+            writeTarEntry(tar, "assets/${idB}_texture.jp2", ByteArray(150) { 2 })
+            writeTarEntry(tar, "assets/${idC}_texture.jp2", ByteArray(100) { 3 })
+        }
+
+        val imported = LocalGridOarCodec.importOar(
+            ByteArrayInputStream(oarBytes),
+            OarReadLimits(
+                maxEntries = 10,
+                maxEntryBytes = 200L,
+                maxTotalDecompressedBytes = 64L * 1024L,
+                maxPrims = 10,
+                maxAssetBytes = 200L,
+                maxAssetCount = 10,
+            ),
+        )
+        assertEquals(3, imported.assetEntryCount)
+        assertEquals(2, imported.loadedAssetCount)
+        assertEquals(1, imported.skippedAssetCount)
+        assertNotNull(imported.assets[idA])
+        assertNull(imported.assets[idB])
+        assertNotNull(imported.assets[idC])
+    }
+
+    @Test
+    fun localGridServerImportAndExportOarCommitsAssetsAndServesViaViewerAsset(): Unit = runBlocking {
+        val tempDir = Files.createTempDirectory("local-grid-oar-server-").toFile()
+        val residentsFile = File(tempDir, "residents.properties")
+        val http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val texId = UUID.fromString("33333333-3333-4333-8333-333333333301")
+            val meshId = UUID.fromString("33333333-3333-4333-8333-333333333302")
+            val skippedId = UUID.fromString("33333333-3333-4333-8333-333333333303")
+            val texBytes = ByteArray(128) { (it + 1).toByte() }
+            val meshBytes = ByteArray(128) { (it * 2 + 5).toByte() }
+            val oversizedBytes = ByteArray(512) { 9 }
+
+            val prim = LocalScenePrim(
+                localId = 1L,
+                name = "Textured Mesh",
+                x = 128f,
+                y = 128f,
+                z = 26f,
+                sx = 2f,
+                sy = 2f,
+                sz = 2f,
+                textures = TextureEntry(
+                    default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = emptyMap(),
+                ),
+                sculpt = SculptInfo(meshId, 5),
+            )
+            val oarOut = ByteArrayOutputStream()
+            val _ = LocalGridOarCodec.exportOar(
+                regionName = "Asset Test",
+                prims = listOf(prim),
+                output = oarOut,
+                assets = linkedMapOf(
+                    texId to OarArchiveAsset(texId, LocalGridOarCodec.ASSET_TYPE_TEXTURE, "texture.jp2", "assets/${texId}_texture.jp2", texBytes),
+                    meshId to OarArchiveAsset(meshId, LocalGridOarCodec.ASSET_TYPE_MESH, "mesh.llmesh", "assets/${meshId}_mesh.llmesh", meshBytes),
+                    skippedId to OarArchiveAsset(skippedId, LocalGridOarCodec.ASSET_TYPE_TEXTURE, "texture.jp2", "assets/${skippedId}_texture.jp2", oversizedBytes),
+                ),
+            )
+
+            // Configure server with tight 300-byte asset cap so texBytes + meshBytes (256 B) fit and oversizedBytes (512 B) is skipped
+            LocalGridServer(
+                storageFile = residentsFile,
+                advertisedHost = "127.0.0.1",
+                httpPort = 0,
+                udpPort = 0,
+                bindAddress = "127.0.0.1",
+                config = LocalGridServerConfig(maxImportedAssetBytes = 300L, maxImportedAssetCount = 10),
+            ).use { server ->
+                val _ = server.start()
+                val imported = server.importOar(ByteArrayInputStream(oarOut.toByteArray()))
+                assertEquals(1, imported.prims.size)
+                assertEquals(3, imported.assetEntryCount)
+                assertEquals(2, imported.loadedAssetCount)
+                assertEquals(1, imported.skippedAssetCount)
+                assertArrayEquals(texBytes, server.importedAssetBytes(texId))
+                assertArrayEquals(meshBytes, server.importedAssetBytes(meshId))
+                assertNull(server.importedAssetBytes(skippedId))
+
+                // Query ViewerAsset HTTP capability
+                val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+                val login = LoginClient.login(http, LoginRequest(grid, "Oar Tester", "local", deviceId = "oar-http-test"))
+                val seedResp = http.post(
+                    login.seedCapability,
+                    Llsd.toXml(listOf("ViewerAsset")).toByteArray(Charsets.UTF_8),
+                    "application/llsd+xml",
+                )
+                assertEquals(200, seedResp.status)
+                val viewerAssetUrl = Llsd.parseXml(seedResp.body).asLlsdMap()!!["ViewerAsset"] as String
+
+                val texResp = http.get("$viewerAssetUrl?texture_id=$texId")
+                assertEquals(200, texResp.status)
+                assertArrayEquals(texBytes, texResp.body)
+
+                val meshResp = http.get("$viewerAssetUrl?mesh_id=$meshId")
+                assertEquals(200, meshResp.status)
+                assertArrayEquals(meshBytes, meshResp.body)
+
+                // Re-export from server and verify referenced assets are bundled
+                val reExport = ByteArrayOutputStream()
+                val exportRes = server.exportOar(reExport)
+                assertEquals(1, exportRes.primCount)
+                assertEquals(2, exportRes.assetCount)
+
+                val reImported = LocalGridOarCodec.importOar(ByteArrayInputStream(reExport.toByteArray()))
+                assertEquals(2, reImported.loadedAssetCount)
+                assertArrayEquals(texBytes, reImported.assets[texId]?.data)
+                assertArrayEquals(meshBytes, reImported.assets[meshId]?.data)
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
+
+    private fun assertQuatApproxEquals(expected: Quat, actual: Quat, eps: Float = 0.001f) {
+        val dot = abs(expected.x * actual.x + expected.y * actual.y + expected.z * actual.z + expected.w * actual.w)
+        assertTrue("Expected quaternion $expected, got $actual (|dot|=$dot)", abs(1f - dot) < eps)
+    }
+
+    private fun readTarEntryBytes(oarBytes: ByteArray, targetName: String): ByteArray? {
+        val tarBytes = GZIPInputStream(ByteArrayInputStream(oarBytes)).use { it.readBytes() }
+        var offset = 0
+        while (offset + 512 <= tarBytes.size) {
+            val header = tarBytes.copyOfRange(offset, offset + 512)
+            offset += 512
+            if (header.all { it.toInt() == 0 }) break
+            val end = header.indexOfFirst { it.toInt() == 0 }.let { if (it < 0 || it > 100) 100 else it }
+            val name = String(header, 0, end, Charsets.UTF_8)
+            val sizeOctal = String(header, 124, 11, Charsets.US_ASCII).trim()
+            val size = sizeOctal.toInt(8)
+            if (name == targetName) {
+                return tarBytes.copyOfRange(offset, offset + size)
+            }
+            offset += ((size + 511) / 512) * 512
+        }
+        return null
+    }
+
+    private fun writeTarEntryWithPrefix(tar: ByteArrayOutputStream, prefix: String, name: String, data: ByteArray) {
+        val header = ByteArray(512)
+        fun put(off: Int, s: String) = s.toByteArray(Charsets.UTF_8).copyInto(header, off)
+        put(0, name.take(99))
+        put(100, "0000644\u0000")
+        put(108, "0000000\u0000")
+        put(116, "0000000\u0000")
+        put(124, String.format(Locale.ROOT, "%011o\u0000", data.size))
+        put(136, String.format(Locale.ROOT, "%011o\u0000", 0L))
+        put(156, "0")
+        put(257, "ustar\u000000")
+        put(345, prefix.take(154))
+        for (i in 148 until 156) header[i] = ' '.code.toByte()
+        put(148, String.format(Locale.ROOT, "%06o\u0000 ", header.sumOf { it.toInt() and 0xFF }))
+        tar.write(header)
+        tar.write(data)
+        val pad = (512 - (data.size % 512)) % 512
+        if (pad > 0) tar.write(ByteArray(pad))
+    }
+
+    private fun writeTarEntryWithType(tar: ByteArrayOutputStream, name: String, data: ByteArray, typeFlag: Char) {
+        val header = ByteArray(512)
+        fun put(off: Int, s: String) = s.toByteArray(Charsets.UTF_8).copyInto(header, off)
+        put(0, name.take(99))
+        put(100, "0000644\u0000")
+        put(108, "0000000\u0000")
+        put(116, "0000000\u0000")
+        put(124, String.format(Locale.ROOT, "%011o\u0000", data.size))
+        put(136, String.format(Locale.ROOT, "%011o\u0000", 0L))
+        put(156, typeFlag.toString())
+        put(257, "ustar\u000000")
+        for (i in 148 until 156) header[i] = ' '.code.toByte()
+        put(148, String.format(Locale.ROOT, "%06o\u0000 ", header.sumOf { it.toInt() and 0xFF }))
+        tar.write(header)
+        tar.write(data)
+        val pad = (512 - (data.size % 512)) % 512
+        if (pad > 0) tar.write(ByteArray(pad))
     }
 
     private fun buildGzipTar(writer: (ByteArrayOutputStream) -> Unit): ByteArray {

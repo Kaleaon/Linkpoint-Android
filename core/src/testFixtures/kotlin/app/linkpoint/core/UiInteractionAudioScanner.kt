@@ -6,19 +6,21 @@ import java.io.File
  * Static scanner enforcing zero raw Compose `.clickable`, `.combinedClickable`, `.selectable`,
  * and `.toggleable` modifiers, raw Material 3 interactive controls (`Switch`, `Button`,
  * `IconButton`, `FilledTonalButton`, `OutlinedButton`, `TextButton`, `FloatingActionButton`,
- * `Checkbox`, `RadioButton`, `FilterChip`, `AssistChip`, `Slider`, `DropdownMenu`,
- * `DropdownMenuItem`, `AlertDialog`, `ModalBottomSheet`, `NavigationBarItem`,
- * `NavigationRailItem`), clickable `Surface(onClick = ...)` / `Card(onClick = ...)`, raw
- * `Popup` / `Dialog`, and direct `SkinSlider` calls across
- * `app/src/main/kotlin/app/linkpoint/viewer/ui/` outside the allowlisted audio primitive files.
+ * `SmallFloatingActionButton`, `LargeFloatingActionButton`, `ExtendedFloatingActionButton`,
+ * `FilledIconToggleButton`, `FilledTonalIconToggleButton`, `OutlinedIconToggleButton`,
+ * `Checkbox`, `RadioButton`, `FilterChip`, `ElevatedFilterChip`, `AssistChip`,
+ * `ElevatedAssistChip`, `SuggestionChip`, `ElevatedSuggestionChip`, `LeadingIconTab`, `Slider`,
+ * `DropdownMenu`, `DropdownMenuItem`, `AlertDialog`, `ModalBottomSheet`, `NavigationBarItem`,
+ * `NavigationRailItem`), interactive `Surface(onClick = ...)` / `Surface(onCheckedChange = ...)` /
+ * `Card`/`ElevatedCard`/`OutlinedCard(onClick = ...)`, raw `Popup` / `Dialog`, direct
+ * `SkinSlider` calls, unannotated silent `detectTapGestures` / `.onKeyEvent` blocks, and
+ * `detectTapGestures` chained with `.audioClickable` across
+ * `app/src/main/kotlin/app/linkpoint/viewer/` and `wear/src/main/kotlin/app/linkpoint/wear/ui/`.
  *
- * Interactive controls in screen and component code must route through `Modifier.audioClickable`,
- * `Modifier.audioCombinedClickable`, `Modifier.audioSelectable`, `Modifier.audioToggleable`,
- * or shared themed primitives (`ThemedButton`, `ThemedIconButton`, `ThemedSwitch`,
- * `ThemedCheckbox`, `ThemedSlider`, `ThemedPopup`, `ThemedDialog`, `ThemedBottomSheet`,
- * `ThemedDropdownMenu`, `ThemedNavigationBarItem`, `ThemedNavigationRailItem`, etc.) so every
- * tap, selection, toggle, slider detent, and overlay transition emits consistent semantic UI
- * interaction audio.
+ * Inside designated audio primitive files, raw underlying Compose calls must carry a narrow
+ * line-scoped `// ui-audio-primitive: <reason>` marker on the call line or immediately preceding
+ * line rather than exempting entire files. Reviewed silent gesture/key handlers may carry a
+ * line-scoped `// ui-audio-quiet: <reason>` marker.
  */
 object UiInteractionAudioScanner {
 
@@ -32,28 +34,68 @@ object UiInteractionAudioScanner {
         "components/SkinNativeControls.kt",
     )
 
+    val ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES: Set<String> = setOf(
+        "WearUiAudio.kt",
+    )
+
     data class Violation(
         val filePath: String,
         val lineNumber: Int,
         val modifierName: String,
         val line: String,
+        val isWear: Boolean = false,
     ) {
-        override fun toString(): String = when (modifierName) {
-            RAW_SWITCH_VIOLATION ->
+        override fun toString(): String = when {
+            modifierName == RAW_SWITCH_VIOLATION ->
                 "$filePath:$lineNumber: raw Material 3 Switch(...) bypasses Linkpoint UI interaction audio. " +
                     "Use ThemedSwitch or ThemedSwitchRow -> ${line.trim()}"
 
-            CLICKABLE_SURFACE_VIOLATION ->
+            modifierName == CLICKABLE_SURFACE_VIOLATION ->
                 "$filePath:$lineNumber: clickable Material 3 Surface(onClick = ...) bypasses Linkpoint UI interaction audio. " +
                     "Use a non-clickable Surface with Modifier.audioClickable/Modifier.audioSelectable " +
                     "or ThemedClickableSurface -> ${line.trim()}"
 
-            CLICKABLE_CARD_VIOLATION ->
+            modifierName == TOGGLEABLE_SURFACE_VIOLATION ->
+                "$filePath:$lineNumber: toggleable Material 3 Surface(onCheckedChange = ...) bypasses Linkpoint UI interaction audio. " +
+                    "Use a non-toggleable Surface with Modifier.audioToggleable " +
+                    "or ThemedSwitch/ThemedCheckbox -> ${line.trim()}"
+
+            modifierName == CLICKABLE_CARD_VIOLATION ->
                 "$filePath:$lineNumber: clickable Material 3 Card(onClick = ...) bypasses Linkpoint UI interaction audio. " +
                     "Use a non-clickable ThemedCard with Modifier.audioClickable/Modifier.audioSelectable " +
                     "or ThemedClickableCard -> ${line.trim()}"
 
-            in RAW_CONTROL_GUIDANCE ->
+            modifierName == CLICKABLE_ELEVATED_CARD_VIOLATION ->
+                "$filePath:$lineNumber: clickable Material 3 ElevatedCard(onClick = ...) bypasses Linkpoint UI interaction audio. " +
+                    "Use a non-clickable ThemedCard with Modifier.audioClickable/Modifier.audioSelectable " +
+                    "or ThemedClickableCard -> ${line.trim()}"
+
+            modifierName == CLICKABLE_OUTLINED_CARD_VIOLATION ->
+                "$filePath:$lineNumber: clickable Material 3 OutlinedCard(onClick = ...) bypasses Linkpoint UI interaction audio. " +
+                    "Use a non-clickable ThemedCard with Modifier.audioClickable/Modifier.audioSelectable " +
+                    "or ThemedClickableCard -> ${line.trim()}"
+
+            modifierName == SILENT_TAP_GESTURE_VIOLATION ->
+                "$filePath:$lineNumber: detectTapGestures block does not dispatch UI interaction audio. " +
+                    "Dispatch LocalUiAudioFeedback/LinkpointUiAudio or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
+
+            modifierName == SILENT_KEY_EVENT_VIOLATION ->
+                "$filePath:$lineNumber: .onKeyEvent block does not dispatch UI interaction audio. " +
+                    "Dispatch LocalUiAudioFeedback/LinkpointUiAudio or add a reviewed `// ui-audio-quiet: <reason>` marker -> ${line.trim()}"
+
+            modifierName == DOUBLE_FIRING_GESTURE_VIOLATION ->
+                "$filePath:$lineNumber: detectTapGestures is chained with .audioClickable/.audioCombinedClickable on the same Modifier chain, " +
+                    "causing tap interception or duplicate audio cues. Dispatch audio once in detectTapGestures and expose accessibility via Modifier.semantics -> ${line.trim()}"
+
+            modifierName == CLICKABLE_WEAR_TITLE_CARD_VIOLATION ->
+                "$filePath:$lineNumber: clickable Wear TitleCard(onClick = ...) bypasses Wear UI interaction audio. " +
+                    "Use WearAudioTitleCard or set enabled = false for display-only cards -> ${line.trim()}"
+
+            isWear && modifierName in WEAR_CONTROL_GUIDANCE ->
+                "$filePath:$lineNumber: raw Wear $modifierName(...) bypasses Wear UI interaction audio. " +
+                    "Use ${WEAR_CONTROL_GUIDANCE.getValue(modifierName)} -> ${line.trim()}"
+
+            modifierName in RAW_CONTROL_GUIDANCE ->
                 "$filePath:$lineNumber: raw $modifierName(...) bypasses Linkpoint UI interaction audio. " +
                     "Use ${RAW_CONTROL_GUIDANCE.getValue(modifierName)} -> ${line.trim()}"
 
@@ -66,10 +108,17 @@ object UiInteractionAudioScanner {
 
     const val RAW_SWITCH_VIOLATION = "Switch"
     const val CLICKABLE_SURFACE_VIOLATION = "Surface(onClick)"
+    const val TOGGLEABLE_SURFACE_VIOLATION = "Surface(onCheckedChange)"
     const val CLICKABLE_CARD_VIOLATION = "Card(onClick)"
+    const val CLICKABLE_ELEVATED_CARD_VIOLATION = "ElevatedCard(onClick)"
+    const val CLICKABLE_OUTLINED_CARD_VIOLATION = "OutlinedCard(onClick)"
     const val RAW_POPUP_VIOLATION = "Popup"
     const val RAW_DIALOG_VIOLATION = "Dialog"
     const val DIRECT_SKIN_SLIDER_VIOLATION = "SkinSlider"
+    const val SILENT_TAP_GESTURE_VIOLATION = "detectTapGestures"
+    const val SILENT_KEY_EVENT_VIOLATION = "onKeyEvent"
+    const val DOUBLE_FIRING_GESTURE_VIOLATION = "detectTapGestures+audioClickable"
+    const val CLICKABLE_WEAR_TITLE_CARD_VIOLATION = "TitleCard(onClick)"
 
     val RAW_CONTROL_GUIDANCE: Map<String, String> = mapOf(
         "Button" to "ThemedButton",
@@ -82,14 +131,23 @@ object UiInteractionAudioScanner {
         "FilledIconButton" to "ThemedIconButton",
         "FilledTonalIconButton" to "ThemedIconButton",
         "OutlinedIconButton" to "ThemedIconButton",
+        "FilledIconToggleButton" to "ThemedIconToggleButton or ThemedIconButton",
+        "FilledTonalIconToggleButton" to "ThemedIconToggleButton or ThemedIconButton",
+        "OutlinedIconToggleButton" to "ThemedIconToggleButton or ThemedIconButton",
         "FloatingActionButton" to "ThemedFloatingActionButton",
+        "SmallFloatingActionButton" to "ThemedFloatingActionButton",
+        "LargeFloatingActionButton" to "ThemedFloatingActionButton",
+        "ExtendedFloatingActionButton" to "ThemedFloatingActionButton",
         "Checkbox" to "ThemedCheckbox or ThemedCheckboxRow",
         "TriStateCheckbox" to "ThemedCheckbox or Modifier.audioToggleable",
         "RadioButton" to "ThemedRadioButton or ThemedRadioRow",
         "FilterChip" to "ThemedFilterChip",
+        "ElevatedFilterChip" to "ThemedFilterChip",
         "AssistChip" to "ThemedAssistChip",
+        "ElevatedAssistChip" to "ThemedAssistChip",
         "InputChip" to "ThemedFilterChip or ThemedAssistChip",
         "SuggestionChip" to "ThemedAssistChip",
+        "ElevatedSuggestionChip" to "ThemedAssistChip",
         "Slider" to "ThemedSlider or ThemedLabeledSlider",
         "RangeSlider" to "ThemedSlider or ThemedLabeledSlider",
         "DropdownMenu" to "ThemedDropdownMenu",
@@ -97,6 +155,7 @@ object UiInteractionAudioScanner {
         "ExposedDropdownMenuBox" to "ThemedExposedDropdownMenuBox or ThemedDropdownSelector",
         "ExposedDropdownMenu" to "ThemedExposedDropdownMenu",
         "Tab" to "ThemedTab or Modifier.audioSelectable",
+        "LeadingIconTab" to "ThemedTab or Modifier.audioSelectable",
         "SegmentedButton" to "ThemedFilterChip or ThemedButton",
         "AlertDialog" to "ThemedDialog",
         "BasicAlertDialog" to "ThemedDialog or ThemedAlertDialog",
@@ -109,6 +168,18 @@ object UiInteractionAudioScanner {
         DIRECT_SKIN_SLIDER_VIOLATION to "ThemedSlider or ThemedLabeledSlider",
     )
 
+    val WEAR_CONTROL_GUIDANCE: Map<String, String> = mapOf(
+        "Button" to "WearAudioButton",
+        "CompactButton" to "WearAudioCompactButton",
+        "Chip" to "WearAudioButton or WearAudioCompactButton",
+        "ToggleButton" to "WearAudioButton with LocalWearUiAudioFeedback",
+    )
+
+    private val PRIMITIVE_MARKER_REGEX = Regex("""//\s*ui-audio-primitive\s*:\s*\S+""")
+    private val QUIET_MARKER_REGEX = Regex("""//\s*ui-audio-quiet\s*:\s*\S+""")
+    private val AUDIO_DISPATCH_REGEX = Regex(
+        """(?<![A-Za-z0-9_])(performUiAudio|currentPerformUiAudio|LocalUiAudioFeedback|LinkpointUiAudio|UiInteractionSound|LocalWearUiAudioFeedback|playSoundEffect)(?![A-Za-z0-9_])""",
+    )
     private val RAW_MODIFIER_REGEX = Regex("""\.(clickable|combinedClickable|selectable|toggleable)\s*[\(\{]""")
     private val GLANCE_CLICKABLE_IMPORT_REGEX = Regex(
         """^\s*import\s+androidx\.glance\.action\.clickable\b""",
@@ -121,9 +192,18 @@ object UiInteractionAudioScanner {
     private val RAW_CONTROL_REGEX = Regex(
         """(?<![A-Za-z0-9_])(${(setOf(RAW_SWITCH_VIOLATION) + RAW_CONTROL_GUIDANCE.keys).joinToString("|")})\s*\(""",
     )
+    private val WEAR_CONTROL_REGEX = Regex(
+        """(?<![A-Za-z0-9_])(${WEAR_CONTROL_GUIDANCE.keys.joinToString("|")})\s*\(""",
+    )
     private val RAW_SURFACE_REGEX = Regex("""(?<![A-Za-z0-9_])Surface\s*\(""")
-    private val RAW_CARD_REGEX = Regex("""(?<![A-Za-z0-9_])Card\s*\(""")
+    private val RAW_CARD_REGEX = Regex("""(?<![A-Za-z0-9_])(Card|ElevatedCard|OutlinedCard)\s*\(""")
+    private val WEAR_TITLE_CARD_REGEX = Regex("""(?<![A-Za-z0-9_])TitleCard\s*\(""")
     private val TOP_LEVEL_ON_CLICK_REGEX = Regex("""(?<![A-Za-z0-9_])onClick\s*=""")
+    private val TOP_LEVEL_ON_CHECKED_CHANGE_REGEX = Regex("""(?<![A-Za-z0-9_])onCheckedChange\s*=""")
+    private val TOP_LEVEL_ENABLED_FALSE_REGEX = Regex("""(?<![A-Za-z0-9_])enabled\s*=\s*false(?![A-Za-z0-9_])""")
+    private val DETECT_TAP_GESTURES_REGEX = Regex("""(?<![A-Za-z0-9_])detectTapGestures\s*[\(\{]""")
+    private val ON_KEY_EVENT_MODIFIER_REGEX = Regex("""\.onKeyEvent\s*[\(\{]""")
+    private val POINTER_INPUT_MODIFIER_REGEX = Regex("""\.pointerInput\s*[\(\{]""")
 
     fun resolveViewerRoot(): File {
         val candidates = listOf(
@@ -143,8 +223,21 @@ object UiInteractionAudioScanner {
             ?: error("Could not locate app/src/main/kotlin/app/linkpoint/viewer/ui from ${File(".").absolutePath}")
     }
 
+    fun resolveWearUiRoot(): File {
+        val candidates = listOf(
+            File("src/main/kotlin/app/linkpoint/wear/ui"),
+            File("wear/src/main/kotlin/app/linkpoint/wear/ui"),
+            File("../wear/src/main/kotlin/app/linkpoint/wear/ui"),
+        )
+        return candidates.firstOrNull { it.isDirectory }
+            ?: error("Could not locate wear/src/main/kotlin/app/linkpoint/wear/ui from ${File(".").absolutePath}")
+    }
+
     private fun isAllowedAudioPrimitiveFile(normalizedPath: String): Boolean = normalizedPath in ALLOWED_AUDIO_PRIMITIVE_FILES ||
         (normalizedPath.startsWith("ui/") && normalizedPath.removePrefix("ui/") in ALLOWED_AUDIO_PRIMITIVE_FILES)
+
+    private fun isAllowedWearAudioPrimitiveFile(normalizedPath: String): Boolean = normalizedPath in ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES ||
+        normalizedPath.substringAfterLast('/') in ALLOWED_WEAR_AUDIO_PRIMITIVE_FILES
 
     fun scanDirectory(root: File): List<Violation> {
         val violations = mutableListOf<Violation>()
@@ -158,14 +251,24 @@ object UiInteractionAudioScanner {
         return violations
     }
 
+    fun scanWearDirectory(wearUiRoot: File): List<Violation> {
+        val violations = mutableListOf<Violation>()
+        wearUiRoot.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .sortedBy { it.relativeTo(wearUiRoot).path }
+            .forEach { file ->
+                val relativePath = file.relativeTo(wearUiRoot).path.replace('\\', '/')
+                violations += scanWearSource(relativePath, file.readText())
+            }
+        return violations
+    }
+
     fun scanSource(
         relativePath: String,
         source: String,
     ): List<Violation> {
         val normalizedPath = relativePath.replace('\\', '/')
-        if (isAllowedAudioPrimitiveFile(normalizedPath)) {
-            return emptyList()
-        }
+        val isPrimitiveFile = isAllowedAudioPrimitiveFile(normalizedPath)
         val sanitized = maskCommentsAndStrings(source)
         val rawLines = source.lines()
         val indexedViolations = mutableListOf<Pair<Int, Violation>>()
@@ -176,6 +279,7 @@ object UiInteractionAudioScanner {
             val modifierName = match.groupValues[1]
             if (modifierName == "clickable" && isGlanceOnlyClickable) continue
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
             indexedViolations += match.range.first to Violation(
                 filePath = normalizedPath,
                 lineNumber = lineNumber,
@@ -188,6 +292,7 @@ object UiInteractionAudioScanner {
             if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
             val controlName = match.groupValues[1]
             val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
             indexedViolations += match.range.first to Violation(
                 filePath = normalizedPath,
                 lineNumber = lineNumber,
@@ -200,12 +305,20 @@ object UiInteractionAudioScanner {
             if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
             val openParenIndex = match.range.last
             val topLevelArgs = extractTopLevelArguments(sanitized, openParenIndex) ?: continue
+            val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
             if (TOP_LEVEL_ON_CLICK_REGEX.containsMatchIn(topLevelArgs)) {
-                val lineNumber = countNewlinesBefore(source, match.range.first) + 1
                 indexedViolations += match.range.first to Violation(
                     filePath = normalizedPath,
                     lineNumber = lineNumber,
                     modifierName = CLICKABLE_SURFACE_VIOLATION,
+                    line = rawLines.getOrElse(lineNumber - 1) { "" },
+                )
+            } else if (TOP_LEVEL_ON_CHECKED_CHANGE_REGEX.containsMatchIn(topLevelArgs)) {
+                indexedViolations += match.range.first to Violation(
+                    filePath = normalizedPath,
+                    lineNumber = lineNumber,
+                    modifierName = TOGGLEABLE_SURFACE_VIOLATION,
                     line = rawLines.getOrElse(lineNumber - 1) { "" },
                 )
             }
@@ -213,20 +326,303 @@ object UiInteractionAudioScanner {
 
         for (match in RAW_CARD_REGEX.findAll(sanitized)) {
             if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            val cardName = match.groupValues[1]
             val openParenIndex = match.range.last
             val topLevelArgs = extractTopLevelArguments(sanitized, openParenIndex) ?: continue
             if (TOP_LEVEL_ON_CLICK_REGEX.containsMatchIn(topLevelArgs)) {
                 val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+                if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+                val violationKind = when (cardName) {
+                    "ElevatedCard" -> CLICKABLE_ELEVATED_CARD_VIOLATION
+                    "OutlinedCard" -> CLICKABLE_OUTLINED_CARD_VIOLATION
+                    else -> CLICKABLE_CARD_VIOLATION
+                }
                 indexedViolations += match.range.first to Violation(
                     filePath = normalizedPath,
                     lineNumber = lineNumber,
-                    modifierName = CLICKABLE_CARD_VIOLATION,
+                    modifierName = violationKind,
                     line = rawLines.getOrElse(lineNumber - 1) { "" },
                 )
             }
         }
 
+        scanGestureAndKeyRules(
+            normalizedPath = normalizedPath,
+            source = source,
+            sanitized = sanitized,
+            rawLines = rawLines,
+            isPrimitiveFile = isPrimitiveFile,
+            indexedViolations = indexedViolations,
+        )
+
         return indexedViolations.sortedBy { it.first }.map { it.second }
+    }
+
+    fun scanWearSource(
+        relativePath: String,
+        source: String,
+    ): List<Violation> {
+        val normalizedPath = relativePath.replace('\\', '/')
+        val isPrimitiveFile = isAllowedWearAudioPrimitiveFile(normalizedPath)
+        val sanitized = maskCommentsAndStrings(source)
+        val rawLines = source.lines()
+        val indexedViolations = mutableListOf<Pair<Int, Violation>>()
+
+        for (match in RAW_MODIFIER_REGEX.findAll(sanitized)) {
+            val modifierName = match.groupValues[1]
+            val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+            indexedViolations += match.range.first to Violation(
+                filePath = normalizedPath,
+                lineNumber = lineNumber,
+                modifierName = modifierName,
+                line = rawLines.getOrElse(lineNumber - 1) { "" },
+                isWear = true,
+            )
+        }
+
+        for (match in WEAR_CONTROL_REGEX.findAll(sanitized)) {
+            if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            val controlName = match.groupValues[1]
+            val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+            indexedViolations += match.range.first to Violation(
+                filePath = normalizedPath,
+                lineNumber = lineNumber,
+                modifierName = controlName,
+                line = rawLines.getOrElse(lineNumber - 1) { "" },
+                isWear = true,
+            )
+        }
+
+        for (match in WEAR_TITLE_CARD_REGEX.findAll(sanitized)) {
+            if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            val openParenIndex = match.range.last
+            val topLevelArgs = extractTopLevelArguments(sanitized, openParenIndex) ?: continue
+            if (
+                TOP_LEVEL_ON_CLICK_REGEX.containsMatchIn(topLevelArgs) &&
+                !TOP_LEVEL_ENABLED_FALSE_REGEX.containsMatchIn(topLevelArgs)
+            ) {
+                val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+                if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+                indexedViolations += match.range.first to Violation(
+                    filePath = normalizedPath,
+                    lineNumber = lineNumber,
+                    modifierName = CLICKABLE_WEAR_TITLE_CARD_VIOLATION,
+                    line = rawLines.getOrElse(lineNumber - 1) { "" },
+                    isWear = true,
+                )
+            }
+        }
+
+        scanGestureAndKeyRules(
+            normalizedPath = normalizedPath,
+            source = source,
+            sanitized = sanitized,
+            rawLines = rawLines,
+            isPrimitiveFile = isPrimitiveFile,
+            indexedViolations = indexedViolations,
+        )
+
+        return indexedViolations.sortedBy { it.first }.map { it.second }
+    }
+
+    private fun scanGestureAndKeyRules(
+        normalizedPath: String,
+        source: String,
+        sanitized: String,
+        rawLines: List<String>,
+        isPrimitiveFile: Boolean,
+        indexedViolations: MutableList<Pair<Int, Violation>>,
+    ) {
+        for (match in DETECT_TAP_GESTURES_REGEX.findAll(sanitized)) {
+            if (isDeclarationKeywordBefore(sanitized, match.range.first)) continue
+            val (body, _) = extractCallBody(sanitized, match.range.last) ?: continue
+            val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            if (AUDIO_DISPATCH_REGEX.containsMatchIn(body)) continue
+            if (hasQuietMarker(rawLines, lineNumber)) continue
+            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+            indexedViolations += match.range.first to Violation(
+                filePath = normalizedPath,
+                lineNumber = lineNumber,
+                modifierName = SILENT_TAP_GESTURE_VIOLATION,
+                line = rawLines.getOrElse(lineNumber - 1) { "" },
+            )
+        }
+
+        for (match in ON_KEY_EVENT_MODIFIER_REGEX.findAll(sanitized)) {
+            val (body, _) = extractCallBody(sanitized, match.range.last) ?: continue
+            if (!body.contains('{')) continue
+            val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+            if (AUDIO_DISPATCH_REGEX.containsMatchIn(body)) continue
+            if (hasQuietMarker(rawLines, lineNumber)) continue
+            if (isPrimitiveFile && hasPrimitiveMarker(rawLines, lineNumber)) continue
+            indexedViolations += match.range.first to Violation(
+                filePath = normalizedPath,
+                lineNumber = lineNumber,
+                modifierName = SILENT_KEY_EVENT_VIOLATION,
+                line = rawLines.getOrElse(lineNumber - 1) { "" },
+            )
+        }
+
+        for (match in POINTER_INPUT_MODIFIER_REGEX.findAll(sanitized)) {
+            val (body, endIndex) = extractCallBody(sanitized, match.range.last) ?: continue
+            val tapMatch = DETECT_TAP_GESTURES_REGEX.find(body) ?: continue
+            if (hasChainedAudioClickable(sanitized, match.range.first, endIndex)) {
+                val tapOffset = match.range.last + tapMatch.range.first
+                val lineNumber = countNewlinesBefore(source, tapOffset) + 1
+                indexedViolations += tapOffset to Violation(
+                    filePath = normalizedPath,
+                    lineNumber = lineNumber,
+                    modifierName = DOUBLE_FIRING_GESTURE_VIOLATION,
+                    line = rawLines.getOrElse(lineNumber - 1) { "" },
+                )
+            }
+        }
+    }
+
+    private fun hasPrimitiveMarker(
+        rawLines: List<String>,
+        lineNumber: Int,
+    ): Boolean = hasMarkerOnLineOrPreceding(rawLines, lineNumber, PRIMITIVE_MARKER_REGEX)
+
+    private fun hasQuietMarker(
+        rawLines: List<String>,
+        lineNumber: Int,
+    ): Boolean = hasMarkerOnLineOrPreceding(rawLines, lineNumber, QUIET_MARKER_REGEX)
+
+    private fun hasMarkerOnLineOrPreceding(
+        rawLines: List<String>,
+        lineNumber: Int,
+        markerRegex: Regex,
+    ): Boolean {
+        val currentLine = rawLines.getOrElse(lineNumber - 1) { "" }
+        if (markerRegex.containsMatchIn(currentLine)) return true
+        val prevLine = rawLines.getOrElse(lineNumber - 2) { "" }
+        return markerRegex.containsMatchIn(prevLine)
+    }
+
+    private fun hasChainedAudioClickable(
+        sanitized: String,
+        pointerInputDotIndex: Int,
+        pointerInputEndIndex: Int,
+    ): Boolean {
+        // Walk forward along chained `.method(...) { ... }` calls.
+        var i = pointerInputEndIndex + 1
+        val n = sanitized.length
+        while (i < n) {
+            while (i < n && sanitized[i].isWhitespace()) i++
+            if (i >= n || sanitized[i] != '.') break
+            i++
+            while (i < n && sanitized[i].isWhitespace()) i++
+            val identStart = i
+            while (i < n && (sanitized[i].isLetterOrDigit() || sanitized[i] == '_')) i++
+            val ident = sanitized.substring(identStart, i)
+            if (ident == "audioClickable" || ident == "audioCombinedClickable") {
+                return true
+            }
+            while (i < n && sanitized[i].isWhitespace()) i++
+            if (i < n && (sanitized[i] == '(' || sanitized[i] == '{')) {
+                val (_, callEnd) = extractCallBody(sanitized, i) ?: break
+                i = callEnd + 1
+            }
+        }
+
+        // Walk backward along chained `.method(...) { ... }` calls.
+        var back = pointerInputDotIndex - 1
+        while (back >= 0) {
+            while (back >= 0 && sanitized[back].isWhitespace()) back--
+            if (back < 0) break
+            // Skip trailing `{ ... }` and/or `( ... )` belonging to the preceding chained call.
+            if (sanitized[back] == '}') {
+                back = findMatchingOpenDelimiter(sanitized, back, '{', '}') - 1
+                if (back < 0) break
+                while (back >= 0 && sanitized[back].isWhitespace()) back--
+            }
+            if (back >= 0 && sanitized[back] == ')') {
+                back = findMatchingOpenDelimiter(sanitized, back, '(', ')') - 1
+                if (back < 0) break
+                while (back >= 0 && sanitized[back].isWhitespace()) back--
+            }
+            if (back < 0 || (!sanitized[back].isLetterOrDigit() && sanitized[back] != '_')) break
+            val identEnd = back + 1
+            while (back >= 0 && (sanitized[back].isLetterOrDigit() || sanitized[back] == '_')) back--
+            val ident = sanitized.substring(back + 1, identEnd)
+            if (ident == "audioClickable" || ident == "audioCombinedClickable") {
+                return true
+            }
+            while (back >= 0 && sanitized[back].isWhitespace()) back--
+            if (back < 0 || sanitized[back] != '.') break
+            back--
+        }
+
+        return false
+    }
+
+    private fun findMatchingOpenDelimiter(
+        sanitized: String,
+        closeIndex: Int,
+        openChar: Char,
+        closeChar: Char,
+    ): Int {
+        var depth = 0
+        var i = closeIndex
+        while (i >= 0) {
+            when (sanitized[i]) {
+                closeChar -> depth++
+
+                openChar -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+            i--
+        }
+        return -1
+    }
+
+    private fun extractCallBody(
+        sanitized: String,
+        openDelimiterIndex: Int,
+    ): Pair<String, Int>? {
+        if (openDelimiterIndex !in sanitized.indices) return null
+        val first = sanitized[openDelimiterIndex]
+        if (first != '(' && first != '{') return null
+        var endIndex = findMatchingCloseDelimiter(sanitized, openDelimiterIndex) ?: return null
+        if (first == '(') {
+            var next = endIndex + 1
+            while (next < sanitized.length && sanitized[next].isWhitespace()) next++
+            if (next < sanitized.length && sanitized[next] == '{') {
+                endIndex = findMatchingCloseDelimiter(sanitized, next) ?: endIndex
+            }
+        }
+        return sanitized.substring(openDelimiterIndex, endIndex + 1) to endIndex
+    }
+
+    private fun findMatchingCloseDelimiter(
+        sanitized: String,
+        openIndex: Int,
+    ): Int? {
+        val openChar = sanitized[openIndex]
+        val closeChar = when (openChar) {
+            '(' -> ')'
+            '{' -> '}'
+            else -> return null
+        }
+        var depth = 0
+        var i = openIndex
+        while (i < sanitized.length) {
+            when (sanitized[i]) {
+                openChar -> depth++
+
+                closeChar -> {
+                    depth--
+                    if (depth == 0) return i
+                }
+            }
+            i++
+        }
+        return null
     }
 
     private fun isDeclarationKeywordBefore(
