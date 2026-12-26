@@ -429,6 +429,7 @@ internal fun FoldableTwoPaneScaffold(
     horizontalHingeDividerColor: Color = Color.Unspecified,
     verticalHingeDividerColor: Color = Color.Unspecified,
     verticalDividerColor: Color = Color.Unspecified,
+    hingeSpacerColor: Color = Color.Unspecified,
     hingeSpacerModifier: Modifier = Modifier,
     tabletopHingeCenterContent: (@Composable BoxScope.() -> Unit)? = null,
     trailingHorizontalRail: (@Composable () -> Unit)? = null,
@@ -444,6 +445,11 @@ internal fun FoldableTwoPaneScaffold(
     val layoutDirection = LocalLayoutDirection.current
     val shellOverlayInsets = LocalShellOverlayInsets.current
     val leadingPaneBottomDockOnly = LocalShellLeadingPaneBottomDock.current
+    val resolvedHingeSpacerColor = if (hingeSpacerColor != Color.Unspecified) {
+        hingeSpacerColor
+    } else {
+        MaterialTheme.colorScheme.background
+    }
     val overlayBottomDp = shellOverlayInsets.calculateBottomPadding().coerceAtLeast(0.dp)
     val currentPrimaryContent = rememberUpdatedState(primaryContent)
     val currentSecondaryContent = rememberUpdatedState(secondaryContent)
@@ -637,7 +643,7 @@ internal fun FoldableTwoPaneScaffold(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(hingeGapDp)
-                            .background(MaterialTheme.colorScheme.background)
+                            .background(resolvedHingeSpacerColor)
                             .then(hingeSpacerModifier)
                             .testTag("posture_hinge_spacer"),
                     ) {
@@ -741,7 +747,7 @@ internal fun FoldableTwoPaneScaffold(
                     modifier = Modifier
                         .width(hingeGapDp)
                         .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.background)
+                        .background(resolvedHingeSpacerColor)
                         .then(hingeSpacerModifier)
                         .testTag("posture_hinge_spacer"),
                 ) {

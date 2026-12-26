@@ -18,6 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.LocalView
@@ -1116,6 +1118,10 @@ class PspXmbShellAccessibilityRobolectricTest {
         targetTag: String,
         expectBackdropVisible: Boolean,
         headerTag: String? = null,
+        expectHeaderBackdropVisible: Boolean = false,
+        glassEffectsEnabled: Boolean = true,
+        highContrastOverride: Boolean? = null,
+        useContrastingFallbackBackdrop: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         var capturedView: View? = null
@@ -1123,18 +1129,29 @@ class PspXmbShellAccessibilityRobolectricTest {
 
         composeRule.setContent {
             capturedView = LocalView.current
-            LinkpointTheme(palette = Palettes.ALL.first(), layout = layout) {
-                CompositionLocalProvider(LocalGlassEffectsEnabled provides true) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(MaterialTheme.colorScheme.background),
-                    ) {
-                        if (showWaveBackdrop) {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = layout,
+                glassEffectsEnabled = glassEffectsEnabled,
+                highContrastOverride = highContrastOverride,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    if (showWaveBackdrop) {
+                        if (useContrastingFallbackBackdrop) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Magenta),
+                            )
+                        } else {
                             XmbSilkWaveBackdrop(animate = false)
                         }
-                        content()
                     }
+                    content()
                 }
             }
         }
@@ -1153,27 +1170,36 @@ class PspXmbShellAccessibilityRobolectricTest {
                 showWaveBackdrop = true
             }
             composeRule.waitForIdle()
-            val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertIsDisplayed()
+            if (!useContrastingFallbackBackdrop) {
+                val _ = composeRule.onNodeWithTag("psp_xmb_wave_backdrop").assertIsDisplayed()
+            }
 
             val withWaves = renderNodeToBitmap(rootView, targetTag)
             val headerWithWaves = headerTag?.let { renderNodeToBitmap(rootView, it) }
             try {
                 if (expectBackdropVisible) {
                     assertFalse(
-                        "$targetTag under ${layout.key} must remain transparent so XmbSilkWaveBackdrop pixels show through",
+                        "$targetTag under ${layout.key} must remain translucent so XmbSilkWaveBackdrop pixels show through",
                         withoutWaves.sameAs(withWaves),
                     )
                 } else {
                     assertTrue(
-                        "$targetTag under ${layout.key} must retain an opaque root background fill",
+                        "$targetTag under ${layout.key} must retain an opaque background fill",
                         withoutWaves.sameAs(withWaves),
                     )
                 }
                 if (headerWithoutWaves != null && headerWithWaves != null) {
-                    assertTrue(
-                        "$headerTag must keep its opaque header surface separation over XmbSilkWaveBackdrop",
-                        headerWithoutWaves.sameAs(headerWithWaves),
-                    )
+                    if (expectHeaderBackdropVisible) {
+                        assertFalse(
+                            "$headerTag under ${layout.key} must apply frosted chrome so XmbSilkWaveBackdrop pixels show through",
+                            headerWithoutWaves.sameAs(headerWithWaves),
+                        )
+                    } else {
+                        assertTrue(
+                            "$headerTag under ${layout.key} must keep its opaque header surface separation",
+                            headerWithoutWaves.sameAs(headerWithWaves),
+                        )
+                    }
                 }
             } finally {
                 withWaves.recycle()
@@ -1220,6 +1246,50 @@ class PspXmbShellAccessibilityRobolectricTest {
             targetTag = "persistent_radar_map_pane",
             expectBackdropVisible = true,
             headerTag = "persistent_radar_map_header",
+            expectHeaderBackdropVisible = true,
+        ) {
+            PersistentRadarMapPane(
+                host = app.host,
+                paneMode = PersistentSidePaneMode.BOTH,
+                onCyclePaneMode = {},
+                onSelectPaneMode = {},
+            )
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun persistentRadarMapHeaderFallsBackToOpaqueUnderPspXmbHighContrast() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.PSP_XMB,
+            targetTag = "persistent_radar_map_pane",
+            expectBackdropVisible = true,
+            headerTag = "persistent_radar_map_header",
+            expectHeaderBackdropVisible = false,
+            highContrastOverride = true,
+            useContrastingFallbackBackdrop = true,
+        ) {
+            PersistentRadarMapPane(
+                host = app.host,
+                paneMode = PersistentSidePaneMode.BOTH,
+                onCyclePaneMode = {},
+                onSelectPaneMode = {},
+            )
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun persistentRadarMapHeaderFallsBackToOpaqueWhenGlassEffectsDisabledUnderPspXmb() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.PSP_XMB,
+            targetTag = "persistent_radar_map_pane",
+            expectBackdropVisible = true,
+            headerTag = "persistent_radar_map_header",
+            expectHeaderBackdropVisible = false,
+            glassEffectsEnabled = false,
         ) {
             PersistentRadarMapPane(
                 host = app.host,
@@ -1238,6 +1308,8 @@ class PspXmbShellAccessibilityRobolectricTest {
             layout = LayoutPacks.DEFAULT,
             targetTag = "persistent_radar_map_pane",
             expectBackdropVisible = false,
+            headerTag = "persistent_radar_map_header",
+            expectHeaderBackdropVisible = false,
         ) {
             PersistentRadarMapPane(
                 host = app.host,
@@ -1245,6 +1317,185 @@ class PspXmbShellAccessibilityRobolectricTest {
                 onCyclePaneMode = {},
                 onSelectPaneMode = {},
             )
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun sidePaneToggleRailExposesXmbSilkWaveBackdropUnderPspXmb() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.PSP_XMB,
+            targetTag = "non_world_side_pane_toggle",
+            expectBackdropVisible = true,
+        ) {
+            NonWorldSplitHost(
+                host = app.host,
+                destination = NavDestination.FRIENDS,
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                posture = WindowPostureState.FLAT,
+                containerOriginInWindow = Offset.Zero,
+                containerWidthPx = 411f,
+                containerHeightPx = 891f,
+                paneMode = PersistentSidePaneMode.BOTH,
+                onCyclePaneMode = {},
+                onSelectPaneMode = {},
+                sidePaneVisible = false,
+            ) {
+                Box(Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun sidePaneToggleRailKeepsOpaqueBackgroundUnderDefaultPack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.DEFAULT,
+            targetTag = "non_world_side_pane_toggle",
+            expectBackdropVisible = false,
+        ) {
+            NonWorldSplitHost(
+                host = app.host,
+                destination = NavDestination.FRIENDS,
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                posture = WindowPostureState.FLAT,
+                containerOriginInWindow = Offset.Zero,
+                containerWidthPx = 411f,
+                containerHeightPx = 891f,
+                paneMode = PersistentSidePaneMode.BOTH,
+                onCyclePaneMode = {},
+                onSelectPaneMode = {},
+                sidePaneVisible = false,
+            ) {
+                Box(Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun sidePaneToggleRailFallsBackToOpaqueWhenGlassEffectsDisabledUnderPspXmb() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.PSP_XMB,
+            targetTag = "non_world_side_pane_toggle",
+            expectBackdropVisible = false,
+            glassEffectsEnabled = false,
+        ) {
+            NonWorldSplitHost(
+                host = app.host,
+                destination = NavDestination.FRIENDS,
+                splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                posture = WindowPostureState.FLAT,
+                containerOriginInWindow = Offset.Zero,
+                containerWidthPx = 411f,
+                containerHeightPx = 891f,
+                paneMode = PersistentSidePaneMode.BOTH,
+                onCyclePaneMode = {},
+                onSelectPaneMode = {},
+                sidePaneVisible = false,
+            ) {
+                Box(Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun sidePaneToggleBarExposesXmbSilkWaveBackdropUnderPspXmb() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 460),
+            isSeparating = true,
+        )
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.PSP_XMB,
+            targetTag = "non_world_side_pane_toggle",
+            expectBackdropVisible = true,
+        ) {
+            NonWorldSplitHost(
+                host = app.host,
+                destination = NavDestination.FRIENDS,
+                splitMode = SplitCockpitMode.TABLETOP,
+                posture = tabletopPosture,
+                containerOriginInWindow = Offset.Zero,
+                containerWidthPx = 411f,
+                containerHeightPx = 891f,
+                paneMode = PersistentSidePaneMode.BOTH,
+                onCyclePaneMode = {},
+                onSelectPaneMode = {},
+                sidePaneVisible = false,
+            ) {
+                Box(Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun sidePaneToggleBarKeepsOpaqueBackgroundUnderDefaultPack() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 460),
+            isSeparating = true,
+        )
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.DEFAULT,
+            targetTag = "non_world_side_pane_toggle",
+            expectBackdropVisible = false,
+        ) {
+            NonWorldSplitHost(
+                host = app.host,
+                destination = NavDestination.FRIENDS,
+                splitMode = SplitCockpitMode.TABLETOP,
+                posture = tabletopPosture,
+                containerOriginInWindow = Offset.Zero,
+                containerWidthPx = 411f,
+                containerHeightPx = 891f,
+                paneMode = PersistentSidePaneMode.BOTH,
+                onCyclePaneMode = {},
+                onSelectPaneMode = {},
+                sidePaneVisible = false,
+            ) {
+                Box(Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun sidePaneToggleBarFallsBackToOpaqueWhenGlassEffectsDisabledUnderPspXmb() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val tabletopPosture = WindowPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = HingeBoundsPx(left = 0, top = 430, right = 411, bottom = 460),
+            isSeparating = true,
+        )
+        assertBackdropVisibilityForLayout(
+            layout = LayoutPacks.PSP_XMB,
+            targetTag = "non_world_side_pane_toggle",
+            expectBackdropVisible = false,
+            glassEffectsEnabled = false,
+        ) {
+            NonWorldSplitHost(
+                host = app.host,
+                destination = NavDestination.FRIENDS,
+                splitMode = SplitCockpitMode.TABLETOP,
+                posture = tabletopPosture,
+                containerOriginInWindow = Offset.Zero,
+                containerWidthPx = 411f,
+                containerHeightPx = 891f,
+                paneMode = PersistentSidePaneMode.BOTH,
+                onCyclePaneMode = {},
+                onSelectPaneMode = {},
+                sidePaneVisible = false,
+            ) {
+                Box(Modifier.fillMaxSize())
+            }
         }
     }
 }
