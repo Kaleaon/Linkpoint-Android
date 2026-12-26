@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.DrawStyle
@@ -1454,6 +1455,15 @@ internal fun DrawScope.drawLiquidGlassCanvasFrame(
     val maxRadiusPx = (minOf(size.width, size.height) * 0.5f).coerceAtLeast(0f)
     val clampedRadiusPx = cornerRadiusPx.coerceIn(0f, maxRadiusPx)
     val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
+    val frameOutline = Outline.Rounded(
+        RoundRect(
+            left = topLeft.x,
+            top = topLeft.y,
+            right = topLeft.x + size.width,
+            bottom = topLeft.y + size.height,
+            cornerRadius = corner,
+        ),
+    )
     val effectiveBorder = if (clampedScale < 1f) {
         borderColor.copy(alpha = borderColor.alpha * clampedScale)
     } else {
@@ -1461,18 +1471,14 @@ internal fun DrawScope.drawLiquidGlassCanvasFrame(
     }
 
     if (!glassEnabled) {
-        drawRoundRect(
+        drawOutline(
+            outline = frameOutline,
             color = fillTint.copy(alpha = clampedScale),
-            topLeft = topLeft,
-            size = size,
-            cornerRadius = corner,
         )
         if (drawRim && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawRoundRect(
+            drawOutline(
+                outline = frameOutline,
                 color = effectiveBorder,
-                topLeft = topLeft,
-                size = size,
-                cornerRadius = corner,
                 style = Stroke(width = borderWidthPx),
             )
         }
@@ -1484,11 +1490,9 @@ internal fun DrawScope.drawLiquidGlassCanvasFrame(
     } else {
         fillTint
     }
-    drawRoundRect(
+    drawOutline(
+        outline = frameOutline,
         color = effectiveFill,
-        topLeft = topLeft,
-        size = size,
-        cornerRadius = corner,
     )
 
     val topSpecularAlpha = (if (isLight) 0.18f else 0.06f) * clampedScale
@@ -1504,34 +1508,34 @@ internal fun DrawScope.drawLiquidGlassCanvasFrame(
         startY = topLeft.y,
         endY = topLeft.y + size.height,
     )
-    drawRoundRect(
+    drawOutline(
+        outline = frameOutline,
         brush = specularBrush,
-        topLeft = topLeft,
-        size = size,
-        cornerRadius = corner,
     )
 
     if (drawRim) {
         val insetPx = 1.dp.toPx()
         if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
             val innerStrokeAlpha = (if (isLight) 0.28f else 0.16f) * clampedScale
-            drawRoundRect(
-                color = highlight.copy(alpha = innerStrokeAlpha),
-                topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
-                size = Size(
-                    (size.width - 2f * insetPx).coerceAtLeast(0f),
-                    (size.height - 2f * insetPx).coerceAtLeast(0f),
+            val innerOutline = Outline.Rounded(
+                RoundRect(
+                    left = topLeft.x + insetPx,
+                    top = topLeft.y + insetPx,
+                    right = topLeft.x + size.width - insetPx,
+                    bottom = topLeft.y + size.height - insetPx,
+                    cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
                 ),
-                cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
+            )
+            drawOutline(
+                outline = innerOutline,
+                color = highlight.copy(alpha = innerStrokeAlpha),
                 style = Stroke(width = insetPx),
             )
         }
         if (borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawRoundRect(
+            drawOutline(
+                outline = frameOutline,
                 color = effectiveBorder,
-                topLeft = topLeft,
-                size = size,
-                cornerRadius = corner,
                 style = Stroke(width = borderWidthPx),
             )
         }
@@ -2154,14 +2158,23 @@ private fun DrawScope.drawMacAquaGel(
         highlight = highlight,
         glassEnabled = glassEnabled,
     )
+    val bodyOutline = Outline.Rounded(
+        RoundRect(
+            left = 0f,
+            top = 0f,
+            right = size.width,
+            bottom = size.height,
+            cornerRadius = CornerRadius(r, r),
+        ),
+    )
     val flatFill = palette.flatFillColor
     if (flatFill != null) {
         if (isChamfered) {
             drawRect(color = flatFill)
         } else {
-            drawRoundRect(
+            drawOutline(
+                outline = bodyOutline,
                 color = flatFill,
-                cornerRadius = CornerRadius(r, r),
             )
         }
         return
@@ -2170,29 +2183,37 @@ private fun DrawScope.drawMacAquaGel(
         drawRect(brush = Brush.verticalGradient(colorStops = palette.bodyStops.toTypedArray()))
         return
     }
-    drawRoundRect(
+    drawOutline(
+        outline = bodyOutline,
         brush = Brush.verticalGradient(
             colorStops = palette.bodyStops.toTypedArray(),
         ),
-        cornerRadius = CornerRadius(r, r),
     )
     // Upper gel crescent highlight
     val insetX = (size.width * 0.08f).coerceAtLeast(3f)
     val capH = (size.height * 0.44f).coerceAtLeast(4f)
-    drawRoundRect(
+    val capTop = 1.5.dp.toPx()
+    val capWidth = (size.width - insetX * 2f).coerceAtLeast(0f)
+    drawOutline(
+        outline = Outline.Rounded(
+            RoundRect(
+                left = insetX,
+                top = capTop,
+                right = insetX + capWidth,
+                bottom = capTop + capH,
+                cornerRadius = CornerRadius(capH * 0.5f, capH * 0.5f),
+            ),
+        ),
         brush = Brush.verticalGradient(palette.specularStops),
-        topLeft = Offset(insetX, 1.5.dp.toPx()),
-        size = Size((size.width - insetX * 2f).coerceAtLeast(0f), capH),
-        cornerRadius = CornerRadius(capH * 0.5f, capH * 0.5f),
     )
     // Subtle bottom internal light bounce
-    drawRoundRect(
+    drawOutline(
+        outline = bodyOutline,
         brush = Brush.verticalGradient(
             palette.bottomBounceStops,
             startY = size.height * 0.6f,
             endY = size.height,
         ),
-        cornerRadius = CornerRadius(r, r),
     )
 }
 
@@ -2267,6 +2288,15 @@ internal fun DrawScope.drawMacAquaPorcelainCanvasFrame(
     val maxRadiusPx = (minOf(size.width, size.height) * 0.5f).coerceAtLeast(0f)
     val clampedRadiusPx = cornerRadiusPx.coerceIn(0f, maxRadiusPx)
     val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
+    val frameOutline = Outline.Rounded(
+        RoundRect(
+            left = topLeft.x,
+            top = topLeft.y,
+            right = topLeft.x + size.width,
+            bottom = topLeft.y + size.height,
+            cornerRadius = corner,
+        ),
+    )
     val effectiveBorder = if (clampedScale < 1f) {
         borderColor.copy(alpha = borderColor.alpha * clampedScale)
     } else {
@@ -2274,18 +2304,14 @@ internal fun DrawScope.drawMacAquaPorcelainCanvasFrame(
     }
 
     if (!glassEnabled) {
-        drawRoundRect(
+        drawOutline(
+            outline = frameOutline,
             color = fillColor.copy(alpha = clampedScale),
-            topLeft = topLeft,
-            size = size,
-            cornerRadius = corner,
         )
         if (drawRim && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawRoundRect(
+            drawOutline(
+                outline = frameOutline,
                 color = effectiveBorder,
-                topLeft = topLeft,
-                size = size,
-                cornerRadius = corner,
                 style = Stroke(width = borderWidthPx),
             )
         }
@@ -2297,11 +2323,9 @@ internal fun DrawScope.drawMacAquaPorcelainCanvasFrame(
     } else {
         fillColor
     }
-    drawRoundRect(
+    drawOutline(
+        outline = frameOutline,
         color = effectiveFill,
-        topLeft = topLeft,
-        size = size,
-        cornerRadius = corner,
     )
 
     val topAlpha = (if (isLight) 0.16f else 0.08f) * clampedScale
@@ -2317,34 +2341,34 @@ internal fun DrawScope.drawMacAquaPorcelainCanvasFrame(
         startY = topLeft.y,
         endY = topLeft.y + size.height,
     )
-    drawRoundRect(
+    drawOutline(
+        outline = frameOutline,
         brush = porcelainBrush,
-        topLeft = topLeft,
-        size = size,
-        cornerRadius = corner,
     )
 
     if (drawRim) {
         val insetPx = 1.dp.toPx()
         if (size.width > 2f * insetPx && size.height > 2f * insetPx) {
             val innerRimAlpha = (if (isLight) 0.55f else 0.22f) * clampedScale
-            drawRoundRect(
-                color = highlight.copy(alpha = innerRimAlpha),
-                topLeft = Offset(topLeft.x + insetPx, topLeft.y + insetPx),
-                size = Size(
-                    (size.width - 2f * insetPx).coerceAtLeast(0f),
-                    (size.height - 2f * insetPx).coerceAtLeast(0f),
+            val innerOutline = Outline.Rounded(
+                RoundRect(
+                    left = topLeft.x + insetPx,
+                    top = topLeft.y + insetPx,
+                    right = topLeft.x + size.width - insetPx,
+                    bottom = topLeft.y + size.height - insetPx,
+                    cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
                 ),
-                cornerRadius = CornerRadius((clampedRadiusPx - insetPx).coerceAtLeast(0f)),
+            )
+            drawOutline(
+                outline = innerOutline,
+                color = highlight.copy(alpha = innerRimAlpha),
                 style = Stroke(width = insetPx),
             )
         }
         if (borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawRoundRect(
+            drawOutline(
+                outline = frameOutline,
                 color = effectiveBorder,
-                topLeft = topLeft,
-                size = size,
-                cornerRadius = corner,
                 style = Stroke(width = borderWidthPx),
             )
         }
@@ -2374,6 +2398,15 @@ internal fun DrawScope.drawMacAquaGelCanvasFrame(
     val maxRadiusPx = (minOf(size.width, size.height) * 0.5f).coerceAtLeast(0f)
     val clampedRadiusPx = cornerRadiusPx.coerceIn(0f, maxRadiusPx)
     val corner = CornerRadius(clampedRadiusPx, clampedRadiusPx)
+    val frameOutline = Outline.Rounded(
+        RoundRect(
+            left = topLeft.x,
+            top = topLeft.y,
+            right = topLeft.x + size.width,
+            bottom = topLeft.y + size.height,
+            cornerRadius = corner,
+        ),
+    )
     val effectiveBase = if (!glassEnabled) {
         base.copy(alpha = clampedScale)
     } else if (clampedScale < 1f) {
@@ -2391,66 +2424,62 @@ internal fun DrawScope.drawMacAquaGelCanvasFrame(
     )
     val flatFill = palette.flatFillColor
     if (flatFill != null) {
-        drawRoundRect(
+        drawOutline(
+            outline = frameOutline,
             color = flatFill,
-            topLeft = topLeft,
-            size = size,
-            cornerRadius = corner,
         )
         if (drawRim && effectiveBorder != null && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-            drawRoundRect(
+            drawOutline(
+                outline = frameOutline,
                 color = effectiveBorder,
-                topLeft = topLeft,
-                size = size,
-                cornerRadius = corner,
                 style = Stroke(width = borderWidthPx),
             )
         }
         return
     }
 
-    drawRoundRect(
+    drawOutline(
+        outline = frameOutline,
         brush = Brush.verticalGradient(
             colorStops = palette.bodyStops.toTypedArray(),
             startY = topLeft.y,
             endY = topLeft.y + size.height,
         ),
-        topLeft = topLeft,
-        size = size,
-        cornerRadius = corner,
     )
     val insetX = (size.width * 0.08f).coerceAtLeast(3f)
     val capH = (size.height * 0.44f).coerceAtLeast(4f)
     val capTopY = topLeft.y + 1.5.dp.toPx()
     val capWidth = (size.width - insetX * 2f).coerceAtLeast(0f)
     if (capWidth > 0f) {
-        drawRoundRect(
+        drawOutline(
+            outline = Outline.Rounded(
+                RoundRect(
+                    left = topLeft.x + insetX,
+                    top = capTopY,
+                    right = topLeft.x + insetX + capWidth,
+                    bottom = capTopY + capH,
+                    cornerRadius = CornerRadius(capH * 0.5f, capH * 0.5f),
+                ),
+            ),
             brush = Brush.verticalGradient(
                 colors = palette.specularStops,
                 startY = capTopY,
                 endY = capTopY + capH,
             ),
-            topLeft = Offset(topLeft.x + insetX, capTopY),
-            size = Size(capWidth, capH),
-            cornerRadius = CornerRadius(capH * 0.5f, capH * 0.5f),
         )
     }
-    drawRoundRect(
+    drawOutline(
+        outline = frameOutline,
         brush = Brush.verticalGradient(
             colors = palette.bottomBounceStops,
             startY = topLeft.y + size.height * 0.6f,
             endY = topLeft.y + size.height,
         ),
-        topLeft = topLeft,
-        size = size,
-        cornerRadius = corner,
     )
     if (drawRim && effectiveBorder != null && borderWidthPx > 0f && effectiveBorder.alpha > 0f) {
-        drawRoundRect(
+        drawOutline(
+            outline = frameOutline,
             color = effectiveBorder,
-            topLeft = topLeft,
-            size = size,
-            cornerRadius = corner,
             style = Stroke(width = borderWidthPx),
         )
     }

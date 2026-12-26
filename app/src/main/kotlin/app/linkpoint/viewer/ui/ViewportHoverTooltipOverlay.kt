@@ -180,7 +180,19 @@ fun ViewportHoverTooltipOverlay(
             }
 
             HudOverlayCornerStyle.ROUNDED -> {
-                if (frameStyle.useAeroGloss) {
+                if (!frameStyle.useAeroGloss && !frameStyle.useFrostedGlass && !frameStyle.useAquaPorcelain) {
+                    val radius = CornerRadius(cornerSizePx, cornerSizePx)
+                    drawRoundRect(color = frameStyle.fillColor, topLeft = topLeft, size = pillSize, cornerRadius = radius)
+                    if (borderWidth > 0f) {
+                        drawRoundRect(
+                            color = frameStyle.borderColor,
+                            topLeft = topLeft,
+                            size = pillSize,
+                            cornerRadius = radius,
+                            style = Stroke(width = borderWidth),
+                        )
+                    }
+                } else if (frameStyle.useAeroGloss) {
                     drawFrutigerAeroCanvasGloss(
                         topLeft = topLeft,
                         size = pillSize,
@@ -204,7 +216,7 @@ fun ViewportHoverTooltipOverlay(
                         glassEnabled = glassEnabled,
                         borderWidthPx = borderWidth,
                     )
-                } else if (frameStyle.useAquaPorcelain) {
+                } else {
                     drawMacAquaPorcelainCanvasFrame(
                         topLeft = topLeft,
                         size = pillSize,
@@ -217,18 +229,6 @@ fun ViewportHoverTooltipOverlay(
                         glassEnabled = glassEnabled,
                         borderWidthPx = borderWidth,
                     )
-                } else {
-                    val radius = CornerRadius(cornerSizePx, cornerSizePx)
-                    drawRoundRect(color = frameStyle.fillColor, topLeft = topLeft, size = pillSize, cornerRadius = radius)
-                    if (borderWidth > 0f) {
-                        drawRoundRect(
-                            color = frameStyle.borderColor,
-                            topLeft = topLeft,
-                            size = pillSize,
-                            cornerRadius = radius,
-                            style = Stroke(width = borderWidth),
-                        )
-                    }
                 }
             }
         }

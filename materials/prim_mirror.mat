@@ -166,6 +166,7 @@ fragment {
 //!include pbr_aerial_fog.glsl
             material.postLightingColor = vec4((postAdd * (1.0 - fogFactor) + fogColor * fogFactor) * exposure, fogFactor);
         } else {
+#define PBR_WATER_FOG_DEFAULT_LIGHT_DIR 1
 //!include pbr_water_fog.glsl
             material.postLightingColor = vec4(
                 (postAdd * D + srgbToLinear(materialParams.uWaterFogColor) * L) * exposure,

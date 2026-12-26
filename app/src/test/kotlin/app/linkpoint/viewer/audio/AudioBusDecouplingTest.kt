@@ -5,6 +5,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ConnectionNotificationInfo
 import app.linkpoint.viewer.ViewerService
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -277,7 +278,7 @@ class AudioBusDecouplingTest {
                 serviceSrc.contains("ViewerHostStringKey.SERVICE_ACTION_MUTE_AUDIO"),
         )
 
-        val shellStringsXml = resolveAppFile("src/main/res/values/strings_shell.xml").readText()
+        val shellStringsXml = resolveAppLocaleCatalogFile("src/main/res/values/strings_shell.xml").readText()
         assertTrue(shellStringsXml.contains("""<string name="service_action_unmute_audio">Unmute world audio</string>"""))
         assertTrue(shellStringsXml.contains("""<string name="service_action_mute_audio">Mute world audio</string>"""))
     }

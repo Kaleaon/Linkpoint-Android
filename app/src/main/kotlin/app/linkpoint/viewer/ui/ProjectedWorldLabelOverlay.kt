@@ -1684,6 +1684,18 @@ private fun DrawScope.drawProjectedLabelFrame(
     alphaScale: Float = 1f,
 ) {
     when (frameStyle.cornerStyle) {
+        HudOverlayCornerStyle.SHARP -> {
+            val topLeft = Offset(left, top)
+            val frameSize = Size(width, height)
+            drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
+            drawRect(
+                color = borderColor,
+                topLeft = topLeft,
+                size = frameSize,
+                style = Stroke(width = borderWidthPx),
+            )
+        }
+
         HudOverlayCornerStyle.CHAMFER -> {
             buildChamferedRectPath(
                 path = framePath,
@@ -1701,22 +1713,25 @@ private fun DrawScope.drawProjectedLabelFrame(
             )
         }
 
-        HudOverlayCornerStyle.SHARP -> {
-            val topLeft = Offset(left, top)
-            val frameSize = Size(width, height)
-            drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
-            drawRect(
-                color = borderColor,
-                topLeft = topLeft,
-                size = frameSize,
-                style = Stroke(width = borderWidthPx),
-            )
-        }
-
         HudOverlayCornerStyle.ROUNDED -> {
             val topLeft = Offset(left, top)
             val frameSize = Size(width, height)
-            if (useAeroGloss) {
+            if (!useAeroGloss && !useFrostedGlass && !useAquaPorcelain) {
+                val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                drawRoundRect(
+                    color = fillColor,
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadius = corner,
+                )
+                drawRoundRect(
+                    color = borderColor,
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadius = corner,
+                    style = Stroke(width = borderWidthPx),
+                )
+            } else if (useAeroGloss) {
                 drawFrutigerAeroCanvasGloss(
                     topLeft = topLeft,
                     size = frameSize,
@@ -1742,7 +1757,7 @@ private fun DrawScope.drawProjectedLabelFrame(
                     borderWidthPx = borderWidthPx,
                     alphaScale = alphaScale,
                 )
-            } else if (useAquaPorcelain) {
+            } else {
                 drawMacAquaPorcelainCanvasFrame(
                     topLeft = topLeft,
                     size = frameSize,
@@ -1755,21 +1770,6 @@ private fun DrawScope.drawProjectedLabelFrame(
                     glassEnabled = glassEnabled,
                     borderWidthPx = borderWidthPx,
                     alphaScale = alphaScale,
-                )
-            } else {
-                val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
-                drawRoundRect(
-                    color = fillColor,
-                    topLeft = topLeft,
-                    size = frameSize,
-                    cornerRadius = corner,
-                )
-                drawRoundRect(
-                    color = borderColor,
-                    topLeft = topLeft,
-                    size = frameSize,
-                    cornerRadius = corner,
-                    style = Stroke(width = borderWidthPx),
                 )
             }
         }

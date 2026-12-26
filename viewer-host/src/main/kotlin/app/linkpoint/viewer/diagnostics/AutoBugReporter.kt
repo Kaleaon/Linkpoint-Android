@@ -74,6 +74,7 @@ import java.net.InetAddress
 import java.net.URI
 import java.time.Instant
 import java.util.ArrayDeque
+import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
@@ -184,6 +185,9 @@ class AutoBugReporter(
     private val autoExportedReportIds = HashSet<String>()
     private val preUiCrashMarker = File(reportsDir, PRE_UI_CRASH_MARKER_NAME)
     private val sessionContextFile = File(reportsDir, SESSION_CONTEXT_NAME)
+    private val undoStagingRootDir = File(reportsDir, UNDO_STAGING_DIR_NAME)
+    private val activeUndoTokensLock = Any()
+    private val activeUndoTokens = HashSet<String>()
 
     /**
      * Previous run's persisted session context, loaded before this run records any
@@ -469,6 +473,14 @@ class AutoBugReporter(
                     _reports.value = emptyList()
                     diskLoaded.set(false)
                 }
+            }
+        }
+        if (tier == MemoryTrimTier.AGGRESSIVE) {
+            synchronized(activeUndoTokensLock) {
+                activeUndoTokens.clear()
+            }
+            enqueueDiskWork {
+                deleteAllUndoStagingDirs()
             }
         }
     }
@@ -1093,28 +1105,156 @@ class AutoBugReporter(
         }
     }
 
-    /** Immutable pre-clear snapshot of captured reports and their backing files for Undo. */
+    /** Immutable pre-clear snapshot metadata for Undo (backing files are staged on disk). */
     data class ReportsSnapshot(
         val reports: List<BugReport>,
         val pendingCrashId: String?,
-        val fileContents: Map<String, ByteArray>,
+        val stagingToken: String? = null,
     )
+
+    /** Lightweight handle to a clear-all undo batch staged on disk under [UNDO_STAGING_DIR_NAME]. */
+    data class ClearAllUndoHandle(
+        val token: String,
+        val clearedCount: Int,
+        val pendingCrashId: String?,
+    )
+
+    private fun isProtectedReportsDirEntry(file: File): Boolean {
+        val name = file.name
+        return name == SESSION_CONTEXT_NAME ||
+            name == "$SESSION_CONTEXT_NAME.tmp" ||
+            name == UNDO_STAGING_DIR_NAME
+    }
+
+    private fun undoStagingDirFor(token: String): File? {
+        if (token.isBlank() || token.contains('/') || token.contains('\\') || token == "." || token == "..") {
+            return null
+        }
+        val candidate = File(undoStagingRootDir, token)
+        return if (candidate.parentFile?.absolutePath == undoStagingRootDir.absolutePath) {
+            candidate
+        } else {
+            null
+        }
+    }
+
+    private fun copyFileStreaming(
+        source: File,
+        target: File,
+    ): Boolean = runCatching {
+        source.inputStream().use { input ->
+            target.outputStream().use { output ->
+                val _ = input.copyTo(output, bufferSize = 8192)
+            }
+        }
+        true
+    }.getOrElse {
+        val _ = runCatching { target.delete() }
+        false
+    }
+
+    private fun moveFileWithFallback(
+        source: File,
+        target: File,
+    ): Boolean {
+        if (source.renameTo(target)) return true
+        if (copyFileStreaming(source, target)) {
+            val _ = runCatching { source.delete() }
+            return true
+        }
+        return false
+    }
+
+    private fun pruneEmptyUndoStagingRoot() {
+        if (undoStagingRootDir.isDirectory && undoStagingRootDir.listFiles().isNullOrEmpty()) {
+            val _ = runCatching { undoStagingRootDir.delete() }
+        }
+    }
+
+    private fun deleteUndoStagingDir(stagingDir: File) {
+        if (stagingDir.exists()) {
+            val _ = runCatching { stagingDir.deleteRecursively() }
+        }
+        pruneEmptyUndoStagingRoot()
+    }
+
+    private fun deleteAllUndoStagingDirs() {
+        if (undoStagingRootDir.exists()) {
+            val _ = runCatching { undoStagingRootDir.deleteRecursively() }
+        }
+    }
+
+    private fun cleanupOrphanedUndoStagingDirs() {
+        if (!undoStagingRootDir.isDirectory) return
+        val activeSnapshot = synchronized(activeUndoTokensLock) { activeUndoTokens.toSet() }
+        for (entry in undoStagingRootDir.listFiles().orEmpty()) {
+            if (entry.name !in activeSnapshot) {
+                val _ = runCatching { entry.deleteRecursively() }
+            }
+        }
+        pruneEmptyUndoStagingRoot()
+    }
+
+    private fun deleteClearableReportFiles() {
+        reportsDir.listFiles()?.forEach { file ->
+            if (file.isFile && !isProtectedReportsDirEntry(file)) {
+                val _ = file.delete()
+            }
+        }
+    }
+
+    private fun restoreStagedFilesFromToken(token: String) {
+        val wasActive = synchronized(activeUndoTokensLock) { activeUndoTokens.remove(token) }
+        val stagingDir = undoStagingDirFor(token) ?: return
+        if (!wasActive || !stagingDir.isDirectory) {
+            if (!wasActive && stagingDir.exists()) {
+                deleteUndoStagingDir(stagingDir)
+            }
+            return
+        }
+        if (!reportsDir.exists()) {
+            val _ = reportsDir.mkdirs()
+        }
+        for (stagedFile in stagingDir.listFiles().orEmpty()) {
+            if (!stagedFile.isFile) continue
+            val target = File(reportsDir, stagedFile.name)
+            // Never overwrite newer report files created after Clear All before Undo.
+            if (target.exists()) continue
+            val _ = moveFileWithFallback(stagedFile, target)
+        }
+        deleteUndoStagingDir(stagingDir)
+    }
 
     fun snapshotReports(): ReportsSnapshot {
         ensureLoadedFromDisk()
         return synchronized(storeLock) {
-            val files = LinkedHashMap<String, ByteArray>()
-            reportsDir.listFiles()?.forEach { file ->
-                if (file.isFile) {
-                    runCatching { file.readBytes() }.getOrNull()?.let { bytes ->
-                        files[file.name] = bytes
+            val clearableFiles =
+                reportsDir
+                    .listFiles()
+                    .orEmpty()
+                    .filter { it.isFile && !isProtectedReportsDirEntry(it) }
+            val stagingToken =
+                if (clearableFiles.isNotEmpty()) {
+                    val token = UUID.randomUUID().toString()
+                    val stagingDir = undoStagingDirFor(token)
+                    if (stagingDir != null && (stagingDir.isDirectory || stagingDir.mkdirs())) {
+                        synchronized(activeUndoTokensLock) {
+                            val _ = activeUndoTokens.add(token)
+                        }
+                        for (file in clearableFiles) {
+                            val _ = copyFileStreaming(file, File(stagingDir, file.name))
+                        }
+                        token
+                    } else {
+                        null
                     }
+                } else {
+                    null
                 }
-            }
             ReportsSnapshot(
                 reports = _reports.value.toList(),
                 pendingCrashId = prefs.unacknowledgedCrashId,
-                fileContents = files,
+                stagingToken = stagingToken,
             )
         }
     }
@@ -1135,31 +1275,123 @@ class AutoBugReporter(
         }
     }
 
-    private fun writeSnapshotFiles(snapshot: ReportsSnapshot) {
-        if (!reportsDir.exists()) {
-            val _ = reportsDir.mkdirs()
-        }
-        for ((fileName, bytes) in snapshot.fileContents) {
-            try {
-                File(reportsDir, fileName).writeBytes(bytes)
-            } catch (_: Exception) {
-                // Best-effort restore of persisted snapshot files
-            }
-        }
+    private fun restoreSnapshotFiles(snapshot: ReportsSnapshot) {
+        val token = snapshot.stagingToken ?: return
+        restoreStagedFilesFromToken(token)
     }
 
     fun restoreReports(snapshot: ReportsSnapshot) {
         applyRestoreInMemory(snapshot)
         enqueueDiskWork {
-            writeSnapshotFiles(snapshot)
+            restoreSnapshotFiles(snapshot)
         }
     }
 
     /** Restores a pre-clear snapshot on the serialized [ioDispatcher] queue. */
     suspend fun restoreReportsAsync(snapshot: ReportsSnapshot) {
         runSerializedDiskWork {
-            writeSnapshotFiles(snapshot)
+            restoreSnapshotFiles(snapshot)
             applyRestoreInMemory(snapshot)
+        }
+    }
+
+    /**
+     * Clears all captured reports while staging their backing files on disk under
+     * [UNDO_STAGING_DIR_NAME] via atomic renames so Undo holds zero report bytes on the JVM heap.
+     */
+    suspend fun clearAllForUndoAsync(): ClearAllUndoHandle = runSerializedDiskWork {
+        ensureLoadedFromDisk()
+        val token = UUID.randomUUID().toString()
+        val (clearedCount, pendingCrashId) =
+            synchronized(storeLock) {
+                val count = _reports.value.size
+                val pending = _pendingCrashPrompt.value?.id ?: prefs.unacknowledgedCrashId
+                _reports.value = emptyList()
+                _pendingCrashPrompt.value = null
+                prefs.setUnacknowledgedCrashId(null)
+                count to pending
+            }
+        val clearableFiles =
+            reportsDir
+                .listFiles()
+                .orEmpty()
+                .filter { it.isFile && !isProtectedReportsDirEntry(it) }
+        if (clearableFiles.isNotEmpty()) {
+            val stagingDir = undoStagingDirFor(token)
+            if (stagingDir != null && (stagingDir.isDirectory || stagingDir.mkdirs())) {
+                synchronized(activeUndoTokensLock) {
+                    val _ = activeUndoTokens.add(token)
+                }
+                for (file in clearableFiles) {
+                    val _ = moveFileWithFallback(file, File(stagingDir, file.name))
+                }
+            }
+        }
+        ClearAllUndoHandle(
+            token = token,
+            clearedCount = clearedCount,
+            pendingCrashId = pendingCrashId,
+        )
+    }
+
+    /**
+     * Restores a clear-all undo batch previously staged by [clearAllForUndoAsync].
+     * Missing or already-purged staging directories are treated as a safe no-op, and newer
+     * report files created after Clear All are never overwritten.
+     */
+    suspend fun restoreClearedReportsAsync(handle: ClearAllUndoHandle) {
+        runSerializedDiskWork {
+            val wasActive = synchronized(activeUndoTokensLock) { activeUndoTokens.remove(handle.token) }
+            val stagingDir = undoStagingDirFor(handle.token) ?: return@runSerializedDiskWork
+            if (!wasActive || !stagingDir.isDirectory) {
+                if (!wasActive && stagingDir.exists()) {
+                    deleteUndoStagingDir(stagingDir)
+                }
+                return@runSerializedDiskWork
+            }
+            if (!reportsDir.exists()) {
+                val _ = reportsDir.mkdirs()
+            }
+            for (stagedFile in stagingDir.listFiles().orEmpty()) {
+                if (!stagedFile.isFile) continue
+                val target = File(reportsDir, stagedFile.name)
+                if (target.exists()) continue
+                val _ = moveFileWithFallback(stagedFile, target)
+            }
+            deleteUndoStagingDir(stagingDir)
+
+            val loaded =
+                reportsDir
+                    .listFiles { f -> f.isFile && f.name.endsWith(".json") }
+                    ?.mapNotNull { f -> runCatching { BugReportFormatter.fromJson(f.readText()) }.getOrNull() }
+                    ?.sortedByDescending { it.timestampMs }
+                    .orEmpty()
+            synchronized(storeLock) {
+                val merged =
+                    (_reports.value + loaded)
+                        .distinctBy { it.id }
+                        .sortedByDescending { it.timestampMs }
+                _reports.value = merged
+                val nextPending =
+                    selectPendingCrash(
+                        merged,
+                        preferredId = _pendingCrashPrompt.value?.id ?: handle.pendingCrashId,
+                    )
+                publishPendingCrashPromptLocked(nextPending)
+                prefs.setUnacknowledgedCrashId(nextPending?.id)
+                diskLoaded.set(true)
+            }
+        }
+    }
+
+    /** Permanently discards an un-restored clear-all staging directory off the caller thread. */
+    fun discardUndoClear(handle: ClearAllUndoHandle) {
+        synchronized(activeUndoTokensLock) {
+            val _ = activeUndoTokens.remove(handle.token)
+        }
+        val stagingDir = undoStagingDirFor(handle.token) ?: return
+        enqueueDiskWork {
+            deleteUndoStagingDir(stagingDir)
         }
     }
 
@@ -1174,7 +1406,7 @@ class AutoBugReporter(
     fun clearAll() {
         clearReportsInMemory()
         enqueueDiskWork {
-            reportsDir.listFiles()?.forEach { val _ = it.delete() }
+            deleteClearableReportFiles()
         }
     }
 
@@ -1182,7 +1414,7 @@ class AutoBugReporter(
     suspend fun clearAllAsync() {
         runSerializedDiskWork {
             clearReportsInMemory()
-            reportsDir.listFiles()?.forEach { val _ = it.delete() }
+            deleteClearableReportFiles()
         }
     }
 
@@ -2686,17 +2918,60 @@ class AutoBugReporter(
         }
     }
 
-    /** Total bytes currently stored on disk under [reportsDir]. */
+    /** Total bytes currently stored on disk under [reportsDir] (including staged undo files). */
     fun totalReportsDirBytes(): Long {
         if (!reportsDir.isDirectory) return 0L
-        return reportsDir.listFiles()?.sumOf { if (it.isFile) it.length().coerceAtLeast(0L) else 0L } ?: 0L
+        val directBytes =
+            reportsDir.listFiles()?.sumOf { if (it.isFile) it.length().coerceAtLeast(0L) else 0L } ?: 0L
+        val stagedBytes =
+            if (undoStagingRootDir.isDirectory) {
+                undoStagingRootDir.walkTopDown().sumOf { if (it.isFile) it.length().coerceAtLeast(0L) else 0L }
+            } else {
+                0L
+            }
+        return directBytes + stagedBytes
+    }
+
+    private fun purgeUndoStagingFilesCounting(bytesToFree: Long): PurgeResult {
+        if (bytesToFree <= 0L || !undoStagingRootDir.isDirectory) return PurgeResult()
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        for (entry in undoStagingRootDir.listFiles().orEmpty()) {
+            if (bytesFreed >= bytesToFree) break
+            synchronized(activeUndoTokensLock) {
+                val _ = activeUndoTokens.remove(entry.name)
+            }
+            if (entry.isFile) {
+                val len = entry.length().coerceAtLeast(0L)
+                if (runCatching { entry.delete() }.getOrDefault(false)) {
+                    filesRemoved++
+                    bytesFreed += len
+                }
+            } else if (entry.isDirectory) {
+                for (child in entry.walkBottomUp()) {
+                    if (child == entry) continue
+                    if (child.isFile) {
+                        val len = child.length().coerceAtLeast(0L)
+                        if (runCatching { child.delete() }.getOrDefault(false)) {
+                            filesRemoved++
+                            bytesFreed += len
+                        }
+                    } else if (child.isDirectory) {
+                        val _ = runCatching { child.delete() }
+                    }
+                }
+                val _ = runCatching { entry.delete() }
+            }
+        }
+        pruneEmptyUndoStagingRoot()
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
     /**
      * Reclaims up to [bytesToFree] bytes from [reportsDir] during low-disk sweeps.
-     * Deletes only orphaned `.snapshot.jpg` files, reviewed/sent/dismissed non-crash reports, and
-     * `.snapshot.jpg` attachments while preserving unacknowledged crash reports, `.pre_ui_crash`,
-     * and at least one latest report.
+     * Purges staged undo directories first, then deletes orphaned `.snapshot.jpg` files,
+     * reviewed/sent/dismissed non-crash reports, and `.snapshot.jpg` attachments while preserving
+     * unacknowledged crash reports, `.pre_ui_crash`, and at least one latest report.
      */
     fun reclaimBytes(bytesToFree: Long): PurgeResult {
         if (bytesToFree <= 0L || !reportsDir.isDirectory) return PurgeResult()
@@ -2708,6 +2983,11 @@ class AutoBugReporter(
             var filesRemoved = 0
             var bytesFreed = 0L
             var changed = false
+
+            // 0. Reclaim staged undo files first before evicting any active reports.
+            val stagedPurge = purgeUndoStagingFilesCounting(bytesToFree)
+            filesRemoved += stagedPurge.filesRemoved
+            bytesFreed += stagedPurge.bytesFreed
 
             // 1. Reclaim orphaned .snapshot.jpg files not referenced by any tracked report.
             val referencedNames = HashSet<String>(current.size * 2)
@@ -2918,6 +3198,7 @@ class AutoBugReporter(
 
     private fun loadFromDisk() {
         diskLoadCount.incrementAndGet()
+        cleanupOrphanedUndoStagingDirs()
         val loaded =
             reportsDir
                 .listFiles { f -> f.isFile && f.name.endsWith(".json") }
@@ -3083,6 +3364,7 @@ class AutoBugReporter(
         /** Lightweight marker file indicating a previous launch died pre-UI with a synced report. */
         const val PRE_UI_CRASH_MARKER_NAME = ".pre_ui_crash"
         private const val SESSION_CONTEXT_NAME = ".session_context"
+        internal const val UNDO_STAGING_DIR_NAME = ".undo_staging"
 
         /** Bounded wait for the marker-gated pre-init startup flush. */
         const val STARTUP_FLUSH_TIMEOUT_MS = 500L
