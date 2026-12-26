@@ -3584,7 +3584,7 @@ internal fun resolveThemedSurfaceStyle(
         }
     }
     val resolvedBorder = effectiveBorder ?: if (useDefaultBorder) defaultBorder else null
-    val resolvedTonalElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+    val resolvedTonalElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
         tonalElevation ?: elevation ?: when (role) {
@@ -3603,7 +3603,7 @@ internal fun resolveThemedSurfaceStyle(
             ThemedSurfaceRole.BADGE -> 0.dp
         }
     }
-    val resolvedShadowElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+    val resolvedShadowElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
         shadowElevation ?: elevation ?: when (role) {
@@ -3645,7 +3645,7 @@ internal fun resolveThemedSurfaceTonalElevation(
     useShaderBackdrop: Boolean = false,
 ): Dp = when {
     useShaderBackdrop -> 0.dp
-    look.shadowPolicy == ShadowPolicy.NONE -> 0.dp
+    look.overlayShadowPolicy == ShadowPolicy.NONE -> 0.dp
     else -> tonalElevation ?: styleElevation
 }
 
@@ -3656,7 +3656,7 @@ internal fun resolveThemedSurfaceShadowElevation(
     useShaderBackdrop: Boolean = false,
 ): Dp = when {
     useShaderBackdrop -> 0.dp
-    look.shadowPolicy == ShadowPolicy.NONE -> 0.dp
+    look.overlayShadowPolicy == ShadowPolicy.NONE -> 0.dp
     else -> shadowElevation ?: styleElevation
 }
 
@@ -3881,12 +3881,18 @@ internal fun FrostedSurfaceContentTheme(
     val needsColorSchemeOverride =
         frostedSpec.onSurface != colorScheme.onSurface ||
             frostedSpec.onSurfaceVariant != colorScheme.onSurfaceVariant ||
-            frostedSpec.primary != colorScheme.primary
+            frostedSpec.primary != colorScheme.primary ||
+            frostedSpec.secondary != colorScheme.secondary ||
+            frostedSpec.tertiary != colorScheme.tertiary ||
+            frostedSpec.error != colorScheme.error
     val needsLookOverride = calibratedLook != look
 
     if (needsColorSchemeOverride) {
         val calibratedColorScheme = colorScheme.copy(
             primary = frostedSpec.primary,
+            secondary = frostedSpec.secondary,
+            tertiary = frostedSpec.tertiary,
+            error = frostedSpec.error,
             onSurface = frostedSpec.onSurface,
             onSurfaceVariant = frostedSpec.onSurfaceVariant,
         )
@@ -4955,7 +4961,11 @@ fun ThemedFilledTonalIconButton(
     } else {
         resolveThemedFilledTonalIconButtonColors(look, cs, stateTokens)
     }
-    val bevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource)
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = resolvedInteractionSource,
+        selectedOrChecked = active,
+    )
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val baseContainer = if (enabled) resolvedColors.containerColor else resolvedColors.disabledContainerColor
@@ -5281,6 +5291,7 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         cornerRadii = asymmetricCornerRadii,
         includePipBoyBrackets = style.showCrtBrackets,
         includeCyberpunkCornerTicks = true,
+        highContrast = look.highContrast,
     )
     return this.then(decorated)
 }
@@ -5654,16 +5665,24 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
             dpadCaptureCoordinator = dpadCaptureCoordinator,
             onDismiss = handleDismissRequest,
         ) {
-            Column(
-                modifier = Modifier.popupOverlayPreviewKeyEvent(
-                    softKeyRegistry = softKeyRegistry,
-                    focusedView = popupView,
-                    dpadCaptureCoordinator = dpadCaptureCoordinator,
-                    canDismiss = true,
-                    onDismiss = handleDismissRequest,
-                ),
+            FrostedBackdropScope(
+                active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
+                containerTint = containerColor,
+                rawContentColor = cs.onSurface,
+                glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             ) {
-                content()
+                Column(
+                    modifier = Modifier.popupOverlayPreviewKeyEvent(
+                        softKeyRegistry = softKeyRegistry,
+                        focusedView = popupView,
+                        dpadCaptureCoordinator = dpadCaptureCoordinator,
+                        canDismiss = true,
+                        onDismiss = handleDismissRequest,
+                    ),
+                ) {
+                    content()
+                }
             }
         }
     }

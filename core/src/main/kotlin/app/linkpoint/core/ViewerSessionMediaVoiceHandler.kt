@@ -535,13 +535,16 @@ internal class ViewerSessionMediaVoiceHandler(
     fun updateTypingSettings(settings: OutgoingTypingSettings) {
         with(session) {
             var sendStopLocalChat = false
+            var typingStateChanged = false
             var animToStop: Pair<UUID, Boolean>? = null
             var imPeersToStop: List<UUID> = emptyList()
             synchronized(outgoingTypingLock) {
                 typingSettingsBacking = settings
                 if (!settings.sendLocalTypingIndicators && localTypingIndicatorSent) {
                     localTypingIndicatorSent = false
+                    updateTypingAgentStateLocked(false)
                     sendStopLocalChat = true
+                    typingStateChanged = true
                 }
                 if (!settings.playTypingAnimation) {
                     activeTypingAnimationId?.let { prevAnim ->
@@ -561,6 +564,9 @@ internal class ViewerSessionMediaVoiceHandler(
             animToStop?.let { anim ->
                 c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
             }
+            if (typingStateChanged) {
+                sendAgentUpdate()
+            }
             if (imPeersToStop.isNotEmpty()) {
                 val fromName = login?.fullName
                 if (fromName != null) {
@@ -576,6 +582,7 @@ internal class ViewerSessionMediaVoiceHandler(
         with(session) {
             synchronized(outgoingTypingLock) {
                 localTypingIndicatorSent = false
+                updateTypingAgentStateLocked(false)
                 activeTypingAnimationId = null
                 outgoingImTypingPeers.clear()
             }

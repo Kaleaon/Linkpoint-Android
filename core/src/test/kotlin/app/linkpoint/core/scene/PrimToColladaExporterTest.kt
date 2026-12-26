@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -1419,10 +1420,15 @@ class PrimToColladaExporterTest {
         )
 
         val daeModel = MeshUploadEncoder.parseCollada(linksetRes.daeBytes, "Linkset.dae")
-        val daePkg = MeshUploadEncoder.encodeMultiLodPackage(daeModel)
-        assertEquals(8.5f, daePkg.boundsSize[0], 1e-3f)
-        assertEquals(2.0f, daePkg.boundsSize[1], 1e-3f)
-        assertEquals(2.5f, daePkg.boundsSize[2], 1e-3f)
+        val daeBounds = MeshUploadEncoder.computePhysicsConvexHull(daeModel.submeshes).boundsSize
+        assertEquals(8.5f, daeBounds[0], 1e-3f)
+        assertEquals(2.0f, daeBounds[1], 1e-3f)
+        assertEquals(2.5f, daeBounds[2], 1e-3f)
+        // A 2-box linkset has 12 distinct materials (6 per prim), exceeding single-prim SL 8-face limit.
+        val daeFaceErr = assertThrows(IllegalArgumentException::class.java) {
+            val _ = MeshUploadEncoder.encodeMultiLodPackage(daeModel)
+        }
+        assertTrue(daeFaceErr.message.orEmpty().contains("8-face"))
 
         // Verify child submeshes (second prim's 6 faces) are actually centered around (5, 0, 1), not origin.
         val childSubs = daeModel.submeshes.drop(daeModel.submeshes.size / 2)
@@ -1447,16 +1453,21 @@ class PrimToColladaExporterTest {
         assertEquals(0.0f, minZ, 1e-3f)
         assertEquals(2.0f, maxZ, 1e-3f)
 
-        // Round-trip through ColladaToGltfConverter (Y-up) -> parseGlb (Z-up) -> encodeMultiLodPackage.
+        // Round-trip through ColladaToGltfConverter (Y-up) -> parseGlb (Z-up).
         val gltf = ColladaToGltfConverter.convert(linksetRes.daeBytes, "Linkset.dae")
         assertTrue(
             gltf.diagnostics.faceReports.all { it.windingMismatchTriangleCount == 0 && it.zeroOrNaNNormalCount == 0 },
         )
         assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in gltf.diagnostics.anomalies)
-        val glbPkg = MeshUploadEncoder.encodeMultiLodPackage(MeshUploadEncoder.parseGlb(gltf.glbBytes, "Linkset.glb"))
-        assertEquals(8.5f, glbPkg.boundsSize[0], 1e-3f)
-        assertEquals(2.0f, glbPkg.boundsSize[1], 1e-3f)
-        assertEquals(2.5f, glbPkg.boundsSize[2], 1e-3f)
+        val glbModel = MeshUploadEncoder.parseGlb(gltf.glbBytes, "Linkset.glb")
+        val glbBounds = MeshUploadEncoder.computePhysicsConvexHull(glbModel.submeshes).boundsSize
+        assertEquals(8.5f, glbBounds[0], 1e-3f)
+        assertEquals(2.0f, glbBounds[1], 1e-3f)
+        assertEquals(2.5f, glbBounds[2], 1e-3f)
+        val glbFaceErr = assertThrows(IllegalArgumentException::class.java) {
+            val _ = MeshUploadEncoder.encodeMultiLodPackage(glbModel)
+        }
+        assertTrue(glbFaceErr.message.orEmpty().contains("8-face"))
     }
 
     private fun multiplyRowMajor4x4(a: FloatArray, b: FloatArray): FloatArray {
