@@ -11,6 +11,7 @@ import app.linkpoint.core.env.WeatherEngine
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.scene.CameraPose
 import app.linkpoint.core.scene.CinematicLook
+import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.DofFocusMode
 import app.linkpoint.core.scene.PhotoLookFilter
@@ -24,6 +25,7 @@ import app.linkpoint.viewer.world.gles.GlesPostBloomPass
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.modulateSunLightForLightning
+import app.linkpoint.viewer.world.gles.resolveEffectiveGlesCinematicGrade
 import app.linkpoint.viewer.world.gles.resolveEffectiveGlesRenderFilter
 import app.linkpoint.viewer.world.gles.resolveGlesClearColor
 import app.linkpoint.viewer.world.gles.shouldDrawGlesGodRays
@@ -428,12 +430,30 @@ class GlesPostProcessWeatherParityTest {
         assertTrue(glesRendererSrc.contains("WeatherEngine.isCameraSheltered("))
         assertTrue(glesRendererSrc.contains("latestWeatherFrame = weatherFrame"))
         assertTrue(glesRendererSrc.contains("env.drawWeatherPrecip("))
-        assertTrue(glesRendererSrc.contains("resolveEffectiveGlesCinematicGrade("))
-        assertTrue(glesRendererSrc.contains("look = lookSnap"))
+        assertTrue(glesRendererSrc.contains("val resolvedGrade = resolveEffectiveGlesCinematicGrade(\n            look = lookSnap,"))
         assertTrue(glesRendererSrc.contains("resolveGlesClearColor(lookSnap.studioBackdrop"))
         assertTrue(
             glesRendererSrc.contains("resolveEffectiveGlesRenderFilter(renderDebugFilter, lookSnap.isolateSelfOnly"),
         )
+    }
+
+    @Test
+    fun weatherFrameGradingPreservesSkyToneMapperAndExplicitPhototoolsOverride() {
+        val sky = Env.normalizeSky(mapOf("sky_version" to 2, "hdr_tonemapper" to 3, "hdr_tonemapper_amount" to 1.0))
+        val grade = resolveEffectiveGlesCinematicGrade(
+            look = CinematicLookSettings.DEFAULT,
+            comparison = CinematicLookComparisonState.DEFAULT,
+            sky = sky,
+        )
+        assertEquals(ToneMapperCurve.AGX, grade.activeGrade.toneMapper)
+        assertFalse(grade.activeGrade.colorGradingActive)
+
+        val explicitGrade = resolveEffectiveGlesCinematicGrade(
+            look = CinematicLookSettings(toneMapper = ToneMapperCurve.FILMIC),
+            comparison = CinematicLookComparisonState.DEFAULT,
+            sky = sky,
+        )
+        assertEquals(ToneMapperCurve.FILMIC, explicitGrade.activeGrade.toneMapper)
     }
 
     @Test
