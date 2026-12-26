@@ -1862,6 +1862,333 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         )
     }
 
+    private fun assertCompactBookCanopyBudgetAcrossFontScales(viewportWidthDp: Int) {
+        RuntimeEnvironment.setQualifiers("w${viewportWidthDp}dp-h700dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hingeHalfWidth = 10
+        val hingeLeftDp = viewportWidthDp / 2 - hingeHalfWidth
+        val hingeRightDp = viewportWidthDp / 2 + hingeHalfWidth
+        var activeFontScale by mutableStateOf(1.0f)
+        var activeDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val hingeLeftPx = with(baseDensity) { hingeLeftDp.dp.roundToPx() }
+            val hingeRightPx = with(baseDensity) { hingeRightDp.dp.roundToPx() }
+            val heightPx = with(baseDensity) { 700.dp.roundToPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = hingeLeftPx, top = 0, right = hingeRightPx, bottom = heightPx),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+                LocalWindowPosture provides bookPosture,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = if (activeDestination == NavDestination.WORLD) "World" else "Chat",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = activeDestination,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = true,
+                            viewportWidthDp = viewportWidthDp.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        for (destination in listOf(NavDestination.WORLD, NavDestination.CHAT)) {
+            for (fontScale in listOf(1.0f, 1.5f, 2.0f)) {
+                composeRule.runOnIdle {
+                    activeDestination = destination
+                    activeFontScale = fontScale
+                }
+                composeRule.waitForIdle()
+
+                val label = "${viewportWidthDp}dp book $destination @ ${fontScale}x"
+                composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+                val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+                val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+                val overflowBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+
+                assertTrue(
+                    "$label shell_header_title_slot width (${titleBounds.width}) must be >= 48dp",
+                    titleBounds.width.value >= 48f - 0.5f,
+                )
+                assertTrue(
+                    "$label topbar_more_actions_button ($overflowBounds) must stay inside shell_orbital_canopy ($canopyBounds)",
+                    overflowBounds.left.value >= canopyBounds.left.value - 1f &&
+                        overflowBounds.right.value <= canopyBounds.right.value + 1f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun compactBook640dpCanopyFoldsBalanceAndPreservesTitleAcrossFontScales() {
+        assertCompactBookCanopyBudgetAcrossFontScales(viewportWidthDp = 640)
+    }
+
+    @Test
+    fun compactBook720dpCanopyFoldsBalanceAndPreservesTitleAcrossFontScales() {
+        assertCompactBookCanopyBudgetAcrossFontScales(viewportWidthDp = 720)
+    }
+
+    @Test
+    fun wide840dpBookCanopyFoldsBalanceWhenConstrainedAndPreservesTitleAcrossFontScales() {
+        RuntimeEnvironment.setQualifiers("w840dp-h700dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeFontScale by mutableStateOf(1.0f)
+        var activeDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val hingeLeftPx = with(baseDensity) { 410.dp.roundToPx() }
+            val hingeRightPx = with(baseDensity) { 430.dp.roundToPx() }
+            val heightPx = with(baseDensity) { 700.dp.roundToPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = hingeLeftPx, top = 0, right = hingeRightPx, bottom = heightPx),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+                LocalWindowPosture provides bookPosture,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = if (activeDestination == NavDestination.WORLD) "World" else "Chat",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = activeDestination,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = true,
+                            viewportWidthDp = 840.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        for (fontScale in listOf(1.0f, 1.5f, 2.0f)) {
+            composeRule.runOnIdle {
+                activeDestination = NavDestination.WORLD
+                activeFontScale = fontScale
+            }
+            composeRule.waitForIdle()
+
+            val worldLabel = "840dp book WORLD @ ${fontScale}x"
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+            val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            val overflowBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$worldLabel shell_header_title_slot width (${titleBounds.width}) must be >= 48dp",
+                titleBounds.width.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "$worldLabel topbar_more_actions_button ($overflowBounds) must stay inside shell_orbital_canopy ($canopyBounds)",
+                overflowBounds.left.value >= canopyBounds.left.value - 1f &&
+                    overflowBounds.right.value <= canopyBounds.right.value + 1f,
+            )
+
+            composeRule.runOnIdle {
+                activeDestination = NavDestination.CHAT
+                activeFontScale = fontScale
+            }
+            composeRule.waitForIdle()
+
+            val nonWorldLabel = "840dp book CHAT @ ${fontScale}x"
+            composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+            val nonWorldTitleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            assertTrue(
+                "$nonWorldLabel shell_header_title_slot width (${nonWorldTitleBounds.width}) must be >= 48dp",
+                nonWorldTitleBounds.width.value >= 48f - 0.5f,
+            )
+        }
+    }
+
+    @Test
+    fun wide840dpSplitAndFloatingWorldCanopyBalanceBudgetAcrossFontScales() {
+        RuntimeEnvironment.setQualifiers("w840dp-h700dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeFontScale by mutableStateOf(1.0f)
+        var splitOpen by mutableStateOf(true)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+                LocalWindowPosture provides WindowPostureState.FLAT,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = true,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.WIDE_HORIZONTAL,
+                            isSplitCockpitOpen = splitOpen,
+                            viewportWidthDp = 840.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        for (isSplit in listOf(true, false)) {
+            for (fontScale in listOf(1.0f, 1.5f, 2.0f)) {
+                composeRule.runOnIdle {
+                    splitOpen = isSplit
+                    activeFontScale = fontScale
+                }
+                composeRule.waitForIdle()
+
+                val modeLabel = if (isSplit) "840dp WIDE_HORIZONTAL split" else "840dp floating WORLD"
+                val label = "$modeLabel @ ${fontScale}x"
+                if (fontScale <= 1.0f) {
+                    composeRule.onNodeWithTag("topbar_balance_pill").assertIsDisplayed()
+                } else {
+                    composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+                }
+                val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+                val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+                val overflowBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+                assertTrue(
+                    "$label shell_header_title_slot width (${titleBounds.width}) must be >= 48dp",
+                    titleBounds.width.value >= 48f - 0.5f,
+                )
+                assertTrue(
+                    "$label topbar_more_actions_button ($overflowBounds) must stay inside shell_orbital_canopy ($canopyBounds)",
+                    overflowBounds.left.value >= canopyBounds.left.value - 1f &&
+                        overflowBounds.right.value <= canopyBounds.right.value + 1f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun nonWorldCompactBookCanopyOmitsEndCutoutPaddingAgainstHinge() {
+        RuntimeEnvironment.setQualifiers("w640dp-h700dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        val panelGapDp = LpLayoutModel.geometryFor(orbitalLayout().key).panelGapDp.toFloat()
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val hingeLeftPx = with(density) { 310.dp.roundToPx() }
+            val hingeRightPx = with(density) { 330.dp.roundToPx() }
+            val heightPx = with(density) { 700.dp.roundToPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                hingeBoundsPx = HingeBoundsPx(left = hingeLeftPx, top = 0, right = hingeRightPx, bottom = heightPx),
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+            )
+            CompositionLocalProvider(LocalWindowPosture provides bookPosture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = orbitalLayout()) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.ORBITAL_HUD,
+                        state = ShellChromeState(
+                            title = "Chat",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.CHAT,
+                            onSelectDestination = {},
+                            layout = orbitalLayout(),
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = true,
+                            viewportWidthDp = 640.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        val cutoutLeftDp = 12f
+        val cutoutRightDp = 36f
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTopDp = 24f,
+                cutoutLeftDp = cutoutLeftDp,
+                cutoutRightDp = cutoutRightDp,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val canopyBounds = composeRule.onNodeWithTag("shell_orbital_canopy").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Non-world compact book canopy ($canopyBounds) must respect start cutout ($cutoutLeftDp dp)",
+            canopyBounds.left.value >= cutoutLeftDp + panelGapDp - 1.5f,
+        )
+        assertTrue(
+            "Non-world compact book canopy ($canopyBounds) must stay left of vertical hinge [310dp..330dp]",
+            canopyBounds.right.value <= 310f + 1.5f,
+        )
+        assertTrue(
+            "Non-world compact book canopy ($canopyBounds) must omit end cutout ($cutoutRightDp dp) against the center hinge",
+            canopyBounds.right.value >= 310f - panelGapDp - 2f,
+        )
+    }
+
     @Test
     fun tabletopSplitCockpitPartitionsOrbitalOverlayInsetsPerPane() {
         RuntimeEnvironment.setQualifiers("w540dp-h900dp-port")
