@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.view.SurfaceView
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -486,27 +487,29 @@ fun VisualLensHost(
         } else {
             val qrSourceFallback = stringResource(R.string.visual_lens_qr_source)
             val qrSourceWithTitle = stringResource(R.string.visual_lens_qr_source_with_title, title)
-            val horizontalPad = LocalLinkpointDensity.current.screenPadding
-            val verticalPad = LocalLinkpointDensity.current.cardPadding
             HingeSafeOverlayFrame(
                 verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
                 paneContentAlignment = Alignment.BottomCenter,
                 paneTestTag = "visual_lens_sheet_hinge_pane",
                 modifier = modifier.fillMaxSize(),
             ) { overlayMetrics ->
-                val maxSheetHeightDp = if (
+                val verticalPadding = LocalLinkpointDensity.current.cardPadding
+                val sheetMaxHeightDp = if (
                     overlayMetrics.isConstrained &&
                     overlayMetrics.postureKind == DevicePostureKind.TABLETOP
                 ) {
-                    (overlayMetrics.paneHeightDp - verticalPad * 2).coerceAtLeast(120.dp)
+                    (overlayMetrics.paneHeightDp - verticalPadding * 2).coerceAtLeast(0.dp)
                 } else {
                     Dp.Unspecified
                 }
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
+                        .fillMaxWidth()
                         .viewportOverlayBottomSafeAreaPadding()
-                        .padding(horizontal = horizontalPad, vertical = verticalPad),
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = verticalPadding,
+                        ),
                     contentAlignment = Alignment.BottomCenter,
                 ) {
                     VisualLensSheet(
@@ -579,7 +582,7 @@ fun VisualLensHost(
                             transitionAudio.emitCloseOnce()
                             onDismiss()
                         },
-                        maxHeightDp = maxSheetHeightDp,
+                        maxHeightDp = sheetMaxHeightDp,
                     )
                 }
             }

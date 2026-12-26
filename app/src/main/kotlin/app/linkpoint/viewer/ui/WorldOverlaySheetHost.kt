@@ -646,18 +646,18 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
             if (showLiveCaptionsOverlay || showLiveCaptionsPlaceholder) {
-                val captionHorizontalPad = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH
-                val captionBottomPad = chatBarMinHeight + 12.dp + extraHudPadBottom
                 WorldHud2dClusterSlot(
                     boxScope = boxScope,
                     metrics = metrics,
                     clusterId = Hud2dClusterId.VOICE_CAPTIONS,
                     defaultAlignment = Alignment.BottomCenter,
+                    hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    hingePaneTestTag = "world_voice_captions_hinge_pane",
                     defaultModeModifierProvider = {
                         Modifier.padding(
-                            start = captionHorizontalPad,
-                            end = captionHorizontalPad,
-                            bottom = captionBottomPad,
+                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                            bottom = chatBarMinHeight + 12.dp + extraHudPadBottom,
                         )
                     },
                 ) { overlayMetrics ->
@@ -699,18 +699,17 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                                 ids
                             }
                         }
-                        val isTabletopLowerPane = overlayMetrics?.isConstrained == true &&
-                            overlayMetrics.postureKind == DevicePostureKind.TABLETOP
-                        val activePaneHeightDp = overlayMetrics?.takeIf { it.isConstrained }?.paneHeightDp ?: maxHeight
-                        val measuredCaptionHeightDp = with(density) {
-                            liveCaptionHeightPxState.intValue.takeIf { it > 0 }?.toDp()
-                        } ?: VOICE_CAPTION_FALLBACK_HEIGHT_DP.dp
-                        val captionVerticalBounds = computeVoiceCaptionVerticalBounds(
-                            viewportHeightDp = activePaneHeightDp,
-                            topChromeClearanceDp = if (isTabletopLowerPane) 0.dp else hudTopClearance,
-                            topBannerHeightDp = if (isTabletopLowerPane) 0.dp else with(density) { topBannerHeightPx.toDp() },
-                            bottomChatBarHeightDp = if (showChatBarContent) chatBarMinHeight else 0.dp,
-                            captionHeightDp = measuredCaptionHeightDp,
+                        val captionHeightDp = with(density) {
+                            liveCaptionHeightPxState.intValue.toDp()
+                        }.takeIf { it > 0.dp } ?: VOICE_CAPTION_FALLBACK_HEIGHT_DP.dp
+                        val topBannerHeightDp = with(density) { topBannerHeightPx.toDp() }
+                        val captionVerticalBounds = resolvePostureVoiceCaptionVerticalBounds(
+                            paneMetrics = overlayMetrics,
+                            viewportHeightDp = maxHeight,
+                            topChromeClearanceDp = hudTopClearance,
+                            topBannerHeightDp = topBannerHeightDp,
+                            bottomChatBarHeightDp = chatBarMinHeight,
+                            captionHeightDp = captionHeightDp,
                             bottomPaddingDp = 6.dp + extraHudPadBottom,
                             interItemSpacingDp = 6.dp,
                         )
@@ -730,9 +729,37 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
             if (showChatBarContent || (!zenMode && hud2dEditLayoutMode)) {
-                val chatHorizontalPad = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH
-                val resolveEffectiveChatBarMaxWidth: (app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics?) -> Dp = { overlayMetrics ->
-                    if (
+                WorldHud2dClusterSlot(
+                    boxScope = boxScope,
+                    metrics = metrics,
+                    clusterId = Hud2dClusterId.CHAT_BAR,
+                    defaultAlignment = Alignment.BottomCenter,
+                    hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                    hingePaneTestTag = "world_chat_bar_hinge_pane",
+                    modifierProvider = { overlayMetrics ->
+                        val effectiveChatBarMaxWidth = if (
+                            overlayMetrics?.isConstrained == true &&
+                            overlayMetrics.postureKind == DevicePostureKind.BOOK
+                        ) {
+                            minOf(
+                                chatBarMaxWidth,
+                                (overlayMetrics.paneWidthDp - (8.dp + extraHudPadH) * 2).coerceAtLeast(0.dp),
+                            )
+                        } else {
+                            chatBarMaxWidth
+                        }
+                        Modifier.widthIn(max = effectiveChatBarMaxWidth)
+                    },
+                    defaultModeModifierProvider = {
+                        Modifier.padding(
+                            start = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                            end = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH,
+                            top = 6.dp,
+                            bottom = 6.dp + extraHudPadBottom,
+                        )
+                    },
+                ) { overlayMetrics ->
+                    val effectiveChatBarMaxWidth = if (
                         overlayMetrics?.isConstrained == true &&
                         overlayMetrics.postureKind == DevicePostureKind.BOOK
                     ) {
@@ -743,26 +770,6 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     } else {
                         chatBarMaxWidth
                     }
-                }
-                WorldHud2dClusterSlot(
-                    boxScope = boxScope,
-                    metrics = metrics,
-                    clusterId = Hud2dClusterId.CHAT_BAR,
-                    defaultAlignment = Alignment.BottomCenter,
-                    modifierProvider = { overlayMetrics ->
-                        Modifier.widthIn(max = resolveEffectiveChatBarMaxWidth(overlayMetrics))
-                    },
-                    defaultModeModifierProvider = {
-                        Modifier.padding(
-                            start = chatHorizontalPad,
-                            end = chatHorizontalPad,
-                            top = 6.dp,
-                            bottom = 6.dp + extraHudPadBottom,
-                        )
-                    },
-                    hingeSafePaneTestTag = "world_chat_bar_hinge_pane",
-                ) { overlayMetrics ->
-                    val effectiveChatBarMaxWidth = resolveEffectiveChatBarMaxWidth(overlayMetrics)
                     if (showChatBarContent) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1314,6 +1321,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                         buildMultiSelectedIds = emptyList()
                                         buildEditLinkedMode = false
                                         buildFaceDropperActive = false
+                                        buildFaceDropperSwatchSession = null
                                         buildFaceDropperPreviousDetent = null
                                     },
                                     externalBatchPositionHistory = buildBatchPositionHistory,
@@ -1327,6 +1335,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     onStartFaceDropper = {
                                         if (!buildFaceDropperActive) {
                                             buildFaceDropperPreviousDetent = dockedDetent
+                                            buildFaceDropperSwatchSession = host.liveBuildStudioSwatches()
                                             buildFaceDropperActive = true
                                             applyDockedDetent(DockedViewportDetent.PEEK)
                                         }

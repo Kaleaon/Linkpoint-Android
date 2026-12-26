@@ -1277,11 +1277,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         metrics = metrics,
                         clusterId = Hud2dClusterId.HOP_ITINERARY,
                         defaultAlignment = Alignment.TopCenter,
+                        hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+                        hingePaneTestTag = "world_hop_itinerary_hinge_pane",
                         defaultModeModifierProvider = { overlayMetrics ->
-                            val effectiveEndPad = if (
-                                overlayMetrics?.isConstrained == true &&
+                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
                                 overlayMetrics.postureKind == DevicePostureKind.BOOK
-                            ) {
+                            val endPadding = if (isBookConstrained) {
                                 hopItineraryStartPadding
                             } else {
                                 hopItineraryEndPadding
@@ -1289,22 +1290,21 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             Modifier.padding(
                                 top = hopItineraryTopPadding,
                                 start = hopItineraryStartPadding,
-                                end = effectiveEndPad,
+                                end = endPadding,
                             )
                         },
                     ) { overlayMetrics ->
-                        val effectiveMaxWidth = if (
-                            overlayMetrics?.isConstrained == true &&
-                            overlayMetrics.postureKind == DevicePostureKind.BOOK
-                        ) {
-                            minOf(
-                                minimapClearance.topBannerLayout.maxWidthDp,
-                                (overlayMetrics.paneWidthDp - hopItineraryStartPadding * 2).coerceAtLeast(0.dp),
-                            )
-                        } else {
-                            minimapClearance.topBannerLayout.maxWidthDp
-                        }
                         if (showHopItineraryContent) {
+                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
+                                overlayMetrics.postureKind == DevicePostureKind.BOOK
+                            val effectiveMaxWidth = if (isBookConstrained) {
+                                minOf(
+                                    minimapClearance.topBannerLayout.maxWidthDp,
+                                    (overlayMetrics.paneWidthDp - hopItineraryStartPadding * 2).coerceAtLeast(0.dp),
+                                )
+                            } else {
+                                minimapClearance.topBannerLayout.maxWidthDp
+                            }
                             HopItineraryHudPill(
                                 itinerary = activeHopItinerary,
                                 paused = hopItineraryState.activePaused,
@@ -1340,24 +1340,24 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 }
                 WorldModalToolSheetHost(boxScope = this, metrics = metrics)
                 if (mountMacroStripCluster) {
-                    val macroHorizontalPad = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
                     WorldHud2dClusterSlot(
                         boxScope = this,
                         metrics = metrics,
                         clusterId = Hud2dClusterId.MACRO_STRIP,
                         defaultAlignment = Alignment.BottomCenter,
+                        hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                        hingePaneTestTag = "world_macro_strip_hinge_pane",
                         defaultModeModifierProvider = { overlayMetrics ->
-                            val effectiveEndPad = if (
-                                overlayMetrics?.isConstrained == true &&
+                            val isBookConstrained = overlayMetrics?.isConstrained == true &&
                                 overlayMetrics.postureKind == DevicePostureKind.BOOK
-                            ) {
-                                macroHorizontalPad
+                            val endPadding = if (isBookConstrained) {
+                                HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH
                             } else {
-                                maxOf(macroHorizontalPad, trailingDrawerClearance)
+                                maxOf(HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH, trailingDrawerClearance)
                             }
                             Modifier.padding(
-                                start = macroHorizontalPad,
-                                end = effectiveEndPad,
+                                start = HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHudPadH,
+                                end = endPadding,
                                 bottom = bottomCenterBandBottomPadding,
                             )
                         },
@@ -1408,7 +1408,12 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                                         avatarYawRadians = host.session.bodyYawRadians,
                                     )
                                 },
-                                onClose = { onDismissDesktopCameraHud() },
+                                onClose = {
+                                    onDismissDesktopCameraHud()
+                                    if (isActive && !anyOverlayOpen && !desktopFloaterFocused && !host.worldInput.textInputFocused && !imeVisible) {
+                                        requestViewportFocus(clearComposeFocus = true)
+                                    }
+                                },
                                 maxWidthDp = desktopCameraHudPlacement.maxPanelWidthDp,
                                 hudScale = hudOverlayLayout.desktopCameraHudScale,
                                 onSizeMeasured = { widthPx, heightPx ->

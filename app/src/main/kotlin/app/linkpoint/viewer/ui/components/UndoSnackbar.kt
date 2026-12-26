@@ -38,7 +38,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalDensity
@@ -404,70 +403,65 @@ internal fun resolveLinkpointSnackbarStyle(
 }
 
 /**
- * Resolved tabletop placement for [LinkpointSnackbarHost] when bottom insets (including IME from
- * [safeSnackbarInsets]) would push the snackbar onto the horizontal hinge.
+ * Resolved vertical placement for [LinkpointSnackbarHost] in `FLAT`, `BOOK`, and `TABLETOP`
+ * postures. When [useUpperPane] is true, the snackbar is lifted into the upper tabletop pane above
+ * the horizontal hinge and [consumedBottomInsetPx] reflects the lower-pane height + hinge gap
+ * already cleared below it.
  */
-internal data class SnackbarTabletopPlacement(
-    val relocateToUpperPane: Boolean,
+internal data class TabletopSnackbarPlacement(
+    val useUpperPane: Boolean,
     val bottomPaddingPx: Int,
     val consumedBottomInsetPx: Int,
 )
 
-internal const val DEFAULT_SNACKBAR_MIN_HEIGHT_DP: Float = 80f
-
 /**
- * Pure, JVM-testable resolver determining whether a bottom-anchored snackbar in
- * [DevicePostureKind.TABLETOP] posture would collide with the horizontal hinge under [bottomInsetPx]
- * and, if so, computing the upper-pane lift padding and lower-pane consumed inset via
- * [resolveHingeSafeOverlayConsumedBottomInsetPx].
+ * Pure, JVM-testable resolver for [LinkpointSnackbarHost] vertical placement.
+ *
+ * In `FLAT` or `BOOK` posture, preserves [rawBottomInsetPx] verbatim. In `TABLETOP` posture, keeps
+ * the snackbar in the lower pane when `rawBottomInsetPx + snackbarHeightPx` stays strictly below
+ * [lowerPane] top (the horizontal hinge gap); otherwise moves it into [upperPane] above the hinge
+ * and consumes lower-pane insets via [resolveHingeSafeOverlayConsumedBottomInsetPx].
  */
-internal fun resolveSnackbarTabletopPlacement(
-    bottomSafePane: ModalSafePanePx,
-    topSafePane: ModalSafePanePx,
-    windowHeightPx: Float,
+internal fun resolveTabletopSnackbarPlacement(
+    lowerPane: ModalSafePanePx,
+    upperPane: ModalSafePanePx,
     hostBottomInWindowPx: Float,
-    bottomInsetPx: Int,
-    snackbarHeightPx: Float,
-): SnackbarTabletopPlacement {
-    if (!bottomSafePane.isConstrained ||
-        bottomSafePane.postureKind != DevicePostureKind.TABLETOP ||
-        !topSafePane.isConstrained ||
-        topSafePane.postureKind != DevicePostureKind.TABLETOP ||
-        windowHeightPx <= 0f
-    ) {
-        return SnackbarTabletopPlacement(
-            relocateToUpperPane = false,
-            bottomPaddingPx = 0,
+    windowHeightPx: Float,
+    rawBottomInsetPx: Int,
+    snackbarHeightPx: Int,
+): TabletopSnackbarPlacement {
+    val safeRawBottomInsetPx = rawBottomInsetPx.coerceAtLeast(0)
+    val safeSnackbarHeightPx = snackbarHeightPx.coerceAtLeast(0)
+    if (!lowerPane.isConstrained || lowerPane.postureKind != DevicePostureKind.TABLETOP) {
+        return TabletopSnackbarPlacement(
+            useUpperPane = false,
+            bottomPaddingPx = safeRawBottomInsetPx,
             consumedBottomInsetPx = 0,
         )
     }
-
-    val safeAnchorBottomPx = if (hostBottomInWindowPx > 0f) hostBottomInWindowPx else windowHeightPx
-    val safeInsetPx = bottomInsetPx.coerceAtLeast(0)
-    val safeCardHeightPx = snackbarHeightPx.coerceAtLeast(0f)
-    val candidateTopPx = safeAnchorBottomPx - safeInsetPx - safeCardHeightPx
-    val collidesWithHinge = candidateTopPx < bottomSafePane.topPx
-    if (!collidesWithHinge) {
-        return SnackbarTabletopPlacement(
-            relocateToUpperPane = false,
-            bottomPaddingPx = 0,
+    val effectiveWindowHeightPx = windowHeightPx.coerceAtLeast(1f)
+    val effectiveHostBottomPx = hostBottomInWindowPx.coerceIn(0f, effectiveWindowHeightPx)
+    val lowerCandidateTopPx = effectiveHostBottomPx - safeRawBottomInsetPx - safeSnackbarHeightPx
+    if (lowerCandidateTopPx >= lowerPane.topPx - 0.5f) {
+        return TabletopSnackbarPlacement(
+            useUpperPane = false,
+            bottomPaddingPx = safeRawBottomInsetPx,
             consumedBottomInsetPx = 0,
         )
     }
-
-    val consumedLowerInsetPx = resolveHingeSafeOverlayConsumedBottomInsetPx(
-        safePanePx = topSafePane,
+    val consumedBottomInsetPx = resolveHingeSafeOverlayConsumedBottomInsetPx(
+        safePanePx = upperPane,
         verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
-        containerHeightPx = windowHeightPx,
+        containerHeightPx = effectiveWindowHeightPx,
         containerOriginY = 0f,
-        windowHeightPx = windowHeightPx,
+        windowHeightPx = effectiveWindowHeightPx,
     )
-    val liftToUpperPanePx = (safeAnchorBottomPx - topSafePane.bottomPx).roundToInt().coerceAtLeast(0)
-    val excessBottomInsetPx = (safeInsetPx - consumedLowerInsetPx).coerceAtLeast(0)
-    return SnackbarTabletopPlacement(
-        relocateToUpperPane = true,
-        bottomPaddingPx = liftToUpperPanePx + excessBottomInsetPx,
-        consumedBottomInsetPx = consumedLowerInsetPx,
+    val remainingUpperPaneBottomInsetPx = (safeRawBottomInsetPx - consumedBottomInsetPx).coerceAtLeast(0)
+    val liftToUpperPanePx = (effectiveHostBottomPx - upperPane.bottomPx).roundToInt().coerceAtLeast(0)
+    return TabletopSnackbarPlacement(
+        useUpperPane = true,
+        bottomPaddingPx = liftToUpperPanePx + remainingUpperPaneBottomInsetPx,
+        consumedBottomInsetPx = consumedBottomInsetPx,
     )
 }
 
@@ -512,7 +506,6 @@ fun LinkpointSnackbarHost(
     var hostOriginX by remember { mutableIntStateOf(0) }
     var hostWidthPx by remember { mutableIntStateOf(0) }
     var hostBottomInWindowPx by remember { mutableIntStateOf(0) }
-    var measuredCardHeightPx by remember { mutableIntStateOf(0) }
     var hasHostBounds by remember { mutableStateOf(false) }
 
     val effectiveContainerWidthPx = if (hasHostBounds && hostWidthPx > 0) {
@@ -520,8 +513,13 @@ fun LinkpointSnackbarHost(
     } else {
         windowContainerSize.width.toFloat()
     }
-    val effectiveOriginX = if (hasHostBounds) hostOriginX.toFloat() else 0f
     val effectiveWindowHeightPx = windowContainerSize.height.toFloat().coerceAtLeast(1f)
+    val effectiveOriginX = if (hasHostBounds) hostOriginX.toFloat() else 0f
+    val effectiveHostBottomPx = if (hasHostBounds && hostBottomInWindowPx > 0) {
+        hostBottomInWindowPx.toFloat()
+    } else {
+        effectiveWindowHeightPx
+    }
 
     val safePane = remember(
         posture,
@@ -546,7 +544,7 @@ fun LinkpointSnackbarHost(
             containerOriginY = 0f,
         )
     }
-    val topSafePane = remember(
+    val upperTabletopPane = remember(
         posture,
         effectiveContainerWidthPx,
         effectiveWindowHeightPx,
@@ -569,61 +567,43 @@ fun LinkpointSnackbarHost(
             containerOriginY = 0f,
         )
     }
-    val bottomInsetPx = windowInsets.getBottom(density)
-    val requiredCardHeightPx = maxOf(
-        measuredCardHeightPx.toFloat(),
-        with(density) { DEFAULT_SNACKBAR_MIN_HEIGHT_DP.dp.toPx() },
-    )
-    val tabletopPlacement = resolveSnackbarTabletopPlacement(
-        bottomSafePane = safePane,
-        topSafePane = topSafePane,
-        windowHeightPx = effectiveWindowHeightPx,
-        hostBottomInWindowPx = if (hasHostBounds && hostBottomInWindowPx > 0) {
-            hostBottomInWindowPx.toFloat()
-        } else {
-            effectiveWindowHeightPx
-        },
-        bottomInsetPx = bottomInsetPx,
-        snackbarHeightPx = requiredCardHeightPx,
-    )
     val constrainToBookPane = safePane.isConstrained && safePane.postureKind == DevicePostureKind.BOOK
-
-    val insetsModifier = if (tabletopPlacement.relocateToUpperPane) {
-        Modifier
-            .windowInsetsPadding(windowInsets.only(WindowInsetsSides.Horizontal))
-            .padding(bottom = with(density) { tabletopPlacement.bottomPaddingPx.toDp() })
-            .consumeWindowInsets(WindowInsets(bottom = tabletopPlacement.consumedBottomInsetPx))
-            .consumeWindowInsets(windowInsets)
-    } else {
-        Modifier
-            .windowInsetsPadding(windowInsets)
-            .consumeWindowInsets(windowInsets)
+    val isTabletopConstrained = safePane.isConstrained && safePane.postureKind == DevicePostureKind.TABLETOP
+    val horizontalInsets = windowInsets.only(WindowInsetsSides.Horizontal)
+    val rawBottomInsetPx = windowInsets.getBottom(density)
+    val upperPaneConsumedBottomInsetPx = remember(upperTabletopPane, effectiveWindowHeightPx) {
+        resolveHingeSafeOverlayConsumedBottomInsetPx(
+            safePanePx = upperTabletopPane,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            containerHeightPx = effectiveWindowHeightPx,
+            containerOriginY = 0f,
+            windowHeightPx = effectiveWindowHeightPx,
+        )
     }
 
     SnackbarHost(
         hostState = hostState,
         modifier = modifier
             .fillMaxWidth()
+            .windowInsetsPadding(if (isTabletopConstrained) horizontalInsets else windowInsets)
+            .consumeWindowInsets(windowInsets)
             .onGloballyPositioned { coords ->
-                val pos = coords.positionInWindow()
-                val nextOriginX = pos.x.roundToInt()
+                val posInWindow = coords.positionInWindow()
+                val nextOriginX = posInWindow.x.roundToInt()
                 val nextWidthPx = coords.size.width
-                val nextBottomInWindowPx = (pos.y + coords.size.height).roundToInt()
+                val nextBottomInWindowPx = (posInWindow.y + coords.size.height).roundToInt()
                 if (
                     !hasHostBounds ||
                     nextOriginX != hostOriginX ||
                     nextWidthPx != hostWidthPx ||
-                    (nextBottomInWindowPx > 0 && nextBottomInWindowPx != hostBottomInWindowPx)
+                    nextBottomInWindowPx != hostBottomInWindowPx
                 ) {
                     hostOriginX = nextOriginX
                     hostWidthPx = nextWidthPx
-                    if (nextBottomInWindowPx > 0) {
-                        hostBottomInWindowPx = nextBottomInWindowPx
-                    }
+                    hostBottomInWindowPx = nextBottomInWindowPx
                     hasHostBounds = true
                 }
-            }
-            .then(insetsModifier),
+            },
     ) { data ->
         val actionLabel = data.visuals.actionLabel
         val hasTrailingControls = actionLabel != null || data.visuals.withDismissAction
@@ -639,11 +619,6 @@ fun LinkpointSnackbarHost(
                 shadowElevation = style.elevation,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .onSizeChanged { size ->
-                        if (size.height > 0 && size.height != measuredCardHeightPx) {
-                            measuredCardHeightPx = size.height
-                        }
-                    }
                     // guardrail-allow-literal-padding: snackbar surface clearance invariant across IME and nav bar insets
                     .padding(12.dp)
                     .rememberChromeSurfaceFrame(
@@ -712,23 +687,59 @@ fun LinkpointSnackbarHost(
                 }
             }
         }
-        if (constrainToBookPane) {
-            Layout(
-                content = snackbarCard,
-                modifier = Modifier.fillMaxWidth(),
-            ) { measurables, constraints ->
-                val maxW = constraints.maxWidth
-                val paneWidth = safePane.widthPx.roundToInt().coerceIn(0, maxW)
-                val paneLeft = safePane.leftPx.roundToInt().coerceIn(0, (maxW - paneWidth).coerceAtLeast(0))
-                val placeable = measurables.first().measure(
-                    constraints.copy(minWidth = paneWidth, maxWidth = paneWidth),
-                )
-                layout(maxW, placeable.height) {
-                    placeable.place(x = paneLeft, y = 0)
+        when {
+            constrainToBookPane -> {
+                Layout(
+                    content = snackbarCard,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { measurables, constraints ->
+                    val maxW = constraints.maxWidth
+                    val paneWidth = safePane.widthPx.roundToInt().coerceIn(0, maxW)
+                    val paneLeft = safePane.leftPx.roundToInt().coerceIn(0, (maxW - paneWidth).coerceAtLeast(0))
+                    val placeable = measurables.first().measure(
+                        constraints.copy(minWidth = paneWidth, maxWidth = paneWidth),
+                    )
+                    layout(maxW, placeable.height) {
+                        placeable.place(x = paneLeft, y = 0)
+                    }
                 }
             }
-        } else {
-            snackbarCard()
+
+            isTabletopConstrained -> {
+                Layout(
+                    content = snackbarCard,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(
+                            if (upperPaneConsumedBottomInsetPx > 0) {
+                                Modifier.consumeWindowInsets(WindowInsets(bottom = upperPaneConsumedBottomInsetPx))
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) { measurables, constraints ->
+                    val maxW = constraints.maxWidth
+                    val placeable = measurables.first().measure(
+                        constraints.copy(minWidth = maxW, maxWidth = maxW),
+                    )
+                    val placement = resolveTabletopSnackbarPlacement(
+                        lowerPane = safePane,
+                        upperPane = upperTabletopPane,
+                        hostBottomInWindowPx = effectiveHostBottomPx,
+                        windowHeightPx = effectiveWindowHeightPx,
+                        rawBottomInsetPx = rawBottomInsetPx,
+                        snackbarHeightPx = placeable.height,
+                    )
+                    val totalHeight = (placeable.height + placement.bottomPaddingPx)
+                        .coerceAtMost(constraints.maxHeight)
+                        .coerceAtLeast(placeable.height)
+                    layout(maxW, totalHeight) {
+                        placeable.place(x = 0, y = 0)
+                    }
+                }
+            }
+
+            else -> snackbarCard()
         }
     }
 }

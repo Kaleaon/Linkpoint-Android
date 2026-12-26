@@ -1,13 +1,10 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.window.layout.FoldingFeature
-import app.linkpoint.viewer.data.Hud2dClusterId
-import app.linkpoint.viewer.ui.components.resolveSnackbarTabletopPlacement
+import app.linkpoint.viewer.ui.components.resolveTabletopSnackbarPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -399,33 +396,7 @@ class HingeSafeOverlayPaneTest {
     }
 
     @Test
-    fun resolveHud2dClusterHingeSafeAnchorMapsCenterClustersAndLeavesCornersUnframed() {
-        assertEquals(
-            HingeSafeOverlayVerticalAnchor.TOP,
-            resolveHud2dClusterHingeSafeAnchor(Hud2dClusterId.HOP_ITINERARY, Alignment.TopCenter),
-        )
-        assertEquals(
-            HingeSafeOverlayVerticalAnchor.BOTTOM,
-            resolveHud2dClusterHingeSafeAnchor(Hud2dClusterId.VOICE_CAPTIONS, Alignment.BottomCenter),
-        )
-        assertEquals(
-            HingeSafeOverlayVerticalAnchor.BOTTOM,
-            resolveHud2dClusterHingeSafeAnchor(Hud2dClusterId.MACRO_STRIP, Alignment.BottomCenter),
-        )
-        assertEquals(
-            HingeSafeOverlayVerticalAnchor.BOTTOM,
-            resolveHud2dClusterHingeSafeAnchor(Hud2dClusterId.CHAT_BAR, Alignment.BottomCenter),
-        )
-        assertNull(resolveHud2dClusterHingeSafeAnchor(Hud2dClusterId.TOP_ESSENTIALS, Alignment.TopStart))
-        assertNull(resolveHud2dClusterHingeSafeAnchor(Hud2dClusterId.PERF_LAG, Alignment.TopStart))
-        assertNull(resolveHud2dClusterHingeSafeAnchor(Hud2dClusterId.MINIMAP, Alignment.TopEnd))
-        assertNull(resolveHud2dClusterHingeSafeAnchor(Hud2dClusterId.MOVEMENT_PAD, Alignment.BottomStart))
-        assertNull(resolveHud2dClusterHingeSafeAnchor(Hud2dClusterId.ACTION_CLUSTER, Alignment.BottomEnd))
-        assertNull(resolveHud2dClusterHingeSafeAnchor(Hud2dClusterId.DESKTOP_CAMERA_HUD, Alignment.BottomEnd))
-    }
-
-    @Test
-    fun resolveSnackbarTabletopPlacementRelocatesToUpperPaneWhenImeCollidesWithHinge() {
+    fun resolveTabletopSnackbarPlacementHandlesLowerPaneFitAndUpperPaneImeLift() {
         val horizontalHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
         val tabletop = WindowPostureState(
             kind = DevicePostureKind.TABLETOP,
@@ -433,7 +404,7 @@ class HingeSafeOverlayPaneTest {
             isSeparating = true,
             occlusionType = FoldingFeature.OcclusionType.FULL,
         )
-        val bottomPane = resolveHingeSafeOverlayPane(
+        val lowerPane = resolveHingeSafeOverlayPane(
             posture = tabletop,
             containerWidthPx = 720f,
             containerHeightPx = 900f,
@@ -441,7 +412,7 @@ class HingeSafeOverlayPaneTest {
             density = 1f,
             minPaneSizePx = 120f,
         )
-        val topPane = resolveHingeSafeOverlayPane(
+        val upperPane = resolveHingeSafeOverlayPane(
             posture = tabletop,
             containerWidthPx = 720f,
             containerHeightPx = 900f,
@@ -450,43 +421,63 @@ class HingeSafeOverlayPaneTest {
             minPaneSizePx = 120f,
         )
 
-        // IME closed: snackbar fits cleanly in lower pane [460, 900]
-        val closedIme = resolveSnackbarTabletopPlacement(
-            bottomSafePane = bottomPane,
-            topSafePane = topPane,
-            windowHeightPx = 900f,
+        // IME closed: snackbar fits cleanly in lower pane
+        val imeClosed = resolveTabletopSnackbarPlacement(
+            lowerPane = lowerPane,
+            upperPane = upperPane,
             hostBottomInWindowPx = 900f,
-            bottomInsetPx = 0,
-            snackbarHeightPx = 88f,
+            windowHeightPx = 900f,
+            rawBottomInsetPx = 0,
+            snackbarHeightPx = 80,
         )
-        assertFalse(closedIme.relocateToUpperPane)
-        assertEquals(0, closedIme.bottomPaddingPx)
-        assertEquals(0, closedIme.consumedBottomInsetPx)
+        assertFalse(imeClosed.useUpperPane)
+        assertEquals(0, imeClosed.bottomPaddingPx)
+        assertEquals(0, imeClosed.consumedBottomInsetPx)
 
-        // IME open (380px) pushes snackbar top to 900 - 380 - 88 = 432 < 460 -> relocate to upper pane
-        val collidingIme = resolveSnackbarTabletopPlacement(
-            bottomSafePane = bottomPane,
-            topSafePane = topPane,
-            windowHeightPx = 900f,
+        // IME 400px would push 80px snackbar top to 420px (crossing hinge [440, 460]): lifts to upper pane
+        val imeOpen = resolveTabletopSnackbarPlacement(
+            lowerPane = lowerPane,
+            upperPane = upperPane,
             hostBottomInWindowPx = 900f,
-            bottomInsetPx = 380,
-            snackbarHeightPx = 88f,
+            windowHeightPx = 900f,
+            rawBottomInsetPx = 400,
+            snackbarHeightPx = 80,
         )
-        assertTrue(collidingIme.relocateToUpperPane)
-        assertEquals(460, collidingIme.bottomPaddingPx)
-        assertEquals(460, collidingIme.consumedBottomInsetPx)
+        assertTrue(imeOpen.useUpperPane)
+        assertEquals(460, imeOpen.consumedBottomInsetPx)
+        assertEquals(460, imeOpen.bottomPaddingPx)
 
-        // Tall IME (500px) exceeding lower pane + hinge preserves extra 40px clearance above hinge
-        val tallIme = resolveSnackbarTabletopPlacement(
-            bottomSafePane = bottomPane,
-            topSafePane = topPane,
-            windowHeightPx = 900f,
+        // Tall IME 500px extends above hinge: lifts above both hinge and IME
+        val tallIme = resolveTabletopSnackbarPlacement(
+            lowerPane = lowerPane,
+            upperPane = upperPane,
             hostBottomInWindowPx = 900f,
-            bottomInsetPx = 500,
-            snackbarHeightPx = 88f,
+            windowHeightPx = 900f,
+            rawBottomInsetPx = 500,
+            snackbarHeightPx = 80,
         )
-        assertTrue(tallIme.relocateToUpperPane)
-        assertEquals(500, tallIme.bottomPaddingPx)
+        assertTrue(tallIme.useUpperPane)
         assertEquals(460, tallIme.consumedBottomInsetPx)
+        assertEquals(500, tallIme.bottomPaddingPx)
+
+        // FLAT posture preserves raw bottom inset verbatim
+        val flatPane = resolveHingeSafeOverlayPane(
+            posture = WindowPostureState.FLAT,
+            containerWidthPx = 720f,
+            containerHeightPx = 900f,
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            density = 1f,
+        )
+        val flatPlacement = resolveTabletopSnackbarPlacement(
+            lowerPane = flatPane,
+            upperPane = flatPane,
+            hostBottomInWindowPx = 900f,
+            windowHeightPx = 900f,
+            rawBottomInsetPx = 300,
+            snackbarHeightPx = 80,
+        )
+        assertFalse(flatPlacement.useUpperPane)
+        assertEquals(300, flatPlacement.bottomPaddingPx)
+        assertEquals(0, flatPlacement.consumedBottomInsetPx)
     }
 }

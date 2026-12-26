@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.core.chat.TranslationSkipReason
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.core.tools.ViewerUriAction
@@ -93,6 +94,11 @@ fun VisualLensSheet(
         },
     )
 
+    val effectiveMaxScrollHeight = if (maxHeightDp.isSpecified) {
+        minOf(460.dp, maxHeightDp.coerceAtLeast(0.dp))
+    } else {
+        460.dp
+    }
     ThemedToolPanel(
         title = title,
         subtitle = sourceLabel,
@@ -101,8 +107,8 @@ fun VisualLensSheet(
         modifier = modifier
             .fillMaxWidth()
             .then(
-                if (maxHeightDp != Dp.Unspecified) {
-                    Modifier.heightIn(max = maxHeightDp)
+                if (maxHeightDp.isSpecified) {
+                    Modifier.heightIn(max = maxHeightDp.coerceAtLeast(0.dp))
                 } else {
                     Modifier
                 },
@@ -110,15 +116,10 @@ fun VisualLensSheet(
             .testTag("visual_lens_sheet"),
     ) {
         val density = look.densityTokens
-        val bodyMaxHeightDp = if (maxHeightDp != Dp.Unspecified) {
-            minOf(460.dp, maxHeightDp)
-        } else {
-            460.dp
-        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(max = bodyMaxHeightDp)
+                .heightIn(max = effectiveMaxScrollHeight)
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {

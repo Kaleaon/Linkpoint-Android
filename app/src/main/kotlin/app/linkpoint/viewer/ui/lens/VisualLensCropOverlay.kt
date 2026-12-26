@@ -432,7 +432,7 @@ fun VisualLensCropOverlay(
                     .viewportOverlayTopSafeAreaPadding()
                     .padding(density.screenPadding)
                     .fillMaxWidth()
-                    .testTag("visual_lens_crop_top_bar"),
+                    .testTag("visual_lens_crop_header"),
             ) {
                 Column(
                     modifier = Modifier.padding(density.cardContentPadding),
@@ -470,7 +470,7 @@ fun VisualLensCropOverlay(
                     .viewportOverlayBottomSafeAreaPadding()
                     .padding(density.screenPadding)
                     .fillMaxWidth()
-                    .testTag("visual_lens_crop_bottom_bar"),
+                    .testTag("visual_lens_crop_action_bar"),
             ) {
                 Column(
                     modifier = Modifier
