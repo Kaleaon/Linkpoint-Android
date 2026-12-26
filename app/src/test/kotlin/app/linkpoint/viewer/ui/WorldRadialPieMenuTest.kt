@@ -6,6 +6,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.window.layout.FoldingFeature
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteFlags
+import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleParams
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -19,6 +28,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -883,5 +893,202 @@ class WorldRadialPieMenuTest {
                 resolveRadialPieSliceFocusRingShape(look),
             )
         }
+    }
+
+    @Test
+    fun resolveParticleOwnerIdRequiresParticlesAndExcludesSelfAndNullUuid() {
+        val scene = SceneStore()
+        val selfId = UUID(0x10L, 0x01L)
+        val otherOwnerId = UUID(0x10L, 0x02L)
+        val wearerId = UUID(0x10L, 0x03L)
+        val particles = ParticleParams(
+            partFlags = 0L,
+            pattern = ParticleParams.PATTERN_DROP,
+            maxAge = 0f,
+            startAge = 0f,
+            innerAngle = 0f,
+            outerAngle = 0f,
+            burstRate = 0.25f,
+            burstRadius = 0f,
+            burstSpeedMin = 0f,
+            burstSpeedMax = 0f,
+            burstPartCount = 2,
+            angularVelocity = app.linkpoint.core.scene.Vec3.ZERO,
+            partAcceleration = app.linkpoint.core.scene.Vec3.ZERO,
+            textureId = UUID(0x1111L, 0x2222L),
+            targetId = UUID(0L, 0L),
+            dataFlags = 0L,
+            partMaxAge = 5f,
+            startColor = floatArrayOf(1f, 1f, 1f, 1f),
+            endColor = floatArrayOf(1f, 1f, 1f, 0f),
+            startScaleX = 0.5f,
+            startScaleY = 0.5f,
+            endScaleX = 0.5f,
+            endScaleY = 0.5f,
+        )
+
+        val nonEmitter = SimObject(localId = 1L, fullId = UUID(0x20L, 1L), ownerId = otherOwnerId, particles = null)
+        assertNull(
+            resolveParticleOwnerId(nonEmitter, nonEmitter, null, null, scene, selfId),
+        )
+
+        val selfEmitter = SimObject(localId = 2L, fullId = UUID(0x20L, 2L), ownerId = selfId, particles = particles)
+        assertNull(
+            resolveParticleOwnerId(selfEmitter, selfEmitter, null, null, scene, selfId),
+        )
+
+        val nullOwnerEmitter = SimObject(
+            localId = 3L,
+            fullId = UUID(0x20L, 3L),
+            ownerId = MuteListCodec.NULL_UUID,
+            particles = particles,
+        )
+        assertNull(
+            resolveParticleOwnerId(nullOwnerEmitter, nullOwnerEmitter, null, null, scene, selfId),
+        )
+
+        val validEmitter = SimObject(localId = 4L, fullId = UUID(0x20L, 4L), ownerId = null, particles = particles)
+        val props = ObjectPropertiesInfo(objectId = validEmitter.fullId!!, ownerId = otherOwnerId)
+        assertEquals(
+            otherOwnerId,
+            resolveParticleOwnerId(validEmitter, validEmitter, null, props, scene, selfId),
+        )
+
+        // Attached emitter resolves wearing avatar UUID even when prim ownerId is uncached
+        val wearer = SimObject(localId = 10L, fullId = wearerId, pcode = PCode.AVATAR)
+        val attachedEmitter = SimObject(
+            localId = 11L,
+            fullId = UUID(0x20L, 11L),
+            parentId = 10L,
+            attachmentPoint = 2,
+            ownerId = null,
+            particles = particles,
+        )
+        scene.putForTest(wearer)
+        scene.putForTest(attachedEmitter)
+        assertEquals(
+            wearerId,
+            resolveParticleOwnerId(attachedEmitter, attachedEmitter, attachedEmitter, null, scene, selfId),
+        )
+    }
+
+    @Test
+    fun isParticleOwnerMutedChecksMuteFlagsParticlesBit() {
+        val ownerId = UUID(0x30L, 0x01L)
+        assertFalse(isParticleOwnerMuted(emptyList(), ownerId))
+        assertTrue(
+            isParticleOwnerMuted(
+                listOf(MuteEntry(id = ownerId, name = "Emitter Owner", type = MuteType.AGENT, flags = MuteFlags.DEFAULT)),
+                ownerId,
+            ),
+        )
+        assertTrue(
+            isParticleOwnerMuted(
+                listOf(MuteEntry(id = ownerId, name = "Emitter Owner", type = MuteType.AGENT, flags = PARTICLES_ONLY_MUTE_FLAGS)),
+                ownerId,
+            ),
+        )
+        assertFalse(
+            isParticleOwnerMuted(
+                listOf(MuteEntry(id = ownerId, name = "Emitter Owner", type = MuteType.AGENT, flags = MuteFlags.PARTICLES)),
+                ownerId,
+            ),
+        )
+        assertFalse(
+            isParticleOwnerMuted(
+                listOf(MuteEntry(id = ownerId, name = "Emitter Owner", type = MuteType.BY_NAME, flags = MuteFlags.DEFAULT)),
+                ownerId,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveRadialPieSliceColorsSupportsMacAquaAcrossAllPalettesAndGlassModes() {
+        val aquaPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.AQUA_PORCELAIN
+        }
+        assertTrue("Expected at least one AQUA_PORCELAIN layout pack", aquaPacks.isNotEmpty())
+        val failures = mutableListOf<String>()
+
+        for (pack in aquaPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+
+                for (highContrast in listOf(false, true)) {
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+                    val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+
+                    for (glassEnabled in listOf(true, false)) {
+                        val tag = "${pack.key}/${palette.key}(glass=$glassEnabled,hc=$highContrast)"
+                        val colors = resolveRadialPieSliceColors(
+                            colorScheme = cs,
+                            extra = extra,
+                            look = look,
+                            glassEnabled = glassEnabled,
+                            highContrast = highContrast,
+                        )
+
+                        if (colors.activeHighlight == Color.Unspecified) {
+                            failures += "$tag: activeHighlight must be resolved for AQUA_PORCELAIN"
+                        }
+                        if (!glassEnabled) {
+                            if (colors.inactiveFill.alpha != 1f) {
+                                failures += "$tag: inactiveFill must be opaque when glassEnabled=false (alpha=${colors.inactiveFill.alpha})"
+                            }
+                            if (colors.disabledFill.alpha != 1f) {
+                                failures += "$tag: disabledFill must be opaque when glassEnabled=false (alpha=${colors.disabledFill.alpha})"
+                            }
+                        }
+
+                        val activeTextRatio = ColorContrast.contrastRatio(colors.activeText, colors.activeFill.copy(alpha = 1f))
+                        if (activeTextRatio < textFloor - 0.01) {
+                            failures += "$tag: activeText=${"%.2f".format(activeTextRatio)}:1 < $textFloor:1"
+                        }
+                        val activeStrokeRatio = ColorContrast.contrastRatio(colors.activeStroke, colors.activeFill.copy(alpha = 1f))
+                        if (activeStrokeRatio < chromeFloor - 0.01) {
+                            failures += "$tag: activeStroke=${"%.2f".format(activeStrokeRatio)}:1 < $chromeFloor:1"
+                        }
+
+                        val inactiveBackdrops = if (colors.inactiveFill.alpha >= 1f) {
+                            listOf(colors.inactiveFill.copy(alpha = 1f))
+                        } else {
+                            listOf(
+                                colors.inactiveFill.copy(alpha = 1f),
+                                ColorContrast.compositeOver(colors.inactiveFill, Color.Black),
+                                ColorContrast.compositeOver(colors.inactiveFill, Color.White),
+                            )
+                        }
+                        for (bg in inactiveBackdrops) {
+                            val inactiveTextRatio = ColorContrast.contrastRatio(colors.inactiveText, bg)
+                            if (inactiveTextRatio < textFloor - 0.01) {
+                                failures += "$tag: inactiveText=${"%.2f".format(inactiveTextRatio)}:1 < $textFloor:1"
+                            }
+                            val inactiveStrokeRatio = ColorContrast.contrastRatio(colors.inactiveStroke, bg)
+                            if (inactiveStrokeRatio < chromeFloor - 0.01) {
+                                failures += "$tag: inactiveStroke=${"%.2f".format(inactiveStrokeRatio)}:1 < $chromeFloor:1"
+                            }
+                        }
+
+                        if (highContrast) {
+                            val disabledTextRatio = ColorContrast.contrastRatio(
+                                colors.disabledText,
+                                colors.disabledFill.copy(alpha = 1f),
+                            )
+                            if (disabledTextRatio < textFloor - 0.01) {
+                                failures += "$tag: disabledText=${"%.2f".format(disabledTextRatio)}:1 < $textFloor:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Mac Aqua radial pie contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 }

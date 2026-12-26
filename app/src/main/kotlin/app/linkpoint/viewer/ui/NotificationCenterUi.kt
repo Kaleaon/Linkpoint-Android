@@ -523,7 +523,7 @@ fun AlertToastHost(
             val isFriendPresence = item.kind == NotificationKind.FRIEND_PRESENCE
             val isFriendOnline = isFriendPresence && item.referenceId != NotificationRecord.FRIEND_PRESENCE_OFFLINE
             val friendUuid = if (isFriendPresence && !privacyShield.isActive) {
-                item.senderId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                notificationIdentityUuid(item.senderId)
             } else {
                 null
             }
@@ -2361,8 +2361,8 @@ private fun NotificationCard(
                         }
 
                         NotificationKind.MISSED_VOICE_CALL -> {
-                            val sessionUuid = item.voiceSessionId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
-                            val callerUuid = item.senderId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                            val sessionUuid = notificationIdentityUuid(item.voiceSessionId)
+                            val callerUuid = notificationIdentityUuid(item.senderId)
                             if (sessionUuid != null) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth().padding(top = LocalLinkpointDensity.current.microSpacing),
@@ -2757,6 +2757,26 @@ private fun DismissActionRow(
 private const val LANDMARK_ASSET_TYPE = 3
 private const val LANDMARK_DELIVERY_TELEPORT_TIMEOUT_MS = 15_000L
 private val ZERO_UUID = UUID(0L, 0L)
+
+/**
+ * The identity a stored notification id carries, or null when it carries none.
+ *
+ * Notification records persist sender/session ids as text, and the nil UUID
+ * parses successfully, so a plain `UUID.fromString` null check treated a
+ * nil sender as a real friend (its presence toast offered to open the nil
+ * agent's profile) and a nil voice session as callable (the missed-call row
+ * offered Call Back into the nil session, targeting the nil agent). The nil
+ * UUID, a blank id and a non-UUID value all identify nobody/no session, so
+ * identity-gated actions stay hidden for them; any other stored UUID is
+ * returned exactly as parsed. The group-notice path already gated on
+ * [ZERO_UUID] the same way.
+ */
+internal fun notificationIdentityUuid(raw: String?): UUID? {
+    val trimmed = raw?.trim().orEmpty()
+    if (trimmed.isEmpty()) return null
+    val parsed = runCatching { UUID.fromString(trimmed) }.getOrNull() ?: return null
+    return parsed.takeIf { it != ZERO_UUID }
+}
 
 private fun findMatchingLandmark(
     landmarks: List<InventoryItem>,

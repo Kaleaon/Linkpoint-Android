@@ -324,6 +324,7 @@
     <string name="core_notice_inv_rename_folder_failed">Inventarordner konnte nicht umbenannt werden.</string>
     <string name="core_notice_inv_rename_item_failed">Inventarobjekt konnte nicht umbenannt werden.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Favoriten-Landmarke konnte nicht gelöst werden.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Standard-Freigabeberechtigungen konnten nicht auf das neue Inventarobjekt angewendet werden.</string>
     <string name="core_notice_inventory_root_unavailable">Der Stammordner des Inventars ist noch nicht verfügbar.</string>
     <string name="core_notice_item_already_rezzing">%1$s wird bereits gerezzt.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s kann nicht in der Welt gerezzt werden.</string>
@@ -1110,6 +1111,11 @@
         <item quantity="one">%1$d-Element verschieben</item>
         <item quantity="other">%1$d-Elemente verschieben</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">In %1$s · %2$d ausgewähltes Objekt</item>
+        <item quantity="other">In %1$s · %2$d ausgewählte Objekte</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Neuer Ordner aus Auswahl</string>
     <string name="inventory_bulk_past_copied">Kopiert</string>
     <string name="inventory_bulk_past_deleted">Dauerhaft gelöscht</string>
     <string name="inventory_bulk_past_detached">Abgeschieden</string>
@@ -1507,6 +1513,12 @@
     <string name="inventory_undo_renamed">Umbenannt in %1$s</string>
     <string name="inventory_undo_target_missing">Rückgängig nicht möglich: Objekt oder Ordner existiert nicht mehr.</string>
     <string name="inventory_undo_trashed">%1$s in den Papierkorb verschoben</string>
+    <string name="inventory_ungroup_folder">Ordner auflösen</string>
+    <string name="inventory_ungroup_folder_body">Direkte Inhalte von %1$s nach %2$s verschieben und %1$s in den Papierkorb verschieben?</string>
+    <string name="inventory_ungroup_folder_confirm">Auflösen</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s ist leer und enthält nichts zum Auflösen.</string>
+    <string name="inventory_ungroup_folder_past">Aufgelöst</string>
+    <string name="inventory_ungroup_folder_verb">Auflösen</string>
     <string name="inventory_unprotect_folder">Ordnerschutz aufheben</string>
     <string name="inventory_window_numbered_title">Inventar #%1$d</string>
     <string name="link_manager_action_clean_up">Bereinigen</string>

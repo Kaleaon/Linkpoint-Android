@@ -4,11 +4,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import app.linkpoint.viewer.data.JoystickHorizontalMode
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -145,5 +148,84 @@ class VirtualTouchJoystickContractTest {
                 resolveJoystickCaptureShape(siblingLook),
             )
         }
+    }
+
+    @Test
+    fun macAquaJoystickResolvesOpaqueReducedEffectsAndWcagChromeContrastAcrossAllPalettes() {
+        val aquaPacks = LayoutPacks.ALL.filter {
+            LookResolver.surfaceTreatmentFor(it) == SurfaceTreatment.AQUA_PORCELAIN
+        }
+        assertTrue("Expected at least one AQUA_PORCELAIN layout pack", aquaPacks.isNotEmpty())
+        val failures = mutableListOf<String>()
+
+        for (pack in aquaPacks) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, extra)
+
+                for (glassEnabled in listOf(true, false)) {
+                    for ((stateName, isPressed, isRunDetent) in listOf(
+                        Triple("idle", false, false),
+                        Triple("pressed", true, false),
+                        Triple("runDetent", true, true),
+                    )) {
+                        val tag = "${pack.key}/${palette.key}/$stateName(glass=$glassEnabled)"
+                        val colors = resolveJoystickContrastColors(
+                            colorScheme = cs,
+                            extra = extra,
+                            isPressed = isPressed,
+                            isRunDetent = isRunDetent,
+                            opaqueBaseFill = !glassEnabled,
+                            look = look,
+                            recessed = false,
+                        )
+                        if (!glassEnabled && colors.baseFill.alpha != 1f) {
+                            failures += "$tag: expected opaque baseFill alpha 1.0f, got ${colors.baseFill.alpha}"
+                        }
+                        val haloRatio = ColorContrast.contrastRatio(colors.outerBorder, colors.outerHalo)
+                        if (haloRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            failures += "$tag: outerBorder/outerHalo=${"%.2f".format(haloRatio)}:1 < 3.0:1"
+                        }
+                        val rawKnobBase = when {
+                            isRunDetent -> cs.tertiaryContainer
+                            isPressed -> cs.primaryContainer
+                            !glassEnabled -> cs.surfaceContainerHigh.copy(alpha = 1f)
+                            else -> cs.surfaceContainerHigh.copy(alpha = JOYSTICK_IDLE_KNOB_FILL_ALPHA)
+                        }
+                        val preferredDot = when {
+                            isRunDetent -> cs.tertiary
+                            isPressed -> cs.primary
+                            else -> cs.onSurfaceVariant
+                        }
+                        val knobGel = resolveMacAquaGelStyle(
+                            containerColor = rawKnobBase,
+                            primary = if (isRunDetent) cs.tertiary else cs.primary,
+                            scrim = cs.scrim,
+                            specularHighlight = extra.specularHighlight,
+                            foreground = preferredDot,
+                            minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+                            pressed = isPressed || isRunDetent,
+                        )
+                        val dotBaseRatio = ColorContrast.contrastRatio(colors.knobCenterDot, knobGel.base.copy(alpha = 1f))
+                        if (dotBaseRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                            failures += "$tag: knobCenterDot/base=${"%.2f".format(dotBaseRatio)}:1 < 3.0:1"
+                        }
+                        if (glassEnabled) {
+                            val dotPeakRatio = ColorContrast.contrastRatio(colors.knobCenterDot, knobGel.specularPeakSurface)
+                            if (dotPeakRatio < ColorContrast.WCAG_AA_CHROME - 0.01) {
+                                failures += "$tag: knobCenterDot/peak=${"%.2f".format(dotPeakRatio)}:1 < 3.0:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Mac Aqua joystick contrast failures (${failures.size}):\n" +
+                failures.take(20).joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 }
