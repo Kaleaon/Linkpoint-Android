@@ -11,8 +11,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material3.Icon
@@ -66,11 +66,13 @@ internal object WorldMapLandmarksLogic {
         inv: InventoryState,
         locale: Locale = Locale.getDefault(),
     ): List<ResolvedLandmark> {
-        val favIds = favorites.map { it.id }.toHashSet()
-        val combined = LinkedHashMap<UUID, ResolvedLandmark>()
-        for (item in favorites + allLandmarks) {
-            if (item.id in combined) continue
-            val resolvedTarget = inv.resolveItem(item)
+        val combined = LinkedHashMap<UUID, ResolvedLandmark>(favorites.size + allLandmarks.size)
+        fun addItem(
+            item: InventoryItem,
+            isFavorite: Boolean,
+        ) {
+            if (item.id in combined) return
+            val resolvedTarget = inv.resolveLandmarkItem(item)
             val assetId = resolvedTarget.assetId ?: item.assetId
             val existing = resolved[item.id] ?: resolved[resolvedTarget.id]
             combined[item.id] = if (existing != null) {
@@ -79,7 +81,7 @@ internal object WorldMapLandmarksLogic {
                     assetId = assetId ?: existing.assetId,
                     name = item.name,
                     description = item.description,
-                    isFavorite = item.id in favIds,
+                    isFavorite = isFavorite,
                 )
             } else {
                 ResolvedLandmark(
@@ -87,10 +89,16 @@ internal object WorldMapLandmarksLogic {
                     assetId = assetId,
                     name = item.name,
                     description = item.description,
-                    isFavorite = item.id in favIds,
+                    isFavorite = isFavorite,
                     status = ResolvedLandmark.Status.PENDING,
                 )
             }
+        }
+        for (item in favorites) {
+            addItem(item, isFavorite = true)
+        }
+        for (item in allLandmarks) {
+            addItem(item, isFavorite = false)
         }
         return combined.values.sortedWith(
             compareByDescending<ResolvedLandmark> { it.isFavorite }
@@ -230,13 +238,15 @@ internal fun WorldMapLandmarksPanel(
                 }
 
                 else -> {
-                    Column(
+                    LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 260.dp)
-                            .verticalScroll(rememberScrollState()),
+                            .heightIn(max = 260.dp),
                     ) {
-                        filtered.forEachIndexed { idx, lm ->
+                        itemsIndexed(
+                            items = filtered,
+                            key = { _, lm -> lm.itemId },
+                        ) { idx, lm ->
                             val subtitle = when (lm.status) {
                                 ResolvedLandmark.Status.RESOLVED -> {
                                     val regionLabel = lm.regionName?.takeIf { it.isNotBlank() }
@@ -339,7 +349,6 @@ internal fun WorldMapLandmarksPanel(
                                     }
                                     if (onShareSlurl != null || onEditLandmark != null || onDeleteLandmark != null) {
                                         var menuExpanded by remember(lm.itemId) { mutableStateOf(false) }
-                                        val canMutate = canMutateLandmark(lm)
                                         Box {
                                             ThemedIconButton(
                                                 onClick = { menuExpanded = true },
@@ -360,6 +369,11 @@ internal fun WorldMapLandmarksPanel(
                                                 expanded = menuExpanded,
                                                 onDismissRequest = { menuExpanded = false },
                                             ) {
+                                                val canMutate = if (menuExpanded && (onEditLandmark != null || onDeleteLandmark != null)) {
+                                                    canMutateLandmark(lm)
+                                                } else {
+                                                    false
+                                                }
                                                 if (onShareSlurl != null) {
                                                     ThemedDropdownMenuItem(
                                                         text = {

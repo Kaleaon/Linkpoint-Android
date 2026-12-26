@@ -581,6 +581,7 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
     cameraPos: FloatArray,
     viewProj: FloatArray,
     counters: GlesFrameCounters?,
+    wireframe: Boolean = false,
 ): GlesProgram? {
     val progId = GlesDrawListPlanner.resolveProgramId(item)
     val prog = lib[progId] ?: return activeProg
@@ -707,7 +708,7 @@ internal fun GlesWorldRenderer.drawBucketSingleItem(
         },
         setCullFaceMode = { mode -> GLES20.glCullFace(mode) },
         drawOnce = {
-            GlesGeometryBuilder.drawMesh(prog, item.mesh)
+            GlesGeometryBuilder.drawMesh(prog, item.mesh, wireframe = wireframe)
             counters?.recordIndexedTriangles(item.mesh.indexCount)
         },
     )
@@ -726,6 +727,7 @@ internal fun GlesWorldRenderer.drawBucket(
     viewProj: FloatArray = viewProjMat,
     batches: List<GlesInstanceBatch<GlesMeshBuffer>> = emptyList(),
     counters: GlesFrameCounters? = null,
+    wireframe: Boolean = false,
 ) {
     val entryCullEnabled = true
     val entryCullFaceMode = GLES20.GL_BACK
@@ -793,7 +795,7 @@ internal fun GlesWorldRenderer.drawBucket(
                     uploadModel = false,
                 )
                 val uploaded = uniformBuffers.uploadInstances(batchItems)
-                if (uploaded == batch.instanceCount && GlesGeometryBuilder.drawMeshInstanced(rep.mesh, uploaded)) {
+                if (uploaded == batch.instanceCount && GlesGeometryBuilder.drawMeshInstanced(rep.mesh, uploaded, wireframe = wireframe)) {
                     counters?.recordTriangles((rep.mesh.indexCount / 3) * uploaded)
                     continue
                 }
@@ -818,6 +820,7 @@ internal fun GlesWorldRenderer.drawBucket(
                         cameraPos = cameraPos,
                         viewProj = viewProj,
                         counters = counters,
+                        wireframe = wireframe,
                     )
             }
         }
@@ -842,6 +845,7 @@ internal fun GlesWorldRenderer.drawBucket(
                     cameraPos = cameraPos,
                     viewProj = viewProj,
                     counters = counters,
+                    wireframe = wireframe,
                 )
         }
     }

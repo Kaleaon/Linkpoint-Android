@@ -550,6 +550,8 @@ class Materials(
     internal val mirrorParamCapsCache = IdentityHashMap<Material, MirrorBindingLogic.MirrorParamCaps>()
     internal val mirrorBindingState = PlanarMirrorBindingState<Texture>()
     internal val retiredMaterials: MutableSet<Material> = Collections.newSetFromMap(IdentityHashMap())
+    internal val instancedTintMaterials = HashMap<String, Material>()
+    internal val failedInstancedTintMaterials = HashSet<String>()
 
     /** True when a valid planar mirror reflection texture, matrix, and active mirror ID are currently bound. */
     val hasBoundPlanarMirror: Boolean get() = mirrorBindingState.hasBoundMirror
@@ -970,6 +972,7 @@ class Materials(
         material = primLit,
         extendedMaterial = primLitExt,
         extendedProbeMaterial = primLitExtProbe,
+        instancedTintBaseName = MATERIAL_PRIM_LIT,
         cache = litInstances,
         cacheKind = CacheKind.LIT,
         app = app,
@@ -1063,6 +1066,7 @@ class Materials(
         material = primLitMask,
         extendedMaterial = primLitExtMask,
         extendedProbeMaterial = primLitExtProbeMask,
+        instancedTintBaseName = MATERIAL_PRIM_LIT_MASK,
         cache = litMaskedInstances,
         cacheKind = CacheKind.LIT_MASKED,
         app = app,
@@ -1556,6 +1560,23 @@ class Materials(
         const val MATERIAL_PRIM_LIT_MASK_LOW: String = "prim_lit_mask_low"
         const val MATERIAL_TERRAIN: String = "terrain"
         const val MATERIAL_TERRAIN_LOW: String = "terrain_low"
+        const val MATERIAL_PRIM_INSTANCED: String = "prim_instanced"
+        const val MATERIAL_PRIM_MASK_INSTANCED: String = "prim_mask_instanced"
+        const val MATERIAL_PRIM_BLEND_INSTANCED: String = "prim_blend_instanced"
+        const val MATERIAL_PRIM_BLEND_2PASS_INSTANCED: String = "prim_blend_2pass_instanced"
+        const val MATERIAL_PRIM_LIT_INSTANCED: String = "prim_lit_instanced"
+        const val MATERIAL_PRIM_LIT_LOW_INSTANCED: String = "prim_lit_low_instanced"
+        const val MATERIAL_PRIM_LIT_MASK_INSTANCED: String = "prim_lit_mask_instanced"
+        const val MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED: String = "prim_lit_mask_low_instanced"
+        const val MATERIAL_PRIM_LIT_BLEND_INSTANCED: String = "prim_lit_blend_instanced"
+        const val MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED: String = "prim_lit_blend_2pass_instanced"
+
+        /**
+         * Resolve the dedicated lazy-loaded `*_instanced` asset name for a canonical core prim
+         * material name and [deviceTier], or `null` when [baseName] does not have an instanced-tint
+         * variant (e.g., extended PBR, refractive, mirror, or avatar subsurface shaders).
+         */
+        fun resolveInstancedTintMaterialName(baseName: String, deviceTier: DeviceTier): String? = resolveInstancedTintMaterialNameImpl(baseName, deviceTier)
 
         /** Returns whether [deviceTier] should load the stripped low-tier lit material bundles. */
         fun usesLowTierLitMaterials(deviceTier: DeviceTier): Boolean = deviceTier == DeviceTier.CONSTRAINED

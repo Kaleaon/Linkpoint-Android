@@ -324,6 +324,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
             }
         if (bufs.isEmpty()) return null
         val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
+        var initialPosedCenter: Vec3? = null
         val initialAvatarHalf = computeGlesInitialPosedHalfExtents(
             jointBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS,
             skin = AvatarBodyMesh.SKIN,
@@ -338,6 +339,11 @@ internal fun GlesWorldRenderer.buildDrawnObject(
             },
             boundsScratch = posedBoundsScratch,
             fallback = fallbackAvatarHalf,
+            onPosedBoundsEvaluated = { cx, cy, cz, _, _, _ ->
+                if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
+                    initialPosedCenter = Vec3(cx, cy, cz)
+                }
+            },
         )
         return GlesDrawnObject(
             localId = o.localId,
@@ -351,6 +357,12 @@ internal fun GlesWorldRenderer.buildDrawnObject(
             geometryKind = "AvatarBody",
             localHalfExtents = initialAvatarHalf,
         ).also {
+            initialPosedCenter?.let { c ->
+                it.localPosedCenter[0] = c.x
+                it.localPosedCenter[1] = c.y
+                it.localPosedCenter[2] = c.z
+                it.hasLocalPosedCenter = true
+            }
             it.appliedPoseRevision = poseRev
             it.appliedVertexMorphRevision = morphRev
             it.appliedVertexMorphs = vertexMorphs
@@ -607,6 +619,7 @@ internal fun GlesWorldRenderer.buildDrawnObject(
             val hasGpuSkinnedFace = bufs.any { it.isRigged }
             val jointBounds = decoded.jointBounds
             var initialPosedCullRadius = 0f
+            var initialPosedCenter: Vec3? = null
             val initialHalfExtents = computeGlesInitialPosedHalfExtents(
                 jointBounds = jointBounds,
                 skin = skin,
@@ -615,8 +628,11 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                     avatarTracker.flattenBonePalette(sk, p, initialPaletteScratch).also { initialPaletteScratch = it }
                 },
                 boundsScratch = posedBoundsScratch,
-                onPosedBoundsEvaluated = if (isAnimesh) {
-                    { cx, cy, cz, hx, hy, hz ->
+                onPosedBoundsEvaluated = { cx, cy, cz, hx, hy, hz ->
+                    if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
+                        initialPosedCenter = Vec3(cx, cy, cz)
+                    }
+                    if (isAnimesh) {
                         initialPosedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
                             cx,
                             cy,
@@ -626,8 +642,6 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                             hz,
                         )
                     }
-                } else {
-                    null
                 },
             )
             return GlesDrawnObject(
@@ -657,6 +671,12 @@ internal fun GlesWorldRenderer.buildDrawnObject(
                 localHalfExtents = initialHalfExtents,
             ).also { drawnObj ->
                 drawnObj.posedCullRadius = initialPosedCullRadius
+                initialPosedCenter?.let { c ->
+                    drawnObj.localPosedCenter[0] = c.x
+                    drawnObj.localPosedCenter[1] = c.y
+                    drawnObj.localPosedCenter[2] = c.z
+                    drawnObj.hasLocalPosedCenter = true
+                }
                 if (hasGpuSkinnedFace) {
                     val _ = updateRiggedPose(drawnObj, skin, initialPose, null)
                 }
@@ -1049,6 +1069,7 @@ internal fun GlesWorldRenderer.stepDynamicGeometry(
             updateStaticVerticesRaw = glesFlexiVertexUploader,
             ownerTransformCache = ownerTransformCache,
             onDynamicShadowMotion = markSunShadowSceneMotionDirty,
+            onTransparentSortDirty = retainedDrawCache::invalidateTransparentSort,
             windDir = SharedFlexiblePrimPolicy.resolveWorldWindDir(latestWeatherFrame),
             cpuSkinScratch = cpuSkinScratch,
             posedBoundsScratch = posedBoundsScratch,
@@ -1141,48 +1162,21 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
     val highlightTransparent = renderDebugFilter.highlightTransparent
 
     var extraAttachments: ArrayList<Long>? = null
-    for (localId in affectedIds) {
-        val d = drawn[localId]
-        val o = session.scene.get(localId)
-        if (d == null || o == null) {
-            pendingTextureIndex.clearObject(localId)
-            commit(localId, emptyList())
-            continue
-        }
-        val prevAvatarPhase = if (o.isAvatar) avatarRevealCoordinator.snapshotFor(localId).phase else null
-        scratchObjectDrawItems.clear()
-        val _ = buildDrawItemsForObject(
-            tex = tex,
-            localId = localId,
-            d = d,
-            o = o,
-            fogEye = fogEye,
-            budget = budget,
-            tierPolicy = tierPolicy,
-            discardBoost = discardBoost,
-            maxDim = maxDim,
-            highlightTransparent = highlightTransparent,
-            outItems = scratchObjectDrawItems,
-        )
-        if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
-        commit(localId, scratchObjectDrawItems)
-        if (prevAvatarPhase == AvatarLoadPhase.LOADING &&
-            avatarRevealCoordinator.snapshotFor(localId).phase != AvatarLoadPhase.LOADING
-        ) {
-            val list = extraAttachments ?: ArrayList<Long>().also { extraAttachments = it }
-            collectOwnedRiggedAttachments(localId, list)
-        }
-    }
-    extraAttachments?.let { attachments ->
-        for (i in attachments.indices) {
-            val attId = attachments[i]
-            if (attId in affectedIds) continue
-            val d = drawn[attId] ?: continue
-            val o = session.scene.get(attId) ?: continue
+    isRebuildingObjectDrawItems = true
+    try {
+        for (localId in affectedIds) {
+            val d = drawn[localId]
+            val o = session.scene.get(localId)
+            if (d == null || o == null) {
+                pendingTextureIndex.clearObject(localId)
+                commit(localId, emptyList())
+                continue
+            }
+            val prevAvatarPhase = if (o.isAvatar) avatarRevealCoordinator.snapshotFor(localId).phase else null
             scratchObjectDrawItems.clear()
             val _ = buildDrawItemsForObject(
                 tex = tex,
-                localId = attId,
+                localId = localId,
                 d = d,
                 o = o,
                 fogEye = fogEye,
@@ -1194,7 +1188,40 @@ internal inline fun GlesWorldRenderer.rebuildAffectedObjects(
                 outItems = scratchObjectDrawItems,
             )
             if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
-            commit(attId, scratchObjectDrawItems)
+            commit(localId, scratchObjectDrawItems)
+            if (prevAvatarPhase == AvatarLoadPhase.LOADING &&
+                avatarRevealCoordinator.snapshotFor(localId).phase != AvatarLoadPhase.LOADING
+            ) {
+                val list = extraAttachments ?: ArrayList<Long>().also { extraAttachments = it }
+                collectOwnedRiggedAttachments(localId, list)
+            }
         }
+        extraAttachments?.let { attachments ->
+            for (i in attachments.indices) {
+                val attId = attachments[i]
+                if (attId in affectedIds) continue
+                val d = drawn[attId] ?: continue
+                val o = session.scene.get(attId) ?: continue
+                scratchObjectDrawItems.clear()
+                val _ = buildDrawItemsForObject(
+                    tex = tex,
+                    localId = attId,
+                    d = d,
+                    o = o,
+                    fogEye = fogEye,
+                    budget = budget,
+                    tierPolicy = tierPolicy,
+                    discardBoost = discardBoost,
+                    maxDim = maxDim,
+                    highlightTransparent = highlightTransparent,
+                    outItems = scratchObjectDrawItems,
+                )
+                if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
+                commit(attId, scratchObjectDrawItems)
+            }
+        }
+    } finally {
+        isRebuildingObjectDrawItems = false
+        scratchObjectDrawItems.clear()
     }
 }

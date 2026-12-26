@@ -74,7 +74,7 @@ object Messages {
      */
     val BACKGROUND_THROTTLE = listOf(15_000f, 1_000f, 1_000f, 1_000f, 32_000f, 4_000f, 4_000f)
 
-    /** An AgentUpdate carrying camera position, facing orientation, camera basis axes, and movement control flags. */
+    /** An AgentUpdate carrying camera position, facing orientation, camera basis axes, movement control flags, and agent state bits. */
     fun agentUpdate(
         agentId: UUID,
         sessionId: UUID,
@@ -88,7 +88,8 @@ object Messages {
         atAxis: Vec3? = null,
         leftAxis: Vec3? = null,
         upAxis: Vec3? = null,
-    ): Outgoing = agentUpdateImpl(agentId, sessionId, cameraX, cameraY, cameraZ, farMeters, controlFlags, bodyYaw, headRotation, atAxis, leftAxis, upAxis)
+        state: Int = 0,
+    ): Outgoing = agentUpdateImpl(agentId, sessionId, cameraX, cameraY, cameraZ, farMeters, controlFlags, bodyYaw, headRotation, atAxis, leftAxis, upAxis, state)
 
     /**
      * Encode a `ViewerEffect` (`Medium 17`, NotTrusted, Zerocoded) packet containing a single
@@ -1170,6 +1171,18 @@ object Messages {
         transactionId: UUID = NULL_UUID,
         callbackId: Long = 0L,
     ): Outgoing = updateInventoryItemImpl(agentId, sessionId, item, transactionId, callbackId)
+
+    /**
+     * Encode an `UpdateCreateInventoryItem` (Low 267) reply for created or updated inventory items.
+     * Matches [Incoming.UpdateCreateInventoryItem] decoding (`callbackBeforeFolder = false`).
+     */
+    fun updateCreateInventoryItem(
+        agentId: UUID,
+        simApproved: Boolean = true,
+        transactionId: UUID = NULL_UUID,
+        items: List<InventoryItem>,
+        callbackIds: List<Long> = List(items.size) { 0L },
+    ): Outgoing = updateCreateInventoryItemImpl(agentId, simApproved, transactionId, items, callbackIds)
 
     /**
      * Copy an embedded item from a notecard into an inventory folder (`CopyInventoryFromNotecard`, Low 265).

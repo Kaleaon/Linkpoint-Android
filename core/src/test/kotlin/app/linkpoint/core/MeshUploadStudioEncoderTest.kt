@@ -3,6 +3,7 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
+import app.linkpoint.core.scene.ColladaToGltfConverter
 import app.linkpoint.core.scene.LlMesh
 import app.linkpoint.core.scene.MeshLodLevelOption
 import app.linkpoint.core.scene.MeshLodSourceMode
@@ -19,11 +20,20 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.zip.Inflater
+import kotlin.io.encoding.Base64
 
 class MeshUploadStudioEncoderTest {
 
-    private fun buildGridMesh(name: String = "TestGrid", cells: Int = 10): MeshUploadEncoder.ParsedModel {
+    private fun buildGridMesh(
+        name: String = "TestGrid",
+        cells: Int = 10,
+        materialKey: String = "",
+        diffuseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
+        textureIndex: Int = -1,
+    ): MeshUploadEncoder.ParsedModel {
         val cols = cells + 1
         val verts = cols * cols
         val positions = FloatArray(verts * 3)
@@ -58,9 +68,41 @@ class MeshUploadStudioEncoderTest {
         }
         return MeshUploadEncoder.ParsedModel(
             name = name,
-            submeshes = listOf(MeshUploadEncoder.SubmeshInput("GridFace", positions, normals, uvs, indices)),
+            submeshes = listOf(
+                MeshUploadEncoder.SubmeshInput(
+                    name = "GridFace",
+                    positions = positions,
+                    normals = normals,
+                    uvs = uvs,
+                    indices = indices,
+                    materialKey = materialKey,
+                    diffuseColor = diffuseColor,
+                    textureIndex = textureIndex,
+                ),
+            ),
         )
     }
+
+    private fun buildSingleTriSubmesh(
+        name: String = "Tri",
+        offsetX: Float = 0f,
+        materialKey: String = "",
+        diffuseColor: FloatArray = floatArrayOf(1f, 1f, 1f, 1f),
+        textureIndex: Int = -1,
+    ): MeshUploadEncoder.SubmeshInput = MeshUploadEncoder.SubmeshInput(
+        name = name,
+        positions = floatArrayOf(
+            offsetX, 0f, 0f,
+            offsetX + 1f, 0f, 0f,
+            offsetX, 1f, 0.5f,
+        ),
+        normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+        uvs = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f),
+        indices = intArrayOf(0, 1, 2),
+        materialKey = materialKey,
+        diffuseColor = diffuseColor,
+        textureIndex = textureIndex,
+    )
 
     private fun buildSingleTriMesh(name: String = "CustomTri"): MeshUploadEncoder.ParsedModel = MeshUploadEncoder.ParsedModel(
         name = name,
@@ -190,7 +232,7 @@ class MeshUploadStudioEncoderTest {
 
     @Test
     fun skinBlockAndAssetResourcesScaleAndTexturesRoundTripCleanly() {
-        val model = buildGridMesh(cells = 4)
+        val model = buildGridMesh(cells = 4, materialKey = "Body", textureIndex = 0)
         val rigOptions = MeshUploadOptions(
             scaleMultiplier = 1.25f,
             includeTextures = true,
@@ -267,5 +309,460 @@ class MeshUploadStudioEncoderTest {
         assertNotNull(header["physics_convex"])
         assertNull(header["physics_mesh"])
         assertNull(header["skin"])
+    }
+
+    @Test
+    fun parseColladaExtractsMaterialKeyDiffuseColorAndTextureIndex() {
+        val dae = """<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">
+  <asset><unit meter="1.0"/><up_axis>Z_UP</up_axis></asset>
+  <library_images>
+    <image id="img_unused" name="unused"><init_from>unused.png</init_from></image>
+    <image id="img_wood" name="wood"><init_from>wood.png</init_from></image>
+  </library_images>
+  <library_effects>
+    <effect id="eff_wood">
+      <profile_COMMON>
+        <newparam sid="wood_surf"><surface type="2D"><init_from>img_wood</init_from></surface></newparam>
+        <newparam sid="wood_samp"><sampler2D><source>wood_surf</source></sampler2D></newparam>
+        <technique sid="common">
+          <phong>
+            <diffuse>
+              <color>0.6 0.3 0.1 1.0</color>
+              <texture texture="wood_samp" texcoord="UVMap"/>
+            </diffuse>
+          </phong>
+        </technique>
+      </profile_COMMON>
+    </effect>
+    <effect id="eff_metal">
+      <profile_COMMON>
+        <technique sid="common">
+          <lambert>
+            <diffuse><color>0.2 0.4 0.8 0.75</color></diffuse>
+          </lambert>
+        </technique>
+      </profile_COMMON>
+    </effect>
+  </library_effects>
+  <library_materials>
+    <material id="mat_wood" name="OakWood"><instance_effect url="#eff_wood"/></material>
+    <material id="mat_metal" name="BrushedSteel"><instance_effect url="#eff_metal"/></material>
+  </library_materials>
+  <library_geometries>
+    <geometry id="ChairMesh" name="Chair">
+      <mesh>
+        <source id="pos">
+          <float_array id="pos-arr" count="9">0 0 0 1 0 0 0 1 0</float_array>
+          <technique_common><accessor source="#pos-arr" count="3" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common>
+        </source>
+        <vertices id="verts"><input semantic="POSITION" source="#pos"/></vertices>
+        <triangles count="1" material="WoodSym">
+          <input semantic="VERTEX" source="#verts" offset="0"/>
+          <p>0 1 2</p>
+        </triangles>
+        <triangles count="1" material="MetalSym">
+          <input semantic="VERTEX" source="#verts" offset="0"/>
+          <p>0 1 2</p>
+        </triangles>
+      </mesh>
+    </geometry>
+  </library_geometries>
+  <library_visual_scenes>
+    <visual_scene id="Scene">
+      <node id="ChairNode">
+        <instance_geometry url="#ChairMesh">
+          <bind_material><technique_common>
+            <instance_material symbol="WoodSym" target="#mat_wood"/>
+            <instance_material symbol="MetalSym" target="#mat_metal"/>
+          </technique_common></bind_material>
+        </instance_geometry>
+      </node>
+    </visual_scene>
+  </library_visual_scenes>
+  <scene><instance_visual_scene url="#Scene"/></scene>
+</COLLADA>""".toByteArray(Charsets.UTF_8)
+
+        val parsed = MeshUploadEncoder.parseCollada(dae, "chair.dae")
+        assertEquals(2, parsed.submeshes.size)
+        assertEquals("OakWood", parsed.submeshes[0].materialKey)
+        assertEquals(0.6f, parsed.submeshes[0].diffuseColor[0], 1e-4f)
+        assertEquals(0.3f, parsed.submeshes[0].diffuseColor[1], 1e-4f)
+        assertEquals(0.1f, parsed.submeshes[0].diffuseColor[2], 1e-4f)
+        assertEquals(1.0f, parsed.submeshes[0].diffuseColor[3], 1e-4f)
+        assertEquals(1, parsed.submeshes[0].textureIndex)
+
+        assertEquals("BrushedSteel", parsed.submeshes[1].materialKey)
+        assertEquals(0.2f, parsed.submeshes[1].diffuseColor[0], 1e-4f)
+        assertEquals(0.4f, parsed.submeshes[1].diffuseColor[1], 1e-4f)
+        assertEquals(0.8f, parsed.submeshes[1].diffuseColor[2], 1e-4f)
+        assertEquals(0.75f, parsed.submeshes[1].diffuseColor[3], 1e-4f)
+        assertEquals(-1, parsed.submeshes[1].textureIndex)
+
+        // ColladaToGltfConverter.convert() preserves parsed material metadata as well
+        val converted = ColladaToGltfConverter.convert(dae, "chair.dae")
+        assertEquals("OakWood", converted.parsedModel.submeshes[0].materialKey)
+        assertEquals(1, converted.parsedModel.submeshes[0].textureIndex)
+        assertEquals(0.6f, converted.parsedModel.submeshes[0].diffuseColor[0], 1e-4f)
+        assertEquals("BrushedSteel", converted.parsedModel.submeshes[1].materialKey)
+        assertEquals(-1, converted.parsedModel.submeshes[1].textureIndex)
+    }
+
+    @Test
+    fun parseGlbAndGltfExtractMaterialKeyDiffuseColorAndTextureIndex() {
+        val binBuf = ByteBuffer.allocate(36 + 6 + 2).order(ByteOrder.LITTLE_ENDIAN)
+        // 3 vertices (36 bytes)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(1f)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(0f)
+        binBuf.putFloat(1f)
+        binBuf.putFloat(0f)
+        // 3 U16 indices (6 bytes) + 2 bytes padding
+        binBuf.putShort(0)
+        binBuf.putShort(1)
+        binBuf.putShort(2)
+        binBuf.putShort(0)
+        val binBytes = binBuf.array()
+        val dataUri = "data:application/octet-stream;base64,${Base64.Default.encode(binBytes)}"
+
+        val gltfJson = """{
+          "asset": {"version": "2.0"},
+          "buffers": [{"uri": "$dataUri", "byteLength": ${binBytes.size}}],
+          "bufferViews": [
+            {"buffer": 0, "byteOffset": 0, "byteLength": 36},
+            {"buffer": 0, "byteOffset": 36, "byteLength": 6}
+          ],
+          "accessors": [
+            {"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3"},
+            {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}
+          ],
+          "images": [
+            {"uri": "data:image/png;base64,AQID"},
+            {"uri": "data:image/png;base64,BAUG"}
+          ],
+          "textures": [
+            {"source": 1}
+          ],
+          "materials": [
+            {
+              "name": "PaintedWood",
+              "pbrMetallicRoughness": {
+                "baseColorFactor": [0.25, 0.5, 0.75, 0.9],
+                "baseColorTexture": {"index": 0}
+              }
+            },
+            {
+              "pbrMetallicRoughness": {
+                "baseColorFactor": [0.9, 0.1, 0.2, 1.0]
+              }
+            }
+          ],
+          "meshes": [
+            {
+              "name": "Panel",
+              "primitives": [
+                {"attributes": {"POSITION": 0}, "indices": 1, "material": 0},
+                {"attributes": {"POSITION": 0}, "indices": 1, "material": 1}
+              ]
+            }
+          ],
+          "nodes": [{"mesh": 0}],
+          "scenes": [{"nodes": [0]}],
+          "scene": 0
+        }"""
+
+        val gltfParsed = MeshUploadEncoder.parseModel(gltfJson.toByteArray(Charsets.UTF_8), "panel.gltf")
+        assertEquals(2, gltfParsed.submeshes.size)
+        assertEquals("PaintedWood", gltfParsed.submeshes[0].materialKey)
+        assertEquals(0.25f, gltfParsed.submeshes[0].diffuseColor[0], 1e-4f)
+        assertEquals(0.5f, gltfParsed.submeshes[0].diffuseColor[1], 1e-4f)
+        assertEquals(0.75f, gltfParsed.submeshes[0].diffuseColor[2], 1e-4f)
+        assertEquals(0.9f, gltfParsed.submeshes[0].diffuseColor[3], 1e-4f)
+        assertEquals(1, gltfParsed.submeshes[0].textureIndex)
+
+        assertEquals("material_1", gltfParsed.submeshes[1].materialKey)
+        assertEquals(0.9f, gltfParsed.submeshes[1].diffuseColor[0], 1e-4f)
+        assertEquals(-1, gltfParsed.submeshes[1].textureIndex)
+
+        // Build equivalent GLB container and verify parseGlb matches
+        val glbJson = gltfJson.replace(""""uri": "$dataUri", """, "")
+        val jsonBytes = glbJson.toByteArray(Charsets.UTF_8)
+        val jsonPad = (4 - (jsonBytes.size % 4)) % 4
+        val paddedJsonLen = jsonBytes.size + jsonPad
+        val totalLen = 12 + 8 + paddedJsonLen + 8 + binBytes.size
+        val glb = ByteBuffer.allocate(totalLen).order(ByteOrder.LITTLE_ENDIAN)
+        glb.putInt(0x46546C67)
+        glb.putInt(2)
+        glb.putInt(totalLen)
+        glb.putInt(paddedJsonLen)
+        glb.putInt(0x4E4F534A)
+        glb.put(jsonBytes)
+        repeat(jsonPad) { glb.put(0x20.toByte()) }
+        glb.putInt(binBytes.size)
+        glb.putInt(0x004E4942)
+        glb.put(binBytes)
+
+        val glbParsed = MeshUploadEncoder.parseModel(glb.array(), "panel.glb")
+        assertEquals("PaintedWood", glbParsed.submeshes[0].materialKey)
+        assertEquals(1, glbParsed.submeshes[0].textureIndex)
+        assertEquals("material_1", glbParsed.submeshes[1].materialKey)
+        assertEquals(-1, glbParsed.submeshes[1].textureIndex)
+    }
+
+    @Test
+    fun decimateSubmeshPreservesMaterialMetadata() {
+        val grid = buildGridMesh(
+            cells = 8,
+            materialKey = "Fabric",
+            diffuseColor = floatArrayOf(0.4f, 0.5f, 0.6f, 0.8f),
+            textureIndex = 2,
+        ).submeshes.single()
+
+        val decimated = MeshUploadEncoder.decimateSubmesh(grid, targetRatio = 0.25f, gridCells = 8)
+        assertEquals("Fabric", decimated.materialKey)
+        assertEquals(0.4f, decimated.diffuseColor[0], 1e-4f)
+        assertEquals(0.5f, decimated.diffuseColor[1], 1e-4f)
+        assertEquals(0.6f, decimated.diffuseColor[2], 1e-4f)
+        assertEquals(0.8f, decimated.diffuseColor[3], 1e-4f)
+        assertEquals(2, decimated.textureIndex)
+
+        // Also test the fallback branch (gridCells = 1 collapses all triangles -> fallback to 1 tri)
+        val fallback = MeshUploadEncoder.decimateSubmesh(grid, targetRatio = 0.01f, gridCells = 0)
+        assertEquals("Fabric", fallback.materialKey)
+        assertEquals(2, fallback.textureIndex)
+    }
+
+    @Test
+    fun twelvePrimitivesSharingFourMaterialsMergeIntoFourCanonicalFaces() {
+        val materials = listOf(
+            Triple("Wood", floatArrayOf(0.6f, 0.4f, 0.2f, 1f), 1),
+            Triple("Brass", floatArrayOf(0.9f, 0.8f, 0.2f, 1f), -1),
+            Triple("Glass", floatArrayOf(0.7f, 0.9f, 1f, 0.5f), 0),
+            Triple("Fabric", floatArrayOf(0.3f, 0.2f, 0.5f, 1f), 2),
+        )
+        val primitives = (0 until 12).map { i ->
+            val (mat, color, tex) = materials[i % materials.size]
+            buildSingleTriSubmesh(
+                name = "Part_$i",
+                offsetX = i.toFloat(),
+                materialKey = mat,
+                diffuseColor = color,
+                textureIndex = tex,
+            )
+        }
+        val model = MeshUploadEncoder.ParsedModel("Furniture", primitives)
+        val pkg = MeshUploadEncoder.encodeMultiLodPackage(model)
+
+        assertEquals(12, pkg.highTriangles)
+        assertEquals(4, pkg.resolvedFaces.size)
+        assertEquals(listOf("Wood", "Brass", "Glass", "Fabric"), pkg.resolvedFaces.map { it.materialKey })
+
+        val decodedHigh = LlMesh.decode(pkg.llMeshBytes, preferred = "high_lod")
+        assertEquals(4, decodedHigh.faces.size)
+        assertEquals(12, decodedHigh.faces.sumOf { it.indices.size / 3 })
+
+        val textures = listOf(byteArrayOf(1), byteArrayOf(2), byteArrayOf(3))
+        val resources = MeshUploadEncoder.buildAssetResources(
+            model = model,
+            llMeshBytes = pkg.llMeshBytes,
+            boundsSize = pkg.boundsSize,
+            embeddedTextures = textures,
+            options = MeshUploadOptions(includeTextures = true),
+            resolvedFaces = pkg.resolvedFaces,
+        )
+        val faceList = resources["instance_list"].asLlsdList()!!.first().asLlsdMap()!!["face_list"].asLlsdList()!!
+        assertEquals(4, faceList.size)
+        assertEquals(1, (faceList[0].asLlsdMap()!!["image"] as Number).toInt())
+        assertEquals(-1, (faceList[1].asLlsdMap()!!["image"] as Number).toInt())
+        assertEquals(0, (faceList[2].asLlsdMap()!!["image"] as Number).toInt())
+        assertEquals(2, (faceList[3].asLlsdMap()!!["image"] as Number).toInt())
+
+        val glassDiffuse = faceList[2].asLlsdMap()!!["diffuse_color"].asLlsdList()!!.map { (it as Number).toDouble() }
+        assertEquals(0.7, glassDiffuse[0], 1e-4)
+        assertEquals(0.9, glassDiffuse[1], 1e-4)
+        assertEquals(1.0, glassDiffuse[2], 1e-4)
+        assertEquals(0.5, glassDiffuse[3], 1e-4)
+    }
+
+    @Test
+    fun nineDistinctMaterialsAndMergedVertexOverflowFailValidation() {
+        val nineMatModel = MeshUploadEncoder.ParsedModel(
+            name = "TooManyMaterials",
+            submeshes = (1..9).map { i ->
+                buildSingleTriSubmesh(name = "Part_$i", offsetX = i.toFloat(), materialKey = "Mat_$i")
+            },
+        )
+        val err = assertThrows(IllegalArgumentException::class.java) {
+            MeshUploadEncoder.validateModelGeometry(nineMatModel)
+        }
+        assertTrue("Expected 8-face limit error, got: ${err.message}", err.message.orEmpty().contains("8-face"))
+        val _ = assertThrows(IllegalArgumentException::class.java) {
+            val _ = MeshUploadEncoder.encodeMultiLodPackage(nineMatModel)
+        }
+
+        // Two primitives sharing one material whose merged vertices exceed 65,535
+        val bigA = MeshUploadEncoder.SubmeshInput(
+            name = "BigA",
+            positions = FloatArray(40_000 * 3),
+            normals = FloatArray(0),
+            uvs = FloatArray(0),
+            indices = intArrayOf(0, 1, 2),
+            materialKey = "SharedMat",
+        )
+        val bigB = MeshUploadEncoder.SubmeshInput(
+            name = "BigB",
+            positions = FloatArray(30_000 * 3),
+            normals = FloatArray(0),
+            uvs = FloatArray(0),
+            indices = intArrayOf(0, 1, 2),
+            materialKey = "SharedMat",
+        )
+        val mergedOverflow = MeshUploadEncoder.ParsedModel("MergedOverflow", listOf(bigA, bigB))
+        val overflowErr = assertThrows(IllegalArgumentException::class.java) {
+            MeshUploadEncoder.validateModelGeometry(mergedOverflow)
+        }
+        assertTrue(
+            "Expected 65535 merged vertex error, got: ${overflowErr.message}",
+            overflowErr.message.orEmpty().contains("65535"),
+        )
+    }
+
+    @Test
+    fun customLowerLodRejectsUnknownMaterialAndAlignsValidSubsetWithNoGeometry() {
+        val highModel = MeshUploadEncoder.ParsedModel(
+            name = "DetailedDoor",
+            submeshes = listOf(
+                buildSingleTriSubmesh("WoodPart", offsetX = 0f, materialKey = "Wood"),
+                buildSingleTriSubmesh("TrimPart", offsetX = 2f, materialKey = "Trim"),
+                buildSingleTriSubmesh("GlassPart", offsetX = 4f, materialKey = "Glass"),
+            ),
+        )
+
+        // Unknown material in custom medium_lod must fail naming the mismatched material
+        val badMedium = MeshUploadEncoder.ParsedModel(
+            name = "BadMedium",
+            submeshes = listOf(
+                buildSingleTriSubmesh("WoodLow", offsetX = 0f, materialKey = "Wood"),
+                buildSingleTriSubmesh("UnknownLow", offsetX = 1f, materialKey = "SneakyChrome"),
+            ),
+        )
+        val mismatchErr = assertThrows(IllegalArgumentException::class.java) {
+            val _ = MeshUploadEncoder.encodeMultiLodPackage(
+                highModel,
+                MeshUploadOptions(
+                    mediumLod = MeshLodLevelOption(
+                        mode = MeshLodSourceMode.LOAD_FROM_FILE,
+                        customModel = badMedium,
+                        customFileName = "bad_medium.dae",
+                    ),
+                ),
+            )
+        }
+        assertTrue(
+            "Expected error naming mismatched material SneakyChrome, got: ${mismatchErr.message}",
+            mismatchErr.message.orEmpty().contains("SneakyChrome"),
+        )
+
+        // Valid subset (reversed order, omitting "Trim") aligns slots and writes NoGeometry at slot 1
+        val subsetMedium = MeshUploadEncoder.ParsedModel(
+            name = "SubsetMedium",
+            submeshes = listOf(
+                buildSingleTriSubmesh("GlassMed", offsetX = 4f, materialKey = "Glass"),
+                buildSingleTriSubmesh("WoodMed", offsetX = 0f, materialKey = "Wood"),
+            ),
+        )
+        val pkg = MeshUploadEncoder.encodeMultiLodPackage(
+            highModel,
+            MeshUploadOptions(
+                mediumLod = MeshLodLevelOption(
+                    mode = MeshLodSourceMode.LOAD_FROM_FILE,
+                    customModel = subsetMedium,
+                    customFileName = "subset_medium.dae",
+                ),
+                lowLod = MeshLodLevelOption(mode = MeshLodSourceMode.USE_LOD_ABOVE),
+                lowestLod = MeshLodLevelOption(mode = MeshLodSourceMode.AUTO_GENERATE, targetRatio = 0.5f),
+            ),
+        )
+
+        val rawMedSlots = inflateHeaderBlock(pkg.llMeshBytes, "medium_lod").asLlsdList()!!
+        assertEquals(3, rawMedSlots.size)
+        assertNull(rawMedSlots[0].asLlsdMap()!!["NoGeometry"])
+        assertEquals(true, rawMedSlots[1].asLlsdMap()!!["NoGeometry"])
+        assertNull(rawMedSlots[2].asLlsdMap()!!["NoGeometry"])
+
+        // LlMesh.decode preserves face indices [0, 2] and skips NoGeometry slot 1
+        val decodedMed = LlMesh.decode(pkg.llMeshBytes, preferred = "medium_lod")
+        assertEquals(listOf(0, 2), decodedMed.faces.map { it.faceIndex })
+
+        // USE_LOD_ABOVE and AUTO_GENERATE below medium_lod also preserve NoGeometry at slot 1
+        val rawLowSlots = inflateHeaderBlock(pkg.llMeshBytes, "low_lod").asLlsdList()!!
+        assertEquals(3, rawLowSlots.size)
+        assertEquals(true, rawLowSlots[1].asLlsdMap()!!["NoGeometry"])
+
+        val rawLowestSlots = inflateHeaderBlock(pkg.llMeshBytes, "lowest_lod").asLlsdList()!!
+        assertEquals(3, rawLowestSlots.size)
+        assertEquals(true, rawLowestSlots[1].asLlsdMap()!!["NoGeometry"])
+    }
+
+    @Test
+    fun buildAssetResourcesUsesResolvedHighLodOverrideAndClampsDiffuseColor() {
+        val baseModel = MeshUploadEncoder.ParsedModel(
+            name = "BaseAsset",
+            submeshes = listOf(
+                buildSingleTriSubmesh("BaseOnly", materialKey = "OldMat", diffuseColor = floatArrayOf(1f, 0f, 0f, 1f), textureIndex = 0),
+            ),
+        )
+        val customHigh = MeshUploadEncoder.ParsedModel(
+            name = "CustomHigh",
+            submeshes = listOf(
+                buildSingleTriSubmesh(
+                    name = "FaceA",
+                    offsetX = 0f,
+                    materialKey = "NewMatA",
+                    diffuseColor = floatArrayOf(-0.5f, 1.5f, 0.25f, 2.0f),
+                    textureIndex = 1,
+                ),
+                buildSingleTriSubmesh(
+                    name = "FaceB",
+                    offsetX = 2f,
+                    materialKey = "NewMatB",
+                    diffuseColor = floatArrayOf(0.1f, 0.2f, 0.3f, 0.4f),
+                    textureIndex = 5, // out of range -> must become -1
+                ),
+            ),
+        )
+        val options = MeshUploadOptions(
+            highLod = MeshLodLevelOption(
+                mode = MeshLodSourceMode.LOAD_FROM_FILE,
+                customModel = customHigh,
+                customFileName = "custom_high.glb",
+            ),
+            includeTextures = true,
+        )
+        val pkg = MeshUploadEncoder.encodeMultiLodPackage(baseModel, options)
+        assertEquals(listOf("NewMatA", "NewMatB"), pkg.resolvedFaces.map { it.materialKey })
+
+        val resources = MeshUploadEncoder.buildAssetResources(
+            model = baseModel,
+            llMeshBytes = pkg.llMeshBytes,
+            boundsSize = pkg.boundsSize,
+            embeddedTextures = listOf(byteArrayOf(1), byteArrayOf(2)),
+            options = options,
+            resolvedFaces = pkg.resolvedFaces,
+        )
+        val faceList = resources["instance_list"].asLlsdList()!!.first().asLlsdMap()!!["face_list"].asLlsdList()!!
+        assertEquals(2, faceList.size)
+
+        val face0 = faceList[0].asLlsdMap()!!
+        val c0 = face0["diffuse_color"].asLlsdList()!!.map { (it as Number).toDouble() }
+        assertEquals(listOf(0.0, 1.0, 0.25, 1.0), c0)
+        assertEquals(1, (face0["image"] as Number).toInt())
+
+        val face1 = faceList[1].asLlsdMap()!!
+        assertEquals(-1, (face1["image"] as Number).toInt())
     }
 }

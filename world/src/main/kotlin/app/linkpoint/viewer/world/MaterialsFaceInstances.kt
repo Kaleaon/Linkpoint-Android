@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.Materials.CacheKind
@@ -18,6 +19,31 @@ import app.linkpoint.viewer.world.Materials.Companion.shouldUsePlanarMirror
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.Texture
+
+internal fun Materials.ensureInstancedTintMaterial(assetName: String): Material? {
+    if (destroyed) return null
+    instancedTintMaterials[assetName]?.let { return it }
+    if (assetName in failedInstancedTintMaterials) return null
+    val loaded = MobileMaterialCompiler.loadOrCompile(
+        engine = engine,
+        context = context,
+        name = assetName,
+        targetApi = targetApi,
+    )
+    if (loaded != null) {
+        instancedTintMaterials[assetName] = loaded
+    } else {
+        val _ = failedInstancedTintMaterials.add(assetName)
+    }
+    return loaded
+}
+
+internal fun Materials.retireInstancedTintMaterial(assetName: String) {
+    instancedTintMaterials.remove(assetName)?.let { mat ->
+        val _ = retiredMaterials.add(mat)
+    }
+    val _ = failedInstancedTintMaterials.remove(assetName)
+}
 
 internal fun Materials.faceImpl(
     app: FaceAppearance,
@@ -47,6 +73,26 @@ internal fun Materials.faceImpl(
     val ke = emissiveKhr ?: TextureTransform()
     val twoPassMaterial = primBlend2Pass
     val useTwoPass = blend && !masked && !hud && doubleSided && allowTwoPassBlend && twoPassMaterial != null
+    val standardMaterial = when {
+        masked -> primMask
+        useTwoPass -> twoPassMaterial
+        blend -> primBlend
+        else -> prim
+    }
+    val instancedBaseName = when {
+        masked -> "prim_mask"
+        useTwoPass -> RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS
+        blend -> "prim_blend"
+        else -> "prim"
+    }
+    val instancedMaterial = if (stripTint && !hud) {
+        Materials.resolveInstancedTintMaterialName(instancedBaseName, activeDeviceTier)?.let { ensureInstancedTintMaterial(it) }
+    } else {
+        null
+    }
+    val useInstancedTint = instancedMaterial != null
+    val effectiveStripTint = stripTint && useInstancedTint
+    val baseMaterial = instancedMaterial ?: standardMaterial
     val key = UnlitMaterialKey.of(
         app = app,
         textureNative = safeTextureNativeObject(validTex),
@@ -64,15 +110,10 @@ internal fun Materials.faceImpl(
         emissiveTextureNative = safeTextureNativeObject(validEmissive),
         khrEmissive = ke,
         emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
-        stripTint = stripTint,
+        stripTint = effectiveStripTint,
+        instancedTint = useInstancedTint,
     )
     return instances.getOrPut(key) {
-        val baseMaterial = when {
-            masked -> primMask
-            useTwoPass -> twoPassMaterial
-            blend -> primBlend
-            else -> prim
-        }
         baseMaterial.createInstance().also { mi ->
             mi.setParameter("uColor", key.colorR, key.colorG, key.colorB, key.colorA)
             mi.setParameter(
@@ -209,6 +250,11 @@ internal fun Materials.faceLitBlendImpl(
         material = baseMaterial,
         extendedMaterial = primLitExtBlend,
         extendedProbeMaterial = primLitExtProbeBlend,
+        instancedTintBaseName = if (useTwoPass) {
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS
+        } else {
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND
+        },
         cache = litBlendInstances,
         cacheKind = CacheKind.LIT_BLEND,
         app = app,
@@ -520,6 +566,7 @@ internal fun Materials.resolveLitFaceInstance(
     material: Material,
     extendedMaterial: Material? = null,
     extendedProbeMaterial: Material? = null,
+    instancedTintBaseName: String? = null,
     cache: BoundedMaterialCache<LitMaterialKey, MaterialInstance>,
     cacheKind: CacheKind,
     app: FaceAppearance,
@@ -584,9 +631,17 @@ internal fun Materials.resolveLitFaceInstance(
         )
     val useExtendedPbrProbe = wantsExtendedPbr && validAnisotropy == null && extendedProbeMaterial != null
     val useExtendedPbr = useExtendedPbrProbe || (wantsExtendedPbr && extendedMaterial != null)
+    val instancedTintMaterial = if (stripTint && !useExtendedPbr && instancedTintBaseName != null) {
+        Materials.resolveInstancedTintMaterialName(instancedTintBaseName, activeDeviceTier)?.let { ensureInstancedTintMaterial(it) }
+    } else {
+        null
+    }
+    val useInstancedTint = instancedTintMaterial != null
+    val effectiveStripTint = stripTint && useInstancedTint
     val activeMaterial = when {
         useExtendedPbrProbe -> checkNotNull(extendedProbeMaterial)
         useExtendedPbr -> checkNotNull(extendedMaterial)
+        useInstancedTint -> checkNotNull(instancedTintMaterial)
         else -> material
     }
     val effectiveLocalProbeId = if (useExtendedPbr && !useExtendedPbrProbe) 0L else localProbeId
@@ -664,7 +719,8 @@ internal fun Materials.resolveLitFaceInstance(
             sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = kan,
-            stripTint = stripTint && !useExtendedPbr,
+            stripTint = effectiveStripTint,
+            instancedTint = useInstancedTint,
             localProbeId = effectiveLocalProbeId,
         )
 
@@ -706,7 +762,8 @@ internal fun Materials.resolveLitFaceInstance(
             sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = kan,
-            stripTint = stripTint && !useExtendedPbr,
+            stripTint = effectiveStripTint,
+            instancedTint = useInstancedTint,
             localProbeId = effectiveLocalProbeId,
         )
 
@@ -748,7 +805,8 @@ internal fun Materials.resolveLitFaceInstance(
             sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
             anisotropyNative = anisotropyNative,
             khrAnisotropy = kan,
-            stripTint = stripTint && !useExtendedPbr,
+            stripTint = effectiveStripTint,
+            instancedTint = useInstancedTint,
             localProbeId = effectiveLocalProbeId,
         )
 
@@ -883,7 +941,7 @@ internal fun Materials.resolveLitFaceInstance(
                 ktr = ktr,
                 kth = kth,
                 transmissionThicknessChannelMask = effectiveTransmissionThicknessMask,
-                stripTint = stripTint && !useExtendedPbr,
+                stripTint = effectiveStripTint,
             )
             mi.setParameter("uGlow", app.glow)
             if (cacheKind == CacheKind.LIT_MASKED || cacheKind == CacheKind.AVATAR_SKIN_SSS_MASK) {

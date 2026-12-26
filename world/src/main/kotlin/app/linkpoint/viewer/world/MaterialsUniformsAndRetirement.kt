@@ -385,6 +385,20 @@ internal fun Materials.updateDeviceTierImpl(tier: DeviceTier) {
             val _ = retiredMaterials.add(outgoing)
         },
         onSwapped = { nextUsesLowTier, nextGeneration, nextPrimLit, nextPrimLitMask, nextTerrain ->
+            if (nextUsesLowTier != usesLowTierLitMaterials) {
+                val outgoingPrimLitInstanced = if (usesLowTierLitMaterials) {
+                    Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED
+                } else {
+                    Materials.MATERIAL_PRIM_LIT_INSTANCED
+                }
+                val outgoingPrimLitMaskInstanced = if (usesLowTierLitMaterials) {
+                    Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED
+                } else {
+                    Materials.MATERIAL_PRIM_LIT_MASK_INSTANCED
+                }
+                retireInstancedTintMaterial(outgoingPrimLitInstanced)
+                retireInstancedTintMaterial(outgoingPrimLitMaskInstanced)
+            }
             primLit = nextPrimLit
             primLitMask = nextPrimLitMask
             terrain = nextTerrain
@@ -418,14 +432,17 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
     if (RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in disabledNames) {
         primBlend2Pass?.let { retiredMaterials.add(it) }
         primBlend2Pass = null
+        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_BLEND_2PASS_INSTANCED)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in disabledNames) {
         primLitBlend?.let { retiredMaterials.add(it) }
         primLitBlend = null
+        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_LIT_BLEND_INSTANCED)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in disabledNames) {
         primLitBlend2Pass?.let { retiredMaterials.add(it) }
         primLitBlend2Pass = null
+        retireInstancedTintMaterial(Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT in disabledNames) {
         val _ = litInstances.evictWhere { it.useExtendedPbr }
@@ -819,15 +836,32 @@ internal fun Materials.applyCachedWorldFog(mi: MaterialInstance) {
 }
 
 internal inline fun Materials.forEachActiveLitPrimInstance(action: (MaterialInstance) -> Unit) {
-    for (mi in litInstances.values) action(mi)
-    for (mi in litMaskedInstances.values) action(mi)
-    for (mi in litBlendInstances.values) action(mi)
-    for (mi in litRefractInstances.values) action(mi)
-    for (mi in avatarSkinSssInstances.values) action(mi)
-    for (mi in avatarSkinSssMaskInstances.values) action(mi)
-    for (mi in staticBatchLitInstances) {
-        if (safeMaterialNativeObject(mi) != 0L) action(mi)
-    }
+    MaterialBroadcastScopeLogic.forEachActiveLitPrimTarget(
+        lit = litInstances.values,
+        litMasked = litMaskedInstances.values,
+        litBlend = litBlendInstances.values,
+        litRefract = litRefractInstances.values,
+        avatarSkinSss = avatarSkinSssInstances.values,
+        avatarSkinSssMask = avatarSkinSssMaskInstances.values,
+        staticBatchLit = staticBatchLitInstances,
+        isAlive = { safeMaterialNativeObject(it) != 0L },
+        action = action,
+    )
+}
+
+internal inline fun Materials.forEachActiveLitAndMaskedInstance(action: (MaterialInstance) -> Unit) {
+    MaterialBroadcastScopeLogic.forEachActiveLitAndMaskedTarget(
+        lit = litInstances.values,
+        litMasked = litMaskedInstances.values,
+        litBlend = litBlendInstances.values,
+        litRefract = litRefractInstances.values,
+        avatarSkinSss = avatarSkinSssInstances.values,
+        avatarSkinSssMask = avatarSkinSssMaskInstances.values,
+        staticBatchLit = staticBatchLitInstances,
+        terrain = terrainInstance,
+        isAlive = { safeMaterialNativeObject(it) != 0L },
+        action = action,
+    )
 }
 
 internal fun Materials.activeLitAndMaskedIterable(): Iterable<MaterialInstance> = sequence {
@@ -850,7 +884,6 @@ internal fun Materials.relightImpl(l: Lighting) {
     for ((key, mi) in instances.entries) {
         if (!key.hud) applyLight(mi, l)
     }
-    for (mi in retiredUnlitInstances) applyLight(mi, l)
     for (mi in staticBatchUnlitInstances) {
         if (safeMaterialNativeObject(mi) != 0L) applyLight(mi, l)
     }
@@ -934,18 +967,15 @@ internal fun Materials.refogImpl(l: Lighting) {
     UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(
         activeUnlitEntries = emptyList<Map.Entry<UnlitMaterialKey, MaterialInstance>>(),
         isHud = { it.hud },
-        retiredUnlitInstances = retiredUnlitInstances,
+        retiredUnlitInstances = emptyList(),
         staticBatchUnlitInstances = staticBatchUnlitInstances,
         unlitTerrainInstance = unlitTerrainInstance,
         particleInstances = particleInstances,
         isAlive = { safeMaterialNativeObject(it) != 0L },
         applyWaterFog = { applyFogParams(it, l) },
     )
-    forEachLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
+    forEachActiveLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
     for (mi in mirrorInstances.values) {
-        if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
-    }
-    for (mi in retiredMirrorInstances) {
         if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
     }
 }
@@ -957,7 +987,7 @@ internal fun Materials.reaerialFogImpl(plan: FilamentAerialFogPlan, activeLightD
     UnlitAndParticleFogBindingLogic.broadcastAerialFogToUnlitAndParticles(
         activeUnlitEntries = instances.entries,
         isHud = { it.hud },
-        retiredUnlitInstances = retiredUnlitInstances,
+        retiredUnlitInstances = emptyList(),
         staticBatchUnlitInstances = staticBatchUnlitInstances,
         unlitTerrainInstance = unlitTerrainInstance,
         particleInstances = particleInstances,
@@ -965,11 +995,8 @@ internal fun Materials.reaerialFogImpl(plan: FilamentAerialFogPlan, activeLightD
         isAlive = { safeMaterialNativeObject(it) != 0L },
         applyAerialFog = ::applyAerialFogParams,
     )
-    forEachLitAndMaskedInstance { mi -> applyAerialFogParams(mi) }
+    forEachActiveLitAndMaskedInstance { mi -> applyAerialFogParams(mi) }
     for (mi in mirrorInstances.values) {
-        if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
-    }
-    for (mi in retiredMirrorInstances) {
         if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
     }
 }
@@ -1174,7 +1201,7 @@ internal fun Materials.reprojectInternal(
             val boundProjector1 = projectorState.lastAppliedProjector1
             val boundTexture1 = projectorState.currentProjectorTexture1
             val boundSrgb1 = projectorState.currentProjectorRequiresShaderSrgbDecode1
-            forEachLitAndMaskedInstance { mi ->
+            forEachActiveLitAndMaskedInstance { mi ->
                 applyProjectorToInstance(
                     mi = mi,
                     projector = boundProjector0,
@@ -1205,7 +1232,7 @@ internal fun Materials.reprojectInternal(
             if (disableShadowInline) {
                 projectorShadowScope.clear()
             }
-            forEachLitAndMaskedInstance { mi ->
+            forEachActiveLitAndMaskedInstance { mi ->
                 applyProjectorToInstance(
                     mi = mi,
                     projector = boundProjector0,
@@ -1219,6 +1246,18 @@ internal fun Materials.reprojectInternal(
                     requiresShaderSrgbDecode = boundSrgb0,
                     requiresShaderSrgbDecode1 = boundSrgb1,
                 )
+            }
+            if (disableShadowInline) {
+                forEachRetiredLitPrimInstance { mi ->
+                    if (safeMaterialNativeObject(mi) != 0L) {
+                        applyProjectorShadowToInstance(
+                            mi = mi,
+                            shadowTexture = null,
+                            lightSpaceMatrix = null,
+                            delta = ProjectorShadowBindingLogic.ShadowUpdateDelta.DISABLE,
+                        )
+                    }
+                }
             }
             if (boundShadow != null && shadowDelta.hasChanges) {
                 val _ = projectorShadowScope.onActiveShadowUpdated(
@@ -1701,7 +1740,7 @@ internal fun Materials.reamblitImpl(grey: Float, lightDir: FloatArray, weight: F
     lastAmblitDir[1] = lightDir[1]
     lastAmblitDir[2] = lightDir[2]
     lastAmblitWeight = weight
-    forEachLitAndMaskedInstance { mi ->
+    forEachActiveLitAndMaskedInstance { mi ->
         mi.setParameter("uAmblitGrey", grey)
         mi.setParameter("uAmblitLightDir", lightDir[0], lightDir[1], lightDir[2])
         mi.setParameter("uAmblitWeight", weight)
@@ -1710,17 +1749,12 @@ internal fun Materials.reamblitImpl(grey: Float, lightDir: FloatArray, weight: F
 
 internal fun Materials.rebindIblDiffuseShImpl(sh12: FloatArray) {
     if (!iblDiffuseShState.updateIfChanged(sh12)) return
-    forEachLitPrimInstance { mi ->
+    forEachActiveLitPrimInstance { mi ->
         if (safeMaterialNativeObject(mi) != 0L) {
             applyIblDiffuseShToInstance(mi)
         }
     }
     for (mi in mirrorInstances.values) {
-        if (safeMaterialNativeObject(mi) != 0L) {
-            applyIblDiffuseShToInstance(mi)
-        }
-    }
-    for (mi in retiredMirrorInstances) {
         if (safeMaterialNativeObject(mi) != 0L) {
             applyIblDiffuseShToInstance(mi)
         }
@@ -1842,12 +1876,15 @@ internal fun Materials.destroyImpl() {
     primLitRefract?.let { optionalAndRetired.add(it) }
     avatarSkinSss?.let { optionalAndRetired.add(it) }
     avatarSkinSssMask?.let { optionalAndRetired.add(it) }
+    optionalAndRetired.addAll(instancedTintMaterials.values)
     optionalAndRetired.addAll(retiredMaterials)
     for (mat in optionalAndRetired) {
         if (safeMaterialObjectNativeHandle(mat) != 0L) {
             engine.destroyMaterial(mat)
         }
     }
+    instancedTintMaterials.clear()
+    failedInstancedTintMaterials.clear()
     retiredMaterials.clear()
     primBlend2Pass = null
     primLitBlend = null

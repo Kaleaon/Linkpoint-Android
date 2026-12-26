@@ -75,6 +75,7 @@ enum class InventoryMutationOp {
     DELETE_ITEM,
     EMPTY_FOLDER,
     REMOVE_OUTFIT_ITEM,
+    UPDATE_ITEM_PERMISSIONS,
 }
 
 /** Pure-JVM outfit folder action for COF/Trash validation notices. */

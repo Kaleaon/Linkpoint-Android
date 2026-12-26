@@ -839,7 +839,7 @@
     <string name="offline_outbox_banner_title">صندوق الصادر جاهز</string>
     <string name="offline_outbox_build_dialog_edit_title">تعديل البناء المؤجل</string>
     <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (⁦L$⁩)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">الكتابة فوق التعديلات البعيدة عند التعارض</string>
+    <string name="offline_outbox_build_quoted_fee_hint">آخر رسوم رفع مقدّرة: ⁦L$%1$d⁩</string>
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_compose_notecard">مسودة ملاحظة جديدة</string>
     <string name="offline_outbox_discard_confirm_body">سيتم حذف هذا العنصر من صندوق الصادر دون اتصال نهائياً.</string>
@@ -895,8 +895,10 @@
     <string name="offline_outbox_status_syncing">جارٍ المزامنة…</string>
     <string name="offline_outbox_sync_error_build_conflict">تعارضت التعديلات البعيدة داخل العالم مع هذا البناء.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">تتجاوز رسوم الرفع الحد المعتمد. عدّل العنصر للموافقة.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (⁦L$%1$d⁩) الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">تعذرت قراءة ملف البناء ‎.pfs المؤجل.</string>
     <string name="offline_outbox_sync_error_build_interrupted">توقفت مزامنة البناء. أعد المحاولة للاستئناف دون تكرار الكائنات.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">أنت لست في قطعة الأرض المستهدفة لهذا البناء المدرج في قائمة الانتظار.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">منعت أذونات القطعة أو حد العناصر أو RLVa هذا البناء.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">أنت لست في المنطقة المستهدفة لهذا البناء المؤجل.</string>
     <string name="offline_outbox_sync_error_generic">فشلت المزامنة. حاول مجدداً عند استقرار الاتصال.</string>
@@ -1717,12 +1719,20 @@
     <string name="shell_dest_oar_import_failed">فشل استيراد OAR: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">تعذر فتح أرشيف OAR المحدد</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="zero">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="few">تم استيراد %1$d مجسمات (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="other">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
+        <item quantity="zero">تم استيراد %1$d مجسم (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="few">تم استيراد %1$d مجسمات (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="other">تم استيراد %1$d مجسم (%2$d أصل محمّل) من %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="zero">تم استيراد %1$d مجسم (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="few">تم استيراد %1$d مجسمات (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="other">تم استيراد %1$d مجسم (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">يتجاوز الأرشيف حد هذا الجهاز البالغ %1$s عنصرًا.</string>
     <string name="shell_dest_oar_limit_entry_size">يتجاوز أحد عناصر الأرشيف حد حجم الملف لهذا الجهاز البالغ %1$s.</string>

@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.MeshSkinner
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -20,6 +21,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.Geometry
+import app.linkpoint.viewer.world.LocalBoxProbeBindingLogic
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldRenderOptimization
@@ -137,6 +139,12 @@ internal fun updateGlesPosedBoundsFromPalette(
     val hz = abs(cz) + abs(bz)
     if (!hx.isFinite() || !hy.isFinite() || !hz.isFinite()) {
         return false
+    }
+    if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
+        d.localPosedCenter[0] = cx
+        d.localPosedCenter[1] = cy
+        d.localPosedCenter[2] = cz
+        d.hasLocalPosedCenter = true
     }
     if (d.isAnimesh) {
         d.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(cx, cy, cz, bx, by, bz)
@@ -941,6 +949,59 @@ internal fun runGlesShaderProfileSwitch(
 }
 
 /**
+ * Resolved active GLES local box reflection probe binding for a single frame.
+ */
+internal data class GlesLocalProbeBindingState(
+    val texId: Int = 0,
+    val uniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms? = null,
+)
+
+internal const val GLES_LOCAL_PROBE_MIN_ACTIVE_WEIGHT: Float = 1e-4f
+
+/**
+ * Pure-Kotlin coordinator that advances [crossFade] and resolves the active GLES local box
+ * reflection probe binding.
+ *
+ * When the camera leaves a ready box probe (`hasReadyBoxProbe == false`), preserves the previous
+ * live cached cubemap handle and uniforms with the decaying [GlesLocalProbeCrossFade] weight until
+ * the fade completes (`<= 1e-4f`) or the cached cubemap is evicted/retired/released.
+ */
+internal inline fun resolveGlesLocalProbeBinding(
+    crossFade: GlesLocalProbeCrossFade,
+    dtSeconds: Float,
+    readyProbeTex: Int,
+    hasReadyBoxProbe: Boolean,
+    previousTexId: Int,
+    previousUniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms?,
+    isTextureCached: (Int) -> Boolean,
+    buildReadyUniforms: (weight: Float) -> LocalBoxProbeBindingLogic.BoxProbeUniforms,
+): GlesLocalProbeBindingState {
+    val effectiveHasReadyBoxProbe = hasReadyBoxProbe && readyProbeTex != 0
+    val fadeWeight = crossFade.update(effectiveHasReadyBoxProbe, dtSeconds)
+    if (effectiveHasReadyBoxProbe && fadeWeight > GLES_LOCAL_PROBE_MIN_ACTIVE_WEIGHT) {
+        return GlesLocalProbeBindingState(
+            texId = readyProbeTex,
+            uniforms = buildReadyUniforms(fadeWeight),
+        )
+    }
+    if (!effectiveHasReadyBoxProbe &&
+        fadeWeight > GLES_LOCAL_PROBE_MIN_ACTIVE_WEIGHT &&
+        previousTexId != 0 &&
+        previousUniforms != null &&
+        isTextureCached(previousTexId)
+    ) {
+        return GlesLocalProbeBindingState(
+            texId = previousTexId,
+            uniforms = previousUniforms.copy(weight = fadeWeight),
+        )
+    }
+    if (!effectiveHasReadyBoxProbe && fadeWeight > GLES_LOCAL_PROBE_MIN_ACTIVE_WEIGHT) {
+        crossFade.reset()
+    }
+    return GlesLocalProbeBindingState()
+}
+
+/**
  * Resolves effective GLES world-face fullbright state, matching Filament's
  * [Materials.resolveUnlitFullbright] so `KHR_materials_unlit` glTF faces render unlit
  * even when `FaceAppearance.fullbright` is `false`, while suppressing unlit PBR routing
@@ -955,3 +1016,41 @@ internal fun resolveGlesFaceFullbright(
     fullbright = appFullbright,
     unlit = !isJelly && pbr?.unlit == true,
 ) > 0.5f
+
+/**
+ * Returns `true` when a captured GLES local reflection probe cubemap is ready to bind for shading.
+ * Accepts both oriented-box (`isBox = true`) and sphere/ellipsoid (`isBox = false`) non-mirror
+ * probes while rejecting planar mirrors (`isMirror = true`) and missing transforms/textures.
+ */
+internal fun isGlesLocalProbeReadyToBind(
+    readyProbeTex: Int,
+    probeParams: ReflectionProbeParams?,
+    hasProbeTransform: Boolean,
+): Boolean = readyProbeTex != 0 && probeParams != null && !probeParams.isMirror && hasProbeTransform
+
+/**
+ * Builds [LocalBoxProbeBindingLogic.BoxProbeUniforms] for a ready GLES non-mirror local reflection
+ * probe, propagating `isSphere = !probeParams.isBox` so ES 3.0 shaders select ellipsoid vs box
+ * falloff and parallax correction.
+ */
+internal fun buildGlesLocalProbeUniforms(
+    probeParams: ReflectionProbeParams,
+    center: Vec3,
+    rotation: Quat,
+    scale: Vec3,
+    cubemapLevels: Int,
+    reflectionProbeAmbiance: Double,
+    weight: Float,
+): LocalBoxProbeBindingLogic.BoxProbeUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(
+    center = center,
+    rotation = rotation,
+    halfExtents = Vec3(
+        scale.x * 0.5f,
+        scale.y * 0.5f,
+        scale.z * 0.5f,
+    ),
+    maxMipLevel = (cubemapLevels - 1).coerceAtLeast(0).toFloat(),
+    iblIntensity = LocalBoxProbeBindingLogic.resolveRadianceScale(reflectionProbeAmbiance),
+    weight = weight,
+    isSphere = !probeParams.isBox,
+)

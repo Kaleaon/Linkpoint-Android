@@ -49,6 +49,7 @@ internal fun Messages.agentUpdateImpl(
     atAxis: Vec3?,
     leftAxis: Vec3?,
     upAxis: Vec3?,
+    state: Int,
 ): Outgoing {
     val yaw = wrapAngle(bodyYaw)
     val qz = kotlin.math.sin(yaw / 2f)
@@ -66,7 +67,7 @@ internal fun Messages.agentUpdateImpl(
     val w = agentData(agentId, sessionId)
         .quat(0f, 0f, qz) // body rotation about Z; w is implied and positive in [-pi, pi]
         .quat(packedHead.x, packedHead.y, packedHead.z) // head rotation (pitch-aware when provided, yaw-aligned by default)
-        .u8(0) // state
+        .u8(state and 0xFF) // state
         .vec3(cameraX, cameraY, cameraZ) // camera centre: the simulator sends objects near here
         .vec3(camAt.x, camAt.y, camAt.z)
         .vec3(camLeft.x, camLeft.y, camLeft.z)

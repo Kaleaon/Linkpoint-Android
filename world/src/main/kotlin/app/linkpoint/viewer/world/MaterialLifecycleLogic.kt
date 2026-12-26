@@ -437,6 +437,141 @@ internal object TextureBindingIndexLogic {
 }
 
 /**
+ * Pure-Kotlin pool scoping helpers for [Materials] environment broadcasts.
+ *
+ * Environment uniform broadcasts (`relight`, `refog`, `reaerialFog`, `reprojectInternal`,
+ * `reamblit`, `rebindIblDiffuseSh`) only iterate active caches and live static-batch instances,
+ * skipping retired eviction pools that await frame-gated reclamation. Texture-safety and teardown
+ * sweeps continue to visit both active and retired pools so no live GPU draw ever references a
+ * destroyed texture handle.
+ */
+internal object MaterialBroadcastScopeLogic {
+    inline fun <K, MI> forEachRelightTarget(
+        activeUnlitEntries: Iterable<Map.Entry<K, MI>>,
+        isHud: (K) -> Boolean,
+        staticBatchUnlit: Iterable<MI>,
+        unlitTerrain: MI?,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        for ((key, mi) in activeUnlitEntries) {
+            if (!isHud(key)) {
+                action(mi)
+            }
+        }
+        for (mi in staticBatchUnlit) {
+            if (isAlive(mi)) {
+                action(mi)
+            }
+        }
+        if (unlitTerrain != null && isAlive(unlitTerrain)) {
+            action(unlitTerrain)
+        }
+    }
+
+    inline fun <K, MI> forEachRefogUnlitTarget(
+        activeUnlitEntries: Iterable<Map.Entry<K, MI>>,
+        isWorldBlend: (K) -> Boolean,
+        staticBatchUnlitBlend: Iterable<MI>,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        for ((key, mi) in activeUnlitEntries) {
+            if (isWorldBlend(key)) {
+                action(mi)
+            }
+        }
+        for (mi in staticBatchUnlitBlend) {
+            if (isAlive(mi)) {
+                action(mi)
+            }
+        }
+    }
+
+    inline fun <MI> forEachActiveLitPrimTarget(
+        lit: Iterable<MI>,
+        litMasked: Iterable<MI>,
+        litBlend: Iterable<MI>,
+        litRefract: Iterable<MI>,
+        avatarSkinSss: Iterable<MI>,
+        avatarSkinSssMask: Iterable<MI>,
+        staticBatchLit: Iterable<MI>,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        for (mi in lit) action(mi)
+        for (mi in litMasked) action(mi)
+        for (mi in litBlend) action(mi)
+        for (mi in litRefract) action(mi)
+        for (mi in avatarSkinSss) action(mi)
+        for (mi in avatarSkinSssMask) action(mi)
+        for (mi in staticBatchLit) {
+            if (isAlive(mi)) action(mi)
+        }
+    }
+
+    inline fun <MI> forEachActiveLitAndMaskedTarget(
+        lit: Iterable<MI>,
+        litMasked: Iterable<MI>,
+        litBlend: Iterable<MI>,
+        litRefract: Iterable<MI>,
+        avatarSkinSss: Iterable<MI>,
+        avatarSkinSssMask: Iterable<MI>,
+        staticBatchLit: Iterable<MI>,
+        terrain: MI?,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        forEachActiveLitPrimTarget(
+            lit = lit,
+            litMasked = litMasked,
+            litBlend = litBlend,
+            litRefract = litRefract,
+            avatarSkinSss = avatarSkinSss,
+            avatarSkinSssMask = avatarSkinSssMask,
+            staticBatchLit = staticBatchLit,
+            isAlive = isAlive,
+            action = action,
+        )
+        if (terrain != null && isAlive(terrain)) {
+            action(terrain)
+        }
+    }
+}
+
+internal fun resolveInstancedTintMaterialNameImpl(baseName: String, deviceTier: DeviceTier): String? = when (baseName) {
+    "prim" -> Materials.MATERIAL_PRIM_INSTANCED
+
+    "prim_mask" -> Materials.MATERIAL_PRIM_MASK_INSTANCED
+
+    "prim_blend" -> Materials.MATERIAL_PRIM_BLEND_INSTANCED
+
+    RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> Materials.MATERIAL_PRIM_BLEND_2PASS_INSTANCED
+
+    Materials.MATERIAL_PRIM_LIT -> if (Materials.usesLowTierLitMaterials(deviceTier)) {
+        Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED
+    } else {
+        Materials.MATERIAL_PRIM_LIT_INSTANCED
+    }
+
+    Materials.MATERIAL_PRIM_LIT_LOW -> Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED
+
+    Materials.MATERIAL_PRIM_LIT_MASK -> if (Materials.usesLowTierLitMaterials(deviceTier)) {
+        Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED
+    } else {
+        Materials.MATERIAL_PRIM_LIT_MASK_INSTANCED
+    }
+
+    Materials.MATERIAL_PRIM_LIT_MASK_LOW -> Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> Materials.MATERIAL_PRIM_LIT_BLEND_INSTANCED
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED
+
+    else -> null
+}
+
+/**
  * Pure-Kotlin lifecycle coordinator for duplicated static-batch [MaterialInstance] clones.
  *
  * Ensures every static batch clone is duplicated, enabled for per-instance tinting, indexed in
@@ -875,9 +1010,13 @@ internal class MaterialVariantWarmupCoordinator {
             val vsmBit = if (vsmEnabled && allowShadows) Material.UserVariantFilterBit.VSM else 0
             val baseMask = when (name) {
                 "prim_lit",
+                "prim_lit_instanced",
                 "prim_lit_mask",
+                "prim_lit_mask_instanced",
                 "prim_lit_blend",
+                "prim_lit_blend_instanced",
                 "prim_lit_blend_2pass",
+                "prim_lit_blend_2pass_instanced",
                 "prim_lit_ext",
                 "prim_lit_ext_mask",
                 "prim_lit_ext_blend",
@@ -890,7 +1029,9 @@ internal class MaterialVariantWarmupCoordinator {
                 -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
 
                 "prim_lit_low",
+                "prim_lit_low_instanced",
                 "prim_lit_mask_low",
+                "prim_lit_mask_low_instanced",
                 -> SKINNED_SCENE_VARIANT_MASK or vsmBit
 
                 "terrain",
@@ -902,9 +1043,13 @@ internal class MaterialVariantWarmupCoordinator {
                 -> SCENE_VARIANT_MASK or vsmBit
 
                 "prim",
+                "prim_instanced",
                 "prim_mask",
+                "prim_mask_instanced",
                 "prim_blend",
+                "prim_blend_instanced",
                 "prim_blend_2pass",
+                "prim_blend_2pass_instanced",
                 "avatar_silhouette",
                 // Unlit mesh paths may cast shadows even though they do not receive lighting.
                 // VSM includes the moments-depth permutation needed by Filament's shadow pass.

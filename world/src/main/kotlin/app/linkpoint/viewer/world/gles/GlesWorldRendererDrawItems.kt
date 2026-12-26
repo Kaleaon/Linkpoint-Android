@@ -46,6 +46,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
     localId: Long,
     d: GlesDrawnObject,
     o: SimObject,
+    fogEye: Vec3,
     isJelly: Boolean,
     avatarAppState: AvatarAppearanceState?,
     distSq: Float,
@@ -134,6 +135,8 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
         governorTier = governorTier,
     )
 
+    val dynamicSortCenter = if (d.hasLocalPosedCenter) d.localPosedCenter else null
+
     if (revealSnap.phase == AvatarLoadPhase.LOADING) {
         d.hasTransparentFace = true
         for (i in d.faces.indices) {
@@ -142,6 +145,20 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
             val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
             val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
             val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
+            val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
+            val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
+            val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
+            val itemDistSq =
+                computeGlesDrawItemDistSq(
+                    modelMatrix = d.tx,
+                    camX = fogEye.x,
+                    camY = fogEye.y,
+                    camZ = fogEye.z,
+                    localSortCenterX = localSortCenterX,
+                    localSortCenterY = localSortCenterY,
+                    localSortCenterZ = localSortCenterZ,
+                    dynamicLocalSortCenter = dynamicSortCenter,
+                )
             d.appliedShaderPath[i] = GlesShaderProgramId.AVATAR_SILHOUETTE.programName
             outItems +=
                 GlesDrawItem(
@@ -157,7 +174,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                     isRigged = canDrawRigged,
                     boneMatrices = if (canDrawRigged) faceBones else null,
                     boneCount = if (canDrawRigged) faceBoneCount else 0,
-                    distSq = distSq,
+                    distSq = itemDistSq,
                     skeletonGroupKey = if (canDrawRigged) localId else 0L,
                     worldBoundingRadius = radMeters,
                     isSilhouette = true,
@@ -166,6 +183,10 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                     silhouettePulsePhase = revealSnap.pulsePhase,
                     silhouetteNormalOffset = 0f,
                     diffuseTextureId = faceTexIds[i],
+                    localSortCenterX = localSortCenterX,
+                    localSortCenterY = localSortCenterY,
+                    localSortCenterZ = localSortCenterZ,
+                    dynamicLocalSortCenter = dynamicSortCenter,
                 )
         }
         return true
@@ -193,6 +214,20 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
         val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
         val shadowRadius =
             if (canDrawRigged) radMeters else radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
+        val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
+        val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
+        val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
+        val itemDistSq =
+            computeGlesDrawItemDistSq(
+                modelMatrix = d.tx,
+                camX = fogEye.x,
+                camY = fogEye.y,
+                camZ = fogEye.z,
+                localSortCenterX = localSortCenterX,
+                localSortCenterY = localSortCenterY,
+                localSortCenterZ = localSortCenterZ,
+                dynamicLocalSortCenter = dynamicSortCenter,
+            )
         d.appliedShaderPath[i] = if (canDrawRigged) "gles_rigged_mesh" else "gles_prim_lit"
         outItems +=
             GlesDrawItem(
@@ -217,7 +252,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                 isRigged = canDrawRigged,
                 boneMatrices = if (canDrawRigged) faceBones else null,
                 boneCount = if (canDrawRigged) faceBoneCount else 0,
-                distSq = distSq,
+                distSq = itemDistSq,
                 skeletonGroupKey = if (canDrawRigged) localId else 0L,
                 avatarSkinSubsurface = !isJelly && isClassicAvatarSkinFace(buf.faceIndex),
                 textureFlipY = glesTex?.isTopDown == true,
@@ -226,6 +261,10 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                 diffuseTextureId = faceTexIds[i],
                 diffuseAlphaPolicy = if (!isJelly) GlesDiffuseAlphaPolicy.AVATAR_MASK_ON_ALPHA else GlesDiffuseAlphaPolicy.FIXED,
                 usesAvatarPlaceholderTint = !isJelly && glesTex == null,
+                localSortCenterX = localSortCenterX,
+                localSortCenterY = localSortCenterY,
+                localSortCenterZ = localSortCenterZ,
+                dynamicLocalSortCenter = dynamicSortCenter,
             )
         if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
             outItems +=
@@ -242,7 +281,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                     isRigged = canDrawRigged,
                     boneMatrices = if (canDrawRigged) faceBones else null,
                     boneCount = if (canDrawRigged) faceBoneCount else 0,
-                    distSq = distSq,
+                    distSq = itemDistSq,
                     skeletonGroupKey = if (canDrawRigged) localId else 0L,
                     worldBoundingRadius = radMeters,
                     isSilhouette = true,
@@ -250,6 +289,10 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
                     silhouetteLightweight = false,
                     silhouettePulsePhase = revealSnap.pulsePhase,
                     silhouetteNormalOffset = SharedAvatarRevealCoordinator.REVEAL_NORMAL_OFFSET_M,
+                    localSortCenterX = localSortCenterX,
+                    localSortCenterY = localSortCenterY,
+                    localSortCenterZ = localSortCenterZ,
+                    dynamicLocalSortCenter = dynamicSortCenter,
                 )
         }
     }
@@ -337,6 +380,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             localId = localId,
             d = d,
             o = o,
+            fogEye = fogEye,
             isJelly = isJelly,
             avatarAppState = avatarAppState,
             distSq = distSq,
@@ -347,6 +391,8 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             outItems = outItems,
         )
     }
+
+    val dynamicSortCenter = if (d.hasLocalPosedCenter) d.localPosedCenter else null
 
     val isRiggedAttachmentGated = d.isRiggedAttachment &&
         ownerAv != null &&
@@ -534,6 +580,20 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
             val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
             val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
             val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
+            val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
+            val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
+            val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
+            val itemDistSq =
+                computeGlesDrawItemDistSq(
+                    modelMatrix = d.tx,
+                    camX = fogEye.x,
+                    camY = fogEye.y,
+                    camZ = fogEye.z,
+                    localSortCenterX = localSortCenterX,
+                    localSortCenterY = localSortCenterY,
+                    localSortCenterZ = localSortCenterZ,
+                    dynamicLocalSortCenter = dynamicSortCenter,
+                )
             val highlightItem =
                 GlesDrawItem(
                     localId = localId,
@@ -557,7 +617,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     isRigged = canDrawRigged,
                     boneMatrices = if (canDrawRigged) faceBones else null,
                     boneCount = if (canDrawRigged) faceBoneCount else 0,
-                    distSq = distSq,
+                    distSq = itemDistSq,
                     skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                     doubleSided = true,
                     faceIndex = buf.faceIndex,
@@ -567,6 +627,10 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     } else {
                         radMeters
                     },
+                    localSortCenterX = localSortCenterX,
+                    localSortCenterY = localSortCenterY,
+                    localSortCenterZ = localSortCenterZ,
+                    dynamicLocalSortCenter = dynamicSortCenter,
                 )
             d.appliedShaderPath[i] = "gles_highlight_transparent"
             outItems += highlightItem
@@ -1037,6 +1101,20 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
 
                 else -> resolvedFaceMat.specularKhr
             }
+        val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
+        val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
+        val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
+        val itemDistSq =
+            computeGlesDrawItemDistSq(
+                modelMatrix = d.tx,
+                camX = fogEye.x,
+                camY = fogEye.y,
+                camZ = fogEye.z,
+                localSortCenterX = localSortCenterX,
+                localSortCenterY = localSortCenterY,
+                localSortCenterZ = localSortCenterZ,
+                dynamicLocalSortCenter = dynamicSortCenter,
+            )
         val drawItem =
             if (highlightFace) {
                 GlesDrawItem(
@@ -1061,11 +1139,15 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     isRigged = canDrawRigged,
                     boneMatrices = if (canDrawRigged) faceBones else null,
                     boneCount = if (canDrawRigged) faceBoneCount else 0,
-                    distSq = distSq,
+                    distSq = itemDistSq,
                     skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                     doubleSided = true,
                     faceIndex = buf.faceIndex,
                     worldBoundingRadius = shadowRadius,
+                    localSortCenterX = localSortCenterX,
+                    localSortCenterY = localSortCenterY,
+                    localSortCenterZ = localSortCenterZ,
+                    dynamicLocalSortCenter = dynamicSortCenter,
                 )
             } else {
                 GlesDrawItem(
@@ -1093,7 +1175,7 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     isRigged = canDrawRigged,
                     boneMatrices = if (canDrawRigged) faceBones else null,
                     boneCount = if (canDrawRigged) faceBoneCount else 0,
-                    distSq = distSq,
+                    distSq = itemDistSq,
                     skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                     isPbr = resolvedFaceMat.isPbr,
                     metallic = resolvedFaceMat.metallic,
@@ -1175,6 +1257,10 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                     specularTextureId = pendingSpecularTextureId,
                     diffuseAlphaPolicy = diffuseAlphaPolicy,
                     isMirror = o.reflectionProbe?.isMirror == true,
+                    localSortCenterX = localSortCenterX,
+                    localSortCenterY = localSortCenterY,
+                    localSortCenterZ = localSortCenterZ,
+                    dynamicLocalSortCenter = dynamicSortCenter,
                 )
             }
         d.appliedShaderPath[i] = if (highlightFace) "gles_highlight_transparent" else GlesDrawListPlanner.resolveShaderPathLabel(drawItem)

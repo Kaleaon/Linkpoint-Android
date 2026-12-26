@@ -200,7 +200,6 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             deviceTier = deviceTier,
             maxTextureAnisotropy = glContext.maxTextureAnisotropy,
             allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
-            strictPerTextureGlErrorCheck = isDebuggableApp,
         ).also {
             it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
             it.initFallbacks()
@@ -260,54 +259,58 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             replacementFlipY = replacementFlipY,
             replacementIsSrgb = replacementIsSrgb,
         )
-        if (isBuildingDrawItems &&
-            rebindOrClearDrawItemsTexture(
-                items = scratchDrawItems,
-                oldGlId = oldGlId,
-                replacementGlId = replacementGlId,
-                whiteTextureId = texCache.whiteTextureId,
-                replacementFlipY = replacementFlipY,
-                replacementIsSrgb = replacementIsSrgb,
-            ) &&
-            replacementGlId?.takeIf { it != 0 } == null
-        ) {
+        val scrubbedDrawItems =
+            isBuildingDrawItems &&
+                rebindOrClearDrawItemsTexture(
+                    items = scratchDrawItems,
+                    oldGlId = oldGlId,
+                    replacementGlId = replacementGlId,
+                    whiteTextureId = texCache.whiteTextureId,
+                    replacementFlipY = replacementFlipY,
+                    replacementIsSrgb = replacementIsSrgb,
+                )
+        val scrubbedObjectItems =
+            isRebuildingObjectDrawItems &&
+                rebindOrClearDrawItemsTexture(
+                    items = scratchObjectDrawItems,
+                    oldGlId = oldGlId,
+                    replacementGlId = replacementGlId,
+                    whiteTextureId = texCache.whiteTextureId,
+                    replacementFlipY = replacementFlipY,
+                    replacementIsSrgb = replacementIsSrgb,
+                )
+        if ((scrubbedDrawItems || scrubbedObjectItems) && replacementGlId?.takeIf { it != 0 } == null) {
             retainedDrawCache.invalidate()
         }
     }
-    legacyBumpCache.onBeforeDestroyTexture = { oldGlId ->
-        if (isBuildingDrawItems) {
-            val _ =
+    val onAuxiliaryTextureBeforeDestroy: (Int) -> Unit = { oldGlId ->
+        retainedDrawCache.onBeforeDestroyTexture(
+            oldGlId = oldGlId,
+            replacementGlId = null,
+            whiteTextureId = texCache.whiteTextureId,
+        )
+        val scrubbedDrawItems =
+            isBuildingDrawItems &&
                 rebindOrClearDrawItemsTexture(
                     items = scratchDrawItems,
                     oldGlId = oldGlId,
                     replacementGlId = null,
                     whiteTextureId = texCache.whiteTextureId,
                 )
-        } else {
-            retainedDrawCache.onBeforeDestroyTexture(
-                oldGlId = oldGlId,
-                replacementGlId = null,
-                whiteTextureId = texCache.whiteTextureId,
-            )
-        }
-    }
-    splitSpecularGpuCache.onBeforeDestroyTexture = { oldGlId ->
-        if (isBuildingDrawItems) {
-            val _ =
+        val scrubbedObjectItems =
+            isRebuildingObjectDrawItems &&
                 rebindOrClearDrawItemsTexture(
-                    items = scratchDrawItems,
+                    items = scratchObjectDrawItems,
                     oldGlId = oldGlId,
                     replacementGlId = null,
                     whiteTextureId = texCache.whiteTextureId,
                 )
-        } else {
-            retainedDrawCache.onBeforeDestroyTexture(
-                oldGlId = oldGlId,
-                replacementGlId = null,
-                whiteTextureId = texCache.whiteTextureId,
-            )
+        if (scrubbedDrawItems || scrubbedObjectItems) {
+            retainedDrawCache.invalidate()
         }
     }
+    legacyBumpCache.onBeforeDestroyTexture = onAuxiliaryTextureBeforeDestroy
+    splitSpecularGpuCache.onBeforeDestroyTexture = onAuxiliaryTextureBeforeDestroy
     val hud =
         GlesHudPass(
             session = session,
@@ -331,7 +334,10 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             it.setViewport(viewportWidth, viewportHeight)
         }
     val post = GlesPostBloomPass(isEs3 = es3Pipeline).also { it.initGpuResources() }
-    val waterRefl = GlesWaterPlanarReflectionPass(isEs3 = es3Pipeline)
+    val waterRefl = GlesWaterPlanarReflectionPass(
+        isEs3 = es3Pipeline,
+        gpuMipmapsSupported = softwareRendererCaps.allowGpuMipmapGeneration,
+    )
     val localProbePass = GlesLocalProbeCapturePass(isEs3 = es3Pipeline)
     val mirrorPass = GlesPlanarMirrorPass(
         isEs3 = es3Pipeline,
@@ -390,6 +396,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     waterPrimRenderer.resetAfterContextLoss()
     waterPrimSyncCache.markDirty()
     parcelOverlayRenderer.resetAfterContextLoss()
+    physicsOverlayRenderer.resetAfterContextLoss()
     textures?.collectActiveTextureIds = null
     textures?.onBeforeDestroyTexture = null
     textures?.onAssetTextureUploaded = null
@@ -417,6 +424,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     waterReflectionPass = null
     reflectionCulling.reset()
     envPasses = null
+    textures?.resetAfterContextLoss()
     textures = null
     legacyBumpCache.resetAfterContextLoss()
     splitSpecularGpuCache.resetAfterContextLoss()
@@ -609,7 +617,7 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
         outDurationsNanos = drainedGpuDurationsScratch,
         nowNanos = workStartNs,
     )
-    val pacingGpuExecutionNanos = gpuTimerRing.lastMeasuredGpuNanos
+    val pacingGpuExecutionNanos = gpuTimerRing.latestGpuExecutionNanos()
     val telemetry = displayPowerMonitor.telemetry.value
     var swapStartNs = 0L
     var workNanos = 0L
@@ -700,6 +708,7 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
     val swapWaitNanos = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
 
     val gpuMem = computeGpuMemoryBreakdown()
+    val freshGpuExecutionNanos = gpuTimerRing.consumeFreshGpuExecutionNanos()
     val frameResult = reportGlesFramePacingAndAdpf(
         framePacing = framePacing,
         frameTelemetry = frameTelemetry,
@@ -709,6 +718,7 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
         workNanos = workNanos,
         swapWaitNanos = swapWaitNanos,
         measuredGpuExecutionNanos = pacingGpuExecutionNanos,
+        telemetryGpuExecutionNanos = freshGpuExecutionNanos,
         batterySaverEnabled = batterySaverEnabled,
         telemetry = telemetry,
         capturingCubemap = capturingCubemap,
@@ -722,7 +732,7 @@ internal fun GlesWorldRenderer.executeDoFrame(frameTimeNanos: Long) {
         textureBytes = gpuMem.textureBytes,
         geometryBytes = gpuMem.geometryBytes,
         shadowBufferBytes = gpuMem.passBufferBytes,
-        freshGpuExecutionNanos = gpuTimerRing.consumeFreshGpuExecutionNanos(),
+        freshGpuExecutionNanos = freshGpuExecutionNanos,
         isSoftwareGlRenderer = softwareRendererCaps.isSoftwareRenderer,
         drainedGpuDurationsNanos = drainedGpuDurationsScratch,
         drainedGpuDurationCount = drainedGpuSampleCount,
@@ -948,6 +958,14 @@ internal fun GlesWorldRenderer.drainPendingTrim(fromStoppedHandler: Boolean = fa
             meshCache.sweepPending(activeBuffers) { it.destroy() }
             riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
             sculptCache.sweepPending(activeBuffers) { it.destroy() }
+            if (!renderDebugFilter.showWireframe) {
+                for (buf in activeBuffers) {
+                    buf.destroyWireframeBuffers()
+                }
+            }
+            if (aggressive || !renderDebugFilter.showPhysicsShapes) {
+                physicsOverlayRenderer.clearGpuResources()
+            }
         },
         releaseParticleBuffers = { envPasses?.releaseParticleBuffers() },
         releaseWeatherBuffers = { envPasses?.releaseWeatherBuffers() },
@@ -1363,6 +1381,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         sculptCache.destroyAll { it.destroy() }
         waterPrimRenderer.destroy()
         parcelOverlayRenderer.destroy()
+        physicsOverlayRenderer.destroy()
         hudPass?.destroy()
         hudPass = null
         postBloomPass?.destroy()
