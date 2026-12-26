@@ -125,12 +125,15 @@ class WorldRenderer(
 
     override val backend: RenderEngineBackend = RenderEngineBackend.FILAMENT
 
+    private var resolvedSoftwareGles: Boolean = false
     internal val engineInitResult: FilamentEngineInitResult<Engine> = createWorldFilamentEngineInitResult(
         context = context,
         requestedFilamentApi = requestedFilamentApi,
         deviceTier = deviceTier,
         memoryBudgetProfile = memoryBudgetProfile,
+        onResolvedSoftwareOpenGlEs = { resolvedSoftwareGles = it },
     )
+    internal val isSoftwareGlRenderer: Boolean = resolvedSoftwareGles
     internal val engine: Engine = engineInitResult.engine
     val activeFilamentApi: FilamentBackendApi = engineInitResult.activeApi
     val vulkanFallbackReason: RenderFallbackReason? = engineInitResult.fallbackReason
@@ -1043,6 +1046,8 @@ class WorldRenderer(
     internal var lastParcelAvatarCellY: Int = -1
     internal val parcelOverlayEntities = ArrayList<Int>()
     internal val parcelOverlayFaces = ArrayList<GpuFace>()
+
+    @Volatile internal var parcelOverlayGeometryBytes: Long = 0L
     internal var beaconFace: GpuFace? = null
     internal var beaconMaterial: MaterialInstance? = null
     internal var beaconUsesCustomFilamat = false
@@ -1150,9 +1155,7 @@ class WorldRenderer(
      * and real GPUs keep them. Resolved once at construction: the renderer
      * identity cannot change for this engine's life.
      */
-    internal val postProcessingSupported: Boolean =
-        activeFilamentApi != FilamentBackendApi.OPENGL_ES ||
-            RenderBackendProbe.isPostProcessingSupportedOnOpenGlEs(context)
+    internal val postProcessingSupported: Boolean = !isSoftwareGlRenderer
 
     /**
      * User dynamic-sky IBL toggle, hard-gated off where post-processing cannot
