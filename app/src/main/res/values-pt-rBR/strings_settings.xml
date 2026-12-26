@@ -759,9 +759,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Fila de saída offline</string>
     <string name="settings_cache_shared_offline_studio_project_label">Projeto de estúdio offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniaturas do catálogo de visuais</string>
+    <string name="settings_cache_shared_performance_deck_label">Mesa de performance</string>
     <string name="settings_cache_shared_rent_leases_label">Contratos de aluguel</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice do Diário de Viagem</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas do Diário de Viagem</string>
+    <string name="settings_cache_shared_spatial_pins_label">Pins espaciais</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s compartilhados entre todos os grids</string>
     <string name="settings_cache_shared_storage_title">Armazenamento compartilhado do app</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifestos de sincronização do Build Studio</string>
@@ -1784,6 +1786,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Converter leituras e atribuições list[index] em chamadas padrão de listas LSL.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Listas preguiçosas</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Não definida (resolvendo apenas do inventário)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">O acesso a esta pasta foi revogado. Escolha a pasta novamente ou limpe-a.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Não foi possível manter o acesso à pasta selecionada. A configuração anterior da pasta foi mantida.</string>
     <string name="settings_lsl_preproc_local_folder_title">Pasta local de #include</string>
     <string name="settings_lsl_preproc_optimizer_summary">Remover variáveis globais e funções de usuário não utilizadas antes do envio.</string>
     <string name="settings_lsl_preproc_optimizer_title">Otimizador de código morto</string>
@@ -2238,6 +2242,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Temporizador de retorno automático atualizado (confirmado pelo simulador).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Insira 0 ou um número positivo de minutos.</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de retorno automático (0 = desativado)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Privacidade de avatares</string>
     <string name="settings_parcel_admin_ban_duration_always">Sempre</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Banimento permanente até remoção manual</string>
     <string name="settings_parcel_admin_ban_duration_expired">Expirado</string>
@@ -2352,6 +2357,10 @@
     <string name="settings_parcel_admin_search_show_directory">Mostrar local na busca</string>
     <string name="settings_parcel_admin_search_snapshot">Foto do local</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Escolher foto do local</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Terreno privado: oculto dos vizinhos</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Desative para ocultar avatares e o chat local de terrenos vizinhos</string>
+    <string name="settings_parcel_admin_see_avatars_title">Avatares em outros terrenos podem ver e conversar com avatares neste terreno</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Esta região não oferece suporte à privacidade de avatares no terreno.</string>
     <string name="settings_parcel_admin_selected_resident">Seleccionado: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantém os sons de gestos e objetos dentro dos limites da parcela</string>
     <string name="settings_parcel_admin_sound_local_title">Restringir som a esta parcela</string>
@@ -2536,6 +2545,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Metro</string>
     <string name="settings_theme_combo_mojave_amber_label">Âmbar Mojave</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">Manual de Campo</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">Monocromático</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">Azul Vault</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">Esqueumórfico</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>

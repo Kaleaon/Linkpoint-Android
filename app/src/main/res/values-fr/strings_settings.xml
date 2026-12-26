@@ -759,9 +759,11 @@
     <string name="settings_cache_shared_offline_outbox_label">File d\'envoi hors ligne</string>
     <string name="settings_cache_shared_offline_studio_project_label">Projet de studio hors ligne</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniatures du catalogue de tenues</string>
+    <string name="settings_cache_shared_performance_deck_label">Pupitre de performance</string>
     <string name="settings_cache_shared_rent_leases_label">Baux de location</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Index du carnet de voyage</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniatures du carnet de voyage</string>
+    <string name="settings_cache_shared_spatial_pins_label">Épingles spatiales</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s partagés sur toutes les grilles</string>
     <string name="settings_cache_shared_storage_title">Stockage partagé de l\'application</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifestes de synchronisation Build Studio</string>
@@ -1784,6 +1786,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Convertir les lectures et affectations list[index] en appels de listes LSL standard.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Listes paresseuses</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Non défini (résolution depuis l\'inventaire uniquement)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">L\'accès à ce dossier a été révoqué. Choisissez à nouveau le dossier ou effacez-le.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Impossible de conserver l\'accès au dossier sélectionné. Le dossier précédent a été conservé.</string>
     <string name="settings_lsl_preproc_local_folder_title">Dossier #include local</string>
     <string name="settings_lsl_preproc_optimizer_summary">Supprimer les variables globales et fonctions utilisateur inutilisées avant l\'envoi.</string>
     <string name="settings_lsl_preproc_optimizer_title">Optimiseur de code mort</string>
@@ -2238,6 +2242,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Délai de retour automatique mis à jour (confirmé par le simulateur).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Saisissez 0 ou un nombre positif de minutes.</string>
     <string name="settings_parcel_admin_auto_return_label">Minutes de retour automatique (0 = désactivé)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Confidentialité des avatars</string>
     <string name="settings_parcel_admin_ban_duration_always">Toujours</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Bannissement permanent jusqu\'à suppression manuelle</string>
     <string name="settings_parcel_admin_ban_duration_expired">Expiré</string>
@@ -2352,6 +2357,10 @@
     <string name="settings_parcel_admin_search_show_directory">Afficher le lieu dans la recherche</string>
     <string name="settings_parcel_admin_search_snapshot">Photo du lieu</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Choisir la photo du lieu</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Parcelle privée : masquée aux voisins</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Désactivez pour masquer les avatars et le chat local aux parcelles voisines</string>
+    <string name="settings_parcel_admin_see_avatars_title">Les avatars sur d\'autres parcelles peuvent voir et discuter avec les avatars sur cette parcelle</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Cette région ne prend pas en charge la confidentialité des avatars de parcelle.</string>
     <string name="settings_parcel_admin_selected_resident">Sélectionné : %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Limite les sons des gestes et des objets aux bordures de la parcelle</string>
     <string name="settings_parcel_admin_sound_local_title">Restreindre le son à cette parcelle</string>
@@ -2536,6 +2545,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Metro</string>
     <string name="settings_theme_combo_mojave_amber_label">Ambre Mojave</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">Manuel de terrain</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">Monochrome</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">Bleu Abri</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">Skeuomorphe</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>

@@ -791,4 +791,53 @@ class CyberpunkTacticalFramingComposeRobolectricTest {
             )
         }
     }
+
+    @Test
+    fun cyberpunkTacticalFramingHonorsHighContrastOverrideAcrossPalettes() {
+        var observedHighContrast = false
+        var observedTextFloor = 0.0
+        var observedChromeFloor = 0.0
+        val policy = McpPolicyController()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.byKey("paper"),
+                layout = LayoutPacks.CYBERPUNK,
+                highContrastOverride = true,
+            ) {
+                val look = LocalLinkpointLook.current
+                observedHighContrast = look.highContrast
+                observedTextFloor = look.textFloor
+                observedChromeFloor = look.chromeFloor
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = killed,
+                    pendingApprovals = pending,
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { _, _ -> McpExecutionResult(text = "ok") },
+                    onStartRoutine = { QuickRoutineStartResult.Started },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertTrue("High-contrast override must propagate to LocalLinkpointLook", observedHighContrast)
+        assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_TEXT, observedTextFloor, 0.0)
+        assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_CHROME, observedChromeFloor, 0.0)
+        val firstRoutineEntryId = "routine:${BuiltInRoutines.ALL.first().id}"
+        val _ = composeRule.onNodeWithTag("command_palette_row_$firstRoutineEntryId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(56.dp)
+    }
 }

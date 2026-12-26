@@ -8,6 +8,8 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.diagnostics.BugReportSeverity
+import app.linkpoint.core.env.DynamicCubemap
+import app.linkpoint.core.env.RegionEnvironment
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureFetcher
@@ -15,7 +17,10 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.VideoPolicyBlockReason
+import app.linkpoint.core.scene.WorldPicker
+import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MlKitChatTranslationEngine
 import app.linkpoint.viewer.data.Prefs
@@ -849,7 +854,7 @@ class MemoryTrimPipelineTest {
     }
 
     private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
+        val candidates = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath))
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relPath from ${File(".").absolutePath}")
         return file.readText()
@@ -891,6 +896,57 @@ class MemoryTrimPipelineTest {
             flushMedia: Boolean,
         ) {
             gpuInvalidations += flushTextures to flushGeometry
+        }
+    }
+
+    @Test
+    fun viewerHostTrimMemoryClearsCoreSingletonCachesAcrossTiers() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        try {
+            WorldPicker.configureForTier(DeviceTier.STANDARD)
+            WorldPicker.trimMemory(aggressive = true)
+
+            // Seed all three :core singleton caches.
+            val terrainParams = TerrainComposition.Params(
+                startHeights = floatArrayOf(10f, 10f, 10f, 10f),
+                heightRanges = floatArrayOf(40f, 40f, 40f, 40f),
+            )
+            val _ = TerrainComposition.compose(FloatArray(32 * 32) { 20f }, 32, terrainParams)
+            for (i in 0 until 200) {
+                val _ = WorldPicker.primFaces(PrimParams(profileHollow = i.toFloat() * 0.004f))
+            }
+            val skySample = RegionEnvironment.FALLBACK.sample(7200.0)
+            val _ = DynamicCubemap.generate(skySample.sky, skySample.state, DynamicCubemap.BASE_SIZE)
+
+            assertTrue(TerrainComposition.hasCachedNoiseTable)
+            assertEquals(200, WorldPicker.primFaceCacheSize)
+            assertTrue(DynamicCubemap.hasBaseLevel0Table)
+            assertTrue(DynamicCubemap.hasBaseTangentBasis)
+            assertTrue(64 in DynamicCubemap.cachedGgxTableSizes)
+
+            // Non-aggressive trim clears TerrainComposition, halves WorldPicker, and retains DynamicCubemap tables.
+            host.trimMemory(MemoryTrimTier.NORMAL)
+            assertFalse("NORMAL trim must clear TerrainComposition noise cache", TerrainComposition.hasCachedNoiseTable)
+            assertEquals(WorldPicker.PRIM_CACHE_MAX_STANDARD / 2, WorldPicker.primFaceCacheSize)
+            assertTrue("NORMAL trim keeps DynamicCubemap baseLevel0Table warm", DynamicCubemap.hasBaseLevel0Table)
+
+            // Re-seed TerrainComposition and trigger AGGRESSIVE trim: all three :core caches are cleared.
+            val _ = TerrainComposition.compose(FloatArray(32 * 32) { 20f }, 32, terrainParams)
+            assertTrue(TerrainComposition.hasCachedNoiseTable)
+
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertFalse("AGGRESSIVE trim must clear TerrainComposition noise cache", TerrainComposition.hasCachedNoiseTable)
+            assertEquals("AGGRESSIVE trim must empty WorldPicker primFaceCache", 0, WorldPicker.primFaceCacheSize)
+            assertEquals("AGGRESSIVE trim must empty WorldPicker foliageFaceCache", 0, WorldPicker.foliageFaceCacheSize)
+            assertFalse("AGGRESSIVE trim must clear DynamicCubemap baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+            assertFalse("AGGRESSIVE trim must clear DynamicCubemap baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+            assertTrue("AGGRESSIVE trim must clear DynamicCubemap ggxTablesBySize", DynamicCubemap.cachedGgxTableSizes.isEmpty())
+        } finally {
+            WorldPicker.configureForTier(DeviceTier.STANDARD)
+            WorldPicker.trimMemory(aggressive = true)
+            TerrainComposition.clearNoiseCache()
+            DynamicCubemap.trimMemory(aggressive = true)
         }
     }
 }

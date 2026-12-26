@@ -1,13 +1,16 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.scene.FilamentDithering
+import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -306,6 +309,54 @@ class ArSpatialInspectorModelsTest {
         assertFalse(noPostFx.shadowsEnabled)
         assertFalse(noPostFx.antiAliasingEnabled)
         assertEquals(FilamentDithering.NONE, noPostFx.dithering)
+        assertEquals(FilamentQualityLevel.LOW, noPostFx.hdrColorBufferQuality)
+    }
+
+    @Test
+    fun resolveArSpatialInspectorRenderProfileEnforcesSharedHdrBufferAndDitheringPolicy() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val normal = resolveArSpatialInspectorRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, normal.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.TEMPORAL, normal.dithering)
+        }
+
+        val cappedProfiles = listOf(
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.CONSTRAINED,
+                postProcessingSupported = true,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                batterySaverEnabled = true,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                gameMode = AndroidGameMode.BATTERY,
+            ),
+            resolveArSpatialInspectorRenderProfile(
+                deviceTier = DeviceTier.HIGH_END,
+                postProcessingSupported = true,
+                thermalTier = ThermalHeadroomTier.THROTTLED,
+            ),
+        )
+        for (profile in cappedProfiles) {
+            assertEquals(FilamentQualityLevel.MEDIUM, profile.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, profile.dithering)
+        }
+
+        for (tier in DeviceTier.entries) {
+            val noPostFx = resolveArSpatialInspectorRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = false,
+            )
+            assertEquals(FilamentQualityLevel.LOW, noPostFx.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, noPostFx.dithering)
+        }
     }
 
     @Test
@@ -415,5 +466,423 @@ class ArSpatialInspectorModelsTest {
         assertFalse(coordinator.shouldRenderFrame(t0 + 16_666_667L))
         // Following 60 Hz VSync (~33.3ms later) should render
         assertTrue(coordinator.shouldRenderFrame(t0 + 33_333_333L))
+    }
+
+    @Test
+    fun arInspectorAdpfAndVrrHintsTrackOrbitArPowerThermalWorkAndTeardown() {
+        val coordinator = SharedFramePacingCoordinator(deviceTier = DeviceTier.STANDARD)
+        val applier = SharedSurfaceFrameRateApplier()
+        val appliedRates = mutableListOf<Float>()
+        val targetDurations = mutableListOf<Long>()
+        val powerEfficiencyStates = mutableListOf<Boolean>()
+        val reportedWorkDurations = mutableListOf<Long>()
+        var sessionClosed = false
+
+        val fakeSession = object : PerformanceHintSessionAdapter {
+            override fun reportActualWorkDuration(actualDurationNanos: Long) {
+                val _ = reportedWorkDurations.add(actualDurationNanos)
+            }
+
+            override fun reportActualWorkDuration(
+                totalDurationNanos: Long,
+                cpuDurationNanos: Long,
+                gpuDurationNanos: Long,
+                workPeriodStartTimestampNanos: Long,
+            ) {
+                val _ = reportedWorkDurations.add(totalDurationNanos)
+            }
+
+            override fun updateTargetWorkDuration(targetDurationNanos: Long) {
+                val _ = targetDurations.add(targetDurationNanos)
+            }
+
+            override fun setPreferPowerEfficiency(enabled: Boolean) {
+                val _ = powerEfficiencyStates.add(enabled)
+            }
+
+            override fun close() {
+                sessionClosed = true
+            }
+        }
+        val hintController = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, initialTarget ->
+                val _ = targetDurations.add(initialTarget)
+                fakeSession
+            },
+            tidProvider = { 42 },
+        )
+
+        fun sync(
+            telemetry: DisplayPowerTelemetry,
+            arModeActive: Boolean,
+            forceSync: Boolean = false,
+        ): SharedFramePacingCoordinator.TelemetrySyncResult {
+            val profile = resolveArSpatialInspectorRenderProfile(
+                deviceTier = coordinator.currentDeviceTier,
+                postProcessingSupported = true,
+                batterySaverEnabled = telemetry.powerState.effectiveBatterySaver,
+                thermalTier = telemetry.powerState.thermalTier,
+                gameMode = telemetry.powerState.gameMode,
+            )
+            val effectiveCap = resolveArInspectorFrameRateCap(
+                arModeActive = arModeActive,
+                profile = profile,
+                powerState = telemetry.powerState,
+            )
+            val syncResult = coordinator.syncDisplayTelemetry(
+                telemetry = telemetry,
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = effectiveCap,
+                batterySaverEnabled = telemetry.powerState.effectiveBatterySaver,
+                forceSync = forceSync,
+            )
+            if (syncResult.vsyncDirty) {
+                applier.applyInternal(
+                    surfaceValid = true,
+                    sdkInt = 35,
+                    decision = syncResult.decision,
+                    onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+                    onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+                )
+                hintController.updateTargetFps(syncResult.decision.targetFps)
+            }
+            if (syncResult.preferPowerEfficiencyChanged || forceSync) {
+                hintController.setPreferPowerEfficiency(syncResult.preferPowerEfficiency)
+            }
+            return syncResult
+        }
+
+        val nominal120 = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 90),
+        )
+        val initialSync = sync(nominal120, arModeActive = false, forceSync = true)
+        assertFalse(initialSync.preferPowerEfficiency)
+        assertTrue(powerEfficiencyStates.none { it })
+        assertEquals(initialSync.decision.surfaceFrameRateHint, appliedRates.last(), 0.01f)
+        assertTrue(targetDurations.isNotEmpty())
+
+        // 1. Downgrading to CONSTRAINED in 3D orbit caps VRR and ADPF target to 30 FPS.
+        val tierResult = coordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertTrue(tierResult.tierChanged)
+        val constrainedSync = sync(nominal120, arModeActive = false, forceSync = true)
+        assertEquals(30f, constrainedSync.decision.targetFps, 0.01f)
+        assertEquals(30f, appliedRates.last(), 0.01f)
+        assertEquals(
+            RenderPerformanceHintController.targetWorkDurationNanosForFps(30f),
+            targetDurations.last(),
+        )
+
+        // 2. AR mode under OS Power Save Mode + thermal throttling caps to 30 FPS and enables preferPowerEfficiency.
+        val _ = coordinator.updateDeviceTier(DeviceTier.STANDARD)
+        val ecoTelemetry = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(
+                osPowerSaveMode = true,
+                thermalHeadroom = 0.95f,
+                thermalThrottling = true,
+            ),
+        )
+        val ecoSync = sync(ecoTelemetry, arModeActive = true, forceSync = true)
+        assertEquals(30f, ecoSync.decision.targetFps, 0.01f)
+        assertTrue(ecoSync.preferPowerEfficiency)
+        assertTrue(powerEfficiencyStates.last())
+
+        // 3. Per-frame work duration reporting forwards measured workNanos to ADPF.
+        hintController.reportActualWorkDuration(
+            totalDurationNanos = 8_200_000L,
+            cpuDurationNanos = 8_200_000L,
+            gpuDurationNanos = 0L,
+            workPeriodStartTimestampNanos = 987_654_321L,
+            targetFps = coordinator.currentVSyncDecision.targetFps,
+        )
+        assertEquals(listOf(8_200_000L), reportedWorkDurations)
+
+        // 4. Resetting surface applier re-applies hints after surface recreation, and close() tears down ADPF.
+        val countBeforeReset = appliedRates.size
+        applier.reset()
+        applier.applyInternal(
+            surfaceValid = true,
+            sdkInt = 35,
+            decision = ecoSync.decision,
+            onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+            onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+        )
+        assertEquals(countBeforeReset + 1, appliedRates.size)
+
+        hintController.close()
+        assertTrue(sessionClosed)
+    }
+
+    @Test
+    fun resolveArInspectorFramePassPolicyHandlesArPassthroughStartupAndOrbitFallback() {
+        // Active ARCore passthrough with a submitted camera HardwareBuffer uses dual-view compositing.
+        val activeAr = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = true,
+        )
+        assertTrue(activeAr.translucentMainView)
+        assertFalse(activeAr.clearSwapChain)
+        assertEquals(0.0, activeAr.clearAlpha, 1e-6)
+        assertTrue(activeAr.discardBeforeClear)
+        assertTrue(activeAr.renderCameraBackground)
+
+        // AR startup before ARCore session activates clears to opaque black without drawing camera pass.
+        val arStartingSession = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = false,
+            hasSubmittedCameraFrame = false,
+        )
+        assertFalse(arStartingSession.translucentMainView)
+        assertTrue(arStartingSession.clearSwapChain)
+        assertEquals(1.0, arStartingSession.clearAlpha, 1e-6)
+        assertTrue(arStartingSession.discardBeforeClear)
+        assertFalse(arStartingSession.renderCameraBackground)
+
+        // AR session active but before the first camera HardwareBuffer arrives still clears to opaque black.
+        val arAwaitingFirstFrame = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = false,
+        )
+        assertFalse(arAwaitingFirstFrame.translucentMainView)
+        assertTrue(arAwaitingFirstFrame.clearSwapChain)
+        assertEquals(1.0, arAwaitingFirstFrame.clearAlpha, 1e-6)
+        assertTrue(arAwaitingFirstFrame.discardBeforeClear)
+        assertFalse(arAwaitingFirstFrame.renderCameraBackground)
+
+        // 3D orbit studio mode uses opaque blend mode with skybox fill (no swapchain clear, no camera pass).
+        val orbitMode = resolveArInspectorFramePassPolicy(
+            arModeRequested = false,
+            arCoreSessionActive = false,
+            hasSubmittedCameraFrame = false,
+        )
+        assertFalse(orbitMode.translucentMainView)
+        assertFalse(orbitMode.clearSwapChain)
+        assertEquals(1.0, orbitMode.clearAlpha, 1e-6)
+        assertTrue(orbitMode.discardBeforeClear)
+        assertFalse(orbitMode.renderCameraBackground)
+
+        // Fallback to 3D orbit mode always forces opaque blend mode and disables camera pass even if stale flags exist.
+        val fallbackFromAr = resolveArInspectorFramePassPolicy(
+            arModeRequested = false,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = true,
+        )
+        assertEquals(orbitMode, fallbackFromAr)
+    }
+
+    @Test
+    fun executeArSpatialInspectorTrimReclaimsRetiredMaterialsAfterTrimWhileProtectingGridAndBoundsHandles() {
+        data class FakeMaterial(val name: String, val nativeHandle: Long)
+
+        val subjectMaterial = FakeMaterial("subject", nativeHandle = 0x1001L)
+        val gridMaterial = FakeMaterial("grid", nativeHandle = 0x2001L)
+        val boundsMaterial = FakeMaterial("bounds", nativeHandle = 0x3001L)
+
+        val subjectEntities = mutableListOf(101)
+        val gridEntities = mutableListOf(201)
+        var boundsBoxEntity3d = 301
+        val handleByEntity = mapOf(
+            101 to longArrayOf(subjectMaterial.nativeHandle),
+            201 to longArrayOf(gridMaterial.nativeHandle),
+            301 to longArrayOf(boundsMaterial.nativeHandle),
+        )
+
+        val retired = mutableListOf<FakeMaterial>()
+        val destroyed = mutableListOf<FakeMaterial>()
+        val callOrder = mutableListOf<String>()
+
+        fun reclaimUnusedRetiredMaterialsLikeRenderer() {
+            val activeNativeObjects = HashSet<Long>()
+            collectActiveRenderableMaterialHandles(
+                entities = subjectEntities,
+                out = activeNativeObjects,
+                instanceOf = { it },
+                primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+            )
+            collectActiveRenderableMaterialHandles(
+                entities = gridEntities,
+                out = activeNativeObjects,
+                instanceOf = { it },
+                primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+            )
+            if (boundsBoxEntity3d != 0) {
+                collectActiveRenderableMaterialHandles(
+                    entities = listOf(boundsBoxEntity3d),
+                    out = activeNativeObjects,
+                    instanceOf = { it },
+                    primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                    materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+                )
+            }
+            val _ = MaterialRetirementLogic.reclaimUnused(
+                retired = retired,
+                activeNativeObjects = activeNativeObjects,
+                nativeObjectOf = { it.nativeHandle },
+                onDestroy = {
+                    val _ = destroyed.add(it)
+                    true
+                },
+            )
+        }
+
+        val pendingTrim = PendingTrimSignal()
+        val uploadedTextures = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = false)
+        val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
+        val textureLoadQueue = BuildStudioTextureLoadQueue()
+        val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
+        val trimDispatcher = RenderThreadTrimDispatcher(
+            pendingTrim = pendingTrim,
+            postToMain = {},
+            removeFromMain = {},
+            isStarted = { true },
+            isDestroyed = { false },
+            onDrainStopped = {},
+        )
+
+        val result = executeArSpatialInspectorTrim(
+            tier = MemoryTrimTier.AGGRESSIVE,
+            fromStoppedHandler = false,
+            hasVisibleActiveSurface = true,
+            trimCoordinator = trimCoordinator,
+            textureBudgetController = textureBudgetController,
+            textureLoadQueue = textureLoadQueue,
+            trimDispatcher = trimDispatcher,
+            cancelTextureLoad = {},
+            clearSubjectGeometry = {
+                val _ = callOrder.add("clearSubjectGeometry")
+                subjectEntities.clear()
+            },
+            flushAndWait = { true },
+            onBeforeDestroyTexture = {},
+            destroyTexture = {},
+            trimMaterials = { aggressive ->
+                val _ = callOrder.add("trimMaterials:$aggressive")
+                val _ = retired.addAll(listOf(subjectMaterial, gridMaterial, boundsMaterial))
+            },
+            reclaimRetiredMaterials = {
+                val _ = callOrder.add("reclaimRetiredMaterials")
+                reclaimUnusedRetiredMaterialsLikeRenderer()
+            },
+            clearStagingPool = {},
+            releaseScratchBuffers = {},
+            onAggressiveTrimCompleted = {},
+            markSceneGeometryDirty = {},
+            requestActiveFrame = {},
+        )
+
+        assertTrue(result.completed)
+        assertEquals(
+            listOf("clearSubjectGeometry", "trimMaterials:true", "reclaimRetiredMaterials"),
+            callOrder,
+        )
+        assertEquals(listOf(subjectMaterial), destroyed)
+        assertTrue("Live grid material must survive AR inspector trim", gridMaterial in retired)
+        assertTrue("Live bounds box material must survive AR inspector trim", boundsMaterial in retired)
+
+        // Once floor grid and bounds box entities are destroyed, reclamation frees their materials too.
+        gridEntities.clear()
+        boundsBoxEntity3d = 0
+        reclaimUnusedRetiredMaterialsLikeRenderer()
+        assertEquals(listOf(subjectMaterial, gridMaterial, boundsMaterial), destroyed)
+        assertTrue(retired.isEmpty())
+    }
+
+    @Test
+    fun gpuCacheFlushReclaimsDetachedSubjectMaterialsWhileProtectingGridAndBoundsHandles() {
+        data class FakeMaterial(val name: String, val nativeHandle: Long)
+
+        val subjectMaterial = FakeMaterial("subject", nativeHandle = 0x4001L)
+        val gridMaterial = FakeMaterial("grid", nativeHandle = 0x5001L)
+        val boundsMaterial = FakeMaterial("bounds", nativeHandle = 0x6001L)
+
+        val subjectEntities = mutableListOf(111)
+        val gridEntities = mutableListOf(211)
+        val boundsBoxEntity3d = 311
+        val handleByEntity = mapOf(
+            111 to longArrayOf(subjectMaterial.nativeHandle),
+            211 to longArrayOf(gridMaterial.nativeHandle),
+            311 to longArrayOf(boundsMaterial.nativeHandle),
+        )
+
+        val retired = mutableListOf<FakeMaterial>()
+        val destroyed = mutableListOf<FakeMaterial>()
+        val callOrder = mutableListOf<String>()
+
+        val uploadedTextures = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = false)
+        val textureBudgetController = BuildStudioTextureBudgetController(uploadedTextures)
+        val trimCoordinator = BuildStudioTrimCoordinator(textureBudgetController)
+
+        val result = trimCoordinator.executeGpuCacheFlush(
+            flushTextures = true,
+            flushGeometry = true,
+            cancelTextureLoad = {},
+            clearPrimScene = {
+                val _ = callOrder.add("clearSubjectGeometry")
+                subjectEntities.clear()
+            },
+            flushAndWait = { true },
+            onBeforeDestroyTexture = {},
+            destroyTexture = {},
+            trimMaterials = {
+                val _ = callOrder.add("trimMaterials")
+                val _ = retired.addAll(listOf(subjectMaterial, gridMaterial, boundsMaterial))
+            },
+            reclaimRetiredMaterials = {
+                val _ = callOrder.add("reclaimRetiredMaterials")
+                val activeNativeObjects = HashSet<Long>()
+                collectActiveRenderableMaterialHandles(
+                    entities = subjectEntities,
+                    out = activeNativeObjects,
+                    instanceOf = { it },
+                    primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                    materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+                )
+                collectActiveRenderableMaterialHandles(
+                    entities = gridEntities,
+                    out = activeNativeObjects,
+                    instanceOf = { it },
+                    primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                    materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+                )
+                if (boundsBoxEntity3d != 0) {
+                    collectActiveRenderableMaterialHandles(
+                        entities = listOf(boundsBoxEntity3d),
+                        out = activeNativeObjects,
+                        instanceOf = { it },
+                        primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+                        materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+                    )
+                }
+                val _ = MaterialRetirementLogic.reclaimUnused(
+                    retired = retired,
+                    activeNativeObjects = activeNativeObjects,
+                    nativeObjectOf = { it.nativeHandle },
+                    onDestroy = {
+                        val _ = destroyed.add(it)
+                        true
+                    },
+                )
+            },
+            clearStagingPool = {},
+            clearSessionCaches = {},
+            releaseScratchBuffers = {},
+            markSceneGeometryDirty = {},
+            requestActiveFrameIfVisible = {},
+        )
+
+        assertTrue(result.completed)
+        assertEquals(
+            listOf("clearSubjectGeometry", "trimMaterials", "reclaimRetiredMaterials"),
+            callOrder,
+        )
+        assertEquals(listOf(subjectMaterial), destroyed)
+        assertTrue("Live grid material must survive GPU cache flush", gridMaterial in retired)
+        assertTrue("Live bounds box material must survive GPU cache flush", boundsMaterial in retired)
     }
 }

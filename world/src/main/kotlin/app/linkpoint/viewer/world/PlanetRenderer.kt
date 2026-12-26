@@ -13,7 +13,9 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentCameraExposurePlan
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentEngineWorkload
+import app.linkpoint.core.scene.FilamentQualityLevel
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FilamentTaaQualityPlan
 import app.linkpoint.core.scene.ResolvedPbr
@@ -197,6 +199,7 @@ data class PlanetRenderProfile(
     val antiAliasingEnabled: Boolean,
     val temporalDitheringEnabled: Boolean,
     val capTo30Fps: Boolean,
+    val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.HIGH,
 )
 
 /**
@@ -240,8 +243,10 @@ object PlanetRendererConfig {
         thermalTier: ThermalHeadroomTier = ThermalHeadroomTier.NORMAL,
         pictureInPictureMode: Boolean = false,
         postProcessingSupported: Boolean = true,
+        gameMode: AndroidGameMode = AndroidGameMode.UNSUPPORTED,
     ): PlanetRenderProfile {
         val tierDefaults = DeviceTierDefaults.forTier(deviceTier)
+        val effectiveBatteryEco = batterySaverEnabled || gameMode == AndroidGameMode.BATTERY
         val resolutionProfile = WorldRenderOptimization.resolveRenderResolutionProfile(
             dynamicResolutionEnabled = true,
             drawDistanceMeters = tierDefaults.drawDistanceMeters,
@@ -250,11 +255,17 @@ object PlanetRendererConfig {
             pictureInPictureMode = pictureInPictureMode,
             thermalTier = thermalTier,
             deviceTier = deviceTier,
+            gameMode = gameMode,
             dynamicResolutionSupported = postProcessingSupported,
         )
         val reducedQuality = deviceTier == DeviceTier.CONSTRAINED || thermalTier == ThermalHeadroomTier.THROTTLED
+        val bufferAndDithering = FilamentRenderPolicy.resolveViewBufferAndDithering(
+            deviceTier = deviceTier,
+            postProcessingSupported = postProcessingSupported,
+            reducedQuality = effectiveBatteryEco || thermalTier == ThermalHeadroomTier.THROTTLED,
+        )
         val capTo30Fps = deviceTier == DeviceTier.CONSTRAINED ||
-            batterySaverEnabled ||
+            effectiveBatteryEco ||
             thermalTier == ThermalHeadroomTier.THROTTLED ||
             pictureInPictureMode
         return PlanetRenderProfile(
@@ -266,8 +277,9 @@ object PlanetRendererConfig {
             // OpenGL ES renderers, so the planet view renders without them there.
             postProcessingEnabled = postProcessingSupported,
             antiAliasingEnabled = !reducedQuality && postProcessingSupported,
-            temporalDitheringEnabled = !reducedQuality && postProcessingSupported,
+            temporalDitheringEnabled = bufferAndDithering.dithering == FilamentDithering.TEMPORAL,
             capTo30Fps = capTo30Fps,
+            hdrColorBufferQuality = bufferAndDithering.hdrColorBufferQuality,
         )
     }
 
@@ -562,6 +574,7 @@ class PlanetRenderer(
     private var vsyncDirty = true
 
     private var appliedDisplayTelemetry: DisplayPowerTelemetry? = null
+    private var appliedRenderProfile: PlanetRenderProfile? = null
     private var appliedResolutionProfile: WorldRenderOptimization.RenderResolutionProfile? = null
     private var appliedQualityPostOptions: WorldRenderOptimization.QualityPostOptionsProfile? = null
     private var appliedResolvedTaaOptions: FilamentTaaQualityPlan? = null
@@ -746,6 +759,7 @@ class PlanetRenderer(
             thermalTier = powerState.thermalTier,
             pictureInPictureMode = inPip,
             postProcessingSupported = postProcessingSupported,
+            gameMode = powerState.gameMode,
         )
         activeProfile = nextProfile
         val resProfile = if (deviceTier == DeviceTier.CONSTRAINED) {
@@ -783,6 +797,7 @@ class PlanetRenderer(
             effectiveBatterySaver = effectiveBatterySaver,
         )
         if (!viewQualityDirty &&
+            appliedRenderProfile == nextProfile &&
             appliedResolutionProfile == resProfile &&
             appliedQualityPostOptions == qualityPost &&
             appliedColorGradingProfile == colorGradingProfile
@@ -790,16 +805,22 @@ class PlanetRenderer(
             return
         }
         viewQualityDirty = false
+        appliedRenderProfile = nextProfile
         appliedResolutionProfile = resProfile
         appliedQualityPostOptions = qualityPost
         appliedColorGradingProfile = colorGradingProfile
 
         view.isPostProcessingEnabled = nextProfile.postProcessingEnabled
-        view.dithering = if (colorGradingProfile.temporalDitheringEnabled && nextProfile.temporalDitheringEnabled) {
-            View.Dithering.TEMPORAL
+        val effectiveDithering = if (colorGradingProfile.temporalDitheringEnabled && nextProfile.temporalDitheringEnabled) {
+            FilamentDithering.TEMPORAL
         } else {
-            View.Dithering.NONE
+            FilamentDithering.NONE
         }
+        applyFilamentViewBufferAndDithering(
+            view = view,
+            hdrColorBufferQuality = nextProfile.hdrColorBufferQuality,
+            dithering = effectiveDithering,
+        )
         view.antiAliasing = if (qualityPost.fxaaEnabled && nextProfile.antiAliasingEnabled) {
             View.AntiAliasing.FXAA
         } else {
@@ -999,17 +1020,26 @@ class PlanetRenderer(
 
     override fun attachSurface(surfaceView: SurfaceView) {
         if (destroyed) return
-        val previous = attachedSurface
-        if (previous != null && previous !== surfaceView) {
-            previous.holder.removeCallback(this)
-            if (attachedHolder === previous.holder) {
+        SurfaceCallbackPolicy.attach(
+            previousSurface = attachedSurface,
+            newSurface = surfaceView,
+            holderOf = { it.holder },
+            removeCallback = { it.removeCallback(this) },
+            addCallback = { it.addCallback(this) },
+            onReplaceSurface = {
+                started = false
+                displayPowerMonitor.stop()
+                Choreographer.getInstance().removeFrameCallback(this)
+                surfaceFrameRateApplier.reset()
                 attachedHolder = null
-            }
-        }
-        attachedSurface = surfaceView
-        displayPowerMonitor.updateDisplay(surfaceView.display)
-        vsyncDirty = true
-        surfaceView.holder.addCallback(this)
+                swapChainCoordinator.onSurfaceDestroyed()
+            },
+            onAttachSurface = { nextSurfaceView ->
+                attachedSurface = nextSurfaceView
+                displayPowerMonitor.updateDisplay(nextSurfaceView.display)
+                vsyncDirty = true
+            },
+        )
     }
 
     override fun updateDisplay(display: Display?) {
@@ -1021,7 +1051,8 @@ class PlanetRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (destroyed || !holder.surface.isValid) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (!holder.surface.isValid) return
         attachedHolder = holder
         started = true
         displayPowerMonitor.start(attachedSurface?.display)
@@ -1036,7 +1067,7 @@ class PlanetRenderer(
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         val view = this.view ?: return
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
@@ -1048,11 +1079,12 @@ class PlanetRenderer(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         started = false
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)
         surfaceFrameRateApplier.reset()
+        attachedHolder = null
         swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
     }

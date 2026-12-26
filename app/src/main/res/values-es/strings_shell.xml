@@ -111,6 +111,7 @@
     <string name="dest_grid_console_empty_all_severities_off">Todos los filtros de gravedad están desactivados. Activa un nivel o borra los filtros para ver los registros almacenados.</string>
     <string name="dest_grid_console_empty_filter_no_match">Ningún registro almacenado coincide con los filtros activos de gravedad y búsqueda.</string>
     <string name="dest_grid_console_empty_query_no_match">Ningún registro almacenado coincide con \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">Sin registros de telemetría</string>
     <string name="dest_grid_console_errors_count">ERRORES: %1$d</string>
     <string name="dest_grid_console_errors_empty">No se registran entradas de telemetría de error.</string>
     <string name="dest_grid_console_export_create_failed">MediaStore rechazó crear %1$s en Descargas.</string>
@@ -118,6 +119,7 @@
     <string name="dest_grid_console_export_unknown_error">Error desconocido</string>
     <string name="dest_grid_console_filter_label">Registros de telemetría filtrante</string>
     <string name="dest_grid_console_info_count">INFO: %1$d</string>
+    <string name="dest_grid_console_no_match_title">Sin registros coincidentes</string>
     <string name="dest_grid_console_pause">PAUSAR</string>
     <string name="dest_grid_console_resume">REANUDAR</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -756,7 +758,7 @@
     <string name="offline_outbox_banner_title">Bandeja de salida lista</string>
     <string name="offline_outbox_build_dialog_edit_title">Editar construcción en cola</string>
     <string name="offline_outbox_build_fee_cap_label">Límite de tarifa aprobado (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Sobrescribir cambios remotos si hay conflicto</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Última tarifa de subida cotizada: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Subir texturas y materiales PBR incluidos</string>
     <string name="offline_outbox_compose_notecard">Nuevo borrador de nota</string>
     <string name="offline_outbox_discard_confirm_body">Este elemento en cola se eliminará permanentemente de tu bandeja de salida sin conexión.</string>
@@ -809,8 +811,10 @@
     <string name="offline_outbox_status_syncing">Sincronizando…</string>
     <string name="offline_outbox_sync_error_build_conflict">Los cambios remotos en el mundo entran en conflicto con esta construcción.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Las tarifas superan tu límite L$ aprobado. Edita el elemento para aprobar.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Las tarifas de subida (L$%1$d) superan tu límite de L$ aprobado. Edita el elemento en cola para aprobarlo.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">No se pudo leer el archivo .pfs en cola.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Sincronización interrumpida. Reintenta para reanudar sin duplicar prims.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">No estás en la parcela de destino para esta construcción en cola.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Los permisos de parcela, impacto de terreno o RLVa bloquearon esta construcción.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">No estás en la región objetivo para esta construcción.</string>
     <string name="offline_outbox_sync_error_generic">Error al sincronizar. Inténtalo de nuevo cuando la conexión sea estable.</string>
@@ -1550,9 +1554,14 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_dest_oar_import_failed">Error al importar OAR: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">No se pudo abrir el archivo OAR seleccionado</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="one">Importado %1$d prim (%2$d entradas de archivo) desde %3$s.</item>
-        <item quantity="many">Importados %1$d prims (%2$d entradas de archivo) desde %3$s.</item>
-        <item quantity="other">Importados %1$d prims (%2$d entradas de archivo) desde %3$s.</item>
+        <item quantity="one">Importado %1$d prim (%2$d recursos cargados) desde %3$s.</item>
+        <item quantity="many">Importados %1$d prims (%2$d recursos cargados) desde %3$s.</item>
+        <item quantity="other">Importados %1$d prims (%2$d recursos cargados) desde %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="one">Importado %1$d prim (%2$d recursos cargados, %3$d omitidos) desde %4$s.</item>
+        <item quantity="many">Importados %1$d prims (%2$d recursos cargados, %3$d omitidos) desde %4$s.</item>
+        <item quantity="other">Importados %1$d prims (%2$d recursos cargados, %3$d omitidos) desde %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">El archivo supera el límite de %1$s entradas de este dispositivo.</string>
     <string name="shell_dest_oar_limit_entry_size">Una entrada del archivo supera el límite de tamaño de archivo de %1$s de este dispositivo.</string>
@@ -1908,7 +1917,9 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_badge_new">NUEVO</string>
     <string name="shell_notification_bell_do_not_disturb_cd">No molestar activado</string>
     <string name="shell_notification_bell_security_warning_cd">advertencia de seguridad pendiente</string>
-    <string name="shell_notification_center_accept">Aceptar</string>
+    <string name="shell_notification_center_accept_friend">Aceptar amistad</string>
+    <string name="shell_notification_center_accept_item">Aceptar objeto</string>
+    <string name="shell_notification_center_accept_teleport">Aceptar teletransporte</string>
     <string name="shell_notification_center_blocked_unsafe_link">Enlace inseguro bloqueado: %1$s</string>
     <string name="shell_notification_center_call_back">Devolver llamada</string>
     <string name="shell_notification_center_clear_read">Leo claro</string>
@@ -1924,17 +1935,22 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_do_not_disturb">No te molestes</string>
     <string name="shell_notification_center_from">De: %1$s</string>
     <string name="shell_notification_center_grant">Conceder</string>
+    <string name="shell_notification_center_join_chat">Unirse al chat</string>
+    <string name="shell_notification_center_join_group">Unirse al grupo</string>
     <string name="shell_notification_center_mark_all_read">Marcar todo como leído</string>
     <string name="shell_notification_center_no_notifications_in">No notificaciones en %1$s</string>
     <string name="shell_notification_center_notifications">Notificaciones</string>
     <string name="shell_notification_center_ok">OK</string>
     <string name="shell_notification_center_open_external_web_link">¿Abrir enlace web externo?</string>
+    <string name="shell_notification_center_open_group_chat">Abrir chat de grupo</string>
     <string name="shell_notification_center_open_link">Enlace abierto</string>
     <string name="shell_notification_center_owner">%1$s · Propietario: %2$s</string>
     <string name="shell_notification_center_requested">Solicitado: %1$s</string>
     <string name="shell_notification_center_response">Respuesta</string>
+    <string name="shell_notification_center_send_teleport">Enviar teletransporte</string>
     <string name="shell_notification_center_show_all">Mostrar todo</string>
     <string name="shell_notification_center_submit">Enviar</string>
+    <string name="shell_notification_center_teleport_now">Teletransportarse ahora</string>
     <string name="shell_notification_center_this_link_will_open_in">Este enlace se abrirá en el navegador de dispositivo fuera de Linkpoint. Verifique el host antes de continuar.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Abrir pantalla completa de avisos</string>
     <string name="shell_notification_hub_empty_im">No hay avisos sociales ni accionables</string>
