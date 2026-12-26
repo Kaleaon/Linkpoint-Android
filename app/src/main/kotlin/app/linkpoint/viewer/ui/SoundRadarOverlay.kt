@@ -95,11 +95,12 @@ import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
+import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.consumeModalSurfaceTaps
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
@@ -1397,7 +1398,7 @@ internal fun SoundRadarOverlayContent(
 }
 
 @Composable
-private fun SoundRadarQuickMutePopover(
+internal fun SoundRadarQuickMutePopover(
     blip: SoundRadarBlip,
     sourceKey: UUID,
     overrides: SoundSourceOverrides,
@@ -1437,7 +1438,8 @@ private fun SoundRadarQuickMutePopover(
         "$gainPercent%"
     }
 
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         modifier = modifier
             .consumeModalSurfaceTaps()
             .testTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG),

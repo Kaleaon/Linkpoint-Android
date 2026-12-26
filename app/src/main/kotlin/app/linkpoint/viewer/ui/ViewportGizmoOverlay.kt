@@ -263,7 +263,7 @@ internal fun ViewportGizmoOverlay(
             val targetX = state.pivotScreenX
             val targetY = (state.pivotScreenY - badgeOffsetYPx).coerceAtLeast(safeTopPx + marginPx)
             ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                 modifier = Modifier
                     .clampedFloatingBadgeLayout(
                         targetX = targetX,
@@ -304,7 +304,7 @@ internal fun ViewportGizmoOverlay(
                     deltaZLabel,
                 )
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     modifier = Modifier
                         .clampedFloatingBadgeLayout(
                             targetX = ruler.midpointScreenX,
@@ -343,7 +343,7 @@ internal fun ViewportGizmoOverlay(
             } else if (ruler != null && !ruler.hasSegment && ruler.pointA != null && deltaText == null) {
                 val pinA = ruler.pointA!!
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                     modifier = Modifier
                         .clampedFloatingBadgeLayout(
                             targetX = pinA.screenX,
@@ -385,7 +385,7 @@ internal fun ViewportGizmoOverlay(
                         gapFormatted,
                     )
                     ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         modifier = Modifier
                             .clampedFloatingBadgeLayout(
                                 targetX = span.midpointScreenX,
@@ -427,7 +427,7 @@ internal fun ViewportGizmoOverlay(
                         targetHeightFormatted
                     }
                     ThemedSurface(
-                        role = ThemedSurfaceRole.BADGE,
+                        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
                         modifier = Modifier
                             .clampedFloatingBadgeLayout(
                                 targetX = silhouette.headScreenX,

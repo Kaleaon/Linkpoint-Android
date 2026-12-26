@@ -43,7 +43,6 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -354,10 +353,10 @@ internal fun SafeArrivalHudBanner(
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
 
-    ThemedCard(
+    ThemedSurface(
+        role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
         containerColor = cs.secondaryContainer,
         contentColor = cs.onSecondaryContainer,
-        accentBarColor = cs.primary,
         contentPadding = PaddingValues(
             horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
             vertical = density.listSpacing,
