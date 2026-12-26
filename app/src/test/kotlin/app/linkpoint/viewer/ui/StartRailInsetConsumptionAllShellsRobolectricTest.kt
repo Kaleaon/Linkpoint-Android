@@ -477,6 +477,5 @@ class StartRailInsetConsumptionAllShellsRobolectricTest {
     private companion object {
         val START_INSET_DP = 40.dp
         val SINGLE_INSET_RANGE = 38.dp..44.dp
-        val ZERO_DELTA_RANGE = (-1).dp..1.dp
     }
 }

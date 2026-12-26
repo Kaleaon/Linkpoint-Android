@@ -1073,7 +1073,7 @@ class ViewerSession(
     val parcelPropertiesRevision: StateFlow<Long> = _parcelPropertiesRevision
     internal val _parcelOverlay = MutableStateFlow(ParcelOverlayGrid.EMPTY)
 
-    /** Assembled 64x64 (4m cell) region parcel overlay from inbound `ParcelOverlay` (High 24) packets. */
+    /** Assembled 64x64 (4m cell) region parcel overlay from inbound `ParcelOverlay` (Low 196) packets. */
     val parcelOverlay: StateFlow<ParcelOverlayGrid> = _parcelOverlay
     internal val parcelPropertiesRequestSeq = AtomicInteger(1)
 
@@ -1854,7 +1854,7 @@ class ViewerSession(
         SynchronizedLruMap<Pair<UUID, UUID>, ScriptRunStatus>(tierDefaults.scriptRunningStatesCacheCap)
     internal val _scriptRunningStates = MutableStateFlow<Map<Pair<UUID, UUID>, ScriptRunStatus>>(emptyMap())
 
-    /** Runtime state (`ScriptRunningReply`, Low 245) keyed by `(objectId, itemId)`. */
+    /** Runtime state (`ScriptRunningReply`, Low 244) keyed by `(objectId, itemId)`. */
     val scriptRunningStates: StateFlow<Map<Pair<UUID, UUID>, ScriptRunStatus>> = _scriptRunningStates
     internal val _estateCovenant = MutableStateFlow<EstateCovenantInfo?>(null)
     val estateCovenant: StateFlow<EstateCovenantInfo?> = _estateCovenant

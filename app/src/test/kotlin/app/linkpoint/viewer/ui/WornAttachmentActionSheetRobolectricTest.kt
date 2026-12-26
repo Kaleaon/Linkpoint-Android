@@ -697,6 +697,7 @@ class WornAttachmentActionSheetRobolectricTest {
             host.session.setRlvaEnabled(false)
             host.rlvaEnabled.value = false
             setStateFlow(host.session, "_rlvaRestrictions", emptyList<RlvaRestriction>())
+            setWornAttachmentIds(host.session, emptySet())
             host.session.scene.clear()
         }
     }

@@ -169,6 +169,16 @@ class PeopleHubAndBadgesTest {
     }
 
     @Test
+    fun friendAndContactActionsOmitNullAgentButKeepNonzeroIds() {
+        val nil = UUID(0L, 0L)
+        val resident = UUID(0L, 1L)
+        assertNull(personIdTestTag("friend_more", nil))
+        assertNull(contactIdTestTag("contact_im", nil.toString()))
+        assertEquals("friend_more_$resident", personIdTestTag("friend_more", resident))
+        assertEquals("contact_im_$resident", contactIdTestTag("contact_im", resident.toString()))
+    }
+
+    @Test
     fun compactFriendsRowUsesOverflowSheetAndContactsHasImButton() {
         val peopleSrc = File(uiDir(), "ui/PeopleScreens.kt").readText()
         val moreSrc = File(uiDir(), "ui/ContactsScreen.kt").readText()
