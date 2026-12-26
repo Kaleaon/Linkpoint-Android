@@ -110,10 +110,9 @@ internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
  * explicit height a caller asks for or density token a look supplies;
  * a larger explicit height or density token still wins.
  */
-internal fun segmentedTabMinTouchHeight(densityMinTouchTarget: Dp, explicitHeight: Dp?): Dp =
-    densityMinTouchTarget
-        .coerceAtLeast(48.dp)
-        .let { floored -> explicitHeight?.let { floored.coerceAtLeast(it) } ?: floored }
+internal fun segmentedTabMinTouchHeight(densityMinTouchTarget: Dp, explicitHeight: Dp?): Dp = densityMinTouchTarget
+    .coerceAtLeast(48.dp)
+    .let { floored -> explicitHeight?.let { floored.coerceAtLeast(it) } ?: floored }
 
 internal fun shouldScrollSegmentedSubViewBar(
     entryCount: Int,
