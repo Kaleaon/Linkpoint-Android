@@ -11,6 +11,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
+import java.io.IOException
 import java.util.UUID
 import java.util.zip.GZIPOutputStream
 
@@ -102,6 +103,38 @@ class OpenSimTarArchiveTest {
                 entry.skip()
             }
         }
+    }
+
+    @Test
+    fun `strict reader requires complete end marker validates gzip footer and bounds record padding`() {
+        val writer = OpenSimTarArchive.TarWriter()
+        writer.add("file.txt", "payload".toByteArray())
+        val complete = writer.finish()
+        val entries = complete.copyOf(complete.size - 1024)
+        for (padding in listOf(512, 1024, 4096)) {
+            val names = ArrayList<String>()
+            readEntries(gzip(entries + ByteArray(padding)), maxTotalDecompressedBytes = Long.MAX_VALUE, strictEof = true) { entry ->
+                names += entry.name
+                entry.skip()
+            }
+            assertEquals(listOf("file.txt"), names)
+        }
+        for (padding in listOf(0, 511)) {
+            assertThrows(EOFException::class.java) {
+                readEntries(gzip(entries + ByteArray(padding)), strictEof = true) { it.skip() }
+            }
+        }
+        val gz = gzip(complete)
+        val badCrc = gz.copyOf().apply { this[size - 8] = (this[size - 8].toInt() xor 1).toByte() }
+        for (malformed in listOf(badCrc, gz.copyOf(gz.size - 4), gzip(complete + byteArrayOf(1)))) {
+            assertThrows(IOException::class.java) {
+                readEntries(malformed, strictEof = true) { it.skip() }
+            }
+        }
+        val limit = assertThrows(TestLimitException::class.java) {
+            readEntries(gz, maxTotalDecompressedBytes = (entries.size + 512).toLong(), strictEof = true) { it.skip() }
+        }
+        assertEquals("MAX_BYTES", limit.kind)
     }
 
     @Test

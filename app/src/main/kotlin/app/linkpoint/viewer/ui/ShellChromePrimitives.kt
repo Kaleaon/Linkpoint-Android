@@ -3142,7 +3142,7 @@ internal fun ShellVerticalRailItemContent(
                 // Badge sits at the icon's top-end; shift badged icons start-ward so
                 // the badge clears the centered label below at enlarged font scales.
                 modifier = if (badgeCount > 0) {
-                    iconModifier.offset(x = (-17).dp)
+                    iconModifier.offset(x = if (LocalLayoutDirection.current == LayoutDirection.Rtl) 17.dp else (-17).dp)
                 } else {
                     iconModifier
                 },
@@ -3222,7 +3222,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
                 )
                 .heightIn(min = itemHeight)
                 .widthIn(min = 56.dp)
-                .padding(horizontal = LocalLinkpointDensity.current.microSpacing.coerceAtMost(4.dp)),
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing.coerceAtMost(4.dp)), // guardrail-allow-literal-padding: rail indicator inset capped at 4dp optical offset so compressed rail glyphs stay centred
         ) {
             ShellVerticalRailItemColumn(
                 isCompressed = true,

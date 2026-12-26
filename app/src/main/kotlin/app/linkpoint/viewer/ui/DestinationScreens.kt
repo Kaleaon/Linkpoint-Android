@@ -130,23 +130,6 @@ import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/**
- * Pure helper computing clamped `[0f, 1f]` prim usage ratio for [ParcelAdminScreen].
- */
-internal fun computePrimUsageFraction(totalPrims: Int?, maxPrims: Int?): Float {
-    if (totalPrims == null || maxPrims == null || maxPrims <= 0) return 0f
-    return (totalPrims.toFloat() / maxPrims.toFloat()).coerceIn(0f, 1f)
-}
-
-/**
- * Pure helper computing remaining prim capacity clamped at zero for [ParcelAdminScreen],
- * or `null` when either [totalPrims] or [maxPrims] is unavailable.
- */
-internal fun computeRemainingPrims(totalPrims: Int?, maxPrims: Int?): Int? {
-    if (totalPrims == null || maxPrims == null) return null
-    return (maxPrims - totalPrims).coerceAtLeast(0)
-}
-
 internal fun filterTransactionNotices(
     notices: List<PaymentNotice>,
     subViewId: String,
@@ -2771,7 +2754,7 @@ fun GridConsoleScreen(
                         val formattedTime = GridConsoleLogic.formatDisplayTimestamp(log.timestamp)
                         val messageBody = "${log.message}${log.details?.let { " $it" } ?: ""}"
                         val monoLabelStyle = MaterialTheme.typography.labelSmall.copy(fontFamily = monoFontFamily)
-                        val rowHorizontalPadding = LocalLinkpointDensity.current.listSpacing
+                        val rowDensity = LocalLinkpointDensity.current
                         val stackMessageBelow = currentEffectiveFontScale() >= 1.5f
 
                         Column(
@@ -2782,17 +2765,17 @@ fun GridConsoleScreen(
                             BoxWithConstraints(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = rowHorizontalPadding, vertical = 6.dp),
+                                    .padding(horizontal = rowDensity.listSpacing, vertical = 6.dp),
                             ) {
                                 val useStackedLayout = stackMessageBelow || maxWidth < 300.dp
                                 if (useStackedLayout) {
                                     Column(
                                         modifier = Modifier.fillMaxWidth(),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                        verticalArrangement = Arrangement.spacedBy(rowDensity.microSpacing),
                                     ) {
                                         Row(
                                             modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
                                             verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             if (formattedTime.isNotEmpty()) {
@@ -2833,7 +2816,7 @@ fun GridConsoleScreen(
                                 } else {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(rowDensity.itemSpacing),
                                         verticalAlignment = Alignment.Top,
                                     ) {
                                         if (formattedTime.isNotEmpty()) {

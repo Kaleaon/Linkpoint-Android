@@ -447,8 +447,8 @@ internal fun resolveWorldHudFoldableSafePaneMetrics(
     )
 }
 
-internal const val WORLD_CHAT_BAR_BASE_NON_COMPACT_BUTTON_COUNT: Int = 5
-internal const val WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT: Int = 6
+internal const val WORLD_CHAT_BAR_BASE_NON_COMPACT_BUTTON_COUNT: Int = 6
+internal const val WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT: Int = 7
 internal val WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING: Dp = 4.dp
 internal val WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING: Dp = 4.dp
 internal val WORLD_CHAT_BAR_ESTIMATED_CHANNEL_BADGE_BASE_WIDTH: Dp = 44.dp
@@ -457,7 +457,7 @@ internal val WORLD_CHAT_BAR_RETRO_INPUT_WELL_CHROME_WIDTH: Dp = 12.dp
 
 /**
  * Returns the number of interactive buttons rendered directly in the non-compact single-row
- * [WorldChatBar] layout (5 base buttons: history, range, translate, roleplay, send; plus optional
+ * [WorldChatBar] layout (6 base buttons: history, range, emoji, translate, roleplay, send; plus optional
  * voice dictation and sent-history recall triggers).
  */
 internal fun computeNonCompactChatBarButtonCount(
