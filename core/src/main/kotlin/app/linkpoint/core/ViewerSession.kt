@@ -4477,7 +4477,6 @@ class ViewerSession(
 
     internal fun scheduleRegionTransitionAttachmentReconcile(epoch: Long) = groupNotecardHandler.scheduleRegionTransitionAttachmentReconcile(epoch)
     internal fun applyTransitionReconcileOutcome(outcome: AttachmentStateReconciler.TransitionReconcileResult) = groupNotecardHandler.applyTransitionReconcileOutcome(outcome)
-    internal fun flushDeferredCofRemovals(additionalItemIds: Set<UUID> = emptySet()) = groupNotecardHandler.flushDeferredCofRemovals(additionalItemIds)
 
     @JvmName("reconcileAttachmentLifecycle")
     internal fun reconcileAttachmentLifecycle() = groupNotecardHandler.reconcileAttachmentLifecycle()

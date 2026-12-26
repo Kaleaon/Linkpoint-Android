@@ -1571,7 +1571,7 @@ internal class ViewerSessionGroupNotecardHandler(
             !transportRecoveryCoordinator.isActive
     }
 
-    private fun canMutateCofFromSimulatorLifecycle(): Boolean = with(session) {
+    internal fun canMutateCofFromSimulatorLifecycle(): Boolean = with(session) {
         canProcessSimulatorAttachmentLifecycle() &&
             !attachmentStateReconciler.hasActiveRegionTransition()
     }
@@ -1608,52 +1608,6 @@ internal class ViewerSessionGroupNotecardHandler(
                 }
             }
             flushDeferredCofRemovals(outcome.cofRemovalItemIds)
-        }
-    }
-
-    fun flushDeferredCofRemovals(additionalItemIds: Set<UUID> = emptySet()) {
-        with(session) {
-            if (additionalItemIds.isNotEmpty()) {
-                attachmentStateReconciler.enqueueDeferredCofRemovals(additionalItemIds)
-            }
-            if (!attachmentStateReconciler.hasPendingDeferredCofRemovals()) return
-            if (!canMutateCofFromSimulatorLifecycle()) return
-            val cofId = currentOutfitFolderId() ?: return
-            val candidateItemIds = attachmentStateReconciler.drainDeferredCofRemovals()
-            if (candidateItemIds.isEmpty()) return
-
-            val inv = _inventory.value
-            val cofLoaded = cofId in inv.loaded
-            val selfLocalId = agentIdBacking?.let { scene.findByFullId(it)?.localId }
-            val wornIds = attachmentStateReconciler.snapshotAttachedItemIds()
-            val visited = HashSet<UUID>()
-            val cofIdsToRemove = LinkedHashSet<UUID>()
-            for (itemId in candidateItemIds) {
-                if (itemId in visited) continue
-                val expanded = expandAttachmentItemIds(setOf(itemId))
-                visited.addAll(expanded)
-                val stillWorn = expanded.any { id ->
-                    id in wornIds ||
-                        (
-                            selfLocalId != null &&
-                                scene.findByAttachItemId(id, ownerLocalId = selfLocalId)?.let { obj ->
-                                    !obj.isTemporaryOnRez && obj.parentId == selfLocalId && obj.attachmentPoint > 0
-                                } == true
-                            )
-                }
-                if (stillWorn) continue
-                val alreadyRemovedOptimistically = expanded.any {
-                    attachmentStateReconciler.consumeOptimisticCofRemoval(it)
-                }
-                if (!alreadyRemovedOptimistically && (!cofLoaded || expanded.any { isItemLinkedInCof(cofId, it) })) {
-                    cofIdsToRemove.addAll(expanded)
-                }
-            }
-            if (cofIdsToRemove.isNotEmpty()) {
-                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                    val _ = cofCoordinator.removeLinksMatching(cofId, cofIdsToRemove)
-                }
-            }
         }
     }
 

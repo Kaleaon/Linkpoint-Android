@@ -1097,44 +1097,10 @@ internal class ViewerSessionTeleportHandler(
                     _rlvaRestrictions.value = rlva.activeRestrictions()
                     _rlvaVisionSphere.value = rlva.visionSphereState()
                 }
-                resetObjectMetadataState(clearKnownNames = false)
-                requestedObjectProps.clear()
-                clearTaskInventoryCaches()
-                heightmap.clear()
-                _terrainVersion.value = heightmap.version
-                clearParcelOverlayState()
-                _nearby.value = emptyList()
-                clearLocalTypingPeers()
-                coarse = null
-                radarPresenceTracker.reset()
-                lastFetchedMediaVersion.clear()
-                mediaFetchJobs.values.forEach { it.cancel() }
-                mediaFetchJobs.clear()
-                mediaFetchCooldownUntil.clear()
-                _waterPrims.value = emptyMap()
-                waterPrimTracker.clear()
-                _parcel.value = null
-                _parcelOverlay.value = ParcelOverlayGrid.EMPTY
-                _parcelMedia.value = null
-                _estateCovenant.value = null
-                _estateAccess.value = EstateAccessState()
-                _estateSettings.value = EstateSettingsState()
-                _telehubState.value = TelehubState()
-                pathfindingHandler.reset()
-                clearLandStatState()
-                _parcelAllowsFly.value = true
-                _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
-                if (isRegionCrossing) {
-                    retainFollowCamObjects(survivingFollowCamIds)
-                } else {
-                    clearScriptControlState()
-                    clearFollowCamState()
-                }
-                _cameraConstraintPlane.value = null
-                mediaImpls.clear()
-                clearMediaFrameQueue()
-                clearGroupSessionReadiness()
-                resetInventoryRepository()
+                resetTransientRegionStateForEntry(
+                    isRegionCrossing = isRegionCrossing,
+                    survivingFollowCamIds = survivingFollowCamIds,
+                )
 
                 if (initialPosition != null && initialPosition.size >= 3) {
                     _agentPosition.value = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
