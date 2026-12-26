@@ -1185,23 +1185,35 @@ fun BodyShapeStudioSheet(
             localExpanded = !localExpanded
         }
     }
+    val draftState by host.appearanceDraft.state.collectAsStateWithLifecycle()
+    val syncState by host.session.appearanceSyncState.collectAsStateWithLifecycle()
+    val saveActive by host.session.appearanceSaveActive.collectAsStateWithLifecycle()
+    val hasUnsavedShapeEdits = !syncState.isActive && !saveActive && draftState.hasDirtyLayerInSlot(WearableType.SHAPE)
     var showDiscardConfirm by remember { mutableStateOf(false) }
-    val requestClose = {
+    val canDismissNow: () -> Boolean = {
         // Read live state at click time, not the composition snapshot:
         // the discard guard must reflect the draft as it stands when
-        // the resident taps close, even if a recomposition is pending.
+        // the resident triggers dismiss, even if a recomposition is pending.
         // Active session-scoped saves continue in the background so closing
         // the sheet does not abort the grid upload or prompt to discard.
         when {
             host.session.appearanceSyncState.value.isActive || host.session.appearanceSaveActive.value ->
-                onClose()
+                true
 
-            host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE) ->
+            host.appearanceDraft.state.value.hasDirtyLayerInSlot(WearableType.SHAPE) -> {
                 showDiscardConfirm = true
+                false
+            }
 
-            else -> onClose()
+            else -> true
         }
     }
+    val requestClose: () -> Unit = {
+        if (canDismissNow()) {
+            onClose()
+        }
+    }
+    RegisterDockedToolDismissGuard(canDismissNow)
     val sheetModifier = if (expanded) {
         modifier
             .fillMaxWidth()
@@ -1221,6 +1233,9 @@ fun BodyShapeStudioSheet(
         closeContentDescription = stringResource(R.string.settings_outfits_appearance_close_sheet),
         showBody = expanded,
         headerActions = {
+            if (hasUnsavedShapeEdits) {
+                StudioUnsavedEditsBadge(testTag = "shape_sheet_unsaved_indicator")
+            }
             ThemedToolPanelCollapseButton(
                 collapsed = !expanded,
                 onToggle = toggleExpanded,
