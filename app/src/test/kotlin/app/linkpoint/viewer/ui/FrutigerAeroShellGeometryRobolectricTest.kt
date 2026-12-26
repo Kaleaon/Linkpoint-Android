@@ -28,6 +28,8 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -35,7 +37,9 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -53,9 +57,29 @@ class FrutigerAeroShellGeometryRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private var previousSessionState: ConnectionState? = null
+
     @Before
     fun configureViewportQualifiers() {
         RuntimeEnvironment.setQualifiers("w1280dp-h800dp-land")
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        val stateFlow = sessionStateFlow(host.session)
+        previousSessionState = stateFlow.value
+        stateFlow.value = ConnectionState.CONNECTED
+    }
+
+    @After
+    fun restoreSessionState() {
+        val prev = previousSessionState ?: return
+        sessionStateFlow(testHost().session).value = prev
+        previousSessionState = null
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun sessionStateFlow(session: ViewerSession): MutableStateFlow<ConnectionState> {
+        val field = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        return field.get(session) as MutableStateFlow<ConnectionState>
     }
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host

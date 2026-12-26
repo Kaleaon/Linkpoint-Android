@@ -2342,6 +2342,8 @@
     </plurals>
     <string name="script_dialog_recording_empty_hint">Tippe auf Schaltflächen dieses Objekts, um Schritte aufzuzeichnen.</string>
     <string name="script_dialog_recording_stop_save">Stoppen &amp; Speichern (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">Makro %1$s ausführen</string>
+    <string name="script_dialog_select_button_cd">%1$s auswählen</string>
     <string name="script_dialog_shortcuts_heading">Kurzbefehle für dieses Objekt</string>
     <string name="script_dialog_tab_active">Aktiv</string>
     <string name="script_dialog_tab_history">Verlauf (%1$d)</string>

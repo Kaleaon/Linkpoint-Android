@@ -2706,6 +2706,8 @@
     </plurals>
     <string name="script_dialog_recording_empty_hint">اضغط على الأزرار في هذا الكائن لالتقاط الخطوات.</string>
     <string name="script_dialog_recording_stop_save">إيقاف وحفظ (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">تشغيل الماكرو %1$s</string>
+    <string name="script_dialog_select_button_cd">اختيار %1$s</string>
     <string name="script_dialog_shortcuts_heading">اختصارات لهذا الكائن</string>
     <string name="script_dialog_tab_active">نشط</string>
     <string name="script_dialog_tab_history">السجل (%1$d)</string>

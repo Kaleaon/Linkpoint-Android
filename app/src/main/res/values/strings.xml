@@ -2347,6 +2347,8 @@
     </plurals>
     <string name="script_dialog_recording_empty_hint">Tap buttons on this object to capture steps.</string>
     <string name="script_dialog_recording_stop_save">Stop &amp; Save (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">Run macro %1$s</string>
+    <string name="script_dialog_select_button_cd">Select %1$s</string>
     <string name="script_dialog_shortcuts_heading">Shortcuts for this object</string>
     <string name="script_dialog_tab_active">Active</string>
     <string name="script_dialog_tab_history">History (%1$d)</string>
