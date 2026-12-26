@@ -2757,6 +2757,198 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun shouldShowHudMacroStripDecouplesLiveContentFromEditModePlaceholder() {
+        // Live macro strip stays hidden when toggled off or when no macros/record mode exist,
+        // even during 2D layout editing.
+        assertFalse(
+            shouldShowHudMacroStrip(
+                zenMode = false,
+                anyOverlayOpen = false,
+                hudLoupeActive = false,
+                hudMacroStripVisible = false,
+                hasMacros = true,
+                recordModeEnabled = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStrip(
+                zenMode = false,
+                anyOverlayOpen = false,
+                hudLoupeActive = false,
+                hudMacroStripVisible = true,
+                hasMacros = false,
+                recordModeEnabled = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+
+        // Placeholder mounts in edit mode when suppression guards allow it.
+        assertTrue(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = false,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = true,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = true,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.LEFT_THUMB,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+                activeToolPresentationMode = WorldToolPresentationMode.DOCKED_VIEWPORT,
+            ),
+        )
+    }
+
+    @Test
+    fun isSecondary2dClusterActiveForLayoutRespectsEditModeEligibilityAndSuppression() {
+        // Inactive secondary clusters stay active during edit mode when eligible.
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                desktopCameraHudEditEligible = true,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                desktopCameraHudEditEligible = false,
+            ),
+        )
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.MACRO_STRIP,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.MACRO_STRIP,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                imeVisible = true,
+            ),
+        )
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                voiceCaptionsSupported = true,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                voiceCaptionsSupported = false,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                camControlsExpanded = true,
+                voiceCaptionsSupported = true,
+            ),
+        )
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.HOP_ITINERARY,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+            ),
+        )
+
+        // DOCKED_VIEWPORT suppresses all secondary placeholders in edit mode.
+        for (clusterId in listOf(
+            Hud2dClusterId.DESKTOP_CAMERA_HUD,
+            Hud2dClusterId.MACRO_STRIP,
+            Hud2dClusterId.VOICE_CAPTIONS,
+            Hud2dClusterId.HOP_ITINERARY,
+        )) {
+            assertFalse(
+                "Expected $clusterId placeholder suppressed under DOCKED_VIEWPORT",
+                isSecondary2dClusterActiveForLayout(
+                    clusterId = clusterId,
+                    liveActive = false,
+                    hud2dEditLayoutMode = true,
+                    activeToolPresentationMode = WorldToolPresentationMode.DOCKED_VIEWPORT,
+                    desktopCameraHudEditEligible = true,
+                    voiceCaptionsSupported = true,
+                ),
+            )
+            assertFalse(
+                "Expected $clusterId inactive outside edit mode",
+                isSecondary2dClusterActiveForLayout(
+                    clusterId = clusterId,
+                    liveActive = false,
+                    hud2dEditLayoutMode = false,
+                    activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                    desktopCameraHudEditEligible = true,
+                    voiceCaptionsSupported = true,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun resolveDockedBottomCenterBandBottomPaddingElevatesMacroStripAcrossCompactLandscapeAndTrailingDrawer() {
         val hudBottomClearance = 78.dp
 
