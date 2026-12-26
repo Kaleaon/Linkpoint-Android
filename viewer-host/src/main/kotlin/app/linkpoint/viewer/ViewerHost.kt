@@ -426,6 +426,8 @@ import app.linkpoint.viewer.theme.UiEffectsState
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
 import app.linkpoint.viewer.ui.AppearanceBomPreviewCoordinator
 import app.linkpoint.viewer.ui.AppearanceDraftController
+import app.linkpoint.viewer.ui.BuildStudioMaterialSwatchSession
+import app.linkpoint.viewer.ui.BuildStudioSwatchSessionRegistry
 import app.linkpoint.viewer.ui.BuildStudioTab
 import app.linkpoint.viewer.ui.BulkUploadSpooler
 import app.linkpoint.viewer.ui.InventoryActionLogic
@@ -1512,6 +1514,7 @@ class ViewerHost(
 
     /** Active per-grid cache namespace key (`<cacheRoot>/grids/<key>`). */
     val activeGridCacheKey = MutableStateFlow(caches.activeGridKey())
+    private val liveBuildStudioSwatchRegistry = BuildStudioSwatchSessionRegistry()
 
     private val _streamingCacheGeneration = MutableStateFlow(0L)
 
@@ -6304,6 +6307,9 @@ class ViewerHost(
         }
         val _ = scope.launch {
             session.state.collect { state ->
+                if (state != ConnectionState.CONNECTED) {
+                    val _ = liveBuildStudioSwatchRegistry.bind(null)
+                }
                 if (state == ConnectionState.CONNECTED) {
                     syncFavoriteLandmarkOrderFromPrefs()
                     syncUserProtectedFoldersFromPrefs()
@@ -12327,6 +12333,13 @@ class ViewerHost(
             accountId = activeChatSessionAccountId(),
         )
     }
+
+    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession =
+        liveBuildStudioSwatchRegistry.bind(
+            activeDirectReplySessionScope().takeIf {
+                session.state.value == ConnectionState.CONNECTED && session.selfId != null
+            },
+        )
 
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
     fun enqueuePrivateIm(
