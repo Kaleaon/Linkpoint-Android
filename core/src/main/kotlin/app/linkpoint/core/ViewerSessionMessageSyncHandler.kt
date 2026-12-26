@@ -4414,8 +4414,7 @@ internal class ViewerSessionMessageSyncHandler(
     }
 
     /** Allocate the live ID and append the entry under the same budget lock. */
-    fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
-        appendChatEntry(trackUnread) { create(session.nextId()) }.id
+    fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long = appendChatEntry(trackUnread) { create(session.nextId()) }.id
 
     private fun appendChatEntry(trackUnread: Boolean, create: () -> ChatEntry): ChatEntry = with(session) {
         val e = synchronized(chatBudgetLock) {
@@ -4500,27 +4499,15 @@ internal class ViewerSessionMessageSyncHandler(
                 }
 
                 evictedSingle?.let(::handleEvictedChatEntry)
-                evictedMany?.let { evictedList ->
-                    for (evicted in evictedList) {
-                        handleEvictedChatEntry(evicted)
-                    }
-                }
+                evictedMany?.forEach(::handleEvictedChatEntry)
 
                 val localChanged = unreadLocalCount != prevLocalCount
-                val imChanged = otherImChanged ||
-                    (appendedImSid != null && (unreadImCountsBacking[appendedImSid] ?: 0) != prevAppendedImCount)
-                publishChatUnreadChanges(
-                    localChanged = localChanged,
-                    imChanged = imChanged,
-                )
+                val imChanged = otherImChanged || (appendedImSid != null && (unreadImCountsBacking[appendedImSid] ?: 0) != prevAppendedImCount)
+                publishChatUnreadChanges(localChanged = localChanged, imChanged = imChanged)
             }
             e
         }
-        recentPeopleTracker.recordChatEntry(
-            entry = e,
-            selfId = agentIdBacking,
-            knownNameLookup = { id -> names[id] },
-        )?.let { _recentPeople.value = it }
+        recentPeopleTracker.recordChatEntry(entry = e, selfId = agentIdBacking, knownNameLookup = { id -> names[id] })?.let { _recentPeople.value = it }
         e
     }
 }

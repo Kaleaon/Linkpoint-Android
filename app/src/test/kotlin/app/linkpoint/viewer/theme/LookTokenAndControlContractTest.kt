@@ -3510,7 +3510,10 @@ class LookTokenAndControlContractTest {
     @Test
     fun skinSliderAlphaAndThemedIconButtonContainerStyleMatchPackContracts() {
         assertEquals(1f, resolveSkinSliderAlpha(enabled = true), 0.0001f)
+        assertEquals(1f, resolveSkinSliderAlpha(enabled = true, highContrast = true), 0.0001f)
         assertEquals(0.45f, resolveSkinSliderAlpha(enabled = false), 0.0001f)
+        assertEquals(0.45f, resolveSkinSliderAlpha(enabled = false, highContrast = false), 0.0001f)
+        assertEquals(0.65f, resolveSkinSliderAlpha(enabled = false, highContrast = true), 0.0001f)
         assertEquals(ChamferedCornerShape(8.dp), ChamferedCornerShape(8.dp))
 
         val palette = Palettes.ALL.first()

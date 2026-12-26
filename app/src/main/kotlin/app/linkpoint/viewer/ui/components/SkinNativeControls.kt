@@ -480,7 +480,7 @@ private fun SkinSwitchIndicatorContent(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+    val disabledAlpha = if (enabled) 1f else stateTokens.disabledAlpha
 
     when (profile.switchStyle) {
         SwitchControlStyle.TERMINAL_BRACKET -> {
@@ -1978,7 +1978,7 @@ private fun SkinCheckboxIndicatorContent(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+    val disabledAlpha = if (enabled) 1f else stateTokens.disabledAlpha
 
     when (profile.checkboxStyle) {
         CheckboxControlStyle.TERMINAL_BOX -> {
@@ -2509,7 +2509,7 @@ private fun SkinRadioIndicatorContent(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
-    val disabledAlpha = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+    val disabledAlpha = if (enabled) 1f else stateTokens.disabledAlpha
 
     when (profile.radioStyle) {
         RadioControlStyle.TERMINAL_RING -> {
@@ -3034,7 +3034,16 @@ private fun SkinRadioIndicatorContent(
  * Skin-native styled Material 3 [Slider] keeping identical touch drag, steps, haptics, and
  * TalkBack range semantics while rendering theme-authentic tracks and fader handles across all 17 skins.
  */
-internal fun resolveSkinSliderAlpha(enabled: Boolean): Float = if (enabled) 1f else ThemedControlStateTokens.DISABLED_ALPHA
+internal fun resolveSkinSliderAlpha(
+    enabled: Boolean,
+    highContrast: Boolean = false,
+): Float = if (enabled) {
+    1f
+} else if (highContrast) {
+    ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+} else {
+    ThemedControlStateTokens.DISABLED_ALPHA
+}
 
 internal fun resolveChamferedSliderInactiveStrokeColor(
     controlBorder: Color,

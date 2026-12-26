@@ -46,6 +46,7 @@ class ViewerHostLocalMeshController(
             MeshLodTier.LOW to encoded.lowTriangles,
             MeshLodTier.LOWEST to encoded.lowestTriangles,
         )
+        val uriByIdBefore = snapshotActiveSourceUris()
         val (entry, evictedIds) = host.session.localMeshes.register(
             displayName = displayName,
             sourceFileName = sourceFileName,
@@ -63,6 +64,7 @@ class ViewerHostLocalMeshController(
         )
         if (evictedIds.isNotEmpty()) {
             evictLocalMeshIds(evictedIds)
+            releaseEvictedSourceUris(evictedIds, uriByIdBefore)
         }
         return entry
     }
@@ -84,6 +86,8 @@ class ViewerHostLocalMeshController(
         val parsedCustomLods = customLodSources?.mapValues { (_, pair) ->
             pair.first to MeshUploadEncoder.parseModel(pair.second, pair.first)
         }
+        val uriByIdBefore = snapshotActiveSourceUris()
+        val previousSourceUri = uriByIdBefore[localMeshId]
         val result = host.session.reloadLocalMesh(
             localMeshId = localMeshId,
             sourceBytes = sourceBytes,
@@ -103,6 +107,12 @@ class ViewerHostLocalMeshController(
             }
         }
         evictLocalMeshIds(toEvict)
+        if (evictedIds.isNotEmpty()) {
+            releaseEvictedSourceUris(evictedIds, uriByIdBefore)
+        }
+        if (previousSourceUri != null && previousSourceUri != updated.sourceUri) {
+            val _ = host.safUriGrantReleaser.releaseIfUnreferenced(previousSourceUri)
+        }
         return updated
     }
 
@@ -152,11 +162,17 @@ class ViewerHostLocalMeshController(
         return restores
     }
 
+    /** Release any unreferenced SAF read grant for a removed local mesh once undo is committed. */
+    fun finalizeLocalMeshRemoval(sourceUri: String?) {
+        val _ = host.safUriGrantReleaser.releaseIfUnreferenced(sourceUri)
+    }
+
     /** Undo removal of a Local Mesh entry by re-registering and re-applying its prior bindings. */
     fun undoRemoveLocalMesh(
         previousEntry: LocalMeshEntry,
         restores: List<LocalMeshObjectRestore>,
     ): LocalMeshEntry {
+        val uriByIdBefore = snapshotActiveSourceUris()
         val (restored, evictedIds) = host.session.localMeshes.register(
             displayName = previousEntry.displayName,
             sourceFileName = previousEntry.sourceFileName,
@@ -174,6 +190,7 @@ class ViewerHostLocalMeshController(
         )
         if (evictedIds.isNotEmpty()) {
             evictLocalMeshIds(evictedIds)
+            releaseEvictedSourceUris(evictedIds, uriByIdBefore)
         }
         for (restore in restores) {
             if (restore.isPlaceholder) {
@@ -214,8 +231,36 @@ class ViewerHostLocalMeshController(
 
     /** Clear all session-scoped Local Meshes and evict GPU allocations on logout/grid switch. */
     fun clearAllLocalMeshes() {
+        val activeUris = host.session.localMeshes.activeEntries.value
+            .mapNotNull { it.sourceUri }
+            .distinct()
         val _ = host.session.clearLocalMeshes()
         val _ = host.activeRenderEngineRegistry.dispatchEvictLocalMeshes()
+        for (uri in activeUris) {
+            val _ = host.safUriGrantReleaser.releaseIfUnreferenced(uri)
+        }
+    }
+
+    private fun snapshotActiveSourceUris(): Map<UUID, String?> {
+        val entries = host.session.localMeshes.activeEntries.value
+        val result = HashMap<UUID, String?>(entries.size)
+        for (entry in entries) {
+            result[entry.id] = entry.sourceUri
+        }
+        return result
+    }
+
+    private fun releaseEvictedSourceUris(
+        evictedIds: Collection<UUID>,
+        uriByIdBefore: Map<UUID, String?>,
+    ) {
+        val seen = HashSet<String>()
+        for (id in evictedIds) {
+            val uri = uriByIdBefore[id] ?: continue
+            if (seen.add(uri)) {
+                val _ = host.safUriGrantReleaser.releaseIfUnreferenced(uri)
+            }
+        }
     }
 
     private fun buildUploadOptions(
