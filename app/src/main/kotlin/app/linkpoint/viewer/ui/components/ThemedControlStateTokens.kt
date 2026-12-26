@@ -19,7 +19,6 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
@@ -698,13 +697,13 @@ fun rememberThemedControlStateTokens(): ThemedControlStateTokens {
 }
 
 /**
- * Applies Linkpoint's shared disabled visual dimming to custom interactive rows and controls
- * without altering TalkBack semantics, focus rings, or touch target sizing.
+ * Applies Linkpoint's shared disabled visual dimming without altering semantics, focus rings,
+ * or touch targets; resolves [LocalHighContrastEnabled] when [disabledAlpha] is null.
  */
 fun Modifier.themedEnabledState(
     enabled: Boolean,
-    disabledAlpha: Float = ThemedControlStateTokens.DISABLED_ALPHA,
-): Modifier = if (enabled) this else this.alpha(disabledAlpha)
+    disabledAlpha: Float? = null,
+): Modifier = if (enabled) this else applyThemedDisabledAlpha(disabledAlpha)
 
 /**
  * Pure-Kotlin resolved visual state for pointer hover, press, and drag interactions.
@@ -2093,21 +2092,9 @@ internal fun resolveThemedDropdownMenuItemColors(
     ),
 ): MenuItemColors {
     val isSelected = selected == true
-    val textColor = if (isSelected) {
-        stateTokens.dropdownSelectedContentColor
-    } else {
-        stateTokens.dropdownUnselectedContentColor
-    }
-    val iconColor = if (isSelected) {
-        stateTokens.dropdownSelectedIconColor
-    } else {
-        stateTokens.dropdownUnselectedContentColor
-    }
-    val disabledColor = if (isSelected) {
-        stateTokens.dropdownSelectedDisabledContentColor
-    } else {
-        stateTokens.dropdownDisabledContentColor
-    }
+    val textColor = if (isSelected) stateTokens.dropdownSelectedContentColor else stateTokens.dropdownUnselectedContentColor
+    val iconColor = if (isSelected) stateTokens.dropdownSelectedIconColor else stateTokens.dropdownUnselectedContentColor
+    val disabledColor = if (isSelected) stateTokens.dropdownSelectedDisabledContentColor else stateTokens.dropdownDisabledContentColor
     return MenuDefaults.itemColors(
         textColor = textColor,
         leadingIconColor = iconColor,
