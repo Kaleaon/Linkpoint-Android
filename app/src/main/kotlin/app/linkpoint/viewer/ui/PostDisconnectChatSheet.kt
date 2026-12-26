@@ -49,7 +49,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.OverflowMenuAction
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -317,7 +317,7 @@ internal fun PostDisconnectChatSheet(
 
                     ThemedSurface(
                         shape = MaterialTheme.shapes.medium,
-                        containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                        containerColor = cs.themedSubtleContainerTint(ContainerTone.ERROR),
                         contentColor = cs.error,
                         border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                         modifier = Modifier
@@ -544,16 +544,8 @@ internal fun PostDisconnectChatSheet(
                         copiedAnnouncement = copiedText
                     },
                     selfId = selfId,
-                    headerContent = {
-                        item(key = "post_disconnect_header") {
-                            headerChrome()
-                        }
-                    },
-                    footerContent = {
-                        item(key = "post_disconnect_footer") {
-                            footerChrome()
-                        }
-                    },
+                    headerContent = headerChrome,
+                    footerContent = footerChrome,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {

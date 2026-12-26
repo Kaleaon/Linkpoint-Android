@@ -3,6 +3,8 @@ package app.linkpoint.core
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.NavMeshStatusState
+import app.linkpoint.core.model.PathfindingError
+import app.linkpoint.core.model.PathfindingException
 import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingWalkability
 import app.linkpoint.core.net.Caps
@@ -364,8 +366,90 @@ class PathfindingManagerTest {
         assertFalse(session.pathfindingState.value.isAvailable)
         val result = session.refreshPathfinding().getOrThrow()
         assertFalse(result.isAvailable)
-        assertTrue(session.requestRebakeNavMesh().isFailure)
+        val rebakeFailure = session.requestRebakeNavMesh().exceptionOrNull() as? PathfindingException
+        assertNotNull(rebakeFailure)
+        assertEquals(PathfindingError.UnavailableInRegion, rebakeFailure?.error)
+        assertEquals(PathfindingError.UnavailableInRegion, session.pathfindingState.value.lastErrorReason)
         assertTrue(http.calls.isEmpty())
+    }
+
+    @Test
+    fun pathfindingFailuresEmitTypedExceptionsAndPopulateLastErrorReason() = runTest {
+        val objectId = UUID.fromString("12345678-1234-4234-8234-123456789abc")
+        var responder: (RecordedHttpCall) -> HttpResponse = { HttpResponse(503, ByteArray(0)) }
+        val http = RecordingPathfindingHttp { call -> responder(call) }
+        val session = createTestViewerSession(http = http, scope = backgroundScope)
+
+        // 1. Missing capability for rebake
+        session.setCapabilitiesForTest(
+            mapOf(
+                Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/src",
+                Caps.CAP_AGENT_STATE to "https://sim.example.org/cap/agent",
+            ),
+        )
+        responder = { call ->
+            if (call.url.endsWith("/agent")) {
+                HttpResponse(200, Llsd.toXml(mapOf("can_modify_navmesh" to true)).toByteArray())
+            } else {
+                HttpResponse(503, ByteArray(0))
+            }
+        }
+        val missingCap = session.requestRebakeNavMesh().exceptionOrNull() as? PathfindingException
+        assertEquals(PathfindingError.CapabilityUnavailable(Caps.CAP_NAV_MESH_GENERATION_STATUS), missingCap?.error)
+        assertEquals(missingCap?.error, session.pathfindingState.value.lastErrorReason)
+
+        // 2. Permission denied for terrain walkability
+        session.setCapabilitiesForTest(
+            mapOf(
+                Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/src",
+                Caps.CAP_AGENT_STATE to "https://sim.example.org/cap/agent",
+                Caps.CAP_OBJECT_NAV_MESH_PROPERTIES to "https://sim.example.org/cap/obj",
+                Caps.CAP_TERRAIN_NAV_MESH_PROPERTIES to "https://sim.example.org/cap/terrain",
+                Caps.CAP_NAV_MESH_GENERATION_STATUS to "https://sim.example.org/cap/nav",
+            ),
+        )
+        responder = { call ->
+            if (call.url.endsWith("/agent")) {
+                HttpResponse(200, Llsd.toXml(mapOf("can_modify_navmesh" to false)).toByteArray())
+            } else {
+                HttpResponse(503, ByteArray(0))
+            }
+        }
+        session.fetchPathfindingAgentState()
+        val permDenied = session.updateTerrainWalkability(PathfindingWalkability(100, 100, 100, 100))
+            .exceptionOrNull() as? PathfindingException
+        assertEquals(PathfindingError.PermissionDeniedTerrain, permDenied?.error)
+        assertEquals(PathfindingError.PermissionDeniedTerrain, session.pathfindingState.value.lastErrorReason)
+
+        // 3. Invalid UNKNOWN linkset useType
+        responder = { call ->
+            if (call.url.endsWith("/agent")) {
+                HttpResponse(200, Llsd.toXml(mapOf("can_modify_navmesh" to true)).toByteArray())
+            } else {
+                HttpResponse(503, ByteArray(0))
+            }
+        }
+        session.fetchPathfindingAgentState()
+        val invalidType = session.updatePathfindingLinkset(objectId, PathfindingLinksetUseType.UNKNOWN)
+            .exceptionOrNull() as? PathfindingException
+        assertEquals(PathfindingError.InvalidLinksetUseType, invalidType?.error)
+        assertEquals(PathfindingError.InvalidLinksetUseType, session.pathfindingState.value.lastErrorReason)
+
+        // 4. HTTP status error on linkset update
+        responder = { HttpResponse(502, ByteArray(0)) }
+        val httpError = session.updatePathfindingLinkset(objectId, PathfindingLinksetUseType.WALKABLE)
+            .exceptionOrNull() as? PathfindingException
+        assertEquals(
+            PathfindingError.HttpError(Caps.CAP_OBJECT_NAV_MESH_PROPERTIES, 502),
+            httpError?.error,
+        )
+        assertEquals(httpError?.error, session.pathfindingState.value.lastErrorReason)
+
+        // 5. Transport exception on refresh wraps into RefreshFailed
+        responder = { throw RuntimeException("socket reset") }
+        val transportError = session.refreshPathfinding().exceptionOrNull() as? PathfindingException
+        assertEquals(PathfindingError.RefreshFailed, transportError?.error)
+        assertEquals(PathfindingError.RefreshFailed, session.pathfindingState.value.lastErrorReason)
     }
 
     private fun ViewerSession.teleportHandlerForTest(): ViewerSessionTeleportHandler {

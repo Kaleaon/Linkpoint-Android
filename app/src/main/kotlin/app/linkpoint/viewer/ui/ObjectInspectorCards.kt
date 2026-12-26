@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.Icon
@@ -55,6 +54,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -77,7 +77,6 @@ import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-private const val OBJECT_INSPECTOR_WIDE_BREAKPOINT_DP = 600
 private const val FLAG_SCRIPTED_MASK = 0x00000004L
 internal const val LINKSET_PARTS_PROPS_BATCH_SIZE = 6
 internal const val LINKSET_PARTS_PROPS_BATCH_DELAY_MS = 120L
@@ -287,12 +286,17 @@ internal fun ObjectInspectorCategorizedGrid(
         )
     }
 
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val effectiveFontScale = currentEffectiveFontScale()
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_object_details_section"),
     ) {
-        val useTwoColumns = !compactSingleColumn && maxWidth >= OBJECT_INSPECTOR_WIDE_BREAKPOINT_DP.dp
+        val useTwoColumns = !compactSingleColumn &&
+            windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection) &&
+            effectiveFontScale < LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
         if (useTwoColumns) {
             Column(
                 modifier = Modifier
@@ -1187,7 +1191,7 @@ internal fun ObjectInspectorHeroCard(
                             .testTag("area_search_inspect_teleport"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Place,
+                            imageVector = LinkpointIcons.World.LocationPlace,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )

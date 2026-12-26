@@ -11,7 +11,6 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.OutputStreamWriter
 import java.io.Writer
-import java.util.Locale
 import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.max
@@ -1407,7 +1406,8 @@ object PrimToColladaExporter {
             onPrimMeshResolved?.invoke(nodeIdx, rawMesh)
             val normalizedFaces = extractNormalizedFaces(rawMesh)
             val planarFaces = PlanarUvProjector.applyIfNeeded(normalizedFaces, node.scale, node.textures)
-            val transformedFaces = applyFaceAppearanceUvTransforms(planarFaces, node.textures)
+            val legacyTransformedFaces = applyFaceAppearanceUvTransforms(planarFaces, node.textures)
+            val transformedFaces = applyPbrBaseColorUvTransforms(legacyTransformedFaces, node.pbrFaces)
             val faceGroups = partitionFacesForPolicy(transformedFaces, options.faceLimitPolicy)
             check(faceGroups.size == nodeParts.size) {
                 "Geometry part count mismatch for node $nodeIdx: expected ${nodeParts.size}, got ${faceGroups.size}"
@@ -1979,6 +1979,46 @@ object PrimToColladaExporter {
         return if (anyChanged) out else faces
     }
 
+    /**
+     * Bake the base-color KHR transform after the texture-entry transform, matching
+     * materials/include/pbr_lit_helpers.glsl::khrUv. COLLADA has one diffuse UV source.
+     */
+    private fun applyPbrBaseColorUvTransforms(
+        faces: List<MeshFace>,
+        pbrFaces: Map<Int, ResolvedPbr>,
+    ): List<MeshFace> {
+        if (pbrFaces.isEmpty()) return faces
+        return faces.map { face ->
+            val pbr = pbrFaces[face.faceIndex] ?: return@map face
+            if (TextureSlot.BASE_COLOR !in pbr.textures) return@map face
+            val transform = pbr.transforms[TextureSlot.BASE_COLOR] ?: return@map face
+            if (transform == TextureTransform()) return@map face
+            val scaleU = transform.scaleU.takeIf { it.isFinite() } ?: 1f
+            val scaleV = transform.scaleV.takeIf { it.isFinite() } ?: 1f
+            val offsetU = transform.offsetU.takeIf { it.isFinite() } ?: 0f
+            val offsetV = transform.offsetV.takeIf { it.isFinite() } ?: 0f
+            val rotation = transform.rotation.takeIf { it.isFinite() } ?: 0f
+            val cs = kotlin.math.cos(rotation)
+            val sn = kotlin.math.sin(rotation)
+            val uvs = FloatArray(face.vertexCount * 2)
+            for (v in 0 until face.vertexCount) {
+                val u = face.uvs[v * 2] * scaleU
+                val w = face.uvs[v * 2 + 1] * scaleV
+                uvs[v * 2] = sanitizeFloat(u * cs + w * sn + offsetU)
+                uvs[v * 2 + 1] = sanitizeFloat(-u * sn + w * cs + offsetV)
+            }
+            MeshFace(
+                faceIndex = face.faceIndex,
+                positions = face.positions,
+                normals = face.normals,
+                uvs = uvs,
+                indices = face.indices,
+                skinJoints = face.skinJoints,
+                skinWeights = face.skinWeights,
+            )
+        }
+    }
+
     private fun sanitizeOrComputeNormals(
         positions: FloatArray,
         rawNormals: FloatArray,
@@ -2390,88 +2430,5 @@ object PrimToColladaExporter {
         val len = sqrt(nx * nx + ny * ny + nz * nz)
         if (len < 1e-8f || !len.isFinite()) return null
         return floatArrayOf(nx / len, ny / len, nz / len)
-    }
-
-    // ---- Linkset transform composition -----------------------------------------------------------
-
-    private fun computeWorldTransforms(nodes: List<PrimExportNode>): List<Pair<Vec3, Quat>> {
-        val byLocalId = HashMap<Long, PrimExportNode>(nodes.size)
-        for (n in nodes) {
-            if (n.localId != 0L) byLocalId[n.localId] = n
-        }
-        return nodes.map { node ->
-            var pos = node.position
-            var rot = node.rotation.normalized()
-            var cur = node
-            var depth = 0
-            while (cur.parentId != 0L && depth < 8) {
-                val parent = byLocalId[cur.parentId] ?: break
-                val pRot = parent.rotation.normalized()
-                pos = parent.position + pRot.rotate(pos)
-                rot = (pRot * rot).normalized()
-                cur = parent
-                depth++
-            }
-            pos to rot
-        }
-    }
-
-    private fun resolveRootNodeIndices(nodes: List<PrimExportNode>): IntArray {
-        val indexByLocalId = HashMap<Long, Int>(nodes.size)
-        for ((idx, n) in nodes.withIndex()) {
-            if (n.localId != 0L) {
-                indexByLocalId[n.localId] = idx
-            }
-        }
-        return IntArray(nodes.size) { nodeIdx ->
-            var curIdx = nodeIdx
-            var depth = 0
-            while (depth < 8) {
-                val parentId = nodes[curIdx].parentId
-                if (parentId == 0L) break
-                val parentIdx = indexByLocalId[parentId] ?: break
-                if (parentIdx == curIdx) break
-                curIdx = parentIdx
-                depth++
-            }
-            curIdx
-        }
-    }
-
-    // ---- Formatting & ID helpers -----------------------------------------------------------------
-
-    private fun lodLabelForDetail(detail: Int): String {
-        val idx = MeshLod.PRIM_DETAIL_STEPS.indexOf(detail)
-        return if (idx in MeshLod.LOD_NAMES.indices) MeshLod.LOD_NAMES[idx] else "high_lod"
-    }
-
-    private fun sanitizeFloat(v: Float): Float = if (v.isFinite()) (if (v == 0f) 0f else v) else 0f
-
-    private fun fmt(v: Float): String {
-        val clean = sanitizeFloat(v)
-        val formatted = String.format(Locale.US, "%.6f", clean)
-        // Trim trailing zeros while preserving clean decimals.
-        var end = formatted.length
-        if ('.' in formatted) {
-            while (end > 1 && formatted[end - 1] == '0') end--
-            if (end > 1 && formatted[end - 1] == '.') end--
-        }
-        val trimmed = formatted.substring(0, end)
-        return if (trimmed == "-0") "0" else trimmed
-    }
-
-    private fun sanitizeXmlId(raw: String): String {
-        val sb = StringBuilder(raw.length + 2)
-        for ((i, ch) in raw.withIndex()) {
-            val valid = ch in 'a'..'z' || ch in 'A'..'Z' || ch == '_' ||
-                (i > 0 && (ch in '0'..'9' || ch == '-' || ch == '.'))
-            val _ = sb.append(if (valid) ch else '_')
-        }
-        val res = sb.toString()
-        return if (res.isEmpty() || res[0] in '0'..'9' || res[0] == '-' || res[0] == '.') {
-            "id_$res"
-        } else {
-            res
-        }
     }
 }

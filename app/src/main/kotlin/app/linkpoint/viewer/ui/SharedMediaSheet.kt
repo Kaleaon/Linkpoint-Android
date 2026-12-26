@@ -32,11 +32,8 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -1699,7 +1696,7 @@ fun SharedMediaSheet(
             }
 
             TransportCircleButton(
-                icon = Icons.Filled.Stop,
+                icon = LinkpointIcons.Media.Stop,
                 contentDescription = stringResource(R.string.world_sound_explorer_stop),
                 enabled = canControl && activeUrl.isNotBlank(),
                 onClick = { stopAllPlayback() },
@@ -1839,7 +1836,7 @@ fun SharedMediaSheet(
                     onClick = { openExternalUrl() },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            imageVector = LinkpointIcons.Action.OpenExternal,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
@@ -1905,7 +1902,7 @@ private fun SharedMediaAddressBar(
                 placeholder = { Text(stringResource(R.string.world_shared_media_url_placeholder)) },
                 leadingIcon = {
                     Icon(
-                        imageVector = if (isHttps) LinkpointIcons.System.Locked else Icons.Filled.Public,
+                        imageVector = if (isHttps) LinkpointIcons.System.Locked else LinkpointIcons.World.PublicGlobe,
                         contentDescription = if (isHttps) "HTTPS" else "URL",
                         tint = cs.primary,
                         modifier = Modifier.size(18.dp),
@@ -1959,7 +1956,7 @@ private fun SharedMediaAddressBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = if (isHttps) LinkpointIcons.System.Locked else Icons.Filled.Public,
+                    imageVector = if (isHttps) LinkpointIcons.System.Locked else LinkpointIcons.World.PublicGlobe,
                     contentDescription = if (isHttps) "HTTPS" else "URL",
                     tint = cs.primary,
                     modifier = Modifier.size(18.dp),

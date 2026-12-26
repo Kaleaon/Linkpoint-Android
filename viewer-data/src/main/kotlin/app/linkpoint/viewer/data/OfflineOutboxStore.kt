@@ -88,6 +88,9 @@ data class OfflineOutboxItem(
     fun isStale(nowMs: Long = System.currentTimeMillis()): Boolean = nowMs - createdAtMs >= OfflineOutboxStore.STALE_ITEM_AGE_MS
 }
 
+/** Process-local identity for a durably claimed outbox record. */
+internal class OfflineOutboxSyncClaim(val item: OfflineOutboxItem)
+
 data class CachedImPeer(
     val channelKey: String,
     val peerId: String,
@@ -216,6 +219,9 @@ class OfflineOutboxStore internal constructor(
     // `peerLock` across encryption or disk I/O); clearAccount/clearGrid acquire
     // `peerIoLock` -> `lock` -> `peerLock`.
     private val lock = Any()
+
+    // Guarded by lock. A live claim must not be recovered, edited, discarded, or evicted.
+    private val activeSyncClaims = HashMap<String, OfflineOutboxSyncClaim>()
     private val peerLock = Any()
     private val peerIoLock = Any()
 
@@ -628,6 +634,13 @@ class OfflineOutboxStore internal constructor(
             }
             val target = loaded.firstOrNull { it.id == itemId }
                 ?: return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ITEM_NOT_FOUND)
+            val wouldReplaceBusyOutfit = replace && loaded.any { other ->
+                other.id != itemId && isBusyForSync(other) &&
+                    (other.payload as? OfflineOutboxPayload.DeferredOutfitEquip)?.replace == true
+            }
+            if (isBusyForSync(target) || wouldReplaceBusyOutfit) {
+                return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
+            }
             val currentPayload = target.payload as? OfflineOutboxPayload.DeferredOutfitEquip
                 ?: return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
             val now = clockMs()
@@ -658,6 +671,63 @@ class OfflineOutboxStore internal constructor(
         }
     }
 
+    private fun isBusyForSync(item: OfflineOutboxItem): Boolean = item.status == OfflineOutboxItemStatus.SYNCING || item.id in activeSyncClaims
+
+    /** Claim the exact batch snapshot before any live gateway call. Null means re-review. */
+    internal fun claimForSync(accountScope: String, expected: OfflineOutboxItem): OfflineOutboxSyncClaim? {
+        val scope = sanitizeScope(accountScope)
+        if (scope.isEmpty() || sanitizeScope(expected.accountScope) != scope) return null
+        return synchronized(lock) {
+            val loaded = (readOutboxEnvelopeLocked(scope) as? OfflineOutboxLoadResult.Ok)?.items
+                ?: return@synchronized null
+            val idx = loaded.indexOfFirst { it.id == expected.id }
+            if (idx < 0 || loaded[idx] != expected || isBusyForSync(loaded[idx])) return@synchronized null
+            val claimed = expected.copy(
+                updatedAtMs = clockMs(),
+                status = OfflineOutboxItemStatus.SYNCING,
+                lastError = null,
+                lastErrorCode = null,
+                lastQuotedUploadFeeLinden = null,
+            )
+            val updated = loaded.toMutableList().apply { this[idx] = claimed }
+            if (!writeOutboxEnvelopeLocked(scope, updated)) return@synchronized null
+            val claim = OfflineOutboxSyncClaim(claimed)
+            activeSyncClaims[claimed.id] = claim
+            bumpRevision()
+            claim
+        }
+    }
+
+    internal fun isCurrentSyncClaim(claim: OfflineOutboxSyncClaim): Boolean = synchronized(lock) {
+        if (activeSyncClaims[claim.item.id] !== claim) return@synchronized false
+        val loaded = (readOutboxEnvelopeLocked(claim.item.accountScope) as? OfflineOutboxLoadResult.Ok)?.items
+            ?: return@synchronized false
+        loaded.any { it == claim.item }
+    }
+
+    internal fun releaseSyncClaim(claim: OfflineOutboxSyncClaim) {
+        synchronized(lock) {
+            if (activeSyncClaims[claim.item.id] === claim) {
+                val _ = activeSyncClaims.remove(claim.item.id)
+            }
+        }
+    }
+
+    internal fun finishSyncClaim(
+        claim: OfflineOutboxSyncClaim,
+        status: OfflineOutboxItemStatus,
+        lastErrorCode: OfflineOutboxSyncFailureCode? = null,
+        lastQuotedUploadFeeLinden: Int? = null,
+    ): OfflineOutboxResult<OfflineOutboxItem> = markStatusInternal(
+        accountScope = claim.item.accountScope,
+        itemId = claim.item.id,
+        status = status,
+        lastError = null,
+        lastErrorCode = lastErrorCode,
+        lastQuotedUploadFeeLinden = lastQuotedUploadFeeLinden,
+        claim = claim,
+    )
+
     fun markStatus(
         accountScope: String,
         itemId: String,
@@ -665,6 +735,24 @@ class OfflineOutboxStore internal constructor(
         lastError: String? = null,
         lastErrorCode: OfflineOutboxSyncFailureCode? = null,
         lastQuotedUploadFeeLinden: Int? = null,
+    ): OfflineOutboxResult<OfflineOutboxItem> = markStatusInternal(
+        accountScope,
+        itemId,
+        status,
+        lastError,
+        lastErrorCode,
+        lastQuotedUploadFeeLinden,
+        claim = null,
+    )
+
+    private fun markStatusInternal(
+        accountScope: String,
+        itemId: String,
+        status: OfflineOutboxItemStatus,
+        lastError: String?,
+        lastErrorCode: OfflineOutboxSyncFailureCode?,
+        lastQuotedUploadFeeLinden: Int?,
+        claim: OfflineOutboxSyncClaim?,
     ): OfflineOutboxResult<OfflineOutboxItem> {
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
@@ -677,6 +765,10 @@ class OfflineOutboxStore internal constructor(
             }
             val idx = loaded.indexOfFirst { it.id == itemId }
             if (idx < 0) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ITEM_NOT_FOUND)
+            val active = activeSyncClaims[itemId]
+            if (active !== claim || (claim != null && loaded[idx] != claim.item)) {
+                return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
+            }
             val now = clockMs()
             val updatedItem = loaded[idx].copy(
                 updatedAtMs = now,
@@ -706,12 +798,12 @@ class OfflineOutboxStore internal constructor(
                 is OfflineOutboxLoadResult.Ok -> res.items
                 OfflineOutboxLoadResult.EncryptionUnavailable -> return@synchronized res
             }
-            if (loaded.none { it.status == OfflineOutboxItemStatus.SYNCING }) {
+            if (loaded.none { it.status == OfflineOutboxItemStatus.SYNCING && it.id !in activeSyncClaims }) {
                 return@synchronized OfflineOutboxLoadResult.Ok(loaded)
             }
             val now = clockMs()
             val recovered = loaded.map { item ->
-                if (item.status == OfflineOutboxItemStatus.SYNCING) {
+                if (item.status == OfflineOutboxItemStatus.SYNCING && item.id !in activeSyncClaims) {
                     item.copy(status = OfflineOutboxItemStatus.PENDING, updatedAtMs = now)
                 } else {
                     item
@@ -729,6 +821,15 @@ class OfflineOutboxStore internal constructor(
         accountScope: String,
         itemId: String,
         deleteStagedFiles: Boolean = true,
+    ): Boolean = removeItemInternal(accountScope, itemId, deleteStagedFiles, claim = null)
+
+    internal fun removeSyncClaim(claim: OfflineOutboxSyncClaim): Boolean = removeItemInternal(claim.item.accountScope, claim.item.id, deleteStagedFiles = true, claim = claim)
+
+    private fun removeItemInternal(
+        accountScope: String,
+        itemId: String,
+        deleteStagedFiles: Boolean,
+        claim: OfflineOutboxSyncClaim?,
     ): Boolean {
         val scope = sanitizeScope(accountScope)
         if (scope.isEmpty()) return false
@@ -739,6 +840,11 @@ class OfflineOutboxStore internal constructor(
             }
             val removedItems = loaded.filter { it.id == itemId }
             if (removedItems.isEmpty()) return@synchronized false
+            if (claim == null) {
+                if (removedItems.any(::isBusyForSync)) return@synchronized false
+            } else if (activeSyncClaims[itemId] !== claim || removedItems.singleOrNull() != claim.item) {
+                return@synchronized false
+            }
             val remaining = loaded.filterNot { it.id == itemId }
             if (remaining.isEmpty()) {
                 val _ = outboxFileLocked(scope).delete()
@@ -810,6 +916,7 @@ class OfflineOutboxStore internal constructor(
             loaded.firstOrNull { it.id == itemId }?.let { existing ->
                 return@synchronized OfflineOutboxResult.Ok(existing)
             }
+            if (itemId in activeSyncClaims) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
             if (loaded.size >= MAX_ITEMS_PER_ACCOUNT) {
                 return@synchronized OfflineOutboxResult.Error(
                     OfflineOutboxError.QUEUE_FULL,
@@ -1069,6 +1176,13 @@ class OfflineOutboxStore internal constructor(
             OfflineOutboxLoadResult.EncryptionUnavailable ->
                 return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ENCRYPTION_UNAVAILABLE)
         }
+        val wouldReplaceBusyItem = loaded.any { item ->
+            val replacesOutfit = replaceExistingReplaceOutfit && (item.payload as? OfflineOutboxPayload.DeferredOutfitEquip)?.replace == true
+            val replacesBuild = replaceExistingProjectId != null &&
+                (item.payload as? OfflineOutboxPayload.DeferredStudioBuildSync)?.projectId == replaceExistingProjectId
+            isBusyForSync(item) && (replacesOutfit || replacesBuild)
+        }
+        if (wouldReplaceBusyItem) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
         val replacedBuildItems = ArrayList<OfflineOutboxPayload.DeferredStudioBuildSync>()
         val baseList = loaded.filterNot { item ->
             val payloadItem = item.payload
@@ -1131,6 +1245,7 @@ class OfflineOutboxStore internal constructor(
             val idx = loaded.indexOfFirst { it.id == itemId }
             if (idx < 0) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.ITEM_NOT_FOUND)
             val existing = loaded[idx]
+            if (isBusyForSync(existing)) return@synchronized OfflineOutboxResult.Error(OfflineOutboxError.INVALID_TARGET)
             val nextPayload = when (val res = transform(existing)) {
                 is OfflineOutboxResult.Ok -> res.value
                 is OfflineOutboxResult.Error -> return@synchronized res
@@ -1709,6 +1824,7 @@ class OfflineOutboxStore internal constructor(
             val mutable = loaded.toMutableList()
             scopeItems[scope] = mutable
             for (item in loaded) {
+                if (isBusyForSync(item)) continue
                 if (protectedItemId != null && item.id == protectedItemId) continue
                 if (onlyStudioBuilds && item.payload !is OfflineOutboxPayload.DeferredStudioBuildSync) continue
                 if (!onlyStale || item.isStale(nowMs)) {

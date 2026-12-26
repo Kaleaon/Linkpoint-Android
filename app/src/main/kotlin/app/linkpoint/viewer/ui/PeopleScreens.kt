@@ -21,19 +21,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Gavel
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.*
@@ -121,7 +114,7 @@ import app.linkpoint.viewer.theme.RadarRingStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -222,8 +215,10 @@ internal fun filterAndSortFriends(
     } else {
         setFiltered.filter { friend ->
             val alias = ContactSets.aliasFor(contactSetState, friend.id)
+            val note = ContactSets.resolvedNoteFor(contactSetState, friend.id)
             (friend.name?.contains(normalizedQuery, ignoreCase = true) == true) ||
                 (alias?.contains(normalizedQuery, ignoreCase = true) == true) ||
+                (note?.contains(normalizedQuery, ignoreCase = true) == true) ||
                 friend.id.toString().contains(normalizedQuery, ignoreCase = true)
         }
     }
@@ -342,7 +337,7 @@ fun AutoPilotStatusBanner(
                     .testTag("autopilot_stop_button"),
                 variant = ThemedButtonVariant.TONAL,
             ) {
-                Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                Icon(LinkpointIcons.Media.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.social_people_stop))
             }
@@ -507,6 +502,7 @@ fun FriendsScreen(
     val pendingFriendOffers = remember(offers) { offers.filterIsInstance<PendingOffer.Friend>() }
     val contacts by host.contacts.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val activeRally by host.activeTeleportRally.collectAsStateWithLifecycle()
     var showRallySheet by remember { mutableStateOf(false) }
@@ -841,23 +837,11 @@ fun FriendsScreen(
                                             friendLocations = friendLocations,
                                             mapBlocks = mapBlocks,
                                         )
-                                        Box(
-                                            modifier = Modifier.padding(
-                                                start = LocalLinkpointDensity.current.screenPadding,
-                                                end = LocalLinkpointDensity.current.screenPadding,
-                                                top = if (index == 0) LocalLinkpointDensity.current.menuItemVerticalPadding else look.listSpacing,
-                                            ),
-                                        ) {
+                                        Box(modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, top = if (index == 0) LocalLinkpointDensity.current.menuItemVerticalPadding else look.listSpacing)) {
                                             FriendListCard(
-                                                friend = f,
-                                                selfId = host.session.selfId,
-                                                isConnected = isConnected,
-                                                blocked = blocked,
-                                                resolvedSet = resolvedSet,
-                                                onlineLocation = onlineLocation,
-                                                conferenceSelectMode = conferenceSelectMode,
-                                                isConferenceSelected = isConferenceSelected,
-                                                isSelected = isSelected,
+                                                friend = f, selfId = host.session.selfId, isConnected = isConnected, blocked = blocked,
+                                                resolvedSet = resolvedSet, contactSetState = contactSetState, knownNames = knownNames, onlineLocation = onlineLocation,
+                                                conferenceSelectMode = conferenceSelectMode, isConferenceSelected = isConferenceSelected, isSelected = isSelected,
                                                 onRowClick = {
                                                     if (conferenceSelectMode) {
                                                         if (f.id != host.session.selfId) {
@@ -1160,7 +1144,7 @@ private fun FriendsHeaderSection(
                         modifier = Modifier.testTag("friends_search_clear_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Clear,
+                            imageVector = LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.social_people_friends_search_clear),
                         )
                     }
@@ -1193,7 +1177,7 @@ private fun PendingFriendRequestsBanner(
             .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
             .testTag("friends_pending_requests_banner"),
-        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -1269,7 +1253,7 @@ private fun PendingFriendRequestsBanner(
                                 .semantics { contentDescription = declineCd }
                                 .testTagForPersonId("friends_pending_decline", offer.id),
                         ) {
-                            Icon(Icons.Filled.Clear, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Icon(LinkpointIcons.Action.ClearInput, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(declineLabel)
                         }
@@ -1287,6 +1271,8 @@ private fun FriendListCard(
     isConnected: Boolean,
     blocked: Boolean,
     resolvedSet: ResolvedContactSetInfo,
+    contactSetState: ContactSetState,
+    knownNames: Map<UUID, String>,
     onlineLocation: FriendOnlineLocation?,
     conferenceSelectMode: Boolean,
     isConferenceSelected: Boolean,
@@ -1318,8 +1304,8 @@ private fun FriendListCard(
             .audioClickable(role = Role.Button, onClick = onRowClick)
             .testTagForPersonId("friend_row", friend.id),
         containerColor = when {
-            isConferenceSelected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-            isSelected -> cs.subtleContainerTint(ContainerTone.SECONDARY)
+            isConferenceSelected -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+            isSelected -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
             else -> null
         },
         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
@@ -1377,20 +1363,16 @@ private fun FriendListCard(
                             }
                         }
                         if (onlineLocation != null) {
-                            FriendOnlineLocationRow(
-                                friend = friend,
-                                location = onlineLocation,
-                                residentFallback = residentFallback,
-                                onLocateOnMap = onLocateOnMap,
-                            )
+                            FriendOnlineLocationRow(friend = friend, location = onlineLocation, residentFallback = residentFallback, onLocateOnMap = onLocateOnMap)
                         }
+                        ResidentIdentityContextSummary(residentId = friend.id, resolved = resolvedSet, contactSetState = contactSetState, knownNames = knownNames)
                     }
                 },
                 leadingContent = {
                     if (conferenceSelectMode) {
                         Icon(
                             imageVector = if (isConferenceSelected) {
-                                Icons.Filled.CheckCircle
+                                LinkpointIcons.Status.CheckCircle
                             } else {
                                 Icons.Filled.RadioButtonUnchecked
                             },
@@ -1524,7 +1506,7 @@ private fun FriendListCard(
                 ) {
                     ThemedHudChip(
                         label = messageLabel,
-                        icon = Icons.AutoMirrored.Filled.Chat,
+                        icon = LinkpointIcons.Comms.ChatThread,
                         active = friend.online == true,
                         stateDescription = presenceLabel,
                         enabled = friend.name != null,
@@ -1540,7 +1522,7 @@ private fun FriendListCard(
                     )
                     ThemedHudChip(
                         label = offerTpLabel,
-                        icon = Icons.Filled.Place,
+                        icon = LinkpointIcons.World.LocationPlace,
                         enabled = isConnected && friend.id != selfId,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             offerTpLabel,
@@ -2240,7 +2222,7 @@ internal fun RadarScreenContent(
                                             .testTag("radar_portrait_plot_toggle"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.ExpandLess,
+                                            imageVector = LinkpointIcons.Nav.ExpandLess,
                                             contentDescription = stringResource(R.string.settings_panel_collapse_cd, radarTitle),
                                         )
                                     }
@@ -2317,7 +2299,7 @@ internal fun RadarScreenContent(
                                             .testTag("radar_portrait_plot_toggle"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.ExpandMore,
+                                            imageVector = LinkpointIcons.Nav.ExpandMore,
                                             contentDescription = stringResource(R.string.settings_panel_expand_cd, radarTitle),
                                         )
                                     }
@@ -3148,7 +3130,7 @@ private fun RadarPlotCanvas(
     val primary = cs.primary
     val secondary = cs.secondary
     val tertiary = cs.tertiary
-    val subtlePrimaryTint = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.10f)
+    val subtlePrimaryTint = cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.10f)
     val outline = cs.outlineVariant
     val reticleStroke = lp.trackOutline
     val okColor = lp.ok
@@ -3839,7 +3821,7 @@ private fun RadarNearbyFilterHeader(
                             modifier = Modifier.testTag("radar_search_clear"),
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Clear,
+                                imageVector = LinkpointIcons.Action.ClearInput,
                                 contentDescription = stringResource(R.string.radar_search_clear_cd),
                             )
                         }
@@ -4496,7 +4478,7 @@ private fun ColumnScope.RadarObjectListSection(
                                         val trackLabel = stringResource(R.string.radar_object_beacon)
                                         ThemedHudChip(
                                             label = trackLabel,
-                                            icon = Icons.Filled.Place,
+                                            icon = LinkpointIcons.World.LocationPlace,
                                             checked = isTrackingObj,
                                             accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                                 trackLabel,
@@ -4918,7 +4900,7 @@ private fun RadarAvatarCard(
         ) {
             val fontScale = currentEffectiveFontScale()
             val showComplexityControls = complexityReport != null && a.id != host.session.selfId
-            val hasStatusBadges = isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls
+            val hasStatusBadges = isFriend || blocked || resolvedSet.sets.isNotEmpty() || showComplexityControls || (!hideNames && (resolvedSet.hasLinkedAlts || resolvedSet.hasPrivateNote))
             val statusBadgesRow: @Composable () -> Unit = {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -4926,28 +4908,20 @@ private fun RadarAvatarCard(
                 ) {
                     if (isFriend) {
                         val friendLabel = stringResource(R.string.social_people_badge_friend)
-                        ThemedStatusBadge(
-                            label = friendLabel,
-                            icon = LinkpointIcons.Status.Confirm,
-                            tone = StatusBadgeTone.POSITIVE,
-                            stateDescriptionText = friendLabel,
-                        )
+                        ThemedStatusBadge(label = friendLabel, icon = LinkpointIcons.Status.Confirm, tone = StatusBadgeTone.POSITIVE, stateDescriptionText = friendLabel)
                     }
                     if (blocked) {
                         val blockedLabel = stringResource(R.string.social_people_badge_blocked)
-                        ThemedStatusBadge(
-                            label = blockedLabel,
-                            icon = LinkpointIcons.Action.BlockBan,
-                            tone = StatusBadgeTone.ERROR,
-                            stateDescriptionText = blockedLabel,
-                        )
+                        ThemedStatusBadge(label = blockedLabel, icon = LinkpointIcons.Action.BlockBan, tone = StatusBadgeTone.ERROR, stateDescriptionText = blockedLabel)
                     } else {
                         for (set in resolvedSet.sets.take(2)) {
-                            ContactSetBadge(
-                                set = set,
-                                modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id),
-                            )
+                            ContactSetBadge(set = set, modifier = Modifier.testTagForPersonId("radar_set_badge", a.id, set.id))
                         }
+                    }
+                    if (!hideNames) {
+                        val radarKnownNames by host.session.knownNames.collectAsStateWithLifecycle()
+                        LinkedAltBadge(residentId = a.id, resolved = resolvedSet, contactSetState = contactSetState, knownNames = radarKnownNames)
+                        PrivateNotePreview(residentId = a.id, note = resolvedSet.privateNote)
                     }
                     if (showComplexityControls) {
                         RadarAvatarComplexityControls(
@@ -4976,7 +4950,7 @@ private fun RadarAvatarCard(
                             if (conferenceSelectMode) {
                                 Icon(
                                     imageVector = if (isConferenceSelected) {
-                                        Icons.Filled.CheckCircle
+                                        LinkpointIcons.Status.CheckCircle
                                     } else {
                                         Icons.Filled.RadioButtonUnchecked
                                     },
@@ -5118,7 +5092,7 @@ private fun RadarAvatarCard(
                                 val imLabel = stringResource(R.string.login_disconnect_chat_tab_im)
                                 ThemedHudChip(
                                     label = imLabel,
-                                    icon = Icons.AutoMirrored.Filled.Chat,
+                                    icon = LinkpointIcons.Comms.ChatThread,
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                         imLabel,
                                         residentDisplayName,
@@ -5130,7 +5104,7 @@ private fun RadarAvatarCard(
                                 val trackLabel = stringResource(R.string.radar_object_beacon)
                                 ThemedHudChip(
                                     label = trackLabel,
-                                    icon = Icons.Filled.Place,
+                                    icon = LinkpointIcons.World.LocationPlace,
                                     checked = isTrackingThis,
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                         trackLabel,
@@ -5155,7 +5129,7 @@ private fun RadarAvatarCard(
                                 val teleportLabel = stringResource(R.string.social_info_teleport)
                                 ThemedHudChip(
                                     label = teleportLabel,
-                                    icon = Icons.Filled.Place,
+                                    icon = LinkpointIcons.World.LocationPlace,
                                     enabled = isConnected,
                                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                                         teleportLabel,
@@ -5260,7 +5234,7 @@ private fun RadarAvatarCard(
                                         stringResource(R.string.social_people_stopped_following)
                                     ThemedHudChip(
                                         label = followLabel,
-                                        icon = if (isFollowingThis) Icons.Filled.Stop else LinkpointIcons.Avatar.Walk,
+                                        icon = if (isFollowingThis) LinkpointIcons.Media.Stop else LinkpointIcons.Avatar.Walk,
                                         checked = isFollowingThis,
                                         enabled = isConnected || isFollowingThis,
                                         accent = if (isFollowingThis) cs.error else cs.primary,

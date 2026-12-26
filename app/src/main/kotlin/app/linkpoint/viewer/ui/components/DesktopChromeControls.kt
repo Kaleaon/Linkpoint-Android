@@ -56,6 +56,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -685,11 +686,11 @@ internal fun DesktopInlineChatInput(
     value: String,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    onFocusChanged: (Boolean) -> Unit = {},
     minWidth: Dp,
     maxWidth: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
+    onFocusChanged: (Boolean) -> Unit = {},
     shape: Shape = LookResolver.resolveDesktopCornerShape(
         radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
         isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,
@@ -708,6 +709,7 @@ internal fun DesktopInlineChatInput(
         glassEnabled
     val inputInteractionSource = remember { MutableInteractionSource() }
     val sayInteractionSource = remember { MutableInteractionSource() }
+    val focusManager = LocalFocusManager.current
     val isSayPressed by sayInteractionSource.collectIsPressedAsState()
     val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
@@ -789,14 +791,7 @@ internal fun DesktopInlineChatInput(
             .heightIn(min = effectiveHeight)
             .height(IntrinsicSize.Min)
             .then(frameModifier ?: Modifier)
-            .themedInteractiveState(
-                interactionSource = inputInteractionSource,
-                enabled = true,
-                shape = shape,
-                pointerIcon = null,
-                drawBorder = !isSharpBevel && !hasCustomFrameModifier,
-                enableHover = false,
-            )
+            // Only the actual text field observes the input hover/press state; the form keeps focus feedback.
             .linkpointFocusRingIndicator(interactionSource = inputInteractionSource, shape = shape)
             .testTag("desktop_taskbar_chat_form"),
         role = ThemedSurfaceRole.BADGE,
@@ -870,13 +865,19 @@ internal fun DesktopInlineChatInput(
                         onFocusChanged(focusState.isFocused)
                     }
                     .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown &&
-                            (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-                        ) {
-                            onSubmit()
-                            true
-                        } else {
-                            false
+                        when {
+                            keyEvent.type == KeyEventType.KeyDown &&
+                                (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) -> {
+                                onSubmit()
+                                true
+                            }
+
+                            keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape -> {
+                                focusManager.clearFocus(force = true)
+                                true
+                            }
+
+                            else -> false
                         }
                     }
                     .testTag("desktop_taskbar_chat_input"),

@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.Saver
@@ -513,6 +510,7 @@ fun InventoryTexturePreviewDialog(
     item: InventoryItem,
     onDismiss: () -> Unit,
     loadTexture: suspend (UUID) -> TextureData? = { id -> host.textures.awaitTexture(id) },
+    decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -653,7 +651,7 @@ fun InventoryTexturePreviewDialog(
             if (decoded == null) {
                 error = downloadFailedError
             } else {
-                val bmp = withContext(Dispatchers.Default) { textureDataToAndroidBitmap(decoded) }
+                val bmp = withContext(decodeDispatcher) { textureDataToAndroidBitmap(decoded) }
                 if (bmp == null) {
                     error = bufferEmptyError
                 } else {
@@ -870,7 +868,7 @@ fun InventoryTexturePreviewDialog(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.ErrorOutline,
+                                    imageVector = LinkpointIcons.Status.ErrorOutline,
                                     contentDescription = null,
                                     tint = cs.error,
                                 )
@@ -1726,13 +1724,13 @@ fun InventoryUnpackStatusBanner(
                 )
 
                 is UnpackProgressState.Done -> Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = LinkpointIcons.Status.CheckCircle,
                     contentDescription = null,
                     tint = content,
                 )
 
                 is UnpackProgressState.Unconfirmed -> Icon(
-                    imageVector = Icons.Filled.ErrorOutline,
+                    imageVector = LinkpointIcons.Status.ErrorOutline,
                     contentDescription = null,
                     tint = content,
                 )

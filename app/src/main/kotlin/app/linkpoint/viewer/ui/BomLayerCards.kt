@@ -11,8 +11,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Brush
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -223,7 +221,7 @@ internal fun WearableSlotStackCard(
                             .testTag("bom_clear_slot_${slot.rlvaName}"),
                     ) {
                         Icon(
-                            Icons.Filled.DeleteSweep,
+                            LinkpointIcons.Action.ClearList,
                             contentDescription = stringResource(R.string.bom_layer_clear_slot_cd, stringResource(slot.labelRes())),
                             tint = cs.error,
                             modifier = Modifier.size(18.dp),
@@ -315,7 +313,7 @@ internal fun WearableSlotStackCard(
                                     .testTag("bom_layer_remove_${layer.itemId}"),
                             ) {
                                 Icon(
-                                    Icons.Filled.RemoveCircleOutline,
+                                    LinkpointIcons.Action.RemoveCircle,
                                     contentDescription = stringResource(R.string.bom_layer_take_off_cd, layer.name),
                                     tint = cs.error,
                                     modifier = Modifier.size(18.dp),
@@ -379,7 +377,7 @@ internal fun AttachmentSummaryRow(
                 val detachTagSuffix = summary.detachItemId?.toString() ?: summary.key
                 ThemedHudChip(
                     label = stringResource(R.string.bom_layer_detach),
-                    icon = Icons.Filled.RemoveCircleOutline,
+                    icon = LinkpointIcons.Action.RemoveCircle,
                     enabled = detachEnabled,
                     onClick = onDetach,
                     modifier = Modifier.testTag("bom_detach_$detachTagSuffix"),

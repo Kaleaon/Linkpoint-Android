@@ -883,7 +883,7 @@ class GlesWorldRenderer(
     internal val frameCounters = GlesFrameCounters()
     internal val lastPostPassTelemetry = GlesPostPassTelemetrySnapshot()
     internal val skipFrameStats = GlesSkipFrameStatsTracker()
-    internal val gpuMemoryBreakdown = GlesGpuMemoryBreakdown()
+    internal val gpuMemoryBreakdown = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown()
     internal val ownedDrawnGeometryTracker = GlesOwnedGeometryTracker()
     internal var godRaysExecutedThisFrame: Boolean = false
     internal var refractionCapturedThisFrame: Boolean = false
@@ -1614,11 +1614,7 @@ class GlesWorldRenderer(
             textureFetcher = textureFetcher,
             previewMipCount = tex?.previewMipCount ?: 0,
             upgradedOnGpuCount = tex?.upgradedOnGpuCount ?: 0,
-            texBytesUsed =
-            (tex?.textureBytesUsed ?: 0L) +
-                (tex?.mediaTextureBytesUsed ?: 0L) +
-                splitSpecularGpuCache.estimatedGpuBytes +
-                (envPasses?.estimatedGpuTextureBytes ?: 0L),
+            texBytesUsed = computeGpuMemoryBreakdown().textureBytes,
             gpuTextureEvictions = tex?.gpuTextureEvictions ?: 0L,
             gpuTextureEvictedBytes = tex?.gpuTextureEvictedBytes ?: 0L,
             skipFrameIdleCount = skipFrameStats.idleCount,
@@ -1801,7 +1797,7 @@ class GlesWorldRenderer(
         if (destroyed) {
             return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
         }
-        val gpuMem = computeGpuMemoryBreakdown(GlesGpuMemoryBreakdown())
+        val gpuMem = computeGpuMemoryBreakdown(app.linkpoint.viewer.world.shared.GpuMemoryBreakdown())
         return app.linkpoint.viewer.RendererMemoryResidency(
             gpuTextureBytes = gpuMem.textureBytes,
             gpuGeometryBytes = gpuMem.geometryBytes,

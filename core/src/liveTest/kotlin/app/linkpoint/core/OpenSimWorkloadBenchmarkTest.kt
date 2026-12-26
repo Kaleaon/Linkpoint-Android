@@ -1,5 +1,6 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.benchmark.CanonicalBomWearables
 import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.image.J2kEncoder
 import app.linkpoint.core.image.TextureFetcher
@@ -11,7 +12,6 @@ import app.linkpoint.core.login.LoginRequest
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AppearanceSyncState
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.UrlConnectionHttp
@@ -44,7 +44,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
-import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -145,14 +144,12 @@ class OpenSimWorkloadBenchmarkTest {
         val session: ViewerSession,
     )
 
-    @OptIn(ExperimentalSerializationApi::class)
     private val prettyJson = Json {
         prettyPrint = true
         encodeDefaults = true
         explicitNulls = false
     }
 
-    @OptIn(ExperimentalSerializationApi::class)
     private val compactJson = Json {
         prettyPrint = false
         encodeDefaults = true
@@ -719,6 +716,12 @@ class OpenSimWorkloadBenchmarkTest {
             var bomWearablesBakedCount = 0
             var bomBakeDurationMs = 0.0
             if (profile == "crowded-avatars") {
+                val bomTier = CanonicalWorkloads.tierById(profile)
+                val expectedBomWearableCount = bomTier.bomWearableCount
+                assertTrue(
+                    "Expected positive canonical bomWearableCount for '$profile'",
+                    expectedBomWearableCount > 0,
+                )
                 val decodedTexIds =
                     texIds.filter {
                         textures.peek(it) != null && it != FaceAppearance.BLANK_ID && it != Messages.NULL_UUID
@@ -728,8 +731,9 @@ class OpenSimWorkloadBenchmarkTest {
                     decodedTexIds.isNotEmpty(),
                 )
                 val bomSentinels = listOf(AvatarTextureSlots.BOM_HEAD, AvatarTextureSlots.BOM_UPPER, AvatarTextureSlots.BOM_LOWER)
+                val seededWearableCounts = LinkedHashMap<UUID, Int>()
 
-                // Upload and equip seeded skin, shirt, and pants wearables into each connected account
+                // Upload and equip all canonical BoM wearables (SKIN, SHIRT, PANTS, TATTOO) into each connected account
                 // before timing rebakeAvatarTextures() so performLegacyBake() composites and uploads real layers.
                 for ((idx, account) in connected.withIndex()) {
                     val selfId =
@@ -796,37 +800,26 @@ class OpenSimWorkloadBenchmarkTest {
                         return uploaded.assetId
                     }
 
-                    val skinTex = seedOwnedTexture(0)
-                    val shirtTex = seedOwnedTexture(1)
-                    val pantsTex = seedOwnedTexture(2)
-                    assertEquals("Each seeded wearable must exercise a distinct texture", 3, setOf(skinTex, shirtTex, pantsTex).size)
+                    val seededTextures = List(expectedBomWearableCount) { slot -> seedOwnedTexture(slot) }
+                    assertEquals(
+                        "Each seeded wearable must exercise a distinct texture",
+                        expectedBomWearableCount,
+                        seededTextures.toSet().size,
+                    )
 
-                    val skinWearable =
-                        LLWearable.createDefault(
-                            wearableType = WearableType.SKIN,
-                            name = "Live BoM Skin $idx",
-                            ownerId = selfId,
-                        ).withTexture(AvatarTextureSlots.HEAD_BODYPAINT, skinTex)
-                            .withTexture(AvatarTextureSlots.UPPER_BODYPAINT, skinTex)
-                            .withTexture(AvatarTextureSlots.LOWER_BODYPAINT, skinTex)
-                    val shirtWearable =
-                        LLWearable.createDefault(
-                            wearableType = WearableType.SHIRT,
-                            name = "Live BoM Shirt $idx",
-                            ownerId = selfId,
-                        ).withTexture(AvatarTextureSlots.UPPER_SHIRT, shirtTex)
-                    val pantsWearable =
-                        LLWearable.createDefault(
-                            wearableType = WearableType.PANTS,
-                            name = "Live BoM Pants $idx",
-                            ownerId = selfId,
-                        ).withTexture(AvatarTextureSlots.LOWER_PANTS, pantsTex)
-                    val seededWearables =
-                        listOf(
-                            WearableType.SKIN to skinWearable,
-                            WearableType.SHIRT to shirtWearable,
-                            WearableType.PANTS to pantsWearable,
-                        )
+                    val seededWearables = CanonicalBomWearables.buildForTier(
+                        tier = bomTier,
+                        ownerId = selfId,
+                        textures = seededTextures,
+                        namePrefix = "Live BoM",
+                        nameSuffix = idx.toString(),
+                    )
+                    assertEquals(
+                        "Seeded BoM wearable count must match canonical tier '${bomTier.id}'",
+                        expectedBomWearableCount,
+                        seededWearables.size,
+                    )
+                    seededWearableCounts[selfId] = seededWearables.size
 
                     // Exercise LLWearable serialize/parse round-trip and visual parameter application.
                     val baseParams =
@@ -843,12 +836,28 @@ class OpenSimWorkloadBenchmarkTest {
                     assertTrue("Applied visualParams must be non-empty", appliedParams.isNotEmpty())
 
                     for ((wearableType, wearable) in seededWearables) {
-                        val _ =
-                            account.session.saveWearableAsCopy(
+                        // Retain immutable cache snapshots for failure diagnostics only. This setup
+                        // precedes the timed rebake; do not fetch inventory or retry on failure.
+                        val beforeInventory = account.session.inventory.value
+                        try {
+                            val _ =
+                                account.session.saveWearableAsCopy(
+                                    wearableType = wearableType,
+                                    wearable = wearable,
+                                    newName = wearable.name,
+                                )
+                        } catch (e: java.io.IOException) {
+                            val diagnostic = WearableCreationDiagnostic.describe(
+                                before = beforeInventory,
+                                after = account.session.inventory.value,
+                                ownerId = selfId,
                                 wearableType = wearableType,
-                                wearable = wearable,
-                                newName = wearable.name,
+                                expectedName = wearable.name,
+                                capsSettled = account.session.capabilitiesSettled.value,
+                                fetchCapPresent = "FetchInventoryDescendents2" in account.session.capabilities.value,
                             )
+                            throw java.io.IOException("Wearable setup failed: $diagnostic", e)
+                        }
                     }
                     val _ =
                         withTimeout(30_000) {
@@ -857,7 +866,7 @@ class OpenSimWorkloadBenchmarkTest {
                     account.session.clearAppearanceSyncStatus()
 
                     val worn = account.session.wornWearables.value
-                    for (wearableType in listOf(WearableType.SKIN, WearableType.SHIRT, WearableType.PANTS)) {
+                    for ((wearableType, _) in seededWearables) {
                         assertTrue(
                             "Expected ${account.credential.name} to wear $wearableType before timed BoM rebake",
                             worn[wearableType].orEmpty().isNotEmpty(),
@@ -953,7 +962,7 @@ class OpenSimWorkloadBenchmarkTest {
                             resolved.textureId,
                         )
                     }
-                    bomWearablesBakedCount++
+                    bomWearablesBakedCount += seededWearableCounts.getValue(selfId)
                 }
                 val bomBakeDurationNs = System.nanoTime() - bomStartNs
                 bomBakeDurationMs = LiveLatencyRecorder.nanosToElapsedMs(bomBakeDurationNs)
@@ -1298,9 +1307,10 @@ class OpenSimWorkloadBenchmarkTest {
                     assertTrue("Expected >= 5 avatar objects measured in scene, got ${report.avatarObjectsCount}", report.avatarObjectsCount >= 5)
                     assertTrue("Expected >= 8 Animesh objects in scene, got ${report.animeshObjectsCount}", report.animeshObjectsCount >= 8)
                     assertTrue("Expected rigged meshes decoded, got ${report.riggedMeshesDecoded}", report.riggedMeshesDecoded >= 1)
+                    val expectedMinBomWearablesBaked = report.accountsConnected * canonicalTier.bomWearableCount
                     assertTrue(
-                        "Expected BoM wearable baking exercised for all connected avatars (>= ${report.accountsConnected}), got ${report.bomWearablesBakedCount}",
-                        report.bomWearablesBakedCount >= report.accountsConnected,
+                        "Expected BoM wearable baking exercised for all connected avatars (>= $expectedMinBomWearablesBaked), got ${report.bomWearablesBakedCount}",
+                        report.bomWearablesBakedCount >= expectedMinBomWearablesBaked,
                     )
                 }
 

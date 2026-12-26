@@ -27,12 +27,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DoNotDisturbOn
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -92,7 +88,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -145,7 +141,7 @@ private val chatLogTimeFmt: DateTimeFormatter =
 
 /** Returns the Material icon representing [PresenceStatus]. */
 internal fun PresenceStatus.icon(): ImageVector = when (this) {
-    PresenceStatus.ONLINE -> Icons.Filled.CheckCircle
+    PresenceStatus.ONLINE -> LinkpointIcons.Status.CheckCircle
     PresenceStatus.AWAY -> LinkpointIcons.Status.PresenceAway
     PresenceStatus.BUSY -> Icons.Filled.DoNotDisturbOn
 }
@@ -577,9 +573,9 @@ fun PresenceSettingsDialog(
                     }
                     Icon(
                         imageVector = if (awayBusyMessagesExpanded) {
-                            Icons.Filled.ExpandLess
+                            LinkpointIcons.Nav.ExpandLess
                         } else {
-                            Icons.Filled.ExpandMore
+                            LinkpointIcons.Nav.ExpandMore
                         },
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
@@ -1127,7 +1123,7 @@ fun ChatLogHistorySheet(
                                 trailingIcon = {
                                     if (searchQuery.isNotEmpty()) {
                                         ThemedIconButton(onClick = { searchQuery = "" }) {
-                                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.social_logs_clear_search_cd))
+                                            Icon(LinkpointIcons.Action.ClearInput, contentDescription = stringResource(R.string.social_logs_clear_search_cd))
                                         }
                                     }
                                 },
@@ -1697,8 +1693,8 @@ private fun SavedAccountRow(
     ThemedSurface(
         shape = cardShape,
         containerColor = when {
-            isActive -> cs.subtleContainerTint(ContainerTone.PRIMARY)
-            isMonitored -> cs.subtleContainerTint(ContainerTone.SECONDARY)
+            isActive -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
+            isMonitored -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
             else -> null
         },
         border = LocalLinkpointLook.current.borderStroke(

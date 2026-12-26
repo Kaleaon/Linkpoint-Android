@@ -43,9 +43,11 @@ DEFAULT_MIN_SAMPLES = 15
 DEFAULT_MAX_P95_TO_MEDIAN_RATIO = 4.0
 DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
     "ms": 0.05,
+    "us": 0.5,
     "us/pass": 2.0,
     "us/frame": 0.5,
     "us/upload": 0.05,
+    "bytes": 0.0,
     "MiB": 0.25,
     "ratio": 0.05,
     "percent": 0.5,
@@ -706,8 +708,23 @@ def parse_benchmark_reports(results_paths: Any) -> tuple[dict[str, dict[str, Any
 
 
 _BENCHMARK_REPORTER_RECORD_RE = re.compile(r"\bBenchmarkReporter\.record\w*\s*\(")
+_BENCHMARK_BLACKHOLE_RE = re.compile(r"\bBenchmarkBlackhole\b")
+_CPP_SUITE_NAME_RE = re.compile(r'\bkSuiteName\b[^=;\n]*=\s*"((?:\\.|[^"\\])*)"')
+_CPP_BLACKHOLE_RE = re.compile(r"\blinkpoint::bench::Blackhole\b")
+_CPP_WRITE_REPORT_RE = re.compile(r"\bwrite_suite_report_json\s*\(")
+_CPP_SUMMARIZE_NANOS_RE = re.compile(r"(?:linkpoint::bench::)?\bsummarize_nanos\s*\(")
 _NAMED_STRING_ARG_RE = re.compile(r'^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*"((?:\\.|[^"\\])*)"$')
 _PLAIN_STRING_LITERAL_RE = re.compile(r'^"((?:\\.|[^"\\])*)"$')
+_KOTLIN_FUN_DECL_RE = re.compile(
+    r"\bfun\s+(?:<[^>{}()=]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_]*\.)?(?:`([^`]+)`|([A-Za-z_][A-Za-z0-9_]*))\s*\("
+)
+_KOTLIN_CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*(?:<[^>{}()=]+>\s*)?[({]")
+_KOTLIN_TEST_ANNOTATION_RE = re.compile(r"@(?:[A-Za-z_][A-Za-z0-9_.]*\.)?Test\b")
+_KOTLIN_TOP_LEVEL_BOUNDARY_RE = re.compile(
+    r"^\s*(?:@|fun\b|private\b|internal\b|public\b|protected\b|override\b|suspend\b|"
+    r"inline\b|open\b|final\b|val\b|var\b|const\b|class\b|object\b|companion\b|"
+    r"interface\b|data\b|enum\b|sealed\b|\})"
+)
 
 
 def _strip_kotlin_comments(source: str) -> str:
@@ -929,8 +946,409 @@ def discover_jvm_benchmark_suites(repo_root: str) -> dict[str, str]:
     return suites
 
 
+def _strip_cpp_comments(source: str) -> str:
+    """Strip C/C++ // line comments and /* ... */ block comments while preserving string/char literals."""
+    out: list[str] = []
+    i = 0
+    n = len(source)
+    in_string = False
+    in_char = False
+    escaped = False
+    in_block_comment = False
+    while i < n:
+        if in_block_comment:
+            if source[i : i + 2] == "*/":
+                in_block_comment = False
+                i += 2
+            else:
+                if source[i] == "\n":
+                    out.append("\n")
+                i += 1
+            continue
+        if in_string:
+            ch = source[i]
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+            i += 1
+            continue
+        if in_char:
+            ch = source[i]
+            out.append(ch)
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == "'":
+                in_char = False
+            i += 1
+            continue
+        if source[i : i + 2] == "//":
+            i += 2
+            while i < n and source[i] != "\n":
+                i += 1
+            continue
+        if source[i : i + 2] == "/*":
+            in_block_comment = True
+            i += 2
+            continue
+        # Handle C++ raw string literals: R"delim(...)delim"
+        if source[i : i + 2] == 'R"' and (i == 0 or not (source[i - 1].isalnum() or source[i - 1] == "_")):
+            paren_idx = source.find("(", i + 2)
+            if paren_idx != -1:
+                delim = source[i + 2 : paren_idx]
+                if len(delim) <= 16 and not any(c in " ()\\\t\r\n" for c in delim):
+                    close_seq = f"){delim}\""
+                    end_idx = source.find(close_seq, paren_idx + 1)
+                    if end_idx != -1:
+                        out.append(source[i : end_idx + len(close_seq)])
+                        i = end_idx + len(close_seq)
+                        continue
+        ch = source[i]
+        if ch == '"':
+            in_string = True
+        elif ch == "'":
+            in_char = True
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _unescape_static_cpp_string(raw_inner: str) -> str | None:
+    """Return unescaped C++ string literal contents, or None if empty."""
+    i = 0
+    n = len(raw_inner)
+    chars: list[str] = []
+    while i < n:
+        ch = raw_inner[i]
+        if ch == "\\":
+            if i + 1 >= n:
+                return None
+            chars.append(raw_inner[i + 1])
+            i += 2
+        else:
+            chars.append(ch)
+            i += 1
+    value = "".join(chars).strip()
+    return value if value else None
+
+
+def _parse_cpp_suite_name(cleaned_cpp: str) -> str | None:
+    """Parse `kSuiteName` string literal from comment-stripped C++ source."""
+    match = _CPP_SUITE_NAME_RE.search(cleaned_cpp)
+    if not match:
+        return None
+    return _unescape_static_cpp_string(match.group(1))
+
+
+def discover_native_benchmark_suites(repo_root: str) -> dict[str, str]:
+    """Discover all `*/src/test/cpp/*_benchmark.cpp` native suites under repo_root.
+
+    Parses `kSuiteName` from comment-stripped C++ source (falling back to the file
+    stem if `kSuiteName` is absent so broken suites are still surfaced for validation).
+    Returns a sorted mapping of `{suite_name: relative_posix_path}`.
+    """
+    root = os.path.abspath(repo_root)
+    pattern = os.path.join(root, "*", "src", "test", "cpp", "*_benchmark.cpp")
+    matches = sorted(glob.glob(pattern))
+    suites: dict[str, str] = {}
+    for path in matches:
+        if not os.path.isfile(path):
+            continue
+        rel = os.path.relpath(path, root).replace(os.sep, "/")
+        fallback_name = os.path.splitext(os.path.basename(path))[0]
+        suite_name = fallback_name
+        try:
+            with open(path, encoding="utf-8") as fh:
+                cleaned = _strip_cpp_comments(fh.read())
+            parsed = _parse_cpp_suite_name(cleaned)
+            if parsed:
+                suite_name = parsed
+        except OSError:
+            pass
+        suites[suite_name] = rel
+    return dict(sorted(suites.items()))
+
+
+def extract_static_native_benchmark_metrics(source: str, default_suite: str) -> list[tuple[str, str]]:
+    """Extract statically resolvable `(suite, metric)` pairs from C++ `summarize_nanos()` calls."""
+    cleaned = _strip_cpp_comments(source)
+    seen: set[tuple[str, str]] = set()
+    results: list[tuple[str, str]] = []
+
+    for match in _CPP_SUMMARIZE_NANOS_RE.finditer(cleaned):
+        start = match.end()
+        depth = 1
+        i = start
+        n = len(cleaned)
+        in_string = False
+        in_char = False
+        escaped = False
+        while i < n and depth > 0:
+            ch = cleaned[i]
+            if in_string:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == '"':
+                    in_string = False
+            elif in_char:
+                if escaped:
+                    escaped = False
+                elif ch == "\\":
+                    escaped = True
+                elif ch == "'":
+                    in_char = False
+            else:
+                if ch == '"':
+                    in_string = True
+                elif ch == "'":
+                    in_char = True
+                elif ch == "(":
+                    depth += 1
+                elif ch == ")":
+                    depth -= 1
+            i += 1
+        if depth != 0:
+            continue
+
+        args = _split_top_level_args(cleaned[start : i - 1])
+        if len(args) < 2:
+            continue
+
+        suite_val = default_suite
+        first_lit = _PLAIN_STRING_LITERAL_RE.match(args[0])
+        if first_lit:
+            resolved_suite = _unescape_static_cpp_string(first_lit.group(1))
+            if resolved_suite:
+                suite_val = resolved_suite
+
+        metric_val: str | None = None
+        second_lit = _PLAIN_STRING_LITERAL_RE.match(args[1])
+        if second_lit:
+            metric_val = _unescape_static_cpp_string(second_lit.group(1))
+
+        if metric_val:
+            pair = (suite_val, metric_val)
+            if pair not in seen:
+                seen.add(pair)
+                results.append(pair)
+
+    return results
+
+
+def _mask_kotlin_strings(cleaned: str) -> str:
+    """Replace Kotlin string and char literal contents with spaces while preserving length and newlines."""
+    out: list[str] = []
+    i = 0
+    n = len(cleaned)
+    while i < n:
+        if cleaned[i : i + 3] == '"""':
+            out.append("   ")
+            i += 3
+            while i < n:
+                if cleaned[i : i + 3] == '"""':
+                    out.append("   ")
+                    i += 3
+                    break
+                out.append("\n" if cleaned[i] == "\n" else " ")
+                i += 1
+            continue
+        ch = cleaned[i]
+        if ch in ('"', "'"):
+            quote = ch
+            out.append(" ")
+            i += 1
+            escaped = False
+            while i < n:
+                c = cleaned[i]
+                out.append("\n" if c == "\n" else " ")
+                i += 1
+                if escaped:
+                    escaped = False
+                elif c == "\\":
+                    escaped = True
+                elif c == quote:
+                    break
+            continue
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _find_matching_delimiter(masked: str, open_idx: int, open_ch: str, close_ch: str) -> int:
+    """Return index of matching closing delimiter in masked Kotlin source, or -1 if unmatched."""
+    depth = 0
+    n = len(masked)
+    i = open_idx
+    while i < n:
+        ch = masked[i]
+        if ch == open_ch:
+            depth += 1
+        elif ch == close_ch:
+            depth -= 1
+            if depth == 0:
+                return i
+        i += 1
+    return -1
+
+
+def _has_test_annotation_before(masked: str, fun_start: int) -> bool:
+    """Return True if a @Test annotation immediately precedes the function declaration at fun_start."""
+    i = fun_start - 1
+    paren_depth = 0
+    bracket_depth = 0
+    while i >= 0:
+        ch = masked[i]
+        if ch == ")":
+            paren_depth += 1
+        elif ch == "(":
+            if paren_depth == 0:
+                break
+            paren_depth -= 1
+        elif ch == "]":
+            bracket_depth += 1
+        elif ch == "[":
+            if bracket_depth == 0:
+                break
+            bracket_depth -= 1
+        elif paren_depth == 0 and bracket_depth == 0 and ch in "{};":
+            break
+        i -= 1
+    prefix = masked[i + 1 : fun_start]
+    return bool(_KOTLIN_TEST_ANNOTATION_RE.search(prefix))
+
+
+def _extract_kotlin_functions(cleaned: str) -> tuple[list[tuple[str, str]], dict[str, list[str]]]:
+    """Extract `@Test` function bodies and same-file helper bodies from comment-stripped Kotlin source."""
+    masked = _mask_kotlin_strings(cleaned)
+    n = len(masked)
+    test_funcs: list[tuple[str, str]] = []
+    helper_bodies: dict[str, list[str]] = {}
+
+    for match in _KOTLIN_FUN_DECL_RE.finditer(masked):
+        name = match.group(1) or match.group(2)
+        if not name:
+            continue
+        is_test = _has_test_annotation_before(masked, match.start())
+        lparen_idx = match.end() - 1
+        rparen_idx = _find_matching_delimiter(masked, lparen_idx, "(", ")")
+        if rparen_idx < 0:
+            continue
+
+        # Scan past optional return type / where-clause to '{' or '=' at depth 0.
+        i = rparen_idx + 1
+        angle_depth = 0
+        paren_depth = 0
+        bracket_depth = 0
+        body_start = -1
+        body_kind = ""
+        while i < n:
+            ch = masked[i]
+            if ch == "<":
+                angle_depth += 1
+            elif ch == ">" and angle_depth > 0:
+                angle_depth -= 1
+            elif ch == "(":
+                paren_depth += 1
+            elif ch == ")" and paren_depth > 0:
+                paren_depth -= 1
+            elif ch == "[":
+                bracket_depth += 1
+            elif ch == "]" and bracket_depth > 0:
+                bracket_depth -= 1
+            elif angle_depth == 0 and paren_depth == 0 and bracket_depth == 0:
+                if ch == "{":
+                    body_start = i
+                    body_kind = "block"
+                    break
+                if ch == "=":
+                    body_start = i + 1
+                    body_kind = "expr"
+                    break
+                if ch in "};":
+                    break
+            i += 1
+
+        if body_start < 0:
+            continue
+
+        if body_kind == "block":
+            body_end = _find_matching_delimiter(masked, body_start, "{", "}")
+            if body_end < 0:
+                continue
+            body = cleaned[body_start : body_end + 1]
+        else:
+            # Expression body (e.g. `= runBlocking { ... }` or `= helper(...)`).
+            pos = body_start
+            b_depth = 0
+            p_depth = 0
+            k_depth = 0
+            while pos < n:
+                ch = masked[pos]
+                if ch == "{":
+                    b_depth += 1
+                elif ch == "}":
+                    if b_depth == 0:
+                        break
+                    b_depth -= 1
+                elif ch == "(":
+                    p_depth += 1
+                elif ch == ")" and p_depth > 0:
+                    p_depth -= 1
+                elif ch == "[":
+                    k_depth += 1
+                elif ch == "]" and k_depth > 0:
+                    k_depth -= 1
+                elif ch == "\n" and b_depth == 0 and p_depth == 0 and k_depth == 0:
+                    next_pos = pos + 1
+                    while next_pos < n and masked[next_pos] in " \t\r\n":
+                        next_pos += 1
+                    if next_pos >= n:
+                        pos = next_pos
+                        break
+                    line_end = masked.find("\n", next_pos)
+                    next_line = masked[next_pos:] if line_end < 0 else masked[next_pos:line_end]
+                    if _KOTLIN_TOP_LEVEL_BOUNDARY_RE.match(next_line):
+                        break
+                pos += 1
+            body = cleaned[body_start:pos]
+
+        if is_test:
+            test_funcs.append((name, body))
+        else:
+            helper_bodies.setdefault(name, []).append(body)
+
+    return test_funcs, helper_bodies
+
+
+def _test_body_records_metrics(body: str, helper_bodies: dict[str, list[str]]) -> bool:
+    """Return True if `body` or any transitively called same-file helper calls BenchmarkReporter.record*()."""
+    queue: list[str] = [body]
+    visited_helpers: set[str] = set()
+    while queue:
+        chunk = queue.pop()
+        if _BENCHMARK_REPORTER_RECORD_RE.search(chunk):
+            return True
+        if not helper_bodies:
+            continue
+        masked_chunk = _mask_kotlin_strings(chunk)
+        for call_match in _KOTLIN_CALL_RE.finditer(masked_chunk):
+            callee = call_match.group(1)
+            if callee in helper_bodies and callee not in visited_helpers:
+                visited_helpers.add(callee)
+                queue.extend(helper_bodies[callee])
+    return False
+
+
 def validate_benchmark_suite_sources(repo_root: str) -> list[dict[str, str]]:
-    """Verify every discovered `*BenchmarkTest.kt` records structured metrics via `BenchmarkReporter`."""
+    """Verify every discovered JVM (`*BenchmarkTest.kt`) and native C++ (`*_benchmark.cpp`) suite
+    records structured metrics and consumes outputs via a Blackhole."""
     root = os.path.abspath(repo_root)
     errors: list[dict[str, str]] = []
     for suite_name, rel_path in discover_jvm_benchmark_suites(root).items():
@@ -941,12 +1359,68 @@ def validate_benchmark_suite_sources(repo_root: str) -> list[dict[str, str]]:
         except OSError as exc:
             errors.append({"file": rel_path, "message": f"Unable to read benchmark suite '{suite_name}': {exc}"})
             continue
-        if not _BENCHMARK_REPORTER_RECORD_RE.search(content):
+        cleaned = _strip_kotlin_comments(content)
+        test_funcs, helper_bodies = _extract_kotlin_functions(cleaned)
+        if not test_funcs:
+            if not _BENCHMARK_REPORTER_RECORD_RE.search(cleaned):
+                errors.append({
+                    "file": rel_path,
+                    "message": (
+                        f"Benchmark suite '{suite_name}' does not record structured metrics via "
+                        f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    ),
+                })
+            continue
+
+        for test_name, body in test_funcs:
+            if not _test_body_records_metrics(body, helper_bodies):
+                errors.append({
+                    "file": rel_path,
+                    "message": (
+                        f"Benchmark test '{suite_name}.{test_name}' does not record structured metrics via "
+                        f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    ),
+                })
+
+        if not _BENCHMARK_BLACKHOLE_RE.search(cleaned):
             errors.append({
                 "file": rel_path,
                 "message": (
-                    f"Benchmark suite '{suite_name}' does not record structured metrics via "
-                    f"BenchmarkReporter.record*(); add BenchmarkReporter.recordNanos/recordSamples/recordValue"
+                    f"Benchmark suite '{suite_name}' does not use BenchmarkBlackhole to prevent "
+                    f"JIT dead-code elimination; consume timed outputs with BenchmarkBlackhole"
+                ),
+            })
+
+    for suite_name, rel_path in discover_native_benchmark_suites(root).items():
+        abs_path = os.path.join(root, rel_path)
+        try:
+            with open(abs_path, encoding="utf-8") as fh:
+                content = fh.read()
+        except OSError as exc:
+            errors.append({"file": rel_path, "message": f"Unable to read native benchmark suite '{suite_name}': {exc}"})
+            continue
+        cleaned = _strip_cpp_comments(content)
+        if _parse_cpp_suite_name(cleaned) is None:
+            errors.append({
+                "file": rel_path,
+                "message": (
+                    f"Native benchmark suite '{suite_name}' does not define a string literal kSuiteName"
+                ),
+            })
+        if not _CPP_BLACKHOLE_RE.search(cleaned):
+            errors.append({
+                "file": rel_path,
+                "message": (
+                    f"Native benchmark suite '{suite_name}' does not use linkpoint::bench::Blackhole to prevent "
+                    f"compiler dead-code elimination; consume timed outputs with linkpoint::bench::Blackhole"
+                ),
+            })
+        if not _CPP_WRITE_REPORT_RE.search(cleaned):
+            errors.append({
+                "file": rel_path,
+                "message": (
+                    f"Native benchmark suite '{suite_name}' does not emit JSON reports via "
+                    f"write_suite_report_json()"
                 ),
             })
     return errors
@@ -959,18 +1433,26 @@ def validate_benchmark_suite_completeness(
     baseline_doc: dict[str, Any] | None = None,
     require_static_metrics: bool = False,
 ) -> list[dict[str, str]]:
-    """Validate that all discovered `*BenchmarkTest.kt` suites emit BenchmarkReporter metrics and reports."""
-    suites = discover_jvm_benchmark_suites(repo_root)
+    """Validate that all discovered JVM and native C++ benchmark suites emit metrics and reports."""
+    jvm_suites = discover_jvm_benchmark_suites(repo_root)
+    native_suites = discover_native_benchmark_suites(repo_root)
+    suites = dict(sorted({**jvm_suites, **native_suites}.items()))
     errors = validate_benchmark_suite_sources(repo_root)
 
     if reported_suites is not None:
         for suite_name, rel_path in suites.items():
             if suite_name not in reported_suites:
+                is_native = suite_name in native_suites
+                runner_hint = (
+                    "ensure its native host benchmark binary runs and emits write_suite_report_json JSON"
+                    if is_native
+                    else "ensure its module benchmarkTest task runs and emits BenchmarkReporter JSON"
+                )
                 errors.append({
                     "file": rel_path,
                     "message": (
                         f"Benchmark suite '{suite_name}' produced no JSON benchmark report "
-                        f"(ensure its module benchmarkTest task runs and emits BenchmarkReporter JSON)"
+                        f"({runner_hint})"
                     ),
                 })
 
@@ -1007,7 +1489,12 @@ def validate_benchmark_suite_completeness(
                     content = fh.read()
             except OSError:
                 continue
-            for metric_suite, metric_name in extract_static_benchmark_metrics(content, suite_name):
+            extracted_metrics = (
+                extract_static_native_benchmark_metrics(content, suite_name)
+                if suite_name in native_suites
+                else extract_static_benchmark_metrics(content, suite_name)
+            )
+            for metric_suite, metric_name in extracted_metrics:
                 metric_key = f"{metric_suite}::{metric_name}"
                 if metric_key not in baseline_keys:
                     errors.append({
@@ -1207,6 +1694,12 @@ def validate_baseline_document(
             )
         if not isinstance(unit, str) or not unit.strip():
             raise ValueError(f"Baseline entry {key!r} missing required non-empty string 'unit'")
+        if unit not in unit_floors:
+            raise ValueError(
+                f"Baseline entry {key!r} uses unit {unit!r} which is absent from effective "
+                f"minDeltaAbsByUnit ({', '.join(sorted(unit_floors))}); "
+                f"add an explicit floor to defaults.minDeltaAbsByUnit or DEFAULT_MIN_DELTA_ABS_BY_UNIT."
+            )
         if not isinstance(direction, str) or direction not in ("lower_is_better", "higher_is_better"):
             raise ValueError(
                 f"Baseline entry {key!r} has invalid direction {direction!r} "
@@ -2369,6 +2862,33 @@ def apply_p95_confirmation(
 
         unit = str(row.get("unit") or base.get("unit") or "")
         direction = str(row.get("direction") or base.get("direction") or "lower_is_better")
+        # A healthy-looking number is not evidence that the failed metric recovered
+        # unless its measurement contract and sample reliability match the baseline.
+        if isinstance(confirm_rec, dict):
+            if (
+                confirm_rec.get("unit") != unit
+                or confirm_rec.get("direction") != direction
+                or base.get("unit") != unit
+                or base.get("direction") != direction
+            ):
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": f"{item['message']} Confirmation metric metadata does not match baseline/pass 1 for {key}; keeping FAIL.",
+                })
+                continue
+            min_samples = int(base.get("minSamples", defaults.get("minSamples", DEFAULT_MIN_SAMPLES)))
+            sample_count = confirm_rec.get("sampleCount")
+            if not isinstance(sample_count, int) or isinstance(sample_count, bool) or sample_count < min_samples:
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": (
+                        f"{item['message']} Confirmation sample count {sample_count!r} is below the required "
+                        f"minimum {min_samples} for {key}; keeping FAIL."
+                    ),
+                })
+                continue
         base_median = _optional_finite_float(base.get("median"))
         if base_median is None:
             remaining_failures.append(item)

@@ -1476,7 +1476,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
     }
 
     @Test
-    fun polishedGlassShell_compactDockHas16dpFloatingMarginsAndPillTouchTargets() {
+    fun polishedGlassShell_compactDockHasPanelGapFloatingMarginsAndPillTouchTargets() {
         val viewportWidth = 360.dp
         val viewportHeight = 640.dp
         var glassEnabled by mutableStateOf(true)
@@ -1511,20 +1511,20 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
             val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
             assertEquals(
-                "Polished dock start margin must be 16.dp (glass=$effectsEnabled)",
-                16f,
+                "Polished dock start margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
                 dockBounds.left.value,
                 1.0f,
             )
             assertEquals(
-                "Polished dock end margin must be 16.dp (glass=$effectsEnabled)",
-                16f,
+                "Polished dock end margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
                 (viewportWidth - dockBounds.right).value,
                 1.0f,
             )
             assertEquals(
-                "Polished dock bottom margin must be 16.dp (glass=$effectsEnabled)",
-                16f,
+                "Polished dock bottom margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
                 (viewportHeight - dockBounds.bottom).value,
                 1.0f,
             )

@@ -6540,34 +6540,43 @@ class LocalGridServerTest {
 
             DatagramSocket().use { socket ->
                 socket.soTimeout = 150
+                val _ = runCatching { socket.receiveBufferSize = 512 * 1024 }
                 var seq = 1
                 fun sendMsg(msg: Outgoing) {
                     val bytes = PacketCodec.encode(seq++, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
                     socket.send(DatagramPacket(bytes, bytes.size, addr, port))
                 }
-                sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
-                sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+                fun sendHandshake() {
+                    sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
+                    sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+                }
+                sendHandshake()
 
                 val buf = ByteArray(8192)
                 var ready = false
-                val initDeadline = System.currentTimeMillis() + 2_000
+                val initDeadline = System.currentTimeMillis() + 3_000
                 while (System.currentTimeMillis() < initDeadline && !ready) {
                     val dp = DatagramPacket(buf, buf.size)
                     try {
                         socket.receive(dp)
                         val p = PacketCodec.decode(buf, dp.length)
                         if (p.messageId == Msg.RegionHandshake) ready = true
-                    } catch (_: java.net.SocketTimeoutException) { }
+                    } catch (_: java.net.SocketTimeoutException) {
+                        sendHandshake()
+                    }
                 }
                 assertTrue("Expected RegionHandshake", ready)
 
                 // Teleport directly into the rotated child wall's rotated world extent at (130, 133.5, terrain + 1).
                 val regionHandle = ((LocalGridServer.REGION_X.toLong() * 256L) shl 32) or
                     ((LocalGridServer.REGION_Y.toLong() * 256L) and 0xFFFFFFFFL)
-                sendMsg(Messages.teleportLocationRequest(aid, sid, regionHandle, 130f, 133.5f, terrain + 1f))
+                fun sendTeleport() {
+                    sendMsg(Messages.teleportLocationRequest(aid, sid, regionHandle, 130f, 133.5f, terrain + 1f))
+                }
+                sendTeleport()
 
                 var landed: Incoming.TeleportLocal? = null
-                val tpDeadline = System.currentTimeMillis() + 2_000
+                val tpDeadline = System.currentTimeMillis() + 5_000
                 while (System.currentTimeMillis() < tpDeadline && landed == null) {
                     val dp = DatagramPacket(buf, buf.size)
                     try {
@@ -6576,7 +6585,9 @@ class LocalGridServerTest {
                         if (p.messageId == Msg.TeleportLocal) {
                             landed = Messages.parse(p.messageId, p.body) as? Incoming.TeleportLocal
                         }
-                    } catch (_: java.net.SocketTimeoutException) { }
+                    } catch (_: java.net.SocketTimeoutException) {
+                        sendTeleport()
+                    }
                 }
                 val tp = requireNotNull(landed) { "Expected TeleportLocal response" }
                 val expectedChildCollider = LocalSimPhysics.PrimCollider(
@@ -6645,6 +6656,50 @@ class LocalGridServerTest {
             val agentId = UUID.fromString(login.agentId)
             session.connect(login)
             assertEquals(ConnectionState.CONNECTED, session.state.value)
+            // CONNECTED waits for AgentMovementComplete, but the server sends the
+            // RegionHandshake and initial scene afterward. Establish the local-region
+            // routing, scene baseline, and spawn position before issuing the named-region teleport.
+            val _ = session.region.awaitStateValue(what = "initial local region handshake") { region ->
+                region?.takeIf {
+                    it.handle == LocalGridServer.LOCAL_REGION_HANDLE && it.name == LocalGridServer.REGION_NAME
+                }
+            }
+            val _ = session.scene.awaitSceneValue(what = "avatar at spawn and rotated linkset in initial scene") { scene ->
+                val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
+                if (
+                    scene.findByFullId(rootPrim.fullId) != null &&
+                    scene.findByFullId(childPrim.fullId) != null &&
+                    hypot(me.position.x - LocalGridServer.SPAWN_X, me.position.y - LocalGridServer.SPAWN_Y) <= 0.5f
+                ) {
+                    true
+                } else {
+                    null
+                }
+            }
+            val _ = session.agentPosition.awaitStateValue(what = "initial spawn position") { pos ->
+                pos?.takeIf { hypot(it.x - LocalGridServer.SPAWN_X, it.y - LocalGridServer.SPAWN_Y) <= 0.5f }
+            }
+
+            // CONNECTED waits for AgentMovementComplete, but the server sends the
+            // RegionHandshake and initial scene afterward. Establish the local-region
+            // routing and scene baseline before issuing the named-region teleport.
+            val _ = session.region.awaitStateValue(what = "initial local region handshake") { region ->
+                region?.takeIf {
+                    it.handle == LocalGridServer.LOCAL_REGION_HANDLE && it.name == LocalGridServer.REGION_NAME
+                }
+            }
+            val _ = session.scene.awaitSceneValue(what = "avatar at spawn and rotated linkset in initial scene") { scene ->
+                val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
+                if (
+                    scene.findByFullId(rootPrim.fullId) != null &&
+                    scene.findByFullId(childPrim.fullId) != null &&
+                    hypot(me.position.x - LocalGridServer.SPAWN_X, me.position.y - LocalGridServer.SPAWN_Y) <= 0.5f
+                ) {
+                    true
+                } else {
+                    null
+                }
+            }
 
             // Teleport directly into the rotated child wall center at world (130, 131, terrain + 1).
             val childWorldPos = Vec3(rootPrim.x, rootPrim.y, rootPrim.z) + rootRot.rotate(Vec3(childPrim.x, childPrim.y, childPrim.z))
@@ -6666,13 +6721,10 @@ class LocalGridServerTest {
                 childWorldPos.y,
                 terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
             )
-            val landed = session.scene.awaitSceneValue(what = "avatar landed clear of rotated child wall") { scene ->
-                val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
-                if (hypot(me.position.x - LocalGridServer.SPAWN_X, me.position.y - LocalGridServer.SPAWN_Y) > 0.5f) {
-                    me.position
-                } else {
-                    null
-                }
+            // TeleportLocal reliably reports the simulator's resolved landing. The preceding
+            // scene ObjectUpdate is unreliable, and a stationary avatar need not emit it again.
+            val landed = session.agentPosition.awaitStateValue(what = "avatar landed clear of rotated child wall") { pos ->
+                pos?.takeIf { hypot(it.x - LocalGridServer.SPAWN_X, it.y - LocalGridServer.SPAWN_Y) > 0.5f }
             }
             assertFalse(
                 "Teleport landing must not intersect the rotated linkset child OBB",

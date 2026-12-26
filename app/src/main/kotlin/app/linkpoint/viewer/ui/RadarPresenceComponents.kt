@@ -28,7 +28,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -235,7 +235,7 @@ internal fun RadarElevationBadge(
         }
 
         deltaMeters > 0 -> {
-            containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY)
+            containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY)
             val effectiveBg = ColorContrast.compositeOver(containerColor, parentSurface)
             borderColor = ColorContrast.ensureMinContrastAgainstBoth(
                 fg = cs.outlineVariant,
@@ -528,7 +528,7 @@ internal fun RadarModerationBar(
     content: @Composable () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val barBg = cs.subtleContainerTint(ContainerTone.ERROR)
+    val barBg = cs.themedSubtleContainerTint(ContainerTone.ERROR)
     val headerColor = ColorContrast.ensureMinContrast(
         fg = cs.error,
         bg = cs.surfaceContainerLow,

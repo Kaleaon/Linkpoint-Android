@@ -39,6 +39,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -498,11 +499,12 @@ class CacheAndCredentialsTest {
             initialRootDir = File(tempRoot, "prefetch-sentinel-assets"),
             initialTotalLimitBytes = 64L * 1024L * 1024L,
         )
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val dispatcher = StandardTestDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val engine = BackgroundAssetCacheEngine(
             cacheManager = manager,
             scope = scope,
-            ioDispatcher = Dispatchers.IO,
+            ioDispatcher = dispatcher,
         )
         try {
             val selfId = UUID.randomUUID()

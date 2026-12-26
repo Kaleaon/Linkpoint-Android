@@ -124,7 +124,7 @@ internal fun GlesWorldRenderer.appendAvatarDrawItems(
 
     val revealSnap = avatarRevealCoordinator.updateAvatar(
         avatarLocalId = localId,
-        nowMs = System.currentTimeMillis(),
+        nowMs = SharedAvatarRevealCoordinator.monotonicTimeMs(),
         worldPosZ = d.worldCenterPos.z,
         avatarScaleZ = o.scale.z,
         hasPendingBodyTextures = anyPendingBodyTex,

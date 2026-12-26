@@ -944,4 +944,118 @@ class InventoryHeaderAndFilterSheetUiTest {
             zebraTopNewest < alphaTopNewest,
         )
     }
+
+    @Test
+    fun filterSheetLinkVisibilityChipsFilterAllAndRecentTabsAndResetCleanly() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val nowSec = (System.currentTimeMillis() / 1000L).toInt()
+        val outfitLink = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000099"),
+            parentId = folderId,
+            name = "Summer Jacket Link",
+            assetType = InventoryActionLogic.ASSET_LINK,
+            invType = 5,
+            description = "Wardrobe link",
+            assetId = clothingItem.id,
+            ownerMask = InventoryItem.PERM_COPY,
+            creationDate = nowSec - 60,
+        )
+        val regularItem = clothingItem.copy(creationDate = nowSec - 120)
+        val state = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                folderId to InventoryFolder(folderId, rootId, "My Favorite Outfits", -1, 1),
+                trashId to InventoryFolder(trashId, rootId, "Trash", 14, 1),
+            ),
+            items = linkedMapOf(
+                folderId to listOf(regularItem, outfitLink),
+            ),
+            loaded = setOf(rootId, folderId, trashId),
+        )
+        setSessionInventory(host.session, state)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open filter sheet on ALL tab -> Links section renders with 48.dp+ chips and Show Links selected by default.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Links").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_filter_link_show_links")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("inventory_filter_link_hide_links")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithTag("inventory_filter_link_only_links")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .assertHeightIsAtLeast(48.dp)
+
+        // Select Links Only on ALL -> badge becomes 1 and only the link appears.
+        composeRule.onNodeWithTag("inventory_filter_link_only_links")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_link_only_links").assertIsSelected()
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filters_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("1").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText("Summer Jacket Link")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Summer Jacket Link").assertIsDisplayed()
+        composeRule.onNodeWithText("Summer Jacket").assertDoesNotExist()
+
+        // Reset via filter sheet -> badge clears and Show Links is selected again.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_sheet_reset").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_link_show_links").performScrollTo().assertIsSelected()
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filters_badge").assertDoesNotExist()
+
+        // Switch to RECENT tab -> hides links by default with no badge.
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "recent")
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText("Summer Jacket")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("inventory_filters_badge").assertDoesNotExist()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+        composeRule.onNodeWithText("Summer Jacket Link").assertDoesNotExist()
+
+        // Open filter sheet on RECENT -> Hide Links is selected by default; switch to Show Links -> link appears and badge shows 1.
+        composeRule.onNodeWithTag("inventory_filters_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_link_hide_links").performScrollTo().assertIsSelected()
+        composeRule.onNodeWithTag("inventory_filter_link_show_links")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filter_sheet_done").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_filters_badge").assertIsDisplayed()
+        composeRule.onNodeWithText("1").assertIsDisplayed()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodes(hasText("Summer Jacket Link")).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Summer Jacket Link").assertIsDisplayed()
+        composeRule.onNodeWithText("Summer Jacket").assertIsDisplayed()
+    }
 }

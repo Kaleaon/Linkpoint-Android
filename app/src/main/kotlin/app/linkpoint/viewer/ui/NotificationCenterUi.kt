@@ -371,7 +371,7 @@ fun ScriptCautionModal(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.badgeShape,
-                containerColor = cs.subtleContainerTint(ContainerTone.ERROR),
+                containerColor = cs.subtleContainerTint(ContainerTone.ERROR, highContrast = look.highContrast),
                 border = LocalLinkpointLook.current.borderStroke(color = cs.error),
                 modifier = Modifier.size(40.dp),
             ) {
@@ -701,7 +701,7 @@ fun SimulatorAlertModalDialog(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = LocalLinkpointLook.current.badgeShape,
-                containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
+                containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f, highContrast = LocalLinkpointLook.current.highContrast),
                 border = LocalLinkpointLook.current.borderStroke(color = cs.primaryContainer.copy(alpha = 0.35f)),
                 modifier = Modifier.size(40.dp),
             ) {
@@ -1254,7 +1254,7 @@ internal fun NotificationHubSummaryBanner(
                         onClick = onMarkAllRead,
                         enabled = unreadCount > 0,
                         colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f),
+                            containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f, highContrast = LocalLinkpointLook.current.highContrast),
                             contentColor = cs.primary,
                         ),
                         border = LocalLinkpointLook.current.borderStroke(color = if (unreadCount > 0) cs.primary else cs.outlineVariant),
@@ -1651,11 +1651,11 @@ internal fun resolveNotificationCardSurfaceStyle(
     }
     val cardBg = when {
         (isCautionCard || alertSeverity == NotificationAlertSeverity.CRITICAL) && isActive -> {
-            colorScheme.subtleContainerTint(ContainerTone.ERROR)
+            colorScheme.subtleContainerTint(ContainerTone.ERROR, highContrast = look.highContrast)
         }
 
         alertSeverity == NotificationAlertSeverity.WARNING && isActive -> {
-            colorScheme.subtleContainerTint(ContainerTone.TERTIARY)
+            colorScheme.subtleContainerTint(ContainerTone.TERTIARY, highContrast = look.highContrast)
         }
 
         alertSeverity == NotificationAlertSeverity.SUCCESS && isActive -> {
@@ -1663,7 +1663,7 @@ internal fun resolveNotificationCardSurfaceStyle(
         }
 
         alertSeverity == NotificationAlertSeverity.INFO && isActive -> {
-            colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+            colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = look.highContrast)
         }
 
         !isActive -> colorScheme.surfaceContainerLow

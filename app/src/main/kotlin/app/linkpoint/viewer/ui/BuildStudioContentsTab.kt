@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -245,7 +243,7 @@ internal fun BuildStudioContentsTab(
             Icon(
                 LinkpointIcons.Action.Add,
                 contentDescription = null,
-                modifier = Modifier.padding(end = 6.dp),
+                modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
             )
             Text(stringResource(R.string.world_build_studio_new_script))
         }
@@ -258,7 +256,7 @@ internal fun BuildStudioContentsTab(
             Icon(
                 LinkpointIcons.Inventory.Object,
                 contentDescription = null,
-                modifier = Modifier.padding(end = 6.dp),
+                modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
             )
             Text(stringResource(R.string.world_build_studio_add_item))
         }
@@ -355,7 +353,7 @@ internal fun BuildStudioContentsTab(
                         variant = ThemedButtonVariant.OUTLINED,
                     ) {
                         Icon(
-                            Icons.Filled.Stop,
+                            LinkpointIcons.Media.Stop,
                             contentDescription = null,
                             modifier = Modifier.padding(end = 6.dp),
                         )
@@ -541,7 +539,7 @@ internal fun BuildStudioContentsTab(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.ErrorOutline,
+                        imageVector = LinkpointIcons.Status.ErrorOutline,
                         contentDescription = null,
                         tint = cs.onErrorContainer,
                     )
@@ -806,7 +804,7 @@ internal fun BuildStudioContentsTab(
                                     Icon(
                                         imageVector = when {
                                             !isStatusKnown -> Icons.Filled.HourglassEmpty
-                                            isScriptRunning -> Icons.Filled.Stop
+                                            isScriptRunning -> LinkpointIcons.Media.Stop
                                             else -> LinkpointIcons.Media.Play
                                         },
                                         contentDescription = when {

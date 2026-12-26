@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -236,7 +235,7 @@ internal fun WornAttachmentActionSheet(
                 },
                 leadingContent = {
                     Icon(
-                        imageVector = Icons.Filled.RemoveCircleOutline,
+                        imageVector = LinkpointIcons.Action.RemoveCircle,
                         contentDescription = null,
                         tint = if (canDetach) cs.error else cs.onSurfaceVariant,
                     )
