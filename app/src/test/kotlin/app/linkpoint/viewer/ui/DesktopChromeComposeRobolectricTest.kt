@@ -49,6 +49,7 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -3414,7 +3415,13 @@ class DesktopChromeComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("desktop_taskbar").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_menu_bar_stargate_divider").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_taskbar_stargate_divider").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val stripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp, got ${stripBounds.height}",
+            stripBounds.height >= 8.dp,
+        )
         val _ = composeRule.onNodeWithTag("stargate_chevron_readout").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_inventory", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithTag("desktop_floater_pill_stargate_lock_radar", useUnmergedTree = true).assertDoesNotExist()
@@ -3494,7 +3501,11 @@ class DesktopChromeComposeRobolectricTest {
             )
 
             val stripNode = composeRule.onNodeWithTag("stargate_chevron_strip")
-            val _ = stripNode.assertIsDisplayed()
+            val stripBounds = stripNode.assertIsDisplayed().getBoundsInRoot()
+            assertTrue(
+                "Expected stargate_chevron_strip rendered height >= 8.dp for $destination, got ${stripBounds.height}",
+                stripBounds.height >= 8.dp,
+            )
             assertEquals(
                 expectedStateDescription,
                 stripNode.fetchSemanticsNode().config.getOrNull(SemanticsProperties.StateDescription),
@@ -3571,13 +3582,25 @@ class DesktopChromeComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val wideStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp at 1024dp 1.0x, got ${wideStripBounds.height}",
+            wideStripBounds.height >= 8.dp,
+        )
         val _ = composeRule.onNodeWithTag("stargate_chevron_readout").assertIsDisplayed()
 
         // Narrower wide viewport hides readout first while keeping strip and telemetry controls
         composeRule.runOnUiThread { viewportWidth = 840.dp }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val narrowStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp at 840dp 1.0x, got ${narrowStripBounds.height}",
+            narrowStripBounds.height >= 8.dp,
+        )
         composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
@@ -3590,7 +3613,13 @@ class DesktopChromeComposeRobolectricTest {
             fontScale = 1.5f
         }
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed()
+        val scaledStripBounds = composeRule.onNodeWithTag("stargate_chevron_strip")
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        assertTrue(
+            "Expected stargate_chevron_strip rendered height >= 8.dp at 1024dp 1.5x, got ${scaledStripBounds.height}",
+            scaledStripBounds.height >= 8.dp,
+        )
         composeRule.onNodeWithTag("stargate_chevron_readout").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("desktop_status_balance").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("desktop_status_fps").assertIsDisplayed()
