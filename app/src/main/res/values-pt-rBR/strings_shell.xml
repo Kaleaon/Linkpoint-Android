@@ -522,6 +522,16 @@
         <item quantity="many"> · %1$d avisos</item>
         <item quantity="other"> · %1$d avisos</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="one">Não é possível excluir %1$d prim bloqueado. Desbloqueie primeiro na aba Permissões.</item>
+        <item quantity="many">Não é possível excluir %1$d prims bloqueados. Desbloqueie primeiro na aba Permissões.</item>
+        <item quantity="other">Não é possível excluir %1$d prims bloqueados. Desbloqueie primeiro na aba Permissões.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="one">%1$d prim excluído · %2$d bloqueado protegido</item>
+        <item quantity="many">%1$d prims excluídos · %2$d bloqueados protegidos</item>
+        <item quantity="other">%1$d prims excluídos · %2$d bloqueados protegidos</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="one">%1$d prim excluído</item>
         <item quantity="many">%1$d prims excluídos</item>
@@ -758,7 +768,7 @@
     <string name="offline_outbox_banner_title">Caixa de saída pronta</string>
     <string name="offline_outbox_build_dialog_edit_title">Editar construção na fila</string>
     <string name="offline_outbox_build_fee_cap_label">Limite de taxa aprovado (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">Sobrescrever edições remotas em caso de conflito</string>
+    <string name="offline_outbox_build_quoted_fee_hint">Última taxa de envio cotada: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">Enviar texturas e materiais PBR incluídos</string>
     <string name="offline_outbox_compose_notecard">Novo rascunho de nota</string>
     <string name="offline_outbox_discard_confirm_body">Este item na fila será removido permanentemente da sua caixa de saída offline.</string>
@@ -811,8 +821,10 @@
     <string name="offline_outbox_status_syncing">Sincronizando…</string>
     <string name="offline_outbox_sync_error_build_conflict">Edições remotas no mundo entraram em conflito com esta construção.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">As taxas excedem o limite L$ aprovado. Edite o item para aprovar.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">As taxas de envio (L$%1$d) excedem o limite de L$ aprovado. Edite o item na fila para aprovar.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Não foi possível ler o arquivo .pfs na fila.</string>
     <string name="offline_outbox_sync_error_build_interrupted">Sincronização interrompida. Tente novamente para retomar sem duplicar prims.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">Você não está no terreno de destino desta construção na fila.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">Permissões do terreno, impacto no terreno ou RLVa bloquearam esta construção.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">Você não está na região de destino desta construção.</string>
     <string name="offline_outbox_sync_error_generic">Falha na sincronização. Tente novamente quando sua conexão estabilizar.</string>

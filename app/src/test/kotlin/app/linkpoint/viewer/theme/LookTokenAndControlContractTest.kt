@@ -2686,7 +2686,7 @@ class LookTokenAndControlContractTest {
                     }
                     assertEquals("$tag shader card with caller border must still zero shadowElevation", 0.dp, explicitBorderPolicy.shadowElevation)
                 } else {
-                    val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE || look.cardSurface == Color.Transparent) 0.dp else 6.dp
+                    val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || look.cardSurface == Color.Transparent) 0.dp else 6.dp
                     assertEquals("$tag non-shader card shadowElevation", expectedShadow, defaultPolicy.shadowElevation)
                     if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
                         assertNull("$tag ${pack.look.card} card suppresses 4-sided solid caller border", explicitBorderPolicy.surfaceBorder)
@@ -2803,7 +2803,7 @@ class LookTokenAndControlContractTest {
                         }
                         assertEquals("$tag ThemedSurface($role) caller border must still zero shadow", 0.dp, explicitSurfacePolicy.shadowElevation)
                     } else {
-                        val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
+                        val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
                         val suppressesSolidSurfaceBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
@@ -4591,7 +4591,18 @@ class LookTokenAndControlContractTest {
                             assertEquals("${pack.key} BEVEL must have 0dp M3 elevation", 0.dp, chrome.elevation)
                             assertTrue("${pack.key} BEVEL must emit hard pixel shadow", chrome.shadow.enabled)
                             assertEquals(0.dp, chrome.shadow.blurRadius)
-                            assertEquals(if (isActive) 3.dp else 1.dp, chrome.shadow.offsetX)
+                            val expectedOffsetX = if (isActive) {
+                                wc.shadow.offsetX.coerceIn(3.dp, 4.dp)
+                            } else {
+                                wc.shadow.offsetX.coerceIn(1.dp, 2.dp)
+                            }
+                            val expectedOffsetY = if (isActive) {
+                                wc.shadow.offsetY.coerceIn(3.dp, 4.dp)
+                            } else {
+                                wc.shadow.offsetY.coerceIn(1.dp, 2.dp)
+                            }
+                            assertEquals(expectedOffsetX, chrome.shadow.offsetX)
+                            assertEquals(expectedOffsetY, chrome.shadow.offsetY)
                         }
 
                         ShadowPolicy.NONE, ShadowPolicy.ELEVATED -> {
@@ -4674,10 +4685,6 @@ class LookTokenAndControlContractTest {
 
                     if (isTitlebarChrome) {
                         assertEquals(0.04f, chrome.titleLetterSpacingEm, 0.0001f)
-                        assertEquals(FloaterActionButtonStyle.BEVEL, chrome.actionButtonStyle)
-                        assertEquals(28.dp, chrome.actionButtonSize)
-                        assertEquals(RectangleShape, chrome.actionButtonShape)
-                        assertTrue(chrome.actionButtonUseBevel)
                     } else {
                         val expectedLetterSpacingEm = if (
                             chrome.headerStyle == DesktopHeaderStyle.EDITORIAL || pack.headerLetterSpacing <= 0f
@@ -4692,13 +4699,21 @@ class LookTokenAndControlContractTest {
                             chrome.titleLetterSpacingEm,
                             0.0001f,
                         )
+                    }
+
+                    if (isTitlebarChrome || chrome.isBevelFrame) {
+                        assertEquals(FloaterActionButtonStyle.BEVEL, chrome.actionButtonStyle)
+                        assertEquals(28.dp, chrome.actionButtonSize)
+                        assertEquals(RectangleShape, chrome.actionButtonShape)
+                        assertTrue(chrome.actionButtonUseBevel)
+                    } else {
                         assertFalse(chrome.actionButtonUseBevel)
                         val isSharpFlatWireframe = resolvedLook.flatOverlayChrome &&
                             pack.cornerProfile == CornerProfile.SHARP &&
                             pack.cornerMedium <= 0.dp &&
                             wc.cornerStyle == DesktopCornerStyle.SHARP
                         val expectedActionShape = when {
-                            chrome.isBevelFrame || isSharpFlatWireframe -> RectangleShape
+                            isSharpFlatWireframe -> RectangleShape
                             pack.look.card == CardStyle.CHAMFER -> CutCornerShape(pack.cornerSmall.coerceAtLeast(4.dp))
                             wc.controlRadius <= 0.dp -> RectangleShape
                             else -> RoundedCornerShape(wc.controlRadius)

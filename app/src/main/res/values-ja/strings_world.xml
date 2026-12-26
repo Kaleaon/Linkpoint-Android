@@ -1054,6 +1054,7 @@
     <string name="world_action_attach_blocked_rlva">RLVaにより装着が制限されています</string>
     <string name="world_action_attached_object">%1$s を装着しました</string>
     <string name="world_action_backup_object_chip">オブジェクトをバックアップ</string>
+    <string name="world_action_block_particle_owner">パーティクル所有者をブロック</string>
     <string name="world_action_build_chip">ビルド</string>
     <string name="world_action_buy_linden">L$%1$dを購入する</string>
     <string name="world_action_buy_linden_price">L$%1$d で購入</string>
@@ -1067,6 +1068,8 @@
     <string name="world_action_object_blocked">オブジェクトをブロックしました</string>
     <string name="world_action_object_unblocked">オブジェクトのブロックを解除しました</string>
     <string name="world_action_owner_fallback">所有者</string>
+    <string name="world_action_particle_owner_blocked">%1$s のパーティクルは非表示になります</string>
+    <string name="world_action_particle_owner_unblocked">%1$s のパーティクルを許可しました</string>
     <string name="world_action_render_override_always_render">常に表示</string>
     <string name="world_action_render_override_auto">自動</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1118,6 +1121,7 @@
     <string name="world_action_texture_refresh">テクスチャを更新</string>
     <string name="world_action_touch_fallback">タッチ</string>
     <string name="world_action_touched_object">オブジェクトにタッチしました</string>
+    <string name="world_action_unblock_particle_owner">パーティクル所有者のブロック解除</string>
     <string name="world_action_unpack_chip">展開</string>
     <string name="world_always_run_locked_cd">常に走るはRLVaによりロックされています</string>
     <string name="world_always_run_off_cd">常に無効に実行します。 タップして実行します</string>
@@ -1505,6 +1509,7 @@
     <string name="world_build_edit_kind_legacy_material">マテリアル</string>
     <string name="world_build_edit_kind_object_flags">オブジェクトフラグ</string>
     <string name="world_build_edit_kind_object_sale">販売設定</string>
+    <string name="world_build_edit_kind_pbr_material">PBRマテリアル</string>
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">テクスチャ</string>
     <string name="world_build_edit_kind_transform">変形</string>
@@ -1962,6 +1967,15 @@
     <string name="world_build_studio_max_select_distance_label">最大選択距離 (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">1 から 256 の値を入力してください</string>
     <string name="world_build_studio_max_select_distance_range_hint">範囲: アバターから 1〜256 m</string>
+    <string name="world_build_studio_measure_avatar_height_cd">立っているアバターの通過高さ</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">高さ不足: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">アバター</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">測定</string>
+    <string name="world_build_studio_measure_pin_a_hint">ポイントAを固定しました — ポイントBをタップ</string>
+    <string name="world_build_studio_measure_reset">リセット</string>
+    <string name="world_build_studio_measure_swap">入替</string>
     <string name="world_build_studio_media_active_title">アクティブメディア · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">アクティブメディア · 自動サイズ</string>
     <string name="world_build_studio_media_align_uv">UV整列</string>
@@ -3001,6 +3015,7 @@
     <string name="world_lag_meter_hidden_state">ラグメーター非表示</string>
     <string name="world_lag_meter_network_chip">ネットワーク %1$s</string>
     <string name="world_lag_meter_network_chip_simple">接続 %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">接続: %1$s</string>
     <string name="world_lag_meter_network_summary">応答時間 %1$s · パケット損失 %2$s</string>
     <string name="world_lag_meter_region_fallback">このリージョン</string>
     <string name="world_lag_meter_section_causes">ラグの原因</string>
@@ -3014,6 +3029,8 @@
     <string name="world_lag_meter_severity_unknown">不明</string>
     <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">エージェント %1$s · スクリプト %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">主な低下要因: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">リージョン状態: %1$s</string>
     <string name="world_lag_meter_sim_summary">Sim FPS %1$s · 時間遅延 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">すべてのシステムが正常です。</string>
     <string name="world_lag_meter_status_live_label">リアルタイム (%1$s)</string>
@@ -3831,6 +3848,13 @@
     <string name="world_phototools_vignette_title">レンズビネット</string>
     <string name="world_phototools_white_balance">ホワイトバランス</string>
     <string name="world_phototools_wind_strength">風力強さ</string>
+    <string name="world_physics_legend_convex_hull">凸包</string>
+    <string name="world_physics_legend_none">なし</string>
+    <string name="world_physics_legend_prim">プリム</string>
+    <string name="world_physics_opacity_label">物理の不透明度</string>
+    <string name="world_physics_range_label">物理の表示範囲</string>
+    <string name="world_physics_shapes_summary">範囲内の正確な衝突形状を読み込んで表示</string>
+    <string name="world_physics_shapes_title">物理形状</string>
     <string name="world_places_action_copy_slurl">SLurlをコピー</string>
     <string name="world_places_action_delete">削除</string>
     <string name="world_places_action_edit">編集</string>
@@ -4308,6 +4332,17 @@
     <string name="world_sound_bookmark_stream">ストリームを保存</string>
     <string name="world_sound_bookmarks_empty">保存されたストリームはまだありません。区画ストリームやカスタムURLを保存していつでも再生できます。</string>
     <string name="world_sound_bookmarks_title">保存済みストリーム</string>
+    <string name="world_sound_cast_casting_to">%1$s にキャスト中</string>
+    <string name="world_sound_cast_connected_cd">キャスト接続済み</string>
+    <string name="world_sound_cast_default_device">キャストデバイス</string>
+    <string name="world_sound_cast_disconnect">切断</string>
+    <string name="world_sound_cast_open_routes_cd">デバイスにキャスト</string>
+    <string name="world_sound_cast_pause_cd">リモート再生を一時停止</string>
+    <string name="world_sound_cast_play_cd">リモート再生を再開</string>
+    <string name="world_sound_cast_stop_cd">リモート再生を停止</string>
+    <string name="world_sound_cast_video_button">動画をキャスト</string>
+    <string name="world_sound_cast_voice_stays_on_phone">音声通話はスマートフォンに残ります</string>
+    <string name="world_sound_cast_volume_label">キャスト音量</string>
     <string name="world_sound_clear_sounds">クリアなサウンド</string>
     <string name="world_sound_clear_streams">クリアストリーム</string>
     <string name="world_sound_close_player">プレイヤーを閉じる</string>
@@ -4613,6 +4648,8 @@
     <string name="world_video_error_storage_record">ビデオを録画する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_video_error_storage_save_replay">リプレイを保存する空き容量が不足しています（%1$d MB 以上の空きが必要です）</string>
     <string name="world_viewport_3d_cd">3D ワールドビューポート</string>
+    <string name="world_wireframe_mode_summary">メッシュとプリムの三角形エッジを描画</string>
+    <string name="world_wireframe_mode_title">ワイヤーフレームモード</string>
     <string name="world_world_action_beacon">ビーコン</string>
     <string name="world_world_action_cancel">キャンセル</string>
     <string name="world_world_action_creator_profile">クリエイタープロフィール</string>

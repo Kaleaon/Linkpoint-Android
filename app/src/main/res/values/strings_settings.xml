@@ -471,6 +471,27 @@
     <string name="quick_routine_stealth_away_step_1">Away Presence</string>
     <string name="quick_routine_stealth_away_step_2">Reset Pose</string>
     <string name="quick_routine_stealth_away_summary">Stop movement, set presence to Away, and reset avatar pose</string>
+    <string name="region_debug_console_capability_unavailable">Unavailable</string>
+    <string name="region_debug_console_clear_cd">Clear console</string>
+    <string name="region_debug_console_clipboard_label">Region Debug Console</string>
+    <string name="region_debug_console_copied_feedback">Console output copied to clipboard.</string>
+    <string name="region_debug_console_copy_cd">Copy console output</string>
+    <string name="region_debug_console_empty_hint">Select a quick command above or enter a simulator command below.</string>
+    <string name="region_debug_console_history_next_cd">Next command</string>
+    <string name="region_debug_console_history_prev_cd">Previous command</string>
+    <string name="region_debug_console_input_cd">Simulator console command</string>
+    <string name="region_debug_console_input_placeholder">Enter simulator command…</string>
+    <string name="region_debug_console_open_btn">Region Debug Console</string>
+    <string name="region_debug_console_open_cd">Open Region Debug Console</string>
+    <string name="region_debug_console_quick_chip_cd">Insert command %1$s</string>
+    <string name="region_debug_console_region_divider">Entered %1$s</string>
+    <string name="region_debug_console_send">Send</string>
+    <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
+    <string name="region_debug_console_title">Region Debug Console</string>
+    <string name="region_debug_console_unavailable_capability">This region does not advertise SimConsoleAsync or SimConsole.</string>
+    <string name="region_debug_console_unavailable_disconnected">Connect to a simulator to use the Region Debug Console.</string>
+    <string name="region_debug_console_unavailable_permissions">Estate manager or region owner permissions are required to run simulator console commands.</string>
+    <string name="region_debug_console_unknown_region">—</string>
     <string name="render_engine_filament_name" translatable="false">Filament (PBR)</string>
     <string name="render_engine_filament_subtitle">Physically based PBR materials, sky IBL, cascaded sun shadows, and bloom</string>
     <string name="render_engine_gles_name" translatable="false">OpenGL ES (Lumiya)</string>

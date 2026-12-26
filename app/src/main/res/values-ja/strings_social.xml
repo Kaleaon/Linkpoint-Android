@@ -1621,9 +1621,13 @@
     <string name="social_voice_call_decline">スケジュール</string>
     <string name="social_voice_call_silence">消音</string>
     <string name="social_voice_captions_clear_action">消去</string>
+    <string name="social_voice_captions_clear_confirm_message">現在の音声字幕の文字起こしを消去しますか？必要に応じてすぐに元に戻せます。</string>
+    <string name="social_voice_captions_clear_confirm_title">文字起こしを消去しますか？</string>
+    <string name="social_voice_captions_cleared">文字起こしを消去しました</string>
     <string name="social_voice_captions_copied">文字起こしをコピーしました</string>
     <string name="social_voice_captions_copy_action">文字起こしをコピー</string>
     <string name="social_voice_captions_copy_cd">音声の文字起こしをコピー</string>
+    <string name="social_voice_captions_copy_failed">文字起こしをコピーできませんでした</string>
     <string name="social_voice_captions_display_bilingual">二言語表示</string>
     <string name="social_voice_captions_display_translated_only">翻訳のみ</string>
     <string name="social_voice_captions_error_audio_interrupted">音声字幕のオーディオストリームが中断されました。</string>
