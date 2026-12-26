@@ -738,11 +738,16 @@
     <string name="roleplay_mode_ooc" translatable="false">OOC</string>
     <string name="roleplay_ooc_placeholder">OOC message…</string>
     <string name="roleplay_persona_active_badge">Active</string>
+    <string name="roleplay_persona_ao_picker_title">Choose AO set</string>
     <string name="roleplay_persona_ao_section">AO set</string>
     <string name="roleplay_persona_cancel_action">Cancel</string>
     <string name="roleplay_persona_chip_ao">AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">Outfit: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">Clear %1$s selection</string>
+    <string name="roleplay_persona_confirm_delete_active_message">Permanently delete active persona \"%1$s\"? Your active persona will be cleared.</string>
+    <string name="roleplay_persona_confirm_delete_message">Permanently delete persona \"%1$s\"?</string>
+    <string name="roleplay_persona_confirm_delete_title">Delete persona?</string>
     <string name="roleplay_persona_delete_cd">Delete persona %1$s</string>
     <string name="roleplay_persona_edit_cd">Edit persona %1$s</string>
     <string name="roleplay_persona_empty_summary">Create a persona to switch outfit, AO set, titler command, and chat range in one tap.</string>
@@ -754,7 +759,10 @@
     <string name="roleplay_persona_new_action">New</string>
     <string name="roleplay_persona_none_option">None</string>
     <string name="roleplay_persona_ooc_style_section">OOC bracket style</string>
+    <string name="roleplay_persona_outfit_picker_title">Choose outfit folder</string>
     <string name="roleplay_persona_outfit_section">Outfit folder</string>
+    <string name="roleplay_persona_picker_empty_search">No matching items found.</string>
+    <string name="roleplay_persona_picker_search_hint">Search by name…</string>
     <string name="roleplay_persona_pill_cd">Active persona: %1$s. Open Persona Studio</string>
     <string name="roleplay_persona_range_section">Default chat range</string>
     <string name="roleplay_persona_save_action">Save persona</string>
@@ -2490,6 +2498,7 @@
     <string name="world_command_palette_category_routines">Routines</string>
     <string name="world_command_palette_category_settings">Settings</string>
     <string name="world_command_palette_category_social">Social</string>
+    <string name="world_command_palette_chip_cd">Open Command Palette</string>
     <string name="world_command_palette_chip_label">Commands</string>
     <string name="world_command_palette_clear_cd">Clear search</string>
     <string name="world_command_palette_confirm_title">Confirmation required: %1$s</string>
@@ -3057,6 +3066,7 @@
     <string name="world_lag_meter_hidden_state">Lag Meter hidden</string>
     <string name="world_lag_meter_network_chip">Network %1$s</string>
     <string name="world_lag_meter_network_chip_simple">Connection %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">Connection: %1$s</string>
     <string name="world_lag_meter_network_summary">Ping RTT %1$s · Packet Loss %2$s</string>
     <string name="world_lag_meter_region_fallback">this region</string>
     <string name="world_lag_meter_section_causes">Lag Cause</string>
@@ -3070,6 +3080,8 @@
     <string name="world_lag_meter_severity_unknown">Unknown</string>
     <string name="world_lag_meter_severity_warning">Warning</string>
     <string name="world_lag_meter_sim_counts">Agents %1$s · Scripts %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">Main slowdown: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">Region health: %1$s</string>
     <string name="world_lag_meter_sim_summary">Sim FPS %1$s · Dilation %2$s · Physics %3$s</string>
     <string name="world_lag_meter_status_healthy">All systems normal.</string>
     <string name="world_lag_meter_status_live_label">Live (%1$s)</string>
