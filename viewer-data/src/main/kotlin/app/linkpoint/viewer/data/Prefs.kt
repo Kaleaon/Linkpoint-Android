@@ -535,6 +535,36 @@ class Prefs(
     fun saveChatAutoReplaceLists(lists: List<AutoReplaceList>) {
         chatAutoReplaceListsXml = AutoReplaceLlsdCodec.exportToXml(lists)
     }
+
+    fun loadChatRecentEmojis(): List<String> {
+        val raw = sp.getString(KEY_CHAT_RECENT_EMOJIS, null).orEmpty()
+        if (raw.isBlank()) return emptyList()
+        val seen = LinkedHashSet<String>(MAX_RECENT_EMOJIS)
+        for (token in raw.split(',')) {
+            val normalized = token.trim().removePrefix(":").removeSuffix(":")
+            if (normalized.isNotEmpty() && seen.size < MAX_RECENT_EMOJIS) {
+                val _ = seen.add(normalized)
+            }
+        }
+        return seen.toList()
+    }
+
+    fun saveChatRecentEmojis(shortcodes: List<String>) {
+        val normalized = LinkedHashSet<String>(MAX_RECENT_EMOJIS)
+        for (raw in shortcodes) {
+            val token = raw.trim().removePrefix(":").removeSuffix(":")
+            if (token.isNotEmpty() && normalized.size < MAX_RECENT_EMOJIS) {
+                val _ = normalized.add(token)
+            }
+        }
+        sp.edit {
+            if (normalized.isEmpty()) {
+                remove(KEY_CHAT_RECENT_EMOJIS)
+            } else {
+                putString(KEY_CHAT_RECENT_EMOJIS, normalized.joinToString(","))
+            }
+        }
+    }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit { putString("custom_music_url", v.trim()) }
@@ -869,6 +899,8 @@ class Prefs(
         const val KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES = "chat_auto_split_long_messages"
         const val KEY_CHAT_AUTO_REPLACE_ENABLED = "chat_auto_replace_enabled"
         const val KEY_CHAT_AUTO_REPLACE_LISTS_XML = "chat_auto_replace_lists_xml"
+        const val KEY_CHAT_RECENT_EMOJIS = "chat_recent_emojis"
+        const val MAX_RECENT_EMOJIS = 24
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
         const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
         const val KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX = "account_maturity_rating_v2_"

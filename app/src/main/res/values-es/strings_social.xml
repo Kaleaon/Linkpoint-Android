@@ -1763,9 +1763,13 @@
     <string name="social_voice_call_decline">Declin</string>
     <string name="social_voice_call_silence">Silenciar</string>
     <string name="social_voice_captions_clear_action">Borrar</string>
+    <string name="social_voice_captions_clear_confirm_message">¿Borrar la transcripción actual de subtítulos de voz? Puedes deshacer esto de inmediato si es necesario.</string>
+    <string name="social_voice_captions_clear_confirm_title">¿Borrar transcripción?</string>
+    <string name="social_voice_captions_cleared">Transcripción borrada</string>
     <string name="social_voice_captions_copied">Transcripción copiada</string>
     <string name="social_voice_captions_copy_action">Copiar transcripción</string>
     <string name="social_voice_captions_copy_cd">Copiar transcripción de voz</string>
+    <string name="social_voice_captions_copy_failed">No se pudo copiar la transcripción</string>
     <string name="social_voice_captions_display_bilingual">Bilingüe</string>
     <string name="social_voice_captions_display_translated_only">Solo traducción</string>
     <string name="social_voice_captions_error_audio_interrupted">Se interrumpió la transmisión de audio para los subtítulos.</string>
