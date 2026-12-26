@@ -564,7 +564,64 @@ object LayoutPacks {
     val STARGATE: LayoutPack = CanonicalLayoutPacks.STARGATE.copy(
         desktopAdaptation = STARGATE_DESKTOP_ADAPTATION,
     )
-    val WINAMP: LayoutPack = CanonicalLayoutPacks.WINAMP
+    private val WINAMP_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
+        windowChrome = DesktopWindowChromeTokens(
+            titleBarHeight = 28.dp,
+            headerStyle = DesktopHeaderStyle.STANDARD,
+            cornerStyle = DesktopCornerStyle.SHARP,
+            panelRadius = 0.dp,
+            controlRadius = 0.dp,
+            borderWidth = 2.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 3.dp,
+                offsetY = 3.dp,
+                blurRadius = 0.dp,
+                color = Color(0x73000000),
+            ),
+        ),
+        menuBar = DesktopMenuBarTokens(
+            height = 28.dp,
+            fontSize = 11.sp,
+            letterSpacingEm = 0.06f,
+            textTransform = DesktopTextTransform.UPPERCASE,
+            dropdownRadius = 0.dp,
+            dropdownShadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 2.dp,
+                offsetY = 2.dp,
+                blurRadius = 0.dp,
+                color = Color(0x66000000),
+            ),
+        ),
+        taskbar = DesktopTaskbarTokens(
+            height = 40.dp,
+            buttonRadius = 0.dp,
+            dockAlignment = DesktopDockAlignment.LEFT,
+            quickChatBorderRadius = 0.dp,
+        ),
+        cameraHud = DesktopAdaptationCameraHudTokens(
+            panelRadius = 0.dp,
+            buttonRadius = 0.dp,
+            shadow = DesktopShadowSpec(
+                enabled = true,
+                offsetX = 2.dp,
+                offsetY = 2.dp,
+                blurRadius = 0.dp,
+                color = Color(0x66000000),
+            ),
+        ),
+        sweep = DesktopSweepTokens(
+            elbowWidth = 30.dp,
+            titleCapRadius = 0.dp,
+            accentBand = DesktopAccentBand.PRIMARY,
+            showElbowBar = false,
+        ),
+    )
+
+    val WINAMP: LayoutPack = CanonicalLayoutPacks.WINAMP.copy(
+        desktopAdaptation = WINAMP_DESKTOP_ADAPTATION,
+    )
     val PSP_XMB: LayoutPack = CanonicalLayoutPacks.PSP_XMB
     val MAC_AQUA: LayoutPack = CanonicalLayoutPacks.MAC_AQUA
     val TERMINAL: LayoutPack = CanonicalLayoutPacks.TERMINAL
@@ -1108,6 +1165,7 @@ object LayoutPacks {
         when (pack.key) {
             ORBITAL.key -> ORBITAL
             STARGATE.key -> STARGATE
+            WINAMP.key -> WINAMP
             SWISS.key -> SWISS
             BRUTALIST.key -> BRUTALIST
             LCARS.key -> LCARS
