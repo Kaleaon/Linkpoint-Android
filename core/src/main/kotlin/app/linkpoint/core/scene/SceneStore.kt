@@ -759,6 +759,7 @@ class SceneStore(
      * can arrive before or after the avatar's `ObjectUpdate`.
      */
     private val avatarStates = ConcurrentHashMap<java.util.UUID, AvatarAppearanceState>()
+
     // Never reuse a generation after an avatar leaves/re-enters the scene or the map is cleared.
     private val authoritativeBakeSequence = java.util.concurrent.atomic.AtomicLong()
     private val _appearanceRevision = MutableStateFlow(0L)
@@ -909,7 +910,9 @@ class SceneStore(
         avatarStates.compute(avatarId) { _, prev ->
             if (expectedAuthoritativeBakeGeneration != null &&
                 (prev?.authoritativeBakeGeneration ?: 0L) != expectedAuthoritativeBakeGeneration
-            ) return@compute prev
+            ) {
+                return@compute prev
+            }
             if (expectedAppearanceVersion != Int.MIN_VALUE && prev != null &&
                 (prev.appearanceVersion != expectedAppearanceVersion || prev.cofVersion != expectedCofVersion)
             ) {

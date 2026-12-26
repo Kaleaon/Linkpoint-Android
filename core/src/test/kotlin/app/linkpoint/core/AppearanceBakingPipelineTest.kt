@@ -5973,7 +5973,9 @@ class AppearanceBakingPipelineTest {
         ).use { sim ->
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val session = ViewerSession(
-                http, scope, appearanceBakeDebounceMs = 10L,
+                http,
+                scope,
+                appearanceBakeDebounceMs = 10L,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
@@ -5985,9 +5987,13 @@ class AppearanceBakingPipelineTest {
                 val original = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 75.toByte() }
                 val newer = original.copyOf().also { it[VisualParams.IDX_HEIGHT] = 205.toByte() }
                 val _ = session.scene.applyAvatarAppearance(
-                    avatarId = sim.agent, textureEntryBytes = ByteArray(0),
-                    visualParams = original, appearanceVersion = 1, cofVersion = 1,
-                    hoverHeight = Vec3.ZERO, authoritative = true,
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = original,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = true,
                 )
                 val beforePackets = sim.appearancePackets.size
                 sim.inject(
@@ -6113,7 +6119,9 @@ class AppearanceBakingPipelineTest {
         ).use { sim ->
             val scope = CoroutineScope(coroutineContext + SupervisorJob())
             val session = ViewerSession(
-                http, scope, appearanceBakeDebounceMs = 10L,
+                http,
+                scope,
+                appearanceBakeDebounceMs = 10L,
                 endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
             )
             try {
@@ -6125,9 +6133,13 @@ class AppearanceBakingPipelineTest {
                 val original = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 75.toByte() }
                 val newer = original.copyOf().also { it[VisualParams.IDX_HEIGHT] = 205.toByte() }
                 val _ = session.scene.applyAvatarAppearance(
-                    avatarId = sim.agent, textureEntryBytes = ByteArray(0),
-                    visualParams = original, appearanceVersion = 1, cofVersion = 1,
-                    hoverHeight = Vec3.ZERO, authoritative = true,
+                    avatarId = sim.agent,
+                    textureEntryBytes = ByteArray(0),
+                    visualParams = original,
+                    appearanceVersion = 1,
+                    cofVersion = 1,
+                    hoverHeight = Vec3.ZERO,
+                    authoritative = true,
                 )
                 val beforePackets = sim.appearancePackets.size
                 sim.inject(

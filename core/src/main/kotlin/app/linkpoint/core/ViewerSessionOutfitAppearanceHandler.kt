@@ -634,9 +634,8 @@ internal class ViewerSessionOutfitAppearanceHandler(
             val appearance = scene.avatarAppearance(bakeAgent)
             val authoritativeGeneration = appearance?.authoritativeBakeGeneration ?: 0L
 
-            fun sameRegion(): Boolean =
-                circuit === c && agentIdBacking == bakeAgent && sessionIdBacking == bakeSession &&
-                    _state.value == ConnectionState.CONNECTED
+            fun sameRegion(): Boolean = circuit === c && agentIdBacking == bakeAgent && sessionIdBacking == bakeSession &&
+                _state.value == ConnectionState.CONNECTED
 
             fun requirePublication(publish: () -> Unit = {}) {
                 bakeContext.ensureActive()
