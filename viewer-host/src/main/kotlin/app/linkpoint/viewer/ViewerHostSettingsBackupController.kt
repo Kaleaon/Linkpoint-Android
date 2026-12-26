@@ -239,6 +239,7 @@ class ViewerHostSettingsBackupController(
         host._handheldGyroEnabled.value = prefs.handheldGyroEnabled
         host._disableCameraConstraints.value = prefs.disableCameraConstraints
         host.audioSettings.value = AudioSettings.load(prefs)
+        host.uiSounds.onSettingsChanged(host.audioSettings.value)
         host.voiceHardwarePttBinding.value = prefs.voiceHardwarePttBinding
         host.session.updateVoiceProcessingSettings(prefs.loadVoiceProcessingSettings())
 

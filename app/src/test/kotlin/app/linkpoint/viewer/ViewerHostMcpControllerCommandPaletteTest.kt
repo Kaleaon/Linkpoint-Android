@@ -11,6 +11,7 @@ import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.mcp.QuickRoutineStep
 import app.linkpoint.viewer.data.Prefs
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -87,8 +88,17 @@ class ViewerHostMcpControllerCommandPaletteTest {
         // Start a routine and wait for it to finish so a valid manual undo snapshot is captured.
         val firstResult = host.startQuickRoutine(customRoutine)
         assertEquals(QuickRoutineStartResult.Started, firstResult)
+        val runnerClass = host.quickRoutineRunner::class.java
+        val stateLockField = runnerClass.getDeclaredField("stateLock").apply { isAccessible = true }
+        val activeJobField = runnerClass.getDeclaredField("activeJob").apply { isAccessible = true }
+        // Completed is published before executeOwned's finally releases single-flight ownership.
+        // Capture the actual job under the cleanup lock; null means cleanup already finished.
+        val firstJob = synchronized(stateLockField.get(host.quickRoutineRunner)!!) {
+            activeJobField.get(host.quickRoutineRunner) as Job?
+        }
         runBlocking {
             val _ = withTimeout(5_000L) {
+                firstJob?.join()
                 host.quickRoutineStatus.first { it is QuickRoutineStatus.Completed }
             }
         }
@@ -96,7 +106,6 @@ class ViewerHostMcpControllerCommandPaletteTest {
         assertTrue(host.canUndoQuickRoutine.value)
 
         // Deterministically hold single-flight ownership with Photo Studio as the active routine.
-        val runnerClass = host.quickRoutineRunner::class.java
         val runningFlagField = runnerClass.getDeclaredField("runningFlag").apply { isAccessible = true }
         val statusField = runnerClass.getDeclaredField("_status").apply { isAccessible = true }
         val runningFlag = runningFlagField.get(host.quickRoutineRunner) as java.util.concurrent.atomic.AtomicBoolean

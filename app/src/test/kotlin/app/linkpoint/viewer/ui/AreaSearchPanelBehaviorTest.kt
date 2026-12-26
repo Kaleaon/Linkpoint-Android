@@ -3,7 +3,11 @@ package app.linkpoint.viewer.ui
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,6 +27,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -1230,6 +1235,86 @@ class AreaSearchPanelBehaviorTest {
         val _ = composeRule.onNodeWithTag("object_inspector_perms_owner_trans").assertExists()
 
         compact.value = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+    }
+
+    @Test
+    fun objectInspectorCollapsesToSingleColumnOnCompactHeightLargeFontBookPostureAndActiveSplit() {
+        val objFullId = UUID(92L, 602L)
+        val obj = SimObject(
+            localId = 962L,
+            fullId = objFullId,
+            pcode = PCode.PRIM,
+            position = Vec3(128f, 128f, 30f),
+        )
+        val hit = PickHit(
+            obj = obj,
+            distance = 4.2f,
+            worldPoint = Vec3(128f, 128f, 30f),
+            localPoint = Vec3.ZERO,
+            faceIndex = 0,
+            uv = Vec3.ZERO,
+            isAvatar = false,
+            fullId = objFullId,
+        )
+
+        val windowLayout = mutableStateOf(WindowLayoutClass(widthDp = 760f, heightDp = 640f))
+        val fontScale = mutableFloatStateOf(1.0f)
+        val splitSelection = NonWorldSplitSelectionState()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = fontScale.floatValue),
+                LocalWindowLayoutClass provides windowLayout.value,
+                LocalNonWorldSplitSelection provides splitSelection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.requiredWidth(700.dp)) {
+                        ObjectDetailsSummary(
+                            hit = hit,
+                            props = null,
+                            ownerName = "Alice",
+                            creatorName = "Bob",
+                            compactSingleColumn = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Wide, non-compact height, 1.0x font scale, flat posture, no active split -> two columns.
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_two_column").assertExists()
+
+        // Landscape phone compact height (< 480dp) -> single column.
+        windowLayout.value = WindowLayoutClass(widthDp = 760f, heightDp = 420f)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+
+        // Restore height, increase font scale to 1.5x -> single column.
+        windowLayout.value = WindowLayoutClass(widthDp = 760f, heightDp = 640f)
+        fontScale.floatValue = 1.5f
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+
+        // Restore font scale, enter Book posture -> single column.
+        fontScale.floatValue = 1.0f
+        windowLayout.value = WindowLayoutClass(
+            widthDp = 760f,
+            heightDp = 640f,
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                hingeBoundsPx = HingeBoundsPx(left = 360, top = 0, right = 400, bottom = 640),
+            ),
+        )
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
+
+        // Restore flat posture, activate host split secondary pane -> single column.
+        windowLayout.value = WindowLayoutClass(widthDp = 760f, heightDp = 640f)
+        splitSelection.isSplitSecondaryPaneVisible = true
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("object_inspector_grid_single_column").assertExists()
     }

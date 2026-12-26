@@ -291,6 +291,11 @@ class PlacesDrawerUnifiedTravelComposeTest {
             }
         }
 
+        // Clear-history is the last item of the history LazyColumn, below
+        // the fold; scroll it into composition/display first.
+        val _ = composeRule.onNodeWithTag("places_history_list")
+            .performScrollToNode(hasTestTag("places_clear_history"))
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("places_clear_history").assertIsDisplayed().performClick()
         composeRule.waitForIdle()
         assertTrue("Clearing history must empty recentTeleportLocations", host.recentTeleportLocations.value.isEmpty())
