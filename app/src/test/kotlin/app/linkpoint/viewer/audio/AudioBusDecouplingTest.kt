@@ -42,6 +42,8 @@ class AudioBusDecouplingTest {
             File("media-audio/$relativePath"),
             File("../viewer-data/$relativePath"),
             File("viewer-data/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
@@ -266,8 +268,14 @@ class AudioBusDecouplingTest {
             ViewerService.ACTION_TOGGLE_MASTER_MUTE,
         )
         val serviceSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ViewerService.kt").readText()
-        assertTrue(serviceSrc.contains("R.string.service_action_unmute_audio"))
-        assertTrue(serviceSrc.contains("R.string.service_action_mute_audio"))
+        assertTrue(
+            serviceSrc.contains("R.string.service_action_unmute_audio") ||
+                serviceSrc.contains("ViewerHostStringKey.SERVICE_ACTION_UNMUTE_AUDIO"),
+        )
+        assertTrue(
+            serviceSrc.contains("R.string.service_action_mute_audio") ||
+                serviceSrc.contains("ViewerHostStringKey.SERVICE_ACTION_MUTE_AUDIO"),
+        )
 
         val shellStringsXml = resolveAppFile("src/main/res/values/strings_shell.xml").readText()
         assertTrue(shellStringsXml.contains("""<string name="service_action_unmute_audio">Unmute world audio</string>"""))

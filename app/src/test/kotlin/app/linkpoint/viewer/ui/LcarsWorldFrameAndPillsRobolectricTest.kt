@@ -8,6 +8,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -23,6 +24,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -43,7 +45,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
+import app.linkpoint.viewer.ui.components.LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
+import app.linkpoint.viewer.ui.components.resolveLcarsWorldBadgeReservedWidth
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1298,6 +1302,163 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         assertFalse(keypad320.useStartRail)
         assertFalse(resolveLcarsWorldChromePolicy(isWorldMode = true, compactPolicy = keypad320, lcarsViewportWidth = 320.dp).mergeHeaderIntoRail)
     }
+
+    @Test
+    fun resolveLcarsWorldBadgeReservedWidth_scalesWithFontAndIntegratesWithBalanceFolding() {
+        val base1x = resolveLcarsWorldBadgeReservedWidth(
+            badgeHorizontalPadding = 8.dp,
+            panelGap = 4.dp,
+            effectiveFontScale = 1.0f,
+        )
+        assertEquals((8 * 2 + LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP + 4).dp, base1x)
+
+        val largeType13x = resolveLcarsWorldBadgeReservedWidth(
+            badgeHorizontalPadding = 8.dp,
+            panelGap = 4.dp,
+            effectiveFontScale = 1.3f,
+        )
+        assertEquals(98.dp, largeType13x)
+        assertTrue("1.3x reserved badge width ($largeType13x) must exceed 1.0x ($base1x)", largeType13x > base1x)
+
+        // Larger measured label width takes precedence over the font-scaled floor.
+        val measuredWide = resolveLcarsWorldBadgeReservedWidth(
+            badgeHorizontalPadding = 8.dp,
+            panelGap = 4.dp,
+            effectiveFontScale = 1.0f,
+            measuredLabelWidth = 74.dp,
+        )
+        assertEquals(94.dp, measuredWide)
+
+        // Negative or non-finite inputs clamp safely.
+        val sanitized = resolveLcarsWorldBadgeReservedWidth(
+            badgeHorizontalPadding = (-4).dp,
+            panelGap = (-2).dp,
+            effectiveFontScale = Float.NaN,
+            measuredLabelWidth = (-10).dp,
+        )
+        assertEquals(LCARS_WORLD_BADGE_BASE_TEXT_WIDTH_DP.dp, sanitized)
+
+        // Compact 360dp folds balance at both 1.0x and 1.3x when badge width is reserved.
+        assertTrue(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 360,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = base1x.value,
+            ),
+        )
+        assertTrue(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 360,
+                fontScale = 1.3f,
+                largeTypeEnabled = true,
+                reservedLeadingWidthDp = largeType13x.value,
+            ),
+        )
+
+        // Wider compact phones (e.g. 450dp) keep balance inline at 1.0x and fold at 1.3x.
+        assertFalse(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 450,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = base1x.value,
+            ),
+        )
+        assertTrue(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 450,
+                fontScale = 1.3f,
+                largeTypeEnabled = true,
+                reservedLeadingWidthDp = largeType13x.value,
+            ),
+        )
+
+        // Ultra-compact (< 360dp) still folds with 0.dp reserved width (badge omitted).
+        assertTrue(
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 320,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = 0f,
+            ),
+        )
+    }
+
+    @Test
+    fun compactWorldHeader360x800dp_atDefaultAndLargeType_foldsBalanceAndPreservesTitleWidthAndTouchTargets() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-port")
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        var fontScaleOverride by mutableFloatStateOf(1.0f)
+        var largeTypeOverride by mutableStateOf(false)
+        var balanceClicks = 0
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = fontScaleOverride),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = lcarsLayout,
+                    largeTypeEnabled = largeTypeOverride,
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = false,
+                                selected = NavDestination.WORLD,
+                                onSelect = {},
+                                viewportWidthDp = 360.dp,
+                            ).copy(
+                                onOpenBalance = { balanceClicks++ },
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+        }
+
+        for ((scale, largeType) in listOf(1.0f to false, 1.3f to true)) {
+            composeRule.runOnUiThread {
+                fontScaleOverride = scale
+                largeTypeOverride = largeType
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+            val titleSlotBounds = composeRule.onNodeWithTag("shell_header_title_slot").getUnclippedBoundsInRoot()
+            val muteBounds = composeRule.onNodeWithTag("topbar_master_mute_button").getUnclippedBoundsInRoot()
+            val moreBounds = composeRule.onNodeWithTag("topbar_more_actions_button").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "Compact World LCARS title slot width (${titleSlotBounds.width}) must stay >= 120.dp at 360x800dp (${scale}x)",
+                titleSlotBounds.width >= 120.dp,
+            )
+            assertTrue(
+                "Compact World LCARS title slot right (${titleSlotBounds.right}) must not overlap mute button (${muteBounds.left}) at ${scale}x",
+                titleSlotBounds.right <= muteBounds.left + 1.dp,
+            )
+            assertTrue("Mute button width (${muteBounds.width}) >= 48.dp at ${scale}x", muteBounds.width >= 47.5.dp)
+            assertTrue("Mute button height (${muteBounds.height}) >= 48.dp at ${scale}x", muteBounds.height >= 47.5.dp)
+            assertTrue("Overflow button width (${moreBounds.width}) >= 48.dp at ${scale}x", moreBounds.width >= 47.5.dp)
+            assertTrue("Overflow button height (${moreBounds.height}) >= 48.dp at ${scale}x", moreBounds.height >= 47.5.dp)
+
+            val clicksBefore = balanceClicks
+            val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+            val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                "Tapping folded topbar_balance_menu_item in compact World LCARS at ${scale}x must invoke onOpenBalance",
+                clicksBefore + 1,
+                balanceClicks,
+            )
+        }
+    }
 }
 
 @RunWith(ParameterizedRobolectricTestRunner::class)
@@ -1562,6 +1723,7 @@ class LcarsWorldViewportMatrixRobolectricTest(
                         assertTrue("[${spec.name}] Rail tab ${dest.testTagKey} width (${tabBounds.width}) >= 48.dp", tabBounds.width >= 48.dp)
                         assertTrue("[${spec.name}] Rail tab ${dest.testTagKey} height (${tabBounds.height}) >= 48.dp", tabBounds.height >= 48.dp)
                     }
+                    val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
                 } else {
                     val _ = composeRule.onNodeWithTag("shell_lcars_bar").assertExists()
                     for (dest in NavDestination.COMPACT_ITEMS) {
@@ -1569,8 +1731,13 @@ class LcarsWorldViewportMatrixRobolectricTest(
                         assertTrue("[${spec.name}] Compact tab ${dest.testTagKey} width (${tabBounds.width}) >= 48.dp", tabBounds.width >= 48.dp)
                         assertTrue("[${spec.name}] Compact tab ${dest.testTagKey} height (${tabBounds.height}) >= 48.dp", tabBounds.height >= 48.dp)
                     }
+                    composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+                    val _ = composeRule.onNodeWithTag("topbar_more_actions_button").performClick()
+                    composeRule.waitForIdle()
+                    val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").assertExists()
+                    val _ = composeRule.onNodeWithTag("topbar_balance_menu_item").performClick()
+                    composeRule.waitForIdle()
                 }
-                val _ = composeRule.onNodeWithTag("topbar_balance_pill").assertExists()
             }
 
             // 3. Offline ErrorRecoveryBanner visibility when top bar is omitted (and also when present)

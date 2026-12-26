@@ -1756,8 +1756,9 @@ private fun ColumnScope.LoginStatusBanners(
         val canReconnect =
             bannerActions.showReconnect && !working && name.isNotBlank() &&
                 (password.isNotEmpty() || passwordOptional) && effectiveTosAccepted
-        val reconnectLabel = if (!notice.regionName.isNullOrBlank()) {
-            stringResource(R.string.login_reconnect_region, notice.regionName)
+        val noticeRegion = notice.regionName
+        val reconnectLabel = if (!noticeRegion.isNullOrBlank()) {
+            stringResource(R.string.login_reconnect_region, noticeRegion)
         } else {
             stringResource(R.string.login_reconnect_generic)
         }
@@ -4567,7 +4568,7 @@ private fun LoginHandoffBanner(
             stringResource(R.string.shell_login_handoff_banner_local)
 
         !active.regionName.isNullOrBlank() ->
-            stringResource(R.string.shell_login_handoff_banner_region, active.regionName, active.tab)
+            stringResource(R.string.shell_login_handoff_banner_region, active.regionName.orEmpty(), active.tab)
 
         else ->
             stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
@@ -4642,7 +4643,8 @@ internal fun LoginCardShell(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
+                        // guardrail-allow-literal-padding: Mac OS Aqua porcelain login card specifies a 22dp body inset
+                        .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
                 )

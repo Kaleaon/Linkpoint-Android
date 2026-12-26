@@ -107,10 +107,12 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -127,6 +129,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -4038,6 +4041,7 @@ fun ThemedEntityActionButton(
         entity = entityName,
         fallbackEntity = fallbackEntity,
     )
+    var labelLayoutResult by remember(actionLabel) { mutableStateOf<TextLayoutResult?>(null) }
     val buttonModifier = modifier
         .defaultMinSize(
             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -4045,6 +4049,12 @@ fun ThemedEntityActionButton(
         )
         .semantics(mergeDescendants = true) {
             contentDescription = spokenLabel
+            labelLayoutResult?.let { result ->
+                this[SemanticsActions.GetTextLayoutResult] = AccessibilityAction(null) { layouts ->
+                    layouts.add(result)
+                    true
+                }
+            }
         }
     val buttonContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         if (icon != null) {
@@ -4059,6 +4069,7 @@ fun ThemedEntityActionButton(
             text = actionLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = { labelLayoutResult = it },
             // The merged button semantics already carry the entity-scoped
             // contentDescription; keep TalkBack from speaking the label twice.
             modifier = Modifier.clearAndSetSemantics {},
