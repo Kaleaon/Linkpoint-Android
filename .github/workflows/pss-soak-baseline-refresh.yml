@@ -84,7 +84,6 @@ jobs:
         with:
           scope: pss-soak
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors

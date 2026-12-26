@@ -22,11 +22,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 class BodyShapeEditorTest {
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     @Test
     fun categoryChipFilteringCoversAllCategoriesWithNonEmptySliders() {
@@ -420,7 +416,7 @@ class BodyShapeEditorTest {
         assertEquals(savedSkinByte, state.params[skinSpec.paramIndex])
         assertEquals(savedShirtByte, state.params[shirtSpec.paramIndex])
         assertEquals(savedSkinByte, state.baselineParams!![skinSpec.paramIndex])
-        assertEquals(savedShirtByte, state.baselineParams[shirtSpec.paramIndex])
+        assertEquals(savedShirtByte, state.baselineParams!![shirtSpec.paramIndex])
         assertEquals(editedSkin, state.draftWearables[WearableType.SKIN to skinId])
         assertEquals(editedShirt, state.draftWearables[WearableType.SHIRT to shirtId])
         assertEquals(emptySet<Pair<WearableType, UUID?>>(), state.dirtySlots)
@@ -435,7 +431,7 @@ class BodyShapeEditorTest {
         assertEquals(savedSkinByte, state.params[skinSpec.paramIndex])
         assertEquals(savedShirtByte, state.params[shirtSpec.paramIndex])
         assertEquals(savedSkinByte, state.baselineParams!![skinSpec.paramIndex])
-        assertEquals(savedShirtByte, state.baselineParams[shirtSpec.paramIndex])
+        assertEquals(savedShirtByte, state.baselineParams!![shirtSpec.paramIndex])
         assertEquals(editedSkin, state.draftWearables[WearableType.SKIN to skinId])
         assertEquals(editedShirt, state.draftWearables[WearableType.SHIRT to shirtId])
         assertEquals(setOf(WearableType.SHAPE to shapeId), state.dirtySlots)
