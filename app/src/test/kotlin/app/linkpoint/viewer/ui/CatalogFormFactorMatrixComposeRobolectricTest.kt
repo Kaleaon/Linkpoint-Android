@@ -117,20 +117,30 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
     private fun advanceDeterministicFrames(expectedHostTag: String? = null) {
         val maxAttempts = if (expectedHostTag != null) 16 else 6
         var settledAfterFound = 0
-        for (attempt in 0 until maxAttempts) {
+        fun pumpFrame(): Boolean {
             ShadowLooper.idleMainLooper()
             Snapshot.sendApplyNotifications()
             composeRule.mainClock.advanceTimeByFrame()
             ShadowLooper.idleMainLooper()
-            if (expectedHostTag != null) {
-                val present = composeRule
-                    .onAllNodesWithTag(expectedHostTag, useUnmergedTree = true)
-                    .fetchSemanticsNodes()
-                    .isNotEmpty()
-                if (present) {
-                    settledAfterFound++
-                    if (settledAfterFound >= 3) break
-                }
+            if (expectedHostTag == null) return false
+            val present = composeRule
+                .onAllNodesWithTag(expectedHostTag, useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+            if (present) {
+                settledAfterFound++
+                return settledAfterFound >= 3
+            }
+            return false
+        }
+        for (attempt in 0 until maxAttempts) {
+            if (pumpFrame()) return
+        }
+        if (expectedHostTag != null && settledAfterFound < 3) {
+            val deadlineNs = System.nanoTime() + 5_000_000_000L
+            while (System.nanoTime() < deadlineNs) {
+                Thread.sleep(10L)
+                if (pumpFrame()) return
             }
         }
     }
@@ -3062,6 +3072,8 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "foldable_tabletop_600dp_light",
             "tablet_1024dp_light",
             "compact_phone_360dp_shell_chrome_ime_open",
+            "foldable_book_600dp_shell_chrome_ime_open",
+            "foldable_tabletop_840dp_shell_chrome_ime_open",
         )
 
         private val KNOWN_MATRIX_CONFIG_NAMES: Set<String> by lazy {

@@ -938,8 +938,8 @@ class LocalUiSounds constructor(
             stopInternal(invalidatePolicyCache = false, cancelDeferredColdStart = false)
             return
         }
-        if (coordinator.allowsActiveUiChime(bypassDnd = false)) return
-        if (coordinator.allowsActiveUiChime(bypassDnd = true)) {
+        if (coordinator.allowsActiveUiChime(bypassDnd = false, refreshIfCold = false)) return
+        if (coordinator.allowsActiveUiChime(bypassDnd = true, refreshIfCold = false)) {
             stopNonBypassPlayback()
             return
         }

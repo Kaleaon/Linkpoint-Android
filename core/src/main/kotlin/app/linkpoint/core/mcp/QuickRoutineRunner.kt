@@ -361,11 +361,13 @@ class QuickRoutineRunner(
         userInitiated: Boolean = true,
         clientNameOverride: String? = null,
     ): QuickRoutineStatus {
-        if (!runningFlag.compareAndSet(false, true)) {
-            return _status.value
+        synchronized(stateLock) {
+            if (!runningFlag.compareAndSet(false, true)) {
+                return _status.value
+            }
+            stopRequested.set(false)
+            stopReason = DEFAULT_STOP_REASON
         }
-        stopRequested.set(false)
-        stopReason = DEFAULT_STOP_REASON
         return executeOwned(
             routine = routine,
             triggerSource = triggerSource,
@@ -441,6 +443,15 @@ class QuickRoutineRunner(
         }
     }
 
+    private fun finishWithStatus(terminalStatus: QuickRoutineStatus): QuickRoutineStatus {
+        synchronized(stateLock) {
+            activeJob = null
+            runningFlag.set(false)
+            _status.value = terminalStatus
+        }
+        return terminalStatus
+    }
+
     private suspend fun executeOwned(
         routine: QuickRoutine,
         triggerSource: String? = null,
@@ -449,6 +460,7 @@ class QuickRoutineRunner(
     ): QuickRoutineStatus {
         val effectiveClientName = clientNameOverride?.takeIf { it.isNotBlank() } ?: clientName
         var completedSteps = 0
+        var released = false
         try {
             // Defense-in-depth guardrail: never allow WORLD_BUILD or confirmation-floor tools in routines.
             val forbiddenStep = routine.steps.firstOrNull { step ->
@@ -464,8 +476,8 @@ class QuickRoutineRunner(
                     failedToolName = forbiddenStep.toolName,
                     errorMessage = "Blocked: Quick Routines cannot execute world-building or restricted tool '${forbiddenStep.toolName}'.",
                 )
-                _status.value = failed
-                return failed
+                released = true
+                return finishWithStatus(failed)
             }
 
             if (policy.killSwitchEngaged.value) {
@@ -483,8 +495,8 @@ class QuickRoutineRunner(
                     totalSteps = routine.steps.size,
                     reason = KILL_SWITCH_REASON,
                 )
-                _status.value = cancelled
-                return cancelled
+                released = true
+                return finishWithStatus(cancelled)
             }
 
             for ((idx, step) in routine.steps.withIndex()) {
@@ -498,8 +510,8 @@ class QuickRoutineRunner(
                         totalSteps = routine.steps.size,
                         reason = KILL_SWITCH_REASON,
                     )
-                    _status.value = cancelled
-                    return cancelled
+                    released = true
+                    return finishWithStatus(cancelled)
                 }
 
                 if (stopRequested.get()) {
@@ -510,8 +522,8 @@ class QuickRoutineRunner(
                         totalSteps = routine.steps.size,
                         reason = stopReason,
                     )
-                    _status.value = cancelled
-                    return cancelled
+                    released = true
+                    return finishWithStatus(cancelled)
                 }
 
                 _status.value = QuickRoutineStatus.Running(
@@ -540,8 +552,8 @@ class QuickRoutineRunner(
                         totalSteps = routine.steps.size,
                         reason = KILL_SWITCH_REASON,
                     )
-                    _status.value = cancelled
-                    return cancelled
+                    released = true
+                    return finishWithStatus(cancelled)
                 }
 
                 if (stopRequested.get()) {
@@ -552,8 +564,8 @@ class QuickRoutineRunner(
                         totalSteps = routine.steps.size,
                         reason = stopReason,
                     )
-                    _status.value = cancelled
-                    return cancelled
+                    released = true
+                    return finishWithStatus(cancelled)
                 }
 
                 if (result.isError) {
@@ -566,8 +578,8 @@ class QuickRoutineRunner(
                         failedToolName = step.toolName,
                         errorMessage = result.text,
                     )
-                    _status.value = failed
-                    return failed
+                    released = true
+                    return finishWithStatus(failed)
                 }
 
                 completedSteps = idx + 1
@@ -580,23 +592,30 @@ class QuickRoutineRunner(
                 summary = triggerSource ?: "${routine.name} complete ($completedSteps steps)",
                 triggerSource = triggerSource,
             )
-            _status.value = completed
-            return completed
+            released = true
+            return finishWithStatus(completed)
         } catch (e: CancellationException) {
-            if (_status.value !is QuickRoutineStatus.Cancelled) {
-                _status.value = QuickRoutineStatus.Cancelled(
-                    routineId = routine.id,
-                    routineName = routine.name,
-                    completedSteps = completedSteps,
-                    totalSteps = routine.steps.size,
-                    reason = if (policy.killSwitchEngaged.value) KILL_SWITCH_REASON else stopReason,
-                )
-            }
-            throw e
-        } finally {
             synchronized(stateLock) {
                 activeJob = null
                 runningFlag.set(false)
+                released = true
+                if (_status.value !is QuickRoutineStatus.Cancelled) {
+                    _status.value = QuickRoutineStatus.Cancelled(
+                        routineId = routine.id,
+                        routineName = routine.name,
+                        completedSteps = completedSteps,
+                        totalSteps = routine.steps.size,
+                        reason = if (policy.killSwitchEngaged.value) KILL_SWITCH_REASON else stopReason,
+                    )
+                }
+            }
+            throw e
+        } finally {
+            if (!released) {
+                synchronized(stateLock) {
+                    activeJob = null
+                    runningFlag.set(false)
+                }
             }
         }
     }

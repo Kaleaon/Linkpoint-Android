@@ -6,7 +6,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -33,7 +32,7 @@ internal fun ChatScreenTopBanners(
     if (!isConnected) {
         ResponsiveReadingChromeContainer {
             SimulatorReconnectingBanner(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 testTag = "chat_reconnecting_banner",
             )
         }
@@ -88,14 +87,14 @@ internal fun ChatScreenTopBanners(
                     host.silenceIncomingCallRingtone()
                 },
                 busy = callActionState.isBusy,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             )
         }
     }
     ResponsiveReadingChromeContainer {
         LinkpointInlineStatusBanner(
             feedback = callActionState.feedbackForScope("incoming"),
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             onDismiss = { host.voiceActionCoordinator.dismiss(VoiceActionGroup.CALL_SIGNALING, "incoming") },
             testTag = "chat_incoming_voice_call_feedback_banner",
         )

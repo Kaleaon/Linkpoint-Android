@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -62,6 +64,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -277,7 +280,7 @@ private fun rgbToHex(r: Float, g: Float, b: Float): String {
     val ri = (r.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
     val gi = (g.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
     val bi = (b.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
-    return String.format(Locale.US, "#%02X%02X%02X", ri, gi, bi)
+    return String.format(Locale.ROOT, "#%02X%02X%02X", ri, gi, bi)
 }
 
 private fun parseHexRgb(hex: String): Triple<Float, Float, Float>? {
@@ -294,7 +297,7 @@ private fun radiansToDegrees(rad: Float): Float = (rad * 180.0 / PI).toFloat()
 
 private fun degreesToRadians(deg: Float): Float = (deg * PI / 180.0).toFloat()
 
-private fun formatUvNumber(value: Float, decimals: Int = 2): String = String.format(Locale.US, "%.${decimals}f", value)
+private fun formatUvNumber(value: Float, decimals: Int = 2): String = String.format(Locale.ROOT, "%.${decimals}f", value)
 
 /**
  * Standalone Inventory PBR Material Editor (`AT_MATERIAL = 57`, `IT_MATERIAL = 26`).
@@ -572,11 +575,12 @@ internal fun MaterialEditorContent(
     saving: Boolean,
     saveError: String?,
     textureNames: Map<UUID, String>,
-    textInputModifier: Modifier = Modifier,
     onBrowseTexture: (MaterialEditorTextureSlot) -> Unit,
     onSave: () -> Unit,
     onSaveAs: (String) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    textInputModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val isEditable = readOnlyReason == null
@@ -616,6 +620,7 @@ internal fun MaterialEditorContent(
         ),
         canDismiss = !saving,
     ) { _ ->
+        val density = LocalLinkpointDensity.current
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = RectangleShape,
@@ -623,90 +628,140 @@ internal fun MaterialEditorContent(
             contentColor = cs.onBackground,
             useDefaultBorder = false,
             applySurfaceTreatment = false,
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxSize()
                 .testTag("material_editor_dialog"),
         ) {
-            val isUltraCompactHeader = rememberIsUltraCompactWidth()
-            Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .safeAreaChromePadding()
+                    .imePadding()
+                    .testTag("material_editor_content"),
+            ) {
                 // Top App Bar matching Stitch design
-                AdaptiveCompactEntityHeader(
-                    isUltraCompact = isUltraCompactHeader,
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
-                    trailingSpacing = 8.dp,
-                    trailingHorizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                val isUltraCompactHeader = rememberIsUltraCompactWidth()
+                BoxWithConstraints(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surface)
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
-                    leading = {
-                        ThemedIconButton(
-                            onClick = requestClose,
-                            enabled = !saving,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("material_editor_close"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(R.string.social_info_close),
-                            )
-                        }
-                    },
-                    title = {
-                        Text(
-                            text = stringResource(R.string.material_editor_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = materialName.ifBlank { stringResource(R.string.material_editor_default_new_name) },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("material_editor_subtitle"),
-                        )
-                    },
-                    trailing = {
-                        val actionButtonModifier = if (isUltraCompactHeader) {
-                            Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
-                        } else {
-                            Modifier.defaultMinSize(minHeight = 48.dp)
-                        }
-                        ThemedButton(
-                            onClick = {
-                                saveAsName = defaultCopyName
-                                showSaveAsDialog = true
-                            },
-                            enabled = canTriggerSaveAs,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = actionButtonModifier.testTag("material_editor_save_as"),
-                        ) {
+                        .padding(horizontal = density.listSpacing, vertical = density.itemSpacing),
+                ) {
+                    val stackHeaderActions =
+                        isUltraCompactHeader || maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT
+                    AdaptiveCompactEntityHeader(
+                        isUltraCompact = stackHeaderActions,
+                        horizontalSpacing = density.itemSpacing,
+                        verticalSpacing = density.itemSpacing,
+                        trailingSpacing = density.itemSpacing,
+                        trailingHorizontalArrangement = Arrangement.spacedBy(density.itemSpacing, Alignment.End),
+                        leading = {
+                            ThemedIconButton(
+                                onClick = requestClose,
+                                enabled = !saving,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("material_editor_close"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Close,
+                                    contentDescription = stringResource(R.string.social_info_close),
+                                )
+                            }
+                        },
+                        title = {
                             Text(
-                                text = stringResource(R.string.material_editor_save_as),
+                                text = stringResource(R.string.material_editor_title),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("material_editor_title"),
                             )
-                        }
-                        ThemedButton(
-                            onClick = onSave,
-                            enabled = canSave,
-                            modifier = actionButtonModifier.testTag("material_editor_save"),
-                        ) {
                             Text(
-                                text = stringResource(
-                                    if (saving) R.string.material_editor_saving else R.string.material_editor_save,
-                                ),
+                                text = materialName.ifBlank { stringResource(R.string.material_editor_default_new_name) },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("material_editor_subtitle"),
                             )
-                        }
-                    },
-                )
+                        },
+                        trailing = {
+                            if (stackHeaderActions) {
+                                AdaptiveCompactActionRow(
+                                    isUltraCompact = isUltraCompactHeader,
+                                    spacing = density.itemSpacing,
+                                    primaryAction = { actionModifier ->
+                                        ThemedButton(
+                                            onClick = {
+                                                saveAsName = defaultCopyName
+                                                showSaveAsDialog = true
+                                            },
+                                            enabled = canTriggerSaveAs,
+                                            variant = ThemedButtonVariant.OUTLINED,
+                                            modifier = actionModifier.testTag("material_editor_save_as"),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.material_editor_save_as),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    },
+                                    secondaryAction = { actionModifier ->
+                                        ThemedButton(
+                                            onClick = onSave,
+                                            enabled = canSave,
+                                            modifier = actionModifier.testTag("material_editor_save"),
+                                        ) {
+                                            Text(
+                                                text = stringResource(
+                                                    if (saving) R.string.material_editor_saving else R.string.material_editor_save,
+                                                ),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    },
+                                )
+                            } else {
+                                ThemedButton(
+                                    onClick = {
+                                        saveAsName = defaultCopyName
+                                        showSaveAsDialog = true
+                                    },
+                                    enabled = canTriggerSaveAs,
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("material_editor_save_as"),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.material_editor_save_as),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                ThemedButton(
+                                    onClick = onSave,
+                                    enabled = canSave,
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("material_editor_save"),
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            if (saving) R.string.material_editor_saving else R.string.material_editor_save,
+                                        ),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
                 ThemedHorizontalDivider()
 
                 if (loading) {
@@ -718,7 +773,7 @@ internal fun MaterialEditorContent(
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             ThemedCircularProgressIndicator()
                             Text(
@@ -732,13 +787,13 @@ internal fun MaterialEditorContent(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(24.dp)
+                            .padding(density.sectionSpacing)
                             .testTag("material_editor_load_error"),
                         contentAlignment = Alignment.Center,
                     ) {
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                         ) {
                             Text(
                                 text = loadError,
@@ -760,8 +815,8 @@ internal fun MaterialEditorContent(
                         modifier = Modifier
                             .fillMaxSize()
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                            .padding(density.screenPadding),
+                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                     ) {
                         if (readOnlyReason != null) {
                             MaterialReadOnlyBanner(reason = readOnlyReason)
@@ -781,7 +836,7 @@ internal fun MaterialEditorContent(
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onErrorContainer,
                                     modifier = Modifier
-                                        .padding(12.dp)
+                                        .padding(density.cardPadding)
                                         .linkpointPoliteStatus(),
                                 )
                             }
@@ -846,7 +901,7 @@ internal fun MaterialEditorContent(
                             onDraftChange = onDraftChange,
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(density.sectionSpacing))
                     }
                 }
             }
@@ -1000,6 +1055,7 @@ private fun MaterialStudioPreviewCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val baseColor = Color(draft.baseColorR, draft.baseColorG, draft.baseColorB, 1f)
     val emissiveColor = Color(draft.emissiveR, draft.emissiveG, draft.emissiveB, 1f)
     val alpha = if (draft.alphaMode == AlphaMode.OPAQUE) 1f else draft.baseColorA.coerceIn(0.08f, 1f)
@@ -1021,7 +1077,7 @@ private fun MaterialStudioPreviewCard(
                 // Studio backdrop gradient
                 drawRect(
                     brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFF14181E), Color(0xFF1D222B), Color(0xFF2B313B)),
+                        colors = listOf(cs.surfaceContainerLowest, cs.surfaceContainerLow, cs.surfaceContainer),
                     ),
                 )
                 // Subtle floor reflection
@@ -1029,7 +1085,7 @@ private fun MaterialStudioPreviewCard(
                 val radius = minOf(size.width, size.height) * 0.30f
                 drawOval(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color.Black.copy(alpha = 0.55f), Color.Transparent),
+                        colors = listOf(cs.scrim.copy(alpha = 0.55f), Color.Transparent),
                         center = Offset(center.x, center.y + radius * 1.18f),
                         radius = radius * 0.9f,
                     ),
@@ -1082,7 +1138,7 @@ private fun MaterialStudioPreviewCard(
                 if (specAlpha > 0.02f) {
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color.White.copy(alpha = specAlpha), Color.Transparent),
+                            colors = listOf(look.specularHighlight.copy(alpha = specAlpha), Color.Transparent),
                             center = lightCenter,
                             radius = specRadius,
                         ),
@@ -1100,14 +1156,14 @@ private fun MaterialStudioPreviewCard(
                 borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(12.dp)
+                    .padding(density.cardPadding)
                     .testTag("material_editor_preview_badge"),
             ) {
                 Text(
                     text = stringResource(R.string.material_editor_badge_preview),
                     style = MaterialTheme.typography.labelSmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                 )
             }
 
@@ -1120,14 +1176,14 @@ private fun MaterialStudioPreviewCard(
                     borderColor = cs.outline,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(12.dp)
+                        .padding(density.cardPadding)
                         .testTag("material_editor_readonly_badge"),
                 ) {
                     Text(
                         text = stringResource(R.string.material_editor_badge_read_only),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                     )
                 }
             } else if (isDirty) {
@@ -1139,14 +1195,14 @@ private fun MaterialStudioPreviewCard(
                     borderColor = cs.primary,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(12.dp)
+                        .padding(density.cardPadding)
                         .testTag("material_editor_modified_badge"),
                 ) {
                     Text(
                         text = stringResource(R.string.material_editor_badge_modified),
                         style = MaterialTheme.typography.labelSmall,
                         color = cs.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                     )
                 }
             }
@@ -1164,6 +1220,7 @@ private fun MaterialSurfacePropertiesCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
@@ -1176,8 +1233,8 @@ private fun MaterialSurfacePropertiesCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(density.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.material_editor_surface_properties),
@@ -1211,29 +1268,31 @@ private fun MaterialSurfacePropertiesCard(
                 valueFormatter = { "${it.roundToInt()}%" },
                 modifier = Modifier.testTag("material_editor_transparency_slider"),
             )
-            AdaptiveCompactActionRow(
-                spacing = 12.dp,
-                primaryAction = { swatchModifier ->
-                    MaterialColorSwatchButton(
+            AdaptiveTwoColumnGrid(
+                items = ColorTarget.entries,
+                horizontalSpacing = density.listSpacing,
+                verticalSpacing = density.listSpacing,
+            ) { target, itemModifier ->
+                when (target) {
+                    ColorTarget.BASE_COLOR -> MaterialColorSwatchButton(
                         label = stringResource(R.string.material_editor_base_color),
                         hex = draft.baseColorHex(),
                         color = Color(draft.baseColorR, draft.baseColorG, draft.baseColorB, 1f),
                         enabled = enabled,
                         onClick = onPickBaseColor,
-                        modifier = swatchModifier.testTag("material_editor_base_color_swatch"),
+                        modifier = itemModifier.testTag("material_editor_base_color_swatch"),
                     )
-                },
-                secondaryAction = { swatchModifier ->
-                    MaterialColorSwatchButton(
+
+                    ColorTarget.EMISSIVE -> MaterialColorSwatchButton(
                         label = stringResource(R.string.material_editor_emissive),
                         hex = draft.emissiveHex(),
                         color = Color(draft.emissiveR, draft.emissiveG, draft.emissiveB, 1f),
                         enabled = enabled,
                         onClick = onPickEmissiveColor,
-                        modifier = swatchModifier.testTag("material_editor_emissive_swatch"),
+                        modifier = itemModifier.testTag("material_editor_emissive_swatch"),
                     )
-                },
-            )
+                }
+            }
         }
     }
 }
@@ -1249,6 +1308,7 @@ private fun MaterialColorSwatchButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         shape = look.tileShape,
@@ -1261,9 +1321,9 @@ private fun MaterialColorSwatchButton(
             .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.itemSpacing),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
@@ -1304,6 +1364,7 @@ private fun MaterialAlphaRenderingCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
@@ -1316,8 +1377,8 @@ private fun MaterialAlphaRenderingCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(density.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Text(
                 text = stringResource(R.string.material_editor_alpha_rendering),
@@ -1326,8 +1387,8 @@ private fun MaterialAlphaRenderingCard(
             )
             ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalSpacing = 8.dp,
-                verticalSpacing = 8.dp,
+                horizontalSpacing = density.itemSpacing,
+                verticalSpacing = density.itemSpacing,
             ) {
                 val modes = listOf(
                     Triple(AlphaMode.OPAQUE, R.string.material_editor_alpha_opaque, "material_editor_alpha_opaque"),
@@ -1378,6 +1439,7 @@ private fun MaterialTexturesCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val noneLabel = stringResource(R.string.material_editor_texture_none)
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
@@ -1391,8 +1453,8 @@ private fun MaterialTexturesCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(density.screenPadding),
+            verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
         ) {
             Text(
                 text = stringResource(R.string.material_editor_pbr_textures),
@@ -1408,33 +1470,34 @@ private fun MaterialTexturesCard(
                     assetId == null -> noneLabel
                     else -> textureNames[assetId]?.takeIf { it.isNotBlank() } ?: assetId.toString().take(8)
                 }
-                Row(
+                AdaptiveCompactEntityHeader(
                     modifier = Modifier
-                        .fillMaxWidth()
                         .defaultMinSize(minHeight = 56.dp)
-                        .padding(vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.TILE,
-                        shape = look.tileShape,
-                        containerColor = if (assetId != null) cs.primaryContainer else cs.surfaceContainerLowest,
-                        borderColor = cs.outlineVariant,
-                        modifier = Modifier.size(44.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.Center,
+                        .padding(vertical = density.microSpacing),
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.itemSpacing,
+                    trailingSpacing = density.itemSpacing,
+                    leading = {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.TILE,
+                            shape = look.tileShape,
+                            containerColor = if (assetId != null) cs.primaryContainer else cs.surfaceContainerLowest,
+                            borderColor = cs.outlineVariant,
+                            modifier = Modifier.size(44.dp),
                         ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Inventory.Texture,
-                                contentDescription = null,
-                                tint = if (assetId != null) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                            )
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Inventory.Texture,
+                                    contentDescription = null,
+                                    tint = if (assetId != null) cs.onPrimaryContainer else cs.onSurfaceVariant,
+                                )
+                            }
                         }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
+                    },
+                    title = {
                         Text(
                             text = stringResource(entry.labelRes()),
                             style = MaterialTheme.typography.bodyMedium,
@@ -1450,31 +1513,33 @@ private fun MaterialTexturesCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("material_editor_texture_name_${entry.tagKey}"),
                         )
-                    }
-                    if (assetId != null && enabled) {
-                        ThemedIconButton(
-                            onClick = { onClear(entry) },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("material_editor_clear_${entry.tagKey}"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Trash,
-                                contentDescription = stringResource(R.string.material_editor_clear_texture_cd),
-                            )
+                    },
+                    trailing = {
+                        if (assetId != null && enabled) {
+                            ThemedIconButton(
+                                onClick = { onClear(entry) },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("material_editor_clear_${entry.tagKey}"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.Trash,
+                                    contentDescription = stringResource(R.string.material_editor_clear_texture_cd),
+                                )
+                            }
                         }
-                    }
-                    ThemedButton(
-                        onClick = { onBrowse(entry) },
-                        enabled = enabled,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("material_editor_browse_${entry.tagKey}"),
-                    ) {
-                        Text(stringResource(R.string.material_editor_browse))
-                    }
-                }
+                        ThemedButton(
+                            onClick = { onBrowse(entry) },
+                            enabled = enabled,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("material_editor_browse_${entry.tagKey}"),
+                        ) {
+                            Text(stringResource(R.string.material_editor_browse))
+                        }
+                    },
+                )
             }
         }
     }
@@ -1488,11 +1553,13 @@ private fun MaterialUvTransformsCard(
     selectedSlot: MaterialEditorTextureSlot,
     onSelectSlot: (MaterialEditorTextureSlot) -> Unit,
     enabled: Boolean,
-    textInputModifier: Modifier,
     onDraftChange: (MaterialEditorDraft) -> Unit,
+    modifier: Modifier = Modifier,
+    textInputModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val currentTransform = draft.transformFor(selectedSlot.slot)
     var repeatUText by remember(selectedSlot, currentTransform.scaleU) {
         mutableStateOf(formatUvNumber(currentTransform.scaleU))
@@ -1515,7 +1582,7 @@ private fun MaterialUvTransformsCard(
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
         borderColor = cs.outlineVariant,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .testTag("material_editor_uv_card"),
     ) {
@@ -1525,7 +1592,7 @@ private fun MaterialUvTransformsCard(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 52.dp)
                     .audioClickable(role = Role.Button, onClick = onToggleExpanded)
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
+                    .padding(horizontal = density.screenPadding, vertical = density.listSpacing)
                     .testTag("material_editor_uv_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1546,14 +1613,14 @@ private fun MaterialUvTransformsCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                        .padding(density.screenPadding),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     // Per-slot selector chips
                     ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalSpacing = 8.dp,
-                        verticalSpacing = 8.dp,
+                        horizontalSpacing = density.itemSpacing,
+                        verticalSpacing = density.itemSpacing,
                     ) {
                         MaterialEditorTextureSlot.entries.forEach { slot ->
                             ThemedChip(
@@ -1569,7 +1636,7 @@ private fun MaterialUvTransformsCard(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedTextField(
                             value = repeatUText,
@@ -1609,7 +1676,7 @@ private fun MaterialUvTransformsCard(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
                         ThemedTextField(
                             value = offsetUText,
@@ -1666,7 +1733,7 @@ private fun MaterialUvTransformsCard(
                                 text = stringResource(R.string.material_editor_uv_deg_suffix),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cs.onSurfaceVariant,
-                                modifier = Modifier.padding(end = 8.dp),
+                                modifier = Modifier.padding(end = density.itemSpacing),
                             )
                         },
                         enabled = enabled,
@@ -1722,10 +1789,14 @@ private fun MaterialColorPickerDialog(
     initialR: Float,
     initialG: Float,
     initialB: Float,
-    textInputModifier: Modifier,
     onConfirm: (Float, Float, Float) -> Unit,
     onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    textInputModifier: Modifier = Modifier,
 ) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
     val initialHsv = remember(initialR, initialG, initialB) { rgbToHsvTriple(initialR, initialG, initialB) }
     var hue by remember { mutableFloatStateOf(initialHsv.first) }
     var sat by remember { mutableFloatStateOf(initialHsv.second) }
@@ -1738,7 +1809,7 @@ private fun MaterialColorPickerDialog(
     ThemedDialog(
         title = stringResource(R.string.material_editor_color_picker_title, label),
         onDismissRequest = onDismiss,
-        modifier = Modifier.testTag("material_editor_color_picker_dialog"),
+        modifier = modifier.testTag("material_editor_color_picker_dialog"),
         confirmButton = {
             ThemedButton(
                 onClick = { onConfirm(curR, curG, curB) },
@@ -1760,19 +1831,18 @@ private fun MaterialColorPickerDialog(
             }
         },
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                val look = LocalLinkpointLook.current
                 val previewColor = Color(curR, curG, curB, 1f)
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.swatchShape,
                     containerColor = previewColor,
                     border = look.borderStroke(
-                        color = MaterialTheme.colorScheme.outlineVariant,
+                        color = cs.outlineVariant,
                         containerColor = previewColor,
                     ),
                     applySurfaceTreatment = false,

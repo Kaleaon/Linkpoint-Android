@@ -45,6 +45,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -324,7 +325,7 @@ internal fun LocalMeshManagerSheet(
                 delay(autoReloadPollMs.coerceAtLeast(500L))
                 for (entry in watchable) {
                     val uriStr = entry.sourceUri ?: continue
-                    val uri = runCatching { Uri.parse(uriStr) }.getOrNull() ?: continue
+                    val uri = runCatching { uriStr.toUri() }.getOrNull() ?: continue
                     val snapshot = withContext(Dispatchers.IO) {
                         querySafSnapshot(ctx.contentResolver, uri)
                     } ?: continue
@@ -481,7 +482,7 @@ internal fun LocalMeshManagerSheet(
         }
         val uriStr = entry.sourceUri
         if (!uriStr.isNullOrBlank()) {
-            val uri = runCatching { Uri.parse(uriStr) }.getOrNull()
+            val uri = runCatching { uriStr.toUri() }.getOrNull()
             if (uri != null) {
                 isBusy = true
                 statusError = null
@@ -491,9 +492,9 @@ internal fun LocalMeshManagerSheet(
                         if (read == null) {
                             isBusy = false
                             pendingReloadEntry = entry
-                            reloadFilePicker.safeLaunch(arrayOf("*/*")) {
+                            val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
                                 pendingReloadEntry = null
-                                statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                                statusError = ctx.getString(R.string.picker_file_unavailable)
                             }
                             return@launch
                         }
@@ -521,9 +522,9 @@ internal fun LocalMeshManagerSheet(
             }
         }
         pendingReloadEntry = entry
-        reloadFilePicker.safeLaunch(arrayOf("*/*")) {
+        val _ = reloadFilePicker.safeLaunch(arrayOf("*/*")) {
             pendingReloadEntry = null
-            statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+            statusError = ctx.getString(R.string.picker_file_unavailable)
         }
     }
 
@@ -707,8 +708,8 @@ internal fun LocalMeshManagerSheet(
                                     if (onRequestAddMeshOverride != null) {
                                         onRequestAddMeshOverride()
                                     } else {
-                                        addMeshPicker.safeLaunch(arrayOf("*/*")) {
-                                            statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                                        val _ = addMeshPicker.safeLaunch(arrayOf("*/*")) {
+                                            statusError = ctx.getString(R.string.picker_file_unavailable)
                                         }
                                     }
                                 },
@@ -887,9 +888,9 @@ internal fun LocalMeshManagerSheet(
                                     onRequestLodPickOverride(entry.id, tier)
                                 } else {
                                     pendingLodPick = PendingLodPickRequest(entry.id, tier)
-                                    lodSlotPicker.safeLaunch(arrayOf("*/*")) {
+                                    val _ = lodSlotPicker.safeLaunch(arrayOf("*/*")) {
                                         pendingLodPick = null
-                                        statusError = ctx.getString(R.string.world_local_mesh_load_failed)
+                                        statusError = ctx.getString(R.string.picker_file_unavailable)
                                     }
                                 }
                             },
