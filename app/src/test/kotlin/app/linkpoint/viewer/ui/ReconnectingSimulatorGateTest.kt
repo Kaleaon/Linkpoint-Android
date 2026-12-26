@@ -20,6 +20,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.readAppLocaleCatalogText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -43,17 +44,8 @@ class ReconnectingSimulatorGateTest {
             File("src/main/kotlin/$relativePath"),
             File("app/src/main/kotlin/$relativePath"),
             File("../app/src/main/kotlin/$relativePath"),
-        )
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
-        return file.readText()
-    }
-
-    private fun readResFile(relativePath: String): String {
-        val candidates = listOf(
-            File("src/main/res/$relativePath"),
-            File("app/src/main/res/$relativePath"),
-            File("../app/src/main/res/$relativePath"),
+            File("../viewer-host/src/main/kotlin/$relativePath"),
+            File("viewer-host/src/main/kotlin/$relativePath"),
         )
         val file = candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")
@@ -262,7 +254,7 @@ class ReconnectingSimulatorGateTest {
     @Test
     fun estateToolsSectionGatesSimulatorActionsAndKeepsBroadcastInputActive() {
         val estate = readAppSource("app/linkpoint/viewer/ui/EstateToolsSection.kt")
-        val stringsShell = readResFile("values/strings_shell.xml")
+        val stringsShell = readAppLocaleCatalogText("src/main/res/values/strings_shell.xml")
 
         assertTrue(
             "EstateToolsSection must collect host.session.state",
@@ -449,13 +441,13 @@ class ReconnectingSimulatorGateTest {
             ) &&
                 chat.contains(
                     listOf(
-                        "                        val enqueued = host.enqueuePrivateIm(peerId = id, text = payload, peerName = openName)",
-                        "                        if (enqueued != null) {",
-                        "                            imError = null",
-                        "                            recordSentAndClearDraft(host, imDraftKey, outgoingText)",
-                        "                        } else {",
-                        "                            imError = queueFullMsg",
-                        "                        }",
+                        "            val enqueued = host.enqueuePrivateIm(peerId = id, text = payload, peerName = openName)",
+                        "            if (enqueued != null) {",
+                        "                onImErrorChange(null)",
+                        "                recordSentAndClearDraft(host, imDraftKey, outgoingText)",
+                        "            } else {",
+                        "                onImErrorChange(queueFullMsg)",
+                        "            }",
                     ).joinToString("\n"),
                 ),
         )
@@ -463,28 +455,28 @@ class ReconnectingSimulatorGateTest {
             "ChatScreen Group composer must preserve draft unless runConnectedSessionAction succeeds",
             chat.contains(
                 listOf(
-                    "                        } else if (runConnectedSessionAction(",
-                    "                                session = host.session,",
-                    "                                disconnectedMessage = disconnectedMsg,",
-                    "                                onDisconnected = { groupError = it },",
-                    "                            ) {",
-                    "                                host.session.sendGroupChat(gid, payload)",
-                    "                            }",
-                    "                        ) {",
-                    "                            groupError = null",
-                    "                            recordSentAndClearDraft(host, groupDraftKey, outgoingText)",
-                    "                        }",
+                    "        } else if (runConnectedSessionAction(",
+                    "                session = host.session,",
+                    "                disconnectedMessage = disconnectedMsg,",
+                    "                onDisconnected = onGroupErrorChange,",
+                    "            ) {",
+                    "                host.session.sendGroupChat(gid, payload)",
+                    "            }",
+                    "        ) {",
+                    "            onGroupErrorChange(null)",
+                    "            recordSentAndClearDraft(host, groupDraftKey, outgoingText)",
+                    "        }",
                 ).joinToString("\n"),
             ) &&
                 chat.contains(
                     listOf(
-                        "                            val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)",
-                        "                            if (enqueued != null) {",
-                        "                                groupError = null",
-                        "                                recordSentAndClearDraft(host, groupDraftKey, outgoingText)",
-                        "                            } else {",
-                        "                                groupError = queueFullMsg",
-                        "                            }",
+                        "            val enqueued = host.enqueueGroupChat(groupId = gid, text = payload, groupName = resolvedGroupName)",
+                        "            if (enqueued != null) {",
+                        "                onGroupErrorChange(null)",
+                        "                recordSentAndClearDraft(host, groupDraftKey, outgoingText)",
+                        "            } else {",
+                        "                onGroupErrorChange(queueFullMsg)",
+                        "            }",
                     ).joinToString("\n"),
                 ),
         )

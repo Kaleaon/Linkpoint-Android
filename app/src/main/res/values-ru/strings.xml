@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Сбросить привязку к поверхности и разместить объект заново</string>
     <string name="ar_inspector_action_reset_view">Сбросить вид</string>
     <string name="ar_inspector_action_reset_view_cd">Сбросить орбитальный вид 3D-камеры</string>
+    <string name="ar_inspector_action_retry_camera">Включить камеру</string>
+    <string name="ar_inspector_action_retry_camera_cd">Запросить разрешение на использование камеры для включения режима AR</string>
     <string name="ar_inspector_close_cd">Закрыть пространственный инспектор</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s м</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s м · Влияние на землю %4$d</string>
@@ -2384,8 +2386,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s непрочитанное ЛС</string>
     <string name="presence_widget_unread_im_cd_other">%1$s непрочитанных ЛС</string>
     <string name="profile_classifieds_load_failed">Не удалось загрузить объявления из грида.</string>
+    <string name="profile_im_disconnected_feedback">Подключитесь к сетке перед отправкой личного сообщения.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s не в сети. Ваше сообщение будет поставлено в очередь на доставку.</string>
     <string name="profile_load_failed">Грид не ответил.</string>
     <string name="profile_notes_load_failed">Не удалось загрузить заметки из грида.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Подключитесь к сетке перед отправкой предложения телепортации.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s не в сети. Невозможно отправить предложение телепортации.</string>
+    <string name="profile_offer_tp_unavailable_state">Недоступно не в сети</string>
     <string name="profile_open_editor">Открыть полный редактор профиля</string>
     <string name="profile_picks_empty">У этого жителя пока не загружено избранных мест.</string>
     <string name="profile_picks_load_failed">Не удалось загрузить избранные места из грида.</string>
@@ -3165,6 +3172,10 @@
     <string name="world_hud_loupe_toggle">Лупа 4x</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Удалить макрос HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">Удалить</string>
+    <string name="world_hud_macro_delete_confirm_body">Удалить макрос HUD «%1$s»? Чтобы восстановить его, потребуется записать его снова.</string>
+    <string name="world_hud_macro_delete_confirm_title">Удалить макрос HUD?</string>
+    <string name="world_hud_macro_deleted_status">Макрос HUD удалён: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">Целевой HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Переместить макрос вниз</string>
     <string name="world_hud_macro_move_up_cd">Переместить макрос вверх</string>

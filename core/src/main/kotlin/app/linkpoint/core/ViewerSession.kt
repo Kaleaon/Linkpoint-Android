@@ -55,6 +55,7 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrameEvent
 import app.linkpoint.core.scene.ObjectMediaPlayback.MediaImplState
 import app.linkpoint.core.scene.ObjectPhysicsData
+import app.linkpoint.core.scene.PhysicsLocomotionResolver
 import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -1824,8 +1825,10 @@ class ViewerSession(
     internal var rlvaWearablesSyncTimeoutMs: Long = 3_000L
     internal var udpInventoryCreateTimeoutMs: Long = 1_500L
     internal var udpInventoryUpdateTimeoutMs: Long = 1_500L
-    internal var udpInventoryFallbackPollAttempts: Int = 4
-    internal var udpInventoryFallbackPollDelayMs: Long = 450L
+    internal var udpInventoryFallbackPollAttempts: Int = 6
+    internal var udpInventoryFallbackPollDelayMs: Long = 400L
+    internal var udpInventoryFallbackPollMaxDelayMs: Long = 2_400L
+    internal var udpInventoryCreateMaxRetries: Int = 1
     internal var inventoryOfferDeliveryTimeoutMs: Long = 3_500L
     internal var logoutTimeoutMs: Long = logoutTimeoutMs
     internal val _environment = MutableStateFlow(RegionEnvironment.FALLBACK)
@@ -3292,6 +3295,27 @@ class ViewerSession(
         recordSyntheticItemId: Boolean,
         rejectNullItemId: Boolean,
     ): InventoryItem? = inventoryRlvaHandler.createInventoryItemViaUdp(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, recordSyntheticItemId, rejectNullItemId)
+    internal suspend fun createInventoryItemViaUdpWithDiagnostics(
+        circuit: Circuit,
+        folderId: UUID,
+        assetType: Int,
+        invType: Int,
+        wearableType: Int = 0,
+        name: String,
+        description: String,
+        nextOwnerMask: Long? = null,
+        recordSyntheticItemId: Boolean,
+        rejectNullItemId: Boolean,
+    ): ViewerSessionInventoryRlvaHandler.UdpInventoryCreationOutcome = inventoryRlvaHandler.createInventoryItemViaUdpWithDiagnostics(circuit, folderId, assetType, invType, wearableType, name, description, nextOwnerMask, recordSyntheticItemId, rejectNullItemId)
+    internal fun matchCreatedInventoryCandidate(
+        items: List<InventoryItem>,
+        beforeIds: Set<UUID>,
+        assetType: Int,
+        invType: Int,
+        wearableType: Int,
+        name: String,
+        rejectNullItemId: Boolean,
+    ): InventoryItem? = inventoryRlvaHandler.matchCreatedInventoryCandidate(items, beforeIds, assetType, invType, wearableType, name, rejectNullItemId)
     suspend fun createNotecardAsync(
         folderId: UUID,
         name: String,
@@ -5534,6 +5558,8 @@ class ViewerSession(
     @Volatile internal var pendingFlyState: Boolean? = null
 
     @Volatile internal var pendingFlyUntilMs = 0L
+
+    internal val localLocomotionHysteresis = PhysicsLocomotionResolver.LocalLocomotionHysteresis()
 
     /** The way the avatar faces, in radians (0 faces east); the audio listener faces the same way. */
     val bodyYawRadians: Float get() = bodyYaw

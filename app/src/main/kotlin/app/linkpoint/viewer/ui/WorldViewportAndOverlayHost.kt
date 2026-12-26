@@ -33,7 +33,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.positionInWindow
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -45,9 +44,9 @@ import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
-import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.MovementControlStyle
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.world.shared.SharedHudControlCoordinator
@@ -342,8 +341,9 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     } else {
                         Dp.Unspecified
                     },
+                    desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
                 )
-                val chatBarFontScale = LocalDensity.current.fontScale
+                val chatBarFontScale = currentEffectiveFontScale()
                 val chatBarCompactThreshold = HUD_COMPACT_CHAT_BAR_MAX_WIDTH +
                     (if (LocalLinkpointLook.current.isCommandPromptChrome) 48.dp else 0.dp) +
                     (if (chatBarFontScale > 1.25f) ((chatBarFontScale - 1f) * 120f).dp else 0.dp)
@@ -644,6 +644,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     } else {
                         Dp.Unspecified
                     },
+                    desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
                 )
                 val perfLagStartPad = 8.dp + extraHudPadH
                 val perfLagBelowTopEnd = !effectiveOneHandedMode.isActive && shouldOffsetPerfLagBelowTopEnd(
@@ -697,18 +698,21 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     !hasDesktopTaskbar &&
                     !hud2dEditLayoutMode
                 ) {
+                    val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
+                        desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
+                    )
                     computeDesktopCameraHudObstacleRects(
                         viewportWidthDp = maxWidth,
                         viewportHeightDp = maxHeight,
                         placement = desktopCameraHudPlacement,
                         desktopCameraHudVisible = false,
-                        panelWidthDp = DESKTOP_CAMERA_HUD_WIDTH,
-                        panelHeightDp = DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT,
+                        panelWidthDp = desktopCameraHudFallback.panelWidthDp,
+                        panelHeightDp = desktopCameraHudFallback.panelHeightDp,
                         taskbarWidthDp = with(density) { desktopCameraHudTaskbarWidthPx.toDp() }.let { measured ->
-                            if (measured > 0.dp) measured else DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH
+                            if (measured > 0.dp) measured else desktopCameraHudFallback.taskbarToggleWidthDp
                         },
                         taskbarHeightDp = with(density) { desktopCameraHudTaskbarHeightPx.toDp() }.let { measured ->
-                            if (measured > 0.dp) measured else DESKTOP_TASKBAR_HEIGHT
+                            if (measured > 0.dp) measured else desktopCameraHudFallback.taskbarToggleHeightDp
                         },
                         hasDesktopTaskbar = false,
                     )
@@ -1227,23 +1231,13 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
     if (!isDesktopViewport || zenMode || imeVisible) {
         return null to emptyList()
     }
-    val clampedActionScale = HudOverlayLayoutSettings.clampClusterScale(hudOverlayLayout.actionClusterScale)
-    val fallbackPanelSpacing = computeScaledHudSpacingDp(baseSpacing = 10.dp, scale = clampedActionScale, maxSpacing = 14.dp)
-    val fallbackDesktopCameraHudWidthDp = resolveDesktopCameraHudMinWidth(
-        gridSpacing = fallbackPanelSpacing,
-        hudScale = clampedActionScale,
+    val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
+        desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
     )
-    val fallbackDesktopCameraHudHeightDp = (DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value * clampedActionScale).dp
-        .coerceAtLeast(DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT)
-    val fallbackTaskbarWidthDp = if (clampedActionScale > HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE) {
-        (DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * clampedActionScale).dp
-    } else {
-        DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH
-    }
-    val fallbackTaskbarHeightDp = computeScaledTouchTargetDp(
-        scale = clampedActionScale,
-        baseDp = DESKTOP_TASKBAR_HEIGHT,
-    )
+    val fallbackDesktopCameraHudWidthDp = desktopCameraHudFallback.panelWidthDp
+    val fallbackDesktopCameraHudHeightDp = desktopCameraHudFallback.panelHeightDp
+    val fallbackTaskbarWidthDp = desktopCameraHudFallback.taskbarToggleWidthDp
+    val fallbackTaskbarHeightDp = desktopCameraHudFallback.taskbarToggleHeightDp
     val measuredDesktopCameraHudWidthDp = with(density) { desktopCameraHudWidthPx.toDp() }
     val measuredDesktopCameraHudHeightDp = with(density) { desktopCameraHudHeightPx.toDp() }
     val effectiveDesktopCameraHudWidthDp = if (measuredDesktopCameraHudWidthDp > 0.dp) {
@@ -1343,6 +1337,7 @@ private fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         extraBottomInsetDp = extraHudPadBottom,
         bottomEndClusterAtBottomEnd = bottomEndClusterAtBottomEnd,
         hasDesktopTaskbar = hasDesktopTaskbar,
+        desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
     )
     val minimapBounds = if (
         !showArPassthroughHud &&

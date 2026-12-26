@@ -1599,6 +1599,7 @@ class BrutalistLayoutContractRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun roleplayActivePersonaCard_locksTo1dpInBrutalistAndPreserves15dpInLiquidGlass() {
         val host = testHost()
         val persona = RoleplayPersona(

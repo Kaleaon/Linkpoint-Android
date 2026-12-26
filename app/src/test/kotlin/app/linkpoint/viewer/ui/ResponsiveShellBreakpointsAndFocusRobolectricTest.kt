@@ -1135,6 +1135,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
+        assertEquals("Art Deco shell title must be uppercase", "LOCAL CHAT", wideTitleLayout.layoutInput.text.text)
+        assertEquals("Art Deco shell title must be centered", TextAlign.Center, wideTitleLayout.layoutInput.style.textAlign)
         assertEquals("Art Deco shell title color must be primary gold", decoCs.primary, wideTitleLayout.layoutInput.style.color)
         assertEquals("Art Deco shell title weight must be SemiBold", FontWeight.SemiBold, wideTitleLayout.layoutInput.style.fontWeight)
         assertEquals("Art Deco shell title tracking must be 0.35.em", 0.35.em, wideTitleLayout.layoutInput.style.letterSpacing)
@@ -1204,6 +1206,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
+        assertEquals("Art Deco compact shell title must be uppercase", "LOCAL CHAT", compactTitleLayout.layoutInput.text.text)
+        assertEquals("Art Deco compact shell title must be centered", TextAlign.Center, compactTitleLayout.layoutInput.style.textAlign)
         assertEquals(decoCs.primary, compactTitleLayout.layoutInput.style.color)
         assertEquals(0.35.em, compactTitleLayout.layoutInput.style.letterSpacing)
         val compactHeaderRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
@@ -1244,6 +1248,20 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.onAllNodesWithTag("shell_rule_rail_subtitle").assertCountEquals(0)
         composeRule.onNodeWithTag("shell_rule_rail_header_row").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_rule_rail_bottom_header_divider").assertIsDisplayed()
+        val compactHeightTitleLayout = textLayoutFor(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                hasAnyAncestor(hasTestTag("shell_header_title_slot")),
+        )
+        assertEquals(
+            "Art Deco compact-height shell title must be uppercase",
+            "LOCAL CHAT",
+            compactHeightTitleLayout.layoutInput.text.text,
+        )
+        assertEquals(
+            "Art Deco compact-height shell title must be centered",
+            TextAlign.Center,
+            compactHeightTitleLayout.layoutInput.style.textAlign,
+        )
     }
 
     @Test
@@ -3026,6 +3044,30 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 screenWidthDp = 600,
                 fontScale = 1.3f,
                 reservedLeadingWidthDp = 81.4f,
+            ),
+        )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 1.0x must keep balance pill inline",
+            !shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = 480f,
+            ),
+        )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 1.5x must fold balance pill",
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 1.5f,
+                reservedLeadingWidthDp = 480f,
+            ),
+        )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 2.0x must fold balance pill",
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 2.0f,
+                reservedLeadingWidthDp = 480f,
             ),
         )
 

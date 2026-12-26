@@ -105,6 +105,15 @@ internal fun shouldApplySegmentedSubViewBarSurfaceTreatment(
 
 internal val SEGMENTED_SUBVIEW_PANEL_SCROLL_THRESHOLD_DP: Dp = 360.dp
 
+/**
+ * Minimum touch height for a segmented tab: never below 48dp, whatever
+ * explicit height a caller asks for or density token a look supplies;
+ * a larger explicit height or density token still wins.
+ */
+internal fun segmentedTabMinTouchHeight(densityMinTouchTarget: Dp, explicitHeight: Dp?): Dp = densityMinTouchTarget
+    .coerceAtLeast(48.dp)
+    .let { floored -> explicitHeight?.let { floored.coerceAtLeast(it) } ?: floored }
+
 internal fun shouldScrollSegmentedSubViewBar(
     entryCount: Int,
     explicitScrollable: Boolean,
@@ -810,11 +819,10 @@ fun <T> ThemedSegmentedSelector(
                                     stateTokens.chipDisabledContentColor
                                 }
                             val underlineColor = if (enabled) activeContent else stateTokens.chipDisabledSelectedBorderColor
-                            val minTouchHeight = when {
-                                minTouchTargetHeight != null -> densityTokens.minTouchTarget.coerceAtLeast(minTouchTargetHeight)
-                                isPipBoy -> densityTokens.minTouchTarget.coerceAtLeast(48.dp)
-                                else -> densityTokens.minTouchTarget.coerceAtLeast(48.dp)
-                            }
+                            val minTouchHeight = segmentedTabMinTouchHeight(
+                                densityTokens.minTouchTarget,
+                                minTouchTargetHeight,
+                            )
 
                             val itemBaseModifier = when {
                                 !fillMaxWidth -> Modifier.defaultMinSize(minHeight = minTouchHeight)
@@ -914,9 +922,8 @@ fun <T> ThemedSegmentedSelector(
                                 selectedOrChecked = selected,
                                 pressed = isSegmentPressed,
                             )
-                            val useAeroSegmentGloss = !isPipBoy &&
+                            val isAeroFill = !isPipBoy &&
                                 segStyle == SegStyle.FILL &&
-                                selected &&
                                 look.navChrome == NavChrome.FRUTIGER_AERO
                             val segmentFillModifier = when {
                                 isPipBoy -> Modifier.background(segBg)
@@ -947,10 +954,12 @@ fun <T> ThemedSegmentedSelector(
                                     cornerRadius = macAquaTabGel.cornerRadius,
                                 )
 
-                                useAeroSegmentGloss -> Modifier.frutigerAeroGloss(
+                                isAeroFill && selected -> Modifier.frutigerAeroGloss(
                                     cornerRadius = layout.cornerSmall,
                                     tint = segBg,
                                 )
+
+                                isAeroFill -> Modifier
 
                                 else -> Modifier.background(segBg)
                             }
@@ -1081,10 +1090,11 @@ fun ThemedSegmentedSubViewBar(
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled &&
         !inFrostedHost
-    val options = CompositionLocalProvider(
+    var options: List<ThemedSegmentedOption<String>> = emptyList()
+    CompositionLocalProvider(
         LocalFrostedBackdropHost provides (inFrostedHost || useFrostedGlass),
     ) {
-        entries.map { entry ->
+        options = entries.map { entry ->
             ThemedSegmentedOption(
                 value = entry.id,
                 label = labelProvider(entry),

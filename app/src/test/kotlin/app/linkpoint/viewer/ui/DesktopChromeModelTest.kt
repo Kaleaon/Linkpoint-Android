@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -129,7 +130,7 @@ class DesktopChromeModelTest {
             "shell_desktop_menu_item_help_about",
         )
         for (locale in expectedLocales) {
-            val xml = File(resDir, "$locale/strings_shell.xml").readText()
+            val xml = resolveLocaleCatalogFile(resDir, locale, "strings_shell.xml").readText()
             for (key in requiredKeys) {
                 assertTrue("Missing $key in $locale/strings_shell.xml", xml.contains("""name="$key""""))
             }

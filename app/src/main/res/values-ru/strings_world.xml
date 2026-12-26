@@ -746,11 +746,16 @@
     <string name="roleplay_export_ic_log_cd">Экспортировать IC-журнал чата</string>
     <string name="roleplay_ooc_placeholder">OOC-сообщение…</string>
     <string name="roleplay_persona_active_badge">Активен</string>
+    <string name="roleplay_persona_ao_picker_title">Выбрать набор AO</string>
     <string name="roleplay_persona_ao_section">Набор AO</string>
     <string name="roleplay_persona_cancel_action">Отмена</string>
     <string name="roleplay_persona_chip_ao">Набор AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">Образ: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">Сбросить выбор: %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">Удалить активного персонажа «%1$s» безвозвратно? Активный персонаж будет сброшен.</string>
+    <string name="roleplay_persona_confirm_delete_message">Удалить персонажа «%1$s» безвозвратно?</string>
+    <string name="roleplay_persona_confirm_delete_title">Удалить персонажа?</string>
     <string name="roleplay_persona_delete_cd">Удалить персонажа %1$s</string>
     <string name="roleplay_persona_edit_cd">Изменить персонажа %1$s</string>
     <string name="roleplay_persona_empty_summary">Создайте персонажа, чтобы одним касанием переключать образ, набор AO, команду титлера и дальность чата.</string>
@@ -762,7 +767,10 @@
     <string name="roleplay_persona_new_action">Создать</string>
     <string name="roleplay_persona_none_option">Нет</string>
     <string name="roleplay_persona_ooc_style_section">Стиль скобок OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">Выбрать папку образа</string>
     <string name="roleplay_persona_outfit_section">Папка образа</string>
+    <string name="roleplay_persona_picker_empty_search">Совпадений не найдено.</string>
+    <string name="roleplay_persona_picker_search_hint">Поиск по имени…</string>
     <string name="roleplay_persona_pill_cd">Активный персонаж: %1$s. Открыть Студию персонажей</string>
     <string name="roleplay_persona_range_section">Дальность чата по умолчанию</string>
     <string name="roleplay_persona_save_action">Сохранить персонажа</string>
@@ -2242,10 +2250,10 @@
     <string name="world_build_studio_move_no_copy_confirm">Переместить в объект</string>
     <string name="world_build_studio_move_no_copy_title">Переместить некопируемый предмет?</string>
     <plurals name="world_build_studio_moving_items">
-        <item quantity="one">Перемещение %1$d объекта в инвентарь…</item>
-        <item quantity="few">Перемещение %1$d объекта в инвентарь…</item>
-        <item quantity="many">Перемещение %1$d объектов в инвентарь…</item>
-        <item quantity="other">Перемещение %1$d объектов в инвентарь…</item>
+        <item quantity="one">Перемещаем %1$d объект в инвентарь…</item>
+        <item quantity="few">Перемещаем %1$d объекта в инвентарь…</item>
+        <item quantity="many">Перемещаем %1$d объектов в инвентарь…</item>
+        <item quantity="other">Перемещаем %1$d объекта в инвентарь…</item>
     </plurals>
     <plurals name="world_build_studio_moving_wearing_items">
         <item quantity="one">Перемещение и надевание %1$d объекта…</item>
@@ -2678,6 +2686,7 @@
     <string name="world_command_palette_category_routines">Сценарии</string>
     <string name="world_command_palette_category_settings">Настройки</string>
     <string name="world_command_palette_category_social">Общение</string>
+    <string name="world_command_palette_chip_cd">Открыть палитру команд</string>
     <string name="world_command_palette_chip_label">Команды</string>
     <string name="world_command_palette_clear_cd">Очистить поиск</string>
     <string name="world_command_palette_confirm_title">Требуется подтверждение: %1$s</string>
