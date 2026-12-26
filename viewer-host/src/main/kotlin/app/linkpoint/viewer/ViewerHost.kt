@@ -3958,7 +3958,12 @@ class ViewerHost(
             )
         },
         isOnlineProvider = { networkMonitor.isOnline.value },
-        autoReconnectStateProvider = { autoReconnectController.state.value },
+        autoReconnectStateProvider = {
+            resolveEffectiveAutoReconnectState(
+                primaryState = autoReconnectController.state.value,
+                companionState = companionSessionManager.companionAutoReconnectState.value,
+            )
+        },
         isInForegroundProvider = { session.inForeground.value },
         withWakeLock = { reason, timeoutMs, block ->
             powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
@@ -3987,7 +3992,18 @@ class ViewerHost(
             }
         },
         wakeAutoReconnect = {
-            autoReconnectController.wakeScheduledBackoffAndAwait(timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS)
+            coroutineScope {
+                val _ = launch {
+                    val _ = autoReconnectController.wakeScheduledBackoffAndAwait(
+                        timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
+                    )
+                }
+                val _ = launch {
+                    val _ = companionSessionManager.wakeScheduledAutoReconnectsAndAwait(
+                        timeoutMs = BACKGROUND_KEEPALIVE_WORK_TIMEOUT_MS,
+                    )
+                }
+            }
         },
         onPauseTransitionDue = {
             session.completePendingBackgroundPause()
@@ -4460,11 +4476,34 @@ class ViewerHost(
             override fun onCompanionStateChanged(activeCount: Int) {
                 syncPowerWifiLock()
                 syncBackgroundKeepalive()
-                if (activeCount > 0 || session.state.value != ConnectionState.DISCONNECTED || isAutoReconnectActive()) {
+                val hasActiveOrRetrying = activeCount > 0 ||
+                    companionSessionManager.hasActiveAutoReconnect() ||
+                    session.state.value != ConnectionState.DISCONNECTED ||
+                    isAutoReconnectActive()
+                if (hasActiveOrRetrying) {
+                    connectivityObserver?.start()
                     syncForegroundService()
                 } else if (ViewerService.isRunning && !ViewerService.stopPending) {
                     stopViewerService()
                 }
+            }
+
+            override fun onCompanionReconnectStopped(
+                accountScope: String,
+                residentName: String,
+                reason: CompanionDisconnectReason,
+                detail: String?,
+            ) {
+                bugReporter.recordBreadcrumb(
+                    "companion",
+                    "Companion auto-reconnect stopped ($reason) for $accountScope",
+                )
+                backgroundNotifications.onCompanionDisconnectAlert(
+                    accountScope = accountScope,
+                    companionResidentName = residentName,
+                    reason = reason,
+                    detail = detail,
+                )
             }
 
             override fun onCompanionIncomingIm(
@@ -4528,6 +4567,22 @@ class ViewerHost(
         },
         maxCompanionSessionsProvider = { DeviceTierDefaults.forTier(deviceTier).maxCompanionSessions },
         deviceTierProvider = { deviceTier },
+        networkMonitor = networkMonitor,
+        autoReconnectEnabledProvider = { autoReconnect.value },
+        credentialsProvider = { profile ->
+            val targetGrid = Grid.byKey(profile.gridKey, customGrids.value)
+            CompanionReconnectCredentials(
+                grid = targetGrid,
+                password = prefs.savedPassword(profile.gridKey, profile.residentName),
+                mfaHash = prefs.mfaHash(profile.gridKey, profile.residentName),
+                tosAccepted = prefs.tosAccepted(targetGrid.key),
+            )
+        },
+        withWakeLock = { reason, block ->
+            powerAndWifiLocks.withWakeLock(reason) {
+                block()
+            }
+        },
     ).also { companionSessionManagerRef = it }
 
     /** Observable list of active or connecting headless companion alts. */
@@ -4746,10 +4801,13 @@ class ViewerHost(
                 updates.onAppForegrounded()
             }
             resumeConnectivityAndReconnectOnForegroundReturn(
-                connectionState = session.state.value,
-                autoReconnectActive = autoReconnectController.isActive,
+                connectionState = effectiveConnectionState(),
+                autoReconnectActive = isAutoReconnectActive() || companionSessionManager.hasActiveAutoReconnect(),
                 refreshConnectivity = { connectivityObserver?.refreshNow() },
-                wakeScheduledBackoff = { autoReconnectController.wakeScheduledBackoff() },
+                wakeScheduledBackoff = {
+                    autoReconnectController.wakeScheduledBackoff()
+                    companionSessionManager.wakeScheduledAutoReconnects()
+                },
             )
             val _ = syncVoiceAndMediaForegroundService(foregroundEligible = true)
         }
@@ -4835,7 +4893,8 @@ class ViewerHost(
         worldSession.value != null
 
     fun isAnySessionActiveOrReconnecting(): Boolean = isPrimarySessionActiveOrReconnecting() ||
-        companionSessionManager.hasActiveCompanionSessions()
+        companionSessionManager.hasActiveCompanionSessions() ||
+        companionSessionManager.hasActiveAutoReconnect()
 
     private fun resolveActiveGrid(): Grid {
         if (worldSession.value != null) {
@@ -5047,8 +5106,12 @@ class ViewerHost(
         )
         val gridLabel = activeGridLabel()
         val regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
+        val effectiveAutoReconnect = resolveEffectiveAutoReconnectState(
+            primaryState = autoReconnectState.value,
+            companionState = companionSessionManager.companionAutoReconnectState.value,
+        )
         val resolvedStatus = statusOverride?.takeIf { it.isNotBlank() }
-            ?: if (st == ConnectionState.RECONNECTING) ViewerHostBridge.formatAutoReconnectStatus(app, autoReconnectState.value) else null
+            ?: if (st == ConnectionState.RECONNECTING) ViewerHostBridge.formatAutoReconnectStatus(app, effectiveAutoReconnect) else null
         val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
         val companionCount = companionSessionManager.activeSessionCount()
@@ -5135,7 +5198,7 @@ class ViewerHost(
     )
 
     private fun stopSessionForegroundService() {
-        if (companionSessionManager.hasActiveCompanionSessions()) {
+        if (companionSessionManager.hasActiveCompanionSessions() || companionSessionManager.hasActiveAutoReconnect()) {
             syncForegroundService()
             return
         }
@@ -6311,7 +6374,10 @@ class ViewerHost(
                     companionState = companionSessionManager.effectiveConnectionState(),
                 )
             },
-            wakeAutoReconnect = { autoReconnectController.wakeScheduledBackoff() },
+            wakeAutoReconnect = {
+                autoReconnectController.wakeScheduledBackoff()
+                companionSessionManager.wakeScheduledAutoReconnects()
+            },
             withWakeLock = { reason, timeoutMs, block ->
                 powerAndWifiLocks.withWakeLock(reason, timeoutMs) {
                     block()
@@ -6359,7 +6425,8 @@ class ViewerHost(
                     )
                 },
                 companionSessionManager.companionAlts,
-            ) { primary, _ ->
+                companionSessionManager.companionAutoReconnectState,
+            ) { primary, _, companionReconnectState ->
                 val companionState = companionSessionManager.effectiveConnectionState()
                 KeepaliveSyncInputs(
                     state = resolveEffectiveKeepaliveConnectionState(
@@ -6373,7 +6440,10 @@ class ViewerHost(
                         companionsAllPaused = companionSessionManager.areAllConnectedSessionsPaused(),
                     ),
                     online = primary.online,
-                    autoReconnectState = primary.autoReconnectState,
+                    autoReconnectState = resolveEffectiveAutoReconnectState(
+                        primaryState = primary.autoReconnectState,
+                        companionState = companionReconnectState,
+                    ),
                     inForeground = primary.inForeground,
                 )
             }.distinctUntilChanged().collect { inputs ->
@@ -13765,6 +13835,7 @@ class ViewerHost(
         prefs.autoReconnect = on
         autoReconnect.value = on
         if (!on) {
+            companionSessionManager.cancelAllAutoReconnects()
             val wasAutoReconnectActive = autoReconnectController.isActive
             if (wasAutoReconnectActive && session.state.value != ConnectionState.CONNECTED) {
                 userWantsConnected = false
@@ -13785,10 +13856,10 @@ class ViewerHost(
                 if (session.state.value != ConnectionState.DISCONNECTED) {
                     scope.launch {
                         session.cancelConnection()
-                        stopViewerService()
+                        stopSessionForegroundService()
                     }
                 } else {
-                    stopViewerService()
+                    stopSessionForegroundService()
                 }
                 backgroundNotifications.failTrackedDirectRepliesAfter(drainedIds) {
                     clearSessionNotifications()
@@ -19761,12 +19832,14 @@ class ViewerHost(
             is CompanionStartResult.Started -> {
                 selectedCompanionAccountScope.value = result.accountScope
                 altMonitorSheetOpen.value = true
+                connectivityObserver?.start()
                 syncForegroundService()
             }
 
             is CompanionStartResult.AlreadyActive -> {
                 selectedCompanionAccountScope.value = result.accountScope
                 altMonitorSheetOpen.value = true
+                connectivityObserver?.start()
                 syncForegroundService()
             }
 
@@ -19798,11 +19871,13 @@ class ViewerHost(
         when (result) {
             is CompanionStartResult.Started -> {
                 selectedCompanionAccountScope.value = result.accountScope
+                connectivityObserver?.start()
                 syncForegroundService()
             }
 
             is CompanionStartResult.AlreadyActive -> {
                 selectedCompanionAccountScope.value = result.accountScope
+                connectivityObserver?.start()
                 syncForegroundService()
             }
 
