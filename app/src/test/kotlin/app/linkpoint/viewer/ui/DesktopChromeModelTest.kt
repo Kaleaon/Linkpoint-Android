@@ -2744,6 +2744,71 @@ class DesktopChromeModelTest {
     }
 
     @Test
+    fun desktopTaskbarChatControllerHandlesSentStatusErrorAndIgnoredValidation() {
+        var nextResult: SlashCommandDispatchResult = SlashCommandDispatchResult.ChatSent
+        val feedback = mutableListOf<String>()
+        var savedDraft = ""
+        val controller = DesktopTaskbarChatController(
+            initialDraft = "",
+            onDraftChanged = { savedDraft = it },
+            onDispatch = { nextResult },
+            validateError = { raw ->
+                validateSlashCommandError(
+                    raw = raw,
+                    range = LocalChatRange.SAY,
+                    commandLineEnabled = true,
+                )
+            },
+            onSurfaceFeedback = { feedback += it },
+        )
+
+        controller.updateDraft("hello")
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("", controller.statusAnnouncement)
+        assertEquals("", controller.errorAnnouncement)
+        assertTrue(feedback.isEmpty())
+
+        nextResult = SlashCommandDispatchResult.Status("Draw distance set to 128 m")
+        controller.updateDraft("/dd 128")
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("Draw distance set to 128 m", controller.statusAnnouncement)
+        assertEquals("", controller.errorAnnouncement)
+        assertEquals(listOf("Draw distance set to 128 m"), feedback)
+
+        nextResult = SlashCommandDispatchResult.Error("No nearby resident matching \"nobody\"", clearInput = false)
+        controller.updateDraft("/tp2 nobody")
+        controller.submit()
+        assertEquals("/tp2 nobody", controller.draft)
+        assertEquals("/tp2 nobody", savedDraft)
+        assertEquals("No nearby resident matching \"nobody\"", controller.errorAnnouncement)
+
+        controller.updateDraft("/flr")
+        assertEquals("", controller.errorAnnouncement)
+
+        nextResult = SlashCommandDispatchResult.Error("Restricted by RLVa", clearInput = true)
+        controller.submit()
+        assertEquals("", controller.draft)
+        assertEquals("", savedDraft)
+        assertEquals("Restricted by RLVa", controller.errorAnnouncement)
+
+        nextResult = SlashCommandDispatchResult.Ignored
+        controller.updateDraft("hello world")
+        controller.submit()
+        assertEquals("hello world", controller.draft)
+        assertEquals("", controller.errorAnnouncement)
+
+        controller.updateDraft("/gth abc")
+        controller.submit()
+        assertEquals("/gth abc", controller.draft)
+        assertEquals("Usage: /gth <altitude>", controller.errorAnnouncement)
+        assertEquals("Usage: /gth <altitude>", feedback.last())
+    }
+
+    @Test
     fun ctrlZAndCtrlYResolveToUndoAndRedoWhenUnblockedAndReturnNullWhenBlocked() {
         val undoEntry = requireNotNull(
             DesktopShortcutCatalog.ALL.firstOrNull { it.action == DesktopMenuAction.Undo },
