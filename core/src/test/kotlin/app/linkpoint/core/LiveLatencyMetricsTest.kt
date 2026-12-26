@@ -566,8 +566,8 @@ class LiveLatencyMetricsTest {
 
         val eq = byName.getValue("event_queue_get")
         assertEquals(0.45, eq.elapsedMs, 1e-6)
-        assertEquals(0L, eq.p50Ms)
-        assertEquals(0L, eq.p95Ms)
+        assertEquals(1L, eq.p50Ms)
+        assertEquals(1L, eq.p95Ms)
         assertTrue(eq.withinBudget)
     }
 
