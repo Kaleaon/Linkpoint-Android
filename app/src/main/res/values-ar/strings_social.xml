@@ -2209,7 +2209,7 @@
         <item quantity="many">مكالمة المجموعة متصلة · %1$d نشطًا</item>
         <item quantity="other">مكالمة المجموعة متصلة · %1$d نشط</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">الصوت جاهز (قناة الطرود المكانية)</string>
+    <string name="social_voice_status_ready_spatial">الصوت جاهز (قناة قطعة الأرض المكانية)</string>
     <string name="social_voice_status_ready_webrtc">المنطقة تدعم برنامج \" ويرتك \"</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="zero">الصوت المكاني متصل · %1$d نشط</item>
