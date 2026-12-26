@@ -146,6 +146,7 @@ import app.linkpoint.core.model.GroupChatEntry
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.input.WorldInputController
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -155,6 +156,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
@@ -1687,7 +1689,11 @@ fun LinkpointInlineTextField(
     val density = look.densityTokens
     val resolvedShape = shape ?: look.inputShape
     val resolvedContainerColor = containerColor ?: cs.surfaceContainerLow
-    val resolvedBorder = border ?: look.borderStroke(cs.outlineVariant)
+    val resolvedBorder = resolveLinkpointInlineTextFieldBorder(
+        look = look,
+        outlineColor = cs.outlineVariant,
+        explicitBorder = border,
+    )
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val resolvedKeyboardActions = if (onSubmit != null) {
         KeyboardActions(
@@ -3485,7 +3491,12 @@ fun ThemedLabeledSlider(
         }
 
         if (onResetToBaseline != null) {
-            val resetButtonShape = LocalLinkpointLook.current.buttonShape
+            val look = LocalLinkpointLook.current
+            val resetButtonShape = look.buttonShape
+            val resetButtonBorder = resolveSliderResetButtonBorder(
+                look = look,
+                outlineColor = cs.outlineVariant,
+            )
             val stateTokens = rememberThemedControlStateTokens()
             ThemedEntityIconButton(
                 icon = Icons.Filled.RestartAlt,
@@ -3498,7 +3509,13 @@ fun ThemedLabeledSlider(
                 enabled = enabled,
                 tint = if (enabled) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                 modifier = Modifier
-                    .themedBorder(border = LocalLinkpointLook.current.borderStroke(cs.outlineVariant), shape = resetButtonShape)
+                    .let { base ->
+                        if (resetButtonBorder != null) {
+                            base.themedBorder(border = resetButtonBorder, shape = resetButtonShape)
+                        } else {
+                            base
+                        }
+                    }
                     .background(cs.surfaceContainerHigh, resetButtonShape)
                     .then(resetButtonTestTag?.let { Modifier.testTag(it) } ?: Modifier),
             )
@@ -3665,6 +3682,34 @@ internal fun stepPrecisionSliderValue(
     return scaled.coerceIn(valueRange.start, valueRange.endInclusive)
 }
 
+internal fun resolveLinkpointInlineTextFieldBorder(
+    look: ResolvedLook,
+    outlineColor: Color,
+    explicitBorder: BorderStroke? = null,
+): BorderStroke? = explicitBorder ?: if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    look.borderStroke(outlineColor)
+}
+
+internal fun resolveSliderResetButtonBorder(
+    look: ResolvedLook,
+    outlineColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    look.borderStroke(outlineColor)
+}
+
+internal fun resolveSliderNumericValueChipBorder(
+    look: ResolvedLook,
+    outlineColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    null
+} else {
+    look.borderStroke(outlineColor)
+}
+
 @Composable
 private fun SliderNumericValueChip(
     label: String,
@@ -3679,7 +3724,10 @@ private fun SliderNumericValueChip(
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
     val editCd = stringResource(R.string.settings_outfits_appearance_edit_slider_value_cd, label)
-    val chipBorder = LocalLinkpointLook.current.borderStroke(cs.outlineVariant)
+    val chipBorder = resolveSliderNumericValueChipBorder(
+        look = LocalLinkpointLook.current,
+        outlineColor = cs.outlineVariant,
+    )
     if (hasDefaultValue) {
         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
         val chipShape = MaterialTheme.shapes.medium

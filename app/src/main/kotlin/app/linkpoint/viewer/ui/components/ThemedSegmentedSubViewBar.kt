@@ -91,6 +91,30 @@ internal fun resolveSegmentedSubViewBarBorder(look: ResolvedLook): BorderStroke?
     SegStyle.PIVOT, SegStyle.TEXT -> null
 }
 
+internal fun resolveSegmentedSubViewBarContainerBorder(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    segStyle: SegStyle = look.look.seg,
+    isPipBoy: Boolean = look.navChrome == NavChrome.PIP_BOY,
+    useFrostedGlass: Boolean = false,
+    nestedInFrostedHost: Boolean = false,
+    useHudScrim: Boolean = false,
+): BorderStroke? = when {
+    isPipBoy -> null
+
+    useFrostedGlass -> null
+
+    nestedInFrostedHost -> resolveFrostedInsetBorder(look = look, colorScheme = colorScheme)
+
+    useHudScrim && segStyle == SegStyle.FILL -> if (look.look.card == CardStyle.TONAL || look.usesRetroBevelChrome()) {
+        null
+    } else {
+        resolveSegmentedSubViewBarBorder(look) ?: look.borderStroke(colorScheme.hudOverlayBorderColor(look))
+    }
+
+    else -> resolveSegmentedSubViewBarBorder(look)
+}
+
 internal fun shouldApplySegmentedSubViewBarSurfaceTreatment(
     look: ResolvedLook,
     segStyle: SegStyle = look.look.seg,
@@ -478,18 +502,15 @@ internal fun resolveSegmentedSelectorVisualTokens(
         segStyle == SegStyle.FILL -> inactiveContainer
         else -> Color.Transparent
     }
-    val containerBorder = when {
-        isPipBoy -> null
-
-        useFrostedGlass -> null
-
-        nestedInFrostedHost -> resolveFrostedInsetBorder(look = look, colorScheme = colorScheme)
-
-        useHudScrim && segStyle == SegStyle.FILL ->
-            resolveSegmentedSubViewBarBorder(look) ?: look.borderStroke(colorScheme.hudOverlayBorderColor(look))
-
-        else -> resolveSegmentedSubViewBarBorder(look)
-    }
+    val containerBorder = resolveSegmentedSubViewBarContainerBorder(
+        look = look,
+        colorScheme = colorScheme,
+        segStyle = segStyle,
+        isPipBoy = isPipBoy,
+        useFrostedGlass = useFrostedGlass,
+        nestedInFrostedHost = nestedInFrostedHost,
+        useHudScrim = useHudScrim,
+    )
     val containerShape = when {
         isPipBoy -> RectangleShape
         segStyle == SegStyle.FILL -> segShape
