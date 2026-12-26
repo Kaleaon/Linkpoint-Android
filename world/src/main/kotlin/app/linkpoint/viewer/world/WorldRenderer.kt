@@ -1458,15 +1458,10 @@ class WorldRenderer(
     )
     override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
 
-    override fun configureGizmo(config: ViewportGizmoConfig) {
-        gizmoController.configure(config)
-    }
-
-    override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) {
-        gizmoController.setCallbacks(callbacks)
-    }
-
+    override fun configureGizmo(config: ViewportGizmoConfig) = gizmoController.configure(config)
+    override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) = gizmoController.setCallbacks(callbacks)
     override fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = gizmoController.onStylusHover(action, xPx, yPx)
+    override fun triggerTerrainReticleAction(sampleOverride: Boolean?): Boolean = gizmoController.triggerTerrainReticleAction(sampleOverride)
 
     override var showHoverTextLabels: Boolean
         get() = projectedLabels.showHoverTextLabels

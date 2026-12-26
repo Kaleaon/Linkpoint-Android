@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -75,14 +76,14 @@ internal fun BuildStudioMaterialSwatchTray(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
     val activeSwatch = swatches.firstOrNull { it.id == selectedSwatchId } ?: swatches.firstOrNull()
 
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
-        shape = MaterialTheme.shapes.large,
-        borderColor = cs.outlineVariant,
+        shape = look.cardShape,
         modifier = modifier
             .fillMaxWidth()
             .testTag("build_material_swatch_tray"),
@@ -322,9 +323,16 @@ private fun MaterialSwatchTile(
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
     val border = if (isSelected) {
-        look.borderStroke(color = cs.primaryContainer, width = 2.dp)
+        look.borderStroke(
+            color = cs.primaryContainer,
+            width = look.emphasisBorderWidth(),
+            containerColor = cs.surfaceContainerLow,
+        )
     } else {
-        look.borderStroke(color = cs.outlineVariant)
+        look.borderStroke(
+            color = cs.outlineVariant,
+            containerColor = cs.surfaceContainerLow,
+        )
     }
     val modeBadgeText = stringResource(
         if (swatch.hasPbr) {
@@ -347,13 +355,14 @@ private fun MaterialSwatchTile(
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        shape = MaterialTheme.shapes.medium,
+        shape = look.tileShape,
         containerColor = cs.surfaceContainerLow,
         border = border,
+        enabled = enabled,
         modifier = modifier
             .width(96.dp)
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(MaterialTheme.shapes.medium)
+            .clip(look.tileShape)
             .semantics {
                 selected = isSelected
                 contentDescription = tileCd
@@ -368,7 +377,7 @@ private fun MaterialSwatchTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .aspectRatio(1f)
-                    .clip(MaterialTheme.shapes.small)
+                    .clip(look.tileShape)
                     .background(cs.surfaceContainerLowest),
             ) {
                 MaterialPreviewSphere(
@@ -378,30 +387,35 @@ private fun MaterialSwatchTile(
                     modifier = Modifier.fillMaxSize(),
                 )
                 if (swatch.pinned) {
-                    Box(
-                        contentAlignment = Alignment.Center,
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.badgeShape,
+                        containerColor = cs.hudOverlaySurface(look, baseColor = cs.surface),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
                             .padding(densityTokens.microSpacing)
-                            .size(20.dp)
-                            .clip(look.badgeShape)
-                            .background(cs.hudOverlaySurface(look)),
+                            .size(20.dp),
                     ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Pin,
-                            contentDescription = null,
-                            tint = cs.primaryContainer,
-                            modifier = Modifier.size(12.dp),
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Pin,
+                                contentDescription = null,
+                                tint = cs.primaryContainer,
+                                modifier = Modifier.size(12.dp),
+                            )
+                        }
                     }
                 }
-                Box(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = cs.hudOverlaySurface(look, baseColor = cs.surface),
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(densityTokens.microSpacing)
-                        .clip(MaterialTheme.shapes.extraSmall)
-                        .background(cs.hudOverlaySurface(look))
-                        .padding(horizontal = densityTokens.microSpacing, vertical = 1.dp),
+                        .padding(densityTokens.microSpacing),
                 ) {
                     Text(
                         text = modeBadgeText,
@@ -409,6 +423,7 @@ private fun MaterialSwatchTile(
                         fontWeight = FontWeight.Medium,
                         color = if (swatch.hasPbr) cs.primary else cs.onSurfaceVariant,
                         maxLines = 1,
+                        modifier = Modifier.padding(horizontal = densityTokens.microSpacing, vertical = 1.dp),
                     )
                 }
             }
@@ -488,11 +503,15 @@ internal fun BuildStudioFaceDropperBar(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
+    val containerColor = cs.hudOverlaySurface(look)
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-        shape = look.badgeShape,
-        containerColor = cs.hudOverlaySurface(look),
-        border = look.borderStroke(color = cs.outlineVariant),
+        shape = look.chipShape,
+        containerColor = containerColor,
+        borderColor = cs.hudOverlayBorderColor(
+            look = look,
+            surfaceBackground = containerColor,
+        ),
         modifier = modifier
             .heightIn(min = 48.dp)
             .testTag("build_face_dropper_bar"),

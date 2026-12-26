@@ -36,6 +36,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -57,26 +58,24 @@ import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.opaqueContainerColors
-import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -608,36 +607,43 @@ internal fun MaterialEditorContent(
         val density = LocalLinkpointDensity.current
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
+            shape = RectangleShape,
             containerColor = cs.background,
             contentColor = cs.onBackground,
             useDefaultBorder = false,
+            applySurfaceTreatment = false,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("material_editor_dialog"),
         ) {
+            val isUltraCompactHeader = rememberIsUltraCompactWidth()
             Column(modifier = Modifier.fillMaxSize()) {
                 // Top App Bar matching Stitch design
-                Row(
+                AdaptiveCompactEntityHeader(
+                    isUltraCompact = isUltraCompactHeader,
+                    horizontalSpacing = density.itemSpacing,
+                    verticalSpacing = density.itemSpacing,
+                    trailingSpacing = density.itemSpacing,
+                    trailingHorizontalArrangement = Arrangement.spacedBy(density.itemSpacing, Alignment.End),
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(cs.surface)
                         .padding(horizontal = density.listSpacing, vertical = density.itemSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
-                ) {
-                    ThemedIconButton(
-                        onClick = requestClose,
-                        enabled = !saving,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("material_editor_close"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = stringResource(R.string.social_info_close),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
+                    leading = {
+                        ThemedIconButton(
+                            onClick = requestClose,
+                            enabled = !saving,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("material_editor_close"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Close,
+                                contentDescription = stringResource(R.string.social_info_close),
+                            )
+                        }
+                    },
+                    title = {
                         Text(
                             text = stringResource(R.string.material_editor_title),
                             style = MaterialTheme.typography.titleMedium,
@@ -653,34 +659,43 @@ internal fun MaterialEditorContent(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("material_editor_subtitle"),
                         )
-                    }
-                    ThemedButton(
-                        onClick = {
-                            saveAsName = defaultCopyName
-                            showSaveAsDialog = true
-                        },
-                        enabled = canTriggerSaveAs,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("material_editor_save_as"),
-                    ) {
-                        Text(stringResource(R.string.material_editor_save_as))
-                    }
-                    ThemedButton(
-                        onClick = onSave,
-                        enabled = canSave,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("material_editor_save"),
-                    ) {
-                        Text(
-                            stringResource(
-                                if (saving) R.string.material_editor_saving else R.string.material_editor_save,
-                            ),
-                        )
-                    }
-                }
+                    },
+                    trailing = {
+                        val actionButtonModifier = if (isUltraCompactHeader) {
+                            Modifier.weight(1f).defaultMinSize(minHeight = 48.dp)
+                        } else {
+                            Modifier.defaultMinSize(minHeight = 48.dp)
+                        }
+                        ThemedButton(
+                            onClick = {
+                                saveAsName = defaultCopyName
+                                showSaveAsDialog = true
+                            },
+                            enabled = canTriggerSaveAs,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = actionButtonModifier.testTag("material_editor_save_as"),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.material_editor_save_as),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        ThemedButton(
+                            onClick = onSave,
+                            enabled = canSave,
+                            modifier = actionButtonModifier.testTag("material_editor_save"),
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (saving) R.string.material_editor_saving else R.string.material_editor_save,
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                )
                 ThemedHorizontalDivider()
 
                 if (loading) {
@@ -1070,12 +1085,13 @@ private fun MaterialStudioPreviewCard(
             // Top-left "glTF 2.0 Preview" pill
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
-                containerColor = cs.hudOverlaySurface(look),
                 shape = look.badgeShape,
-                border = look.borderStroke(color = cs.outlineVariant),
+                containerColor = cs.hudOverlaySurface(look),
+                borderColor = cs.outlineVariant,
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(density.cardPadding),
+                    .padding(density.cardPadding)
+                    .testTag("material_editor_preview_badge"),
             ) {
                 Text(
                     text = stringResource(R.string.material_editor_badge_preview),
@@ -1087,13 +1103,11 @@ private fun MaterialStudioPreviewCard(
 
             // Top-right status pill ("Modified" or "Read-only")
             if (!isEditable) {
-                val readOnlyColors = cs.opaqueContainerColors(ContainerTone.SECONDARY)
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = readOnlyColors.container,
-                    contentColor = readOnlyColors.content,
                     shape = look.badgeShape,
-                    border = look.borderStroke(color = cs.outline),
+                    containerColor = cs.hudOverlaySurface(look, baseColor = cs.secondaryContainer),
+                    borderColor = cs.outline,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(density.cardPadding)
@@ -1102,16 +1116,17 @@ private fun MaterialStudioPreviewCard(
                     Text(
                         text = stringResource(R.string.material_editor_badge_read_only),
                         style = MaterialTheme.typography.labelSmall,
-                        color = readOnlyColors.content,
+                        color = cs.onSecondaryContainer,
                         modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                     )
                 }
             } else if (isDirty) {
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
                     shape = look.badgeShape,
-                    border = look.borderStroke(color = cs.primaryContainer),
+                    containerColor = cs.hudOverlaySurface(look, baseColor = cs.primaryContainer),
+                    contentColor = cs.onPrimaryContainer,
+                    borderColor = cs.primary,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(density.cardPadding)
@@ -1120,7 +1135,7 @@ private fun MaterialStudioPreviewCard(
                     Text(
                         text = stringResource(R.string.material_editor_badge_modified),
                         style = MaterialTheme.typography.labelSmall,
-                        color = cs.primary,
+                        color = cs.onPrimaryContainer,
                         modifier = Modifier.padding(horizontal = density.listSpacing, vertical = density.microSpacing),
                     )
                 }
@@ -1187,31 +1202,29 @@ private fun MaterialSurfacePropertiesCard(
                 valueFormatter = { "${it.roundToInt()}%" },
                 modifier = Modifier.testTag("material_editor_transparency_slider"),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                MaterialColorSwatchButton(
-                    label = stringResource(R.string.material_editor_base_color),
-                    hex = draft.baseColorHex(),
-                    color = Color(draft.baseColorR, draft.baseColorG, draft.baseColorB, 1f),
-                    enabled = enabled,
-                    onClick = onPickBaseColor,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("material_editor_base_color_swatch"),
-                )
-                MaterialColorSwatchButton(
-                    label = stringResource(R.string.material_editor_emissive),
-                    hex = draft.emissiveHex(),
-                    color = Color(draft.emissiveR, draft.emissiveG, draft.emissiveB, 1f),
-                    enabled = enabled,
-                    onClick = onPickEmissiveColor,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("material_editor_emissive_swatch"),
-                )
-            }
+            AdaptiveCompactActionRow(
+                spacing = density.listSpacing,
+                primaryAction = { swatchModifier ->
+                    MaterialColorSwatchButton(
+                        label = stringResource(R.string.material_editor_base_color),
+                        hex = draft.baseColorHex(),
+                        color = Color(draft.baseColorR, draft.baseColorG, draft.baseColorB, 1f),
+                        enabled = enabled,
+                        onClick = onPickBaseColor,
+                        modifier = swatchModifier.testTag("material_editor_base_color_swatch"),
+                    )
+                },
+                secondaryAction = { swatchModifier ->
+                    MaterialColorSwatchButton(
+                        label = stringResource(R.string.material_editor_emissive),
+                        hex = draft.emissiveHex(),
+                        color = Color(draft.emissiveR, draft.emissiveG, draft.emissiveB, 1f),
+                        enabled = enabled,
+                        onClick = onPickEmissiveColor,
+                        modifier = swatchModifier.testTag("material_editor_emissive_swatch"),
+                    )
+                },
+            )
         }
     }
 }
@@ -1233,6 +1246,7 @@ private fun MaterialColorSwatchButton(
         shape = look.tileShape,
         containerColor = cs.surfaceContainerLow,
         borderColor = cs.outlineVariant,
+        enabled = enabled,
         modifier = modifier
             .defaultMinSize(minHeight = 48.dp)
             .clip(look.tileShape)
@@ -1247,7 +1261,11 @@ private fun MaterialColorSwatchButton(
                 role = ThemedSurfaceRole.BADGE,
                 shape = look.swatchShape,
                 containerColor = color,
-                borderColor = cs.outlineVariant,
+                border = look.borderStroke(
+                    color = cs.outlineVariant,
+                    containerColor = color,
+                ),
+                applySurfaceTreatment = false,
                 modifier = Modifier.size(24.dp),
             ) {}
             Column(modifier = Modifier.weight(1f)) {
@@ -1299,9 +1317,10 @@ private fun MaterialAlphaRenderingCard(
                 style = MaterialTheme.typography.titleSmall,
                 color = cs.onSurface,
             )
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                horizontalSpacing = density.itemSpacing,
+                verticalSpacing = density.itemSpacing,
             ) {
                 val modes = listOf(
                     Triple(AlphaMode.OPAQUE, R.string.material_editor_alpha_opaque, "material_editor_alpha_opaque"),
@@ -1331,25 +1350,13 @@ private fun MaterialAlphaRenderingCard(
                     modifier = Modifier.testTag("material_editor_alpha_cutoff_slider"),
                 )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.material_editor_double_sided),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                )
-                ThemedSwitch(
-                    checked = draft.doubleSided,
-                    onCheckedChange = { onDraftChange(draft.copy(doubleSided = it)) },
-                    enabled = enabled,
-                    modifier = Modifier.testTag("material_editor_double_sided_switch"),
-                )
-            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.material_editor_double_sided),
+                checked = draft.doubleSided,
+                onCheckedChange = { onDraftChange(draft.copy(doubleSided = it)) },
+                enabled = enabled,
+                modifier = Modifier.testTag("material_editor_double_sided_switch"),
+            )
         }
     }
 }
@@ -1406,7 +1413,7 @@ private fun MaterialTexturesCard(
                     ThemedSurface(
                         role = ThemedSurfaceRole.TILE,
                         shape = look.tileShape,
-                        containerColor = if (assetId != null) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLowest,
+                        containerColor = if (assetId != null) cs.primaryContainer else cs.surfaceContainerLowest,
                         borderColor = cs.outlineVariant,
                         modifier = Modifier.size(44.dp),
                     ) {
@@ -1417,7 +1424,7 @@ private fun MaterialTexturesCard(
                             Icon(
                                 imageVector = LinkpointIcons.Inventory.Texture,
                                 contentDescription = null,
-                                tint = if (assetId != null) cs.primary else cs.onSurfaceVariant,
+                                tint = if (assetId != null) cs.onPrimaryContainer else cs.onSurfaceVariant,
                             )
                         }
                     }
@@ -1538,9 +1545,10 @@ private fun MaterialUvTransformsCard(
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     // Per-slot selector chips
-                    Row(
+                    ThemedFlowActionRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                        horizontalSpacing = density.itemSpacing,
+                        verticalSpacing = density.itemSpacing,
                     ) {
                         MaterialEditorTextureSlot.entries.forEach { slot ->
                             ThemedChip(
@@ -1755,12 +1763,19 @@ private fun MaterialColorPickerDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
+                val previewColor = Color(curR, curG, curB, 1f)
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
                     shape = look.swatchShape,
-                    containerColor = Color(curR, curG, curB, 1f),
-                    borderColor = cs.outlineVariant,
-                    modifier = Modifier.size(40.dp),
+                    containerColor = previewColor,
+                    border = look.borderStroke(
+                        color = cs.outlineVariant,
+                        containerColor = previewColor,
+                    ),
+                    applySurfaceTreatment = false,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("material_editor_color_picker_preview"),
                 ) {}
                 ThemedTextField(
                     value = hexText,
