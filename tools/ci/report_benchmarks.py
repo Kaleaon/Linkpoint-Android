@@ -2369,6 +2369,33 @@ def apply_p95_confirmation(
 
         unit = str(row.get("unit") or base.get("unit") or "")
         direction = str(row.get("direction") or base.get("direction") or "lower_is_better")
+        # A healthy-looking number is not evidence that the failed metric recovered
+        # unless its measurement contract and sample reliability match the baseline.
+        if isinstance(confirm_rec, dict):
+            if (
+                confirm_rec.get("unit") != unit
+                or confirm_rec.get("direction") != direction
+                or base.get("unit") != unit
+                or base.get("direction") != direction
+            ):
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": f"{item['message']} Confirmation metric metadata does not match baseline/pass 1 for {key}; keeping FAIL.",
+                })
+                continue
+            min_samples = int(base.get("minSamples", defaults.get("minSamples", DEFAULT_MIN_SAMPLES)))
+            sample_count = confirm_rec.get("sampleCount")
+            if not isinstance(sample_count, int) or isinstance(sample_count, bool) or sample_count < min_samples:
+                remaining_failures.append({
+                    "key": key,
+                    "kind": failure_kind,
+                    "message": (
+                        f"{item['message']} Confirmation sample count {sample_count!r} is below the required "
+                        f"minimum {min_samples} for {key}; keeping FAIL."
+                    ),
+                })
+                continue
         base_median = _optional_finite_float(base.get("median"))
         if base_median is None:
             remaining_failures.append(item)
