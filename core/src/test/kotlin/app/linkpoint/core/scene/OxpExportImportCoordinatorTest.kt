@@ -38,6 +38,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Collections
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
@@ -3964,7 +3965,7 @@ class OxpExportImportCoordinatorTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `bounded parallel quoting and uploads match sequential quote summary and remapped asset ids`() = runTest {
-        val texIds = (1..4).map { UUID.fromString("30000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val texIds = (1..4).map { UUID.fromString("30000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", it)}") }
         val soundId = UUID.fromString("40000000-0000-4000-8000-000000000001")
         val animId = UUID.fromString("40000000-0000-4000-8000-000000000002")
         val scriptId = UUID.fromString("40000000-0000-4000-8000-000000000003")
@@ -4107,7 +4108,7 @@ class OxpExportImportCoordinatorTest {
 
     @Test
     fun `import halts bounded parallel asset uploads cleanly on disconnect`() = runTest {
-        val texIds = (1..8).map { UUID.fromString("50000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val texIds = (1..8).map { UUID.fromString("50000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", it)}") }
         val assets = texIds.mapIndexed { idx, id ->
             id to OxpBundledAsset(id, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Tex${idx + 1}", "j2c", byteArrayOf(1, 2))
         }.toMap(LinkedHashMap())
@@ -4184,12 +4185,12 @@ class OxpExportImportCoordinatorTest {
 
             for (i in 0 until primCount) {
                 val localId = rootLocalId + i
-                val fullId = UUID.fromString("b1000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val texId = UUID.fromString("b2000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val matId = UUID.fromString("b3000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val embTexId = UUID.fromString("b4000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val scriptItemId = UUID.fromString("b5000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val scriptId = UUID.fromString("b6000000-0000-4000-8000-${String.format("%012d", i + 1)}")
+                val fullId = UUID.fromString("b1000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val texId = UUID.fromString("b2000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val matId = UUID.fromString("b3000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val embTexId = UUID.fromString("b4000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val scriptItemId = UUID.fromString("b5000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val scriptId = UUID.fromString("b6000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
 
                 val material = GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to embTexId))
                 val matBytes = LlsdBinary.encode(
@@ -4252,7 +4253,7 @@ class OxpExportImportCoordinatorTest {
                 )
                 invItems += listOf(
                     InventoryItem(
-                        id = UUID.fromString("b7000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                        id = UUID.fromString("b7000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                         parentId = folderId,
                         name = "Tex_${i + 1}",
                         assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -4264,7 +4265,7 @@ class OxpExportImportCoordinatorTest {
                         ownerMask = ObjectPermissionsLogic.PERM_ALL,
                     ),
                     InventoryItem(
-                        id = UUID.fromString("b8000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                        id = UUID.fromString("b8000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                         parentId = folderId,
                         name = "Mat_${i + 1}",
                         assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
@@ -4276,7 +4277,7 @@ class OxpExportImportCoordinatorTest {
                         ownerMask = ObjectPermissionsLogic.PERM_ALL,
                     ),
                     InventoryItem(
-                        id = UUID.fromString("b9000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                        id = UUID.fromString("b9000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                         parentId = folderId,
                         name = "EmbTex_${i + 1}",
                         assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -4288,7 +4289,7 @@ class OxpExportImportCoordinatorTest {
                         ownerMask = ObjectPermissionsLogic.PERM_ALL,
                     ),
                     InventoryItem(
-                        id = UUID.fromString("ba000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                        id = UUID.fromString("ba000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                         parentId = folderId,
                         name = "Script_${i + 1}.lsl",
                         assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
@@ -4473,8 +4474,8 @@ class OxpExportImportCoordinatorTest {
             val taskBytes = LinkedHashMap<UUID, ByteArray>()
 
             val materialIds = (0 until pbrMaterialCount).map { m ->
-                val matId = UUID.fromString("c3000000-0000-4000-8000-${String.format("%012d", m + 1)}")
-                val embTexId = UUID.fromString("c4000000-0000-4000-8000-${String.format("%012d", m + 1)}")
+                val matId = UUID.fromString("c3000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", m + 1)}")
+                val embTexId = UUID.fromString("c4000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", m + 1)}")
                 val material = GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to embTexId))
                 taskBytes[matId] = LlsdBinary.encode(
                     mapOf(
@@ -4485,7 +4486,7 @@ class OxpExportImportCoordinatorTest {
                 )
                 texBytes[embTexId] = ByteArray(16) { (m + 1).toByte() }
                 invItems += InventoryItem(
-                    id = UUID.fromString("c8000000-0000-4000-8000-${String.format("%012d", m + 1)}"),
+                    id = UUID.fromString("c8000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", m + 1)}"),
                     parentId = folderId,
                     name = "BenchMat_${m + 1}",
                     assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
@@ -4497,7 +4498,7 @@ class OxpExportImportCoordinatorTest {
                     ownerMask = ObjectPermissionsLogic.PERM_ALL,
                 )
                 invItems += InventoryItem(
-                    id = UUID.fromString("c9000000-0000-4000-8000-${String.format("%012d", m + 1)}"),
+                    id = UUID.fromString("c9000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", m + 1)}"),
                     parentId = folderId,
                     name = "BenchEmbTex_${m + 1}",
                     assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -4513,10 +4514,10 @@ class OxpExportImportCoordinatorTest {
 
             for (i in 0 until primCount) {
                 val localId = rootLocalId + i
-                val fullId = UUID.fromString("c2000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val texId = UUID.fromString("c5000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val scriptItemId = UUID.fromString("c6000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val scriptId = UUID.fromString("c7000000-0000-4000-8000-${String.format("%012d", i + 1)}")
+                val fullId = UUID.fromString("c2000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val texId = UUID.fromString("c5000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val scriptItemId = UUID.fromString("c6000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val scriptId = UUID.fromString("c7000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
 
                 texBytes[texId] = ByteArray(16) { (i + 1).toByte() }
                 taskBytes[scriptId] = "default { state_entry() {} } // $i".toByteArray(Charsets.UTF_8)
@@ -4567,7 +4568,7 @@ class OxpExportImportCoordinatorTest {
                     ),
                 )
                 invItems += InventoryItem(
-                    id = UUID.fromString("ca000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                    id = UUID.fromString("ca000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                     parentId = folderId,
                     name = "BenchTex_${i + 1}",
                     assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -4579,7 +4580,7 @@ class OxpExportImportCoordinatorTest {
                     ownerMask = ObjectPermissionsLogic.PERM_ALL,
                 )
                 invItems += InventoryItem(
-                    id = UUID.fromString("cb000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                    id = UUID.fromString("cb000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                     parentId = folderId,
                     name = "BenchScript_${i + 1}.lsl",
                     assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
@@ -4751,7 +4752,7 @@ class OxpExportImportCoordinatorTest {
 
     @Test
     fun `export halts bounded parallel downloads cleanly on disconnect with monotonic progress`() = runTest {
-        val texIds = (1..12).map { UUID.fromString("d1000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val texIds = (1..12).map { UUID.fromString("d1000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", it)}") }
         val rootFullId = UUID.fromString("d2000000-0000-4000-8000-000000000001")
         val folderId = UUID.fromString("d3000000-0000-4000-8000-000000000001")
         val scene = SceneStore()
@@ -4793,7 +4794,7 @@ class OxpExportImportCoordinatorTest {
                     items = mapOf(
                         folderId to texIds.mapIndexed { idx, id ->
                             InventoryItem(
-                                id = UUID.fromString("d4000000-0000-4000-8000-${String.format("%012d", idx + 1)}"),
+                                id = UUID.fromString("d4000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", idx + 1)}"),
                                 parentId = folderId,
                                 name = "Tex${idx + 1}",
                                 assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -4839,7 +4840,7 @@ class OxpExportImportCoordinatorTest {
 
     @Test
     fun `export halts bounded parallel downloads cleanly on cancellation with monotonic progress`() = runTest {
-        val texIds = (1..12).map { UUID.fromString("e1000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val texIds = (1..12).map { UUID.fromString("e1000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", it)}") }
         val rootFullId = UUID.fromString("e2000000-0000-4000-8000-000000000001")
         val folderId = UUID.fromString("e3000000-0000-4000-8000-000000000001")
         val scene = SceneStore()
@@ -4881,7 +4882,7 @@ class OxpExportImportCoordinatorTest {
                     items = mapOf(
                         folderId to texIds.mapIndexed { idx, id ->
                             InventoryItem(
-                                id = UUID.fromString("e4000000-0000-4000-8000-${String.format("%012d", idx + 1)}"),
+                                id = UUID.fromString("e4000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", idx + 1)}"),
                                 parentId = folderId,
                                 name = "CancelTex${idx + 1}",
                                 assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -4934,7 +4935,7 @@ class OxpExportImportCoordinatorTest {
 
     @Test
     fun `export halts bounded parallel downloads cleanly on entry and total byte limits with monotonic progress`() = runTest {
-        val texIds = (1..12).map { UUID.fromString("f1000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val texIds = (1..12).map { UUID.fromString("f1000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", it)}") }
         val rootFullId = UUID.fromString("f2000000-0000-4000-8000-000000000001")
         val folderId = UUID.fromString("f3000000-0000-4000-8000-000000000001")
         val scene = SceneStore()
@@ -4958,7 +4959,7 @@ class OxpExportImportCoordinatorTest {
             items = mapOf(
                 folderId to texIds.mapIndexed { idx, id ->
                     InventoryItem(
-                        id = UUID.fromString("f4000000-0000-4000-8000-${String.format("%012d", idx + 1)}"),
+                        id = UUID.fromString("f4000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", idx + 1)}"),
                         parentId = folderId,
                         name = "LimitTex${idx + 1}",
                         assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,

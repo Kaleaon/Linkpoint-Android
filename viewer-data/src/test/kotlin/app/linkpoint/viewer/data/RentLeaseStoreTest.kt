@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.AccountKey
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -75,6 +76,23 @@ class RentLeaseStoreTest {
         // clearGrid wipes only the specified grid
         reloaded.clearGrid("osgrid_org")
         assertTrue(reloaded.loadAll(accountB).isEmpty())
+    }
+
+    @Test
+    fun nilRentBoxIdIsNotPersistedAsABox() {
+        val lease = RentLeaseRecord(
+            id = "lease-nil-box",
+            rentBoxId = UUID.fromString("00000000-0000-0000-0000-000000000000"),
+            rentBoxName = "Nil Box",
+            parcelName = "Nil Parcel",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = 1_800_000_000_000L,
+        )
+        val account = "secondlife_agni_${AccountKey.of("secondlife_agni", "alice.resident")}"
+        val _ = store.upsert(account, lease)
+        val loaded = RentLeaseStore(app.filesDir).loadAll(account).single()
+        assertNull(loaded.rentBoxId)
+        assertEquals(lease.copy(rentBoxId = null), loaded)
     }
 
     @Test

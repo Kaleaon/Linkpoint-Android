@@ -6,7 +6,6 @@ import app.linkpoint.core.model.NavMeshStatusState
 import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingWalkability
 import app.linkpoint.core.net.Caps
-import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -286,7 +285,7 @@ class PathfindingManagerTest {
             }
         }
 
-        val session = createTestViewerSession(scope = backgroundScope, http = http, endpointPolicy = EndpointPolicy.PUBLIC_ONLY)
+        val session = createTestViewerSession(http = http, scope = backgroundScope)
         session.setCapabilitiesForTest(caps)
         assertTrue(session.pathfindingState.value.isAvailable)
 
@@ -354,7 +353,7 @@ class PathfindingManagerTest {
     @Test
     fun missingRetrieveNavMeshSrcSkipsAllHttpRequests() = runTest {
         val http = RecordingPathfindingHttp { HttpResponse(500, ByteArray(0)) }
-        val session = createTestViewerSession(scope = backgroundScope, http = http, endpointPolicy = EndpointPolicy.PUBLIC_ONLY)
+        val session = createTestViewerSession(http = http, scope = backgroundScope)
         session.setCapabilitiesForTest(
             mapOf(
                 Caps.CAP_AGENT_STATE to "https://sim.example.org/cap/agent-state",

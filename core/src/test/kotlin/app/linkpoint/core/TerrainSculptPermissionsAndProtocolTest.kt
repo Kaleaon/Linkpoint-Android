@@ -91,7 +91,7 @@ class TerrainSculptPermissionsAndProtocolTest {
     ): Pair<ViewerSession, DatagramSocket> {
         val receiver = DatagramSocket(0).apply { soTimeout = 1_500 }
         activeSocket = receiver
-        val session = createTestViewerSession(UrlConnectionHttp(), testScope, endpointPolicy = EndpointPolicy.PUBLIC_ONLY)
+        val session = createTestViewerSession(UrlConnectionHttp(), testScope)
 
         val stateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
         (stateField.get(session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED

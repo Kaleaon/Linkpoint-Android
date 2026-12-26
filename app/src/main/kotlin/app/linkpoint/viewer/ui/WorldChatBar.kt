@@ -3507,7 +3507,7 @@ private fun NearbyChatOverlayStrip(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = if (isMacAquaGel) Color.Transparent else pillContainerColor,
+                containerColor = if (isMacAquaGel || isPspXmbFrostedToast) Color.Transparent else pillContainerColor,
                 contentColor = toastColors.body,
                 border = pillBorder,
                 useDefaultBorder = false,
@@ -3516,6 +3516,7 @@ private fun NearbyChatOverlayStrip(
                 applySurfaceTreatment = resolveNearbyChatToastApplySurfaceTreatment(
                     navChrome = pack.navChrome,
                     toastChromeStyle = look.worldChatChrome.toastChromeStyle,
+                    glassEnabled = glassEnabled,
                 ),
                 modifier = Modifier
                     .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)
