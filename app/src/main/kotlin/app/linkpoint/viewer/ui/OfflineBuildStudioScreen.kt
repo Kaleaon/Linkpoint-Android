@@ -38,6 +38,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -2455,7 +2456,13 @@ internal fun OfflineBuildStudioScreen(
         windowContainerSize.height.toFloat()
     }
     val maxWidthDp = with(composeDensity) { effectiveWidthPx.toDp().value }
-    val maxHeightDp = with(composeDensity) { effectiveHeightPx.toDp().value }
+    val structuralHeightDp = if (windowLayoutClass != WindowLayoutClass.DEFAULT) {
+        windowLayoutClass.heightDp
+    } else if (windowContainerSize.height > 0) {
+        with(composeDensity) { windowContainerSize.height.toDp().value }
+    } else {
+        windowLayoutClass.heightDp
+    }
     val splitMode = resolveOfflineBuildStudioSplitMode(
         maxWidthDp = maxWidthDp,
         posture = posture,
@@ -2463,18 +2470,31 @@ internal fun OfflineBuildStudioScreen(
         splitSelection = splitSelection,
     )
     val useUnifiedCompactScroll = splitMode == SplitCockpitMode.NONE &&
-        (maxHeightDp < 440f || app.linkpoint.viewer.theme.currentEffectiveFontScale() >= 1.5f)
+        (structuralHeightDp < 440f || app.linkpoint.viewer.theme.currentEffectiveFontScale() >= 1.5f)
     val fillViewportHeight = splitMode != SplitCockpitMode.NONE
     val focusCoordinator = remember { BuildStudioFocusCoordinator() }
-    var lastSettledSplitMode by remember { mutableStateOf(splitMode) }
-    if (lastSettledSplitMode != splitMode) {
+    val layoutTransitionKey = splitMode to useUnifiedCompactScroll
+    var lastSettledLayoutKey by remember { mutableStateOf(layoutTransitionKey) }
+    if (lastSettledLayoutKey != layoutTransitionKey) {
         focusCoordinator.isLayoutTransitioning = true
     }
-    LaunchedEffect(splitMode) {
-        if (lastSettledSplitMode != splitMode) {
+    LaunchedEffect(splitMode, useUnifiedCompactScroll) {
+        if (lastSettledLayoutKey != layoutTransitionKey) {
             val _ = runCatching { focusCoordinator.activeFocusRequester?.requestFocus() }
-            lastSettledSplitMode = splitMode
+            lastSettledLayoutKey = layoutTransitionKey
             focusCoordinator.isLayoutTransitioning = false
+        }
+    }
+    val currentViewportPane by rememberUpdatedState(viewportPane)
+    val currentInspectorPane by rememberUpdatedState(inspectorPane)
+    val movableViewportPane = remember {
+        movableContentOf<Modifier, Boolean> { paneModifier, fillViewport ->
+            currentViewportPane(paneModifier, fillViewport)
+        }
+    }
+    val movableInspectorPane = remember {
+        movableContentOf<Modifier, Boolean> { paneModifier, ownVerticalScroll ->
+            currentInspectorPane(paneModifier, ownVerticalScroll)
         }
     }
 
@@ -2498,8 +2518,8 @@ internal fun OfflineBuildStudioScreen(
                         .testTag("offline_build_split_compact"),
                     verticalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
-                    viewportPane(Modifier.fillMaxWidth(), false)
-                    inspectorPane(Modifier.fillMaxWidth(), false)
+                    movableViewportPane(Modifier.fillMaxWidth(), false)
+                    movableInspectorPane(Modifier.fillMaxWidth(), false)
                 }
             } else {
                 FoldableTwoPaneScaffold(
@@ -2520,10 +2540,10 @@ internal fun OfflineBuildStudioScreen(
                     stackVerticallyWhenCompact = true,
                     compactVerticalSpacing = density.listSpacing,
                     primaryContent = { paneModifier ->
-                        viewportPane(paneModifier, fillViewportHeight)
+                        movableViewportPane(paneModifier, fillViewportHeight)
                     },
                     secondaryContent = { paneModifier ->
-                        inspectorPane(paneModifier, true)
+                        movableInspectorPane(paneModifier, true)
                     },
                 )
             }
