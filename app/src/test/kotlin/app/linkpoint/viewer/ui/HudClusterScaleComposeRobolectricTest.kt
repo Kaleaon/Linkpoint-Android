@@ -43,6 +43,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -1820,5 +1821,28 @@ class HudClusterScaleComposeRobolectricTest {
                 host.resetMcpKillSwitch()
             }
         }
+    }
+
+    private fun computeNonCompactChatBarRemainingInputWidthDp(
+        availableWidth: Dp,
+        targetSize: Dp,
+        buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
+        rangeButtonWidth: Dp = targetSize,
+        outerHorizontalPadding: Dp = WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING,
+        itemSpacing: Dp = LookResolver.densityTokensFor(DensityProfile.STANDARD).microSpacing,
+        inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
+        inlineChromeWidth: Dp = 0.dp,
+    ): Dp {
+        val nonInputWidth = computeNonCompactChatBarMinWidthDp(
+            targetSize = targetSize,
+            buttonCount = buttonCount,
+            rangeButtonWidth = rangeButtonWidth,
+            outerHorizontalPadding = outerHorizontalPadding,
+            itemSpacing = itemSpacing,
+            inputRowHorizontalPadding = inputRowHorizontalPadding,
+            inlineChromeWidth = inlineChromeWidth,
+            minInputWidth = 0.dp,
+        )
+        return (availableWidth - nonInputWidth).coerceAtLeast(0.dp)
     }
 }

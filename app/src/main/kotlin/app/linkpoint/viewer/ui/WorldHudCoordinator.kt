@@ -20,7 +20,6 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import app.linkpoint.viewer.theme.clampMetadataFontSize
 import app.linkpoint.viewer.theme.clampMetadataLineHeight
-import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
 
@@ -147,10 +146,6 @@ internal fun estimateDefaultTopStartChipWidthsDp(
     }
 }
 
-internal val DEFAULT_TOP_START_CHIP_WIDTHS_DP: List<Float> =
-    estimateDefaultTopStartChipWidthsDp(isTabletViewport = false)
-internal val DEFAULT_TABLET_TOP_START_CHIP_WIDTHS_DP: List<Float> =
-    estimateDefaultTopStartChipWidthsDp(isTabletViewport = true)
 internal val HUD_PERF_OVERLAY_MIN_WIDTH: Dp = 148.dp
 internal const val ONE_HANDED_LOWER_HUD_TOP_PADDING: Float = HudLayout.MAX_EDGE_PADDING
 internal val HUD_ONE_HANDED_UTILITY_RAIL_DEFAULT_WIDTH: Dp = 112.dp
@@ -554,33 +549,6 @@ internal fun computeNonCompactChatBarMinWidthDp(
         (resolvedInputRowPadding * 2) +
         resolvedInlineChrome +
         resolvedMinInput
-}
-
-/**
- * Computes the remaining width available for the text input inside the non-compact single-row
- * [WorldChatBar] layout for a given [availableWidth].
- */
-internal fun computeNonCompactChatBarRemainingInputWidthDp(
-    availableWidth: Dp,
-    targetSize: Dp,
-    buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
-    rangeButtonWidth: Dp = targetSize,
-    outerHorizontalPadding: Dp = WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING,
-    itemSpacing: Dp = LookResolver.densityTokensFor(DensityProfile.STANDARD).microSpacing,
-    inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
-    inlineChromeWidth: Dp = 0.dp,
-): Dp {
-    val nonInputWidth = computeNonCompactChatBarMinWidthDp(
-        targetSize = targetSize,
-        buttonCount = buttonCount,
-        rangeButtonWidth = rangeButtonWidth,
-        outerHorizontalPadding = outerHorizontalPadding,
-        itemSpacing = itemSpacing,
-        inputRowHorizontalPadding = inputRowHorizontalPadding,
-        inlineChromeWidth = inlineChromeWidth,
-        minInputWidth = 0.dp,
-    )
-    return (availableWidth - nonInputWidth).coerceAtLeast(0.dp)
 }
 
 /**
@@ -2378,17 +2346,6 @@ internal data class WorldHudOverlayState(
             diagnosticPickMode ||
             chatMiniFeedExpanded
 
-    val hasBackDismissibleOverlay: Boolean
-        get() = diagnosticPickMode ||
-            hud2dEditLayoutMode ||
-            hudEditLayoutMode ||
-            showHoverPopover ||
-            hudMenuOpen ||
-            camControlsExpanded ||
-            hasSelectedPick ||
-            activeTool != ActiveWorldTool.NONE ||
-            chatMiniFeedExpanded
-
     fun openTool(tool: ActiveWorldTool): WorldHudOverlayState = if (tool == ActiveWorldTool.NONE) {
         copy(activeTool = ActiveWorldTool.NONE)
     } else {
@@ -2415,8 +2372,6 @@ internal data class WorldHudOverlayState(
         chatMiniFeedExpanded = false,
     )
 
-    fun dismissPick(): WorldHudOverlayState = copy(hasSelectedPick = false)
-
     fun setCameraControlsExpanded(expanded: Boolean): WorldHudOverlayState = if (expanded) {
         copy(
             camControlsExpanded = true,
@@ -2430,8 +2385,6 @@ internal data class WorldHudOverlayState(
             showHoverPopover = false,
         )
     }
-
-    fun setHoverPopoverVisible(visible: Boolean): WorldHudOverlayState = copy(showHoverPopover = visible)
 
     fun setChatMiniFeedExpanded(expanded: Boolean): WorldHudOverlayState = if (expanded) {
         copy(
@@ -2458,21 +2411,6 @@ internal data class WorldHudOverlayState(
     )
 
     fun exitHud2dEditLayoutMode(): WorldHudOverlayState = copy(hud2dEditLayoutMode = false)
-
-    fun dismissTopOverlayOnBack(): WorldHudOverlayState = when {
-        diagnosticPickMode -> copy(diagnosticPickMode = false)
-        hud2dEditLayoutMode -> copy(hud2dEditLayoutMode = false)
-        hudEditLayoutMode -> copy(hudEditLayoutMode = false)
-        showHoverPopover -> copy(showHoverPopover = false)
-        hudMenuOpen -> copy(hudMenuOpen = false)
-        camControlsExpanded -> copy(camControlsExpanded = false)
-        hasSelectedPick -> copy(hasSelectedPick = false)
-        activeTool != ActiveWorldTool.NONE -> copy(activeTool = ActiveWorldTool.NONE)
-        chatMiniFeedExpanded -> copy(chatMiniFeedExpanded = false)
-        else -> this
-    }
-
-    fun resetForZenMode(): WorldHudOverlayState = WorldHudOverlayState()
 }
 
 /**
@@ -2543,10 +2481,6 @@ data class HudRect(
     val height: Float get() = (bottom - top).coerceAtLeast(0f)
 
     fun overlaps(other: HudRect): Boolean = left < other.right && right > other.left && top < other.bottom && bottom > other.top
-
-    fun verticalGapTo(below: HudRect): Float = below.top - bottom
-
-    fun horizontalGapTo(rightward: HudRect): Float = rightward.left - right
 }
 
 /** Resolved top-region HUD slot bounding boxes for collision verification. */
@@ -3389,141 +3323,6 @@ object WorldHudSlotLayout {
             thumbDockTopY = thumbDockTopY,
             maxUtilityRailHeightDp = maxRailHeight,
         )
-    }
-
-    /**
-     * Computes actual default HUD chrome coverage ratio from real slot geometry produced by
-     * [solveTopSlots], [solveBottomSlots], and [computeMovementToolbarSizeDp], including desktop
-     * camera HUD and taskbar toggle chrome on qualifying desktop viewports (`>= 840.dp x 480.dp`).
-     */
-    fun defaultChromeCoverageFraction(
-        viewportWidthDp: Float,
-        viewportHeightDp: Float,
-        joystickDiameterDp: Float? = null,
-        desktopCameraHudVisible: Boolean = true,
-        hasDesktopTaskbar: Boolean = false,
-        inlineCamGfxOverlayVisible: Boolean = false,
-        densityProfile: DensityProfile = DensityProfile.STANDARD,
-        fontScale: Float = 1f,
-        desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
-    ): Float {
-        if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 1f
-        val viewportArea = viewportWidthDp * viewportHeightDp
-        val top = solveTopSlots(
-            viewportWidthDp = viewportWidthDp,
-            viewportHeightDp = viewportHeightDp,
-            densityProfile = densityProfile,
-            fontScale = fontScale,
-        )
-        val bottom = solveBottomSlots(
-            viewportWidthDp = viewportWidthDp,
-            viewportHeightDp = viewportHeightDp,
-            layoutSettings = HudOverlayLayoutSettings(
-                desktopCameraHudScale = desktopCameraHudScale,
-            ),
-            hasDesktopTaskbar = hasDesktopTaskbar,
-        )
-        val topStartArea = top.topStartBounds?.let { top.topStartContentWidthDp * it.height } ?: 0f
-        val topEndArea = top.topEndBounds.width * top.topEndBounds.height
-        val resolvedJoystickDiameter = joystickDiameterDp ?: bottom.joystickDiameterDp
-        val joystickRadius = resolvedJoystickDiameter * 0.5f
-        val joystickArea = (PI * joystickRadius * joystickRadius).toFloat()
-        val (toolbarWidth, toolbarHeight) = computeMovementToolbarSizeDp(
-            isNarrowToolbar = bottom.compactActionRows,
-            useDpad = false,
-            autoHideWhenIdle = false,
-            isTabletViewport = classifyLinkpointWindowClass(
-                widthDp = viewportWidthDp,
-                heightDp = viewportHeightDp,
-            ).useTabletHud,
-        )
-        val toolbarArea = toolbarWidth * toolbarHeight
-        val actionClusterArea = bottom.actionClusterBounds.width * bottom.actionClusterBounds.height
-        val chatBarArea = bottom.chatBarBounds?.let { it.width * it.height } ?: 0f
-        val desktopChromeArea = if (isDesktopHudViewport(viewportWidthDp.dp, viewportHeightDp.dp)) {
-            val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
-                desktopCameraHudScale = desktopCameraHudScale,
-            )
-            val toggleArea = if (hasDesktopTaskbar) {
-                0f
-            } else {
-                desktopCameraHudFallback.taskbarToggleWidthDp.value * desktopCameraHudFallback.taskbarToggleHeightDp.value
-            }
-            val panelArea = if (desktopCameraHudVisible) {
-                desktopCameraHudFallback.panelWidthDp.value * desktopCameraHudFallback.panelHeightDp.value
-            } else {
-                0f
-            }
-            toggleArea + panelArea
-        } else {
-            0f
-        }
-        val inlineCamGfxArea = if (inlineCamGfxOverlayVisible) {
-            val maxStripWidth = minOf(
-                WORLD_INLINE_STRIP_MAX_WIDTH.value,
-                (viewportWidthDp - 24f).coerceAtLeast(0f),
-            )
-            val pillArea = minOf(WORLD_INLINE_CAM_PILL_WIDTH_DP, maxStripWidth) * WORLD_INLINE_CAM_PILL_HEIGHT_DP
-            val rowArea = minOf(WORLD_INLINE_CAM_ROW_WIDTH_DP, maxStripWidth) * WORLD_INLINE_CAM_ROW_HEIGHT_DP
-            pillArea + rowArea
-        } else {
-            0f
-        }
-        val totalChromeArea = topStartArea +
-            topEndArea +
-            joystickArea +
-            toolbarArea +
-            actionClusterArea +
-            chatBarArea +
-            desktopChromeArea +
-            inlineCamGfxArea
-        return (totalChromeArea / viewportArea).coerceIn(0f, 1f)
-    }
-
-    /**
-     * Computes the unobstructed full-width vertical center fraction between the bottom edge of the
-     * top HUD bar and the highest edge of the bottom HUD clusters (including the opt-in inline
-     * CAM/GFX overlay when [inlineCamGfxOverlayVisible] is `true`).
-     */
-    fun openVerticalCenterFraction(
-        viewportWidthDp: Float,
-        viewportHeightDp: Float,
-        inlineCamGfxOverlayVisible: Boolean = false,
-    ): Float {
-        if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 0f
-        val top = solveTopSlots(
-            viewportWidthDp = viewportWidthDp,
-            viewportHeightDp = viewportHeightDp,
-        )
-        val bottom = solveBottomSlots(
-            viewportWidthDp = viewportWidthDp,
-            viewportHeightDp = viewportHeightDp,
-        )
-        val topBottomEdge = maxOf(top.topStartBounds?.bottom ?: 0f, top.topEndBounds.bottom)
-        var bottomTopEdge = minOf(bottom.movementPadBounds.top, bottom.actionClusterBounds.top)
-        if (inlineCamGfxOverlayVisible) {
-            val stackedBottomClearance = bottom.chatBarBounds?.let {
-                (viewportHeightDp - it.top + HUD_SLOT_VERTICAL_GUTTER.value).coerceAtLeast(0f)
-            } ?: HUD_HIDDEN_BOTTOM_CLEARANCE.value
-            val inlineBottomPadding = computeBottomCenterBandBottomPadding(
-                hudBottomClearance = stackedBottomClearance.dp,
-                measuredMovementPadHeight = bottom.movementPadBounds.height.dp,
-                measuredActionClusterHeight = bottom.actionClusterBounds.height.dp,
-                isCompactPhone = classifyLinkpointWindowClass(
-                    widthDp = viewportWidthDp,
-                    heightDp = viewportHeightDp,
-                ).isCompactPhone,
-                bottomClustersVisible = true,
-                viewportWidthDp = viewportWidthDp.dp,
-                measuredMovementPadWidth = bottom.movementPadBounds.width.dp,
-                measuredActionClusterWidth = bottom.actionClusterBounds.width.dp,
-                centerBandWidth = WORLD_INLINE_STRIP_MAX_WIDTH,
-            ).value
-            val inlineTopEdge = (viewportHeightDp - inlineBottomPadding - WORLD_INLINE_CAM_HEIGHT.value)
-                .coerceAtLeast(0f)
-            bottomTopEdge = minOf(bottomTopEdge, inlineTopEdge)
-        }
-        return ((bottomTopEdge - topBottomEdge).coerceAtLeast(0f) / viewportHeightDp).coerceIn(0f, 1f)
     }
 
     /** Input dimensions and optional custom normalized position for a 2D HUD cluster. */
