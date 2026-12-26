@@ -13,6 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -351,6 +354,8 @@ class InventoryDualPaneAndMultiWindowUiTest {
 
         val hideLabel = app.getString(R.string.shell_side_pane_hide)
         val showLabel = app.getString(R.string.shell_side_pane_show)
+        val expandedLabel = app.getString(R.string.a11y_state_expanded)
+        val collapsedLabel = app.getString(R.string.a11y_state_collapsed)
         val enableDualPaneLabel = app.getString(R.string.inventory_dual_pane_enable_cd)
         val disableDualPaneLabel = app.getString(R.string.inventory_dual_pane_disable_cd)
         val selectionState = NonWorldSplitSelectionState()
@@ -414,6 +419,7 @@ class InventoryDualPaneAndMultiWindowUiTest {
             )
             secondaryCollapse.assertIsDisplayed()
             secondaryCollapse.assertContentDescriptionEquals(hideLabel)
+            secondaryCollapse.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel))
             val bounds = secondaryCollapse.getUnclippedBoundsInRoot()
             assertTrue("Expected collapse button width >= 48dp in $mode, was ${bounds.width}", bounds.width >= 48.dp)
             assertTrue("Expected collapse button height >= 48dp in $mode, was ${bounds.height}", bounds.height >= 48.dp)
@@ -426,7 +432,10 @@ class InventoryDualPaneAndMultiWindowUiTest {
         assertFalse(sidePaneVisible)
         composeRule.onNodeWithTag("inventory_dual_pane_secondary_host").assertDoesNotExist()
         composeRule.onNodeWithTag("inventory_dual_pane_toggle").assertContentDescriptionEquals(enableDualPaneLabel)
-        composeRule.onNodeWithTag("non_world_side_pane_toggle").assertContentDescriptionEquals(showLabel)
+        composeRule
+            .onNodeWithTag("non_world_side_pane_toggle")
+            .assertContentDescriptionEquals(showLabel)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel))
     }
 
     @Test
