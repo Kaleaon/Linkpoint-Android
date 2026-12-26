@@ -1268,7 +1268,22 @@ class ParcelAudioMediaLibraryServiceTest {
             val searchIntent = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
                 putExtra(SearchManager.QUERY, "Nightdrive")
             }
+            assertNotNull(
+                "Precondition: ViewerService MEDIA_NOTIFICATION_ID = 4 should be active",
+                shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
             val result = service.onStartCommand(searchIntent, 0, 11)
+            // Check the synchronous foreground handoff before draining the real host's
+            // playback-state observer. The latter owns ID 4 and may legitimately cancel
+            // the synthetic notification while the selected bookmark is not yet active.
+            assertEquals(
+                ParcelAudioMediaLibraryService.TRANSIENT_MEDIA_NOTIFICATION_ID,
+                service.lastTransientForegroundNotificationId,
+            )
+            assertNotNull(
+                "Transient stopForeground must not cancel ViewerService.MEDIA_NOTIFICATION_ID = 4",
+                shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
             shadowOf(Looper.getMainLooper()).idle()
 
             assertEquals(Service.START_NOT_STICKY, result)
@@ -1282,10 +1297,6 @@ class ParcelAudioMediaLibraryServiceTest {
             assertTrue(shadowService.isForegroundStopped)
             assertNull(shadowService.lastForegroundNotification)
             assertTrue(shadowService.isStoppedBySelf)
-            assertNotNull(
-                "Transient stopForeground must not cancel ViewerService.MEDIA_NOTIFICATION_ID = 4",
-                shadowOf(nm).getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
-            )
             assertNull(
                 "Media3 default notification ID 1001 must never be posted",
                 shadowOf(nm).getNotification(DefaultMediaNotificationProvider.DEFAULT_NOTIFICATION_ID),
