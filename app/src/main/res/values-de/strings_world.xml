@@ -1939,6 +1939,7 @@
     <string name="world_build_studio_custom_uuid">Eigene UUID</string>
     <string name="world_build_studio_delink">Trennen</string>
     <string name="world_build_studio_description">Beschreibung</string>
+    <string name="world_build_studio_discard_body">Du hast ungespeicherte Objektänderungen. Verwerfen und das Studio schließen?</string>
     <string name="world_build_studio_edit">Bearbeiten</string>
     <string name="world_build_studio_edit_linked">Verknüpfte Teile bearbeiten</string>
     <string name="world_build_studio_edit_permissions">Berechtigungen bearbeiten</string>
@@ -2760,6 +2761,7 @@
     <string name="world_eep_editor_confirm_region_body">Überschreiben Sie die EEP-Umgebung für die Region \"%1$s\"? Alle Bewohner dieser Region werden diese Änderung sofort sehen.</string>
     <string name="world_eep_editor_confirm_region_title">Bewerben Sie sich für die Region?</string>
     <string name="world_eep_editor_default_asset_name">Linkpoint-Umgebung</string>
+    <string name="world_eep_editor_discard_body">Du hast ungespeicherte Umgebungsänderungen. Verwerfen und das Studio schließen?</string>
     <string name="world_eep_editor_eep_environment_studio">EEP Umgebungsstudio</string>
     <string name="world_eep_editor_fixed_sky_water">Fixed Sky + Wasser</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP Editor zur Inspektion der 3D-Szene</string>
@@ -4890,6 +4892,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d BpS)%3$s</string>
     <string name="world_stats_simple_loading">Szenendetails werden geladen…</string>
     <string name="world_stats_simple_shadows_suffix">" · Schatten an"</string>
+    <string name="world_studio_discard_edits_title">Ungespeicherte Änderungen verwerfen?</string>
+    <string name="world_studio_unsaved_edits">Ungespeicherte Änderungen</string>
     <string name="world_target_picker_close_cd">Zielauswahl schließen</string>
     <string name="world_target_picker_empty_all">Keine Avatare oder Objekte im Umkreis von %1$s.</string>
     <string name="world_target_picker_empty_avatars">Keine Avatare im Umkreis von %1$s.</string>

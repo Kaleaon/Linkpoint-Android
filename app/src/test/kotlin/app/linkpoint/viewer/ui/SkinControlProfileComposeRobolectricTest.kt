@@ -1654,6 +1654,19 @@ class SkinControlProfileComposeRobolectricTest {
                 "LCARS checkbox checkmark contrast ($ratio) must meet WCAG AA text (>= ${ColorContrast.WCAG_AA_TEXT}) for ${palette.key}",
                 ratio >= ColorContrast.WCAG_AA_TEXT,
             )
+
+            assertEquals(
+                "LCARS checkbox highContrast=false must match default for ${palette.key}",
+                checkedColors,
+                resolveLcarsCheckboxColors(colorScheme, checked = true, highContrast = false),
+            )
+            val hcScheme = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val hcCheckedColors = resolveLcarsCheckboxColors(hcScheme, checked = true, highContrast = true)
+            val hcRatio = ColorContrast.contrastRatio(hcCheckedColors.checkTint, hcCheckedColors.boxFill)
+            assertTrue(
+                "LCARS checkbox high-contrast checkmark contrast ($hcRatio) must meet WCAG AAA text (>= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}) for ${palette.key}",
+                hcRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
         }
 
         val customBorderPack = LayoutPacks.LCARS.copy(key = "lcars_custom_border", borderWidth = 2.dp)
