@@ -685,11 +685,11 @@ internal fun DesktopInlineChatInput(
     value: String,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    onFocusChanged: (Boolean) -> Unit = {},
     minWidth: Dp,
     maxWidth: Dp,
     height: Dp,
     modifier: Modifier = Modifier,
+    onFocusChanged: (Boolean) -> Unit = {},
     shape: Shape = LookResolver.resolveDesktopCornerShape(
         radius = LocalLinkpointLook.current.desktopAdaptation.taskbar.quickChatBorderRadius,
         isChamfer = LocalLinkpointLook.current.look.card == CardStyle.CHAMFER,

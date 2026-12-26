@@ -18,8 +18,8 @@ internal fun DesktopTaskbarFrame(
     contentColor: Color,
     border: BorderStroke?,
     shadowElevation: Dp,
-    applySurfaceTreatment: Boolean = !isFloatingDock,
     modifier: Modifier = Modifier,
+    applySurfaceTreatment: Boolean = !isFloatingDock,
     surfaceModifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {

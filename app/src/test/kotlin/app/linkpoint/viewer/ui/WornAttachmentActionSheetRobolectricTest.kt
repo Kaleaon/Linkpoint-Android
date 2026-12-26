@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -128,6 +129,11 @@ class WornAttachmentActionSheetRobolectricTest {
         val reconcilerField = ViewerSession::class.java.getDeclaredField("attachmentStateReconciler")
         reconcilerField.isAccessible = true
         val reconciler = reconcilerField.get(session)
+        val attachedField = reconciler.javaClass.getDeclaredField("attachedItemIds")
+        attachedField.isAccessible = true
+        val attached = attachedField.get(reconciler) as MutableSet<UUID>
+        attached.clear()
+        attached.addAll(ids)
         val idsField = reconciler.javaClass.getDeclaredField("_wornAttachmentIds")
         idsField.isAccessible = true
         (idsField.get(reconciler) as MutableStateFlow<Set<UUID>>).value = ids
@@ -668,7 +674,11 @@ class WornAttachmentActionSheetRobolectricTest {
                 .performClick()
             composeRule.waitForIdle()
 
-            // In Replace mode the current point (Skull) is detach-locked.
+            // In Replace mode the current point (Skull) stays enabled:
+            // AttachmentRlvaGate skips the detach check for a same-point
+            // re-attach of the worn item itself and excludes its aliases
+            // from displaced-item checks. Moving it to another point
+            // (Chest) is detach-locked and shows the lock reason.
             val _ = composeRule.onNodeWithTag("attach_picker_mode_replace")
                 .assertIsDisplayed()
                 .performClick()
@@ -676,8 +686,12 @@ class WornAttachmentActionSheetRobolectricTest {
             val _ = composeRule.onNodeWithTag("attach_picker_point_2")
                 .performScrollTo()
                 .assertIsDisplayed()
+                .assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("attach_picker_point_1")
+                .performScrollTo()
+                .assertIsDisplayed()
                 .assertIsNotEnabled()
-            val _ = composeRule.onNodeWithText(expectedLockReason).assertIsDisplayed()
+                .assertTextContains(expectedLockReason)
         } finally {
             host.session.clearRlvaRestrictions()
             host.session.setRlvaEnabled(false)

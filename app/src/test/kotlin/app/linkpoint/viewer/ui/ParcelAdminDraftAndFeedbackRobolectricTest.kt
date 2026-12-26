@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -817,15 +818,20 @@ class ParcelAdminDraftAndFeedbackRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
 
-        // Disconnected manager also disables Undo button. Mutate session
-        // state on the UI thread and await the recomposed node, matching
-        // the initial terraform-mode wait above.
+        // Disconnected manager also disables Undo button. ViewerHost's async
+        // session.state collector calls subViews.reset() on CONNECTED -> DISCONNECTED,
+        // so re-select the Terraform tab if disconnect cleanup clears it before
+        // asserting the disabled Undo button state.
         composeRule.runOnUiThread {
             emitParcel(app.host.session, parcel)
             configureSession(app.host.session, ConnectionState.DISCONNECTED, selfId = ownerId, parcel = parcel)
         }
         composeRule.waitUntil(timeoutMillis = 5_000) {
-            composeRule.onAllNodesWithTag("parcel_terraform_undo").fetchSemanticsNodes().isNotEmpty()
+            if (app.host.subViews.activeSubViews.value[ScreenSubViewRegistry.SCREEN_PARCEL] != "terraform") {
+                app.host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "terraform")
+            }
+            val nodes = composeRule.onAllNodesWithTag("parcel_terraform_undo").fetchSemanticsNodes()
+            nodes.isNotEmpty() && SemanticsProperties.Disabled in nodes.first().config
         }
         val _ = composeRule.onNodeWithTag("parcel_terraform_undo").performScrollTo().assertIsNotEnabled()
     }

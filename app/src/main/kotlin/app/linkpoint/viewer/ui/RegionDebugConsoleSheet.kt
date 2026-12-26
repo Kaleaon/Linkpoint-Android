@@ -247,7 +247,13 @@ fun RegionDebugConsoleSheet(
         onClose = onDismiss,
         closeTestTag = "region_debug_console_close_button",
         scrollableBody = false,
-        compactBodyHeaderReserve = 56.dp,
+        // Reserve covers fixed body content above the transcript (48dp quick
+        // chips + list spacing + panel body padding, plus the optional
+        // unavailable banner) so chrome unpins into unified scroll before
+        // the transcript LazyColumn crushes below the 72dp primary-scroll
+        // minimum (overlay matrix: 63/67/46dp at reserve 56dp). Same
+        // reserve as ChatEmojiPickerSheet's EMOJI_PICKER_HEADER_RESERVE.
+        compactBodyHeaderReserve = 124.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag("region_debug_console_sheet"),
         headerActions = {
