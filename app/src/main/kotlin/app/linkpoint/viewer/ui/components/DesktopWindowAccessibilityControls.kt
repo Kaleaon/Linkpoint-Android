@@ -57,11 +57,11 @@ internal fun stepDesktopFloaterRect(
         widthDp = rect.widthDp + deltaWidthDp,
         heightDp = rect.heightDp + deltaHeightDp,
     )
-    val isResize = deltaWidthDp != 0 || deltaHeightDp != 0
+    val isHeightResize = deltaHeightDp != 0
     return LayoutPackStateController.enforceFloaterRect(
         rect = next,
         viewport = viewport,
-        shaded = shaded && !isResize,
+        shaded = shaded && !isHeightResize,
         headerHeightDp = headerHeightDp,
     )
 }
@@ -147,30 +147,56 @@ internal fun buildFloaterResizeCustomActions(
     stepDp: Int = DESKTOP_FLOATER_ACCESSIBLE_STEP_DP,
     currentRect: () -> LpRect,
     currentViewport: () -> LpViewport,
+    currentShaded: () -> Boolean = { false },
+    currentHeaderHeightDp: () -> Int = { LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP },
     onFocus: () -> Unit,
     onRectChange: (LpRect) -> Unit,
 ): List<CustomAccessibilityAction> = listOf(
     CustomAccessibilityAction(widerLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaWidthDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaWidthDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(narrowerLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaWidthDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaWidthDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(tallerLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaHeightDp = stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaHeightDp = stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
     CustomAccessibilityAction(shorterLabel) {
         onFocus()
-        val updated = stepDesktopFloaterRect(currentRect(), currentViewport(), deltaHeightDp = -stepDp)
+        val updated = stepDesktopFloaterRect(
+            rect = currentRect(),
+            viewport = currentViewport(),
+            deltaHeightDp = -stepDp,
+            shaded = currentShaded(),
+            headerHeightDp = currentHeaderHeightDp(),
+        )
         onRectChange(updated)
         true
     },
