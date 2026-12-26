@@ -810,7 +810,10 @@ internal fun DesktopInlineChatInput(
                         modifier = Modifier
                             .fillMaxWidth()
                             .defaultMinSize(minHeight = effectiveHeight)
-                            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                            .padding(
+                                horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                vertical = LocalLinkpointDensity.current.microSpacing,
+                            ),
                         contentAlignment = Alignment.CenterStart,
                     ) {
                         if (value.isEmpty()) {
@@ -891,7 +894,10 @@ internal fun DesktopInlineChatInput(
                         sound = submitSound,
                         onClick = onSubmit,
                     )
-                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                    .padding(
+                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    )
                     .testTag("desktop_taskbar_chat_say"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1333,7 +1339,10 @@ internal fun DesktopTaskbarWindowPill(
                 minRatio = ColorContrast.WCAG_AA_CHROME,
             )
             Column(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing, Alignment.CenterVertically),
             ) {
@@ -1354,7 +1363,10 @@ internal fun DesktopTaskbarWindowPill(
             }
         } else {
             Row(
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
+                ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(compactGap, Alignment.CenterHorizontally),
             ) {

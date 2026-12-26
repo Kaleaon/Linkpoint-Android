@@ -670,7 +670,7 @@ internal fun DesktopMenuBar(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = menuBarChrome.height)
-                            .padding(horizontal = if (useFrostedCapsuleChrome) LocalLinkpointDensity.current.listSpacing else 6.dp, vertical = 0.dp),
+                            .padding(horizontal = if (useFrostedCapsuleChrome) LocalLinkpointDensity.current.listSpacing else LocalLinkpointDensity.current.compactSpacing, vertical = 0.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
@@ -705,7 +705,7 @@ internal fun DesktopMenuBar(
             modifier = modifier
                 .fillMaxWidth()
                 .safeTopBarPadding()
-                .padding(start = frostedMargin, end = frostedMargin, top = 4.dp, bottom = 2.dp),
+                .padding(start = frostedMargin, end = frostedMargin, top = LocalLinkpointDensity.current.microSpacing, bottom = 2.dp),
         ) {
             ThemedSurface(
                 modifier = menuBarSurfaceModifier,
@@ -1438,7 +1438,7 @@ internal fun DesktopTaskbar(
                                         sound = null,
                                         onClick = { state.onSelectDestination(NavDestination.MORE) },
                                     )
-                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                                     .testTag("win95_start_button"),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(3.dp), // guardrail-allow-literal-spacing: tight micro-gap between Start icon and label
@@ -1537,7 +1537,7 @@ internal fun DesktopTaskbar(
                             enabled = true,
                             onClick = desktop.onToggleCamHud,
                             shape = controlShape,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                             activeIndicatorTestTag = "desktop_taskbar_cam_hud_active_indicator",
                             sound = { nextVisible ->
                                 if (nextVisible) UiInteractionSound.DRAWER_OPEN else UiInteractionSound.DRAWER_CLOSE

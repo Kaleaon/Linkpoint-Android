@@ -30,6 +30,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedBorder
@@ -265,19 +266,42 @@ private fun BoxScope.WorldCenterReticle(
     if (!capturing360 && (isMouselook || hardwareActive)) {
         val cs = MaterialTheme.colorScheme
         val lp = LocalLinkpoint.current
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .size(20.dp)
-                .themedBorder(color = lp.reticleHalo, width = 2.dp, shape = CircleShape)
-                .testTag("world_mouselook_reticle"),
-            contentAlignment = Alignment.Center,
-        ) {
+        val look = LocalLinkpointLook.current
+        if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .testTag("world_mouselook_reticle"),
+            ) {
+                val strokeWidthPx = 1.5.dp.toPx()
+                val haloPadPx = 2.dp.toPx()
+                val radius = (size.minDimension * 0.5f - (strokeWidthPx + haloPadPx) * 0.5f)
+                    .coerceAtLeast(1f)
+                drawCyberpunkOctagonWireframe(
+                    center = Offset(size.width * 0.5f, size.height * 0.5f),
+                    radius = radius,
+                    strokeColor = cs.primary,
+                    haloColor = lp.reticleHalo,
+                    strokeWidthPx = strokeWidthPx,
+                    haloPadPx = haloPadPx,
+                )
+            }
+        } else {
             Box(
                 modifier = Modifier
-                    .size(16.dp)
-                    .themedBorder(color = cs.primary, width = 1.5.dp, shape = CircleShape),
-            )
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .themedBorder(color = lp.reticleHalo, width = 2.dp, shape = CircleShape)
+                    .testTag("world_mouselook_reticle"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .themedBorder(color = cs.primary, width = 1.5.dp, shape = CircleShape),
+                )
+            }
         }
     }
 }
