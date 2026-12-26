@@ -2,7 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -46,7 +46,9 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 class SavedOutfitRefreshAndReloadRobolectricTest {
@@ -184,20 +186,22 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
         return prev
     }
 
-    private fun emptyFolderDescendentsResponse(folderId: UUID): HttpResponse {
+    private fun folderDescendentsResponse(folderIds: Collection<UUID>): HttpResponse {
         val payload = mapOf(
-            "folders" to listOf(
+            "folders" to folderIds.map { folderId ->
                 mapOf(
                     "folder_id" to folderId,
                     "version" to 1,
                     "descendents" to 0,
                     "categories" to emptyList<Any>(),
                     "items" to emptyList<Any>(),
-                ),
-            ),
+                )
+            },
         )
         return HttpResponse(200, Llsd.toXml(payload).toByteArray())
     }
+
+    private fun emptyFolderDescendentsResponse(folderId: UUID): HttpResponse = folderDescendentsResponse(listOf(folderId))
 
     @Test
     fun fetchOutfitScreenFoldersIncludesExpandedOutfitsAndDeduplicates() = runBlocking {
@@ -378,121 +382,396 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
     fun outfitsScreenShowsInlineErrorAndRetryAfterExpandFetchFailureAndRecoversOnLoad() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
-        setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
-        setSessionInventory(
-            host.session,
-            sampleInventoryState(
-                outfitAItems = emptyList(),
-                loaded = setOf(rootId, cofId, myOutfitsId, outfitBId),
-            ),
-        )
+        val failingHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
-        composeRule.setContent {
-            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    OutfitsAppearanceScreen(host = host)
-                }
-            }
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
-        composeRule.waitForIdle()
-
-        // Expanding an unloaded folder while disconnected causes fetchInventoryFolders to fail.
-        val _ = composeRule.onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasTestTag("outfit_expand_$outfitAId"))
-        val _ = composeRule.onNodeWithTag("outfit_expand_$outfitAId").performClick()
-        composeRule.waitForIdle()
-
-        // Inline error and Retry button appear instead of an infinite loader; Retry is disabled offline.
-        composeRule.onNodeWithTag("outfit_contents_loading_$outfitAId").assertDoesNotExist()
-        val _ = composeRule.onNode(hasScrollToNodeAction())
-            .performScrollToNode(hasTestTag("outfit_contents_error_$outfitAId"))
-        val _ = composeRule.onNodeWithTag("outfit_contents_error_$outfitAId").assertExists()
-        val _ = composeRule.onNodeWithTag("outfit_contents_retry_$outfitAId")
-            .assertExists()
-            .assertIsNotEnabled()
-
-        // Once the folder finishes loading, the error clears and outfit items appear.
-        composeRule.runOnUiThread {
+        val prevHttp = swapSessionHttp(host.session, failingHttp)
+        val prevAgentId = setSessionAgentId(host.session, UUID.fromString("00000000-0000-4000-8000-000000000099"))
+        try {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+            setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+            setSessionCapabilities(host.session, mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch-inv"))
             setSessionInventory(
                 host.session,
                 sampleInventoryState(
-                    outfitAItems = listOf(jacketLink, bootsLink),
-                    loaded = setOf(rootId, cofId, myOutfitsId, outfitAId, outfitBId),
+                    outfitAItems = emptyList(),
+                    loaded = setOf(rootId, cofId, myOutfitsId, outfitBId),
                 ),
             )
-        }
-        composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("outfit_contents_error_$outfitAId").assertDoesNotExist()
-        composeRule.onNodeWithTag("outfit_contents_retry_$outfitAId").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("outfit_contents_$outfitAId").assertExists()
-        val _ = composeRule.onNode(hasText("Neon Combat Boots")).assertExists()
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Expanding an unloaded folder while connected with a failing cap shows inline error + Retry.
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfit_expand_$outfitAId"))
+            val _ = composeRule.onNodeWithTag("outfit_expand_$outfitAId").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    val _ = composeRule.onNode(hasScrollToNodeAction())
+                        .performScrollToNode(hasTestTag("outfit_contents_error_$outfitAId"))
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("outfit_contents_loading_$outfitAId").assertDoesNotExist()
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfit_contents_error_$outfitAId"))
+            val _ = composeRule.onNodeWithTag("outfit_contents_error_$outfitAId").assertExists()
+            val _ = composeRule.onNodeWithTag("outfit_contents_retry_$outfitAId")
+                .assertExists()
+                .assertIsEnabled()
+
+            // Once the folder finishes loading, the error clears and outfit items appear.
+            composeRule.runOnUiThread {
+                setSessionInventory(
+                    host.session,
+                    sampleInventoryState(
+                        outfitAItems = listOf(jacketLink, bootsLink),
+                        loaded = setOf(rootId, cofId, myOutfitsId, outfitAId, outfitBId),
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("outfit_contents_error_$outfitAId").assertDoesNotExist()
+            composeRule.onNodeWithTag("outfit_contents_retry_$outfitAId").assertDoesNotExist()
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfit_contents_$outfitAId"))
+            val _ = composeRule.onNodeWithTag("outfit_contents_$outfitAId").assertExists()
+            val _ = composeRule.onNode(hasText("Neon Combat Boots")).assertExists()
+        } finally {
+            val _ = setSessionAgentId(host.session, prevAgentId)
+            val _ = swapSessionHttp(host.session, prevHttp)
+            setSessionCapabilities(host.session, emptyMap())
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
     }
 
     @Test
     fun outfitLookbookSheetShowsInlineErrorFormatsUserFacingErrorAndRecoversOnLoad() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
-        val expectedFormattedError = IllegalStateException("Not connected").toUserFacingError(app)
-        setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
-        setSessionInventory(
-            host.session,
-            sampleInventoryState(
-                outfitAItems = emptyList(),
-                loaded = setOf(rootId, cofId, myOutfitsId, outfitBId),
-            ),
-        )
+        val failingHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
 
-        composeRule.setContent {
-            CompositionLocalProvider(LocalReduceMotionPreference provides true) {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    OutfitLookbookSheet(
-                        host = host,
-                        onClose = {},
-                        embeddedInSheet = true,
-                    )
-                }
-            }
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
         }
-        composeRule.waitForIdle()
-
-        // Expanding an unloaded folder fails and records the failure in failedOutfitIds.
-        val _ = composeRule.onNodeWithTag("lookbook_outfit_expand_$outfitAId").performClick()
-        composeRule.waitForIdle()
-
-        // Inline error and Retry button replace the infinite spinner, and the sheet formats the
-        // fetch error via toUserFacingError(ctx) instead of falling back to the generic message.
-        composeRule.onNodeWithTag("lookbook_outfit_contents_loading_$outfitAId").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_error_$outfitAId").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_retry_$outfitAId")
-            .assertIsDisplayed()
-            .assertIsNotEnabled()
-        val _ = composeRule.onNode(hasText(expectedFormattedError)).assertExists()
-
-        // When connected and the retry is tapped after a failure, retry is enabled and invokes fetch.
-        composeRule.runOnUiThread {
+        val prevHttp = swapSessionHttp(host.session, failingHttp)
+        val prevAgentId = setSessionAgentId(host.session, UUID.fromString("00000000-0000-4000-8000-000000000099"))
+        try {
             setSessionConnectionState(host.session, ConnectionState.CONNECTED)
-        }
-        composeRule.waitForIdle()
-
-        // Reconnect clears failedOutfitIds and triggers reload; if fetch fails again while connected,
-        // the retry button is enabled. Once folder contents load, the card recovers cleanly.
-        composeRule.runOnUiThread {
+            setSessionCapabilities(host.session, mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch-inv"))
             setSessionInventory(
                 host.session,
                 sampleInventoryState(
-                    outfitAItems = listOf(jacketLink, bootsLink),
-                    loaded = setOf(rootId, cofId, myOutfitsId, outfitAId, outfitBId),
+                    outfitAItems = emptyList(),
+                    loaded = setOf(rootId, cofId, myOutfitsId, outfitBId),
                 ),
             )
-        }
-        composeRule.waitForIdle()
 
-        composeRule.onNodeWithTag("lookbook_outfit_contents_error_$outfitAId").assertDoesNotExist()
-        composeRule.onNodeWithTag("lookbook_outfit_contents_retry_$outfitAId").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_$outfitAId").assertIsDisplayed()
-        val _ = composeRule.onNode(hasText("Neon Combat Boots")).assertExists()
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitLookbookSheet(
+                            host = host,
+                            onClose = {},
+                            embeddedInSheet = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Expanding an unloaded folder while connected with a failing cap records the failure in failedOutfitIds.
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_expand_$outfitAId").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                runCatching {
+                    val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_error_$outfitAId").assertExists()
+                    true
+                }.getOrDefault(false)
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("lookbook_outfit_contents_loading_$outfitAId").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_error_$outfitAId").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_retry_$outfitAId")
+                .assertIsDisplayed()
+                .assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("outfit_lookbook_status_banner").assertIsDisplayed()
+
+            // Once folder contents load, the inline error clears and outfit items appear.
+            composeRule.runOnUiThread {
+                setSessionInventory(
+                    host.session,
+                    sampleInventoryState(
+                        outfitAItems = listOf(jacketLink, bootsLink),
+                        loaded = setOf(rootId, cofId, myOutfitsId, outfitAId, outfitBId),
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("lookbook_outfit_contents_error_$outfitAId").assertDoesNotExist()
+            composeRule.onNodeWithTag("lookbook_outfit_contents_retry_$outfitAId").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_$outfitAId").assertExists()
+            val _ = composeRule.onNode(hasText("Neon Combat Boots")).assertExists()
+        } finally {
+            val _ = setSessionAgentId(host.session, prevAgentId)
+            val _ = swapSessionHttp(host.session, prevHttp)
+            setSessionCapabilities(host.session, emptyMap())
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    fun outfitsScreenOfflineEntryDoesNotFetchAndLoadsFoldersOnReconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val requestedBodies = CopyOnWriteArrayList<String>()
+        val recordingHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val text = body.decodeToString()
+                requestedBodies.add(text)
+                val ids = listOf(cofId, myOutfitsId, outfitAId, outfitBId).filter {
+                    text.contains(it.toString(), ignoreCase = true)
+                }
+                return folderDescendentsResponse(ids)
+            }
+        }
+        val prevHttp = swapSessionHttp(host.session, recordingHttp)
+        val prevAgentId = setSessionAgentId(host.session, UUID.fromString("00000000-0000-4000-8000-000000000099"))
+        try {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+            setSessionCapabilities(host.session, mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch-inv"))
+            setSessionInventory(
+                host.session,
+                sampleInventoryState(
+                    outfitAItems = emptyList(),
+                    loaded = setOf(rootId),
+                ),
+            )
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            assertTrue("Offline entry must not trigger folder fetches", requestedBodies.isEmpty())
+
+            // Reconnecting automatically triggers the initial COF and My Outfits load.
+            composeRule.runOnUiThread {
+                setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                cofId in host.session.inventory.value.loaded && myOutfitsId in host.session.inventory.value.loaded
+            }
+            assertTrue(
+                "Reconnect must fetch COF and My Outfits",
+                requestedBodies.any {
+                    it.contains(cofId.toString(), ignoreCase = true) &&
+                        it.contains(myOutfitsId.toString(), ignoreCase = true)
+                },
+            )
+        } finally {
+            val _ = setSessionAgentId(host.session, prevAgentId)
+            val _ = swapSessionHttp(host.session, prevHttp)
+            setSessionCapabilities(host.session, emptyMap())
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    fun outfitsScreenOfflineExpandDoesNotMarkFailedAndLoadsOnReconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val requestedBodies = CopyOnWriteArrayList<String>()
+        val recordingHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val text = body.decodeToString()
+                requestedBodies.add(text)
+                val ids = listOf(cofId, myOutfitsId, outfitAId, outfitBId).filter {
+                    text.contains(it.toString(), ignoreCase = true)
+                }
+                return folderDescendentsResponse(ids)
+            }
+        }
+        val prevHttp = swapSessionHttp(host.session, recordingHttp)
+        val prevAgentId = setSessionAgentId(host.session, UUID.fromString("00000000-0000-4000-8000-000000000099"))
+        try {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+            setSessionCapabilities(host.session, mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch-inv"))
+            setSessionInventory(
+                host.session,
+                sampleInventoryState(
+                    outfitAItems = emptyList(),
+                    loaded = setOf(rootId, cofId, myOutfitsId, outfitBId),
+                ),
+            )
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Expanding an unloaded folder offline keeps it in loading state without marking it failed.
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfit_expand_$outfitAId"))
+            val _ = composeRule.onNodeWithTag("outfit_expand_$outfitAId").performClick()
+            composeRule.waitForIdle()
+
+            assertTrue("Offline expand must not attempt a network fetch", requestedBodies.isEmpty())
+            composeRule.onNodeWithTag("outfit_contents_error_$outfitAId").assertDoesNotExist()
+            val _ = composeRule.onNode(hasScrollToNodeAction())
+                .performScrollToNode(hasTestTag("outfit_contents_loading_$outfitAId"))
+            val _ = composeRule.onNodeWithTag("outfit_contents_loading_$outfitAId").assertExists()
+
+            // Reconnecting automatically loads the expanded outfit folder.
+            composeRule.runOnUiThread {
+                setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                outfitAId in host.session.inventory.value.loaded
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("outfit_contents_loading_$outfitAId").assertDoesNotExist()
+            composeRule.onNodeWithTag("outfit_contents_error_$outfitAId").assertDoesNotExist()
+        } finally {
+            val _ = setSessionAgentId(host.session, prevAgentId)
+            val _ = swapSessionHttp(host.session, prevHttp)
+            setSessionCapabilities(host.session, emptyMap())
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    fun outfitLookbookSheetOfflineExpandDoesNotMarkFailedAndLoadsOnReconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val requestedBodies = CopyOnWriteArrayList<String>()
+        val recordingHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val text = body.decodeToString()
+                requestedBodies.add(text)
+                val ids = listOf(cofId, myOutfitsId, outfitAId, outfitBId).filter {
+                    text.contains(it.toString(), ignoreCase = true)
+                }
+                return folderDescendentsResponse(ids)
+            }
+        }
+        val prevHttp = swapSessionHttp(host.session, recordingHttp)
+        val prevAgentId = setSessionAgentId(host.session, UUID.fromString("00000000-0000-4000-8000-000000000099"))
+        try {
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+            setSessionCapabilities(host.session, mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch-inv"))
+            setSessionInventory(
+                host.session,
+                sampleInventoryState(
+                    outfitAItems = emptyList(),
+                    loaded = setOf(rootId, cofId, myOutfitsId, outfitBId),
+                ),
+            )
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitLookbookSheet(
+                            host = host,
+                            onClose = {},
+                            embeddedInSheet = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Expanding an unloaded folder offline stays in loading state with no error banner.
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_expand_$outfitAId").performClick()
+            composeRule.waitForIdle()
+
+            assertTrue("Offline expand in Lookbook must not attempt a network fetch", requestedBodies.isEmpty())
+            composeRule.onNodeWithTag("lookbook_outfit_contents_error_$outfitAId").assertDoesNotExist()
+            composeRule.onNodeWithTag("outfit_lookbook_status_banner").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("lookbook_outfit_contents_loading_$outfitAId").assertIsDisplayed()
+
+            // Reconnecting automatically loads the expanded outfit folder.
+            composeRule.runOnUiThread {
+                setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                outfitAId in host.session.inventory.value.loaded
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("lookbook_outfit_contents_loading_$outfitAId").assertDoesNotExist()
+            composeRule.onNodeWithTag("lookbook_outfit_contents_error_$outfitAId").assertDoesNotExist()
+        } finally {
+            val _ = setSessionAgentId(host.session, prevAgentId)
+            val _ = swapSessionHttp(host.session, prevHttp)
+            setSessionCapabilities(host.session, emptyMap())
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
     }
 
     @Test
@@ -693,6 +972,330 @@ class SavedOutfitRefreshAndReloadRobolectricTest {
             val _ = setSessionCircuit(host.session, prevCircuit)
             dummyCircuit.close()
             dummyCircuitScope.cancel()
+            val _ = setSessionAgentId(host.session, prevAgentId)
+            val _ = swapSessionHttp(host.session, prevHttp)
+            setSessionCapabilities(host.session, emptyMap())
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
+    }
+
+    private fun multiOutfitInventoryState(
+        outfitFolders: List<InventoryFolder>,
+        loaded: Set<UUID> = setOf(rootId, cofId, myOutfitsId),
+    ): InventoryState {
+        val root = InventoryFolder(rootId, UUID(0, 0), "My Inventory", 8, 1)
+        val cof = InventoryFolder(cofId, rootId, "Current Outfit", 46, 1)
+        val myOutfits = InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1)
+        val folders = buildMap {
+            put(rootId, root)
+            put(cofId, cof)
+            put(myOutfitsId, myOutfits)
+            for (folder in outfitFolders) {
+                put(folder.id, folder)
+            }
+        }
+        return InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = mapOf(
+                rootId to listOf(jacketTarget, bootsTarget),
+                cofId to emptyList(),
+            ),
+            loaded = loaded,
+        )
+    }
+
+    private fun multiFolderDescendentsResponse(
+        folders: List<Map<String, Any>>,
+    ): HttpResponse = HttpResponse(200, Llsd.toXml(mapOf("folders" to folders)).toByteArray())
+
+    @Test
+    fun prefetchCompletesAllSavedOutfitFoldersAcrossIncrementalLoadedEmissions() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val outfitFolders = (1..10).map { idx ->
+            InventoryFolder(
+                id = UUID.fromString("00000000-0000-4000-8000-0000000008%02d".format(idx)),
+                parentId = myOutfitsId,
+                name = "Outfit %02d".format(idx),
+                typeDefault = 47,
+                version = 1,
+            )
+        }
+        val outfitIds = outfitFolders.map { it.id }
+        val requestedIds = CopyOnWriteArrayList<UUID>()
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val text = body.decodeToString()
+                val targetId = outfitIds.firstOrNull { text.contains(it.toString(), ignoreCase = true) }
+                if (targetId != null) {
+                    val _ = requestedIds.add(targetId)
+                    return emptyFolderDescendentsResponse(targetId)
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        val prevHttp = swapSessionHttp(host.session, fakeHttp)
+        val prevAgentId = setSessionAgentId(host.session, UUID.fromString("00000000-0000-4000-8000-000000000099"))
+        try {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+            setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+            setSessionCapabilities(host.session, mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch-inv"))
+            setSessionInventory(host.session, multiOutfitInventoryState(outfitFolders))
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                val loaded = host.session.inventory.value.loaded
+                outfitIds.all { it in loaded }
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "All 10 saved outfit folders across both prefetch batches must be fetched without self-cancellation",
+                outfitIds.toSet(),
+                requestedIds.toSet(),
+            )
+            assertEquals(
+                "Each unloaded saved outfit folder must be fetched exactly once",
+                outfitIds.size,
+                requestedIds.size,
+            )
+        } finally {
+            val _ = setSessionAgentId(host.session, prevAgentId)
+            val _ = swapSessionHttp(host.session, prevHttp)
+            setSessionCapabilities(host.session, emptyMap())
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    fun disconnectDuringPrefetchCancelsActiveJobWithoutSkippingUnstartedFolders() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val outfitFolders = (1..3).map { idx ->
+            InventoryFolder(
+                id = UUID.fromString("00000000-0000-4000-8000-0000000009%02d".format(idx)),
+                parentId = myOutfitsId,
+                name = "Disconnect Outfit %02d".format(idx),
+                typeDefault = 47,
+                version = 1,
+            )
+        }
+        val folder1 = outfitFolders[0].id
+        val folder2 = outfitFolders[1].id
+        val folder3 = outfitFolders[2].id
+        val outfitIds = outfitFolders.map { it.id }
+
+        val firstFetchStarted = CompletableDeferred<Unit>()
+        val firstFetchGate = CompletableDeferred<HttpResponse>()
+        val firstFetchCancelled = AtomicBoolean(false)
+        val allowImmediateResponses = AtomicBoolean(false)
+        val requestedIds = CopyOnWriteArrayList<UUID>()
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val text = body.decodeToString()
+                val targetId = outfitIds.firstOrNull { text.contains(it.toString(), ignoreCase = true) }
+                    ?: return HttpResponse(404, ByteArray(0))
+                val _ = requestedIds.add(targetId)
+                if (targetId == folder1 && !allowImmediateResponses.get()) {
+                    val _ = firstFetchStarted.complete(Unit)
+                    return try {
+                        firstFetchGate.await()
+                    } catch (e: CancellationException) {
+                        firstFetchCancelled.set(true)
+                        throw e
+                    }
+                }
+                return emptyFolderDescendentsResponse(targetId)
+            }
+        }
+
+        val prevHttp = swapSessionHttp(host.session, fakeHttp)
+        val prevAgentId = setSessionAgentId(host.session, UUID.fromString("00000000-0000-4000-8000-000000000099"))
+        try {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+            setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+            setSessionCapabilities(host.session, mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch-inv"))
+            setSessionInventory(host.session, multiOutfitInventoryState(outfitFolders))
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) { firstFetchStarted.isCompleted }
+
+            // Disconnect while folder 1 is still in flight -> active prefetch job must cancel before folders 2 & 3 start.
+            composeRule.runOnUiThread {
+                setSessionConnectionState(host.session, ConnectionState.RECONNECTING)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) { firstFetchCancelled.get() }
+            composeRule.waitForIdle()
+
+            assertFalse("Folder 2 must not be fetched after disconnect", folder2 in requestedIds)
+            assertFalse("Folder 3 must not be fetched after disconnect", folder3 in requestedIds)
+
+            // Reconnect -> all three folders must be fetched and loaded.
+            allowImmediateResponses.set(true)
+            composeRule.runOnUiThread {
+                setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+            }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                val loaded = host.session.inventory.value.loaded
+                outfitIds.all { it in loaded }
+            }
+            composeRule.waitForIdle()
+
+            assertTrue("Folder 1 must load after reconnect", folder1 in host.session.inventory.value.loaded)
+            assertTrue("Folder 2 must load after reconnect", folder2 in host.session.inventory.value.loaded)
+            assertTrue("Folder 3 must load after reconnect", folder3 in host.session.inventory.value.loaded)
+        } finally {
+            firstFetchGate.cancel()
+            val _ = setSessionAgentId(host.session, prevAgentId)
+            val _ = swapSessionHttp(host.session, prevHttp)
+            setSessionCapabilities(host.session, emptyMap())
+            setSessionConnectionState(host.session, ConnectionState.DISCONNECTED)
+        }
+    }
+
+    @Test
+    fun manualRefreshResetsAttemptedPrefetchIdsAndRetriesFailedFolder() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val outfitA = InventoryFolder(outfitAId, myOutfitsId, "Cyber Streetwear", 47, 1)
+        val outfitB = InventoryFolder(outfitBId, myOutfitsId, "Formal Evening", 47, 1)
+        val outfitFolders = listOf(outfitA, outfitB)
+
+        val failOutfitA = AtomicBoolean(true)
+        val outfitAAttempts = AtomicInteger(0)
+
+        val fakeHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val text = body.decodeToString()
+                if (text.contains(outfitAId.toString(), ignoreCase = true)) {
+                    val _ = outfitAAttempts.incrementAndGet()
+                    return if (failOutfitA.get()) {
+                        HttpResponse(500, ByteArray(0))
+                    } else {
+                        emptyFolderDescendentsResponse(outfitAId)
+                    }
+                }
+                if (text.contains(outfitBId.toString(), ignoreCase = true)) {
+                    return emptyFolderDescendentsResponse(outfitBId)
+                }
+                val refreshFolders = buildList<Map<String, Any>> {
+                    if (text.contains(cofId.toString(), ignoreCase = true)) {
+                        add(
+                            mapOf(
+                                "folder_id" to cofId,
+                                "version" to 1,
+                                "descendents" to 0,
+                                "categories" to emptyList<Any>(),
+                                "items" to emptyList<Any>(),
+                            ),
+                        )
+                    }
+                    if (text.contains(myOutfitsId.toString(), ignoreCase = true)) {
+                        add(
+                            mapOf(
+                                "folder_id" to myOutfitsId,
+                                "version" to 1,
+                                "descendents" to outfitFolders.size,
+                                "categories" to outfitFolders.map { folder ->
+                                    mapOf(
+                                        "category_id" to folder.id,
+                                        "parent_id" to myOutfitsId,
+                                        "name" to folder.name,
+                                        "type_default" to folder.typeDefault,
+                                        "version" to folder.version,
+                                    )
+                                },
+                                "items" to emptyList<Any>(),
+                            ),
+                        )
+                    }
+                }
+                return if (refreshFolders.isNotEmpty()) {
+                    multiFolderDescendentsResponse(refreshFolders)
+                } else {
+                    HttpResponse(404, ByteArray(0))
+                }
+            }
+        }
+
+        val prevHttp = swapSessionHttp(host.session, fakeHttp)
+        val prevAgentId = setSessionAgentId(host.session, UUID.fromString("00000000-0000-4000-8000-000000000099"))
+        try {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_OUTFITS, "saved")
+            setSessionConnectionState(host.session, ConnectionState.CONNECTED)
+            setSessionCapabilities(host.session, mapOf("FetchInventoryDescendents2" to "https://sim.test/fetch-inv"))
+            setSessionInventory(host.session, multiOutfitInventoryState(outfitFolders))
+
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OutfitsAppearanceScreen(host = host)
+                    }
+                }
+            }
+
+            // First pass: outfitA fails (HTTP 500) while outfitB still completes in the same batch.
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                outfitAAttempts.get() >= 1 && outfitBId in host.session.inventory.value.loaded
+            }
+            composeRule.waitForIdle()
+            assertFalse("Failed outfitA must remain unloaded before manual refresh", outfitAId in host.session.inventory.value.loaded)
+            val attemptsBeforeRefresh = outfitAAttempts.get()
+
+            // Allow outfitA to succeed and trigger manual refresh -> attemptedPrefetchOutfitIds clears and retries outfitA.
+            failOutfitA.set(false)
+            val _ = composeRule.onNodeWithTag("outfits_refresh_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                outfitAId in host.session.inventory.value.loaded
+            }
+            composeRule.waitForIdle()
+
+            assertTrue("Manual refresh must retry failed outfitA prefetch", outfitAAttempts.get() > attemptsBeforeRefresh)
+            assertTrue("outfitA must be loaded after manual refresh retry", outfitAId in host.session.inventory.value.loaded)
+        } finally {
             val _ = setSessionAgentId(host.session, prevAgentId)
             val _ = swapSessionHttp(host.session, prevHttp)
             setSessionCapabilities(host.session, emptyMap())

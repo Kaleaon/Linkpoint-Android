@@ -476,6 +476,7 @@ fun AdaptiveSplitCockpitPane(
             }
         },
         modifier = modifier
+            // ui-audio-quiet: Escape key returns focus to 3D viewport without control activation
             .onKeyEvent { event ->
                 if (onReturnFocusToViewport != null &&
                     !toolsMenuExpanded &&

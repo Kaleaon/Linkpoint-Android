@@ -57,12 +57,13 @@
             <trusting group="androidx.tracing"/>
             <trusting group="androidx.webkit"/>
             <trusting group="androidx.work"/>
+            <trusting group="com.google.ai.edge.litert"/>
             <trusting group="com.google.android.gms"/>
             <trusting group="com.google.ar"/>
+            <trusting group="com.google.mediapipe"/>
             <trusting group="^androidx[.]compose($|([.].*))" regex="true"/>
             <trusting group="^androidx[.]wear($|([.].*))" regex="true"/>
             <trusting group="^com[.]android($|([.].*))" regex="true"/>
-            <trusting group="^com[.]google($|([.].*))" regex="true"/>
          </trusted-key>
          <trusted-key id="0F06FF86BEEAF4E71866EE5232EE5355A6BC6E42">
             <trusting group="androidx.activity"/>
