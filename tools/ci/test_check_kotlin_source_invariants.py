@@ -2105,5 +2105,458 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             self.assertNotIn(excluded_rel, registered_paths)
 
 
+class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
+    """Positive & negative synthetic self-tests for promoted UI semantic token rules."""
+
+    def test_hardcoded_color_literals_and_inline_exemption(self) -> None:
+        from ui_semantic_token_invariants import find_hardcoded_color_violations
+
+        bad = (
+            "val a = Color.White\n"
+            "val b = Color.Black\n"
+            "val c = Color(0xFF123456)\n"
+            "// Color.White in comment\n"
+            'val s = "Color.Black in string"\n'
+            "val exempt = Color(0xFFABCDEF) // guardrail-allow-hardcoded-color: chart swatch\n"
+        )
+        hits = find_hardcoded_color_violations(bad, "Sample.kt")
+        self.assertEqual(len(hits), 3)
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:2:", hits[1])
+        self.assertIn("Sample.kt:3:", hits[2])
+
+        # Exempt file is skipped when rel_ui matches exempt_files
+        self.assertEqual(
+            find_hardcoded_color_violations(
+                bad, "Sample.kt", exempt_files=frozenset({"logo/LinkpointLogo.kt"}), rel_ui="logo/LinkpointLogo.kt"
+            ),
+            [],
+        )
+
+    def test_unconditional_rounded_corner_shape_dp(self) -> None:
+        from ui_semantic_token_invariants import find_unconditional_rounded_corner_shape_dp_violations
+
+        bad = (
+            "val s1 = RoundedCornerShape(12.dp)\n"
+            "val s2 = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp)\n"
+            "val ok = RoundedCornerShape(layout.cornerMedium)\n"
+            "// RoundedCornerShape(4.dp)\n"
+        )
+        hits = find_unconditional_rounded_corner_shape_dp_violations(bad, "Sample.kt")
+        self.assertEqual(len(hits), 2)
+        self.assertIn("Sample.kt:1:", hits[0])
+        self.assertIn("Sample.kt:2:", hits[1])
+
+    def test_themed_button_material_small_shape_override(self) -> None:
+        from ui_semantic_token_invariants import find_themed_button_material_small_shape_violations
+
+        bad = "ThemedButton(onClick = {}, shape = MaterialTheme.shapes.small) { Text(\"Go\") }\n"
+        ok = "ThemedButton(onClick = {}) { Text(\"Go\") }\n"
+        self.assertEqual(len(find_themed_button_material_small_shape_violations(bad, "Sample.kt")), 1)
+        self.assertEqual(find_themed_button_material_small_shape_violations(ok, "Sample.kt"), [])
+
+    def test_corner_large_clamp_and_percent_shape(self) -> None:
+        from ui_semantic_token_invariants import find_corner_large_clamp_and_percent_shape_violations
+
+        bad = (
+            "val r = layout.cornerLarge.coerceAtLeast(12.dp)\n"
+            "val s1 = RoundedCornerShape(50)\n"
+            "val s2 = RoundedCornerShape(percent = 50)\n"
+            "val ok = RoundedCornerShape(layout.cornerSmall)\n"
+        )
+        hits = find_corner_large_clamp_and_percent_shape_violations(bad, "Sample.kt")
+        self.assertEqual(len(hits), 3)
+
+    def test_unshaped_modals_and_function_circle_shape(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_function_circle_shape_violations,
+            find_unshaped_modal_violations,
+        )
+
+        bad_modal = (
+            "AlertDialog(onDismissRequest = {}, confirmButton = {})\n"
+            "ModalBottomSheet(onDismissRequest = {}, shape = look.panelShape) {}\n"
+        )
+        hits = find_unshaped_modal_violations(bad_modal, "Modal.kt")
+        self.assertEqual(len(hits), 1)
+        self.assertIn("AlertDialog", hits[0])
+
+        fn_src = (
+            "@Composable\n"
+            "fun ThemedIconButton() {\n"
+            "    Box(modifier = Modifier.clip(CircleShape))\n"
+            "}\n"
+        )
+        fn_hits = find_function_circle_shape_violations(
+            fn_src, "components/ThemedControls.kt", ("fun ThemedIconButton(",), require_functions=True
+        )
+        self.assertEqual(len(fn_hits), 1)
+        self.assertIn("CircleShape", fn_hits[0])
+
+    def test_raw_material3_controls_dropdown_snackbar_surface_border_divider(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_raw_border_stroke_violations,
+            find_raw_divider_violations,
+            find_raw_dropdown_menu_violations,
+            find_raw_material3_control_violations,
+            find_raw_modifier_border_violations,
+            find_raw_snackbar_host_violations,
+            find_raw_surface_violations,
+        )
+
+        self.assertEqual(len(find_raw_material3_control_violations("Button(onClick = {}) {}\n", "Screen.kt")), 1)
+        self.assertEqual(find_raw_material3_control_violations("ThemedButton(onClick = {}) {}\n", "Screen.kt"), [])
+        self.assertEqual(len(find_raw_dropdown_menu_violations("DropdownMenu(expanded = true) {}\n", "Screen.kt")), 1)
+        self.assertEqual(find_raw_dropdown_menu_violations("ThemedDropdownMenu(expanded = true) {}\n", "Screen.kt"), [])
+        self.assertEqual(len(find_raw_snackbar_host_violations("SnackbarHost(hostState = s)\n", "Screen.kt")), 1)
+        self.assertEqual(find_raw_snackbar_host_violations("LinkpointSnackbarHost(hostState = s)\n", "Screen.kt"), [])
+        self.assertEqual(len(find_raw_surface_violations("Surface(modifier = Modifier) {}\n", "Screen.kt")), 1)
+        self.assertEqual(find_raw_surface_violations("ThemedSurface(modifier = Modifier) {}\n", "Screen.kt"), [])
+        self.assertEqual(len(find_raw_border_stroke_violations("val b = BorderStroke(1.dp, cs.outline)\n", "Screen.kt")), 1)
+        self.assertEqual(
+            len(find_raw_modifier_border_violations("Modifier.border(1.dp, cs.outline, shape)\n", "Screen.kt")), 1
+        )
+        self.assertEqual(
+            find_raw_modifier_border_violations("Modifier.border(look.controlBorder, shape)\n", "Screen.kt"), []
+        )
+        self.assertEqual(len(find_raw_divider_violations("HorizontalDivider()\n", "Screen.kt")), 1)
+        self.assertEqual(find_raw_divider_violations("ThemedHorizontalDivider()\n", "Screen.kt"), [])
+
+    def test_safe_area_insets_and_redundant_sheet_insets(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_raw_safe_area_inset_and_redundant_sheet_inset_violations,
+        )
+
+        bad = (
+            "val m = Modifier.navigationBarsPadding()\n"
+            "ThemedBottomSheet(onDismissRequest = {}) {\n"
+            "    Column(modifier = Modifier.imePadding()) {}\n"
+            "}\n"
+        )
+        hits = find_raw_safe_area_inset_and_redundant_sheet_inset_violations(bad, "Sheet.kt", rel_ui="Sheet.kt")
+        self.assertEqual(len(hits), 2)
+
+    def test_mid_alpha_container_fills_and_sub_floor_hud_fills(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_mid_alpha_container_fill_violations,
+            find_sub_floor_hud_surface_fill_violations,
+        )
+
+        mid_bad = (
+            "val c1 = cs.primaryContainer.copy(alpha = 0.45f)\n"
+            "val c2 = cs.secondaryContainer.copy(alpha = 0.5f) // guardrail-allow-container-alpha: verified\n"
+            "val borderColor = cs.primaryContainer.copy(alpha = 0.5f)\n"
+        )
+        self.assertEqual(len(find_mid_alpha_container_fill_violations(mid_bad, "S.kt", allow_inline_exemption=False)), 2)
+        self.assertEqual(len(find_mid_alpha_container_fill_violations(mid_bad, "S.kt", allow_inline_exemption=True)), 1)
+
+        hud_bad = (
+            "val h1 = cs.surfaceContainerHigh.copy(alpha = 0.6f)\n"
+            "val h2 = cs.surface.copy(alpha = hudOverlaySurfaceAlpha)\n"
+            "val ok = cs.hudOverlaySurface(look)\n"
+        )
+        self.assertEqual(len(find_sub_floor_hud_surface_fill_violations(hud_bad, "Hud.kt")), 2)
+
+    def test_live_hud_container_alpha_violations(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_live_hud_container_alpha_violations,
+            is_live_hud_overlay_file,
+        )
+
+        self.assertTrue(is_live_hud_overlay_file("WorldHudTopOverlay.kt"))
+        self.assertFalse(is_live_hud_overlay_file("components/WorldHudHelper.kt"))
+
+        bad = (
+            "Box(modifier = Modifier.alpha(0.5f)) {}\n"
+            "Box(modifier = Modifier.alpha(1f)) {}\n"
+        )
+        hits = find_live_hud_container_alpha_violations(bad, "WorldHudTopOverlay.kt")
+        self.assertEqual(len(hits), 1)
+
+    def test_elevation_spacing_padding_and_typography_rules(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_density_adoption_violations,
+            find_hardcoded_font_size_violations,
+            find_hardcoded_monospace_violations,
+            find_literal_spaced_by_violations,
+            find_non_zero_literal_elevation_assignment_violations,
+            find_non_zero_shadow_elevation_literal_violations,
+            find_non_zero_tonal_elevation_literal_violations,
+            find_zero_content_padding_violations,
+        )
+
+        self.assertEqual(len(find_non_zero_shadow_elevation_literal_violations("shadowElevation = 4.dp\n", "S.kt")), 1)
+        self.assertEqual(find_non_zero_shadow_elevation_literal_violations("shadowElevation = 0.dp\n", "S.kt"), [])
+        self.assertEqual(len(find_non_zero_tonal_elevation_literal_violations("tonalElevation = 2.dp\n", "S.kt")), 1)
+        self.assertEqual(len(find_non_zero_literal_elevation_assignment_violations("shadowElevation = 3.dp\n", "S.kt")), 1)
+
+        self.assertEqual(len(find_density_adoption_violations("Row(Arrangement.spacedBy(8.dp)) {}\n", "S.kt")), 1)
+        self.assertEqual(
+            find_density_adoption_violations("val d = densityTokens\nRow(Arrangement.spacedBy(d.listSpacing)) {}\n", "S.kt"),
+            [],
+        )
+        self.assertEqual(len(find_literal_spaced_by_violations("Arrangement.spacedBy(12.dp)\n", "S.kt")), 1)
+        self.assertEqual(
+            find_literal_spaced_by_violations(
+                "Arrangement.spacedBy(12.dp) // guardrail-allow-literal-spacing: fixed grid\n", "S.kt"
+            ),
+            [],
+        )
+        self.assertEqual(len(find_zero_content_padding_violations("contentPadding = PaddingValues(0.dp)\n", "S.kt")), 1)
+        self.assertEqual(
+            find_zero_content_padding_violations(
+                "contentPadding = PaddingValues(0.dp) // guardrail-allow-zero-padding: flush\n", "S.kt"
+            ),
+            [],
+        )
+        self.assertEqual(len(find_hardcoded_monospace_violations("fontFamily = FontFamily.Monospace\n", "S.kt")), 1)
+        self.assertEqual(len(find_hardcoded_font_size_violations("fontSize = 14.sp\n", "S.kt")), 1)
+        self.assertEqual(
+            find_hardcoded_font_size_violations(
+                "fontSize = 14.sp // guardrail-allow-hardcoded-font-size: badge glyph\n", "S.kt"
+            ),
+            [],
+        )
+
+    def test_lcars_and_font_weight_and_module_isolation_rules(self) -> None:
+        from ui_semantic_token_invariants import (
+            collect_lcars_branch_lines,
+            find_excessive_font_weight_violations,
+            find_lcars_isolation_import_violations,
+            find_look_resolver_raw_color_black_violations,
+            find_module_lcars_reference_violations,
+        )
+
+        lcars_src = (
+            "when (pack) {\n"
+            "    NavChrome.LCARS_SPLIT_FRAME -> {\n"
+            "        val shape = RoundedCornerShape(999.dp)\n"
+            "        Text(fontWeight = FontWeight.ExtraBold)\n"
+            "    }\n"
+            "}\n"
+        )
+        branch_lines = collect_lcars_branch_lines(lcars_src)
+        self.assertTrue(len(branch_lines) >= 2)
+        self.assertEqual(len(find_excessive_font_weight_violations(branch_lines, "Pack.kt")), 1)
+
+        self.assertEqual(len(find_look_resolver_raw_color_black_violations("val bg = Color.Black\n", "LookResolver.kt")), 1)
+        self.assertEqual(
+            len(find_lcars_isolation_import_violations("import app.linkpoint.core.Foo\n", "LcarsPrimitives.kt")), 1
+        )
+        self.assertEqual(
+            find_lcars_isolation_import_violations(
+                "import app.linkpoint.core.ViewerSession\n",
+                "ShellChromePrimitives.kt",
+                allowed_core_imports=frozenset({"app.linkpoint.core.ViewerSession"}),
+            ),
+            [],
+        )
+        self.assertEqual(
+            len(find_module_lcars_reference_violations("val x = \"lcars\"\n// lcars in comment\n", "core/Foo.kt")), 1
+        )
+
+    def test_adaptive_layout_font_scale_nav_chrome_borders_pipboy_and_modal_rules(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_fixed_chunked_two_grid_violations,
+            find_fixed_height_modifier_violations,
+            find_fixed_size_text_container_violations,
+            find_low_alpha_outline_variant_border_violations,
+            find_low_alpha_semantic_border_violations,
+            find_non_exhaustive_nav_chrome_when_violations,
+            find_raw_font_scale_violations,
+            find_root_panel_surface_override_violations,
+            find_themed_button_on_container_low_alpha_text_violations,
+            find_unclamped_pipboy_low_alpha_strokes,
+            find_unweighted_max_height_scrollable_in_non_scrollable_modal_violations,
+            find_viewport_overlay_violations,
+        )
+
+        self.assertEqual(len(find_fixed_height_modifier_violations("Modifier.height(48.dp)\n", "DesktopChrome.kt")), 1)
+        self.assertEqual(find_fixed_height_modifier_violations("Modifier.height(1.dp)\n", "DesktopChrome.kt"), [])
+        self.assertEqual(
+            len(find_fixed_size_text_container_violations("Box(modifier = Modifier.size(32.dp)) { Text(\"A\") }\n", "S.kt")),
+            1,
+        )
+        self.assertEqual(len(find_raw_font_scale_violations("val fs = LocalDensity.current.fontScale\n", "S.kt")), 1)
+        self.assertEqual(
+            len(
+                find_non_exhaustive_nav_chrome_when_violations(
+                    "when (chrome) {\n    NavChrome.LCARS -> 1\n    else -> 2\n}\n", "S.kt"
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_viewport_overlay_violations(
+                    "Box {}\n",
+                    "LookCompareOverlay.kt",
+                    rel_ui="LookCompareOverlay.kt",
+                    guarded_overlays=("LookCompareOverlay.kt",),
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(find_low_alpha_outline_variant_border_violations("border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f))\n", "S.kt")),
+            1,
+        )
+        self.assertEqual(
+            len(find_low_alpha_semantic_border_violations("border = BorderStroke(1.dp, cs.primary.copy(alpha = 0.35f))\n", "S.kt")),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_unclamped_pipboy_low_alpha_strokes(
+                    "val borderColor = cs.primary.copy(alpha = 0.2f)\n",
+                    "PipBoyHud.kt",
+                    rel_ui="PipBoyHud.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_root_panel_surface_override_violations(
+                    "ThemedSurface(role = ThemedSurfaceRole.PANEL, shape = look.cardShape) {}\n",
+                    "WardrobeHygieneDrawer.kt",
+                    require_panel_role=True,
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_themed_button_on_container_low_alpha_text_violations(
+                    "ThemedButton(onClick = {}) {\n    Text(\"x\", color = cs.onPrimaryContainer.copy(alpha = 0.6f))\n}\n",
+                    "S.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(
+            len(
+                find_unweighted_max_height_scrollable_in_non_scrollable_modal_violations(
+                    "ThemedDialog(scrollableBody = false) {\n"
+                    "    LazyColumn(modifier = Modifier.heightIn(max = 200.dp)) { item { Text(\"a\") } }\n"
+                    "    ThemedButton(onClick = {}) {}\n"
+                    "}\n",
+                    "S.kt",
+                )
+            ),
+            1,
+        )
+        self.assertEqual(len(find_fixed_chunked_two_grid_violations("items.chunked(2).forEach {}\n", "S.kt")), 1)
+
+    def test_studio_and_cast_regression_patterns_rejected_by_check_repo(self) -> None:
+        """Introducing patterns from CastControls/TerrainSculptStudio/MaterialEditorDialog/SwatchTray fails check_repo."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (ui_dir / "NewStudioPanel.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "@Composable\n"
+                "fun NewStudioPanel() {\n"
+                "    Surface(border = BorderStroke(1.dp, cs.outlineVariant.copy(alpha = 0.4f))) {\n"
+                "        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {\n"
+                "            HorizontalDivider()\n"
+                "        }\n"
+                "    }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            violations, _, _ = check_repo(root)
+            self.assertGreaterEqual(len(violations), 4)
+            self.assertTrue(any("raw Surface(" in v for v in violations))
+            self.assertTrue(any("raw BorderStroke(" in v for v in violations))
+            self.assertTrue(any("Arrangement.spacedBy" in v for v in violations))
+            self.assertTrue(any("HorizontalDivider" in v for v in violations))
+
+    def test_tracked_live_regression_budget_ratchet_behavior(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiTokenExemptionManifest,
+            check_ui_semantic_token_invariants,
+        )
+
+        def _minimal_manifest(budgets: dict[str, int]) -> UiTokenExemptionManifest:
+            return UiTokenExemptionManifest(
+                schema_version=1,
+                inline_exemption_markers={},
+                raw_black_white_exempt_files=frozenset(),
+                raw_dialog_exempt_files=frozenset(),
+                raw_dropdown_menu_exempt_files=frozenset(),
+                raw_material3_control_exempt_files=frozenset(),
+                raw_snackbar_host_exempt_files=frozenset(),
+                core_chrome_wrapper_files=frozenset(),
+                core_divider_wrapper_files=frozenset(),
+                raw_font_scale_allowed_files=frozenset(),
+                docked_sheet_and_canonical_shell_files=(),
+                canonical_theme_registry_files=frozenset(),
+                shell_chrome_allowed_core_imports=frozenset(),
+                motion_tokens_allowed_world_imports=frozenset(),
+                desktop_chrome_adaptive_height_files=(),
+                viewport_overlay_guarded_files=(),
+                viewport_overlay_tokens_file="ViewportOverlayTokens.kt",
+                pip_boy_audited_shared_files=frozenset(),
+                raw_disabled_modifier_alpha_exempt_files=frozenset(),
+                self_tinted_semantic_fill_helper_exempt_files=frozenset(),
+                verified_container_alpha_exemption_files=frozenset(),
+                decorative_or_glass_gated_surface_fill_counts={},
+                tracked_live_regression_budgets=budgets,
+            )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/TrackedScreen.kt"
+            src_one = "fun Tracked() {\n    Surface() {}\n}\n"
+            src_two = "fun Tracked() {\n    Surface() {}\n    Surface() {}\n}\n"
+
+            # Exact match suppresses pre-existing tracked debt
+            m_exact = _minimal_manifest({rel: 1})
+            self.assertEqual(
+                check_ui_semantic_token_invariants(
+                    root, {"TrackedScreen.kt": src_one}, m_exact, strict_manifest_checks=False
+                ),
+                [],
+            )
+
+            # Growth fails immediately with summary + violations
+            growth = check_ui_semantic_token_invariants(
+                root, {"TrackedScreen.kt": src_two}, m_exact, strict_manifest_checks=False
+            )
+            self.assertTrue(any("budget exceeded (1 -> 2)" in v for v in growth))
+
+            # Stale budget (actual < expected) fails when strict_manifest_checks=True
+            m_stale = _minimal_manifest({rel: 2})
+            stale = check_ui_semantic_token_invariants(
+                root, {"TrackedScreen.kt": src_one}, m_stale, strict_manifest_checks=True
+            )
+            self.assertTrue(any("stale tracked_live_regression_budgets entry" in v for v in stale))
+
+            # Unlisted file is strictly zero-allowlist
+            unlisted = check_ui_semantic_token_invariants(
+                root, {"TrackedScreen.kt": src_one, "OtherScreen.kt": src_one}, m_exact, strict_manifest_checks=False
+            )
+            self.assertEqual(len(unlisted), 1)
+            self.assertIn("OtherScreen.kt:2:", unlisted[0])
+
+    def test_repo_manifest_is_valid_and_all_listed_files_exist(self) -> None:
+        from ui_semantic_token_invariants import (
+            UI_KOTLIN_REL_PATH,
+            UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+            load_ui_token_exemption_manifest,
+        )
+
+        repo_root = Path(__file__).resolve().parents[2]
+        manifest, errors = load_ui_token_exemption_manifest(repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH)
+        self.assertEqual(errors, [])
+        self.assertEqual(manifest.schema_version, 1)
+        for rel_path in manifest.tracked_live_regression_budgets:
+            self.assertTrue((repo_root / rel_path).is_file(), f"Missing tracked budget file: {rel_path}")
+        for rel_ui in manifest.core_chrome_wrapper_files | manifest.verified_container_alpha_exemption_files:
+            self.assertTrue((repo_root / UI_KOTLIN_REL_PATH / rel_ui).is_file(), f"Missing UI file: {rel_ui}")
+
+
 if __name__ == "__main__":
     unittest.main()
