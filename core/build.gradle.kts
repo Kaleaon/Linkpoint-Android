@@ -91,40 +91,22 @@ tasks.named<Jar>("jar") {
     from(mcpSchema.output)
 }
 
-configurations.named("apiElements") {
-    outgoing.variants.matching { it.name == "classes" }.configureEach {
-        // Kotlin-only source set: its java classes dir is never created
-        // (compileMcpSchemaJava is NO-SOURCE) and AGP fails walking a
-        // missing runtime-classpath directory, so publish only the
-        // kotlin classes dir.
-        mcpSchema.output.classesDirs
-            .filter { it.path.replace('\\', '/').contains("/classes/kotlin/") }
-            .forEach { classesDir ->
-                artifact(classesDir) {
-                    type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
-                    builtBy(mcpSchema.classesTaskName)
-                }
-            }
-    }
-}
+// Publish the actual Kotlin-only schema output. Filtering classesDirs by path
+// can silently drop the schema if the Kotlin compilation output is relocated.
+val compileMcpSchemaKotlin =
+    tasks.named<org.jetbrains.kotlin.gradle.tasks.KotlinJvmCompile>("compileMcpSchemaKotlin")
+val mcpSchemaKotlinClasses = compileMcpSchemaKotlin.flatMap { it.destinationDirectory }
 
-// Android consumers dex the runtimeElements classes variant, not the jar:
-// without this, mcpSchema classes (McpAccessScope et al.) compile but are
-// missing from the APK and crash on first class load.
-configurations.named("runtimeElements") {
-    outgoing.variants.matching { it.name == "classes" }.configureEach {
-        // Kotlin-only source set: its java classes dir is never created
-        // (compileMcpSchemaJava is NO-SOURCE) and AGP fails walking a
-        // missing runtime-classpath directory, so publish only the
-        // kotlin classes dir.
-        mcpSchema.output.classesDirs
-            .filter { it.path.replace('\\', '/').contains("/classes/kotlin/") }
-            .forEach { classesDir ->
-                artifact(classesDir) {
-                    type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
-                    builtBy(mcpSchema.classesTaskName)
-                }
+// Android consumers may dex the unjarred runtime classes variant. Keep the
+// schema in each classes variant while preserving its explicit directory type.
+listOf("apiElements", "runtimeElements").forEach { elements ->
+    configurations.named(elements) {
+        outgoing.variants.matching { it.name == "classes" }.configureEach {
+            artifact(mcpSchemaKotlinClasses) {
+                type = ArtifactTypeDefinition.JVM_CLASS_DIRECTORY
+                builtBy(compileMcpSchemaKotlin)
             }
+        }
     }
 }
 
