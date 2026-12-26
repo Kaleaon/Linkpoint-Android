@@ -159,6 +159,12 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+            kotlin_file_size_allowlist_path = root / "tools/ci/kotlin_file_size_allowlist.txt"
+            kotlin_file_size_allowlist_path.write_text(
+                "# Stub kotlin file size allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
             raw_icons_allowlist_dir = root / "tools/ci/raw_material_icons_allowlist"
             if raw_icons_allowlist_dir.exists():
                 shutil.rmtree(raw_icons_allowlist_dir)
