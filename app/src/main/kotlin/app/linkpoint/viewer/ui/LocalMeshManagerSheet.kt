@@ -559,6 +559,7 @@ internal fun LocalMeshManagerSheet(
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetTitle = stringResource(R.string.world_local_mesh_title)
+    val density = LocalLinkpointLook.current.densityTokens
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -574,11 +575,11 @@ internal fun LocalMeshManagerSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = density.screenPadding, vertical = density.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             // Header
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
                 Text(
                     text = sheetTitle,
                     style = MaterialTheme.typography.titleLarge,
@@ -598,7 +599,7 @@ internal fun LocalMeshManagerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
             ) {
                 ThemedChip(
                     selected = targetMode == LocalMeshTargetMode.SELECTED_PRIM,
@@ -636,7 +637,7 @@ internal fun LocalMeshManagerSheet(
             if (targetMode == LocalMeshTargetMode.WORN_ATTACHMENT && wornAttachments.size > 1) {
                 LinkpointHorizontalScrollStrip(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
                     for (attachment in wornAttachments) {
                         ThemedChip(
@@ -688,7 +689,7 @@ internal fun LocalMeshManagerSheet(
             // Action bar: + Add Mesh + Auto-Reload switch
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
@@ -810,7 +811,7 @@ internal fun LocalMeshManagerSheet(
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .testTag("local_mesh_list"),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 if (entries.isEmpty()) {
                     item(key = "empty_state") {
@@ -822,8 +823,8 @@ internal fun LocalMeshManagerSheet(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    .padding(density.screenPadding),
+                                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Icon(
@@ -973,6 +974,7 @@ private fun LocalMeshEntryCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val ctx = LocalContext.current
+    val density = LocalLinkpointLook.current.densityTokens
     val highTris = entry.lodTriangleCounts[MeshLodTier.HIGH] ?: 0
     val formattedTris = LocaleFormatters.formatInteger(highTris)
     val statsLine = if (entry.isRigged) {
@@ -993,13 +995,13 @@ private fun LocalMeshEntryCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             // Card header: icon badge + filename + stats
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
@@ -1018,10 +1020,10 @@ private fun LocalMeshEntryCard(
                 }
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
                 ) {
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
@@ -1055,7 +1057,7 @@ private fun LocalMeshEntryCard(
             // 4 Interactive LOD chips: High | Med | Low | Lowest
             LinkpointHorizontalScrollStrip(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
             ) {
                 for (tier in MeshLodTier.entries) {
                     val hasCustom = tier in entry.lodCustomFileNames
@@ -1115,7 +1117,7 @@ private fun LocalMeshEntryCard(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(density.microSpacing))
                     Text(
                         text = stringResource(R.string.world_local_mesh_reload_action),
                         maxLines = 1,
@@ -1135,7 +1137,7 @@ private fun LocalMeshEntryCard(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(density.microSpacing))
                     Text(
                         text = stringResource(R.string.world_local_mesh_upload_action),
                         maxLines = 1,
@@ -1155,7 +1157,7 @@ private fun LocalMeshEntryCard(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(density.microSpacing))
                     Text(
                         text = stringResource(R.string.world_local_mesh_remove_action),
                         maxLines = 1,

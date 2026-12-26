@@ -16,17 +16,16 @@ import app.linkpoint.core.scene.LocalMeshRegistry
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
 class LocalMeshManagerSheetComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -86,7 +85,7 @@ class LocalMeshManagerSheetComposeRobolectricTest {
         )
 
         composeRule.setContent {
-            LinkpointTheme {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
                 LocalMeshManagerSheet(
                     entries = listOf(riggedEntry, staticEntry),
                     bindings = bindings,

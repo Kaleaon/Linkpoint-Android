@@ -275,7 +275,7 @@ internal fun BuildStudioShapeTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
             ) {
                 Text(
                     text = stringResource(R.string.world_local_mesh_title),
@@ -292,8 +292,8 @@ internal fun BuildStudioShapeTab(
                     color = cs.onSurfaceVariant,
                 )
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
                 ) {
                     ThemedButton(
                         onClick = { showLocalMeshManager = true },
