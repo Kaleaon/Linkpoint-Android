@@ -4893,6 +4893,8 @@
     <string name="world_terrain_sculpt_close_cd">Geländeformung schließen</string>
     <string name="world_terrain_sculpt_elevation_unknown">Höhe —</string>
     <string name="world_terrain_sculpt_elevation_z">Höhe %1$s m</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">Tupfen anwenden</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">Mitten-Z messen</string>
     <string name="world_terrain_sculpt_mode_camera">Kamera</string>
     <string name="world_terrain_sculpt_mode_sculpt">Formen</string>
     <string name="world_terrain_sculpt_open_3d_button">Im 3D-Ansichtsfenster formen</string>

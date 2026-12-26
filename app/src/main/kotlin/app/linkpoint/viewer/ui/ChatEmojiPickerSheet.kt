@@ -125,6 +125,7 @@ internal fun ChatEmojiPickerSheet(
         modifier = Modifier.testTag("chat_emoji_picker_sheet"),
     ) {
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val isCompactHeight = rememberWindowHeightDp() < 480.dp
         val searchAndTabsHeader: @Composable ColumnScope.() -> Unit = {
             // Search input
             ThemedTextField(
@@ -312,17 +313,22 @@ internal fun ChatEmojiPickerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = density.cardPadding, vertical = density.compactSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    .padding(
+                        horizontal = density.cardPadding,
+                        vertical = if (isCompactHeight) 0.dp else density.compactSpacing,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(
+                    if (isCompactHeight) density.microSpacing else density.listSpacing,
+                ),
             ) {
                 searchAndTabsHeader()
                 emojiGrid(Modifier.fillMaxWidth())
             }
         } else {
             ViewportBoundedSheetBody(
-                modifier = Modifier.padding(vertical = density.compactSpacing),
+                modifier = Modifier.padding(vertical = if (isCompactHeight) 0.dp else density.compactSpacing),
                 horizontalPadding = density.cardPadding,
-                verticalSpacing = density.listSpacing,
+                verticalSpacing = if (isCompactHeight) density.microSpacing else density.listSpacing,
                 header = searchAndTabsHeader,
                 body = { _ ->
                     emojiGrid(

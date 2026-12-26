@@ -236,6 +236,7 @@ fun RegionDebugConsoleSheet(
     val monoStyle = MaterialTheme.typography.bodySmall.copy(
         fontFamily = look.monoFontFamily,
     )
+    val isCompactViewport = rememberIsCompactViewport()
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -372,7 +373,10 @@ fun RegionDebugConsoleSheet(
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                    .padding(
+                        horizontal = density.listSpacing,
+                        vertical = if (isCompactViewport) density.microSpacing else density.compactSpacing,
+                    ),
             ) {
                 val useCompactTwoRowFooter = rememberShouldUseCompactHeaderLayout(
                     containerWidth = maxWidth,
