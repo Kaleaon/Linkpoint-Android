@@ -140,7 +140,13 @@ class MotionAndFrozenListAccessibilityTest {
         val worldStrings = resolveAppLocaleCatalogFile("src/main/res/values/strings_world.xml").readText()
         assertTrue(worldStrings.contains(">Freeze order<"))
 
-        val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val peopleSrc = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertTrue(peopleSrc.contains("R.string.social_radar_freeze_order"))
         assertTrue(peopleSrc.contains("radar_toggle_freeze_order"))
         assertTrue(peopleSrc.contains("onFocusChanged"))

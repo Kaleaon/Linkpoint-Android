@@ -313,7 +313,13 @@ class MapRadarLogoAccessibilityTest {
         assertEquals(2, keyActivated)
 
         // Verify clickable resident & radar object rows carry Role.Button and selected state in PeopleScreens.kt
-        val peopleSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val peopleSource = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it").readText() }
         assertEquals(
             "FriendsScreen, RadarScreen avatar, and RadarScreen object clickable rows should specify role = Role.Button",
             3,

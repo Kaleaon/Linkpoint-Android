@@ -409,6 +409,7 @@
     <string name="core_notice_rlva_environment_restricted">Restricción de RLVa activa: no se pueden cambiar los ajustes de entorno</string>
     <string name="core_notice_rlva_flying_restricted">Restricción de RLVa activa: volar está desactivado</string>
     <string name="core_notice_rlva_ground_sitting_restricted">Sentarse en el suelo está bloqueado por restricciones de RLVa.</string>
+    <string name="core_notice_rlva_im_restricted">Restricción de RLVa activa: los mensajes instantáneos están bloqueados</string>
     <string name="core_notice_rlva_outfit_restricted">Cambiar de atuendo está bloqueado por restricciones de RLVa.</string>
     <string name="core_notice_rlva_public_chat_restricted">Restricción de RLVa activa: el chat público está bloqueado</string>
     <string name="core_notice_rlva_remove_wearable_restricted">Quitar %1$s está bloqueado por restricciones de RLVa.</string>
@@ -2813,6 +2814,10 @@
     <string name="transactions_receipt_copy">Copiar recibo</string>
     <string name="transactions_receipt_counterparty">Contraparte: %1$s</string>
     <string name="transactions_receipt_details">Detalles: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">Saldo posterior</string>
+    <string name="transactions_receipt_label_details">Detalles</string>
+    <string name="transactions_receipt_label_status">Estado</string>
+    <string name="transactions_receipt_label_timestamp">Marca de tiempo</string>
     <string name="transactions_receipt_status">Estado: %1$s</string>
     <string name="transactions_receipt_timestamp">Marca de tiempo: %1$s</string>
     <string name="transactions_receipt_title">Recibo de transacción</string>

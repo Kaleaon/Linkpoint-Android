@@ -88,9 +88,12 @@ jobs:
         uses: ./.github/actions/setup-gradle-config-cache
         with:
           scope: benchmarks
-          key-version: v3
+          key-version: v4
+          key-suffix: ${{ github.run_id }}-${{ github.run_attempt }}
+          task-signature: ":core:benchmarkTest :world:benchmarkTest :viewer-data:benchmarkTest :media-audio:benchmarkTest :app:benchmarkTest :app:benchmarkNativeJ2k :app:benchmarkNativeTexcomp :app:benchmarkNativeVorbis -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
 
       - name: Run core, world, viewer-data, media-audio, app JVM, and host native benchmark suites
@@ -392,5 +395,6 @@ jobs:
         with:
           path: |
             .gradle/configuration-cache
+            build-logic/build
             ~/.gradle/caches/*/dependencies-accessors
           key: ${{ steps.restore-config-cache.outputs.cache-key }}
