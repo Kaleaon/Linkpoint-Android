@@ -41,6 +41,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
@@ -621,7 +622,11 @@ data class ThemedControlStateTokens(
                 hoveredBorderColor = hoveredBorderColor,
                 pressedBorderColor = pressedBorderColor,
                 draggedBorderColor = draggedBorderColor,
-                dragElevationDelta = DRAG_ELEVATION_DELTA,
+                dragElevationDelta = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
+                    0.dp
+                } else {
+                    DRAG_ELEVATION_DELTA
+                },
                 disabledAlpha = resolvedDisabledAlpha,
                 highContrast = highContrast,
             )
