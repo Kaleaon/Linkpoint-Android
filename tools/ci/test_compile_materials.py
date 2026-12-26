@@ -371,6 +371,20 @@ class CompileMaterialsScriptTest(unittest.TestCase):
                 self.assertNotIn("//!ifdef", content, f"Unexpanded //!ifdef left in {mat_path.name}")
                 self.assertNotIn("//!endif", content, f"Unexpanded //!endif left in {mat_path.name}")
 
+            # The unlit particle/prim consumers must not expand lit-only caustics
+            # or material fields; actual matc rejects these undeclared symbols.
+            for name in ("particle", "particle_add", "particle_multiply", "particle_screen",
+                         "prim", "prim_mask", "prim_blend", "prim_blend_2pass",
+                         "prim_instanced", "prim_mask_instanced", "prim_blend_instanced", "prim_blend_2pass_instanced"):
+                expanded = (out_dir / f"{name}.filamat").read_text(encoding="utf-8")
+                self.assertIn("float D = pow(0.98, l * kd);", expanded, name)
+                for forbidden in ("materialParams.uAmblitLightDir", "material.emissive", "postAdd"):
+                    self.assertNotIn(forbidden, expanded, name)
+            lit = (out_dir / "prim_lit.filamat").read_text(encoding="utf-8")
+            self.assertIn("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));", lit)
+            self.assertIn("postAdd *= spectralTint;", lit)
+            self.assertIn("uUnderwaterCausticsStrength > 0.001", lit)
+
             for low_name in ("prim_lit_low", "prim_lit_mask_low"):
                 low_content = (out_dir / f"{low_name}.filamat").read_text(encoding="utf-8")
                 self.assertIn("quality : low", low_content, f"{low_name} must declare quality : low")

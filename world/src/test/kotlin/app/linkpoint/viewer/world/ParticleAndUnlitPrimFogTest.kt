@@ -37,6 +37,10 @@ class ParticleAndUnlitPrimFogTest {
         "prim_mask.mat",
         "prim_blend.mat",
         "prim_blend_2pass.mat",
+        "prim_instanced.mat",
+        "prim_mask_instanced.mat",
+        "prim_blend_instanced.mat",
+        "prim_blend_2pass_instanced.mat",
     )
 
     private val expectedFogUniformTypes = mapOf(
@@ -82,7 +86,7 @@ class ParticleAndUnlitPrimFogTest {
             assertTrue("$name must include pbr_water_fog_params.glsl", raw.contains("//!include pbr_water_fog_params.glsl"))
             assertTrue("$name must include pbr_aerial_fog_params.glsl", raw.contains("//!include pbr_aerial_fog_params.glsl"))
             assertTrue("$name must include pbr_aerial_fog.glsl", raw.contains("//!include pbr_aerial_fog.glsl"))
-            assertTrue("$name must include pbr_water_fog.glsl", raw.contains("//!include pbr_water_fog.glsl"))
+            assertTrue("$name must include pbr_water_fog_unlit.glsl", raw.contains("//!include pbr_water_fog_unlit.glsl"))
 
             val parsed = MatFileParser.parse(expandedMat(name))
             val byName = parsed.parameters.associateBy { it.name }
@@ -97,6 +101,10 @@ class ParticleAndUnlitPrimFogTest {
             )
 
             val fragment = parsed.fragmentCode
+            assertTrue("$name must keep scalar water transmittance", fragment.contains("float D = pow(0.98, l * kd);"))
+            assertFalse("$name must not read lit-only amblit uniforms", fragment.contains("materialParams.uAmblitLightDir"))
+            assertFalse("$name must not write lit-only emissive", fragment.contains("material.emissive"))
+            assertFalse("$name must not modify lit-only postAdd", fragment.contains("postAdd"))
             val worldPosIdx = fragment.indexOf("vec3 fragPos = getWorldPosition();")
             assertTrue("$name must read getWorldPosition()", worldPosIdx >= 0)
             assertTrue(
@@ -146,7 +154,7 @@ class ParticleAndUnlitPrimFogTest {
             assertTrue("$name must include pbr_water_fog_params.glsl", raw.contains("//!include pbr_water_fog_params.glsl"))
             assertTrue("$name must include pbr_aerial_fog_params.glsl", raw.contains("//!include pbr_aerial_fog_params.glsl"))
             assertTrue("$name must include pbr_aerial_fog.glsl", raw.contains("//!include pbr_aerial_fog.glsl"))
-            assertTrue("$name must include pbr_water_fog.glsl", raw.contains("//!include pbr_water_fog.glsl"))
+            assertTrue("$name must include pbr_water_fog_unlit.glsl", raw.contains("//!include pbr_water_fog_unlit.glsl"))
             assertFalse(
                 "$name must replace duplicated inline waterFog() with shared includes",
                 raw.contains("vec3 waterFog("),
@@ -165,6 +173,10 @@ class ParticleAndUnlitPrimFogTest {
             )
 
             val fragment = parsed.fragmentCode
+            assertTrue("$name must keep scalar water transmittance", fragment.contains("float D = pow(0.98, l * kd);"))
+            assertFalse("$name must not read lit-only amblit uniforms", fragment.contains("materialParams.uAmblitLightDir"))
+            assertFalse("$name must not write lit-only emissive", fragment.contains("material.emissive"))
+            assertFalse("$name must not modify lit-only postAdd", fragment.contains("postAdd"))
             val finalColorIdx = fragment.indexOf("vec3 finalColor = c.rgb * light + c.rgb * materialParams.uGlow + emissive;")
             val aerialIdx = fragment.indexOf("finalColor = mix(finalColor, fogColor, fogFactor);")
             val waterIdx = fragment.indexOf("finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;")

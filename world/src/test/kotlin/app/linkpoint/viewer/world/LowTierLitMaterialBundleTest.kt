@@ -96,7 +96,7 @@ class LowTierLitMaterialBundleTest {
             IblDiffuseShBindingLogic.PARAM_SH3,
         )
 
-        for (fileName in listOf("prim_lit_low.mat", "prim_lit_mask_low.mat", "terrain_low.mat")) {
+        for (fileName in listOf("prim_lit_low.mat", "prim_lit_mask_low.mat", "terrain_low.mat", "prim_lit_low_instanced.mat", "prim_lit_mask_low_instanced.mat")) {
             val expanded = expandMat(fileName)
             val parsed = MatFileParser.parse(expanded)
             assertEquals("$fileName must declare quality : low", "low", parsed.quality)
@@ -117,7 +117,7 @@ class LowTierLitMaterialBundleTest {
             terrainLowParsed.parameters.firstOrNull { it.name == "uComposition" }?.precision,
         )
 
-        for (fileName in listOf("prim_lit_low.mat", "prim_lit_mask_low.mat")) {
+        for (fileName in listOf("prim_lit_low.mat", "prim_lit_mask_low.mat", "prim_lit_low_instanced.mat", "prim_lit_mask_low_instanced.mat")) {
             val expanded = expandMat(fileName)
             val parsed = MatFileParser.parse(expanded)
             val paramNames = parsed.parameters.map { it.name }.toSet()
@@ -136,7 +136,7 @@ class LowTierLitMaterialBundleTest {
         }
 
         // High-tier shaders remain intact with all high-tier features.
-        for (fileName in listOf("prim_lit.mat", "prim_lit_mask.mat", "terrain.mat")) {
+        for (fileName in listOf("prim_lit.mat", "prim_lit_mask.mat", "terrain.mat", "prim_lit_instanced.mat", "prim_lit_mask_instanced.mat")) {
             val parsed = MatFileParser.parse(expandMat(fileName))
             assertEquals("$fileName must keep default material quality", "default", parsed.quality)
             assertEquals("$fileName must keep reflections : screenspace", "screenspace", parsed.reflections)
@@ -158,7 +158,7 @@ class LowTierLitMaterialBundleTest {
         )
         val sh12 = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT) { 0.5f }
 
-        for (fileName in listOf("prim_lit_low.mat", "prim_lit_mask_low.mat")) {
+        for (fileName in listOf("prim_lit_low.mat", "prim_lit_mask_low.mat", "prim_lit_low_instanced.mat", "prim_lit_mask_low_instanced.mat")) {
             val paramNames = MatFileParser.parse(expandMat(fileName)).parameters.map { it.name }.toSet()
 
             val probeCaps = LocalBoxProbeBindingLogic.BoxProbeParamCaps.resolve { it in paramNames }
