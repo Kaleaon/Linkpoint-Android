@@ -69,7 +69,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
-import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.ViewerSession
@@ -192,85 +191,6 @@ fun CrtScanlineOverlay(
                 }
             },
     )
-}
-
-private val PIPBOY_RAIL_HEADER_LABEL_HEIGHT = 28.dp
-private val PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT = 168.dp
-
-/**
- * Fixed vertical chrome budget passed from [PipBoyConsoleShell] to [ScrollableShellRail] so
- * [computeFitRailMetrics] accounts for the font-scaled `PIP-OS` label, divider rules, extra
- * `Column` gaps, conditional 48dp [ShellCompactRailHeaderSection], and font-scaled
- * [PipBoyRailTelemetryBlock].
- */
-@Immutable
-internal data class PipBoyRailChromeBudget(
-    val baseHeaderHeight: Dp,
-    val minHeaderHeight: Dp,
-    val extraFixedHeight: Dp,
-)
-
-internal fun resolvePipBoyRailChromeBudget(
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dockTelemetryInRail: Boolean,
-    dividerThickness: Dp,
-    fontScale: Float = 1f,
-): PipBoyRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
-    val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
-    val headerLabelHeight = PIPBOY_RAIL_HEADER_LABEL_HEIGHT * safeFontScale
-    val telemetryFixedHeight = if (dockTelemetryInRail) {
-        PIPBOY_RAIL_TELEMETRY_BLOCK_HEIGHT * safeFontScale + safeDivider + safeGap * 2
-    } else {
-        0.dp
-    }
-    return if (mergeHeaderIntoRail) {
-        val mergedHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + headerLabelHeight
-        PipBoyRailChromeBudget(
-            baseHeaderHeight = mergedHeaderHeight,
-            minHeaderHeight = mergedHeaderHeight,
-            extraFixedHeight = safeDivider * 2 + safeGap * 3 + telemetryFixedHeight,
-        )
-    } else {
-        PipBoyRailChromeBudget(
-            baseHeaderHeight = headerLabelHeight,
-            minHeaderHeight = headerLabelHeight,
-            extraFixedHeight = safeDivider + safeGap + telemetryFixedHeight,
-        )
-    }
-}
-
-internal fun shouldDockPipBoyTelemetryInRail(
-    useStartRail: Boolean,
-    availableRailHeight: Dp,
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dividerThickness: Dp,
-    fontScale: Float = 1f,
-    itemCount: Int = NavDestination.ALL_ITEMS.size,
-): Boolean {
-    if (!useStartRail) return false
-    if (!availableRailHeight.isSpecified || !availableRailHeight.isFinite) return true
-    val dockedBudget = resolvePipBoyRailChromeBudget(
-        baseGap = baseGap,
-        mergeHeaderIntoRail = mergeHeaderIntoRail,
-        dockTelemetryInRail = true,
-        dividerThickness = dividerThickness,
-        fontScale = fontScale,
-    )
-    val metrics = computeFitRailMetrics(
-        availableHeight = availableRailHeight,
-        itemCount = itemCount,
-        baseItemHeight = 48.dp,
-        baseHeaderHeight = dockedBudget.baseHeaderHeight,
-        baseGap = baseGap,
-        minHeaderHeight = dockedBudget.minHeaderHeight,
-        extraFixedHeight = dockedBudget.extraFixedHeight,
-        fontScale = fontScale,
-    )
-    return !metrics.requiresScroll
 }
 
 /**
