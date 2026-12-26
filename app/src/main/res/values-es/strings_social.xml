@@ -533,6 +533,13 @@
     <string name="notif_offer_lure_fallback">Ofreció un teletransporte</string>
     <string name="notif_offer_teleport_request">Solicitud de teletransporte de %1$s: %2$s</string>
     <string name="notif_offer_teleport_request_fallback">Solicitó un teletransporte</string>
+    <string name="notif_payment_paid">%1$s pagados a %2$s</string>
+    <string name="notif_payment_paid_detail">%1$s pagados a %2$s — %3$s</string>
+    <string name="notif_payment_received">%1$s recibidos de %2$s</string>
+    <string name="notif_payment_received_detail">%1$s recibidos de %2$s — %3$s</string>
+    <string name="notif_payment_system">Actualización de pago (%1$s)</string>
+    <string name="notif_payment_system_detail">Actualización de pago (%1$s) — %2$s</string>
+    <string name="notif_payment_system_fallback">Actualización de pago</string>
     <plurals name="notif_pending_alerts_count">
         <item quantity="one">%1$d alerta pendiente</item>
         <item quantity="many">%1$d alertas pendientes</item>
@@ -1902,7 +1909,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT listo</string>
     <string name="social_voice_chat_bar_mode_speaking">Hablando</string>
     <string name="social_voice_hardware_ptt_headset_hook">Botón de auriculares</string>
-    <string name="social_voice_hardware_ptt_hint">Activo durante la voz espacial cuando Pulsar para hablar está activado. El otro botón de volumen conserva el volumen normal del sistema.</string>
+    <string name="social_voice_hardware_ptt_hint">Activo durante la voz espacial cuando Pulsar para hablar está activado. El botón de auriculares funciona en segundo plano; Bajar volumen y Subir volumen funcionan solo en primer plano, y el otro botón de volumen conserva el volumen normal del sistema.</string>
     <string name="social_voice_hardware_ptt_off">Desactivado</string>
     <string name="social_voice_hardware_ptt_title">Botón físico de PTT</string>
     <string name="social_voice_hardware_ptt_volume_down">Bajar volumen</string>
