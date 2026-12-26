@@ -742,10 +742,13 @@ class LocalUiSoundsTest {
         assertEquals(queriesAfterFirst, bridgeQueries.get())
         assertEquals(1, pool.playCalls.size)
 
-        // After 35 ms window elapses, tick queries policy on entry and re-checks before SoundPool play.
+        // After the 35 ms window elapses, dispatch checks policy before queueing playback.
         now = 1_035L
         sounds.playInteraction(UiInteractionSound.SLIDER_DETENT, NavChrome.PIP_BOY)
         assertEquals(queriesAfterFirst + 1, bridgeQueries.get())
+        assertEquals(1, pool.playCalls.size)
+
+        // Queued playback rechecks policy before emitting the second cue.
         scope.runCurrent()
         assertEquals(queriesAfterFirst + 2, bridgeQueries.get())
         assertEquals(2, pool.playCalls.size)
@@ -2823,6 +2826,82 @@ class LocalUiSoundsTest {
         assertEquals(listOf(UiSoundEffect.TELEPORT), playedEffects)
 
         sounds.release()
+    }
+
+    @Test
+    fun `cold replay remains invalidatable during tone lookup and never opens a new window`() = withTempDir { dir ->
+        for (scenario in listOf("stop", "replace", "cold again", "expired")) {
+            val dispatcher = StandardTestDispatcher()
+            val testScope = TestScope(dispatcher)
+            val tasks = ArrayList<Runnable>()
+            val policyGate = SystemAudioPolicyGate(
+                SystemAudioPolicyGate.AndroidPolicyBridge(
+                    audioModeProvider = { AudioManager.MODE_NORMAL },
+                    ringerModeProvider = { AudioManager.RINGER_MODE_NORMAL },
+                    interruptionFilterProvider = { NotificationManager.INTERRUPTION_FILTER_ALL },
+                    soundEffectsEnabledProvider = { true },
+                    clockMs = { testScope.testScheduler.currentTime },
+                    ttlMs = 2_000L,
+                    refreshExecutor = Executor { runnable ->
+                        val _ = tasks.add(runnable)
+                    },
+                    sdkInt = Build.VERSION_CODES.S,
+                ),
+            )
+            val coordinator = UiAudioPolicyCoordinator(
+                policyGate = policyGate,
+                audioFocusCoordinator = AppAudioFocusCoordinator(FakeSystemAudioBridge()),
+                isAppInForeground = { true },
+                isVoiceActive = { false },
+            )
+            val effects = mutableListOf<UiSoundEffect>()
+            var lookups = 0
+            var elapsedOffsetMs = 0L
+            lateinit var sounds: LocalUiSounds
+            sounds = LocalUiSounds(
+                scope = testScope,
+                settings = MutableStateFlow(AudioSettings(uiSoundsOn = true, uiSoundsVolume = 0.8f)),
+                cacheDir = dir,
+                policyCoordinator = coordinator,
+                clockMs = { testScope.testScheduler.currentTime + elapsedOffsetMs },
+                ioDispatcher = dispatcher,
+                eventSink = { effect, _ -> effects += effect },
+                notificationToneProvider = {
+                    lookups++
+                    if (lookups == 2) {
+                        when (scenario) {
+                            "stop" -> sounds.stop()
+                            "replace" -> {
+                                val _ = sounds.play(UiSoundEffect.TELEPORT, userInitiated = true)
+                            }
+                            "cold again" -> policyGate.invalidateCachedState()
+                            "expired" -> elapsedOffsetMs = LocalUiSounds.DEFAULT_COLD_START_REPLAY_WINDOW_MS + 1L
+                        }
+                    }
+                    null
+                },
+            )
+            try {
+                assertTrue(sounds.play(UiSoundEffect.IM_RECEIVED))
+                testScope.runCurrent()
+                assertEquals(1, tasks.size)
+                testScope.advanceTimeBy(100L)
+                tasks.removeAt(0).run()
+                testScope.runCurrent()
+                // A second policy refresh may happen, but the old cue must not replay again.
+                for (task in tasks.toList()) task.run()
+                testScope.runCurrent()
+                assertEquals(scenario, 2, lookups)
+                assertEquals(
+                    scenario,
+                    if (scenario == "replace") listOf(UiSoundEffect.TELEPORT) else emptyList<UiSoundEffect>(),
+                    effects,
+                )
+            } finally {
+                sounds.release()
+                testScope.runCurrent()
+            }
+        }
     }
 
     @Test

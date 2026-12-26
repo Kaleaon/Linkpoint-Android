@@ -2201,6 +2201,9 @@ class ViewportVideoRecorder constructor(
     private val pendingFaultCleanups = ArrayList<PendingFaultCleanup>()
     private val hasPendingFaultCleanup = AtomicBoolean(false)
     private var swapChainDestroying: Boolean = false
+    // A failed native video teardown invalidates subsequent native cleanup for this recorder.
+    // Keep this latched even after activeSwapChain is cleared or the encoder reaches IDLE.
+    private var swapChainTeardownFailed: Boolean = false
 
     @Volatile var activeResolution: VideoResolution = VideoResolution.defaultForTier(deviceTier)
         private set
@@ -2417,6 +2420,18 @@ class ViewportVideoRecorder constructor(
         if (!beginTransition()) return false
         val priorSwapChainDestroyed = destroyActiveSwapChainOnFilamentThread(flushAfter = true)
         drainPendingFaultResources(runSynchronously = true, releaseSurface = priorSwapChainDestroyed)
+        if (!priorSwapChainDestroyed) {
+            val message = WorldHostBridge.getString(appContext, fallbackErrorKey)
+            stateMachine.markFailed(message, VideoStopReason.ENCODER_ERROR)
+            _state.update { cur ->
+                cur.copy(
+                    state = VideoRecordingState.ERROR,
+                    lastStopReason = VideoStopReason.ENCODER_ERROR,
+                    errorMessage = message,
+                )
+            }
+            return false
+        }
         val effectiveResolution = VideoResolution.clampForTier(resolution, deviceTier)
         val effectiveBitrateBps = bitrateBps.coerceIn(MIN_BITRATE_BPS, effectiveResolution.bitrateBps)
         val effectiveFps = minOf(framePacer.targetFps, effectiveResolution.maxFps)
@@ -2598,6 +2613,9 @@ class ViewportVideoRecorder constructor(
                     val sessionSwapChainDestroyed = runCatching {
                         session.swapChain.destroy(flushAfter = true)
                     }.getOrDefault(false)
+                    if (!sessionSwapChainDestroyed) {
+                        synchronized(resourceLock) { swapChainTeardownFailed = true }
+                    }
                     val _ = runCatching { session.codec.stop() }
                     val _ = runCatching { session.codec.release() }
                     session.audioCodec?.let { ac ->
@@ -3052,7 +3070,7 @@ class ViewportVideoRecorder constructor(
                 abandonActiveSwapChainOnFilamentThread()
                 return false
             }
-            return true
+            return synchronized(resourceLock) { !swapChainTeardownFailed && !swapChainDestroying }
         }
         pendingAutoStopReason.set(null)
 
@@ -3193,6 +3211,7 @@ class ViewportVideoRecorder constructor(
 
     private fun abandonActiveSwapChainOnFilamentThread() {
         synchronized(resourceLock) {
+            swapChainTeardownFailed = true
             activeSwapChain = null
             activeResources?.allowSurfaceRelease = false
             for (item in pendingFaultCleanups) {
@@ -3203,6 +3222,7 @@ class ViewportVideoRecorder constructor(
 
     private fun destroyActiveSwapChainOnFilamentThread(flushAfter: Boolean): Boolean {
         val sc = synchronized(resourceLock) {
+            if (swapChainTeardownFailed || swapChainDestroying) return false
             val current = activeSwapChain ?: return true
             activeSwapChain = null
             swapChainDestroying = true
@@ -3215,6 +3235,7 @@ class ViewportVideoRecorder constructor(
         } finally {
             synchronized(resourceLock) {
                 if (!destroyed) {
+                    swapChainTeardownFailed = true
                     activeResources?.allowSurfaceRelease = false
                     for (item in pendingFaultCleanups) {
                         item.resources.allowSurfaceRelease = false

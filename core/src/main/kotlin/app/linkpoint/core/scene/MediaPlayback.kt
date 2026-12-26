@@ -275,7 +275,7 @@ object ObjectMediaPlayback {
         if (uri.port != -1 && uri.port !in 1..65535) return null
         val scheme = rawScheme.lowercase(Locale.ROOT)
         val port = effectivePort(scheme, uri.port)
-        val normalizedPath = uri.normalize().rawPath?.ifEmpty { "/" } ?: "/"
+        val normalizedPath = normalizeNavigationPath(uri.rawPath?.ifEmpty { "/" } ?: "/")
         val pathWithQuery = uri.rawQuery?.let { "$normalizedPath?$it" } ?: normalizedPath
         return ParsedCandidateUrl(
             scheme = scheme,
@@ -283,6 +283,27 @@ object ObjectMediaPlayback {
             port = port,
             pathWithQuery = pathWithQuery,
         )
+    }
+
+    /**
+     * Match the path WebView will actually navigate to. Browsers recognize percent-escaped dot
+     * segments and preserve empty segments (successive slashes); URI.normalize() does neither.
+     * Keep all other escapes and the query intact.
+     */
+    private fun normalizeNavigationPath(rawPath: String): String {
+        val segments = rawPath.removePrefix("/").split('/')
+        val normalized = mutableListOf<String>()
+        for ((index, segment) in segments.withIndex()) {
+            when (segment.replace("%2e", ".", ignoreCase = true)) {
+                "." -> if (index == segments.lastIndex) normalized.add("")
+                ".." -> {
+                    normalized.removeLastOrNull()
+                    if (index == segments.lastIndex) normalized.add("")
+                }
+                else -> normalized.add(segment)
+            }
+        }
+        return "/" + normalized.joinToString("/")
     }
 
     private fun parseWhitelistPattern(rawPattern: String): ParsedWhitelistPattern? {

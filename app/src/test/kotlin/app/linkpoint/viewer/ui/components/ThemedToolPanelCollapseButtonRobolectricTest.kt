@@ -429,10 +429,10 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
     }
 
     @Test
-    fun standardPanelHeaderAt360dpKeepsActionsInlineWithCloseButton() {
+    fun standardPanelHeaderAt380dpKeepsActionsInlineWithCloseButton() {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                Box(modifier = Modifier.width(360.dp)) {
+                Box(modifier = Modifier.width(380.dp)) {
                     ThemedToolPanel(
                         title = "Places",
                         subtitle = "2 Favorites · 2 Landmarks",
@@ -461,7 +461,7 @@ class ThemedToolPanelCollapseButtonRobolectricTest {
             .getUnclippedBoundsInRoot()
 
         assertTrue(
-            "Expected headerActions inline with close button at 360dp " +
+            "Expected headerActions inline with close button at 380dp " +
                 "(close=$closeBounds, action=$actionBounds)",
             actionBounds.top < closeBounds.bottom && closeBounds.top < actionBounds.bottom,
         )

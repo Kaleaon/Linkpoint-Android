@@ -2219,13 +2219,9 @@ private fun Messages(
                         }
                     },
                     title = {
-                        Text(
-                            text = openName,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.linkpointHeading(),
-                        )
+                        val imContactSetState by host.contactSetState.collectAsStateWithLifecycle()
+                        val imKnownNames by host.session.knownNames.collectAsStateWithLifecycle()
+                        ImHeaderTitleWithContactContext(id, openName, imContactSetState, imKnownNames, blocked)
                     },
                     primaryAction = AdaptiveActionItem(
                         label = stringResource(R.string.chat_inline_search_open_cd),

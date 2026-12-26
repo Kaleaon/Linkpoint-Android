@@ -737,13 +737,16 @@ internal fun shouldUsePipBoyTwoRowTelemetryGrid(
 
 @Composable
 private fun collectPipBoyCoordinates(session: ViewerSession): String {
+    val initialCoordinates = remember(session) {
+        formatPipBoyCoordinates(session.agentPosition.value)
+    }
     val coordinatesFlow = remember(session) {
         session.agentPosition
             .map(::formatPipBoyCoordinates)
             .distinctUntilChanged()
     }
     val coordinates by coordinatesFlow.collectAsStateWithLifecycle(
-        initialValue = formatPipBoyCoordinates(session.agentPosition.value),
+        initialValue = initialCoordinates,
     )
     return coordinates
 }
@@ -1134,45 +1137,6 @@ internal enum class StargateChevronSector(
             NavDestination.OBJECTS, NavDestination.TRANSACTIONS -> OPERATIONS
             NavDestination.MUTE_LIST, NavDestination.MORE -> COMMAND
         }
-    }
-}
-
-private val STARGATE_RAIL_HEADER_LABEL_HEIGHT = 20.dp
-private val STARGATE_RAIL_UNMERGED_BASE_HEADER_HEIGHT = 44.dp
-
-/**
- * Fixed vertical chrome budget passed from [StargateCommandShell] to [ScrollableShellRail] so
- * [computeFitRailMetrics] accounts for the `SGC` label, horizontal divider(s), uncounted `Column`
- * gaps, and, when compact landscape mode merges the top bar into the rail, the 48dp
- * [ShellCompactRailHeaderSection].
- */
-@Immutable
-internal data class StargateRailChromeBudget(
-    val baseHeaderHeight: Dp,
-    val minHeaderHeight: Dp,
-    val extraFixedHeight: Dp,
-)
-
-internal fun resolveStargateRailChromeBudget(
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dividerThickness: Dp,
-): StargateRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
-    return if (mergeHeaderIntoRail) {
-        val mergedHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + STARGATE_RAIL_HEADER_LABEL_HEIGHT
-        StargateRailChromeBudget(
-            baseHeaderHeight = mergedHeaderHeight,
-            minHeaderHeight = mergedHeaderHeight,
-            extraFixedHeight = safeDivider * 2 + safeGap * 3,
-        )
-    } else {
-        StargateRailChromeBudget(
-            baseHeaderHeight = STARGATE_RAIL_UNMERGED_BASE_HEADER_HEIGHT,
-            minHeaderHeight = STARGATE_RAIL_HEADER_LABEL_HEIGHT,
-            extraFixedHeight = safeDivider + safeGap,
-        )
     }
 }
 
@@ -1668,42 +1632,6 @@ internal fun resolveStargateTabChromeColors(
 }
 
 internal val LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET: Dp = 10.dp
-
-/**
- * Explicit vertical chrome budget for [LiquidGlassShell]'s floating start rail so
- * [computeFitRailMetrics] accounts for the conditional 48dp [ShellCompactRailHeaderSection],
- * divider thickness, and extra `Column` gap when the top header is merged into the rail.
- */
-@Immutable
-internal data class LiquidGlassRailChromeBudget(
-    val baseHeaderHeight: Dp,
-    val minHeaderHeight: Dp,
-    val extraFixedHeight: Dp,
-)
-
-internal fun resolveLiquidGlassRailChromeBudget(
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dividerThickness: Dp,
-): LiquidGlassRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
-    return if (mergeHeaderIntoRail) {
-        // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
-        // extraFixedHeight adds the divider thickness and its 1 remaining uncounted Column gap.
-        LiquidGlassRailChromeBudget(
-            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-            extraFixedHeight = safeDivider + safeGap,
-        )
-    } else {
-        LiquidGlassRailChromeBudget(
-            baseHeaderHeight = 0.dp,
-            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
-            extraFixedHeight = 0.dp,
-        )
-    }
-}
 
 /**
  * Resolves a WCAG 2.2 AA non-text contrast (>= 3.0:1) divider color for [LiquidGlassShell]'s
@@ -2281,44 +2209,6 @@ internal fun resolveM3ExpressiveScrolledTopBarColor(
     colorScheme.surfaceContainer
 } else {
     colorScheme.surfaceContainerHigh
-}
-
-private val M3_EXPRESSIVE_RAIL_BASE_EXTRA_FIXED_HEIGHT = 4.dp
-
-/**
- * Fixed vertical chrome budget passed from [M3ExpressiveShell] to [AdaptiveM3NavigationRail] so
- * [computeFitRailMetrics] accounts for the conditional 48dp [ShellCompactRailHeaderSection],
- * [ThemedHorizontalDivider], and extra `Column` gap when the top header merges into the rail.
- */
-@Immutable
-internal data class M3ExpressiveRailChromeBudget(
-    val baseHeaderHeight: Dp,
-    val minHeaderHeight: Dp,
-    val extraFixedHeight: Dp,
-)
-
-internal fun resolveM3ExpressiveRailChromeBudget(
-    baseGap: Dp,
-    mergeHeaderIntoRail: Boolean,
-    dividerThickness: Dp,
-): M3ExpressiveRailChromeBudget {
-    val safeGap = baseGap.coerceAtLeast(0.dp)
-    val safeDivider = dividerThickness.coerceAtLeast(0.dp)
-    return if (mergeHeaderIntoRail) {
-        // baseHeaderHeight accounts for the 48dp ShellCompactRailHeaderSection trigger and 1 Column gap;
-        // extraFixedHeight adds the baseline buffer, divider thickness, and the 1 remaining uncounted Column gap.
-        M3ExpressiveRailChromeBudget(
-            baseHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-            minHeaderHeight = SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
-            extraFixedHeight = M3_EXPRESSIVE_RAIL_BASE_EXTRA_FIXED_HEIGHT + safeDivider + safeGap,
-        )
-    } else {
-        M3ExpressiveRailChromeBudget(
-            baseHeaderHeight = 0.dp,
-            minHeaderHeight = SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
-            extraFixedHeight = M3_EXPRESSIVE_RAIL_BASE_EXTRA_FIXED_HEIGHT,
-        )
-    }
 }
 
 /**

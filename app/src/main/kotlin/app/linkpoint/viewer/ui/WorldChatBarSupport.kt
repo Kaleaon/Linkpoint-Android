@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPack
@@ -33,6 +34,14 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.ui.components.MacAquaGelStyle
 import app.linkpoint.viewer.ui.components.macAquaGelSpecularPeak
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
+
+/**
+ * A single auto-fading nearby local chat line queued for the collapsed `WorldChatBar` overlay.
+ */
+internal data class NearbyChatToastItem(
+    val entry: ChatEntry,
+    val expiresAtMs: Long,
+)
 
 /**
  * Pure visibility gate for the auto-fading nearby chat overlay strip.

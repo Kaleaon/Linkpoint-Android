@@ -332,10 +332,10 @@ internal fun WorldObjectBudgetXRayHudChip(
 @Composable
 internal fun ParcelBudgetInspectorSheet(
     host: ViewerHost,
+    modifier: Modifier = Modifier,
     onFocusObject: ((ParcelBudgetObjectRow) -> Unit)? = null,
     onInspectObject: ((ParcelBudgetObjectRow) -> Unit)? = null,
     onClose: () -> Unit = {},
-    modifier: Modifier = Modifier,
 ) {
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
@@ -684,32 +684,29 @@ internal fun ParcelBudgetInspectorContent(
         }
 
         // 3D Budget X-Ray toggle + Refresh
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                onClick = { onToggleXRay(!xrayEnabled) },
-                variant = if (xrayEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .weight(1f)
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_budget_xray_toggle"),
-            ) {
-                Text(stringResource(R.string.world_parcel_budget_xray_toggle))
-            }
-            ThemedButton(
-                onClick = onRefresh,
-                enabled = isConnected,
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("parcel_budget_refresh_button"),
-            ) {
-                Text(stringResource(R.string.world_parcel_budget_refresh))
-            }
-        }
+        AdaptiveCompactActionRow(
+            spacing = spacing,
+            primaryAction = { buttonModifier ->
+                ThemedButton(
+                    onClick = { onToggleXRay(!xrayEnabled) },
+                    variant = if (xrayEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    checked = xrayEnabled,
+                    modifier = buttonModifier.testTag("parcel_budget_xray_toggle"),
+                ) {
+                    Text(stringResource(R.string.world_parcel_budget_xray_toggle))
+                }
+            },
+            secondaryAction = { buttonModifier ->
+                ThemedButton(
+                    onClick = onRefresh,
+                    enabled = isConnected,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = buttonModifier.testTag("parcel_budget_refresh_button"),
+                ) {
+                    Text(stringResource(R.string.world_parcel_budget_refresh))
+                }
+            },
+        )
 
         // Metric sort tabs
         FlowRow(
@@ -878,6 +875,7 @@ private fun ParcelBudgetObjectRowCard(
                     onClick = onToggleBeacon,
                     enabled = row.worldPos != null || hasActiveBeacon,
                     variant = if (hasActiveBeacon) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
+                    checked = hasActiveBeacon,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("parcel_budget_beacon_${row.localId}"),

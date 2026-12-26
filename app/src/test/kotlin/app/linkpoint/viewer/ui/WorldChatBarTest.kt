@@ -715,7 +715,7 @@ class WorldChatBarTest {
         assertTrue("WorldChatBar must expose world_chat_history_unread_badge tag", chatBar.contains("testTag(\"world_chat_history_unread_badge\")"))
 
         // Verify TalkBack deduplication: NearbyChatOverlayStrip must never attach a live region.
-        val stripStart = chatBar.indexOf("private fun NearbyChatOverlayStrip(")
+        val stripStart = chatBar.indexOf("fun NearbyChatOverlayStrip(")
         val miniFeedStart = chatBar.indexOf("private fun WorldChatMiniFeed(")
         assertTrue("NearbyChatOverlayStrip must exist", stripStart >= 0 && miniFeedStart > stripStart)
         val stripBody = chatBar.substring(stripStart, miniFeedStart)
