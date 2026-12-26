@@ -2213,6 +2213,12 @@
     <string name="render_fallback_dismiss_cd">解职 提交退职通知</string>
     <string name="render_fallback_settings_action">图形设置</string>
     <string name="render_fallback_title">已切换到 OpenGL ES</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="other">宏 %1$s 已完成（%2$d 步）。</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="other">正在录制宏：%1$d / %2$d 步</item>
+    </plurals>
     <string name="service_action_disconnect">断开连接</string>
     <string name="service_action_mute_readout">静音朗读</string>
     <string name="service_action_return">返回</string>

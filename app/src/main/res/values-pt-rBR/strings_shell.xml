@@ -818,7 +818,7 @@
     <string name="offline_outbox_status_failed">Falhou</string>
     <string name="offline_outbox_status_pending">Pendente</string>
     <string name="offline_outbox_status_syncing">Sincronizando…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Edições remotas no mundo entraram em conflito com esta construção.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Edições remotas no mundo entraram em conflito com esta construção. Edite o item ou concilie manualmente.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">As taxas excedem o limite L$ aprovado. Edite o item para aprovar.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">As taxas de envio (L$%1$d) excedem o limite de L$ aprovado. Edite o item na fila para aprovar.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Não foi possível ler o arquivo .pfs na fila.</string>
@@ -1099,7 +1099,7 @@
     </plurals>
     <string name="shell_biometric_launch_failed">Não foi possível iniciar a solicitação biométrica.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
-    <string name="shell_bug_report_a_sanitized_crash_report_is">Envie-o para o ponto final de relatório, questões do GitHub, downloads ou inspecionar detalhes.</string>
+    <string name="shell_bug_report_a_sanitized_crash_report_is">Um relatório de falha higienizado está pronto. Envie-o para o endpoint de relatórios, GitHub Issues, Downloads ou inspecione os detalhes.</string>
     <string name="shell_bug_report_all_count">Todos (%1$d)</string>
     <string name="shell_bug_report_attach_scene_summary">Inclui todos os objetos da região, anexos, faces, filtros de renderização ativos, shaders e anomalias de malha.</string>
     <string name="shell_bug_report_attach_scene_title">Anexar relatório completo da cena 3D</string>
@@ -1139,7 +1139,7 @@
     </plurals>
     <string name="shell_bug_report_compiled_ok_state">Compilado OK</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_action">Limpar o Cache</string>
-    <string name="shell_bug_report_confirm_clear_shader_cache_message">Apaga todos os arquivos de cache .filamat shader móveis compilados, eles serão recompilados na próxima carga de visualização 3D.</string>
+    <string name="shell_bug_report_confirm_clear_shader_cache_message">Exclui todos os arquivos de cache de shader .filamat móveis compilados. Eles serão recompilados no próximo carregamento da visualização 3D.</string>
     <string name="shell_bug_report_confirm_clear_shader_cache_title">Claro, Shader Cache?</string>
     <string name="shell_bug_report_copied_fingerprint">Relatório %1$s copiado para a área de transferência.</string>
     <string name="shell_bug_report_copy_markdown">Copiando Markdown</string>
@@ -1187,7 +1187,7 @@ Região: %4$s · Tema: %5$s/%6$s · Materiais: %7$d</string>
     <string name="shell_bug_report_inspect_stack_trace">Inspecionar rastreamento de pilha higienizado</string>
     <string name="shell_bug_report_inverted_repeat_faces">Faces com repetição TextureEntry invertida: %1$s</string>
     <string name="shell_bug_report_last_upload_error">Último erro de upload: %1$s</string>
-    <string name="shell_bug_report_linkpoint_crashed_during_your_previous">Linkpoint caiu durante sua sessão anterior, senhas, fichas de autenticação, IDs de sessão, URLs de capacidade e IPs públicos foram redigidos automaticamente.</string>
+    <string name="shell_bug_report_linkpoint_crashed_during_your_previous">O Linkpoint travou durante a sua sessão anterior. Senhas, tokens de autenticação, IDs de sessão, URLs de capacidade e IPs públicos foram ocultados automaticamente.</string>
     <plurals name="shell_bug_report_lod_face_s_v_t">
         <item quantity="one">%1$s · LOD %2$s · %3$d face · %4$sv / %5$st</item>
         <item quantity="many">%1$s · LOD %2$s · %3$d faces · %4$sv / %5$st</item>
@@ -1249,7 +1249,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · Cache %2$d KB</string>
     <string name="shell_bug_report_mobile_shaders_title">Shaders Filament móveis (.filamat)</string>
     <string name="shell_bug_report_no_3d_assets_matched_the">Nenhum ativo 3D igualou o filtro ativo (%1$s).</string>
-    <string name="shell_bug_report_no_bug_reports_captured_yet">Qualquer falha de erro, ANR, erro shader ou falha de rede aparecerá aqui automaticamente.</string>
+    <string name="shell_bug_report_no_bug_reports_captured_yet">Nenhum relatório de bug capturado ainda. Qualquer falha, ANR, erro de shader ou falha de rede aparecerá aqui automaticamente.</string>
     <string name="shell_bug_report_no_region">Sem região</string>
     <string name="shell_bug_report_none_loaded">nenhum carregado</string>
     <string name="shell_bug_report_not_now">Agora não.</string>
@@ -1378,7 +1378,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_bug_report_upload_test_blocked">Upload remoto de relatórios de bug desativado no ambiente de teste.</string>
     <string name="shell_bug_report_viewer">Visualizador: %1$s %2$s (%3$s)</string>
-    <string name="shell_bug_report_what_were_you_doing_optional">O que você estava fazendo?</string>
+    <string name="shell_bug_report_what_were_you_doing_optional">O que você estava fazendo? (opcional)</string>
     <string name="shell_cancel_action">Cancelar</string>
     <string name="shell_chrome_audio_off">Áudio desativado</string>
     <string name="shell_chrome_audio_on">Áudio ativado</string>
@@ -1661,7 +1661,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_grid_splash_subtitle">Tela inicial ao vivo da grade e destinos</string>
     <string name="shell_grid_splash_tap_any_destination_or_slurl">Toque em qualquer destino ou SLurl link abaixo para definir sua região de login.</string>
     <string name="shell_grid_splash_tap_visit_this_location_or">Toque em \"Visitar este local\" ou em qualquer link secondlife:// ou hop:// para iniciar lá ao entrar.</string>
-    <string name="shell_grid_splash_this_grid_does_not_publish">Esta grade não publica uma página de splash na web.</string>
+    <string name="shell_grid_splash_this_grid_does_not_publish">Esta grade não publica uma página inicial da web. Verifique a aba Informações da Grade para ver os endpoints ativos.</string>
     <string name="shell_grid_splash_unavailable">Indisponível</string>
     <string name="shell_grid_splash_web_dialog_subtitle">Toque em qualquer link SLurl para selecionar seu local inicial</string>
     <string name="shell_grid_splash_webview_cd">Página inicial de %1$s</string>
@@ -1760,7 +1760,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_login_last_location">Última localização.</string>
     <string name="shell_login_linkpoint_95_grid_sign_in">Linkpoint 95 - Grelha de entrada</string>
     <string name="shell_login_linkpoint_aqua_sign_in">Linkpoint Aqua - Iniciar sessão</string>
-    <string name="shell_login_linkpoint_is_an_open_source">Linkpoint é um visualizador de terceiros de código aberto, não é feito por, afiliado ou endossado pelo Laboratório Linden.</string>
+    <string name="shell_login_linkpoint_is_an_open_source">Linkpoint é um visualizador de terceiros de código aberto. Ele não é feito, afiliado nem endossado pela Linden Lab. Second Life é uma marca registrada da Linden Lab.</string>
     <string name="shell_login_linkpoint_os_sign_in">[ LINKPOINT OS // ENTRAR ]</string>
     <string name="shell_login_liquid_glass_grid_access">Vidro Líquido · Acesso à grade</string>
     <string name="shell_login_local_sim_failed">Falha no simulador local: %1$s</string>
@@ -1870,10 +1870,10 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_mcp_reveal_token">Revelar token</string>
     <string name="shell_mcp_safety_active_cd">Segurança MCP ativa</string>
     <string name="shell_mcp_state_halted">Interrompido</string>
-    <string name="shell_more_a_compact_single_region_opensim">Uma caixa de areia compacta, única região, compatível com o OpenSim, com terreno, objetos, bate-papo local e inventário inicial, nomes de residentes e identidades de inventário são salvos neste dispositivo, depois de iniciar, escolha a região local no dispositivo na tela de login, hospedagem de internet pública, scripts e física não estão disponíveis nesta primeira vez.</string>
+    <string name="shell_more_a_compact_single_region_opensim">Um sandbox compacto de região única compatível com OpenSim, com terreno, objetos, bate-papo local e um inventário inicial. Nomes de residentes e identidades de inventário são salvos neste dispositivo. Após iniciá-lo, escolha Região local no dispositivo na tela de login. Hospedagem pública na internet, scripts e física não estão disponíveis nesta primeira versão.</string>
     <string name="shell_more_access">Acesso</string>
     <string name="shell_more_add_link">Adicionar link</string>
-    <string name="shell_more_add_this_login_url_as">Adicione esta URL de login como uma grade personalizada na visita ao Linkpoint, então use o código de convite como sua senha.</string>
+    <string name="shell_more_add_this_login_url_as">Adicione esta URL de login como uma grade personalizada no Linkpoint visitante e use o código de convite como senha. Qualquer pessoa com o código compartilhado pode escolher um nome de residente. Use apenas Wi-Fi confiável; o tráfego não é criptografado.</string>
     <string name="shell_more_add_to_block_list">Adicionar à lista de blocos</string>
     <string name="shell_more_block">Bloquear</string>
     <string name="shell_more_block_copy_uuid_cd">Copiar UUID %1$s</string>
@@ -1913,7 +1913,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_note">Nota.</string>
     <string name="shell_more_remove">Remova</string>
     <string name="shell_more_return_to_tab">Volte para %1$s.</string>
-    <string name="shell_more_the_share_address_appears_after">O endereço de compartilhamento aparece depois que o servidor começa.</string>
+    <string name="shell_more_the_share_address_appears_after">O endereço de compartilhamento aparece depois que o servidor iniciar. Os visitantes o inserem como uma URL de login de grade personalizada.</string>
     <string name="shell_more_title">Título</string>
     <string name="shell_more_unblock">Destranque.</string>
     <string name="shell_more_username_id_or_address">Nome de usuário, identidade ou endereço</string>
@@ -1961,7 +1961,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_notification_center_show_all">Mostrar tudo</string>
     <string name="shell_notification_center_submit">Submeta-se.</string>
     <string name="shell_notification_center_teleport_now">Teleportar agora</string>
-    <string name="shell_notification_center_this_link_will_open_in">Este link será aberto no seu navegador de dispositivos fora do Linkpoint.</string>
+    <string name="shell_notification_center_this_link_will_open_in">Este link será aberto no navegador do seu dispositivo fora do Linkpoint. Verifique o host antes de continuar.</string>
     <string name="shell_notification_drawer_open_full_screen_cd">Abrir tela completa de avisos</string>
     <string name="shell_notification_hub_empty_im">Nenhum aviso social ou acionável</string>
     <string name="shell_notification_hub_empty_system">Nenhum alerta do sistema</string>
@@ -1986,12 +1986,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Indisponível</string>
     <string name="shell_rail_scroll_down">Rolar a barra de navegação para baixo</string>
     <string name="shell_rail_scroll_up">Rolar a barra de navegação para cima</string>
-    <string name="shell_reconnecting_action_unavailable">Por favor, aguarde até que se conecte.</string>
-    <string name="shell_reconnecting_simulator_notice">Ações simuladoras pausam até se conectarem.</string>
+    <string name="shell_reconnecting_action_unavailable">Reconectando ao simulador. Aguarde até a conexão ser restabelecida.</string>
+    <string name="shell_reconnecting_simulator_notice">Reconectando ao simulador. As ações do simulador ficam pausadas até a conexão ser restabelecida.</string>
     <string name="shell_redo_action">Refazer</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menu da conta (%1$s)</string>
-    <string name="shell_root_an_external_link_requested_an">Uma ligação externa pediu um teletransporte para esta região e coordenadas.</string>
+    <string name="shell_root_an_external_link_requested_an">Um link externo solicitou um teletransporte no mundo para esta região e coordenadas. Confirme para teletransportar agora.</string>
     <string name="shell_root_auto_reply">Resposta automática</string>
     <string name="shell_root_by">Por %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Recolher painel inferior</string>
@@ -2159,7 +2159,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_topbar_teleport_back">Teletransportar de volta</string>
     <string name="shell_topbar_teleport_forward">Teletransportar adiante</string>
     <string name="shell_undo_action">Desfazer</string>
-    <string name="shell_update_available_body">Você está no v%1$s, os novos downloads do projeto do GitHub liberam e instalam sobre este, suas configurações são mantidas.</string>
+    <string name="shell_update_available_body">Você está na v%1$s. A nova versão é baixada dos lançamentos do projeto no GitHub e instalada sobre esta — suas configurações são mantidas.</string>
     <string name="shell_update_available_title">Atualizar disponível</string>
     <string name="shell_update_check_for_updates">Procure por atualizações.</string>
     <string name="shell_update_checking">Verificando as atualizações…</string>

@@ -1770,9 +1770,8 @@ class ViewerHost(
         localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
     ).also { studioLocalAssetStoreRef = it }
 
-    /** Host-scoped Offline Build Studio state and debounced atomic `.pfs` persistence controller. */
-
     private val localTextureController = ViewerHostLocalTextureController(this)
+    val localMeshController = ViewerHostLocalMeshController(this)
 
     val session = ViewerSession(
         capabilityHttp, scope,
@@ -2079,6 +2078,7 @@ class ViewerHost(
         maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
         maxDecodedEntries = memoryBudgetProfile.meshDecodedCacheEntries,
         maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
+        localMeshResolver = session.localMeshes::resolveDecodedMesh,
     )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
@@ -2948,11 +2948,8 @@ class ViewerHost(
         hideLocationProvider = {
             privacyShieldState.value.effectiveHideLocation(rlvaEnabled.value && !session.rlva.canShowLocation())
         },
-        onLiveSetNotificationChanged = { _ ->
-            if (ViewerService.isRunning && !ViewerService.stopPending) {
-                syncForegroundService()
-            }
-        },
+        onLiveSetNotificationChanged = { _ -> if (ViewerService.isRunning && !ViewerService.stopPending) syncForegroundService() },
+        stringResolver = PerformanceDeckStringResolver.forContext(app),
     )
     val performanceDeckState: StateFlow<PerformanceDeckUiState> = performanceDeckController.state
     val rentLeaseStore = RentLeaseStore(
@@ -5252,7 +5249,7 @@ class ViewerHost(
         val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
         val companionCount = companionSessionManager.activeSessionCount()
-        val performanceDeckSummary = performanceDeckController.currentNotificationSummary()
+        val liveSetNotificationState = performanceDeckController.currentNotificationState()
         val privacyPolicy = currentNotificationPrivacyPolicy()
         val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
         if (serviceRunning) {
@@ -5275,8 +5272,8 @@ class ViewerHost(
                     voiceCallLabel = resolvedVoiceCallLabel,
                     clearVoiceCallLabel = resolvedVoiceCallLabel == null,
                     companionCount = companionCount,
-                    performanceDeckStatus = performanceDeckSummary,
-                    clearPerformanceDeckStatus = performanceDeckSummary == null,
+                    liveSetNotificationState = liveSetNotificationState,
+                    clearLiveSetNotificationState = liveSetNotificationState == null,
                     privacyPolicy = privacyPolicy,
                 )
             }
@@ -5307,9 +5304,7 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_HIDE_NAMES, privacyPolicy.hideNames)
             .putExtra(ViewerService.EXTRA_HIDE_LOCATION, privacyPolicy.hideLocation)
             .apply {
-                if (performanceDeckSummary != null) {
-                    putExtra(ViewerService.EXTRA_PERFORMANCE_DECK_STATUS, performanceDeckSummary)
-                }
+                putLiveSetNotificationExtras(liveSetNotificationState)
                 if (resolvedStatus != null) {
                     putExtra(ViewerService.EXTRA_STATUS, resolvedStatus)
                 }
@@ -7351,7 +7346,7 @@ class ViewerHost(
                             }
                         }
                         if (regionChanged) {
-                            clearSessionLocalTextureBindings()
+                            clearSessionLocalPreviewBindings()
                             handlePoseStandRegionChanged()
                         }
                         if (regionHandle != null && regionHandle != 0L) {
@@ -11123,7 +11118,7 @@ class ViewerHost(
         layoutPackController.closeAllInventoryFloaters()
         appearanceDraft.reset(selfId = null, appearance = null)
         appearanceBomPreview.clearAll()
-        clearSessionLocalTextureBindings()
+        clearAllSessionLocalPreviews()
         TerrainComposition.clearNoiseCache()
         WorldPicker.trimMemory(aggressive = true)
     }
@@ -19548,7 +19543,7 @@ class ViewerHost(
 
     // ---- DJ Booth & Club Host Performance Deck -------------------------------------------------
 
-    fun performanceDeckNotificationSummary(): String? = performanceDeckController.currentNotificationSummary()
+    fun performanceDeckNotificationState(): LiveSetNotificationState? = performanceDeckController.currentNotificationState()
 
     fun startPerformanceSet() = performanceDeckController.startSet()
 
@@ -19585,6 +19580,9 @@ class ViewerHost(
     fun playPerformanceBookmarkLocally(bookmark: StreamBookmark): Boolean = performanceDeckController.playBookmarkLocally(bookmark)
 
     fun pushPerformanceBookmarkToParcel(bookmark: StreamBookmark): Boolean = performanceDeckController.pushBookmarkToParcel(bookmark)
+
+    @androidx.annotation.VisibleForTesting
+    fun recordPerformancePaymentNoticesForTesting(notices: List<PaymentNotice>) = performanceDeckController.onSessionPaymentNoticesChanged(activeAccountKey(), notices)
 
     /**
      * Fetches a ZHAO-II / Firestorm AO configuration notecard from inventory, loads its parent
