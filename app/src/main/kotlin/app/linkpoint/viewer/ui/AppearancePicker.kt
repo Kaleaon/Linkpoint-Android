@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
@@ -405,12 +406,13 @@ fun AppearanceBottomSheet(
                 readOutcome.fold(
                     onSuccess = { raw ->
                         val validation = host.importCustomThemeJson(raw)
-                        if (validation.valid && validation.theme != null) {
-                            draftTheme = validation.theme
+                        val importedTheme = validation.theme
+                        if (validation.valid && importedTheme != null) {
+                            draftTheme = importedTheme
                             persistedRevision++
                             errorMessage = null
                             validationErrors = emptyList()
-                            statusMessage = context.getString(R.string.theme_studio_status_imported, validation.theme.name)
+                            statusMessage = context.getString(R.string.theme_studio_status_imported, importedTheme.name)
                         } else {
                             statusMessage = null
                             errorMessage = null
@@ -1308,6 +1310,7 @@ internal fun LiveDesignPreviewCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current
     val previewTypography = remember(activeLayout.key, largeTypeEnabled) {
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
@@ -1318,6 +1321,7 @@ internal fun LiveDesignPreviewCard(
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
@@ -1616,7 +1620,7 @@ internal fun LiveDesignPreviewCard(
                                                                 crtPausedByPowerPolicy ->
                                                                     R.string.settings_appearance_badge_crt_paused
 
-                                                                crtEffectsEnabled ->
+                                                                effectiveCrtEnabled ->
                                                                     R.string.settings_appearance_badge_crt_on
 
                                                                 else -> R.string.settings_appearance_badge_crt_off
@@ -1624,7 +1628,7 @@ internal fun LiveDesignPreviewCard(
                                                         ),
                                                         accent = when {
                                                             crtPausedByPowerPolicy -> lp.warn
-                                                            crtEffectsEnabled -> lp.ok
+                                                            effectiveCrtEnabled -> lp.ok
                                                             else -> cs.onSurfaceVariant
                                                         },
                                                     )
@@ -1710,7 +1714,7 @@ internal fun LiveDesignPreviewCard(
                                     }
                                 }
                             }
-                            if (isPipBoy && crtEffectsEnabled) {
+                            if (isPipBoy && effectiveCrtEnabled) {
                                 CrtScanlineOverlay(
                                     enabled = true,
                                     modifier = Modifier.matchParentSize(),
