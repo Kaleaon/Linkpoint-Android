@@ -618,6 +618,7 @@ internal fun DesktopFloatersHost(
                                 .onFocusChanged { focusState ->
                                     minimisedTrayFocused = focusState.hasFocus
                                 }
+                                .consumeUnconsumedOverlayPointerEvents()
                                 .testTag("desktop_minimised_tray"),
                             horizontalArrangement = Arrangement.spacedBy(listSpacing),
                             verticalAlignment = Alignment.CenterVertically,

@@ -1400,6 +1400,11 @@ class WorldRenderer(
     @Volatile
     internal var viewportTouchSuppressed: Boolean = false
 
+    @Volatile
+    internal var viewportHoverSuppressed: Boolean = false
+
+    internal fun isViewportHoverSuppressed(): Boolean = viewportTouchSuppressed || viewportHoverSuppressed
+
     @Volatile override var onWorldSecondaryPick: ((PickHit) -> Unit)? = null
 
     internal val _hoveredWorldTarget = MutableStateFlow<ViewportHoverTarget?>(null)
@@ -2260,10 +2265,20 @@ class WorldRenderer(
 
     override fun setViewportTouchSuppressed(suppressed: Boolean) {
         viewportTouchSuppressed = suppressed
+        if (suppressed) {
+            clearViewportHover()
+        }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             activeTouchController?.setTouchInputSuppressed(suppressed)
         } else {
             val _ = mainHandler.post { activeTouchController?.setTouchInputSuppressed(viewportTouchSuppressed) }
+        }
+    }
+
+    override fun setViewportHoverSuppressed(suppressed: Boolean) {
+        viewportHoverSuppressed = suppressed
+        if (suppressed) {
+            clearViewportHover()
         }
     }
 
@@ -2597,6 +2612,7 @@ class WorldRenderer(
 
     override fun attach(sv: WorldSurfaceView) = frameLoopDelegate.attach(sv)
     override fun cancelActiveTouchGestures() = frameLoopDelegate.cancelActiveTouchGestures()
+    override fun clearViewportHover() = frameLoopDelegate.clearViewportHover()
     internal fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportTap(hostView, tapX, tapY)
 
     internal fun dispatchViewportDoubleTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportDoubleTap(hostView, tapX, tapY)

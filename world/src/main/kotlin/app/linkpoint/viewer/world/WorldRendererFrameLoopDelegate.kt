@@ -93,6 +93,7 @@ internal class WorldRendererFrameLoopDelegate(
             }
             activeTouchController = touchController
             sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
+            sv.isViewportPointerSuppressedProvider = { isViewportHoverSuppressed() }
             sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
             sv.onMouseHoverExit = { clearViewportHover() }
             sv.setOnTouchListener(touchController)
@@ -111,6 +112,10 @@ internal class WorldRendererFrameLoopDelegate(
 
     private fun dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
         with(host) {
+            if (isViewportHoverSuppressed()) {
+                clearViewportHover()
+                return
+            }
             viewportPicker.dispatchViewportHover(
                 hoverX = hoverX,
                 hoverY = hoverY,
@@ -120,19 +125,34 @@ internal class WorldRendererFrameLoopDelegate(
                 resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
                 postToMainThread = { action -> sv.post(action) },
                 onHoverTarget = { target ->
+                    if (isViewportHoverSuppressed()) {
+                        _hoveredWorldTarget.value = null
+                        if (attachedSurface === sv) {
+                            sv.clearMouseHoverState(notifyExit = false)
+                        }
+                        return@dispatchViewportHover
+                    }
                     _hoveredWorldTarget.value = target
                     if (attachedSurface === sv) {
                         sv.applyHoverPointerIcon(target?.isInteractive == true)
                     }
                 },
+                isHoverSuppressed = { isViewportHoverSuppressed() },
             )
         }
     }
 
-    private fun clearViewportHover() {
+    internal fun clearViewportHover() {
         with(host) {
             viewportPicker.clearHover()
             _hoveredWorldTarget.value = null
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                attachedSurface?.clearMouseHoverState(notifyExit = false)
+            } else {
+                val _ = mainHandler.post {
+                    attachedSurface?.clearMouseHoverState(notifyExit = false)
+                }
+            }
         }
     }
 

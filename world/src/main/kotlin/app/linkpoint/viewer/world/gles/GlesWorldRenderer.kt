@@ -709,6 +709,11 @@ class GlesWorldRenderer(
     @Volatile
     private var viewportTouchSuppressed: Boolean = false
 
+    @Volatile
+    private var viewportHoverSuppressed: Boolean = false
+
+    private fun isViewportHoverSuppressed(): Boolean = viewportTouchSuppressed || viewportHoverSuppressed
+
     @Volatile override var onWorldSecondaryPick: ((PickHit) -> Unit)? = null
 
     private val _hoveredWorldTarget = MutableStateFlow<ViewportHoverTarget?>(null)
@@ -1551,6 +1556,7 @@ class GlesWorldRenderer(
         }
         activeTouchController = touchController
         sv.isPointerGestureActiveProvider = { touchController.isPointerGestureActive }
+        sv.isViewportPointerSuppressedProvider = { isViewportHoverSuppressed() }
         sv.onMouseHover = { x, y, width, height -> dispatchViewportHover(sv, x, y, width, height) }
         sv.onMouseHoverExit = { clearViewportHover() }
         sv.setOnTouchListener(touchController)
@@ -1566,6 +1572,9 @@ class GlesWorldRenderer(
 
     override fun setViewportTouchSuppressed(suppressed: Boolean) {
         viewportTouchSuppressed = suppressed
+        if (suppressed) {
+            clearViewportHover()
+        }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             activeTouchController?.setTouchInputSuppressed(suppressed)
         } else {
@@ -1573,7 +1582,18 @@ class GlesWorldRenderer(
         }
     }
 
+    override fun setViewportHoverSuppressed(suppressed: Boolean) {
+        viewportHoverSuppressed = suppressed
+        if (suppressed) {
+            clearViewportHover()
+        }
+    }
+
     private fun dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
+        if (isViewportHoverSuppressed()) {
+            clearViewportHover()
+            return
+        }
         viewportPicker.dispatchViewportHover(
             hoverX = hoverX,
             hoverY = hoverY,
@@ -1583,17 +1603,32 @@ class GlesWorldRenderer(
             resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
             postToMainThread = { action -> sv.post(action) },
             onHoverTarget = { target ->
+                if (isViewportHoverSuppressed()) {
+                    _hoveredWorldTarget.value = null
+                    if (attachedSurface === sv) {
+                        sv.clearMouseHoverState(notifyExit = false)
+                    }
+                    return@dispatchViewportHover
+                }
                 _hoveredWorldTarget.value = target
                 if (attachedSurface === sv) {
                     sv.applyHoverPointerIcon(target?.isInteractive == true)
                 }
             },
+            isHoverSuppressed = { isViewportHoverSuppressed() },
         )
     }
 
-    private fun clearViewportHover() {
+    override fun clearViewportHover() {
         viewportPicker.clearHover()
         _hoveredWorldTarget.value = null
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            attachedSurface?.clearMouseHoverState(notifyExit = false)
+        } else {
+            val _ = mainHandler.post {
+                attachedSurface?.clearMouseHoverState(notifyExit = false)
+            }
+        }
     }
 
     private fun resolveHoverHudLabel(localId: Long, hudRootId: Long): String {
