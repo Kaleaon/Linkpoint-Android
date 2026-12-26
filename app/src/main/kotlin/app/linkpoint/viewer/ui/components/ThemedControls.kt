@@ -1979,9 +1979,10 @@ fun ThemedChip(
             modifier = modifier.themedInteractiveState(
                 interactionSource = resolvedInteractionSource,
                 enabled = enabled,
-                shape = resolvedShape,
+                shape = hairlineTokens.shape,
                 pointerIcon = PointerIcon.Hand,
                 stateTokens = stateTokens,
+                drawBorder = false,
             ),
             selected = selected,
             enabled = enabled,
@@ -2905,7 +2906,11 @@ fun ThemedTab(
                     shape = look.navIndicatorShape,
                     pointerIcon = PointerIcon.Hand,
                     stateTokens = stateTokens,
-                    drawBorder = !isRetroBevel && !isSkeuomorphBevel,
+                    drawBorder = shouldDrawInteractiveBorderForTabStyle(
+                        segStyle = look.look.seg,
+                        isRetroBevel = isRetroBevel,
+                        isSkeuomorphBevel = isSkeuomorphBevel,
+                    ),
                 )
                 .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.navIndicatorShape)
                 .retroBevelChrome(
