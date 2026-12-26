@@ -2672,6 +2672,7 @@ private fun AreaSearchInlineInspectContent(
             canOpenOwnerProfile = ownerId != null,
             salePrice = if (props?.isForSale == true && !inspectHit.isAvatar) props.salePrice else null,
             buyEnabled = isConnected,
+            onUuidCopied = onUpdateStatus,
             onTouch = {
                 if (runConnectedSessionAction(session, disconnectedMsg, onUpdateStatus) {
                         val _ = session.touchObject(

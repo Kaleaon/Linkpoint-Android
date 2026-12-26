@@ -41,6 +41,8 @@ internal object GlesAvatarSyncCoordinator {
         baseColorResolver: (SimObject, Int) -> UUID?,
         faceCountLookup: (SimObject) -> Int?,
         materialVersionChanged: Boolean = false,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
     ): Boolean {
         val avatarSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
         val animeshSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
@@ -72,6 +74,8 @@ internal object GlesAvatarSyncCoordinator {
             materialVersion = materialVersion,
             baseColorResolver = baseColorResolver,
             faceCountLookup = faceCountLookup,
+            pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+            isRiggedLookup = isRiggedLookup,
         ).isNotEmpty()
     }
 
@@ -282,6 +286,7 @@ internal object GlesAvatarSyncCoordinator {
                             scene = scene,
                             isRigged = false,
                             isAnimesh = true,
+                            nowNanos = nowNanos,
                         )
                         if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
                             d.appliedAttachmentTransformSignature != attachSig
@@ -317,6 +322,7 @@ internal object GlesAvatarSyncCoordinator {
                         member = o,
                         scene = scene,
                         isRigged = d.isRiggedAttachment,
+                        nowNanos = nowNanos,
                     )
                     if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
                         d.appliedAttachmentTransformSignature != attachSig

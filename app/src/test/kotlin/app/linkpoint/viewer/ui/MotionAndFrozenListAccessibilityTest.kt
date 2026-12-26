@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LiveListOrderStabilizer
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderDefaults
@@ -126,7 +127,7 @@ class MotionAndFrozenListAccessibilityTest {
         val moreSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt").readText()
         assertTrue(moreSrc.contains("settings_reduce_motion_toggle"))
         assertTrue(moreSrc.contains("R.string.settings_reduce_motion"))
-        val settingsStrings = resolveAppFile("src/main/res/values/strings_settings.xml").readText()
+        val settingsStrings = resolveAppLocaleCatalogFile("src/main/res/values/strings_settings.xml").readText()
         assertTrue(settingsStrings.contains(">Reduce motion<"))
 
         val areaSearchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt").readText()
@@ -136,7 +137,7 @@ class MotionAndFrozenListAccessibilityTest {
         assertTrue(areaSearchSrc.contains("isScrollInProgress"))
         assertTrue(areaSearchSrc.contains("rememberFrozenOrderList"))
         assertTrue(areaSearchSrc.contains("key = { it.localId }"))
-        val worldStrings = resolveAppFile("src/main/res/values/strings_world.xml").readText()
+        val worldStrings = resolveAppLocaleCatalogFile("src/main/res/values/strings_world.xml").readText()
         assertTrue(worldStrings.contains(">Freeze order<"))
 
         val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
@@ -146,7 +147,7 @@ class MotionAndFrozenListAccessibilityTest {
         assertTrue(peopleSrc.contains("isScrollInProgress"))
         assertTrue(peopleSrc.contains("rememberFrozenOrderList"))
         assertTrue(peopleSrc.contains("key = { it.id }"))
-        val socialStrings = resolveAppFile("src/main/res/values/strings_social.xml").readText()
+        val socialStrings = resolveAppLocaleCatalogFile("src/main/res/values/strings_social.xml").readText()
         assertTrue(socialStrings.contains(">Freeze order<"))
     }
 }
