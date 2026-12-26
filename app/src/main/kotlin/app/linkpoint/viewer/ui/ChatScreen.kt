@@ -1765,759 +1765,759 @@ private fun Messages(
                                     )
                                 }
                             }
-                    }
-                    if (partitioned.overflow.isNotEmpty()) {
-                        val overflowActions = partitioned.overflow.map { entryIndex ->
-                            if (entryIndex < sortedConferences.size) {
-                                val conf = sortedConferences[entryIndex]
-                                OverflowMenuAction(
-                                    label = conf.title,
-                                    icon = LinkpointIcons.Avatar.NearbyGroup,
-                                    testTag = "conference_thread_overflow_${conf.sessionId}",
-                                    onClick = { chatNavigationState.openConference(conf.sessionId) },
-                                )
-                            } else {
-                                val thread = threads[entryIndex - sortedConferences.size]
-                                OverflowMenuAction(
-                                    label = imThreadOverflowLabel(thread.peerName, thread.hasPendingLure),
-                                    testTag = "im_thread_overflow_${thread.peerId}",
-                                    onClick = { openImThread(thread.peerId, thread.peerName) },
-                                )
-                            }
                         }
-                        ThemedOverflowActionMenu(
-                            actions = overflowActions,
-                            contentDescription = stringResource(
-                                R.string.chat_im_switcher_more_cd,
-                                overflowActions.size,
-                            ),
-                            triggerTestTag = "im_thread_switcher_overflow_button",
-                            menuTestTag = "im_thread_switcher_overflow_menu",
-                        )
+                        if (partitioned.overflow.isNotEmpty()) {
+                            val overflowActions = partitioned.overflow.map { entryIndex ->
+                                if (entryIndex < sortedConferences.size) {
+                                    val conf = sortedConferences[entryIndex]
+                                    OverflowMenuAction(
+                                        label = conf.title,
+                                        icon = LinkpointIcons.Avatar.NearbyGroup,
+                                        testTag = "conference_thread_overflow_${conf.sessionId}",
+                                        onClick = { chatNavigationState.openConference(conf.sessionId) },
+                                    )
+                                } else {
+                                    val thread = threads[entryIndex - sortedConferences.size]
+                                    OverflowMenuAction(
+                                        label = imThreadOverflowLabel(thread.peerName, thread.hasPendingLure),
+                                        testTag = "im_thread_overflow_${thread.peerId}",
+                                        onClick = { openImThread(thread.peerId, thread.peerName) },
+                                    )
+                                }
+                            }
+                            ThemedOverflowActionMenu(
+                                actions = overflowActions,
+                                contentDescription = stringResource(
+                                    R.string.chat_im_switcher_more_cd,
+                                    overflowActions.size,
+                                ),
+                                triggerTestTag = "im_thread_switcher_overflow_button",
+                                menuTestTag = "im_thread_switcher_overflow_menu",
+                            )
+                        }
                     }
                 }
+                ThemedHorizontalDivider()
             }
-            ThemedHorizontalDivider()
-        }
 
-        if (activeConfId != null) {
-            val activeConf = conferenceSessions[activeConfId]
-            if (activeConf != null) {
-                val confUnread = unreadConferences[activeConfId] ?: 0
-                LaunchedEffect(activeConfId, confUnread) {
-                    if (confUnread > 0) {
-                        host.session.markConferenceRead(activeConfId)
+            if (activeConfId != null) {
+                val activeConf = conferenceSessions[activeConfId]
+                if (activeConf != null) {
+                    val confUnread = unreadConferences[activeConfId] ?: 0
+                    LaunchedEffect(activeConfId, confUnread) {
+                        if (confUnread > 0) {
+                            host.session.markConferenceRead(activeConfId)
+                        }
                     }
-                }
-                PredictiveBackContentHost(
-                    enabled = true,
-                    onBack = { chatNavigationState.clearActiveImOrConference() },
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                ) {
-                    ConferenceConversationView(
-                        host = host,
-                        conference = activeConf,
-                        entries = conferenceChat[activeConfId].orEmpty(),
-                        mutedIds = mutedIds,
-                        knownNames = knownNames,
-                        onBack = { chatNavigationState.clearActiveConference() },
-                        onLeave = {
-                            host.session.leaveConferenceSession(activeConfId)
-                            host.chatDrafts.clear(ChatDraftKey.Conference(activeConfId))
-                            chatNavigationState.clearActiveConference()
-                            chatNavigationState.clearTranscriptSearch(ChatConversationKey.Conference(activeConfId))
-                            chatNavigationState.clearScrollAnchor(ChatConversationKey.Conference(activeConfId))
-                        },
-                        chatNavigationState = chatNavigationState,
-                        onOpenFullLog = onOpenFullLog,
-                        onSearchOlderLogs = onSearchOlderLogs?.let { handoff ->
-                            { query -> handoff(ChatLogStore.CHANNEL_ALL, query) }
-                        },
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                }
-                return
-            }
-        }
-
-        if (id == null) {
-            if (endedConferenceId != null) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    LinkpointStateBlock(
-                        message = stringResource(R.string.chat_conference_session_ended),
-                        actionLabel = stringResource(R.string.chat_im_inbox_heading),
-                        onAction = { endedConferenceId = null },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("conference_session_ended_state"),
-                    )
-                }
-                return
-            }
-            if (threads.isEmpty() && sortedConferences.isEmpty() && conferenceInvites.isEmpty()) {
-                Box(Modifier.weight(1f).fillMaxWidth()) {
-                    LinkpointStateBlock(
-                        message = stringResource(R.string.chat_im_empty_message),
-                        actionLabel = stringResource(R.string.chat_im_new_message),
-                        onAction = { showComposeSheet = true },
-                        secondaryActionLabel = stringResource(R.string.tab_people),
-                        onSecondaryAction = { host.requestAppNavigation(tab = "PEOPLE") },
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .testTag("im_empty_state"),
-                    )
-                }
-                return
-            }
-            Column(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                ThemedFlowActionRow(
-                    modifier = Modifier
-                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
-                        .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.chat_im_inbox_heading),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.linkpointHeading(),
-                    )
-                    val newMessageCd = stringResource(R.string.chat_im_new_message_cd)
-                    ThemedButton(
-                        onClick = { showComposeSheet = true },
-                        variant = ThemedButtonVariant.TONAL,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .semantics { contentDescription = newMessageCd }
-                            .testTag("im_inbox_new_message_button"),
+                    PredictiveBackContentHost(
+                        enabled = true,
+                        onBack = { chatNavigationState.clearActiveImOrConference() },
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
                     ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Add,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
+                        ConferenceConversationView(
+                            host = host,
+                            conference = activeConf,
+                            entries = conferenceChat[activeConfId].orEmpty(),
+                            mutedIds = mutedIds,
+                            knownNames = knownNames,
+                            onBack = { chatNavigationState.clearActiveConference() },
+                            onLeave = {
+                                host.session.leaveConferenceSession(activeConfId)
+                                host.chatDrafts.clear(ChatDraftKey.Conference(activeConfId))
+                                chatNavigationState.clearActiveConference()
+                                chatNavigationState.clearTranscriptSearch(ChatConversationKey.Conference(activeConfId))
+                                chatNavigationState.clearScrollAnchor(ChatConversationKey.Conference(activeConfId))
+                            },
+                            chatNavigationState = chatNavigationState,
+                            onOpenFullLog = onOpenFullLog,
+                            onSearchOlderLogs = onSearchOlderLogs?.let { handoff ->
+                                { query -> handoff(ChatLogStore.CHANNEL_ALL, query) }
+                            },
+                            modifier = Modifier.fillMaxSize(),
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.chat_im_new_message),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
                     }
-                }
-                ImInboxFilterBar(
-                    query = imInboxSearchQuery,
-                    onQueryChange = chatNavigationState::setImInboxSearchQuery,
-                    worldInput = host.worldInput,
-                    modifier = Modifier.widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure)),
-                )
-                val filteredConferenceInvites = remember(conferenceInvites, imInboxSearchQuery) {
-                    conferenceInvites.filter { matchesConferenceInviteInboxQuery(imInboxSearchQuery, it) }
-                }
-                val filteredConferences = remember(sortedConferences, conferenceChat, knownNames, imInboxSearchQuery) {
-                    sortedConferences.filter { conf ->
-                        val preview = conferenceChat[conf.sessionId]?.lastOrNull()?.let { "${it.fromName}: ${it.text}" }
-                        matchesConferenceInboxQuery(imInboxSearchQuery, conf, knownNames, preview)
-                    }
-                }
-                val filteredThreads = remember(threads, imsBySession, me, knownNames, friends, imInboxSearchQuery) {
-                    threads.filter { thread ->
-                        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
-                        val displayName = resolveImThreadTitle(imsBySession[sessionKey].orEmpty(), thread.peerId, knownNames, friends)
-                            .takeUnless { it == "—" } ?: thread.peerName
-                        matchesImInboxQuery(imInboxSearchQuery, displayName, thread.peerName, thread.preview)
-                    }
-                }
-                if (imInboxSearchQuery.isNotBlank() &&
-                    filteredConferenceInvites.isEmpty() &&
-                    filteredConferences.isEmpty() &&
-                    filteredThreads.isEmpty()
-                ) {
-                    ImInboxEmptyFilterState(
-                        query = imInboxSearchQuery,
-                        onReset = { chatNavigationState.setImInboxSearchQuery("") },
-                        modifier = Modifier.weight(1f),
-                    )
                     return
                 }
-                LazyColumn(
-                    modifier = Modifier
-                        .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("im_inbox_list"),
-                    contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
-                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                ) {
-                    items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
-                        ConferenceInvitationBanner(
-                            invite = invite,
-                            onJoin = {
-                                host.session.acceptConferenceInvitation(invite)
-                                chatNavigationState.openConference(invite.sessionId)
-                            },
-                            onDecline = {
-                                host.session.declineConferenceInvitation(invite)
-                            },
-                        )
-                    }
-                    items(filteredConferences, key = { "conf_${it.sessionId}" }) { conf ->
-                        val confLines = conferenceChat[conf.sessionId].orEmpty()
-                        val lastLine = confLines.lastOrNull()
-                        val unreadCount = unreadConferences[conf.sessionId] ?: 0
-                        val participantLabel = pluralStringResource(
-                            R.plurals.chat_conference_participant_count,
-                            conf.participantIds.size,
-                            conf.participantIds.size,
-                        )
-                        val previewText = lastLine?.let { "${it.fromName}: ${it.text}" }
-                            ?: stringResource(R.string.chat_conference_tap_to_open)
-                        ThemedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("conference_thread_row_${conf.sessionId}"),
-                            onClick = {
-                                host.session.markConferenceRead(conf.sessionId)
-                                chatNavigationState.openConference(conf.sessionId)
-                            },
-                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
-                        ) {
-                            SafeListItem(
-                                containerColor = Color.Transparent,
-                                leadingContent = {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Avatar.NearbyGroup,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                    )
-                                },
-                                headlineContent = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                    ) {
-                                        Text(
-                                            text = conf.title,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        LinkpointBadge(count = unreadCount)
-                                    }
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = "$participantLabel · $previewText",
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                    items(filteredThreads, key = { it.peerId }) { thread ->
-                        val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
-                        val threadEntries = imsBySession[sessionKey].orEmpty()
-                        val displayName = resolveImThreadTitle(
-                            threadEntries = threadEntries,
-                            otherId = thread.peerId,
-                            knownNames = knownNames,
-                            friends = friends,
-                        ).takeUnless { it == "—" } ?: thread.peerName
-                        val unreadCount = unreadIms[sessionKey] ?: 0
-                        val blocked = thread.peerId in mutedIds
-                        ThemedCard(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("im_thread_row_${thread.peerId}"),
-                            onClick = {
-                                openImThread(thread.peerId, displayName)
-                            },
-                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
-                        ) {
-                            SafeListItem(
-                                containerColor = Color.Transparent,
-                                headlineContent = {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                                    ) {
-                                        Text(
-                                            text = if (blocked) {
-                                                stringResource(R.string.social_chat_peer_blocked_label, LocaleFormatters.isolateBidi(displayName))
-                                            } else {
-                                                displayName
-                                            },
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f, fill = false),
-                                        )
-                                        LinkpointBadge(count = unreadCount)
-                                    }
-                                },
-                                supportingContent = {
-                                    Text(
-                                        text = thread.preview.ifBlank {
-                                            stringResource(R.string.social_chat_tap_to_open_conversation)
-                                        },
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                trailingContent = {
-                                    ThemedIconButton(
-                                        onClick = { closeImThread(thread.peerId) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("im_thread_close_row_${thread.peerId}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.Close,
-                                            contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(displayName)),
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
             }
-            return
-        }
 
-        val imDraftKey = ChatDraftKey.Im(id)
-        var imError by remember(id) { mutableStateOf<String?>(null) }
-        val queueFullMsg = stringResource(R.string.chat_queue_full_error)
-        val imSearchState = rememberPersistedTranscriptSearchState(chatNavigationState, ChatConversationKey.Im(id))
-        val persistedImList = rememberPersistedChatListState(chatNavigationState, ChatConversationKey.Im(id))
-        val imListState = persistedImList.listState
-        PredictiveBackContentHost(
-            enabled = true,
-            onBack = { chatNavigationState.clearActiveImOrConference() },
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-        ) {
-            Column(
-                Modifier
-                    .fillMaxSize()
-                    .transcriptSearchKeyShortcuts(
-                        isOpen = imSearchState.isOpen,
-                        onOpen = { imSearchState.open() },
-                        onClose = { imSearchState.close() },
-                    ),
-            ) {
-                val sid = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, id) }
-                val imSessionKey = sid ?: id
-                val lines = imsBySession[imSessionKey].orEmpty()
-                val imAiThreadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(id.toString())
-                ImUnreadCaptureEffect(host, imSessionKey, id, openName, unreadIms[imSessionKey] ?: 0, lines)
-                val peerLures = remember(offers, resolvedLures, id, openName) {
-                    matchTranscriptLuresForPeer(offers, resolvedLures, id, openName)
+            if (id == null) {
+                if (endedConferenceId != null) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        LinkpointStateBlock(
+                            message = stringResource(R.string.chat_conference_session_ended),
+                            actionLabel = stringResource(R.string.chat_im_inbox_heading),
+                            onAction = { endedConferenceId = null },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("conference_session_ended_state"),
+                        )
+                    }
+                    return
                 }
-                val typingPeers by host.session.typingPeers.collectAsStateWithLifecycle()
-                val peerIsTyping = id in typingPeers
-                val blocked = id in mutedIds
-                val imConversationId = ChatTranslationController.imConversationId(id.toString())
-                val autoThreadIds by host.chatTranslationAutoThreadIds.collectAsStateWithLifecycle()
-                val imAutoTranslate = imConversationId in autoThreadIds
-                val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
-                val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
-                val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
-                val detectedSourceLang = detectedLanguages[imConversationId]
-                LaunchedEffect(imAutoTranslate, lines, targetLang, imConversationId) {
-                    if (imAutoTranslate) {
-                        for (entry in lines.takeLast(30)) {
-                            host.chatTranslationController.autoTranslateIncoming(
-                                conversationId = imConversationId,
-                                messageId = entry.id,
-                                rawText = AccessibleControlsDefaults.formatChatBodyText(entry),
-                                isOutgoing = entry.outgoing,
-                                isSystemMessage = entry.kind == ChatKind.SYSTEM,
+                if (threads.isEmpty() && sortedConferences.isEmpty() && conferenceInvites.isEmpty()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        LinkpointStateBlock(
+                            message = stringResource(R.string.chat_im_empty_message),
+                            actionLabel = stringResource(R.string.chat_im_new_message),
+                            onAction = { showComposeSheet = true },
+                            secondaryActionLabel = stringResource(R.string.tab_people),
+                            onSecondaryAction = { host.requestAppNavigation(tab = "PEOPLE") },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("im_empty_state"),
+                        )
+                    }
+                    return
+                }
+                Column(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    ThemedFlowActionRow(
+                        modifier = Modifier
+                            .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
+                            .fillMaxWidth()
+                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_im_inbox_heading),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.linkpointHeading(),
+                        )
+                        val newMessageCd = stringResource(R.string.chat_im_new_message_cd)
+                        ThemedButton(
+                            onClick = { showComposeSheet = true },
+                            variant = ThemedButtonVariant.TONAL,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .semantics { contentDescription = newMessageCd }
+                                .testTag("im_inbox_new_message_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Add,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.chat_im_new_message),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
                     }
-                }
-                LaunchedEffect(isConnected) {
-                    if (isConnected && imError == disconnectedMsg) {
-                        imError = null
+                    ImInboxFilterBar(
+                        query = imInboxSearchQuery,
+                        onQueryChange = chatNavigationState::setImInboxSearchQuery,
+                        worldInput = host.worldInput,
+                        modifier = Modifier.widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure)),
+                    )
+                    val filteredConferenceInvites = remember(conferenceInvites, imInboxSearchQuery) {
+                        conferenceInvites.filter { matchesConferenceInviteInboxQuery(imInboxSearchQuery, it) }
                     }
-                }
-                val imCallScopeKey = "im:$id"
-                val imCallController = rememberChatVoiceCallController(
-                    host = host,
-                    scopeKey = imCallScopeKey,
-                    sessionId = sid,
-                    label = openName,
-                    isGroupCall = false,
-                    targetAgentId = id,
-                )
-                var imShareFeedback by remember(id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
-                val shareFeedbackEvent by host.inventoryShareFeedback.collectAsStateWithLifecycle()
-                var lastShareFeedbackSeq by remember(id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
-                LaunchedEffect(shareFeedbackEvent, id) {
-                    val fb = shareFeedbackEvent
-                    if (fb != null && fb.recipientId == id && fb.seq > lastShareFeedbackSeq) {
-                        lastShareFeedbackSeq = fb.seq
-                        imShareFeedback = if (fb.isError) {
-                            AsyncActionFeedback.Error(fb.message)
-                        } else {
-                            AsyncActionFeedback.Success(fb.message)
+                    val filteredConferences = remember(sortedConferences, conferenceChat, knownNames, imInboxSearchQuery) {
+                        sortedConferences.filter { conf ->
+                            val preview = conferenceChat[conf.sessionId]?.lastOrNull()?.let { "${it.fromName}: ${it.text}" }
+                            matchesConferenceInboxQuery(imInboxSearchQuery, conf, knownNames, preview)
+                        }
+                    }
+                    val filteredThreads = remember(threads, imsBySession, me, knownNames, friends, imInboxSearchQuery) {
+                        threads.filter { thread ->
+                            val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
+                            val displayName = resolveImThreadTitle(imsBySession[sessionKey].orEmpty(), thread.peerId, knownNames, friends)
+                                .takeUnless { it == "—" } ?: thread.peerName
+                            matchesImInboxQuery(imInboxSearchQuery, displayName, thread.peerName, thread.preview)
+                        }
+                    }
+                    if (imInboxSearchQuery.isNotBlank() &&
+                        filteredConferenceInvites.isEmpty() &&
+                        filteredConferences.isEmpty() &&
+                        filteredThreads.isEmpty()
+                    ) {
+                        ImInboxEmptyFilterState(
+                            query = imInboxSearchQuery,
+                            onReset = { chatNavigationState.setImInboxSearchQuery("") },
+                            modifier = Modifier.weight(1f),
+                        )
+                        return
+                    }
+                    LazyColumn(
+                        modifier = Modifier
+                            .widthIn(max = effectiveResponsiveMaxWidth(maxWidth = 760.dp, lookMeasure = look.measure))
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag("im_inbox_list"),
+                        contentPadding = look.densityTokens.screenContentPadding.withShellOverlayBottom(),
+                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                    ) {
+                        items(filteredConferenceInvites, key = { "conf_invite_${it.id}" }) { invite ->
+                            ConferenceInvitationBanner(
+                                invite = invite,
+                                onJoin = {
+                                    host.session.acceptConferenceInvitation(invite)
+                                    chatNavigationState.openConference(invite.sessionId)
+                                },
+                                onDecline = {
+                                    host.session.declineConferenceInvitation(invite)
+                                },
+                            )
+                        }
+                        items(filteredConferences, key = { "conf_${it.sessionId}" }) { conf ->
+                            val confLines = conferenceChat[conf.sessionId].orEmpty()
+                            val lastLine = confLines.lastOrNull()
+                            val unreadCount = unreadConferences[conf.sessionId] ?: 0
+                            val participantLabel = pluralStringResource(
+                                R.plurals.chat_conference_participant_count,
+                                conf.participantIds.size,
+                                conf.participantIds.size,
+                            )
+                            val previewText = lastLine?.let { "${it.fromName}: ${it.text}" }
+                                ?: stringResource(R.string.chat_conference_tap_to_open)
+                            ThemedCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("conference_thread_row_${conf.sessionId}"),
+                                onClick = {
+                                    host.session.markConferenceRead(conf.sessionId)
+                                    chatNavigationState.openConference(conf.sessionId)
+                                },
+                                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+                            ) {
+                                SafeListItem(
+                                    containerColor = Color.Transparent,
+                                    leadingContent = {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Avatar.NearbyGroup,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
+                                    },
+                                    headlineContent = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                        ) {
+                                            Text(
+                                                text = conf.title,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            LinkpointBadge(count = unreadCount)
+                                        }
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            text = "$participantLabel · $previewText",
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                        items(filteredThreads, key = { it.peerId }) { thread ->
+                            val sessionKey = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, thread.peerId) } ?: thread.peerId
+                            val threadEntries = imsBySession[sessionKey].orEmpty()
+                            val displayName = resolveImThreadTitle(
+                                threadEntries = threadEntries,
+                                otherId = thread.peerId,
+                                knownNames = knownNames,
+                                friends = friends,
+                            ).takeUnless { it == "—" } ?: thread.peerName
+                            val unreadCount = unreadIms[sessionKey] ?: 0
+                            val blocked = thread.peerId in mutedIds
+                            ThemedCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("im_thread_row_${thread.peerId}"),
+                                onClick = {
+                                    openImThread(thread.peerId, displayName)
+                                },
+                                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+                            ) {
+                                SafeListItem(
+                                    containerColor = Color.Transparent,
+                                    headlineContent = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                                        ) {
+                                            Text(
+                                                text = if (blocked) {
+                                                    stringResource(R.string.social_chat_peer_blocked_label, LocaleFormatters.isolateBidi(displayName))
+                                                } else {
+                                                    displayName
+                                                },
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f, fill = false),
+                                            )
+                                            LinkpointBadge(count = unreadCount)
+                                        }
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            text = thread.preview.ifBlank {
+                                                stringResource(R.string.social_chat_tap_to_open_conversation)
+                                            },
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                    trailingContent = {
+                                        ThemedIconButton(
+                                            onClick = { closeImThread(thread.peerId) },
+                                            modifier = Modifier
+                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                                .testTag("im_thread_close_row_${thread.peerId}"),
+                                        ) {
+                                            Icon(
+                                                imageVector = LinkpointIcons.Action.Close,
+                                                contentDescription = stringResource(R.string.chat_im_close_thread_cd, LocaleFormatters.isolateBidi(displayName)),
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
                 }
+                return
+            }
 
-                var showImOverflowMenu by remember(id) { mutableStateOf(false) }
-                var showEscalateConferenceSheet by rememberSaveable(id) { mutableStateOf(false) }
-                val imVoiceCallLabel = stringResource(R.string.social_voice_start_call_cd, LocaleFormatters.isolateBidi(openName))
-                val imOpenProfileLabel = stringResource(R.string.chat_open_profile_cd)
-                val imSecondaryHeaderActions = buildList {
-                    if (id != me && sid != null) {
+            val imDraftKey = ChatDraftKey.Im(id)
+            var imError by remember(id) { mutableStateOf<String?>(null) }
+            val queueFullMsg = stringResource(R.string.chat_queue_full_error)
+            val imSearchState = rememberPersistedTranscriptSearchState(chatNavigationState, ChatConversationKey.Im(id))
+            val persistedImList = rememberPersistedChatListState(chatNavigationState, ChatConversationKey.Im(id))
+            val imListState = persistedImList.listState
+            PredictiveBackContentHost(
+                enabled = true,
+                onBack = { chatNavigationState.clearActiveImOrConference() },
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+            ) {
+                Column(
+                    Modifier
+                        .fillMaxSize()
+                        .transcriptSearchKeyShortcuts(
+                            isOpen = imSearchState.isOpen,
+                            onOpen = { imSearchState.open() },
+                            onClose = { imSearchState.close() },
+                        ),
+                ) {
+                    val sid = me?.let { app.linkpoint.core.net.Messages.imSessionId(it, id) }
+                    val imSessionKey = sid ?: id
+                    val lines = imsBySession[imSessionKey].orEmpty()
+                    val imAiThreadKey = app.linkpoint.viewer.chat.ChatIntelligenceController.imThreadKey(id.toString())
+                    ImUnreadCaptureEffect(host, imSessionKey, id, openName, unreadIms[imSessionKey] ?: 0, lines)
+                    val peerLures = remember(offers, resolvedLures, id, openName) {
+                        matchTranscriptLuresForPeer(offers, resolvedLures, id, openName)
+                    }
+                    val typingPeers by host.session.typingPeers.collectAsStateWithLifecycle()
+                    val peerIsTyping = id in typingPeers
+                    val blocked = id in mutedIds
+                    val imConversationId = ChatTranslationController.imConversationId(id.toString())
+                    val autoThreadIds by host.chatTranslationAutoThreadIds.collectAsStateWithLifecycle()
+                    val imAutoTranslate = imConversationId in autoThreadIds
+                    val targetLang by host.chatTranslationTargetLanguage.collectAsStateWithLifecycle()
+                    val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
+                    val detectedLanguages by host.chatTranslationController.conversationDetectedLanguages.collectAsStateWithLifecycle()
+                    val detectedSourceLang = detectedLanguages[imConversationId]
+                    LaunchedEffect(imAutoTranslate, lines, targetLang, imConversationId) {
+                        if (imAutoTranslate) {
+                            for (entry in lines.takeLast(30)) {
+                                host.chatTranslationController.autoTranslateIncoming(
+                                    conversationId = imConversationId,
+                                    messageId = entry.id,
+                                    rawText = AccessibleControlsDefaults.formatChatBodyText(entry),
+                                    isOutgoing = entry.outgoing,
+                                    isSystemMessage = entry.kind == ChatKind.SYSTEM,
+                                )
+                            }
+                        }
+                    }
+                    LaunchedEffect(isConnected) {
+                        if (isConnected && imError == disconnectedMsg) {
+                            imError = null
+                        }
+                    }
+                    val imCallScopeKey = "im:$id"
+                    val imCallController = rememberChatVoiceCallController(
+                        host = host,
+                        scopeKey = imCallScopeKey,
+                        sessionId = sid,
+                        label = openName,
+                        isGroupCall = false,
+                        targetAgentId = id,
+                    )
+                    var imShareFeedback by remember(id) { mutableStateOf<AsyncActionFeedback>(AsyncActionFeedback.Idle) }
+                    val shareFeedbackEvent by host.inventoryShareFeedback.collectAsStateWithLifecycle()
+                    var lastShareFeedbackSeq by remember(id) { mutableLongStateOf(shareFeedbackEvent?.seq ?: 0L) }
+                    LaunchedEffect(shareFeedbackEvent, id) {
+                        val fb = shareFeedbackEvent
+                        if (fb != null && fb.recipientId == id && fb.seq > lastShareFeedbackSeq) {
+                            lastShareFeedbackSeq = fb.seq
+                            imShareFeedback = if (fb.isError) {
+                                AsyncActionFeedback.Error(fb.message)
+                            } else {
+                                AsyncActionFeedback.Success(fb.message)
+                            }
+                        }
+                    }
+
+                    var showImOverflowMenu by remember(id) { mutableStateOf(false) }
+                    var showEscalateConferenceSheet by rememberSaveable(id) { mutableStateOf(false) }
+                    val imVoiceCallLabel = stringResource(R.string.social_voice_start_call_cd, LocaleFormatters.isolateBidi(openName))
+                    val imOpenProfileLabel = stringResource(R.string.chat_open_profile_cd)
+                    val imSecondaryHeaderActions = buildList {
+                        if (id != me && sid != null) {
+                            add(
+                                AdaptiveActionItem(
+                                    label = imVoiceCallLabel,
+                                    icon = Icons.Filled.Call,
+                                    enabled = !imCallController.isBusy,
+                                    onClick = imCallController.requestAndStart,
+                                    testTag = "im_voice_call_button",
+                                    inlineContent = {
+                                        ChatVoiceCallIconButton(
+                                            controller = imCallController,
+                                            label = openName,
+                                            testTag = "im_voice_call_button",
+                                        )
+                                    },
+                                ),
+                            )
+                        }
                         add(
                             AdaptiveActionItem(
-                                label = imVoiceCallLabel,
-                                icon = Icons.Filled.Call,
-                                enabled = !imCallController.isBusy,
-                                onClick = imCallController.requestAndStart,
-                                testTag = "im_voice_call_button",
-                                inlineContent = {
-                                    ChatVoiceCallIconButton(
-                                        controller = imCallController,
-                                        label = openName,
-                                        testTag = "im_voice_call_button",
-                                    )
-                                },
+                                label = imOpenProfileLabel,
+                                icon = LinkpointIcons.Avatar.Profile,
+                                onClick = { host.openProfile(id, openName) },
+                                testTag = "im_open_profile_button",
                             ),
                         )
                     }
-                    add(
-                        AdaptiveActionItem(
-                            label = imOpenProfileLabel,
-                            icon = LinkpointIcons.Avatar.Profile,
-                            onClick = { host.openProfile(id, openName) },
-                            testTag = "im_open_profile_button",
-                        ),
-                    )
-                }
-                AdaptiveHeaderActionBar(
-                    contentPadding = PaddingValues(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
-                    horizontalSpacing = 2.dp,
-                    leadingAction = {
-                        ThemedIconButton(
-                            onClick = { chatNavigationState.clearActiveImPeer() },
-                            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                        ) {
-                            Icon(LinkpointIcons.Nav.Back, stringResource(R.string.chat_action_back_cd))
-                        }
-                    },
-                    title = {
-                        Text(
-                            text = openName,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.linkpointHeading(),
-                        )
-                    },
-                    primaryAction = AdaptiveActionItem(
-                        label = stringResource(R.string.chat_inline_search_open_cd),
-                        onClick = { imSearchState.toggle() },
-                        testTag = "im_search_button",
-                        inlineContent = {
-                            TranscriptSearchHeaderButton(
-                                isOpen = imSearchState.isOpen,
-                                onClick = { imSearchState.toggle() },
-                                testTag = "im_search_button",
+                    AdaptiveHeaderActionBar(
+                        contentPadding = PaddingValues(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
+                        horizontalSpacing = 2.dp,
+                        leadingAction = {
+                            ThemedIconButton(
+                                onClick = { chatNavigationState.clearActiveImPeer() },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+                            ) {
+                                Icon(LinkpointIcons.Nav.Back, stringResource(R.string.chat_action_back_cd))
+                            }
+                        },
+                        title = {
+                            Text(
+                                text = openName,
+                                style = MaterialTheme.typography.titleMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.linkpointHeading(),
                             )
                         },
-                    ),
-                    secondaryActions = imSecondaryHeaderActions,
-                    overflowExpanded = showImOverflowMenu,
-                    onOverflowExpandedChange = { showImOverflowMenu = it },
-                    overflowButtonTestTag = "im_header_more_button",
-                    overflowMenuTestTag = "im_header_more_menu",
-                    alwaysOverflowActions = { dismiss ->
-                        ImHeaderOverflowMenuItems(
+                        primaryAction = AdaptiveActionItem(
+                            label = stringResource(R.string.chat_inline_search_open_cd),
+                            onClick = { imSearchState.toggle() },
+                            testTag = "im_search_button",
+                            inlineContent = {
+                                TranscriptSearchHeaderButton(
+                                    isOpen = imSearchState.isOpen,
+                                    onClick = { imSearchState.toggle() },
+                                    testTag = "im_search_button",
+                                )
+                            },
+                        ),
+                        secondaryActions = imSecondaryHeaderActions,
+                        overflowExpanded = showImOverflowMenu,
+                        onOverflowExpandedChange = { showImOverflowMenu = it },
+                        overflowButtonTestTag = "im_header_more_button",
+                        overflowMenuTestTag = "im_header_more_menu",
+                        alwaysOverflowActions = { dismiss ->
+                            ImHeaderOverflowMenuItems(
+                                host = host,
+                                imAiThreadKey = imAiThreadKey,
+                                onDismiss = dismiss,
+                                imAutoTranslate = imAutoTranslate,
+                                detectedSourceLang = detectedSourceLang,
+                                targetLang = targetLang,
+                                onToggleAutoTranslate = { host.toggleChatTranslationThreadAuto(imConversationId) },
+                                onOpenFullLog = onOpenFullLog,
+                                openName = openName,
+                                onCloseThread = { closeImThread(id) },
+                                showBlockAction = id != me,
+                                isConnected = isConnected,
+                                blocked = blocked,
+                                onToggleBlock = {
+                                    val _ = runConnectedSessionAction(
+                                        session = host.session,
+                                        disconnectedMessage = disconnectedMsg,
+                                        onDisconnected = { imError = it },
+                                    ) {
+                                        if (blocked) {
+                                            host.session.unmuteEntity(id, openName)
+                                        } else {
+                                            host.session.muteEntity(id, openName, isObject = false)
+                                        }
+                                    }
+                                },
+                                showAddToConference = id != me && isConnected,
+                                onAddToConference = { showEscalateConferenceSheet = true },
+                            )
+                        },
+                    )
+                    ChatVoiceCallFeedbackBanner(
+                        controller = imCallController,
+                        canRetry = sid != null,
+                        testTag = "im_voice_call_feedback_banner",
+                    )
+                    LinkpointInlineStatusBanner(
+                        feedback = imShareFeedback,
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+                        onDismiss = { imShareFeedback = AsyncActionFeedback.Idle },
+                        testTag = "im_share_feedback_banner",
+                    )
+                    val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
+                    val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
+                    val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
+                    val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
+                    val serverDmHasMore by host.session.serverDmHasMore.collectAsStateWithLifecycle()
+                    val serverDmLoadingPeers by host.session.serverDmLoadingPeers.collectAsStateWithLifecycle()
+                    val hasMoreServerHistory = serverDmSyncEnabled && (serverDmHasMore[id] == true)
+                    val loadingServerHistory = id in serverDmLoadingPeers
+                    LaunchedEffect(id, isConnected, serverDmSyncEnabled) {
+                        if (isConnected && serverDmSyncEnabled) {
+                            host.session.ensureServerDmThreadLoaded(id)
+                        }
+                    }
+                    if (hasMoreServerHistory || loadingServerHistory) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            ThemedButton(
+                                onClick = { host.session.requestOlderServerDmPage(id) },
+                                enabled = isConnected && !loadingServerHistory,
+                                variant = ThemedButtonVariant.TEXT,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("im_load_older_history_button"),
+                            ) {
+                                Text(
+                                    text = if (loadingServerHistory) {
+                                        stringResource(R.string.social_chat_loading_older_messages)
+                                    } else {
+                                        stringResource(R.string.social_chat_load_older_messages)
+                                    },
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                    val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsStateWithLifecycle()
+                    val peerQueued = remember(queuedMessages, id) {
+                        queuedMessages.filter { (it.target as? OutboundChatTarget.PrivateIm)?.peerId == id }
+                    }
+                    val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
+                    val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
+                        KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
+                    }
+                    val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
+                    ChatThreadDigestHeader(host = host, threadKey = imAiThreadKey)
+                    val transcriptMessages = remember(lines, chatAnnounceLabels) {
+                        lines.map { it.toTranscriptMessage(labels = chatAnnounceLabels) }
+                    }
+                    val imSearchMatches = rememberTranscriptSearchMatchesForMessages(
+                        messages = transcriptMessages,
+                        translationStates = translationStates,
+                        mutedIds = mutedIds,
+                        resolveContactSet = { senderId, isBlocked -> host.resolveContactSet(senderId, isBlocked) },
+                        searchState = imSearchState,
+                        listState = imListState,
+                    )
+                    val activeImSearchMatch = imSearchMatches.getOrNull(imSearchState.activeMatchIndex)
+                    InlineTranscriptSearchBar(
+                        visible = imSearchState.isOpen,
+                        query = imSearchState.query,
+                        onQueryChange = imSearchState::updateQuery,
+                        activeMatchIndex = imSearchState.activeMatchIndex,
+                        totalMatches = imSearchMatches.size,
+                        onPrevious = { imSearchState.previousMatch(imSearchMatches.size) },
+                        onNext = { imSearchState.nextMatch(imSearchMatches.size) },
+                        onClose = { imSearchState.close() },
+                        worldInput = host.worldInput,
+                        testTagPrefix = "im",
+                        showSearchOlderLogs = chatLogsEnabled && onSearchOlderLogs != null,
+                        onSearchOlderLogs = onSearchOlderLogs?.let { handoff ->
+                            { handoff("im_${sid ?: id}", imSearchState.query) }
+                        },
+                    )
+                    TranscriptList(
+                        messages = transcriptMessages,
+                        emptyMessage = stringResource(R.string.social_chat_transcript_empty),
+                        clipboardLabel = stringResource(R.string.chat_link_clipboard_message_label),
+                        rowTestTagPrefix = "chat_message_row_",
+                        modifier = Modifier.weight(1f),
+                        conversationKey = id,
+                        listState = imListState,
+                        initialAtBottom = persistedImList.initialAtBottom,
+                        searchQuery = if (imSearchState.isOpen) imSearchState.query else "",
+                        activeSearchMatch = activeImSearchMatch,
+                        searchPausedAutoScroll = imSearchState.isOpen,
+                        selfId = me,
+                        mutedIds = mutedIds,
+                        lures = peerLures,
+                        queuedMessages = peerQueued,
+                        onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
+                        keywordMatcher = keywordMatcher,
+                        keywordScope = KeywordAlertScope.PRIVATE_IM,
+                        keywordHighlightColor = keywordAlertStyle.spanForeground,
+                        keywordAlertStyle = keywordAlertStyle,
+                        onAcceptLure = { lure ->
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { imError = it },
+                            ) {
+                                host.session.acceptOffer(lure)
+                            }
+                        },
+                        onDeclineLure = { lure ->
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { imError = it },
+                            ) {
+                                host.session.declineOffer(lure)
+                            }
+                        },
+                        onToggleBlock = { senderId, senderName, isObject, currentlyMuted ->
+                            val _ = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { imError = it },
+                            ) {
+                                if (currentlyMuted) {
+                                    host.session.unmuteEntity(senderId, senderName)
+                                } else {
+                                    host.session.muteEntity(senderId, senderName, isObject = isObject)
+                                }
+                            }
+                        },
+                        onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
+                        onTeleportLandmark = { dest ->
+                            host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
+                        },
+                        onViewLandmarkOnMap = host::openLocationOnMap,
+                        onSaveLandmark = host::saveLandmarkDestination,
+                        isConnected = isConnected,
+                        savedLandmarks = savedLandmarks,
+                        mapBlocks = mapBlocks,
+                        mapServerUrl = mapServerUrl,
+                        mapTileLoader = host.mapTileLoader,
+                        resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },
+                        onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
+                        resolveAgentName = { host.session.knownName(it) },
+                        resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                        onOpenFullLog = onOpenFullLog,
+                        translationStates = translationStates,
+                        onTranslateMessage = { msgId, body ->
+                            host.chatTranslationController.translateMessage(
+                                messageId = msgId,
+                                rawText = body,
+                                conversationId = imConversationId,
+                            )
+                        },
+                        onToggleOriginal = { msgId -> host.chatTranslationController.toggleShowOriginal(msgId) },
+                    )
+                    if (peerIsTyping) {
+                        Text(
+                            text = stringResource(R.string.social_chat_is_typing, LocaleFormatters.isolateBidi(openName)),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
+                                .testTag("im_typing_indicator"),
+                        )
+                    }
+                    ImChatComposerSection(
+                        host = host,
+                        id = id,
+                        me = me,
+                        openName = openName,
+                        lines = lines,
+                        blocked = blocked,
+                        imDraftKey = imDraftKey,
+                        isConnected = isConnected,
+                        detectedSourceLang = detectedSourceLang,
+                        targetLang = targetLang,
+                        disconnectedMsg = disconnectedMsg,
+                        queueFullMsg = queueFullMsg,
+                        imError = imError,
+                        onImErrorChange = { imError = it },
+                    )
+                    if (showEscalateConferenceSheet) {
+                        val escalateStartFailedMsg = stringResource(R.string.chat_conference_escalate_start_failed)
+                        val escalatePeerLabel = LocaleFormatters.isolateBidi(openName)
+                        val startActionZero = stringResource(R.string.chat_conference_start_action)
+                        val escalateContext = LocalContext.current
+                        ConferenceParticipantPickerSheet(
                             host = host,
-                            imAiThreadKey = imAiThreadKey,
-                            onDismiss = dismiss,
-                            imAutoTranslate = imAutoTranslate,
-                            detectedSourceLang = detectedSourceLang,
-                            targetLang = targetLang,
-                            onToggleAutoTranslate = { host.toggleChatTranslationThreadAuto(imConversationId) },
-                            onOpenFullLog = onOpenFullLog,
-                            openName = openName,
-                            onCloseThread = { closeImThread(id) },
-                            showBlockAction = id != me,
                             isConnected = isConnected,
-                            blocked = blocked,
-                            onToggleBlock = {
-                                val _ = runConnectedSessionAction(
+                            title = stringResource(R.string.chat_conference_add_to_conference),
+                            subtitle = stringResource(R.string.chat_conference_escalate_subtitle, escalatePeerLabel),
+                            infoNote = stringResource(R.string.chat_conference_escalate_note, escalatePeerLabel),
+                            confirmLabel = { count ->
+                                if (count <= 0) {
+                                    startActionZero
+                                } else {
+                                    escalateContext.getString(R.string.chat_conference_start_action_count, count)
+                                }
+                            },
+                            excludedIds = setOf(id),
+                            onDismiss = { showEscalateConferenceSheet = false },
+                            onConfirm = { selectedIds ->
+                                showEscalateConferenceSheet = false
+                                var createdConfId: UUID? = null
+                                val ran = runConnectedSessionAction(
                                     session = host.session,
                                     disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { imError = it },
+                                    onDisconnected = {
+                                        imShareFeedback = AsyncActionFeedback.Error(it)
+                                    },
                                 ) {
-                                    if (blocked) {
-                                        host.session.unmuteEntity(id, openName)
+                                    createdConfId = host.session.startConferenceSession(listOf(id) + selectedIds)
+                                }
+                                if (ran) {
+                                    val newConfId = createdConfId
+                                    if (newConfId != null) {
+                                        endedConferenceId = null
+                                        chatNavigationState.openConference(newConfId)
                                     } else {
-                                        host.session.muteEntity(id, openName, isObject = false)
+                                        imShareFeedback = AsyncActionFeedback.Error(escalateStartFailedMsg)
                                     }
                                 }
                             },
-                            showAddToConference = id != me && isConnected,
-                            onAddToConference = { showEscalateConferenceSheet = true },
                         )
-                    },
-                )
-                ChatVoiceCallFeedbackBanner(
-                    controller = imCallController,
-                    canRetry = sid != null,
-                    testTag = "im_voice_call_feedback_banner",
-                )
-                LinkpointInlineStatusBanner(
-                    feedback = imShareFeedback,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
-                    onDismiss = { imShareFeedback = AsyncActionFeedback.Idle },
-                    testTag = "im_share_feedback_banner",
-                )
-                val serverDmSyncEnabled by host.serverDmHistorySyncEnabled.collectAsStateWithLifecycle()
-                val savedLandmarks by host.recentTeleportLocations.collectAsStateWithLifecycle()
-                val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
-                val mapServerUrl by host.session.mapServerUrl.collectAsStateWithLifecycle()
-                val serverDmHasMore by host.session.serverDmHasMore.collectAsStateWithLifecycle()
-                val serverDmLoadingPeers by host.session.serverDmLoadingPeers.collectAsStateWithLifecycle()
-                val hasMoreServerHistory = serverDmSyncEnabled && (serverDmHasMore[id] == true)
-                val loadingServerHistory = id in serverDmLoadingPeers
-                LaunchedEffect(id, isConnected, serverDmSyncEnabled) {
-                    if (isConnected && serverDmSyncEnabled) {
-                        host.session.ensureServerDmThreadLoaded(id)
                     }
-                }
-                if (hasMoreServerHistory || loadingServerHistory) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 2.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        ThemedButton(
-                            onClick = { host.session.requestOlderServerDmPage(id) },
-                            enabled = isConnected && !loadingServerHistory,
-                            variant = ThemedButtonVariant.TEXT,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("im_load_older_history_button"),
-                        ) {
-                            Text(
-                                text = if (loadingServerHistory) {
-                                    stringResource(R.string.social_chat_loading_older_messages)
-                                } else {
-                                    stringResource(R.string.social_chat_load_older_messages)
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                }
-                val queuedMessages by host.outboundChatQueue.pendingMessages.collectAsStateWithLifecycle()
-                val peerQueued = remember(queuedMessages, id) {
-                    queuedMessages.filter { (it.target as? OutboundChatTarget.PrivateIm)?.peerId == id }
-                }
-                val keywordAlertConfig by host.keywordAlertConfig.collectAsStateWithLifecycle()
-                val keywordMatcher = remember(keywordAlertConfig, host.session.selfName) {
-                    KeywordAlertMatcher.compile(keywordAlertConfig, host.session.selfName)
-                }
-                val keywordAlertStyle = resolveKeywordAlertStyle(keywordAlertConfig.highlightStyle)
-                ChatThreadDigestHeader(host = host, threadKey = imAiThreadKey)
-                val transcriptMessages = remember(lines, chatAnnounceLabels) {
-                    lines.map { it.toTranscriptMessage(labels = chatAnnounceLabels) }
-                }
-                val imSearchMatches = rememberTranscriptSearchMatchesForMessages(
-                    messages = transcriptMessages,
-                    translationStates = translationStates,
-                    mutedIds = mutedIds,
-                    resolveContactSet = { senderId, isBlocked -> host.resolveContactSet(senderId, isBlocked) },
-                    searchState = imSearchState,
-                    listState = imListState,
-                )
-                val activeImSearchMatch = imSearchMatches.getOrNull(imSearchState.activeMatchIndex)
-                InlineTranscriptSearchBar(
-                    visible = imSearchState.isOpen,
-                    query = imSearchState.query,
-                    onQueryChange = imSearchState::updateQuery,
-                    activeMatchIndex = imSearchState.activeMatchIndex,
-                    totalMatches = imSearchMatches.size,
-                    onPrevious = { imSearchState.previousMatch(imSearchMatches.size) },
-                    onNext = { imSearchState.nextMatch(imSearchMatches.size) },
-                    onClose = { imSearchState.close() },
-                    worldInput = host.worldInput,
-                    testTagPrefix = "im",
-                    showSearchOlderLogs = chatLogsEnabled && onSearchOlderLogs != null,
-                    onSearchOlderLogs = onSearchOlderLogs?.let { handoff ->
-                        { handoff("im_${sid ?: id}", imSearchState.query) }
-                    },
-                )
-                TranscriptList(
-                    messages = transcriptMessages,
-                    emptyMessage = stringResource(R.string.social_chat_transcript_empty),
-                    clipboardLabel = stringResource(R.string.chat_link_clipboard_message_label),
-                    rowTestTagPrefix = "chat_message_row_",
-                    modifier = Modifier.weight(1f),
-                    conversationKey = id,
-                    listState = imListState,
-                    initialAtBottom = persistedImList.initialAtBottom,
-                    searchQuery = if (imSearchState.isOpen) imSearchState.query else "",
-                    activeSearchMatch = activeImSearchMatch,
-                    searchPausedAutoScroll = imSearchState.isOpen,
-                    selfId = me,
-                    mutedIds = mutedIds,
-                    lures = peerLures,
-                    queuedMessages = peerQueued,
-                    onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
-                    keywordMatcher = keywordMatcher,
-                    keywordScope = KeywordAlertScope.PRIVATE_IM,
-                    keywordHighlightColor = keywordAlertStyle.spanForeground,
-                    keywordAlertStyle = keywordAlertStyle,
-                    onAcceptLure = { lure ->
-                        val _ = runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { imError = it },
-                        ) {
-                            host.session.acceptOffer(lure)
-                        }
-                    },
-                    onDeclineLure = { lure ->
-                        val _ = runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { imError = it },
-                        ) {
-                            host.session.declineOffer(lure)
-                        }
-                    },
-                    onToggleBlock = { senderId, senderName, isObject, currentlyMuted ->
-                        val _ = runConnectedSessionAction(
-                            session = host.session,
-                            disconnectedMessage = disconnectedMsg,
-                            onDisconnected = { imError = it },
-                        ) {
-                            if (currentlyMuted) {
-                                host.session.unmuteEntity(senderId, senderName)
-                            } else {
-                                host.session.muteEntity(senderId, senderName, isObject = isObject)
-                            }
-                        }
-                    },
-                    onOpenProfile = { senderId, senderName -> host.openProfile(senderId, senderName) },
-                    onTeleportLandmark = { dest ->
-                        host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
-                    },
-                    onViewLandmarkOnMap = host::openLocationOnMap,
-                    onSaveLandmark = host::saveLandmarkDestination,
-                    isConnected = isConnected,
-                    savedLandmarks = savedLandmarks,
-                    mapBlocks = mapBlocks,
-                    mapServerUrl = mapServerUrl,
-                    mapTileLoader = host.mapTileLoader,
-                    resolveContactSet = { id, isBlocked -> host.resolveContactSet(id, isBlocked) },
-                    onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
-                    resolveAgentName = { host.session.knownName(it) },
-                    resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
-                    onOpenFullLog = onOpenFullLog,
-                    translationStates = translationStates,
-                    onTranslateMessage = { msgId, body ->
-                        host.chatTranslationController.translateMessage(
-                            messageId = msgId,
-                            rawText = body,
-                            conversationId = imConversationId,
-                        )
-                    },
-                    onToggleOriginal = { msgId -> host.chatTranslationController.toggleShowOriginal(msgId) },
-                )
-                if (peerIsTyping) {
-                    Text(
-                        text = stringResource(R.string.social_chat_is_typing, LocaleFormatters.isolateBidi(openName)),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier
-                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
-                            .testTag("im_typing_indicator"),
-                    )
-                }
-                ImChatComposerSection(
-                    host = host,
-                    id = id,
-                    me = me,
-                    openName = openName,
-                    lines = lines,
-                    blocked = blocked,
-                    imDraftKey = imDraftKey,
-                    isConnected = isConnected,
-                    detectedSourceLang = detectedSourceLang,
-                    targetLang = targetLang,
-                    disconnectedMsg = disconnectedMsg,
-                    queueFullMsg = queueFullMsg,
-                    imError = imError,
-                    onImErrorChange = { imError = it },
-                )
-                if (showEscalateConferenceSheet) {
-                    val escalateStartFailedMsg = stringResource(R.string.chat_conference_escalate_start_failed)
-                    val escalatePeerLabel = LocaleFormatters.isolateBidi(openName)
-                    val startActionZero = stringResource(R.string.chat_conference_start_action)
-                    val escalateContext = LocalContext.current
-                    ConferenceParticipantPickerSheet(
-                        host = host,
-                        isConnected = isConnected,
-                        title = stringResource(R.string.chat_conference_add_to_conference),
-                        subtitle = stringResource(R.string.chat_conference_escalate_subtitle, escalatePeerLabel),
-                        infoNote = stringResource(R.string.chat_conference_escalate_note, escalatePeerLabel),
-                        confirmLabel = { count ->
-                            if (count <= 0) {
-                                startActionZero
-                            } else {
-                                escalateContext.getString(R.string.chat_conference_start_action_count, count)
-                            }
-                        },
-                        excludedIds = setOf(id),
-                        onDismiss = { showEscalateConferenceSheet = false },
-                        onConfirm = { selectedIds ->
-                            showEscalateConferenceSheet = false
-                            var createdConfId: UUID? = null
-                            val ran = runConnectedSessionAction(
-                                session = host.session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = {
-                                    imShareFeedback = AsyncActionFeedback.Error(it)
-                                },
-                            ) {
-                                createdConfId = host.session.startConferenceSession(listOf(id) + selectedIds)
-                            }
-                            if (ran) {
-                                val newConfId = createdConfId
-                                if (newConfId != null) {
-                                    endedConferenceId = null
-                                    chatNavigationState.openConference(newConfId)
-                                } else {
-                                    imShareFeedback = AsyncActionFeedback.Error(escalateStartFailedMsg)
-                                }
-                            }
-                        },
-                    )
                 }
             }
         }
     }
-}
 }
 
 @Composable
