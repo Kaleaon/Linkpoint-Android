@@ -23,9 +23,7 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.AppScaffold
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.ScrollIndicator
@@ -206,7 +204,7 @@ internal fun WearCommandFeedbackBanner(
                 is WearCommandResult.Failed,
                 -> stringResource(R.string.wear_command_error_failed)
             }
-            Button(
+            WearAudioButton(
                 onClick = { onRetry(feedback.command) },
                 colors = ButtonDefaults.buttonColors(
                     containerColor = WearStatusPalette.Danger,
@@ -470,7 +468,7 @@ fun WearCompanionScreen(
                 },
             ) {
                 item {
-                    CompactButton(
+                    WearAudioCompactButton(
                         onClick = {
                             showTeleportConfirm = false
                             dispatchCommand(WearCommand.TeleportHome)
@@ -492,7 +490,7 @@ fun WearCompanionScreen(
                     )
                 }
                 item {
-                    CompactButton(
+                    WearAudioCompactButton(
                         onClick = { showTeleportConfirm = false },
                         colors = ButtonDefaults.filledTonalButtonColors(),
                         label = {
