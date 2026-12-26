@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -24,6 +23,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -95,7 +95,7 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
-                    val open by host.placesDrawerOpen.collectAsState()
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (open) {
                         PlacesDrawer(
                             host = host,
@@ -253,7 +253,7 @@ class PlacesDrawerChromeAndSlurlValidationComposeTest {
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 Box(Modifier.fillMaxSize()) {
-                    val open by host.placesDrawerOpen.collectAsState()
+                    val open by host.placesDrawerOpen.collectAsStateWithLifecycle()
                     if (open) {
                         PlacesDrawer(
                             host = host,

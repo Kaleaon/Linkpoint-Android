@@ -77,9 +77,9 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckboxRow
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -1083,7 +1083,7 @@ private fun OutfitsSavedSubView(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     ThemedSectionTitle(savedTitle, modifier = Modifier.weight(1f))
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(
                             if (gridViewMode) R.string.outfits_view_mode_list else R.string.outfits_view_mode_grid,
                         ),
@@ -2158,7 +2158,7 @@ private fun CurrentlyWornHeaderSection(
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.outfits_arc_sort),
                 icon = Icons.AutoMirrored.Filled.Sort,
                 selected = sortWornByArc,
@@ -2169,7 +2169,7 @@ private fun CurrentlyWornHeaderSection(
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("outfits_sort_by_arc_chip"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.outfits_remove_all_clothes),
                 icon = LinkpointIcons.Avatar.Outfit,
                 enabled = canRemoveAllClothes,
@@ -2298,7 +2298,7 @@ private fun CurrentlyWornWearableRow(
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("worn_find_original_${worn.wearableType.name.lowercase()}_${worn.itemId}"),
                 )
-                ThemedHudChip(
+                ThemedChip(
                     label = stringResource(R.string.social_info_take_off),
                     icon = LinkpointIcons.Action.RemoveCircle,
                     enabled = !isRequiredBodyPart && isConnected && !isOutfitMutationBusy,
