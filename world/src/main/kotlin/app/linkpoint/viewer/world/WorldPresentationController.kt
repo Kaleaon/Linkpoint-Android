@@ -1,14 +1,21 @@
 package app.linkpoint.viewer.world
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Presentation
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.view.Display
 import android.view.SurfaceView
+import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.scene.ReplayBufferDecision
@@ -140,6 +147,45 @@ object ExternalPresentationPolicy {
         }
         return setTheaterModeEnabled(current, enabled = false)
     }
+
+    /**
+     * Resolves the display cutout mode for an external presentation window:
+     * `LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS` on API 30+ and
+     * `LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES` on API 29.
+     */
+    @SuppressLint("InlinedApi")
+    fun resolveDisplayCutoutMode(sdkInt: Int = Build.VERSION.SDK_INT): Int = if (sdkInt >= Build.VERSION_CODES.R) {
+        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+    } else {
+        WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+    }
+
+    /**
+     * Configures an external [Presentation] [Window] for full-bleed Theater Mode: edge-to-edge
+     * layout, API 29–34 contrast scrim disabling, API-appropriate display cutout mode, and
+     * transient immersive system bar hiding.
+     */
+    // The API 29 contrast-scrim control is deprecated at 35 but still needed on API 29-34.
+    @Suppress("DEPRECATION")
+    fun configurePresentationWindow(
+        window: Window,
+        view: View,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ) {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (sdkInt < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+        window.attributes = WindowManager.LayoutParams().apply {
+            val _ = copyFrom(window.attributes)
+            layoutInDisplayCutoutMode = resolveDisplayCutoutMode(sdkInt)
+        }
+        WindowCompat.getInsetsController(window, view).apply {
+            systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
 }
 
 /**
@@ -170,6 +216,12 @@ private class WorldExternalPresentation(
             addView(surfaceView)
         }
         setContentView(container)
+        window?.let { presentationWindow ->
+            ExternalPresentationPolicy.configurePresentationWindow(
+                window = presentationWindow,
+                view = presentationWindow.decorView,
+            )
+        }
     }
 }
 
@@ -364,6 +416,142 @@ internal fun resolveWorldReplayBufferPolicy(
         budgetTier = budget.tier.toVideoBudgetTier(),
         availableStorageBytes = availableStorageBytes,
     )
+}
+
+/**
+ * Cadence mode for the secondary Filament external-display mirror pass when mirroring alongside
+ * the primary window (`externalDisplayOnlyMode == false`).
+ */
+internal enum class ExternalDisplayMirrorMode(val frameInterval: Int) {
+    /** Render the secondary mirror pass on every eligible primary frame at native resolution. */
+    FULL(frameInterval = 1),
+
+    /** Pace the secondary mirror pass to every second eligible primary frame under moderate load. */
+    PACED(frameInterval = 2),
+
+    /** Pause the secondary mirror pass to protect primary responsiveness, battery, and thermals. */
+    PAUSED(frameInterval = 0),
+}
+
+/**
+ * Pure-Kotlin, zero-allocation power-and-thermal policy for the secondary external-display mirror
+ * pass, modeled on [resolveWorldVideoRecordingPolicy].
+ *
+ * - Returns [ExternalDisplayMirrorMode.PAUSED] on [DeviceTier.CONSTRAINED], effective Battery Saver,
+ *   active or severe thermal throttling, GPU overload, or [AdaptiveFrameGovernor.BudgetTier.CONSERVE].
+ * - Returns [ExternalDisplayMirrorMode.PACED] under [AdaptiveFrameGovernor.BudgetTier.BALANCED],
+ *   thermal pre-throttle, or explicit mild load.
+ * - Returns [ExternalDisplayMirrorMode.FULL] on unconstrained [AdaptiveFrameGovernor.BudgetTier.FULL]
+ *   frames so capable devices keep full native external resolution and full frame cadence.
+ */
+internal fun resolveExternalDisplayMirrorMode(
+    deviceTier: DeviceTier,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+    powerState: DevicePowerState,
+    batterySaverEnabled: Boolean = false,
+    appliedThermalTier: ThermalHeadroomTier = powerState.thermalTier,
+    gpuOverloaded: Boolean = false,
+    mildLoad: Boolean = false,
+): ExternalDisplayMirrorMode {
+    if (deviceTier == DeviceTier.CONSTRAINED ||
+        powerState.isEffectiveBatterySaver(batterySaverEnabled) ||
+        powerState.isThermalProtectionActive ||
+        powerState.isSevereThermal ||
+        appliedThermalTier == ThermalHeadroomTier.THROTTLED ||
+        gpuOverloaded ||
+        budget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE
+    ) {
+        return ExternalDisplayMirrorMode.PAUSED
+    }
+    if (budget.tier == AdaptiveFrameGovernor.BudgetTier.BALANCED ||
+        powerState.isThermalPreThrottle ||
+        appliedThermalTier == ThermalHeadroomTier.PRE_THROTTLE ||
+        mildLoad
+    ) {
+        return ExternalDisplayMirrorMode.PACED
+    }
+    return ExternalDisplayMirrorMode.FULL
+}
+
+/**
+ * Pure-Kotlin, zero-allocation cadence tracker for secondary external-display mirror frames.
+ */
+internal class ExternalDisplayMirrorPacer {
+    var pacedFrameCounter: Int = 0
+        private set
+
+    var lastMode: ExternalDisplayMirrorMode = ExternalDisplayMirrorMode.PAUSED
+        private set
+
+    /**
+     * Evaluates whether the secondary mirror pass should execute on the current rendered primary
+     * frame under [mode], advancing the internal cadence counter without allocating.
+     */
+    fun shouldRenderFrame(mode: ExternalDisplayMirrorMode): Boolean {
+        lastMode = mode
+        return when (mode) {
+            ExternalDisplayMirrorMode.PAUSED -> {
+                pacedFrameCounter = 0
+                false
+            }
+
+            ExternalDisplayMirrorMode.FULL -> {
+                pacedFrameCounter = 0
+                true
+            }
+
+            ExternalDisplayMirrorMode.PACED -> {
+                val interval = mode.frameInterval.coerceAtLeast(2)
+                val shouldRender = pacedFrameCounter == 0
+                pacedFrameCounter = (pacedFrameCounter + 1) % interval
+                shouldRender
+            }
+        }
+    }
+
+    /** Reset cadence phase after an external `beginFrame` stall so recovery renders immediately. */
+    fun onMirrorFrameSkipped() {
+        pacedFrameCounter = 0
+    }
+
+    /** Reset all cadence state on external surface attach/detach and renderer lifecycle transitions. */
+    fun reset() {
+        pacedFrameCounter = 0
+        lastMode = ExternalDisplayMirrorMode.PAUSED
+    }
+}
+
+/**
+ * Zero-allocation coordinator for a single secondary external-display mirror pass:
+ * invokes [beginFrame], runs [renderPass] and measures [endFrame] swap duration on success,
+ * or notifies [beginFrameBackoff] and [mirrorPacer] when [beginFrame] returns `false`.
+ *
+ * Returns the measured swap duration in nanoseconds (`0L` if [beginFrame] returned `false`).
+ */
+internal inline fun executeSecondaryExternalMirrorPass(
+    beginFrameBackoff: FilamentBeginFrameBackoff,
+    mirrorPacer: ExternalDisplayMirrorPacer,
+    nanoTime: () -> Long = System::nanoTime,
+    beginFrame: () -> Boolean,
+    renderPass: () -> Unit,
+    endFrame: () -> Unit,
+    onConsecutiveSkipsUpdated: (Long) -> Unit = {},
+): Long {
+    if (!beginFrame()) {
+        beginFrameBackoff.onBeginFrameSkipped()
+        onConsecutiveSkipsUpdated(beginFrameBackoff.consecutiveSkippedFrames)
+        mirrorPacer.onMirrorFrameSkipped()
+        return 0L
+    }
+    var secondarySwapPhaseNs = 0L
+    try {
+        renderPass()
+    } finally {
+        val swapStartNs = nanoTime()
+        endFrame()
+        secondarySwapPhaseNs = (nanoTime() - swapStartNs).coerceAtLeast(0L)
+    }
+    return secondarySwapPhaseNs
 }
 
 /**

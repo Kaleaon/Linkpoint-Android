@@ -695,8 +695,8 @@ internal class AndroidLoopbackMultiRegionGrid(
         }
         region.primTextureIds.forEachIndexed { idx, texId ->
             if (generation != scenarioGeneration.get()) return
-            val x = 126f + (idx % 4) * 2.5f
-            val y = 119f + (idx / 4) * 2.5f
+            val x = 128f + (idx / 4) * 2.0f
+            val y = 122f + ((idx % 4) - 1.5f) * 1.2f
             val z = 25f + (idx % 2) * 1.2f
             val localId = localIdBase + idx
             val pbrMaterialId = if (idx % 3 == 0 && region.pbrMaterialIds.isNotEmpty()) {

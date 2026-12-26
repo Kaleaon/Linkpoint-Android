@@ -43,9 +43,11 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -759,6 +761,8 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         heightDp: Dp,
         isTablet: Boolean,
         topStartAvailableWidth: Dp,
+        topEssentialsChipMinHeight: Dp = HUD_MIN_TOUCH_TARGET,
+        topEssentialsSpacing: Dp = 6.dp,
     ): WorldHudLayoutMetrics = WorldHudLayoutMetrics(
         maxWidth = widthDp,
         maxHeight = heightDp,
@@ -773,8 +777,8 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         dpadButtonSize = 48.dp,
         movementButtonSize = 48.dp,
         movementSpacing = 6.dp,
-        topEssentialsChipMinHeight = HUD_MIN_TOUCH_TARGET,
-        topEssentialsSpacing = 6.dp,
+        topEssentialsChipMinHeight = topEssentialsChipMinHeight,
+        topEssentialsSpacing = topEssentialsSpacing,
         actionChipMinHeight = HUD_MIN_TOUCH_TARGET,
         actionSpacing = 6.dp,
         chatBarMaxWidth = 360.dp,
@@ -895,6 +899,206 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         assertTrue(
             "Expected focused trailing chip left edge to remain on-screen (left=${boundsAfterFocus.left})",
             boundsAfterFocus.left >= (-1).dp,
+        )
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun standardPhonesStaySingleRowAcrossScalesWithConditionalChipsAndMcpKillSwitch() {
+        val phoneViewports = listOf(
+            ViewportSpec(390f, 844f, isTablet = false),
+            ViewportSpec(430f, 932f, isTablet = false),
+        )
+        val scales = listOf(1.0f, 1.25f, 1.40f)
+        var currentViewport by mutableStateOf(phoneViewports.first())
+        var currentScale by mutableStateOf(scales.first())
+        lateinit var worldState: WorldScreenState
+        val keyboardInputModeManager = object : InputModeManager {
+            override var inputMode: InputMode = InputMode.Keyboard
+                private set
+
+            override fun requestInputMode(inputMode: InputMode): Boolean {
+                this.inputMode = inputMode
+                return true
+            }
+        }
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalInputModeManager provides keyboardInputModeManager) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.DEFAULT.copy(
+                        key = "hud_phone_scale_standard",
+                        densityProfile = DensityProfile.STANDARD,
+                    ),
+                ) {
+                    worldState = rememberTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                    )
+                    val vp = currentViewport
+                    val scale = currentScale
+                    val layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(topEssentialsScale = scale)
+                    val topSlots = WorldHudSlotLayout.solveTopSlots(
+                        viewportWidthDp = vp.widthDp,
+                        viewportHeightDp = vp.heightDp,
+                        mcpKillSwitchVisible = true,
+                        layoutSettings = layoutSettings,
+                        densityProfile = DensityProfile.STANDARD,
+                    )
+                    val availableWidth = requireNotNull(topSlots.topStartBounds).width.dp
+                    val metrics = remember(vp, scale, availableWidth) {
+                        createTestMetrics(
+                            widthDp = vp.widthDp.dp,
+                            heightDp = vp.heightDp.dp,
+                            isTablet = false,
+                            topStartAvailableWidth = availableWidth,
+                            topEssentialsChipMinHeight = computeScaledTouchTargetDp(scale = scale),
+                            topEssentialsSpacing = computeScaledHudSpacingDp(baseSpacing = 6.dp, scale = scale),
+                        )
+                    }
+                    Box(modifier = Modifier.size(vp.widthDp.dp, vp.heightDp.dp)) {
+                        with(worldState) {
+                            WorldHudTopOverlay(
+                                boxScope = this@Box,
+                                metrics = metrics,
+                                effectiveCanShowHuds = false,
+                                activeTopBanner = null,
+                                activeQuotaAlert = null,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.runOnIdle {
+            worldState.audioSettings = worldState.audioSettings.copy(masterMuted = true)
+            worldState.liveFaceState = LiveFacePuppeteerState(
+                userRequested = true,
+                cameraActive = true,
+            )
+            worldState.scriptControls = ScriptControlState(
+                capturedMask = ScriptControlState.BUTTON_CAPTURE_MASK,
+            )
+            worldState.renderDebugFilter = worldState.renderDebugFilter.copy(highlightTransparent = true)
+            worldState.mcpKillSwitchEngaged = true
+        }
+        composeRule.waitForIdle()
+
+        val activeTags = listOf(
+            "world_audio_mute_chip",
+            "voice_cockpit_pill",
+            "world_quick_prefs_chip",
+            "world_tools_menu_chip",
+            "world_live_face_chip",
+            "world_release_keys_chip",
+            "world_clear_overlays_chip",
+        )
+
+        for (vp in phoneViewports) {
+            for (scale in scales) {
+                composeRule.runOnIdle {
+                    currentViewport = vp
+                    currentScale = scale
+                    worldState.hudOverlayLayout = worldState.hudOverlayLayout.copy(topEssentialsScale = scale)
+                }
+                composeRule.waitForIdle()
+                val label = "${vp.widthDp.toInt()}x${vp.heightDp.toInt()}dp @ ${scale}x (4 conditional chips + MCP)"
+                val expectedChipHeight = computeScaledTouchTargetDp(scale = scale).value
+
+                val barBounds = composeRule.onNodeWithTag("world_top_essentials_bar")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertEquals(
+                    "Top essentials bar must stay single-row at ${expectedChipHeight}dp on $label (measured=${barBounds.height})",
+                    expectedChipHeight,
+                    barBounds.height.value,
+                    1.5f,
+                )
+
+                val rowTops = activeTags.map { tag ->
+                    composeRule.onNodeWithTag(tag)
+                        .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                        .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                        .getUnclippedBoundsInRoot()
+                        .top
+                        .value
+                }
+                val distinctRows = rowTops.fold(mutableListOf<Float>()) { acc, y ->
+                    if (acc.none { existing -> abs(existing - y) < 2f }) {
+                        acc.add(y)
+                    }
+                    acc
+                }
+                assertEquals(
+                    "All active chips must stay on a single horizontal row on $label (tops=$rowTops)",
+                    1,
+                    distinctRows.size,
+                )
+
+                val _ = composeRule.onNodeWithTag("world_top_essentials_overflow_hint")
+                    .assertIsDisplayed()
+
+                val killSwitchBounds = composeRule.onNodeWithTag("world_mcp_kill_switch_chip")
+                    .assertIsDisplayed()
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Top essentials bar (${barBounds.right}) must not overlap MCP Kill Switch (${killSwitchBounds.left}) on $label",
+                    barBounds.right <= killSwitchBounds.left + 1.dp,
+                )
+
+                val reportedTopEssentialsHeightDp = with(worldState.density) {
+                    worldState.topEssentialsHeightPx.toDp()
+                }
+                val topEssentialsClearanceDp = computeHudTopClearance(
+                    measuredTopHudHeight = reportedTopEssentialsHeightDp,
+                ).value
+                val reportedTopHudHeightDp = with(worldState.density) {
+                    worldState.topHudHeightPx.toDp()
+                }
+                val runtimeClearanceDp = computeHudTopClearance(
+                    measuredTopHudHeight = reportedTopHudHeightDp,
+                ).value
+                val solvedTopSlots = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = vp.widthDp,
+                    viewportHeightDp = vp.heightDp,
+                    mcpKillSwitchVisible = true,
+                    bannerActive = true,
+                    layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(topEssentialsScale = scale),
+                    densityProfile = DensityProfile.STANDARD,
+                )
+                val solvedHudTopClearanceDp = requireNotNull(solvedTopSlots.bannerBounds).top
+                assertTrue(
+                    "Runtime hudTopClearance (${runtimeClearanceDp}dp) must stay <= 83.2dp on $label",
+                    runtimeClearanceDp <= 83.2f + 1.5f,
+                )
+                assertEquals(
+                    "Solved hudTopClearance (${solvedHudTopClearanceDp}dp) must match top-essentials clearance (${topEssentialsClearanceDp}dp) on $label",
+                    solvedHudTopClearanceDp,
+                    topEssentialsClearanceDp,
+                    1.5f,
+                )
+            }
+        }
+
+        // Verify trailing chip remains reachable via keyboard/D-pad focus navigation on 390x844dp @ 1.40x.
+        composeRule.runOnIdle {
+            currentViewport = phoneViewports.first()
+            currentScale = 1.40f
+            worldState.hudOverlayLayout = worldState.hudOverlayLayout.copy(topEssentialsScale = 1.40f)
+        }
+        composeRule.waitForIdle()
+        val trailingChip = composeRule.onNodeWithTag("world_clear_overlays_chip")
+        val _ = trailingChip.requestFocus()
+        composeRule.waitForIdle()
+        val _ = trailingChip.assertIsFocused()
+        val barBoundsAfterFocus = composeRule.onNodeWithTag("world_top_essentials_bar").getUnclippedBoundsInRoot()
+        val trailingBoundsAfterFocus = trailingChip.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Focused trailing chip (${trailingBoundsAfterFocus.right}) must scroll into bar bounds (${barBoundsAfterFocus.right})",
+            trailingBoundsAfterFocus.right <= barBoundsAfterFocus.right + 2.dp,
         )
     }
 }

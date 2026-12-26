@@ -43,6 +43,7 @@ enum class ParcelDraftField {
     MEDIA_HEIGHT,
     OBSCURE_MUSIC,
     OBSCURE_MEDIA,
+    SEE_AVATARS,
     FLAGS,
     SEARCH_CATEGORY,
     SNAPSHOT_ID,
@@ -78,6 +79,7 @@ data class ParcelEditDraft(
     val mediaHeightText: String = (baseline.media?.height ?: 0).coerceIn(0, PARCEL_MEDIA_MAX_DIMENSION).toString(),
     val obscureMusic: Boolean = baseline.obscureMusic,
     val obscureMedia: Boolean = baseline.obscureMedia,
+    val seeAvatars: Boolean = baseline.seeAvatars,
     val flags: Long = baseline.parcelFlags,
     val searchCategory: ParcelCategory = ParcelCategory.fromCode(baseline.category),
     val snapshotId: UUID? = baseline.snapshotId.nonNullOrZeroToNull(),
@@ -164,6 +166,11 @@ data class ParcelEditDraft(
         field = ParcelDraftField.OBSCURE_MEDIA,
         matchesBaseline = value == baseline.obscureMedia,
     ) { copy(obscureMedia = value) }
+
+    fun withSeeAvatars(value: Boolean): ParcelEditDraft = updateField(
+        field = ParcelDraftField.SEE_AVATARS,
+        matchesBaseline = value == baseline.seeAvatars,
+    ) { copy(seeAvatars = value) }
 
     fun withFlags(value: Long): ParcelEditDraft = updateField(
         field = ParcelDraftField.FLAGS,
@@ -287,6 +294,7 @@ data class ParcelEditDraft(
             },
             obscureMusic = if (ParcelDraftField.OBSCURE_MUSIC in dirtyFields) obscureMusic else incoming.obscureMusic,
             obscureMedia = if (ParcelDraftField.OBSCURE_MEDIA in dirtyFields) obscureMedia else incoming.obscureMedia,
+            seeAvatars = if (ParcelDraftField.SEE_AVATARS in dirtyFields) seeAvatars else incoming.seeAvatars,
             flags = if (ParcelDraftField.FLAGS in dirtyFields) flags else incoming.parcelFlags,
             searchCategory = if (ParcelDraftField.SEARCH_CATEGORY in dirtyFields) {
                 searchCategory
@@ -419,6 +427,7 @@ data class ParcelEditDraft(
             },
             obscureMusic = if (ParcelDraftField.OBSCURE_MUSIC in fieldsToClear) baseline.obscureMusic else obscureMusic,
             obscureMedia = if (ParcelDraftField.OBSCURE_MEDIA in fieldsToClear) baseline.obscureMedia else obscureMedia,
+            seeAvatars = if (ParcelDraftField.SEE_AVATARS in fieldsToClear) baseline.seeAvatars else seeAvatars,
             flags = if (ParcelDraftField.FLAGS in fieldsToClear) baseline.parcelFlags else flags,
             searchCategory = if (ParcelDraftField.SEARCH_CATEGORY in fieldsToClear) {
                 ParcelCategory.fromCode(baseline.category)
@@ -523,6 +532,8 @@ data class ParcelEditDraft(
 
         ParcelDraftField.OBSCURE_MEDIA -> obscureMedia == server.obscureMedia
 
+        ParcelDraftField.SEE_AVATARS -> seeAvatars == server.seeAvatars
+
         ParcelDraftField.FLAGS -> flags == server.parcelFlags
 
         ParcelDraftField.SEARCH_CATEGORY -> searchCategory == ParcelCategory.fromCode(server.category)
@@ -563,7 +574,10 @@ data class ParcelEditDraft(
             }
             if ((updateFlags and ParcelUpdateFlags.MEDIA_ID) != 0L) add(ParcelDraftField.MEDIA_TEXTURE_ID)
             if ((updateFlags and ParcelUpdateFlags.MEDIA_AUTO_SCALE) != 0L) add(ParcelDraftField.MEDIA_AUTO_SCALE)
-            if ((updateFlags and ParcelUpdateFlags.PARCEL_FLAGS) != 0L) add(ParcelDraftField.FLAGS)
+            if ((updateFlags and ParcelUpdateFlags.PARCEL_FLAGS) != 0L) {
+                add(ParcelDraftField.FLAGS)
+                add(ParcelDraftField.SEE_AVATARS)
+            }
             if ((updateFlags and ParcelUpdateFlags.CATEGORY) != 0L) add(ParcelDraftField.SEARCH_CATEGORY)
             if ((updateFlags and ParcelUpdateFlags.SNAPSHOT_ID) != 0L) add(ParcelDraftField.SNAPSHOT_ID)
             if ((updateFlags and ParcelUpdateFlags.LANDING_TYPE) != 0L) add(ParcelDraftField.LANDING_TYPE)
@@ -612,6 +626,8 @@ data class ParcelEditDraft(
             ParcelDraftField.OBSCURE_MUSIC -> previous.obscureMusic != incoming.obscureMusic
 
             ParcelDraftField.OBSCURE_MEDIA -> previous.obscureMedia != incoming.obscureMedia
+
+            ParcelDraftField.SEE_AVATARS -> previous.seeAvatars != incoming.seeAvatars
 
             ParcelDraftField.FLAGS -> previous.parcelFlags != incoming.parcelFlags
 
@@ -663,8 +679,8 @@ internal fun parcelRetryBoundsForPosition(position: Vec3?): ParcelSelectionBound
     )
 }
 
-private const val PARCEL_DRAFT_SAVER_VERSION = 2
-private const val PARCEL_DRAFT_SAVER_FIELD_COUNT = 31
+private const val PARCEL_DRAFT_SAVER_VERSION = 3
+private const val PARCEL_DRAFT_SAVER_FIELD_COUNT = 32
 
 /**
  * Compact [Saver] for [ParcelEditDraft] storing only primitive values and enum names (never the
@@ -715,6 +731,7 @@ fun parcelEditDraftSaver(
                 draft.mediaHeightText,
                 draft.searchCategory.code,
                 draft.snapshotId?.toString().orEmpty(),
+                draft.seeAvatars,
             )
         }
     },
@@ -755,6 +772,7 @@ fun parcelEditDraftSaver(
         val searchCategoryCode = (saved[29] as? Number)?.toInt() ?: return@restore null
         val searchCategory = ParcelCategory.fromCode(searchCategoryCode)
         val snapshotId = parseDraftOptionalUuid(saved[30] as? String ?: return@restore null)
+        val seeAvatars = saved[31] as? Boolean ?: return@restore null
 
         val dirtyFields = if (dirtyNamesRaw.isEmpty()) {
             emptySet()
@@ -788,6 +806,7 @@ fun parcelEditDraftSaver(
             ),
             obscureMusic = obscureMusic,
             obscureMedia = obscureMedia,
+            seeAvatars = seeAvatars,
             parcelFlags = flags,
             category = searchCategory.code,
             snapshotId = snapshotId,
@@ -861,6 +880,11 @@ fun parcelEditDraftSaver(
                 liveParcel.obscureMedia
             } else {
                 obscureMedia
+            },
+            seeAvatars = if (liveParcel != null && ParcelDraftField.SEE_AVATARS !in dirtyFields) {
+                liveParcel.seeAvatars
+            } else {
+                seeAvatars
             },
             flags = if (liveParcel != null && ParcelDraftField.FLAGS !in dirtyFields) {
                 liveParcel.parcelFlags

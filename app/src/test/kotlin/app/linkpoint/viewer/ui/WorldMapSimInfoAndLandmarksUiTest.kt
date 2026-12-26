@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.RegionInfo
@@ -449,5 +450,149 @@ class WorldMapSimInfoAndLandmarksUiTest {
         )
         assertEquals(look.chipShape, badgeStyle.shape)
         assertEquals(null, badgePolicy.surfaceBorder)
+    }
+
+    @Test
+    fun buildDisplayListWithDanglingFavoriteLinkLeavesItemIndexUninitializedAndPreservesOrderAndDedup() {
+        val rootId = UUID(0L, 1L)
+        val landmarksFolderId = UUID(0L, 2L)
+        val favoritesFolderId = UUID(0L, 3L)
+        val libraryRootId = UUID(0L, 4L)
+        val libraryLandmarksId = UUID(0L, 5L)
+        val clutterFolderId = UUID(0L, 6L)
+
+        val directAlpha = InventoryItem(
+            id = UUID(1L, 1L),
+            parentId = landmarksFolderId,
+            name = "Alpha Bay",
+            assetType = 3,
+            invType = 3,
+            description = "Alpha",
+            assetId = UUID(2L, 1L),
+        )
+        val directBeta = InventoryItem(
+            id = UUID(1L, 2L),
+            parentId = landmarksFolderId,
+            name = "Beta Harbor",
+            assetType = 3,
+            invType = 3,
+            description = "Beta",
+            assetId = UUID(2L, 2L),
+        )
+        val libraryLm = InventoryItem(
+            id = UUID(1L, 3L),
+            parentId = libraryLandmarksId,
+            name = "Library Welcome",
+            assetType = 3,
+            invType = 3,
+            description = "Read-only",
+            assetId = UUID(2L, 3L),
+        )
+        val resolvedFavLink = InventoryItem(
+            id = UUID(3L, 1L),
+            parentId = favoritesFolderId,
+            name = "Zeta Favorite Link",
+            assetType = 24,
+            invType = 3,
+            description = "Linked to Beta",
+            assetId = directBeta.id,
+        )
+        val danglingFavLink = InventoryItem(
+            id = UUID(3L, 2L),
+            parentId = favoritesFolderId,
+            name = "Aardvark Dangling Link",
+            assetType = 24,
+            invType = 3,
+            description = "Unloaded target",
+            assetId = UUID(999L, 999L),
+        )
+        val nonLandmarks = (1..5_000).map { idx ->
+            InventoryItem(
+                id = UUID(10L, idx.toLong()),
+                parentId = clutterFolderId,
+                name = "Clutter $idx",
+                assetType = 6,
+                invType = 6,
+                description = "",
+                assetId = UUID(20L, idx.toLong()),
+            )
+        }
+
+        val inv = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = mapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                landmarksFolderId to InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1),
+                favoritesFolderId to InventoryFolder(favoritesFolderId, rootId, "Favorites", 23, 1),
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+                libraryLandmarksId to InventoryFolder(libraryLandmarksId, libraryRootId, "Library Landmarks", 3, 1),
+                clutterFolderId to InventoryFolder(clutterFolderId, rootId, "Objects", 6, 1),
+            ),
+            items = mapOf(
+                landmarksFolderId to listOf(directAlpha, directBeta),
+                favoritesFolderId to listOf(resolvedFavLink, danglingFavLink),
+                libraryLandmarksId to listOf(libraryLm),
+                clutterFolderId to nonLandmarks,
+            ),
+            loaded = setOf(rootId, landmarksFolderId, favoritesFolderId, libraryRootId, libraryLandmarksId, clutterFolderId),
+        )
+
+        val resolvedMap = mapOf(
+            directBeta.id to ResolvedLandmark(
+                itemId = directBeta.id,
+                assetId = directBeta.assetId,
+                name = directBeta.name,
+                description = directBeta.description,
+                isFavorite = false,
+                regionHandle = MapTiles.regionHandle(1000, 1000),
+                regionName = "Ahern",
+                gridX = 1000,
+                gridY = 1000,
+                status = ResolvedLandmark.Status.RESOLVED,
+            ),
+        )
+
+        val display = WorldMapLandmarksLogic.buildDisplayList(
+            resolved = resolvedMap,
+            favorites = listOf(resolvedFavLink, danglingFavLink),
+            // Include duplicates of resolvedFavLink and danglingFavLink in allLandmarks to verify dedup
+            allLandmarks = listOf(directBeta, libraryLm, resolvedFavLink, directAlpha, danglingFavLink),
+            inv = inv,
+        )
+
+        assertFalse(
+            "buildDisplayList with dangling favorite AT_LINK must leave InventoryState.itemById uninitialized",
+            inv.isItemByIdInitialized(),
+        )
+        assertEquals(5, display.size)
+        // Favorites sort first in locale order, followed by non-favorites in locale order
+        assertEquals(
+            listOf(
+                danglingFavLink.id,
+                resolvedFavLink.id,
+                directAlpha.id,
+                directBeta.id,
+                libraryLm.id,
+            ),
+            display.map { it.itemId },
+        )
+        assertTrue(display[0].isFavorite)
+        assertTrue(display[1].isFavorite)
+        assertFalse(display[2].isFavorite)
+        assertEquals(ResolvedLandmark.Status.RESOLVED, display[1].status)
+        assertEquals(directBeta.assetId, display[1].assetId)
+        assertEquals(ResolvedLandmark.Status.PENDING, display[0].status)
+
+        // Landmark lookups and mutability checks must also leave itemById uninitialized
+        assertEquals(danglingFavLink, inv.findLandmarkItem(danglingFavLink.id))
+        assertEquals(libraryLm, inv.findLandmarkItem(libraryLm.id))
+        assertTrue(PlacesUiLogic.canMutateLandmark(danglingFavLink, inv))
+        assertTrue(PlacesUiLogic.canMutateLandmark(resolvedFavLink, inv))
+        assertFalse(PlacesUiLogic.canMutateLandmark(libraryLm, inv))
+        assertFalse(
+            "findLandmarkItem and PlacesUiLogic.canMutateLandmark must leave InventoryState.itemById uninitialized",
+            inv.isItemByIdInitialized(),
+        )
     }
 }

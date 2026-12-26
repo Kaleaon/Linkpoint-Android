@@ -36,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
@@ -51,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.scale
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.audio.AudioUploadTranscoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.inventory.NotecardParser
@@ -84,7 +84,6 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -435,6 +434,21 @@ internal suspend fun ingestBulkUriToItem(
     }
 }
 
+/**
+ * Returns the explicit batch `nextOwnerMask` when the user manually edited the permission chips,
+ * or `null` when untouched so each queued item resolves its own category defaults.
+ */
+internal fun resolveBulkBatchNextOwnerMask(
+    permManuallyEdited: Boolean,
+    permModify: Boolean,
+    permCopy: Boolean,
+    permTransfer: Boolean,
+): Int? = if (permManuallyEdited) {
+    AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer)
+} else {
+    null
+}
+
 /** Request a step-1 `NewFileAgentInventory` upload fee quote for a single compatible [BulkUploadItem]. */
 internal suspend fun requestQuoteForBulkItem(
     host: ViewerHost,
@@ -442,35 +456,53 @@ internal suspend fun requestQuoteForBulkItem(
     item: BulkUploadItem,
     description: String,
     targetFolderId: UUID?,
-    nextOwnerMask: Int,
+    nextOwnerMask: Int? = null,
+): AssetUploadQuote = requestQuoteForBulkItem(
+    session = host.session,
+    defaultAssetName = ctx.getString(R.string.commerce_upload_default_asset_name),
+    meshNotSupportedMsg = ctx.getString(R.string.upload_bulk_mesh_not_supported),
+    item = item,
+    description = description,
+    targetFolderId = targetFolderId,
+    nextOwnerMask = nextOwnerMask,
+)
+
+internal suspend fun requestQuoteForBulkItem(
+    session: ViewerSession,
+    defaultAssetName: String,
+    meshNotSupportedMsg: String,
+    item: BulkUploadItem,
+    description: String,
+    targetFolderId: UUID?,
+    nextOwnerMask: Int? = null,
 ): AssetUploadQuote {
     val cleanName = item.assetName
-        .ifBlank { ctx.getString(R.string.commerce_upload_default_asset_name) }
+        .ifBlank { defaultAssetName }
         .take(63)
     val cleanDesc = description.take(127)
     return when (item.kind) {
-        UploadAssetKind.IMAGE -> host.session.requestTextureUploadQuote(
+        UploadAssetKind.IMAGE -> session.requestTextureUploadQuote(
             name = cleanName,
             description = cleanDesc,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
         )
 
-        UploadAssetKind.ANIMATION -> host.session.requestAnimationUploadQuote(
+        UploadAssetKind.ANIMATION -> session.requestAnimationUploadQuote(
             name = cleanName,
             description = cleanDesc,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
         )
 
-        UploadAssetKind.SOUND -> host.session.requestSoundUploadQuote(
+        UploadAssetKind.SOUND -> session.requestSoundUploadQuote(
             name = cleanName,
             description = cleanDesc,
             targetFolderId = targetFolderId,
             nextOwnerMask = nextOwnerMask,
         )
 
-        UploadAssetKind.MATERIAL -> host.session.requestMaterialUploadQuote(
+        UploadAssetKind.MATERIAL -> session.requestMaterialUploadQuote(
             name = cleanName,
             description = cleanDesc,
             targetFolderId = targetFolderId,
@@ -480,14 +512,14 @@ internal suspend fun requestQuoteForBulkItem(
         UploadAssetKind.TEXT -> {
             val textInfo = item.inspection as? AssetInspection.Text
             if (textInfo?.isScript == true) {
-                host.session.requestScriptUploadQuote(
+                session.requestScriptUploadQuote(
                     name = cleanName,
                     description = cleanDesc,
                     targetFolderId = targetFolderId,
                     nextOwnerMask = nextOwnerMask,
                 )
             } else {
-                host.session.requestNotecardUploadQuote(
+                session.requestNotecardUploadQuote(
                     name = cleanName,
                     description = cleanDesc,
                     targetFolderId = targetFolderId,
@@ -496,7 +528,7 @@ internal suspend fun requestQuoteForBulkItem(
             }
         }
 
-        UploadAssetKind.MESH, null -> error(ctx.getString(R.string.upload_bulk_mesh_not_supported))
+        UploadAssetKind.MESH, null -> error(meshNotSupportedMsg)
     }
 }
 
@@ -539,8 +571,12 @@ internal object BulkUploadRunner {
         onItemUpdated: (itemId: Int, status: BulkUploadItemStatus, quote: AssetUploadQuote?, assetId: UUID?, error: String?) -> Unit = { _, _, _, _, _ -> },
         onProgress: (completed: Int, total: Int, currentName: String?, succeeded: Int, failed: Int) -> Unit = { _, _, _, _, _ -> },
         onItemUploaded: (BulkUploadItem, AssetUploadResult) -> Unit = { _, _ -> },
+        currentBalanceProvider: (() -> Int?)? = null,
         defaultFailureMessage: String = "Upload failed.",
         missingPayloadMessage: String = "Encoded payload is missing or empty.",
+        missingQuoteMessage: String = "Upload quote is missing. Request a quote before uploading.",
+        feeIncreasedMessage: String = "Upload fee changed after the quote expired. Re-quote to confirm the new fee.",
+        insufficientBalanceMessage: String = "Insufficient L\$ balance for the updated upload fee.",
         maxConcurrency: Int = 1,
     ): BulkUploadRunResult {
         val uploadable = items.filter { it.isUploadableNow }
@@ -589,7 +625,24 @@ internal object BulkUploadRunner {
                                 }
                                 return@withPermit
                             }
-                            var activeQuote = initialQuotes[item.id] ?: item.quote ?: requestFreshQuote(item)
+                            val approvedQuote = initialQuotes[item.id] ?: item.quote
+                            if (approvedQuote == null) {
+                                mutex.withLock {
+                                    failedByIndex[index] = item.id to missingQuoteMessage
+                                    failedCount++
+                                    completedCount++
+                                    onItemUpdated(
+                                        item.id,
+                                        BulkUploadItemStatus.FAILED,
+                                        null,
+                                        null,
+                                        missingQuoteMessage,
+                                    )
+                                    onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                                }
+                                return@withPermit
+                            }
+                            var activeQuote = approvedQuote
                             val result = try {
                                 confirmUpload(activeQuote, payload)
                             } catch (ce: CancellationException) {
@@ -599,7 +652,46 @@ internal object BulkUploadRunner {
                                     mutex.withLock {
                                         requotedCount++
                                     }
-                                    activeQuote = requestFreshQuote(item)
+                                    val refreshedQuote = requestFreshQuote(item)
+                                    if (refreshedQuote.uploadPrice < 0 || refreshedQuote.uploadPrice > approvedQuote.uploadPrice) {
+                                        mutex.withLock {
+                                            failedByIndex[index] = item.id to feeIncreasedMessage
+                                            failedCount++
+                                            completedCount++
+                                            onItemUpdated(
+                                                item.id,
+                                                BulkUploadItemStatus.FAILED,
+                                                approvedQuote,
+                                                null,
+                                                feeIncreasedMessage,
+                                            )
+                                            onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                                        }
+                                        return@withPermit
+                                    }
+                                    if (currentBalanceProvider != null) {
+                                        val balanceValidation = AssetUploadLogic.validateUploadFeeBalance(
+                                            quotedFeeLinden = refreshedQuote.uploadPrice,
+                                            currentBalance = currentBalanceProvider(),
+                                        )
+                                        if (balanceValidation !is PaymentValidationResult.Valid) {
+                                            mutex.withLock {
+                                                failedByIndex[index] = item.id to insufficientBalanceMessage
+                                                failedCount++
+                                                completedCount++
+                                                onItemUpdated(
+                                                    item.id,
+                                                    BulkUploadItemStatus.FAILED,
+                                                    approvedQuote,
+                                                    null,
+                                                    insufficientBalanceMessage,
+                                                )
+                                                onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                                            }
+                                            return@withPermit
+                                        }
+                                    }
+                                    activeQuote = refreshedQuote
                                     mutex.withLock {
                                         onItemUpdated(item.id, BulkUploadItemStatus.UPLOADING, activeQuote, null, null)
                                     }
@@ -998,56 +1090,62 @@ private fun BulkQueueItemThumbnail(
         isFailed -> cs.subtleContainerTint(ContainerTone.ERROR)
         else -> cs.surfaceContainerHigh
     }
-    Box(
-        modifier = Modifier
-            .size(44.dp)
-            .clip(shape)
-            .background(boxBg)
-            .themedBorder(color = borderColor, shape = shape),
-        contentAlignment = Alignment.Center,
+    ThemedSurface(
+        role = ThemedSurfaceRole.TILE,
+        shape = shape,
+        containerColor = boxBg,
+        border = LocalLinkpointLook.current.borderStroke(borderColor, 1.dp),
+        useDefaultBorder = false,
+        applySurfaceTreatment = false,
+        modifier = Modifier.size(44.dp),
     ) {
-        when {
-            isSkipped -> Icon(
-                imageVector = LinkpointIcons.Status.Warning,
-                contentDescription = null,
-                tint = cs.tertiary,
-                modifier = Modifier.size(22.dp),
-            )
-
-            isFailed -> Icon(
-                imageVector = LinkpointIcons.Status.Warning,
-                contentDescription = null,
-                tint = cs.error,
-                modifier = Modifier.size(22.dp),
-            )
-
-            thumbnail != null && !thumbnail.isRecycled -> {
-                Image(
-                    bitmap = thumbnail.asImageBitmap(),
-                    contentDescription = item.assetName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                if (isUploaded) {
-                    Icon(
-                        imageVector = Icons.Filled.CheckCircle,
-                        contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
-                        tint = lp.ok,
-                        modifier = Modifier
-                            .align(Alignment.BottomEnd)
-                            .padding(2.dp)
-                            .size(16.dp),
-                    )
-                }
-            }
-
-            else -> {
-                Icon(
-                    imageVector = if (isUploaded) Icons.Filled.CheckCircle else bulkIconForKind(item.kind),
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                isSkipped -> Icon(
+                    imageVector = LinkpointIcons.Status.Warning,
                     contentDescription = null,
-                    tint = if (isUploaded) lp.ok else cs.primary,
+                    tint = cs.tertiary,
                     modifier = Modifier.size(22.dp),
                 )
+
+                isFailed -> Icon(
+                    imageVector = LinkpointIcons.Status.Warning,
+                    contentDescription = null,
+                    tint = cs.error,
+                    modifier = Modifier.size(22.dp),
+                )
+
+                thumbnail != null && !thumbnail.isRecycled -> {
+                    Image(
+                        bitmap = thumbnail.asImageBitmap(),
+                        contentDescription = item.assetName,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                    if (isUploaded) {
+                        Icon(
+                            imageVector = Icons.Filled.CheckCircle,
+                            contentDescription = stringResource(R.string.upload_bulk_status_uploaded),
+                            tint = lp.ok,
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(2.dp)
+                                .size(16.dp),
+                        )
+                    }
+                }
+
+                else -> {
+                    Icon(
+                        imageVector = if (isUploaded) Icons.Filled.CheckCircle else bulkIconForKind(item.kind),
+                        contentDescription = null,
+                        tint = if (isUploaded) lp.ok else cs.primary,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
             }
         }
     }
@@ -1607,7 +1705,7 @@ internal suspend fun fetchBatchQuotesSequentially(
     targets: List<BulkUploadItem>,
     description: String,
     targetFolderId: UUID?,
-    nextOwnerMask: Int,
+    nextOwnerMask: Int? = null,
     onItemQuoting: (Int) -> Unit,
     onItemQuoted: (Int, AssetUploadQuote, Int, Int) -> Unit,
     maxConcurrency: Int = bulkUploadConcurrencyForTier(host.deviceTierState.value),
@@ -1908,7 +2006,7 @@ internal class BulkUploadController(
         assetDesc: String,
         targetFolderId: UUID?,
         resolvedDestLabel: String,
-        permMask: Int,
+        permMask: Int? = null,
         balanceLinden: Int?,
         onStartUploading: () -> Unit,
         onFinishUploading: () -> Unit,
@@ -1952,7 +2050,11 @@ internal class BulkUploadController(
                                 }
                             }
                         },
+                        currentBalanceProvider = { host.session.balance.value ?: balanceLinden },
                         missingPayloadMessage = ctx.getString(R.string.upload_bulk_error_spool_missing),
+                        missingQuoteMessage = ctx.getString(R.string.upload_bulk_error_quote_missing),
+                        feeIncreasedMessage = ctx.getString(R.string.upload_bulk_error_fee_increased),
+                        insufficientBalanceMessage = ctx.getString(R.string.upload_bulk_error_insufficient_balance),
                         maxConcurrency = maxConcurrency,
                         onItemUpdated = { itemId, newStatus, updatedQuote, assetId, errMsg ->
                             queue = queue.map { entry ->

@@ -39,6 +39,13 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.MuteFlags
+import app.linkpoint.core.model.MuteType
+import app.linkpoint.core.net.Circuit
+import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
@@ -50,14 +57,22 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.net.InetSocketAddress
 import java.util.UUID
 import kotlin.math.abs
 
@@ -614,5 +629,161 @@ class WorldRadialPieMenuComposeRobolectricTest {
             queue.addAll(children)
         }
         return count
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    @Test
+    fun radialPieMenuShowsBlockParticleOwnerPillOnlyForParticleEmittersAndTogglesMuteFlag() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val session = host.session
+        val selfId = UUID(0x9001L, 0x0001L)
+        val ownerId = UUID(0x9001L, 0x0002L)
+        val emitterId = UUID(0x9001L, 0x0003L)
+        val plainObjId = UUID(0x9001L, 0x0004L)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val circuit = Circuit(
+            scope = scope,
+            remote = InetSocketAddress("127.0.0.1", 9001),
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+
+        try {
+            val stateField = ViewerSession::class.java.getDeclaredField("_state")
+            stateField.isAccessible = true
+            (stateField.get(session) as MutableStateFlow<ConnectionState>).value = ConnectionState.CONNECTED
+
+            val agentField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+            agentField.isAccessible = true
+            agentField.set(session, selfId)
+
+            val sessionField = ViewerSession::class.java.getDeclaredField("sessionIdBacking")
+            sessionField.isAccessible = true
+            sessionField.set(session, UUID.randomUUID())
+
+            val circuitField = ViewerSession::class.java.getDeclaredField("circuit")
+            circuitField.isAccessible = true
+            circuitField.set(session, circuit)
+
+            val muteListField = ViewerSession::class.java.getDeclaredField("_muteList")
+            muteListField.isAccessible = true
+            (muteListField.get(session) as MutableStateFlow<List<app.linkpoint.core.model.MuteEntry>>).value = emptyList()
+
+            val plainObj = SimObject(
+                localId = 801L,
+                fullId = plainObjId,
+                ownerId = ownerId,
+                particles = null,
+            )
+            val emitterObj = SimObject(
+                localId = 802L,
+                fullId = emitterId,
+                ownerId = ownerId,
+                particles = ParticleParams(
+                    partFlags = 0L,
+                    pattern = ParticleParams.PATTERN_DROP,
+                    maxAge = 0f,
+                    startAge = 0f,
+                    innerAngle = 0f,
+                    outerAngle = 0f,
+                    burstRate = 0.25f,
+                    burstRadius = 0f,
+                    burstSpeedMin = 0f,
+                    burstSpeedMax = 0f,
+                    burstPartCount = 2,
+                    angularVelocity = Vec3.ZERO,
+                    partAcceleration = Vec3.ZERO,
+                    textureId = UUID(0x1111L, 0x2222L),
+                    targetId = UUID(0L, 0L),
+                    dataFlags = 0L,
+                    partMaxAge = 5f,
+                    startColor = floatArrayOf(1f, 1f, 1f, 1f),
+                    endColor = floatArrayOf(1f, 1f, 1f, 0f),
+                    startScaleX = 0.5f,
+                    startScaleY = 0.5f,
+                    endScaleX = 0.5f,
+                    endScaleY = 0.5f,
+                ),
+            )
+            session.scene.putForTest(plainObj)
+            session.scene.putForTest(emitterObj)
+
+            var activeHit by mutableStateOf(
+                PickHit(
+                    obj = plainObj,
+                    distance = 5f,
+                    worldPoint = Vec3(0f, 5f, 0f),
+                    localPoint = Vec3.ZERO,
+                    faceIndex = 0,
+                    uv = Vec3.ZERO,
+                    isAvatar = false,
+                    fullId = plainObjId,
+                    screenX = 200f,
+                    screenY = 400f,
+                ),
+            )
+            var dismissCount = 0
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(400.dp, 800.dp)) {
+                        WorldRadialPieMenu(
+                            host = host,
+                            hit = activeHit,
+                            onOpenMoreActions = {},
+                            onOpenProfile = { _, _ -> },
+                            onDismiss = { dismissCount++ },
+                        )
+                    }
+                }
+            }
+
+            // Non-particle object must NOT show Block Particle Owner pill.
+            composeRule.onNodeWithTag("world_radial_block_particle_owner").assertDoesNotExist()
+
+            // Switch to particle emitter: pill appears alongside More Actions and meets >= 48dp height.
+            composeRule.runOnUiThread {
+                activeHit = PickHit(
+                    obj = emitterObj,
+                    distance = 5f,
+                    worldPoint = Vec3(0f, 5f, 0f),
+                    localPoint = Vec3.ZERO,
+                    faceIndex = 0,
+                    uv = Vec3.ZERO,
+                    isAvatar = false,
+                    fullId = emitterId,
+                    screenX = 200f,
+                    screenY = 400f,
+                )
+            }
+            composeRule.waitForIdle()
+
+            val pillNode = composeRule.onNodeWithTag("world_radial_block_particle_owner")
+            val _ = pillNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+            composeRule.waitForIdle()
+
+            val blockedEntry = session.muteList.value.firstOrNull { it.id == ownerId }
+            assertNotNull("Tapping radial Block Particle Owner must add owner to muteList", blockedEntry)
+            assertEquals(MuteType.AGENT, blockedEntry!!.type)
+            assertTrue(blockedEntry.blocksProperty(MuteFlags.PARTICLES))
+            assertFalse(blockedEntry.blocksProperty(MuteFlags.TEXT_CHAT))
+            assertEquals(1, dismissCount)
+
+            // Tapping again unblocks and removes the particles-only entry.
+            val _ = composeRule.onNodeWithTag("world_radial_block_particle_owner").performClick()
+            composeRule.waitForIdle()
+            assertNull(
+                "Second tap on particles-only entry must remove it from muteList",
+                session.muteList.value.firstOrNull { it.id == ownerId },
+            )
+            assertEquals(2, dismissCount)
+        } finally {
+            session.scene.clear()
+            val muteListField = ViewerSession::class.java.getDeclaredField("_muteList")
+            muteListField.isAccessible = true
+            (muteListField.get(session) as MutableStateFlow<List<app.linkpoint.core.model.MuteEntry>>).value = emptyList()
+            circuit.close()
+            scope.cancel()
+        }
     }
 }

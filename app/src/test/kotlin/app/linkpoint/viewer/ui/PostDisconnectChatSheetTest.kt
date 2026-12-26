@@ -19,6 +19,8 @@ class PostDisconnectChatSheetTest {
         val candidates = listOf(
             File(relativePath),
             File("app/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() }
             ?: error("Could not locate $relativePath from ${File(".").absolutePath}")

@@ -302,13 +302,17 @@ internal class InventoryItemActionController(
 
     /**
      * Executes the top inverse command on [undoCoordinator] when connected, idle, and not locked
-     * by RLVa `@showinv=n`.
+     * by RLVa `@showinv=n`. When [expectedCommand] is provided, only applies the undo if it is
+     * still the top command on the undo stack.
      */
-    suspend fun undoLastMutation(isBusy: Boolean = false): InventoryUndoOutcome {
+    suspend fun undoLastMutation(
+        isBusy: Boolean = false,
+        expectedCommand: InventoryUndoCommand? = null,
+    ): InventoryUndoOutcome {
         if (isBusy || !gateway.isConnected() || gateway.isInventoryLockedByRlva()) {
             return InventoryUndoOutcome.NothingToApply
         }
-        return undoCoordinator.undo(gateway.undoExecutor())
+        return undoCoordinator.undo(gateway.undoExecutor(), expectedCommand = expectedCommand)
     }
 
     private fun blockedWearReason(

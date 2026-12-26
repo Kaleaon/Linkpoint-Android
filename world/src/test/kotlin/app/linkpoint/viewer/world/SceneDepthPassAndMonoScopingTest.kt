@@ -142,64 +142,131 @@ class SceneDepthPassAndMonoScopingTest {
     }
 
     @Test
-    fun particleSceneDepthPolicyReusesFreshRefractionDepthAndAvoidsDuplicatePass() {
+    fun particleSceneDepthPolicyReusesActiveValidRefractionDepthAndReleasesDuplicateSceneDepthTarget() {
         val refractionDepth = "refraction_depth"
         val sceneDepth = "scene_depth"
 
-        val decision = resolveParticleSceneDepthPlan(
+        // Active & valid RefractionPass (fresh or throttled) reuses RefractionPass.depthTexture
+        // and releases any already-allocated SceneDepthPass target so both are never resident together.
+        val withAllocatedSceneDepth = resolveParticleSceneDepthPlan(
             hasActiveParticles = true,
             deviceTier = DeviceTier.HIGH_END,
             batterySaverEnabled = false,
             conserveBudget = false,
-            refractionRedrawnThisFrame = true,
+            refractionActiveAndValid = true,
             hasRefractionDepthTexture = true,
             sceneDepthPassHasViewportSize = true,
             sceneDepthPassReady = true,
+            redrawSceneDepthThisFrame = false,
+            hasValidSceneDepthTexture = true,
         )
 
-        assertEquals(ParticleSceneDepthSource.REFRACTION_DEPTH, decision.source)
-        assertFalse("Must not run SceneDepthPass when RefractionPass already redrew depth", decision.shouldRunSceneDepthPass)
-        assertFalse("Must keep SceneDepthPass target warm across alternating refraction frames", decision.shouldReleaseSceneDepthTarget)
+        assertEquals(ParticleSceneDepthSource.REFRACTION_DEPTH, withAllocatedSceneDepth.source)
+        assertFalse("Must not run SceneDepthPass when RefractionPass has valid depth", withAllocatedSceneDepth.shouldRunSceneDepthPass)
+        assertTrue(
+            "Must release duplicate SceneDepthPass target when reusing RefractionPass depth",
+            withAllocatedSceneDepth.shouldReleaseSceneDepthTarget,
+        )
         assertSame(
             refractionDepth,
-            selectParticleSceneDepthTexture(decision, refractionDepth, sceneDepth),
+            selectParticleSceneDepthTexture(withAllocatedSceneDepth, refractionDepth, sceneDepth),
         )
-    }
 
-    @Test
-    fun particleSceneDepthPolicySelectsSceneDepthPassWhenRefractionInactiveOrThrottled() {
-        val refractionDepth = "refraction_depth"
-        val sceneDepth = "scene_depth"
-
-        // Case 1: Refraction inactive or throttled (refractionRedrawnThisFrame = false).
-        val throttledDecision = resolveParticleSceneDepthPlan(
+        // When SceneDepthPass target is not allocated, shouldReleaseSceneDepthTarget is false.
+        val withoutAllocatedSceneDepth = resolveParticleSceneDepthPlan(
             hasActiveParticles = true,
             deviceTier = DeviceTier.STANDARD,
             batterySaverEnabled = false,
             conserveBudget = false,
-            refractionRedrawnThisFrame = false,
+            refractionActiveAndValid = true,
             hasRefractionDepthTexture = true,
             sceneDepthPassHasViewportSize = true,
             sceneDepthPassReady = false,
+            redrawSceneDepthThisFrame = false,
+            hasValidSceneDepthTexture = false,
         )
-        assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, throttledDecision.source)
-        assertTrue(throttledDecision.shouldRunSceneDepthPass)
-        assertFalse(throttledDecision.shouldReleaseSceneDepthTarget)
+        assertEquals(ParticleSceneDepthSource.REFRACTION_DEPTH, withoutAllocatedSceneDepth.source)
+        assertFalse(withoutAllocatedSceneDepth.shouldRunSceneDepthPass)
+        assertFalse(withoutAllocatedSceneDepth.shouldReleaseSceneDepthTarget)
+    }
+
+    @Test
+    fun particleSceneDepthPolicyRunsOrReusesSceneDepthPassWhenRefractionUnavailableAndHandlesDeferral() {
+        val refractionDepth = "refraction_depth"
+        val sceneDepth = "scene_depth"
+
+        // Case 1: Dry region (refractionActiveAndValid = false) with budget granted -> run SceneDepthPass.
+        val grantedDecision = resolveParticleSceneDepthPlan(
+            hasActiveParticles = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionActiveAndValid = false,
+            hasRefractionDepthTexture = true,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = false,
+            redrawSceneDepthThisFrame = true,
+            hasValidSceneDepthTexture = false,
+        )
+        assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, grantedDecision.source)
+        assertTrue(grantedDecision.shouldRunSceneDepthPass)
+        assertFalse(grantedDecision.shouldReleaseSceneDepthTarget)
         assertSame(
             sceneDepth,
-            selectParticleSceneDepthTexture(throttledDecision, refractionDepth, sceneDepth),
+            selectParticleSceneDepthTexture(grantedDecision, refractionDepth, sceneDepth),
         )
 
-        // Case 2: Refraction redrew, but GPU fell back to non-sampleable refraction depth.
+        // Case 2: Throttled or deferred by arbiter, with a valid cached SceneDepthPass target -> reuse cached target.
+        val cachedReuseDecision = resolveParticleSceneDepthPlan(
+            hasActiveParticles = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionActiveAndValid = false,
+            hasRefractionDepthTexture = false,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = true,
+            redrawSceneDepthThisFrame = false,
+            hasValidSceneDepthTexture = true,
+        )
+        assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, cachedReuseDecision.source)
+        assertFalse("Throttled/deferred frame must not run SceneDepthPass", cachedReuseDecision.shouldRunSceneDepthPass)
+        assertFalse("Cached SceneDepthPass target must remain resident for reuse", cachedReuseDecision.shouldReleaseSceneDepthTarget)
+        assertSame(
+            sceneDepth,
+            selectParticleSceneDepthTexture(cachedReuseDecision, refractionDepth, sceneDepth),
+        )
+
+        // Case 3: Deferred by arbiter / gpuBackpressure with no valid cached target yet -> bind null (NONE).
+        val deferredNoTargetDecision = resolveParticleSceneDepthPlan(
+            hasActiveParticles = true,
+            deviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled = false,
+            conserveBudget = false,
+            refractionActiveAndValid = false,
+            hasRefractionDepthTexture = false,
+            sceneDepthPassHasViewportSize = true,
+            sceneDepthPassReady = false,
+            redrawSceneDepthThisFrame = false,
+            hasValidSceneDepthTexture = false,
+        )
+        assertEquals(ParticleSceneDepthSource.NONE, deferredNoTargetDecision.source)
+        assertFalse(deferredNoTargetDecision.shouldRunSceneDepthPass)
+        assertFalse(deferredNoTargetDecision.shouldReleaseSceneDepthTarget)
+        assertNull(selectParticleSceneDepthTexture(deferredNoTargetDecision, refractionDepth, sceneDepth))
+
+        // Case 4: Refraction active, but GPU fell back to non-sampleable refraction depth.
         val nonSampleableRefractionDecision = resolveParticleSceneDepthPlan(
             hasActiveParticles = true,
             deviceTier = DeviceTier.HIGH_END,
             batterySaverEnabled = false,
             conserveBudget = false,
-            refractionRedrawnThisFrame = true,
+            refractionActiveAndValid = true,
             hasRefractionDepthTexture = false,
             sceneDepthPassHasViewportSize = true,
             sceneDepthPassReady = false,
+            redrawSceneDepthThisFrame = true,
+            hasValidSceneDepthTexture = false,
         )
         assertEquals(ParticleSceneDepthSource.SCENE_DEPTH_PASS, nonSampleableRefractionDecision.source)
         assertTrue(nonSampleableRefractionDecision.shouldRunSceneDepthPass)
@@ -221,7 +288,7 @@ class SceneDepthPassAndMonoScopingTest {
                 deviceTier = DeviceTier.HIGH_END,
                 batterySaverEnabled = false,
                 conserveBudget = false,
-                refractionRedrawnThisFrame = false,
+                refractionActiveAndValid = false,
                 hasRefractionDepthTexture = true,
                 sceneDepthPassHasViewportSize = true,
                 sceneDepthPassReady = true,
@@ -232,7 +299,7 @@ class SceneDepthPassAndMonoScopingTest {
                 deviceTier = DeviceTier.CONSTRAINED,
                 batterySaverEnabled = false,
                 conserveBudget = false,
-                refractionRedrawnThisFrame = false,
+                refractionActiveAndValid = false,
                 hasRefractionDepthTexture = true,
                 sceneDepthPassHasViewportSize = true,
                 sceneDepthPassReady = true,
@@ -243,7 +310,7 @@ class SceneDepthPassAndMonoScopingTest {
                 deviceTier = DeviceTier.HIGH_END,
                 batterySaverEnabled = true,
                 conserveBudget = false,
-                refractionRedrawnThisFrame = false,
+                refractionActiveAndValid = false,
                 hasRefractionDepthTexture = true,
                 sceneDepthPassHasViewportSize = true,
                 sceneDepthPassReady = true,
@@ -254,7 +321,7 @@ class SceneDepthPassAndMonoScopingTest {
                 deviceTier = DeviceTier.STANDARD,
                 batterySaverEnabled = false,
                 conserveBudget = true,
-                refractionRedrawnThisFrame = false,
+                refractionActiveAndValid = false,
                 hasRefractionDepthTexture = true,
                 sceneDepthPassHasViewportSize = true,
                 sceneDepthPassReady = true,
@@ -274,7 +341,7 @@ class SceneDepthPassAndMonoScopingTest {
             deviceTier = DeviceTier.HIGH_END,
             batterySaverEnabled = false,
             conserveBudget = false,
-            refractionRedrawnThisFrame = false,
+            refractionActiveAndValid = false,
             hasRefractionDepthTexture = false,
             sceneDepthPassHasViewportSize = true,
             sceneDepthPassReady = false,

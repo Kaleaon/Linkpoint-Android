@@ -345,6 +345,124 @@ class DesktopCameraHudComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudPlacementHasZeroOverlapAt140ScaleOn840And940Widths() {
+        val desktopScale = 1.40f
+        val fallback = resolveDesktopCameraHudScaledFallbackDimensions(desktopScale)
+        var viewportWidth by mutableStateOf(840.dp)
+        var viewportHeight by mutableStateOf(480.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                val hudTopClearance = computeHudTopClearance(0.dp)
+                val hudBottomClearance = computeHudBottomClearance(0.dp, bottomColumnVisible = true)
+                val chatBarMaxWidth = computeChatBarMaxWidthDp(
+                    viewportWidthDp = viewportWidth,
+                    viewportHeightDp = viewportHeight,
+                    desktopCameraHudScale = desktopScale,
+                )
+                val placement = computeDesktopCameraHudPlacement(
+                    viewportWidthDp = viewportWidth,
+                    viewportHeightDp = viewportHeight,
+                    hudTopClearance = hudTopClearance,
+                    hudBottomClearance = hudBottomClearance,
+                    measuredBottomEndClusterHeight = 48.dp,
+                    fallbackBottomEndClusterHeight = 48.dp,
+                    measuredBottomEndClusterWidth = 174.dp,
+                    fallbackBottomEndClusterWidth = 174.dp,
+                    panelWidthDp = fallback.panelWidthDp,
+                    panelHeightDp = fallback.panelHeightDp,
+                    taskbarHeightDp = fallback.taskbarToggleHeightDp,
+                )
+                Box(Modifier.size(viewportWidth, viewportHeight)) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 6.dp)
+                            .width(chatBarMaxWidth)
+                            .height(48.dp)
+                            .testTag("test_world_chat_bar"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 12.dp, bottom = hudBottomClearance)
+                            .size(174.dp, 48.dp)
+                            .testTag("test_bottom_end_cluster"),
+                    )
+                    DesktopCameraHud(
+                        camMode = CameraMode.ORBIT,
+                        onAction = {},
+                        onClose = {},
+                        maxWidthDp = placement.maxPanelWidthDp,
+                        hudScale = desktopScale,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = placement.panelEndPaddingDp,
+                                bottom = placement.panelBottomPaddingDp,
+                            ),
+                    )
+                    DesktopCameraHudTaskbarToggle(
+                        visible = true,
+                        onToggle = {},
+                        hudScale = desktopScale,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(
+                                end = placement.taskbarEndPaddingDp,
+                                bottom = placement.taskbarBottomPaddingDp,
+                            ),
+                    )
+                }
+            }
+        }
+
+        for ((w, h) in listOf(840.dp to 480.dp, 940.dp to 600.dp)) {
+            composeRule.runOnIdle {
+                viewportWidth = w
+                viewportHeight = h
+            }
+            composeRule.waitForIdle()
+
+            val panelBounds = composeRule.onNodeWithTag("desktop_camera_hud").getUnclippedBoundsInRoot()
+            val toggleBounds = composeRule.onNodeWithTag("desktop_taskbar_cam_hud_toggle").getUnclippedBoundsInRoot()
+            val clusterBounds = composeRule.onNodeWithTag("test_bottom_end_cluster").getUnclippedBoundsInRoot()
+            val chatBounds = composeRule.onNodeWithTag("test_world_chat_bar").getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "1.40x taskbar toggle must fit within scaled reserved width on ${w}x$h " +
+                    "(was ${toggleBounds.width}, reserved=${fallback.taskbarToggleReservedWidthDp})",
+                toggleBounds.width <= fallback.taskbarToggleReservedWidthDp + 0.5.dp,
+            )
+            assertTrue(
+                "WorldChatBar and 1.40x taskbar toggle must keep >= 8dp horizontal separation on ${w}x$h " +
+                    "(chatRight=${chatBounds.right}, toggleLeft=${toggleBounds.left})",
+                toggleBounds.left - chatBounds.right >= 7.5.dp,
+            )
+            assertTrue(
+                "1.40x DesktopCameraHud must not overlap taskbar toggle on ${w}x$h " +
+                    "(panel=$panelBounds, toggle=$toggleBounds)",
+                toggleBounds.top - panelBounds.bottom >= 7.5.dp ||
+                    toggleBounds.left - panelBounds.right >= 7.5.dp,
+            )
+            assertTrue(
+                "1.40x DesktopCameraHud must not overlap bottom-end cluster on ${w}x$h " +
+                    "(panel=$panelBounds, cluster=$clusterBounds)",
+                clusterBounds.top - panelBounds.bottom >= 7.5.dp ||
+                    clusterBounds.left - panelBounds.right >= 7.5.dp,
+            )
+            assertTrue(
+                "1.40x DesktopCameraHud must not overlap chat bar on ${w}x$h " +
+                    "(panel=$panelBounds, chat=$chatBounds)",
+                chatBounds.top - panelBounds.bottom >= 7.5.dp ||
+                    panelBounds.left - chatBounds.right >= 7.5.dp ||
+                    chatBounds.left - panelBounds.right >= 7.5.dp,
+            )
+        }
+    }
+
+    @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopCameraHudOmitsFlatBorderUnderBevelAndTaskbarToggleRendersCleanSingleBevel() {

@@ -1,0 +1,530 @@
+package app.linkpoint.viewer.ui
+
+import android.view.View
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
+import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/**
+ * Contract tests verifying that compact navigation chrome (bottom bars, taskbars, and top pivot
+ * strips) stays clamped to the logical leading BOOK pane and disjoint from the vertical hinge
+ * across all affected Linkpoint layout shells in LTR and RTL directions.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w720dp-h900dp-port")
+class BookPostureCompactNavClampingAllShellsRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
+
+    private fun packFor(chrome: NavChrome): LayoutPack = LayoutPacks.ALL.first { it.navChrome == chrome }
+
+    private val clampedTargetChromes: List<NavChrome> = NavChrome.entries.filterNot {
+        it == NavChrome.LIQUID_GLASS
+    }
+
+    @Composable
+    private fun makeState(
+        pack: LayoutPack,
+        isWide: Boolean,
+        viewportWidthDp: Dp,
+        selected: NavDestination = NavDestination.WORLD,
+    ): ShellChromeState = ShellChromeState(
+        title = "Ahern Welcome Hub",
+        subtitle = "128, 128, 25",
+        balance = "L$1,250",
+        isWide = isWide,
+        isCompactHeight = false,
+        viewportWidthDp = viewportWidthDp,
+        splitMode = SplitCockpitMode.BOOK,
+        snack = SnackbarHostState(),
+        host = testHost(),
+        onOpenBalance = {},
+        onOpenMyProfile = {},
+        onOpenAppearance = {},
+        onLogout = {},
+        selectedDestination = selected,
+        onSelectDestination = {},
+        layout = LocalLinkpointLayout.current,
+        look = LocalLinkpointLook.current,
+        packGeometry = LpLayoutModel.geometryFor(pack.key),
+    )
+
+    private fun buildCenteredBookPosture(
+        viewportWidthDp: Int,
+        viewportHeightDp: Int,
+        density: Float,
+        hingeWidthDp: Float = 16f,
+    ): WindowPostureState {
+        val hingeLeftPx = ((viewportWidthDp * 0.5f - hingeWidthDp * 0.5f) * density).toInt()
+        val hingeRightPx = ((viewportWidthDp * 0.5f + hingeWidthDp * 0.5f) * density).toInt()
+        val heightPx = (viewportHeightDp * density).toInt()
+        return WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+            foldState = FoldingFeature.State.HALF_OPENED,
+            hingeBoundsPx = HingeBoundsPx(
+                left = hingeLeftPx,
+                top = 0,
+                right = hingeRightPx,
+                bottom = heightPx,
+            ),
+        )
+    }
+
+    private fun assertInsideLeadingBookPane(
+        label: String,
+        bounds: DpRect,
+        viewportWidthDp: Float,
+        hingeLeftDp: Float,
+        hingeRightDp: Float,
+        layoutDirection: LayoutDirection,
+        toleranceDp: Float = 1.5f,
+    ) {
+        if (layoutDirection == LayoutDirection.Ltr) {
+            assertTrue(
+                "$label ($bounds) must stay inside LTR leading pane [0..$hingeLeftDp]",
+                bounds.left.value >= -toleranceDp && bounds.right.value <= hingeLeftDp + toleranceDp,
+            )
+        } else {
+            assertTrue(
+                "$label ($bounds) must stay inside RTL leading pane [$hingeRightDp..$viewportWidthDp]",
+                bounds.left.value >= hingeRightDp - toleranceDp && bounds.right.value <= viewportWidthDp + toleranceDp,
+            )
+        }
+    }
+
+    private fun verifyAllClampedShellsAt720Book(layoutDirection: LayoutDirection) {
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val viewportWidthInt = 720
+        val viewportHeightInt = 900
+        val hingeLeftDp = 352f
+        val hingeRightDp = 368f
+        var activeChrome by mutableStateOf(clampedTargetChromes.first())
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val bookPosture = buildCenteredBookPosture(
+                viewportWidthDp = viewportWidthInt,
+                viewportHeightDp = viewportHeightInt,
+                density = density,
+            )
+            val isWide = shouldUseWideNavChrome(
+                availWidthDp = viewportWidthInt.toFloat(),
+                posture = bookPosture,
+            )
+            assertFalse("720dp BOOK posture must remain in compact nav mode", isWide)
+            val pack = packFor(activeChrome)
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(
+                            pack = pack,
+                            isWide = isWide,
+                            viewportWidthDp = viewportWidthInt.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        // Verify all 17 affected shells plus PolishedGlassShell and OrbitalHudShell (20 total, excluding LiquidGlass).
+        assertEquals(20, clampedTargetChromes.size)
+        for (chrome in clampedTargetChromes) {
+            composeRule.runOnUiThread { activeChrome = chrome }
+            composeRule.waitForIdle()
+
+            val containerTag = compactContainerTagFor(chrome)
+            val containerBounds = composeRule.onNodeWithTag(containerTag, useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertInsideLeadingBookPane(
+                label = "${chrome.name} ($layoutDirection) $containerTag",
+                bounds = containerBounds,
+                viewportWidthDp = viewportWidthInt.toFloat(),
+                hingeLeftDp = hingeLeftDp,
+                hingeRightDp = hingeRightDp,
+                layoutDirection = layoutDirection,
+            )
+
+            // Verify navigation tabs keep >=48dp unclipped touch targets and visible bounds stay inside the leading pane.
+            val tabNodes = NavDestination.COMPACT_ITEMS.flatMap { dest ->
+                composeRule.onAllNodesWithTag("nav_tab_${dest.testTagKey}", useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+            }
+            for (node in tabNodes) {
+                val density = composeRule.density.density
+                val widthDp = node.size.width / density
+                val heightDp = node.size.height / density
+                assertTrue(
+                    "${chrome.name} ($layoutDirection) tab height ${heightDp}dp must be >= 48dp",
+                    heightDp >= 47.5f,
+                )
+                assertTrue(
+                    "${chrome.name} ($layoutDirection) tab width ${widthDp}dp must be >= 48dp",
+                    widthDp >= 47.5f,
+                )
+                val visibleRect = node.boundsInRoot
+                if (visibleRect.width > 1f) {
+                    val visibleDpRect = DpRect(
+                        left = (visibleRect.left / density).dp,
+                        top = (visibleRect.top / density).dp,
+                        right = (visibleRect.right / density).dp,
+                        bottom = (visibleRect.bottom / density).dp,
+                    )
+                    assertInsideLeadingBookPane(
+                        label = "${chrome.name} ($layoutDirection) visible tab",
+                        bounds = visibleDpRect,
+                        viewportWidthDp = viewportWidthInt.toFloat(),
+                        hingeLeftDp = hingeLeftDp,
+                        hingeRightDp = hingeRightDp,
+                        layoutDirection = layoutDirection,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun compactContainerTagFor(chrome: NavChrome): String = when (chrome) {
+        NavChrome.LCARS_SPLIT_FRAME -> "shell_lcars_bar"
+        NavChrome.TOP_PIVOT -> "shell_metro_appbar"
+        NavChrome.LEFT_RAIL -> "shell_rule_rail_bar"
+        NavChrome.BOTTOM_TERMINAL -> "shell_terminal_bar"
+        NavChrome.BOTTOM_EDITORIAL -> "shell_press_bar"
+        NavChrome.BOTTOM_DOCK -> "shell_polished_dock"
+        NavChrome.ORBITAL_HUD -> "shell_orbital_dock"
+        NavChrome.COMPACT_DOCK -> "shell_compact_bar"
+        NavChrome.PIP_BOY -> "shell_pipboy_bottom_dock"
+        NavChrome.STARGATE_COMMAND -> "shell_stargate_dock"
+        NavChrome.M3_EXPRESSIVE -> "shell_m3_expressive_dock"
+        NavChrome.WINAMP_CLASSIC -> "shell_winamp_dock"
+        NavChrome.WIN95_CLASSIC -> "shell_win95_taskbar"
+        NavChrome.FRUTIGER_AERO -> "shell_frutiger_aero_dock"
+        NavChrome.PSP_XMB -> "shell_psp_xmb_crossbar"
+        NavChrome.MAC_AQUA -> "shell_mac_aqua_dock"
+        NavChrome.SWISS_GRID -> "shell_swiss_bar"
+        NavChrome.BRUTALIST -> "shell_brutalist_bar"
+        NavChrome.SKEUOMORPH -> "shell_skeuomorph_dock"
+        NavChrome.CYBERPUNK -> "shell_cyberpunk_bar"
+        NavChrome.LIQUID_GLASS -> "shell_liquid_glass_dock"
+    }
+
+    @Test
+    fun allAffectedShells_720dpBookLtr_keepNavChromeInsideLeadingPane() {
+        verifyAllClampedShellsAt720Book(LayoutDirection.Ltr)
+    }
+
+    @Test
+    fun allAffectedShells_720dpBookRtl_keepNavChromeInsideLeadingPane() {
+        verifyAllClampedShellsAt720Book(LayoutDirection.Rtl)
+    }
+
+    @Test
+    fun win95ClassicShell_wideBook840And960_keepsTaskbarAndStartButtonClearOfHinge() {
+        verifyWin95BookTaskbar(viewportWidthInt = 840, layoutDirection = LayoutDirection.Ltr)
+    }
+
+    @Test
+    fun win95ClassicShell_wideBook960Rtl_keepsTaskbarAndStartButtonClearOfHinge() {
+        verifyWin95BookTaskbar(viewportWidthInt = 960, layoutDirection = LayoutDirection.Rtl)
+    }
+
+    private fun verifyWin95BookTaskbar(
+        viewportWidthInt: Int,
+        layoutDirection: LayoutDirection,
+    ) {
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h768dp-land")
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val hingeLeftDp = viewportWidthInt * 0.5f - 8f
+        val hingeRightDp = viewportWidthInt * 0.5f + 8f
+        val pack = packFor(NavChrome.WIN95_CLASSIC)
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val bookPosture = buildCenteredBookPosture(
+                viewportWidthDp = viewportWidthInt,
+                viewportHeightDp = 768,
+                density = density,
+            )
+            val isWide = shouldUseWideNavChrome(
+                availWidthDp = viewportWidthInt.toFloat(),
+                posture = bookPosture,
+            )
+            assertTrue("${viewportWidthInt}dp BOOK posture must be wide", isWide)
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.WIN95_CLASSIC,
+                        state = makeState(
+                            pack = pack,
+                            isWide = isWide,
+                            viewportWidthDp = viewportWidthInt.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val taskbarBounds = composeRule.onNodeWithTag("shell_win95_taskbar", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertInsideLeadingBookPane(
+            label = "Win95 ${viewportWidthInt}dp ($layoutDirection) shell_win95_taskbar",
+            bounds = taskbarBounds,
+            viewportWidthDp = viewportWidthInt.toFloat(),
+            hingeLeftDp = hingeLeftDp,
+            hingeRightDp = hingeRightDp,
+            layoutDirection = layoutDirection,
+        )
+
+        val startBounds = composeRule.onNodeWithTag("win95_start_button", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertInsideLeadingBookPane(
+            label = "Win95 ${viewportWidthInt}dp ($layoutDirection) win95_start_button",
+            bounds = startBounds,
+            viewportWidthDp = viewportWidthInt.toFloat(),
+            hingeLeftDp = hingeLeftDp,
+            hingeRightDp = hingeRightDp,
+            layoutDirection = layoutDirection,
+        )
+        assertTrue("Win95 Start button must be >= 48dp tall", startBounds.height.value >= 47.5f)
+        assertTrue("Win95 Start button must be >= 48dp wide", startBounds.width.value >= 47.5f)
+    }
+
+    @Test
+    fun metroPivotAndPspXmb_720dpBook_clampTopPivotStripsDotAxisAndBottomBars() {
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+
+        val viewportWidthInt = 720
+        val viewportHeightInt = 900
+        val hingeLeftDp = 352f
+        val hingeRightDp = 368f
+        var activeChrome by mutableStateOf(NavChrome.TOP_PIVOT)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            val density = LocalDensity.current.density
+            val bookPosture = buildCenteredBookPosture(
+                viewportWidthDp = viewportWidthInt,
+                viewportHeightDp = viewportHeightInt,
+                density = density,
+            )
+            val pack = packFor(activeChrome)
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
+                    LinkpointNavChromeShell(
+                        navChrome = activeChrome,
+                        state = makeState(
+                            pack = pack,
+                            isWide = false,
+                            viewportWidthDp = viewportWidthInt.dp,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+            composeRule.runOnUiThread {
+                layoutDirection = dir
+                activeChrome = NavChrome.TOP_PIVOT
+            }
+            composeRule.waitForIdle()
+
+            val metroAppBar = composeRule.onNodeWithTag("shell_metro_appbar", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertInsideLeadingBookPane(
+                label = "Metro ($dir) shell_metro_appbar",
+                bounds = metroAppBar,
+                viewportWidthDp = viewportWidthInt.toFloat(),
+                hingeLeftDp = hingeLeftDp,
+                hingeRightDp = hingeRightDp,
+                layoutDirection = dir,
+            )
+            // First pivot tab (selected World tab) must stay inside the leading BOOK pane.
+            val metroWorldPivot = composeRule.onNodeWithTag("nav_tab_world", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertInsideLeadingBookPane(
+                label = "Metro ($dir) top pivot nav_tab_world",
+                bounds = metroWorldPivot,
+                viewportWidthDp = viewportWidthInt.toFloat(),
+                hingeLeftDp = hingeLeftDp,
+                hingeRightDp = hingeRightDp,
+                layoutDirection = dir,
+            )
+
+            composeRule.runOnUiThread { activeChrome = NavChrome.PSP_XMB }
+            composeRule.waitForIdle()
+
+            val xmbPivotStrip = composeRule.onNodeWithTag("shell_psp_xmb_pivot_strip", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertInsideLeadingBookPane(
+                label = "PSP XMB ($dir) shell_psp_xmb_pivot_strip",
+                bounds = xmbPivotStrip,
+                viewportWidthDp = viewportWidthInt.toFloat(),
+                hingeLeftDp = hingeLeftDp,
+                hingeRightDp = hingeRightDp,
+                layoutDirection = dir,
+            )
+            val xmbDotAxis = composeRule.onNodeWithTag("shell_psp_xmb_dot_axis", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertInsideLeadingBookPane(
+                label = "PSP XMB ($dir) shell_psp_xmb_dot_axis",
+                bounds = xmbDotAxis,
+                viewportWidthDp = viewportWidthInt.toFloat(),
+                hingeLeftDp = hingeLeftDp,
+                hingeRightDp = hingeRightDp,
+                layoutDirection = dir,
+            )
+            val xmbCrossbar = composeRule.onNodeWithTag("shell_psp_xmb_crossbar", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertInsideLeadingBookPane(
+                label = "PSP XMB ($dir) shell_psp_xmb_crossbar",
+                bounds = xmbCrossbar,
+                viewportWidthDp = viewportWidthInt.toFloat(),
+                hingeLeftDp = hingeLeftDp,
+                hingeRightDp = hingeRightDp,
+                layoutDirection = dir,
+            )
+        }
+    }
+
+    @Test
+    fun shellBottomBarContainer_bookAppliesBottomAndStartInsetsOnly_andFlatPreservesFullWidth() {
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var observedScrollable by mutableStateOf(false)
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    observedScrollable = rememberShouldScrollCompactNavBar()
+                    ShellBottomBarContainer(
+                        minHeight = 56.dp,
+                        color = Color.DarkGray,
+                        containerModifier = Modifier.testTag("test_bottom_bar_surface"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("test_bottom_bar_content"),
+                        ) {
+                            Text("Nav")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // In FLAT 720dp, ShellBottomBarContainer spans full 720dp and compact nav bar is not scrollable.
+        val flatSurface = composeRule.onNodeWithTag("test_bottom_bar_surface").getUnclippedBoundsInRoot()
+        assertEquals(720f, flatSurface.width.value, 1.5f)
+        assertFalse("FLAT 720dp should not force compact nav bar scroll", observedScrollable)
+
+        // Switch to BOOK 720dp with centered 16dp hinge -> leading pane is 352dp (< 360dp -> scrollable).
+        val density = composeRule.density.density
+        val bookPosture = buildCenteredBookPosture(
+            viewportWidthDp = 720,
+            viewportHeightDp = 900,
+            density = density,
+        )
+        composeRule.runOnUiThread {
+            posture = bookPosture
+        }
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            val leftInsetPx = (24 * density).toInt()
+            val rightInsetPx = (32 * density).toInt()
+            val bottomInsetPx = (16 * density).toInt()
+            val insets = WindowInsetsCompat.Builder()
+                .setInsets(
+                    WindowInsetsCompat.Type.navigationBars(),
+                    Insets.of(leftInsetPx, 0, rightInsetPx, bottomInsetPx),
+                )
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+        }
+        composeRule.waitForIdle()
+
+        val bookSurface = composeRule.onNodeWithTag("test_bottom_bar_surface").getUnclippedBoundsInRoot()
+        val bookContent = composeRule.onNodeWithTag("test_bottom_bar_content").getUnclippedBoundsInRoot()
+        assertEquals(0f, bookSurface.left.value, 1.5f)
+        assertEquals(352f, bookSurface.right.value, 1.5f)
+        assertTrue("BOOK 720dp (352dp leading pane) must enable compact nav bar scroll", observedScrollable)
+        // Start inset (24dp) is applied, but trailing inset (32dp) is NOT applied beside the hinge.
+        assertEquals(24f, bookContent.left.value, 1.5f)
+        assertEquals(352f, bookContent.right.value, 1.5f)
+    }
+}

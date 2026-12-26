@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Context
-import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -36,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +43,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -79,10 +78,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.refreshEntityTextures
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -111,6 +112,22 @@ import java.util.UUID
 /** Maximum number of top-level primary action chips rendered before progressive disclosure accordions (PR #225). */
 internal const val MAX_PRIMARY_ACTIONS = 6
 
+/**
+ * Resolves the border for [WorldActionSharedMediaBanner] and [WorldActionAccordionSection]
+ * clickable tiles from [look].
+ * Omits the border under borderless [CardStyle.TONAL] packs (`M3_EXPRESSIVE`, where
+ * [ResolvedLook.cardBorder] is `null`, relying on tonal container fills and error tints for
+ * danger states) and preserves [ResolvedLook.borderStroke] with [borderColor] for non-tonal packs.
+ */
+internal fun resolveWorldActionTileBorder(
+    look: ResolvedLook,
+    borderColor: Color,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL && look.cardBorder == null) {
+    null
+} else {
+    look.borderStroke(color = borderColor)
+}
+
 @Composable
 private fun WorldActionSharedMediaBanner(
     mediaFace: SharedMediaLogic.ResolvedMediaFace,
@@ -124,7 +141,10 @@ private fun WorldActionSharedMediaBanner(
         onClick = onOpen,
         color = cs.surfaceContainerHigh,
         shape = MaterialTheme.shapes.small,
-        border = LocalLinkpointLook.current.borderStroke(color = cs.primary),
+        border = resolveWorldActionTileBorder(
+            look = LocalLinkpointLook.current,
+            borderColor = cs.primary,
+        ),
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
@@ -191,7 +211,10 @@ internal fun WorldActionAccordionSection(
             onClick = onToggle,
             color = headerBg,
             shape = MaterialTheme.shapes.small,
-            border = LocalLinkpointLook.current.borderStroke(color = headerBorder),
+            border = resolveWorldActionTileBorder(
+                look = LocalLinkpointLook.current,
+                borderColor = headerBorder,
+            ),
             modifier = modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
@@ -253,33 +276,6 @@ internal fun WorldActionAccordionSection(
         }
     }
 }
-
-/**
- * Localized RLVa reach-block notice: a known finite limit is shown, while an
- * unknown, non-finite, or negative limit uses the distance-free notice
- * instead of a fabricated "max 0 m" (same contract as
- * [SharedMediaRecovery.touchBlockedNotice]).
- */
-internal data class RlvaReachBlockedNotice(
-    @StringRes val resId: Int,
-    val maxDistanceMeters: Float?,
-)
-
-internal fun rlvaTouchBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
-    RlvaReachBlockedNotice(R.string.world_action_sheet_touch_blocked_rlva_max, maxDistanceMeters)
-} else {
-    RlvaReachBlockedNotice(R.string.world_shared_media_error_touch_rlva_unknown_distance, null)
-}
-
-internal fun rlvaSitBlockedNotice(maxDistanceMeters: Float?): RlvaReachBlockedNotice = if (maxDistanceMeters != null && maxDistanceMeters.isFinite() && maxDistanceMeters >= 0f) {
-    RlvaReachBlockedNotice(R.string.world_action_sheet_sit_blocked_rlva_max, maxDistanceMeters)
-} else {
-    RlvaReachBlockedNotice(R.string.world_action_sit_blocked_rlva, null)
-}
-
-internal fun Context.rlvaReachBlockedMessage(notice: RlvaReachBlockedNotice): String = notice.maxDistanceMeters?.let { limit ->
-    getString(notice.resId, LocaleFormatters.formatMeters(limit))
-} ?: getString(notice.resId)
 
 internal fun worldActionUnpackStatusMessage(progress: UnpackProgressState): UiText? = when (progress) {
     is UnpackProgressState.Working -> progress.stepLabel
@@ -461,6 +457,7 @@ fun WorldActionSheet(
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
+    val muteList by session.muteList.collectAsStateWithLifecycle()
     val parcel by session.parcel.collectAsStateWithLifecycle()
     val region by session.region.collectAsStateWithLifecycle()
     val groups by session.groups.collectAsStateWithLifecycle()
@@ -489,8 +486,12 @@ fun WorldActionSheet(
         }
     val maxTouchDist = touchReach.maxDistanceMeters
     val touchBlockedByRlva = touchReach.blockedByRlva
+    val unsitBlockedByRlva =
+        remember(rlvaEnabled, rlvaRestrictions) {
+            rlvaEnabled && !session.rlva.canUnsit()
+        }
     val sitReach =
-        remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, targetId) {
+        remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
             session.queryRlvaSitReach(
                 targetId = targetId,
                 rlvaEnabled = rlvaEnabled,
@@ -498,7 +499,9 @@ fun WorldActionSheet(
         }
     val maxSitDist = sitReach.maxDistanceMeters
     val sitTooFarByRlva = sitReach.blockedByDistance
+    val sitBlockedByUnsitRlva = sitReach.blockedByUnsitRestriction
     val sitBlockedByRlva = sitReach.blockedByRlva
+    val standBlockedMsg = stringResource(R.string.world_action_stand_blocked_rlva)
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
@@ -524,6 +527,19 @@ fun WorldActionSheet(
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
     val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val particleOwnerId =
+        if (!hit.isAvatar) {
+            resolveParticleOwnerId(
+                obj = obj,
+                liveObj = liveObj,
+                attachRoot = attachRoot,
+                props = props,
+                scene = session.scene,
+                selfId = session.selfId,
+            )
+        } else {
+            null
+        }
     val canSitTarget = !hit.isAvatar && session.scene.canSitOn(obj) && session.scene.canSitOn(liveObj)
     val worldActionRoot =
         if (!hit.isAvatar && attachRoot == null) {
@@ -566,7 +582,7 @@ fun WorldActionSheet(
             }
         }
     }
-    LaunchedEffect(ownerId, creatorId, isConnected) {
+    LaunchedEffect(ownerId, creatorId, particleOwnerId, isConnected) {
         if (!isConnected) return@LaunchedEffect
         if (ownerId != null) {
             val _ = runConnectedSessionAction(session) {
@@ -576,6 +592,11 @@ fun WorldActionSheet(
         if (creatorId != null) {
             val _ = runConnectedSessionAction(session) {
                 session.requestAgentName(creatorId)
+            }
+        }
+        if (particleOwnerId != null && particleOwnerId != ownerId && particleOwnerId != creatorId) {
+            val _ = runConnectedSessionAction(session) {
+                session.requestAgentName(particleOwnerId)
             }
         }
     }
@@ -594,6 +615,9 @@ fun WorldActionSheet(
             resolveObjectDisplayName(obj, props, knownNames, fallbackLabel = unnamedObjectLabel)
         }
     val ownerName = resolveObjectOwnerName(obj, props, knownNames)
+    val particleOwnerName =
+        particleOwnerId?.let { knownNames[it] }?.takeIf { it.isNotBlank() }
+            ?: ownerName.takeUnless { it == "—" }.orEmpty()
 
     var showDetails by remember(hit) { mutableStateOf(false) }
     var showMoreActions by remember(hit) { mutableStateOf(false) }
@@ -626,12 +650,6 @@ fun WorldActionSheet(
             worldActionUnpackStatusMessage(unpackProgress)?.let { message ->
                 statusMsg = message.asString(context)
             }
-        }
-    }
-
-    DisposableEffect(host.worldInput) {
-        onDispose {
-            host.worldInput.textInputFocused = false
         }
     }
 
@@ -1100,13 +1118,15 @@ fun WorldActionSheet(
                                 icon = Icons.Filled.EventSeat,
                                 active = true,
                                 accent = cs.tertiary,
+                                enabled = !unsitBlockedByRlva,
+                                stateDescription = if (unsitBlockedByRlva) stringResource(R.string.world_rlva_locked_state) else null,
                                 onClick = {
                                     var ok = false
                                     if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
                                             ok = session.standUp()
                                         }
                                     ) {
-                                        statusMsg = context.getString(if (ok) R.string.world_action_standing_up else R.string.world_action_stand_blocked_rlva)
+                                        statusMsg = if (ok) context.getString(R.string.world_action_standing_up) else standBlockedMsg
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
@@ -1122,10 +1142,10 @@ fun WorldActionSheet(
                                 stateDescription = if (sitBlockedByRlva) stringResource(R.string.world_rlva_locked_state) else null,
                                 onClick = {
                                     if (sitBlockedByRlva) {
-                                        statusMsg = if (sitTooFarByRlva) {
-                                            context.rlvaReachBlockedMessage(rlvaSitBlockedNotice(maxSitDist))
-                                        } else {
-                                            context.getString(R.string.world_action_sit_blocked_rlva)
+                                        statusMsg = when {
+                                            sitTooFarByRlva -> context.rlvaReachBlockedMessage(rlvaSitBlockedNotice(maxSitDist))
+                                            sitBlockedByUnsitRlva -> standBlockedMsg
+                                            else -> context.getString(R.string.world_action_sit_blocked_rlva)
                                         }
                                     } else {
                                         var ok = false
@@ -1237,10 +1257,10 @@ fun WorldActionSheet(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = if (sitTooFarByRlva && maxSitDist != null) {
-                                stringResource(R.string.world_action_sit_blocked_rlva_max, maxSitDist)
-                            } else {
-                                stringResource(R.string.world_action_sit_blocked_rlva)
+                            text = when {
+                                sitTooFarByRlva && maxSitDist != null -> stringResource(R.string.world_action_sit_blocked_rlva_max, maxSitDist)
+                                sitReach.blockedByUnsitRestriction -> standBlockedMsg
+                                else -> stringResource(R.string.world_action_sit_blocked_rlva)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.tertiary,
@@ -1465,9 +1485,11 @@ fun WorldActionSheet(
                     attachRoot ?: session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
                 val derenderTargetId = derenderRoot.fullId ?: targetId
                 val canDerenderObject = targetId != null && derenderTargetId != null && derenderTargetId != session.selfId
+                val canBlockParticleOwner = particleOwnerId != null
                 val dangerModerationCount =
                     (if (showWorldInventoryActions) 2 else 0) +
                         (if (targetId != null) 1 else 0) +
+                        (if (canBlockParticleOwner) 1 else 0) +
                         (if (canDerenderObject) 2 else 0) +
                         1
 
@@ -1538,27 +1560,68 @@ fun WorldActionSheet(
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_mute"),
                             )
-                            if (canDerenderObject) {
-                                ThemedHudChip(
-                                    label = stringResource(R.string.world_action_derender_temp),
-                                    icon = LinkpointIcons.Action.VisibilityOff,
-                                    onClick = {
-                                        if (host.derenderTemporary(derenderTargetId, displayName, AssetBlacklistType.OBJECT)) {
-                                            onDismiss()
+                        }
+                        if (particleOwnerId != null) {
+                            val particleOwnerBlocked = isParticleOwnerMuted(muteList, particleOwnerId)
+                            ThemedHudChip(
+                                label = stringResource(
+                                    if (particleOwnerBlocked) {
+                                        R.string.world_action_unblock_particle_owner
+                                    } else {
+                                        R.string.world_action_block_particle_owner
+                                    },
+                                ),
+                                icon = LinkpointIcons.Action.BlockBan,
+                                selected = !particleOwnerBlocked,
+                                accent = if (particleOwnerBlocked) cs.primary else cs.error,
+                                onClick = {
+                                    var nowBlocked = false
+                                    if (runConnectedSessionAction(session, disconnectedMsg, { statusMsg = it }) {
+                                            nowBlocked = toggleParticleOwnerMute(
+                                                session = session,
+                                                ownerId = particleOwnerId,
+                                                ownerName = particleOwnerName,
+                                                muteList = muteList,
+                                            )
                                         }
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_temp"),
-                                )
-                                ThemedHudChip(
-                                    label = stringResource(R.string.world_action_derender_perm),
-                                    icon = LinkpointIcons.Action.VisibilityOff,
-                                    accent = cs.error,
-                                    onClick = {
-                                        pendingDerenderPermTarget = derenderTargetId to AssetBlacklistType.OBJECT
-                                    },
-                                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_perm"),
-                                )
-                            }
+                                    ) {
+                                        val ownerLabel =
+                                            particleOwnerName.ifBlank {
+                                                context.getString(R.string.world_action_owner_fallback)
+                                            }
+                                        statusMsg = context.getString(
+                                            if (nowBlocked) {
+                                                R.string.world_action_particle_owner_blocked
+                                            } else {
+                                                R.string.world_action_particle_owner_unblocked
+                                            },
+                                            ownerLabel,
+                                        )
+                                    }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_block_particle_owner"),
+                            )
+                        }
+                        if (canDerenderObject) {
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_action_derender_temp),
+                                icon = LinkpointIcons.Action.VisibilityOff,
+                                onClick = {
+                                    if (host.derenderTemporary(derenderTargetId, displayName, AssetBlacklistType.OBJECT)) {
+                                        onDismiss()
+                                    }
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_temp"),
+                            )
+                            ThemedHudChip(
+                                label = stringResource(R.string.world_action_derender_perm),
+                                icon = LinkpointIcons.Action.VisibilityOff,
+                                accent = cs.error,
+                                onClick = {
+                                    pendingDerenderPermTarget = derenderTargetId to AssetBlacklistType.OBJECT
+                                },
+                                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_derender_perm"),
+                            )
                         }
                         ThemedHudChip(
                             label = stringResource(R.string.report_abuse_title),
@@ -2340,7 +2403,7 @@ fun ObjectDetailsDialog(
             !rlvaEnabled || session.rlva.canUnsit()
         }
     val sitReach =
-        remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, targetId) {
+        remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
             session.queryRlvaSitReach(
                 targetId = targetId,
                 rlvaEnabled = rlvaEnabled,
@@ -2348,6 +2411,7 @@ fun ObjectDetailsDialog(
         }
     val maxSitDist = sitReach.maxDistanceMeters
     val sitTooFarByRlva = sitReach.blockedByDistance
+    val sitBlockedByUnsitRlva = sitReach.blockedByUnsitRestriction
     val sitBlockedByRlva = sitReach.blockedByRlva
     val unsitBlockedByRlva = !canUnsitByRlva
     val liveObj = targetId?.let { session.scene.findByFullId(it) } ?: obj
@@ -2543,6 +2607,7 @@ fun ObjectDetailsDialog(
                     )
                 }
 
+                val dialogStandBlockedMsg = stringResource(R.string.world_action_stand_blocked_rlva)
                 if (isSeated) {
                     ThemedButton(
                         enabled = !unsitBlockedByRlva,
@@ -2552,7 +2617,7 @@ fun ObjectDetailsDialog(
                                     ok = session.standUp()
                                 }
                             ) {
-                                feedback = dialogContext.getString(if (ok) R.string.world_action_standing_up else R.string.world_action_stand_blocked_rlva)
+                                feedback = if (ok) dialogContext.getString(R.string.world_action_standing_up) else dialogStandBlockedMsg
                             }
                         },
                         modifier = Modifier
@@ -2571,10 +2636,10 @@ fun ObjectDetailsDialog(
                         enabled = !sitBlockedByRlva,
                         onClick = {
                             if (sitBlockedByRlva) {
-                                feedback = if (sitTooFarByRlva) {
-                                    dialogSitBlockedMaxMsg
-                                } else {
-                                    dialogContext.getString(R.string.world_action_sit_blocked_rlva)
+                                feedback = when {
+                                    sitTooFarByRlva -> dialogSitBlockedMaxMsg
+                                    sitBlockedByUnsitRlva -> dialogStandBlockedMsg
+                                    else -> dialogContext.getString(R.string.world_action_sit_blocked_rlva)
                                 }
                             } else {
                                 var ok = false

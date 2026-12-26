@@ -153,10 +153,11 @@ class ProfileIntegrationTest {
             shellHeaderOrActions.findAll(rootShellsSrc).count(),
         )
         val designShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
+        // Stargate also renders explicit action icons inside its header. Count the four headers once.
         assertEquals(
-            "All 4 DesignPackShells must render ShellHeaderRow or HeaderActionIcons(state)",
+            "Each design pack must render a shell header",
             4,
-            shellHeaderOrActions.findAll(designShellsSrc).count(),
+            Regex("""ShellHeaderRow\(""").findAll(designShellsSrc).count(),
         )
         val classicShellsSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ClassicAppShells.kt").readText()
         assertEquals(
@@ -173,7 +174,7 @@ class ProfileIntegrationTest {
         )
         assertTrue("MoreScreen must expose My Profile entry", moreSrc.contains("more_item_my_profile"))
         assertTrue("MoreScreen My Profile entry must call host.openOwnProfile()", moreSrc.contains("host.openOwnProfile()"))
-        assertTrue("ContactsScreen must expose Open Profile button", moreSrc.contains("contact_open_profile_"))
+        assertTrue("ContactsScreen must expose Open Profile button", moreSrc.contains(".testTagForContactId(\"contact_open_profile\", c.id)"))
 
         val peopleSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
         assertTrue("FriendsScreen must expose My Profile button", peopleSrc.contains("people_my_profile_button"))
@@ -187,7 +188,8 @@ class ProfileIntegrationTest {
         assertTrue("IM conversation header must expose profile button", chatSrc.contains("im_open_profile_button"))
         assertTrue("ChatScreen must open message action sheet on message interaction", chatSrc.contains("ChatMessageActionSheet("))
         assertTrue("Message action sheet must expose Open Profile action", chatRichSrc.contains("chat_message_action_profile"))
-        assertTrue("Group roster panel must expose participant profile action", chatRichSrc.contains("group_roster_profile_"))
+        // GroupRosterModerationComposeRobolectricTest clicks the inline and overflow
+        // profile controls and verifies the exact participant callback instead of scraping tags.
         assertTrue("ChatScreen must call host.openProfile", chatSrc.contains("host.openProfile("))
 
         val areaSearchSrc = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt").readText()

@@ -8,6 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -1356,25 +1357,31 @@ class PrimToColladaExporterTest {
         assertEquals(3f, daePkg.boundsSize[1], 1e-3f)
         assertEquals(4f, daePkg.boundsSize[2], 1e-3f)
 
-        // 2. ColladaToGltfConverter (default Z-up -> Y-up) -> MeshUploadEncoder.parseGlb -> encodeMultiLodPackage.
-        // Z-up (2, 3, 4) rotates to Y-up (2, 4, 3) and must not be double-transformed on GLB re-parse.
+        // 2. ColladaToGltfConverter (default Z-up -> Y-up) emits a Y-up .glb (2, 4, 3), and
+        // MeshUploadEncoder.parseGlb normalizes Y-up back to Z-up (2, 3, 4) for LLMesh upload.
         val gltfYUp = ColladaToGltfConverter.convert(result.daeBytes, "ScaledBox.dae")
         assertTrue(gltfYUp.diagnostics.isHealthy)
         assertFalse(MeshAnomalyType.REVERSED_NORMALS in gltfYUp.diagnostics.anomalies)
         assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in gltfYUp.diagnostics.anomalies)
+        val rawGlbYUpPkg = MeshUploadEncoder.encodeMultiLodPackage(
+            MeshUploadEncoder.parseGlb(gltfYUp.glbBytes, "ScaledBox.glb", convertYUpToZUp = false),
+        )
+        assertEquals(2f, rawGlbYUpPkg.boundsSize[0], 1e-3f)
+        assertEquals(4f, rawGlbYUpPkg.boundsSize[1], 1e-3f)
+        assertEquals(3f, rawGlbYUpPkg.boundsSize[2], 1e-3f)
         val glbYUpModel = MeshUploadEncoder.parseGlb(gltfYUp.glbBytes, "ScaledBox.glb")
         val glbYUpPkg = MeshUploadEncoder.encodeMultiLodPackage(glbYUpModel)
         assertEquals(2f, glbYUpPkg.boundsSize[0], 1e-3f)
-        assertEquals(4f, glbYUpPkg.boundsSize[1], 1e-3f)
-        assertEquals(3f, glbYUpPkg.boundsSize[2], 1e-3f)
+        assertEquals(3f, glbYUpPkg.boundsSize[1], 1e-3f)
+        assertEquals(4f, glbYUpPkg.boundsSize[2], 1e-3f)
 
-        // 3. ColladaToGltfConverter with convertToYUp = false preserves exact (2, 3, 4).
+        // 3. ColladaToGltfConverter with convertToYUp = false preserves exact (2, 3, 4) when parsed with convertYUpToZUp = false.
         val gltfZUp = ColladaToGltfConverter.convert(
             result.daeBytes,
             "ScaledBox.dae",
             options = ColladaToGltfOptions(convertToYUp = false, applyUnitScale = true),
         )
-        val glbZUpModel = MeshUploadEncoder.parseGlb(gltfZUp.glbBytes, "ScaledBox.glb")
+        val glbZUpModel = MeshUploadEncoder.parseGlb(gltfZUp.glbBytes, "ScaledBox.glb", convertYUpToZUp = false)
         val glbZUpPkg = MeshUploadEncoder.encodeMultiLodPackage(glbZUpModel)
         assertEquals(2f, glbZUpPkg.boundsSize[0], 1e-3f)
         assertEquals(3f, glbZUpPkg.boundsSize[1], 1e-3f)
@@ -1413,10 +1420,15 @@ class PrimToColladaExporterTest {
         )
 
         val daeModel = MeshUploadEncoder.parseCollada(linksetRes.daeBytes, "Linkset.dae")
-        val daePkg = MeshUploadEncoder.encodeMultiLodPackage(daeModel)
-        assertEquals(8.5f, daePkg.boundsSize[0], 1e-3f)
-        assertEquals(2.0f, daePkg.boundsSize[1], 1e-3f)
-        assertEquals(2.5f, daePkg.boundsSize[2], 1e-3f)
+        val daeBounds = MeshUploadEncoder.computePhysicsConvexHull(daeModel.submeshes).boundsSize
+        assertEquals(8.5f, daeBounds[0], 1e-3f)
+        assertEquals(2.0f, daeBounds[1], 1e-3f)
+        assertEquals(2.5f, daeBounds[2], 1e-3f)
+        // A 2-box linkset has 12 distinct materials (6 per prim), exceeding single-prim SL 8-face limit.
+        val daeFaceErr = assertThrows(IllegalArgumentException::class.java) {
+            val _ = MeshUploadEncoder.encodeMultiLodPackage(daeModel)
+        }
+        assertTrue(daeFaceErr.message.orEmpty().contains("8-face"))
 
         // Verify child submeshes (second prim's 6 faces) are actually centered around (5, 0, 1), not origin.
         val childSubs = daeModel.submeshes.drop(daeModel.submeshes.size / 2)
@@ -1441,16 +1453,21 @@ class PrimToColladaExporterTest {
         assertEquals(0.0f, minZ, 1e-3f)
         assertEquals(2.0f, maxZ, 1e-3f)
 
-        // Round-trip through ColladaToGltfConverter (Y-up) -> parseGlb -> encodeMultiLodPackage.
+        // Round-trip through ColladaToGltfConverter (Y-up) -> parseGlb (Z-up).
         val gltf = ColladaToGltfConverter.convert(linksetRes.daeBytes, "Linkset.dae")
         assertTrue(
             gltf.diagnostics.faceReports.all { it.windingMismatchTriangleCount == 0 && it.zeroOrNaNNormalCount == 0 },
         )
         assertFalse(MeshAnomalyType.DEGENERATE_NORMALS in gltf.diagnostics.anomalies)
-        val glbPkg = MeshUploadEncoder.encodeMultiLodPackage(MeshUploadEncoder.parseGlb(gltf.glbBytes, "Linkset.glb"))
-        assertEquals(8.5f, glbPkg.boundsSize[0], 1e-3f)
-        assertEquals(2.5f, glbPkg.boundsSize[1], 1e-3f)
-        assertEquals(2.0f, glbPkg.boundsSize[2], 1e-3f)
+        val glbModel = MeshUploadEncoder.parseGlb(gltf.glbBytes, "Linkset.glb")
+        val glbBounds = MeshUploadEncoder.computePhysicsConvexHull(glbModel.submeshes).boundsSize
+        assertEquals(8.5f, glbBounds[0], 1e-3f)
+        assertEquals(2.0f, glbBounds[1], 1e-3f)
+        assertEquals(2.5f, glbBounds[2], 1e-3f)
+        val glbFaceErr = assertThrows(IllegalArgumentException::class.java) {
+            val _ = MeshUploadEncoder.encodeMultiLodPackage(glbModel)
+        }
+        assertTrue(glbFaceErr.message.orEmpty().contains("8-face"))
     }
 
     private fun multiplyRowMajor4x4(a: FloatArray, b: FloatArray): FloatArray {

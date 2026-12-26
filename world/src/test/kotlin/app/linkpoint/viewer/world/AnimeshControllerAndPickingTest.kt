@@ -21,7 +21,9 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.viewer.world.gles.GlesDrawnObject
+import app.linkpoint.viewer.world.gles.computeGlesInitialPosedHalfExtents
 import app.linkpoint.viewer.world.gles.updateGlesObjectTransform
+import app.linkpoint.viewer.world.gles.updateGlesPosedBoundsFromPalette
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
@@ -1090,5 +1092,238 @@ class AnimeshControllerAndPickingTest {
         assertEquals(expectedAttach.first.y, glesAttached.worldCenterPos.y, 1e-4f)
         assertEquals(expectedAttach.first.z, glesAttached.worldCenterPos.z, 1e-4f)
         assertEquals(Vec3(1f, 1f, 1f), glesAttached.appliedScale)
+    }
+
+    @Test
+    fun largeAnimeshWithSmallRootPrimAdvancesPoseInsideExpandedFrustumAndCullsOutside() {
+        val scene = SceneStore(clockNanos = { 1_000_000_000L })
+        val coordinator = SharedAvatarPoseCoordinator()
+        val meshId = UUID.randomUUID()
+        val rootId = 700L
+        val animeshRoot = SimObject(
+            localId = rootId,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            isAnimesh = true,
+            sculpt = SculptInfo(meshId, type = 5),
+            position = Vec3(128f, 125f, 25f), // 3 m behind camera eye at y = 128
+            scale = Vec3(0.2f, 0.2f, 0.2f), // small root prim -> 1.5 m fallback floor
+        )
+        scene.putForTest(animeshRoot)
+
+        val camPose = CameraPose(
+            eye = Vec3(128f, 128f, 25f),
+            center = Vec3(128f, 148f, 25f),
+            up = Vec3(0f, 0f, 1f),
+            fovYDegrees = 60f,
+        )
+        val culler = FrustumCuller.fromCamera(camPose, aspect = 16f / 9f, near = 0.1f, far = 128f)
+
+        // Frame 0 initializes AnimeshState without lookup: 1.5 m sphere at y=125 is behind near plane (y=128.1).
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            cameraPos = camPose.eye,
+            frustumCuller = culler,
+        )
+        val st = coordinator.animeshStateFor(rootId)!!
+        assertFalse("Small root prim 3 m behind camera should be culled without posed radius", st.wasInFrustum)
+        val initialRev = st.poseRevision
+
+        // Without posed radius (or with invalid lookup values), stepping stays frozen after idle cadence elapses.
+        for (invalidRadius in listOf(null, 0f, -4f, Float.NaN, Float.POSITIVE_INFINITY)) {
+            coordinator.updatePoses(
+                scene = scene,
+                dt = 0.15f,
+                nowNanos = 1_200_000_000L,
+                cameraPos = camPose.eye,
+                frustumCuller = culler,
+                animeshCullRadiusLookup = { invalidRadius },
+            )
+            assertFalse("Invalid posed radius $invalidRadius must fall back to root-prim culling", st.wasInFrustum)
+            assertEquals(initialRev, st.poseRevision)
+        }
+
+        // Supplying a 5 m posed rigged radius reaches y = 130 (inside frustum): re-enters and advances poseRevision.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.15f,
+            nowNanos = 1_400_000_000L,
+            cameraPos = camPose.eye,
+            frustumCuller = culler,
+            animeshCullRadiusLookup = { id -> if (id == rootId) 5f else null },
+        )
+        assertTrue("Expanded posed sphere must keep large Animesh inside frustum", st.wasInFrustum)
+        val revAfterExpand = st.poseRevision
+        assertTrue("poseRevision must advance when expanded posed sphere is in frustum", revAfterExpand > initialRev)
+
+        // Subsequent idle step continues advancing poseRevision while inside expanded frustum.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.15f,
+            nowNanos = 1_600_000_000L,
+            cameraPos = camPose.eye,
+            frustumCuller = culler,
+            animeshCullRadiusLookup = { id -> if (id == rootId) 5f else null },
+        )
+        assertTrue(st.wasInFrustum)
+        val revWhileVisible = st.poseRevision
+        assertTrue(revWhileVisible > revAfterExpand)
+
+        // Move the Animesh 8 m behind the camera (y = 120): even the 5 m posed sphere ends at y = 125 < 128.1 -> culls.
+        scene.putForTest(animeshRoot.copy(position = Vec3(128f, 120f, 25f)))
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.15f,
+            nowNanos = 1_800_000_000L,
+            cameraPos = camPose.eye,
+            frustumCuller = culler,
+            animeshCullRadiusLookup = { id -> if (id == rootId) 5f else null },
+        )
+        assertFalse("Animesh must cull once expanded posed sphere leaves frustum", st.wasInFrustum)
+        assertEquals(revWhileVisible, st.poseRevision)
+
+        // Verify the flat-list updatePoses overload also respects animeshCullRadiusLookup.
+        scene.putForTest(animeshRoot.copy(position = Vec3(128f, 125f, 25f)))
+        val flatCoordinator = SharedAvatarPoseCoordinator()
+        val snapshot = scene.snapshot()
+        flatCoordinator.updatePoses(
+            all = snapshot,
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            cameraPos = camPose.eye,
+            frustumCuller = culler,
+            animeshCullRadiusLookup = { id -> if (id == rootId) 5f else null },
+        )
+        val flatState = flatCoordinator.animeshStateFor(rootId)!!
+        assertTrue("Flat-list updatePoses must use posed Animesh radius", flatState.wasInFrustum)
+        val flatRev0 = flatState.poseRevision
+        flatCoordinator.updatePoses(
+            all = snapshot,
+            scene = scene,
+            dt = 0.15f,
+            nowNanos = 1_200_000_000L,
+            cameraPos = camPose.eye,
+            frustumCuller = culler,
+            animeshCullRadiusLookup = { id -> if (id == rootId) 5f else null },
+        )
+        assertTrue("Flat-list updatePoses must advance poseRevision inside expanded frustum", flatState.poseRevision > flatRev0)
+    }
+
+    @Test
+    fun posedAnimeshCullRadiusMathMultiPrimAggregationAndGlesBoundsPropagation() {
+        // Conservative sphere radius around origin: ||c|| + ||h||.
+        val expected = kotlin.math.sqrt(3f * 3f + 4f * 4f + 0f) + kotlin.math.sqrt(1f * 1f + 2f * 2f + 2f * 2f)
+        assertEquals(
+            expected,
+            SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(3f, 4f, 0f, 1f, 2f, 2f),
+            1e-5f,
+        )
+        assertEquals(0f, SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(Float.NaN, 0f, 0f, 1f, 1f, 1f), 0f)
+        assertEquals(0f, SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(0f, 0f, 0f, Float.POSITIVE_INFINITY, 1f, 1f), 0f)
+        assertEquals(0f, SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(0f, 0f, 0f, 0f, 0f, 0f), 0f)
+
+        // Multi-prim Animesh linkset takes max posed radius across active parts and clears stale entries on removal.
+        val largeFace = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(-4f, -3f, 0f, 4f, -3f, 0f, 0f, 5f, 2f),
+            normals = floatArrayOf(0f, 0f, 1f, 0f, 0f, 1f, 0f, 0f, 1f),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 0.5f, 1f),
+            indices = intArrayOf(0, 1, 2),
+            skinJoints = intArrayOf(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+            skinWeights = floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f),
+        )
+        val skin = sampleSkin()
+        val jointBounds = MeshSkinner.computeJointBounds(listOf(largeFace), skin.jointNames.size)!!
+        val pose = AvatarRig.computeAnimeshPose()
+        val coordinator = SharedAvatarPoseCoordinator()
+
+        var initialRadius = 0f
+        val _ = computeGlesInitialPosedHalfExtents(
+            jointBounds = jointBounds,
+            skin = skin,
+            pose = pose,
+            flattenBonePalette = { sk, p -> coordinator.flattenBonePalette(sk, p) },
+            onPosedBoundsEvaluated = { cx, cy, cz, hx, hy, hz ->
+                initialRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(cx, cy, cz, hx, hy, hz)
+            },
+        )
+        assertTrue("Initial GLES posed radius for 8 m rigged mesh must exceed 5 m (was $initialRadius)", initialRadius > 5f)
+
+        // Null jointBounds must not invoke callback and keeps radius at 0f.
+        var nullBoundsInvoked = false
+        val _ = computeGlesInitialPosedHalfExtents(
+            jointBounds = null,
+            skin = skin,
+            pose = pose,
+            flattenBonePalette = { sk, p -> coordinator.flattenBonePalette(sk, p) },
+            onPosedBoundsEvaluated = { _, _, _, _, _, _ -> nullBoundsInvoked = true },
+        )
+        assertFalse("Null jointBounds must fall back without setting posed radius", nullBoundsInvoked)
+
+        val rootPart = GlesDrawnObject(
+            localId = 800L,
+            signature = 1,
+            faces = emptyList(),
+            apps = emptyList(),
+            isAnimesh = true,
+            animeshRootLocalId = 800L,
+            riggedSkin = skin,
+            jointBounds = null,
+        ).apply { posedCullRadius = 2.5f }
+        val childPart = GlesDrawnObject(
+            localId = 801L,
+            signature = 2,
+            faces = emptyList(),
+            apps = emptyList(),
+            isAnimesh = true,
+            animeshRootLocalId = 800L,
+            riggedSkin = skin,
+            jointBounds = jointBounds,
+        )
+        val flatPal = coordinator.flattenBonePalette(skin, pose)
+        val _ = updateGlesPosedBoundsFromPalette(
+            d = childPart,
+            flatPalette = flatPal,
+            boundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE),
+        )
+        assertEquals(initialRadius, childPart.posedCullRadius, 1e-4f)
+
+        val drawnMap = linkedMapOf(800L to rootPart, 801L to childPart)
+        val radii = HashMap<Long, Float>()
+        SharedAvatarPoseCoordinator.populateAnimeshCullRadii(
+            animatedIds = drawnMap.keys,
+            outRadii = radii,
+            lookupDrawn = { drawnMap[it] },
+            isRiggedAnimesh = { it.isAnimesh && it.riggedSkin != null },
+            animeshRootIdOf = { d, id -> d.animeshRootLocalId ?: id },
+            posedCullRadiusOf = { it.posedCullRadius },
+        )
+        assertEquals(childPart.posedCullRadius, radii[800L]!!, 1e-4f)
+
+        // Removing the larger child part shrinks the aggregated root radius; removing both clears the entry.
+        drawnMap.remove(801L)
+        SharedAvatarPoseCoordinator.populateAnimeshCullRadii(
+            animatedIds = drawnMap.keys,
+            outRadii = radii,
+            lookupDrawn = { drawnMap[it] },
+            isRiggedAnimesh = { it.isAnimesh && it.riggedSkin != null },
+            animeshRootIdOf = { d, id -> d.animeshRootLocalId ?: id },
+            posedCullRadiusOf = { it.posedCullRadius },
+        )
+        assertEquals(2.5f, radii[800L]!!, 1e-4f)
+
+        drawnMap.remove(800L)
+        SharedAvatarPoseCoordinator.populateAnimeshCullRadii(
+            animatedIds = drawnMap.keys,
+            outRadii = radii,
+            lookupDrawn = { drawnMap[it] },
+            isRiggedAnimesh = { it.isAnimesh && it.riggedSkin != null },
+            animeshRootIdOf = { d, id -> d.animeshRootLocalId ?: id },
+            posedCullRadiusOf = { it.posedCullRadius },
+        )
+        assertNull("Removed Animesh linkset must have no stale cull radius entry", radii[800L])
     }
 }

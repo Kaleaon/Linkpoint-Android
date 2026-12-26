@@ -69,20 +69,20 @@ import java.util.Locale
 import java.util.concurrent.TimeoutException
 import javax.net.ssl.SSLException
 
-private sealed interface LocalizedMessageSpec
+internal sealed interface LocalizedMessageSpec
 
-private data class LocalizedStringSpec(
+internal data class LocalizedStringSpec(
     @param:StringRes val resId: Int,
     val args: List<Any> = emptyList(),
 ) : LocalizedMessageSpec
 
-private data class LocalizedPluralSpec(
+internal data class LocalizedPluralSpec(
     @param:PluralsRes val resId: Int,
     val quantity: Int,
     val args: List<Any> = listOf(quantity),
 ) : LocalizedMessageSpec
 
-private fun LocalizedMessageSpec.resolve(context: Context): String = when (this) {
+internal fun LocalizedMessageSpec.resolve(context: Context): String = when (this) {
     is LocalizedStringSpec ->
         if (args.isEmpty()) {
             context.getString(resId)
@@ -98,7 +98,7 @@ private fun LocalizedMessageSpec.resolve(context: Context): String = when (this)
 }
 
 @Composable
-private fun LocalizedMessageSpec.resolveComposable(): String = when (this) {
+internal fun LocalizedMessageSpec.resolveComposable(): String = when (this) {
     is LocalizedStringSpec ->
         if (args.isEmpty()) {
             stringResource(resId)
@@ -666,6 +666,7 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
             InventoryCreationKind.SCRIPT -> R.string.core_notice_cannot_create_in_library_script
             InventoryCreationKind.WEARABLE -> R.string.core_notice_cannot_create_in_library_wearable
             InventoryCreationKind.GESTURE -> R.string.core_notice_cannot_create_in_library_gesture
+            InventoryCreationKind.MATERIAL -> R.string.core_notice_cannot_create_in_library_material
             InventoryCreationKind.UPLOAD -> R.string.core_notice_cannot_create_in_library_upload
             InventoryCreationKind.LANDMARK -> R.string.core_notice_cannot_create_in_library_landmark
         },
@@ -772,6 +773,7 @@ private fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): Lo
             InventoryMutationOp.DELETE_ITEM -> R.string.core_notice_inv_delete_item_failed
             InventoryMutationOp.EMPTY_FOLDER -> R.string.core_notice_inv_empty_folder_failed
             InventoryMutationOp.REMOVE_OUTFIT_ITEM -> R.string.core_notice_inv_remove_outfit_item_failed
+            InventoryMutationOp.UPDATE_ITEM_PERMISSIONS -> R.string.core_notice_inv_update_item_permissions_failed
         },
     )
 
@@ -1941,6 +1943,34 @@ private fun StudioPlanCompatibilityWarning.toSpec(): LocalizedPluralSpec = when 
     StudioPlanCompatibilityWarningKind.SCULPT_ASSET ->
         LocalizedPluralSpec(
             R.plurals.world_build_rez_studio_plan_compat_sculpt,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.STAGED_CONTENTS ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_staged_contents,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.MISSING_MODIFY_MATERIAL_PARAMS_CAPABILITY ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_missing_pbr_cap,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.MISSING_RENDER_MATERIALS_CAPABILITY ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_missing_legacy_mat_cap,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.MISSING_OBJECT_MEDIA_CAPABILITY ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_missing_media_cap,
             affectedPrimCount,
             listOf(affectedPrimCount),
         )

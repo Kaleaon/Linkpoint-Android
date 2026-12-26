@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -216,6 +217,128 @@ class RlvaReachQueryTest {
             assertNotNull(session.agentPosition.value)
             assertTrue(session.queryRlvaTouchReach(justOutsideObj.localId, justOutsideObj.position).allowed)
             assertTrue(session.queryRlvaSitReach(justOutsideId).allowed)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `sit reach query blocks seat switching when seated or parented under unsit restriction and preserves precedence`() {
+        val (session, scope) = newSessionWithSelfAvatar(Vec3(128f, 128f, 25f))
+        try {
+            val controllerId = UUID(0xBBBB_0004L, 1L)
+            val nearChairId = UUID(0xCCCC_0010L, 1L)
+            val farChairId = UUID(0xCCCC_0011L, 1L)
+            session.scene.putForTest(
+                SimObject(
+                    localId = 601L,
+                    fullId = nearChairId,
+                    position = Vec3(129.0f, 128f, 25f), // 1.0 m from avatar
+                ),
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 602L,
+                    fullId = farChairId,
+                    position = Vec3(138.0f, 128f, 25f), // 10.0 m from avatar
+                ),
+            )
+
+            // Standing under @unsit=n is still allowed to sit.
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@unsit=n")
+            val standingReach = session.queryRlvaSitReach(nearChairId)
+            assertTrue("Standing avatar under @unsit=n must be allowed to sit", standingReach.allowed)
+            assertFalse(standingReach.blockedByUnsitRestriction)
+            assertFalse(standingReach.blockedByRlva)
+
+            // Seated (_isSeated = true) under @unsit=n blocks seat switching with blockedByUnsitRestriction.
+            session.setSeatedForTest(true)
+            val seatedReach = session.queryRlvaSitReach(nearChairId)
+            assertFalse("Seated avatar under @unsit=n must be blocked from switching seats", seatedReach.allowed)
+            assertTrue(seatedReach.blockedByRlva)
+            assertTrue(seatedReach.blockedByUnsitRestriction)
+            assertFalse(seatedReach.blockedBySitRestriction)
+            assertFalse(seatedReach.blockedByDistance)
+
+            // Disabling RLVa bypasses seated @unsit=n immediately.
+            val bypassedReach = session.queryRlvaSitReach(nearChairId, rlvaEnabled = false)
+            assertTrue(bypassedReach.allowed)
+            assertFalse(bypassedReach.blockedByUnsitRestriction)
+
+            // Precedence: @sittp distance limit takes precedence over seated @unsit=n when target is too far.
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@sittp=n")
+            val farSeatedReach = session.queryRlvaSitReach(farChairId)
+            assertFalse(farSeatedReach.allowed)
+            assertTrue("Distance restriction must take precedence over seated @unsit=n", farSeatedReach.blockedByDistance)
+            assertFalse(farSeatedReach.blockedByUnsitRestriction)
+            assertFalse(farSeatedReach.blockedBySitRestriction)
+            assertEquals(1.5f, farSeatedReach.maxDistanceMeters ?: -1f, 1e-4f)
+
+            // Nearby target under both @sittp=n and seated @unsit=n is blocked by @unsit=n.
+            val nearSeatedReach = session.queryRlvaSitReach(nearChairId)
+            assertFalse(nearSeatedReach.allowed)
+            assertTrue(nearSeatedReach.blockedByUnsitRestriction)
+            assertFalse(nearSeatedReach.blockedByDistance)
+            assertEquals(1.5f, nearSeatedReach.maxDistanceMeters ?: -1f, 1e-4f)
+
+            // Precedence: @sit=n takes precedence over both @sittp and seated @unsit=n.
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@sit=n")
+            val sitRestrictedReach = session.queryRlvaSitReach(farChairId)
+            assertFalse(sitRestrictedReach.allowed)
+            assertTrue("@sit=n must take precedence over @sittp and @unsit=n", sitRestrictedReach.blockedBySitRestriction)
+            assertFalse(sitRestrictedReach.blockedByDistance)
+            assertFalse(sitRestrictedReach.blockedByUnsitRestriction)
+
+            // Parented self avatar (parentId != 0L) with _isSeated = false still blocks under @unsit=n.
+            session.rlva.clearAll()
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@unsit=n")
+            session.setSeatedForTest(false)
+            session.scene.putForTest(
+                SimObject(
+                    localId = 100L,
+                    fullId = session.selfId,
+                    pcode = PCode.AVATAR,
+                    parentId = 601L,
+                    position = Vec3(128f, 128f, 25f),
+                ),
+            )
+            val parentedReach = session.queryRlvaSitReach(nearChairId)
+            assertFalse("Parented avatar under @unsit=n must be blocked even if _isSeated is false", parentedReach.allowed)
+            assertTrue(parentedReach.blockedByUnsitRestriction)
+
+            // Side-effect-free queries must never emit ViewerNotice.Error.
+            assertTrue(
+                "Side-effect-free reach queries must not emit error notices",
+                session.notices.replayCache.filterIsInstance<ViewerNotice.Error>().isEmpty(),
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `sit reach query safely handles disconnected session with null agentIdBacking`() {
+        val scope = TestScope()
+        val session = createTestViewerSession(
+            http = UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            session.setRlvaEnabled(true)
+            val _ = session.rlva.processCommand(UUID(0xBBBB_0005L, 1L), "Collar", "@unsit=n")
+            val targetId = UUID(0xCCCC_0020L, 1L)
+
+            // With agentIdBacking == null and not seated, query must not throw and must allow.
+            val standing = session.queryRlvaSitReach(targetId)
+            assertTrue(standing.allowed)
+            assertFalse(standing.blockedByUnsitRestriction)
+
+            // With agentIdBacking == null and _isSeated == true, query must not throw and must block.
+            session.setSeatedForTest(true)
+            val seated = session.queryRlvaSitReach(targetId)
+            assertFalse(seated.allowed)
+            assertTrue(seated.blockedByUnsitRestriction)
         } finally {
             scope.cancel()
         }

@@ -68,7 +68,6 @@ import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -514,10 +513,10 @@ fun InventoryTexturePreviewDialog(
     item: InventoryItem,
     onDismiss: () -> Unit,
     loadTexture: suspend (UUID) -> TextureData? = { id -> host.textures.awaitTexture(id) },
+    decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
-    val layout = LocalLinkpointLayout.current
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
 
@@ -655,7 +654,7 @@ fun InventoryTexturePreviewDialog(
             if (decoded == null) {
                 error = downloadFailedError
             } else {
-                val bmp = withContext(Dispatchers.Default) { textureDataToAndroidBitmap(decoded) }
+                val bmp = withContext(decodeDispatcher) { textureDataToAndroidBitmap(decoded) }
                 if (bmp == null) {
                     error = bufferEmptyError
                 } else {
@@ -770,7 +769,7 @@ fun InventoryTexturePreviewDialog(
             ThemedSurface(
                 shape = MaterialTheme.shapes.medium,
                 containerColor = cs.surfaceContainerHigh,
-                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant, width = layout.borderWidth),
+                border = LocalLinkpointLook.current.borderStroke(color = cs.outlineVariant),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(260.dp)
@@ -1293,10 +1292,6 @@ fun NotecardEditorDialog(
         }
     }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     ThemedDialog(
         title = if (isCreate) {
             defaultNewTitle
@@ -1687,7 +1682,6 @@ fun InventoryUnpackStatusBanner(
     val state by host.unpackProgress.collectAsStateWithLifecycle()
     if (state is UnpackProgressState.Idle) return
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
 
     val (container, content, border) = when (state) {
         is UnpackProgressState.Working -> Triple(cs.secondaryContainer, cs.onSecondaryContainer, cs.secondary)
@@ -1711,7 +1705,7 @@ fun InventoryUnpackStatusBanner(
     ThemedSurface(
         shape = MaterialTheme.shapes.medium,
         containerColor = container,
-        border = LocalLinkpointLook.current.borderStroke(color = border.copy(alpha = 0.65f), width = layout.borderWidth),
+        border = LocalLinkpointLook.current.borderStroke(color = border.copy(alpha = 0.65f)),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
@@ -1919,10 +1913,11 @@ fun InventoryUnpackStatusBanner(
         }
     }
 
-    if (showTriageSheet && doneState?.destFolderId != null) {
+    val destFolderId = doneState?.destFolderId
+    if (showTriageSheet && destFolderId != null) {
         PostUnpackTriageSheet(
             host = host,
-            folderId = doneState.destFolderId,
+            folderId = destFolderId,
             sourceBoxItemId = doneState.sourceBoxItemId,
             skippedItemCount = doneState.skippedItemCount,
             onDismiss = { showTriageSheet = false },

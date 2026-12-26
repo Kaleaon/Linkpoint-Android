@@ -454,19 +454,85 @@ object AvatarAppearanceResolver {
     ).textureId
 
     /**
+     * Near-zero alpha visibility threshold below or at which legacy faces and glTF PBR `BLEND`
+     * faces are considered transparent and do not auto-hide classic avatar body slots.
+     */
+    const val BOM_ALPHA_VISIBILITY_THRESHOLD: Float = 0.01f
+
+    /**
+     * Returns true when a legacy `TextureEntry` face has effective opacity above
+     * [BOM_ALPHA_VISIBILITY_THRESHOLD].
+     */
+    fun isLegacyFaceVisible(face: FaceAppearance): Boolean {
+        val alpha = face.color.getOrElse(3) { 1f }
+        return alpha.isFinite() && alpha > BOM_ALPHA_VISIBILITY_THRESHOLD
+    }
+
+    /**
+     * Returns true when a glTF PBR face with [alphaMode], [baseColorAlpha], and [alphaCutoff]
+     * is visible enough to cover a classic avatar body slot.
+     *
+     * Per glTF 2.0, [AlphaMode.OPAQUE] ignores alpha completely; [AlphaMode.BLEND] is skipped at
+     * or below [BOM_ALPHA_VISIBILITY_THRESHOLD]; [AlphaMode.MASK] is skipped when
+     * `baseColorAlpha < alphaCutoff`.
+     */
+    fun isPbrFaceVisible(
+        alphaMode: AlphaMode,
+        baseColorAlpha: Float,
+        alphaCutoff: Float,
+    ): Boolean = when (alphaMode) {
+        AlphaMode.OPAQUE -> true
+
+        AlphaMode.BLEND -> baseColorAlpha.isFinite() && baseColorAlpha > BOM_ALPHA_VISIBILITY_THRESHOLD
+
+        AlphaMode.MASK -> {
+            val cutoff = (if (alphaCutoff.isFinite()) alphaCutoff else 0.5f).coerceIn(0f, 1f)
+            baseColorAlpha.isFinite() && baseColorAlpha >= cutoff
+        }
+    }
+
+    /** Returns true when [pbr] is effectively visible for BoM classic-slot hiding. */
+    fun isPbrFaceVisible(pbr: ResolvedPbr): Boolean = isPbrFaceVisible(
+        alphaMode = pbr.alphaMode,
+        baseColorAlpha = pbr.baseColor.getOrElse(3) { 1f },
+        alphaCutoff = pbr.alphaCutoff,
+    )
+
+    /**
+     * Allocation-free visibility check for a face's glTF PBR [base] material and optional
+     * [override], matching [ResolvedPbr.resolve] field precedence.
+     */
+    fun isPbrFaceVisible(base: GltfMaterial?, override: MaterialOverride?): Boolean {
+        if (base == null && override == null) return true
+        val alphaMode = override?.alphaMode ?: base?.alphaMode ?: AlphaMode.OPAQUE
+        val baseColorAlpha = (override?.baseColor ?: base?.baseColor)?.getOrElse(3) { 1f } ?: 1f
+        val alphaCutoff = override?.alphaCutoff ?: base?.alphaCutoff ?: 0.5f
+        return isPbrFaceVisible(alphaMode, baseColorAlpha, alphaCutoff)
+    }
+
+    /**
      * Official Bakes on Mesh auto-hide rule: if any worn non-HUD attachment on an avatar
-     * references a `IMG_USE_BAKED_*` sentinel on any face (either via its legacy `TextureEntry`
-     * or via a glTF PBR `BASE_COLOR` texture / material override), the corresponding classic
-     * system body mesh slot is hidden so the mesh body/head renders cleanly without poke-through.
+     * references a `IMG_USE_BAKED_*` sentinel on any visible face (either via its legacy
+     * `TextureEntry` or via a glTF PBR `BASE_COLOR` texture / material override), the
+     * corresponding classic system body mesh slot is hidden so the mesh body/head renders
+     * cleanly without poke-through.
+     *
+     * Transparent legacy faces (`color[3] <= 0.01f`), transparent glTF PBR faces (`BLEND` with
+     * `baseColor[3] <= 0.01f` or `MASK` with `baseColor[3] < alphaCutoff`), and unrigged
+     * peripheral accessories (ears, hands, feet, fingers, tails, wings) are ignored so partial
+     * or hidden faces never erase full classic body regions. Rigged mesh bodies worn on any
+     * attachment point (including Right Hand or Avatar Center) are still honored when
+     * [isRiggedLookup] identifies them as rigged.
      *
      * When [readyAttachmentIds] is supplied, only attachments whose geometry has finished
      * loading (`obj.localId in readyAttachmentIds`) hide classic body slots — preventing
      * headless or invisible avatars while mesh bodies/heads are still streaming in.
      *
      * When [baseColorResolver] is supplied, each face's PBR `BASE_COLOR` texture is looked up
-     * directly without allocating a [ResolvedPbr]. Otherwise, when [pbrResolver] is supplied, each
-     * face's resolved glTF PBR material is inspected via [effectiveBaseColorTexture] in addition
-     * to the attachment's `TextureEntry`.
+     * directly without allocating a [ResolvedPbr], and [pbrFaceVisibleResolver] (if supplied)
+     * provides an allocation-free PBR face opacity check. Otherwise, when [pbrResolver] is
+     * supplied, each face's resolved glTF PBR material is inspected via [isPbrFaceVisible] and
+     * [effectiveBaseColorTexture] in addition to the attachment's `TextureEntry`.
      *
      * When [hasPbrOverrides] is supplied and returns `false` for an attachment that also has an
      * empty `materialIds` list, the PBR scan is skipped and only `TextureEntry.explicitFaces`
@@ -485,12 +551,16 @@ object AvatarAppearanceResolver {
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
         hasPbrOverrides: ((SimObject) -> Boolean)? = null,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
     ): Set<Int> {
         if (attachments.isEmpty()) return emptySet()
         val usePbr = baseColorResolver != null || pbrResolver != null
         val hidden = HashSet<Int>()
         for (obj in attachments) {
-            if (AttachmentPoint.isHud(obj.attachmentPoint)) continue
+            val effectivePoint = resolveEffectiveAttachmentPoint(obj, attachments)
+            if (AttachmentPoint.isHud(effectivePoint)) continue
+            if (AttachmentPoint.isPeripheralAccessory(effectivePoint) && isRiggedLookup?.invoke(obj) != true) continue
             if (readyAttachmentIds != null && obj.localId !in readyAttachmentIds) continue
             val te = obj.textures
             val needsPbrScan = usePbr && (obj.materialIds.isNotEmpty() || (hasPbrOverrides?.invoke(obj) ?: true))
@@ -501,27 +571,64 @@ object AvatarAppearanceResolver {
                 for (faceIdx in te.explicitFaces) {
                     if (faceIdx in 0 until faceCount) {
                         coveredFaces++
-                        AvatarTextureSlots.BOM_UUID_TO_SLOT[te.face(faceIdx).textureId]?.let { hidden += it }
+                        val face = te.face(faceIdx)
+                        if (isLegacyFaceVisible(face)) {
+                            AvatarTextureSlots.BOM_UUID_TO_SLOT[face.textureId]?.let { hidden += it }
+                        }
                     }
                 }
-                if (coveredFaces < faceCount) {
+                if (coveredFaces < faceCount && isLegacyFaceVisible(te.default)) {
                     AvatarTextureSlots.BOM_UUID_TO_SLOT[te.default.textureId]?.let { hidden += it }
                 }
             } else {
                 val faceCount = resolveAttachmentFaceCount(obj, te, faceCountLookup)
                 for (faceIdx in 0 until faceCount) {
-                    val faceTexId = te?.face(faceIdx)?.let { if (it.hasTexture) it.textureId else null }
+                    val legacyFace = te?.face(faceIdx)
+                    val faceTexId = legacyFace?.let {
+                        if (it.hasTexture && isLegacyFaceVisible(it)) it.textureId else null
+                    }
                     val effectiveId = if (baseColorResolver != null) {
-                        baseColorResolver(obj, faceIdx) ?: faceTexId
+                        if (pbrFaceVisibleResolver?.invoke(obj, faceIdx) == false) {
+                            null
+                        } else {
+                            baseColorResolver(obj, faceIdx) ?: faceTexId
+                        }
                     } else {
                         val pbr = pbrResolver!!.invoke(obj, faceIdx)
-                        effectiveBaseColorTexture(pbr, faceTexId)
+                        if (pbr != null && !isPbrFaceVisible(pbr)) {
+                            null
+                        } else {
+                            effectiveBaseColorTexture(pbr, faceTexId)
+                        }
                     }
                     AvatarTextureSlots.BOM_UUID_TO_SLOT[effectiveId]?.let { hidden += it }
                 }
             }
         }
         return hidden
+    }
+
+    private fun resolveEffectiveAttachmentPoint(
+        obj: SimObject,
+        attachments: List<SimObject>,
+    ): Int {
+        if (obj.attachmentPoint != 0) return obj.attachmentPoint
+        var parentId = obj.parentId
+        var hops = 0
+        while (parentId != 0L && hops < 8) {
+            var parent: SimObject? = null
+            for (candidate in attachments) {
+                if (candidate.localId == parentId) {
+                    parent = candidate
+                    break
+                }
+            }
+            if (parent == null) break
+            if (parent.attachmentPoint != 0) return parent.attachmentPoint
+            parentId = parent.parentId
+            hops++
+        }
+        return 0
     }
 
     private fun resolveAttachmentFaceCount(
@@ -638,7 +745,8 @@ object AvatarAnimations {
     private val STAND_IDS = setOf(
         STAND_ID, // ANIM_AGENT_STAND
         UUID.fromString("15468e00-3400-bb66-cecc-646d7c14458e"), // ANIM_AGENT_STAND_1
-        UUID.fromString("370f3a20-6ca6-9971-848c-9a01bc42ed3c"), // ANIM_AGENT_STAND_2
+        UUID.fromString("370f3a20-6ca6-9971-848c-9a01bc42ed3c"), // ANIM_AGENT_STAND_2 (legacy)
+        UUID.fromString("370f3a20-6ca6-9971-848c-9a01bc42ae3c"), // ANIM_AGENT_STAND_2
         UUID.fromString("42b46214-4b44-79ae-deb8-0df61424ff4b"), // ANIM_AGENT_STAND_3
         UUID.fromString("f22fed8b-a5ed-2c93-64d5-bdd8b93c889f"), // ANIM_AGENT_STAND_4
         UUID.fromString("3da1d753-028a-5446-24f3-9c9b856d9422"), // ANIM_AGENT_STANDUP
@@ -652,11 +760,13 @@ object AvatarAnimations {
     private val WALK_IDS = setOf(
         WALK_ID, // ANIM_AGENT_WALK
         UUID.fromString("f5fc7433-043d-e819-8298-f519a119b688"), // ANIM_AGENT_FEMALE_WALK
-        UUID.fromString("3147d815-6338-b932-f011-16b56d9ac18b"), // ANIM_AGENT_WALK_ADJUST
+        UUID.fromString("33339176-7ddc-9397-94a4-bf3403cbc8f5"), // ANIM_AGENT_WALK_NEW
+        UUID.fromString("d60c41d2-7c24-7074-d3fa-6101cea22a51"), // ANIM_AGENT_FEMALE_WALK_NEW
     )
     private val RUN_IDS = setOf(
         RUN_ID, // ANIM_AGENT_RUN
-        UUID.fromString("33339176-7ddc-9397-94a4-bf3403cbc8f5"), // ANIM_AGENT_FEMALE_RUN_NEW
+        UUID.fromString("1ab1b236-cd08-21e6-0cbc-0d923fc6eca2"), // ANIM_AGENT_RUN_NEW
+        UUID.fromString("85995026-eade-5d78-d364-94a64512cb66"), // ANIM_AGENT_FEMALE_RUN_NEW
     )
 
     /** Standard Second Life built-in prim sit animation UUID (`ANIM_AGENT_SIT`). */
@@ -665,11 +775,13 @@ object AvatarAnimations {
     private val SIT_IDS = setOf(
         PRIM_SIT_ID, // ANIM_AGENT_SIT
         UUID.fromString("b1709c8d-ecd3-54a1-4f28-d55ac0840782"), // ANIM_AGENT_SIT_FEMALE
-        UUID.fromString("245f3c54-f1c0-bf2e-811f-4d8eed254016"), // ANIM_AGENT_SIT_GENERIC
+        UUID.fromString("245f3c54-f1c0-bf2e-811f-4d8eed254016"), // ANIM_AGENT_SIT_GENERIC (legacy)
+        UUID.fromString("245f3c54-f1c0-bf2e-811f-46d8eeb386e7"), // ANIM_AGENT_SIT_GENERIC
     )
     val SIT_GROUND_IDS = setOf(
         UUID.fromString("1c7600d6-661f-b87b-efe2-d7421eb93c86"), // ANIM_AGENT_SIT_GROUND
-        UUID.fromString("a2e76fcd-9360-4f6d-a924-000000000003"), // ANIM_AGENT_SIT_GROUND_CONSTRAINED
+        UUID.fromString("a2e76fcd-9360-4f6d-a924-000000000003"), // ANIM_AGENT_SIT_GROUND_CONSTRAINED (legacy)
+        UUID.fromString("1a2bd58e-87ff-0df8-0b4c-53e047b0bb6e"), // ANIM_AGENT_SIT_GROUND_CONSTRAINED
     )
 
     /** True when [activeAnimations] includes any simulator ground-sit animation. */
@@ -701,6 +813,33 @@ object AvatarAnimations {
         JUMP_ID, // ANIM_AGENT_JUMP
     )
     private val TYPE_IDS = setOf(TYPE_ANIM_ID)
+
+    private val BUILT_IN_IDS: Set<UUID> = buildSet {
+        addAll(STAND_IDS)
+        addAll(LAND_IDS)
+        addAll(SOFT_LAND_IDS)
+        addAll(WALK_IDS)
+        addAll(RUN_IDS)
+        addAll(SIT_IDS)
+        addAll(SIT_GROUND_IDS)
+        addAll(FLY_IDS)
+        addAll(FLY_SLOW_IDS)
+        addAll(HOVER_IDS)
+        addAll(CROUCH_IDS)
+        addAll(CROUCH_WALK_IDS)
+        addAll(FALL_IDS)
+        addAll(PRE_JUMP_IDS)
+        addAll(JUMP_IDS)
+        addAll(TYPE_IDS)
+        addAll(BundledAnims.MANIFEST.keys)
+    }
+
+    /**
+     * True when [animationId] is a built-in Second Life locomotion, posture, typing, turn, or
+     * presence animation managed by the simulator or viewer locomotion/presence systems rather
+     * than a one-shot clip that should be automatically stopped on completion.
+     */
+    fun isBuiltIn(animationId: UUID): Boolean = animationId in BUILT_IN_IDS
 
     /**
      * Simulator-reported airborne, landing, flight-speed, crouch, and typing posture flags
@@ -791,20 +930,79 @@ object AvatarAnimations {
         return null
     }
 
+    /**
+     * Classifies [activeAnimations] using only built-in Second Life locomotion UUIDs without
+     * allocating intermediate collections. Returns `null` when no built-in locomotion UUID is
+     * present (e.g. empty list or custom scripted HUD AO overrides).
+     */
+    fun classifyBuiltInOrNull(activeAnimations: List<UUID>, horizontalSpeedMps: Float): AvatarMotionPose? {
+        if (activeAnimations.isEmpty()) return null
+        var hasSitGround = false
+        var hasSit = false
+        var hasFly = false
+        var hasHover = false
+        var hasFall = false
+        var hasJump = false
+        var hasCrouch = false
+        var hasRun = false
+        var hasWalk = false
+        var hasGrounded = false
+        for (i in activeAnimations.indices) {
+            val id = activeAnimations[i]
+            if (id in SIT_GROUND_IDS) {
+                hasSitGround = true
+            } else if (id in SIT_IDS) {
+                hasSit = true
+            } else if (id in FLY_IDS || id in FLY_SLOW_IDS) {
+                hasFly = true
+            } else if (id in HOVER_IDS) {
+                hasHover = true
+            } else if (id in FALL_IDS) {
+                hasFall = true
+            } else if (id in JUMP_IDS || id in PRE_JUMP_IDS) {
+                hasJump = true
+            } else if (id in CROUCH_IDS || id in CROUCH_WALK_IDS) {
+                hasCrouch = true
+            } else if (id in RUN_IDS) {
+                hasRun = true
+            } else if (id in WALK_IDS) {
+                hasWalk = true
+            } else if (id in STAND_IDS || id in LAND_IDS || id in SOFT_LAND_IDS) {
+                hasGrounded = true
+            }
+        }
+        return when {
+            hasSitGround -> AvatarMotionPose.SIT_GROUND
+
+            hasSit -> AvatarMotionPose.SIT
+
+            hasFly -> AvatarMotionPose.FLY
+
+            hasHover -> AvatarMotionPose.HOVER
+
+            hasFall -> AvatarMotionPose.FALL
+
+            hasJump -> AvatarMotionPose.JUMP
+
+            hasCrouch -> AvatarMotionPose.CROUCH
+
+            hasRun -> AvatarMotionPose.RUN
+
+            hasWalk -> AvatarMotionPose.WALK
+
+            hasGrounded -> when {
+                horizontalSpeedMps > 3.6f -> AvatarMotionPose.RUN
+                horizontalSpeedMps > 0.25f -> AvatarMotionPose.WALK
+                else -> AvatarMotionPose.STAND
+            }
+
+            else -> null
+        }
+    }
+
     /** Classify the dominant posture from active simulator animations plus observed horizontal speed. */
     fun classify(activeAnimations: List<UUID>, horizontalSpeedMps: Float): AvatarMotionPose {
-        if (activeAnimations.isNotEmpty()) {
-            val active = activeAnimations.toHashSet()
-            if (active.any { it in SIT_GROUND_IDS }) return AvatarMotionPose.SIT_GROUND
-            if (active.any { it in SIT_IDS }) return AvatarMotionPose.SIT
-            if (active.any { it in FLY_IDS || it in FLY_SLOW_IDS }) return AvatarMotionPose.FLY
-            if (active.any { it in HOVER_IDS }) return AvatarMotionPose.HOVER
-            if (active.any { it in FALL_IDS }) return AvatarMotionPose.FALL
-            if (active.any { it in JUMP_IDS || it in PRE_JUMP_IDS }) return AvatarMotionPose.JUMP
-            if (active.any { it in CROUCH_IDS || it in CROUCH_WALK_IDS }) return AvatarMotionPose.CROUCH
-            if (active.any { it in RUN_IDS }) return AvatarMotionPose.RUN
-            if (active.any { it in WALK_IDS }) return AvatarMotionPose.WALK
-        }
+        classifyBuiltInOrNull(activeAnimations, horizontalSpeedMps)?.let { return it }
         return when {
             horizontalSpeedMps > 3.6f -> AvatarMotionPose.RUN
             horizontalSpeedMps > 0.25f -> AvatarMotionPose.WALK

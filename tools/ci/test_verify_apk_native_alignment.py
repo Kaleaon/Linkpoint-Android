@@ -618,6 +618,39 @@ class VerifyApkNativeAlignmentTest(unittest.TestCase):
             1,
         )
 
+    def test_fails_when_bundled_mlkit_ocr_or_language_id_libs_are_packaged(self) -> None:
+        for disallowed_lib in ("libmlkit_google_ocr_pipeline.so", "liblanguage_id_l2c_jni.so"):
+            with self.subTest(disallowed_lib=disallowed_lib):
+                tmpdir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+                apk = create_apk(
+                    tmpdir / "app-release.apk",
+                    {
+                        "lib/arm64-v8a/libfilament-jni.so": build_minimal_elf64([0x4000]),
+                        f"lib/arm64-v8a/{disallowed_lib}": build_minimal_elf64([0x4000]),
+                        "lib/armeabi-v7a/libfilament-jni.so": build_minimal_elf32(),
+                        f"lib/armeabi-v7a/{disallowed_lib}": build_minimal_elf32(),
+                    },
+                )
+                fake_zipalign = create_stub_executable(tmpdir / "zipalign")
+                _, fake_runner = self._make_passing_runner()
+
+                result = verifier.verify_apk(
+                    apk,
+                    expected_abis=("arm64-v8a", "armeabi-v7a"),
+                    zipalign_override=fake_zipalign,
+                    runner=fake_runner,  # type: ignore[arg-type]
+                )
+
+                self.assertFalse(result.ok)
+                self.assertTrue(
+                    any(f"lib/arm64-v8a/{disallowed_lib}" in err for err in result.errors),
+                    msg=result.errors,
+                )
+                self.assertTrue(
+                    any(f"lib/armeabi-v7a/{disallowed_lib}" in err for err in result.errors),
+                    msg=result.errors,
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

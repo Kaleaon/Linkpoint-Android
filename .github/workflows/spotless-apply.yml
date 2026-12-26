@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: spotless-apply-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   apply:
     name: Spotless Apply
@@ -56,7 +60,7 @@ jobs:
           git diff --stat
 
       - name: Upload Spotless patch
-        if: ${{ !cancelled() }}
+        if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: spotless-patch-${{ github.run_attempt }}

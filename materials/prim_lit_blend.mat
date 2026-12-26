@@ -5,7 +5,6 @@
 // tinted windows, translucent hair) with IBL reflections, normal maps,
 // metallic-roughness maps, TE uGlow, spot-light projector, analytic amblit,
 // and underwater fog using premultiplied alpha.
-//!define PBR_LIT_INSTANCED_TINT
 material {
     name : prim_lit_blend,
     shadingModel : lit,

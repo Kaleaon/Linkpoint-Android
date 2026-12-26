@@ -1557,10 +1557,16 @@ def render_markdown_summary(
     lines.append("")
 
     if upstream_failed:
-        if not summaries:
+        if not summaries and not errors:
             lines.append(
                 f"Baseline comparison was skipped because the upstream instrumentation step ended with outcome "
                 f"`{normalized_outcome}` and produced no thermal stability JSON reports."
+            )
+        elif not summaries:
+            lines.append(
+                f"Baseline comparison was skipped because the upstream instrumentation step ended with outcome "
+                f"`{normalized_outcome}` and produced no valid thermal stability summaries "
+                f"(see validation errors below)."
             )
         else:
             lines.append(
@@ -1841,6 +1847,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.allow_ceiling_breach_candidate and not args.write_baseline:
         parser.error("--allow-ceiling-breach-candidate requires --write-baseline.")
 
+    normalized_step_outcome = (args.step_outcome or "").strip().lower()
+    upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
+
     baseline_data: dict[str, Any] | None = None
     baseline_errors: list[str] = []
     if args.baseline:
@@ -1851,7 +1860,7 @@ def main(argv: list[str] | None = None) -> int:
 
     summaries, diag_count, errors, warnings, comparison = verify_directory_with_baseline(
         results_dir=args.results_dir,
-        require_reports=not args.allow_missing,
+        require_reports=not args.allow_missing and not upstream_failed,
         baseline=baseline_data,
         soft_threshold_pct=args.soft_threshold_pct,
         hard_threshold_pct=args.hard_threshold_pct,
@@ -1861,9 +1870,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     errors = baseline_errors + errors
     breach_warnings = list(comparison.get("breachWarnings", []))
-
-    normalized_step_outcome = (args.step_outcome or "").strip().lower()
-    upstream_failed = bool(normalized_step_outcome) and normalized_step_outcome != "success"
 
     if args.write_baseline and summaries and not upstream_failed:
         out_doc = build_baseline_document(
@@ -1885,13 +1891,20 @@ def main(argv: list[str] | None = None) -> int:
             json.dump(out_doc, fh, indent=2, sort_keys=False)
             fh.write("\n")
 
+    missing_failures = set(comparison.get("missingFailures", []))
+    summary_errors = (
+        [err for err in errors if err not in missing_failures]
+        if upstream_failed
+        else errors
+    )
+
     markdown = render_markdown_summary(
         args.title,
         summaries,
         diag_count,
-        [] if upstream_failed else errors,
-        warnings=[] if upstream_failed else warnings,
-        breach_warnings=[] if upstream_failed else breach_warnings,
+        summary_errors,
+        warnings=warnings,
+        breach_warnings=breach_warnings,
         comparison=comparison,
         baseline_path=args.baseline,
         step_outcome=normalized_step_outcome,

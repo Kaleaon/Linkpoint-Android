@@ -686,6 +686,9 @@
     <string name="upload_bulk_edit_done">Listo</string>
     <string name="upload_bulk_edit_name_label">Nombre del recurso</string>
     <string name="upload_bulk_empty_queue">No hay recursos en la cola de subida</string>
+    <string name="upload_bulk_error_fee_increased">La tarifa de subida cambió después de que expiró la cotización. Vuelve a cotizar para confirmar la nueva tarifa.</string>
+    <string name="upload_bulk_error_insufficient_balance">Saldo de L$ insuficiente para la tarifa de subida actualizada.</string>
+    <string name="upload_bulk_error_quote_missing">Falta la cotización de subida. Solicita una cotización antes de subir.</string>
     <string name="upload_bulk_error_spool_missing">Faltan los datos en caché para subir. Vuelve a agregar el archivo.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d elemento · Saldo %2$s</item>

@@ -527,7 +527,7 @@ private fun MarketplaceListingsBody(
         else -> {
             LazyColumn(
                 contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("marketplace_listings_list"),
@@ -605,7 +605,6 @@ private fun MarketplaceListingCard(
 ) {
     val cardTag = "marketplace_card_${row.stableKey}"
     ThemedCard(
-        contentPadding = LocalLinkpointDensity.current.screenContentPadding,
         modifier = Modifier
             .fillMaxWidth()
             .testTag(cardTag),
@@ -631,12 +630,13 @@ private fun MarketplaceListingCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     val stockCount = row.effectiveStockCount
+                    val listingId = row.listingId
                     val subtitle = when {
-                        row.listingId != null && stockCount != null ->
-                            stringResource(R.string.inventory_marketplace_id_stock_subtitle, row.listingId, stockCount)
+                        listingId != null && stockCount != null ->
+                            stringResource(R.string.inventory_marketplace_id_stock_subtitle, listingId, stockCount)
 
-                        row.listingId != null ->
-                            stringResource(R.string.inventory_marketplace_id_unlimited_subtitle, row.listingId)
+                        listingId != null ->
+                            stringResource(R.string.inventory_marketplace_id_unlimited_subtitle, listingId)
 
                         else ->
                             pluralStringResource(

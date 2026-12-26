@@ -330,6 +330,103 @@ data class GlesDrawItem<T>(
     val usesAvatarPlaceholderTint: Boolean = false,
     /** True when this face belongs to a Second Life planar mirror prim (`reflectionProbe.isMirror`). */
     val isMirror: Boolean = false,
+    /** Local-space sort center X coordinate in meters (transformed by [modelMatrix] for depth sorting). */
+    val localSortCenterX: Float = 0f,
+    /** Local-space sort center Y coordinate in meters (transformed by [modelMatrix] for depth sorting). */
+    val localSortCenterY: Float = 0f,
+    /** Local-space sort center Z coordinate in meters (transformed by [modelMatrix] for depth sorting). */
+    val localSortCenterZ: Float = 0f,
+    /** Optional mutable 3-float local posed center shared with the owning rigged object. */
+    val dynamicLocalSortCenter: FloatArray? = null,
+)
+
+/**
+ * Computes squared distance from camera `([camX], [camY], [camZ])` to the active sort center of
+ * a draw item transformed by its column-major 4x4 [modelMatrix].
+ *
+ * Uses [dynamicLocalSortCenter] when provided (size >= 3) and finite, otherwise
+ * `([localSortCenterX], [localSortCenterY], [localSortCenterZ])` when finite. Non-finite local
+ * centers or zero local centers fall back directly to `modelMatrix[12..14]`, and matrices shorter
+ * than 16 floats return `0f`.
+ */
+fun computeGlesDrawItemDistSq(
+    modelMatrix: FloatArray,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    localSortCenterX: Float = 0f,
+    localSortCenterY: Float = 0f,
+    localSortCenterZ: Float = 0f,
+    dynamicLocalSortCenter: FloatArray? = null,
+): Float {
+    if (modelMatrix.size < 16) return 0f
+    val lx: Float
+    val ly: Float
+    val lz: Float
+    if (dynamicLocalSortCenter != null && dynamicLocalSortCenter.size >= 3) {
+        val cx = dynamicLocalSortCenter[0]
+        val cy = dynamicLocalSortCenter[1]
+        val cz = dynamicLocalSortCenter[2]
+        if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
+            lx = cx
+            ly = cy
+            lz = cz
+        } else {
+            lx = 0f
+            ly = 0f
+            lz = 0f
+        }
+    } else if (localSortCenterX.isFinite() && localSortCenterY.isFinite() && localSortCenterZ.isFinite()) {
+        lx = localSortCenterX
+        ly = localSortCenterY
+        lz = localSortCenterZ
+    } else {
+        lx = 0f
+        ly = 0f
+        lz = 0f
+    }
+    val wx: Float
+    val wy: Float
+    val wz: Float
+    if (lx == 0f && ly == 0f && lz == 0f) {
+        wx = modelMatrix[12]
+        wy = modelMatrix[13]
+        wz = modelMatrix[14]
+    } else {
+        val tx = modelMatrix[0] * lx + modelMatrix[4] * ly + modelMatrix[8] * lz + modelMatrix[12]
+        val ty = modelMatrix[1] * lx + modelMatrix[5] * ly + modelMatrix[9] * lz + modelMatrix[13]
+        val tz = modelMatrix[2] * lx + modelMatrix[6] * ly + modelMatrix[10] * lz + modelMatrix[14]
+        if (tx.isFinite() && ty.isFinite() && tz.isFinite()) {
+            wx = tx
+            wy = ty
+            wz = tz
+        } else {
+            wx = modelMatrix[12]
+            wy = modelMatrix[13]
+            wz = modelMatrix[14]
+        }
+    }
+    val dx = wx - camX
+    val dy = wy - camY
+    val dz = wz - camZ
+    return dx * dx + dy * dy + dz * dz
+}
+
+/** Overload computing squared camera distance from [item]'s active sort center and `modelMatrix`. */
+fun computeGlesDrawItemDistSq(
+    item: GlesDrawItem<*>,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+): Float = computeGlesDrawItemDistSq(
+    modelMatrix = item.modelMatrix,
+    camX = camX,
+    camY = camY,
+    camZ = camZ,
+    localSortCenterX = item.localSortCenterX,
+    localSortCenterY = item.localSortCenterY,
+    localSortCenterZ = item.localSortCenterZ,
+    dynamicLocalSortCenter = item.dynamicLocalSortCenter,
 )
 
 internal const val DRAW_UV_REPEAT_U = 0
@@ -515,11 +612,48 @@ internal fun <T> filterOpaqueDrawItemsForReflectionPass(
     reflectionOnlyLocalIds: Set<Long>,
     out: MutableList<GlesDrawItem<T>>,
     allReflectionOnlyLocalIds: Set<Long> = reflectionOnlyLocalIds,
+): List<GlesDrawItem<T>> = filterDrawItemsForReflectionPass(
+    items = opaqueItems,
+    reflectionCuller = reflectionCuller,
+    reflectionOnlyLocalIds = reflectionOnlyLocalIds,
+    out = out,
+    allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+)
+
+/**
+ * Populates reusable [out] with transparent draw items eligible for the mirrored planar water
+ * reflection pass while preserving back-to-front draw order:
+ * - Always keeps items in [reflectionOnlyLocalIds] (already matched against the mirrored frustum).
+ * - Excludes items in [allReflectionOnlyLocalIds] that are not in [reflectionOnlyLocalIds]
+ *   (e.g. planar-mirror-only or local-probe-only off-frustum items).
+ * - Keeps remaining main-pass rigged/unbounded transparent items conservatively and tests static
+ *   transparent items against [reflectionCuller] when provided.
+ */
+internal fun <T> filterTransparentDrawItemsForReflectionPass(
+    transparentItems: List<GlesDrawItem<T>>,
+    reflectionCuller: FrustumCuller?,
+    reflectionOnlyLocalIds: Set<Long>,
+    out: MutableList<GlesDrawItem<T>>,
+    allReflectionOnlyLocalIds: Set<Long> = reflectionOnlyLocalIds,
+): List<GlesDrawItem<T>> = filterDrawItemsForReflectionPass(
+    items = transparentItems,
+    reflectionCuller = reflectionCuller,
+    reflectionOnlyLocalIds = reflectionOnlyLocalIds,
+    out = out,
+    allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+)
+
+private fun <T> filterDrawItemsForReflectionPass(
+    items: List<GlesDrawItem<T>>,
+    reflectionCuller: FrustumCuller?,
+    reflectionOnlyLocalIds: Set<Long>,
+    out: MutableList<GlesDrawItem<T>>,
+    allReflectionOnlyLocalIds: Set<Long>,
 ): List<GlesDrawItem<T>> {
-    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) return opaqueItems
+    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) return items
     out.clear()
-    for (i in opaqueItems.indices) {
-        val item = opaqueItems[i]
+    for (i in items.indices) {
+        val item = items[i]
         if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
             if (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) {
                 out += item
@@ -1018,6 +1152,34 @@ object GlesDrawListPlanner {
         }
         flushBand()
         return outBatches
+    }
+
+    /**
+     * Resolves opaque static-instancing batches for a render pass without per-frame heap
+     * allocations:
+     * - Returns [emptyList] when [instancingEnabled] is `false` or [filteredOpaque] is empty.
+     * - Reuses [sourceBatches] directly when [filteredOpaque] is identical (`===`) to
+     *   [sourceOpaque].
+     * - Otherwise replans batches from [filteredOpaque] into the reusable [scratch] workspace.
+     *
+     * Callers sharing [scratch] across sequential passes must not nest opaque draw calls because
+     * [planOpaqueInstanceBatchesInto] resets [scratch] on each invocation.
+     */
+    internal fun <T> resolveOpaqueInstanceBatchesForPass(
+        sourceOpaque: List<GlesDrawItem<T>>,
+        sourceBatches: List<GlesInstanceBatch<T>>,
+        filteredOpaque: List<GlesDrawItem<T>>,
+        scratch: GlesOpaqueBatchScratch<T>,
+        instancingEnabled: Boolean,
+        maxInstancesPerBatch: Int = MAX_INSTANCES_PER_BATCH,
+    ): List<GlesInstanceBatch<T>> {
+        if (!instancingEnabled || filteredOpaque.isEmpty()) return emptyList()
+        if (filteredOpaque === sourceOpaque) return sourceBatches
+        return planOpaqueInstanceBatchesInto(
+            opaqueItems = filteredOpaque,
+            scratch = scratch,
+            maxInstancesPerBatch = maxInstancesPerBatch,
+        )
     }
 
     /**
@@ -2241,12 +2403,8 @@ class RetainedGlesDrawCache<T>(
     ) {
         for (i in items.indices) {
             val item = items[i]
-            val m = item.modelMatrix
-            if (m.size >= 16) {
-                val dx = m[12] - camX
-                val dy = m[13] - camY
-                val dz = m[14] - camZ
-                item.distSq = dx * dx + dy * dy + dz * dz
+            if (item.modelMatrix.size >= 16) {
+                item.distSq = computeGlesDrawItemDistSq(item, camX, camY, camZ)
             }
         }
     }

@@ -1,13 +1,20 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.IconButtonColors
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -16,6 +23,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -1031,8 +1039,13 @@ class ThemedControlStateTokensTest {
                     "surfaceContainerHigh" to surfaceContainerHighOpaque,
                 )
 
-                if (tokens.dragElevationDelta <= 0.dp) {
-                    failures += "$ctx dragElevationDelta must be positive (${tokens.dragElevationDelta})"
+                val expectedDragElevationDelta = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
+                    0.dp
+                } else {
+                    ThemedControlStateTokens.DRAG_ELEVATION_DELTA
+                }
+                if (tokens.dragElevationDelta != expectedDragElevationDelta) {
+                    failures += "$ctx dragElevationDelta must be $expectedDragElevationDelta for overlayShadowPolicy=${look.overlayShadowPolicy} (got ${tokens.dragElevationDelta})"
                 }
                 if (tokens.hoveredSurfaceOverlayColor.alpha <= 0f || tokens.hoveredSurfaceOverlayColor.alpha >= 1f) {
                     failures += "$ctx hoveredSurfaceOverlayColor alpha must be in (0, 1)"
@@ -1135,5 +1148,492 @@ class ThemedControlStateTokensTest {
         assertFalse(disabledAllActive.isInteractiveActive)
         assertEquals(Color.Transparent, disabledAllActive.overlayColor)
         assertNull(disabledAllActive.borderColor)
+    }
+
+    @Test
+    fun shouldDrawInteractiveBorderForTabStyleDisablesBoxBordersOnTextPivotAndBevelPacks() {
+        assertEquals("Expected all 21 canonical layout packs", 21, LayoutPacks.ALL.size)
+        val palette = Palettes.ALL.first()
+        val expectedBorderlessTextPacks = setOf(
+            LayoutPacks.PRESS.key,
+            LayoutPacks.SWISS.key,
+            LayoutPacks.BRUTALIST.key,
+            LayoutPacks.RULE_RAIL.key,
+            LayoutPacks.PSP_XMB.key,
+        )
+        val expectedPivotPacks = setOf(LayoutPacks.METRO.key)
+
+        for (pack in LayoutPacks.ALL) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val lp = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, lp, palette.effects)
+            val isRetroBevel = look.usesRetroBevelChrome()
+            val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+            val drawBorder = shouldDrawInteractiveBorderForTabStyle(
+                segStyle = look.look.seg,
+                isRetroBevel = isRetroBevel,
+                isSkeuomorphBevel = isSkeuomorphBevel,
+            )
+
+            val shouldBeBorderless = look.look.seg == SegStyle.TEXT ||
+                look.look.seg == SegStyle.PIVOT ||
+                isRetroBevel ||
+                isSkeuomorphBevel
+
+            assertEquals(
+                "${pack.key} (seg=${look.look.seg}, retro=$isRetroBevel, skeuo=$isSkeuomorphBevel) drawBorder mismatch",
+                !shouldBeBorderless,
+                drawBorder,
+            )
+
+            if (pack.key in expectedBorderlessTextPacks) {
+                assertEquals("${pack.key} must use SegStyle.TEXT", SegStyle.TEXT, look.look.seg)
+                assertFalse("${pack.key} must disable 4-sided interactive hover borders", drawBorder)
+            }
+            if (pack.key in expectedPivotPacks) {
+                assertEquals("${pack.key} must use SegStyle.PIVOT", SegStyle.PIVOT, look.look.seg)
+                assertFalse("${pack.key} must disable 4-sided interactive hover borders", drawBorder)
+            }
+        }
+    }
+
+    @Test
+    fun pressHairlineChipTabTokensUseRectangleShapeAndFillOnlyHoverOverlayStaysInertWhenIdleOrDisabled() {
+        val hairlinePacks = LayoutPacks.ALL.filter { !it.look.chips }
+        assertTrue("Expected Press to be in !chipsEnabled packs", hairlinePacks.contains(LayoutPacks.PRESS))
+
+        for (palette in Palettes.ALL) {
+            for (pack in hairlinePacks) {
+                val cs = buildLinkpointColorScheme(palette, pack)
+                val lp = buildLinkpointExtraColors(palette, pack)
+                val look = LookResolver.resolve(pack, cs, lp, palette.effects)
+                val stateTokens = ThemedControlStateTokens.resolve(look, cs, lp.trackFill)
+                val ctx = "${palette.key}/${pack.key}"
+
+                for (selected in listOf(true, false, null)) {
+                    for (enabled in listOf(true, false)) {
+                        val hairlineTokens = resolveHairlineChipTabTokens(
+                            selected = selected,
+                            enabled = enabled,
+                            look = look,
+                            colorScheme = cs,
+                            stateTokens = stateTokens,
+                        )
+                        assertEquals(
+                            "$ctx selected=$selected enabled=$enabled hairline shape must be RectangleShape",
+                            RectangleShape,
+                            hairlineTokens.shape,
+                        )
+                    }
+                }
+            }
+        }
+
+        val pressCs = buildLinkpointColorScheme(Palettes.ALL.first(), LayoutPacks.PRESS)
+        val pressLp = buildLinkpointExtraColors(Palettes.ALL.first(), LayoutPacks.PRESS)
+        val pressLook = LookResolver.resolve(LayoutPacks.PRESS, pressCs, pressLp)
+        val pressTokens = ThemedControlStateTokens.resolve(pressLook, pressCs, pressLp.trackFill)
+
+        val baseModifier = Modifier
+        assertSame(
+            "Idle overlay must return base modifier unchanged",
+            baseModifier,
+            baseModifier.themedInteractiveStateOverlay(
+                tokens = pressTokens,
+                shape = RectangleShape,
+                enabled = true,
+                hovered = false,
+                pressed = false,
+                drawBorder = false,
+            ),
+        )
+        assertSame(
+            "Disabled overlay must return base modifier unchanged even when hovered/pressed",
+            baseModifier,
+            baseModifier.themedInteractiveStateOverlay(
+                tokens = pressTokens,
+                shape = RectangleShape,
+                enabled = false,
+                hovered = true,
+                pressed = true,
+                drawBorder = false,
+            ),
+        )
+        assertNotEquals(
+            "Enabled hovered fill-only overlay with drawBorder=false must attach draw modifier",
+            baseModifier,
+            baseModifier.themedInteractiveStateOverlay(
+                tokens = pressTokens,
+                shape = RectangleShape,
+                enabled = true,
+                hovered = true,
+                drawBorder = false,
+            ),
+        )
+    }
+
+    @Test
+    fun frostedControlStateTokensMeetWcagAaAcrossAll64PalettesInStandardAndHighContrastModes() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (pack in frostedPacks) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val lp = buildLinkpointExtraColors(palette, pack, cs)
+                    val look = LookResolver.resolve(
+                        layout = pack,
+                        colorScheme = cs,
+                        extra = lp,
+                        paletteEffects = palette.effects,
+                        paletteDesktopAdaptation = palette.desktopAdaptation,
+                        highContrast = highContrast,
+                    )
+                    val ctx = "${palette.key}/${pack.key}/hc=$highContrast"
+
+                    // Default resolve (frostedBackdrop = false) must match explicit frostedBackdrop = false verbatim.
+                    val opaqueDefault = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = lp.trackFill,
+                        highContrast = highContrast,
+                    )
+                    val opaqueExplicit = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = lp.trackFill,
+                        highContrast = highContrast,
+                        frostedBackdrop = false,
+                        isLight = lp.isLight,
+                        specularHighlight = lp.specularHighlight,
+                    )
+                    assertEquals("$ctx frostedBackdrop=false must preserve opaque tokens", opaqueDefault, opaqueExplicit)
+
+                    val frostedTokens = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = lp.trackFill,
+                        highContrast = highContrast,
+                        frostedBackdrop = true,
+                        isLight = lp.isLight,
+                        specularHighlight = lp.specularHighlight,
+                    )
+
+                    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+                    val envelope = ColorContrast.frostedControlCompositeEnvelope(
+                        baseSurface = look.cardContrastSurface,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        highlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                    )
+
+                    val errorFloor = ColorContrast.WCAG_AA_TEXT
+                    val disabledContentFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
+                    val disabledBorderFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else 2.0
+
+                    val checkedTokens = listOf(
+                        Triple("errorSupportingTextColor", frostedTokens.errorSupportingTextColor, errorFloor),
+                        Triple("disabledSupportingTextColor", frostedTokens.disabledSupportingTextColor, disabledContentFloor),
+                        Triple("dropdownDisabledContentColor", frostedTokens.dropdownDisabledContentColor, disabledContentFloor),
+                        Triple("buttonOutlinedDisabledContentColor", frostedTokens.buttonOutlinedDisabledContentColor, disabledContentFloor),
+                        Triple("buttonOutlinedDisabledBorderColor", frostedTokens.buttonOutlinedDisabledBorderColor, disabledBorderFloor),
+                        Triple("buttonTextDisabledContentColor", frostedTokens.buttonTextDisabledContentColor, disabledContentFloor),
+                        Triple("iconButtonDisabledContentColor", frostedTokens.iconButtonDisabledContentColor, disabledContentFloor),
+                        Triple("destructiveDisabledContentColor", frostedTokens.destructiveDisabledContentColor, disabledContentFloor),
+                        Triple("destructiveDisabledBorderColor", frostedTokens.destructiveDisabledBorderColor, disabledBorderFloor),
+                        Triple("listRowDisabledTitleColor", frostedTokens.listRowDisabledTitleColor, disabledContentFloor),
+                        Triple("listRowDisabledIconColor", frostedTokens.listRowDisabledIconColor, disabledContentFloor),
+                    )
+
+                    for ((tokenName, color, minRatio) in checkedTokens) {
+                        for ((idx, bg) in envelope.withIndex()) {
+                            val ratio = ColorContrast.contrastRatio(color, bg)
+                            if (ratio < minRatio) {
+                                failures += "$ctx $tokenName vs envelope[$idx] contrast ${"%.2f".format(ratio)}:1 < $minRatio:1"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Frosted control state tokens failed contrast checks across 64 palettes:\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun hudChipResolversMeetStandardAndHighContrastContractsAcrossAll64PalettesAnd21LayoutPacks() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals("Expected all 21 canonical layout packs", 21, LayoutPacks.ALL.size)
+
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val enabledTextFloor = if (highContrast) {
+                ThemedControlStateTokens.HIGH_CONTRAST_TEXT_FLOOR
+            } else {
+                ColorContrast.WCAG_AA_TEXT
+            }
+            val enabledBorderFloor = if (highContrast) {
+                ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
+            } else {
+                ColorContrast.WCAG_AA_CHROME
+            }
+            val disabledTextFloor = if (highContrast) {
+                ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
+            } else {
+                ColorContrast.WCAG_AA_CHROME
+            }
+            val disabledBorderFloor = if (highContrast) {
+                ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
+            } else {
+                ThemedControlStateTokens.DISABLED_BORDER_MIN_CONTRAST
+            }
+
+            for (palette in Palettes.ALL) {
+                for (layout in LayoutPacks.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                    val lp = buildLinkpointExtraColors(palette, layout, cs)
+                    val look = LookResolver.resolve(layout, cs, lp, palette.effects, highContrast = highContrast)
+                    val stateTokens = ThemedControlStateTokens.resolve(
+                        look = look,
+                        colorScheme = cs,
+                        trackFill = lp.trackFill,
+                        highContrast = highContrast,
+                    )
+                    val ctx = "${palette.key}/${layout.key}/hc=$highContrast"
+
+                    // Disabled frosted alpha must retain at least look.hudOverlaySurfaceAlpha instead of 0.2812f.
+                    val enabledFrostedAlpha = hudChipFrostedGlassAlpha(
+                        enabled = true,
+                        hudOverlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
+                    )
+                    val disabledFrostedAlpha = hudChipFrostedGlassAlpha(
+                        enabled = false,
+                        hudOverlaySurfaceAlpha = look.hudOverlaySurfaceAlpha,
+                    )
+                    if (enabledFrostedAlpha < 0.70f) {
+                        failures += "$ctx enabled frosted alpha $enabledFrostedAlpha < 0.70"
+                    }
+                    val expectedMinFrostedAlpha = look.hudOverlaySurfaceAlpha.coerceAtLeast(HUD_OVERLAY_SURFACE_ALPHA)
+                    if (disabledFrostedAlpha < expectedMinFrostedAlpha) {
+                        failures += "$ctx disabled frosted alpha $disabledFrostedAlpha < $expectedMinFrostedAlpha"
+                    }
+
+                    for (active in listOf(false, true)) {
+                        val (fg, baseBg) = hudChipColors(
+                            active = active,
+                            accent = cs.primary,
+                            navChrome = layout.navChrome,
+                            colorScheme = cs,
+                            extra = lp,
+                            highContrast = highContrast,
+                        )
+                        val textRatio = ColorContrast.contrastRatio(fg, baseBg)
+                        if (textRatio < enabledTextFloor) {
+                            failures += "$ctx active=$active hudChipColors contrast ${"%.2f".format(textRatio)}:1 < $enabledTextFloor"
+                        }
+
+                        if (active) {
+                            val activeBorder = hudChipActiveBorderColor(
+                                accent = cs.primary,
+                                navChrome = layout.navChrome,
+                                colorScheme = cs,
+                                extra = lp,
+                                highContrast = highContrast,
+                            )
+                            val activeBorderRatio = ColorContrast.contrastRatio(activeBorder, baseBg)
+                            if (activeBorderRatio < enabledBorderFloor) {
+                                failures += "$ctx hudChipActiveBorderColor contrast ${"%.2f".format(activeBorderRatio)}:1 < $enabledBorderFloor"
+                            }
+                        }
+
+                        if (highContrast) {
+                            val borderColor = hudChipBorderColor(
+                                active = active,
+                                accent = cs.primary,
+                                navChrome = layout.navChrome,
+                                colorScheme = cs,
+                                extra = lp,
+                                highContrast = true,
+                            )
+                            val borderRatio = ColorContrast.contrastRatio(borderColor, baseBg)
+                            if (borderRatio < enabledBorderFloor) {
+                                failures += "$ctx active=$active hudChipBorderColor contrast ${"%.2f".format(borderRatio)}:1 < $enabledBorderFloor"
+                            }
+                        }
+
+                        val disabledBg = hudChipBackgroundColor(
+                            pack = layout,
+                            isActive = active,
+                            enabled = false,
+                            activeBaseBg = baseBg,
+                            resolvedLook = look,
+                            colorScheme = cs,
+                            highContrast = highContrast,
+                            stateTokens = stateTokens,
+                        )
+                        val usesShader = hudChipUsesShaderBackdrop(pack = layout, isActive = active)
+                        if (usesShader) {
+                            if (disabledBg != Color.Transparent) {
+                                failures += "$ctx active=$active shader-backed disabledBg should be Transparent"
+                            }
+                        } else {
+                            if (disabledBg != stateTokens.hudDisabledContainerColor) {
+                                failures += "$ctx active=$active disabledBg must route through stateTokens.hudDisabledContainerColor"
+                            }
+                            if (disabledBg.alpha < expectedMinFrostedAlpha - 0.005f) {
+                                failures += "$ctx active=$active disabledBg alpha ${disabledBg.alpha} < $expectedMinFrostedAlpha"
+                            }
+                            val opaqueDisabledBg = disabledBg.copy(alpha = 1f)
+                            val disabledTextRatio = ColorContrast.contrastRatio(stateTokens.hudDisabledContentColor, opaqueDisabledBg)
+                            if (disabledTextRatio < disabledTextFloor) {
+                                failures += "$ctx active=$active hudDisabledContentColor contrast ${"%.2f".format(disabledTextRatio)}:1 < $disabledTextFloor"
+                            }
+                            val disabledBorderRatio = ColorContrast.contrastRatio(stateTokens.hudDisabledBorderColor, opaqueDisabledBg)
+                            if (disabledBorderRatio < disabledBorderFloor) {
+                                failures += "$ctx active=$active hudDisabledBorderColor contrast ${"%.2f".format(disabledBorderRatio)}:1 < $disabledBorderFloor"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "HUD chip resolver contrast/backdrop contracts failed:\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveThemedClickableSurfaceColorsMeetsStandardAndHighContrastContractsAcrossAll64PalettesAnd21LayoutPacks() {
+        assertEquals("Expected all 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals("Expected all 21 canonical layout packs", 21, LayoutPacks.ALL.size)
+
+        val failures = mutableListOf<String>()
+
+        for (highContrast in listOf(false, true)) {
+            val expectedAlpha = if (highContrast) {
+                ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+            } else {
+                ThemedControlStateTokens.DISABLED_ALPHA
+            }
+            val disabledContentFloor = if (highContrast) {
+                ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
+            } else {
+                ColorContrast.WCAG_AA_CHROME
+            }
+            val disabledBorderFloor = if (highContrast) {
+                ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
+            } else {
+                ThemedControlStateTokens.DISABLED_BORDER_MIN_CONTRAST
+            }
+
+            for (palette in Palettes.ALL) {
+                for (layout in LayoutPacks.ALL) {
+                    val cs = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                    val lp = buildLinkpointExtraColors(palette, layout, cs)
+                    val look = LookResolver.resolve(layout, cs, lp, palette.effects, highContrast = highContrast)
+                    val ctx = "${palette.key}/${layout.key}/hc=$highContrast"
+                    val surfaceOpaque = cs.surface.copy(alpha = 1f)
+                    val border = BorderStroke(1.dp, cs.outlineVariant)
+
+                    val enabledColors = resolveThemedClickableSurfaceColors(
+                        enabled = true,
+                        color = look.cardSurface,
+                        contentColor = cs.onSurface,
+                        border = border,
+                        highContrast = highContrast,
+                        surfaceColor = cs.surface,
+                    )
+                    if (enabledColors.containerColor != look.cardSurface ||
+                        enabledColors.contentColor != cs.onSurface ||
+                        enabledColors.border != border
+                    ) {
+                        failures += "$ctx enabled surface colors must remain unchanged"
+                    }
+
+                    val disabledColors = resolveThemedClickableSurfaceColors(
+                        enabled = false,
+                        color = look.cardSurface,
+                        contentColor = cs.onSurface,
+                        border = border,
+                        highContrast = highContrast,
+                        surfaceColor = cs.surface,
+                    )
+                    val effectiveDisabledBg = if (look.cardSurface == Color.Transparent) {
+                        if (disabledColors.containerColor != Color.Transparent) {
+                            failures += "$ctx transparent cardSurface disabled container must remain Transparent"
+                        }
+                        surfaceOpaque
+                    } else {
+                        val baseOpaque = if (look.cardSurface.alpha < 1f) {
+                            ColorContrast.blend(surfaceOpaque, look.cardSurface, look.cardSurface.alpha)
+                        } else {
+                            look.cardSurface.copy(alpha = 1f)
+                        }
+                        val expectedDisabledContainer = ColorContrast.blend(surfaceOpaque, baseOpaque, expectedAlpha)
+                        if (disabledColors.containerColor != expectedDisabledContainer) {
+                            failures += "$ctx disabled container must blend with $expectedAlpha"
+                        }
+                        disabledColors.containerColor
+                    }
+                    val contentRatio = ColorContrast.contrastRatio(disabledColors.contentColor, effectiveDisabledBg)
+                    if (contentRatio < disabledContentFloor) {
+                        failures += "$ctx disabled contentColor contrast ${"%.2f".format(contentRatio)}:1 < $disabledContentFloor"
+                    }
+                    val disabledBorderColor = (disabledColors.border?.brush as? SolidColor)?.value
+                    if (disabledBorderColor == null) {
+                        failures += "$ctx disabled solid border must remain SolidColor"
+                    } else {
+                        val borderRatio = ColorContrast.contrastRatio(disabledBorderColor, effectiveDisabledBg)
+                        if (borderRatio < disabledBorderFloor) {
+                            failures += "$ctx disabled border contrast ${"%.2f".format(borderRatio)}:1 < $disabledBorderFloor"
+                        }
+                    }
+
+                    val transparentDisabled = resolveThemedClickableSurfaceColors(
+                        enabled = false,
+                        color = Color.Transparent,
+                        contentColor = cs.onSurface,
+                        border = border,
+                        highContrast = highContrast,
+                        surfaceColor = cs.surface,
+                    )
+                    if (transparentDisabled.containerColor != Color.Transparent) {
+                        failures += "$ctx transparent disabled container must remain Transparent"
+                    }
+                    val transparentContentRatio = ColorContrast.contrastRatio(transparentDisabled.contentColor, surfaceOpaque)
+                    if (transparentContentRatio < disabledContentFloor) {
+                        failures += "$ctx transparent disabled contentColor contrast ${"%.2f".format(transparentContentRatio)}:1 < $disabledContentFloor"
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "resolveThemedClickableSurfaceColors contrast contracts failed:\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
     }
 }

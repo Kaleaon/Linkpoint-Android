@@ -776,7 +776,7 @@ class WorldHudEscapeFocusReturnTest {
                 isTouchMode = false,
                 zenMode = false,
                 anyOverlayOpen = false,
-                activeTopBanner = TopCenterBannerKind.HOP_ITINERARY,
+                activeTopBanner = TopCenterBannerKind.CAPTURE_STATUS,
             ),
         )
         assertFalse(
@@ -822,7 +822,7 @@ class WorldHudEscapeFocusReturnTest {
             .getUnclippedBoundsInRoot()
         assertEquals((hudTopClearance + 6.dp).value, initialBounds.top.value, 0.5f)
 
-        composeRule.runOnIdle { activeTopBanner = TopCenterBannerKind.HOP_ITINERARY }
+        composeRule.runOnIdle { activeTopBanner = TopCenterBannerKind.CAPTURE_STATUS }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_viewport_focus_mode_hint").assertDoesNotExist()
 

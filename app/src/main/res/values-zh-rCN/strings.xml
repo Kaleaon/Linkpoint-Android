@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">重置平面锚点并重新放置对象</string>
     <string name="ar_inspector_action_reset_view">重置视图</string>
     <string name="ar_inspector_action_reset_view_cd">重置 3D 轨道相机视图</string>
+    <string name="ar_inspector_action_retry_camera">启用相机</string>
+    <string name="ar_inspector_action_retry_camera_cd">请求相机权限以启用 AR 模式</string>
     <string name="ar_inspector_close_cd">关闭空间检查器</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s 米</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s 米 · 土地影响 %4$d</string>
@@ -233,6 +235,7 @@
     <string name="core_notice_cannot_create_in_library_folder">无法在库中创建文件夹。</string>
     <string name="core_notice_cannot_create_in_library_gesture">无法在库中创建手势。</string>
     <string name="core_notice_cannot_create_in_library_landmark">无法在库中保存地标。</string>
+    <string name="core_notice_cannot_create_in_library_material">无法在资料库中创建材质。</string>
     <string name="core_notice_cannot_create_in_library_notecard">无法在库中创建记事卡。</string>
     <string name="core_notice_cannot_create_in_library_script">无法在库中创建脚本。</string>
     <string name="core_notice_cannot_create_in_library_upload">无法向库中上传项目。</string>
@@ -314,6 +317,7 @@
     <string name="core_notice_inv_rename_folder_failed">无法重命名库存文件夹。</string>
     <string name="core_notice_inv_rename_item_failed">无法重命名库存项目。</string>
     <string name="core_notice_inv_unpin_favorite_failed">无法取消置顶收藏地标。</string>
+    <string name="core_notice_inv_update_item_permissions_failed">无法将默认共享权限应用到新的库存项目。</string>
     <string name="core_notice_inventory_root_unavailable">库存根文件夹尚不可用。</string>
     <string name="core_notice_item_already_rezzing">%1$s 正在生成中。</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s 无法在世界中生成。</string>
@@ -1079,6 +1083,10 @@
     <plurals name="inventory_bulk_move_title">
         <item quantity="other">移动 %1$d 项</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="other">位于 %1$s · 已选 %2$d 项</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">从所选项新建文件夹</string>
     <string name="inventory_bulk_past_copied">已复制</string>
     <string name="inventory_bulk_past_deleted">已永久删除</string>
     <string name="inventory_bulk_past_detached">已调试</string>
@@ -1450,6 +1458,12 @@
     <string name="inventory_undo_renamed">已重命名为%1$s</string>
     <string name="inventory_undo_target_missing">无法撤销：项目或文件夹已不存在。</string>
     <string name="inventory_undo_trashed">已将%1$s移至回收站</string>
+    <string name="inventory_ungroup_folder">解散文件夹</string>
+    <string name="inventory_ungroup_folder_body">将 %1$s 中的直接内容移至 %2$s，并将 %1$s 移至回收站？</string>
+    <string name="inventory_ungroup_folder_confirm">解散</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s 为空，没有可解散的内容。</string>
+    <string name="inventory_ungroup_folder_past">已解散</string>
+    <string name="inventory_ungroup_folder_verb">正在解散</string>
     <string name="inventory_unprotect_folder">取消保护文件夹</string>
     <string name="inventory_window_numbered_title">物品栏 #%1$d</string>
     <string name="link_manager_action_clean_up">清理</string>
@@ -2126,8 +2140,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s 条未读私信</string>
     <string name="presence_widget_unread_im_cd_other">%1$s 条未读私信</string>
     <string name="profile_classifieds_load_failed">无法从网格加载分类广告。</string>
+    <string name="profile_im_disconnected_feedback">发送即时消息前请先连接到网格。</string>
+    <string name="profile_im_offline_queued_feedback">%1$s 当前离线。您的消息将排队等待送达。</string>
     <string name="profile_load_failed">电网没有回话。</string>
     <string name="profile_notes_load_failed">无法从网格加载备注。</string>
+    <string name="profile_offer_tp_disconnected_feedback">发送传送邀请前请先连接到网格。</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s 当前离线。无法发送传送邀请。</string>
+    <string name="profile_offer_tp_unavailable_state">离线时不可用</string>
     <string name="profile_open_editor">打开完整资料编辑器</string>
     <string name="profile_picks_empty">尚未加载该居民的精选地点。</string>
     <string name="profile_picks_load_failed">无法从网格加载精选内容。</string>
@@ -2195,6 +2214,49 @@
     <string name="render_fallback_dismiss_cd">解职 提交退职通知</string>
     <string name="render_fallback_settings_action">图形设置</string>
     <string name="render_fallback_title">已切换到 OpenGL ES</string>
+    <string name="script_dialog_delete_macro_cd">删除宏 %1$s</string>
+    <string name="script_dialog_history_close_preview">隐藏</string>
+    <string name="script_dialog_history_empty">本次会话尚未记录任何脚本对话框。</string>
+    <string name="script_dialog_history_muted_notice">此对象或其所有者已被屏蔽。</string>
+    <string name="script_dialog_history_outcome_dismissed">已忽略</string>
+    <string name="script_dialog_history_outcome_replied">已回复</string>
+    <string name="script_dialog_history_outcome_selected">已选择：%1$s</string>
+    <string name="script_dialog_history_outcome_superseded">已替代</string>
+    <string name="script_dialog_history_reopen">重新打开</string>
+    <string name="script_dialog_history_staleness_notice">已从会话历史重新打开 — LSL 脚本监听器可能在 60 秒后过期。</string>
+    <string name="script_dialog_macro_cancel">取消</string>
+    <plurals name="script_dialog_macro_chip_label">
+        <item quantity="other">%1$s · %2$d 步</item>
+    </plurals>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="other">宏 %1$s 已完成（%2$d 步）。</item>
+    </plurals>
+    <string name="script_dialog_macro_halted_cancelled">宏 %1$s 已停止。</string>
+    <string name="script_dialog_macro_halted_different_object">宏 %1$s 已暂停：另一个对象打开了对话框。</string>
+    <string name="script_dialog_macro_halted_disconnected">宏 %1$s 已暂停：模拟器已断开连接。</string>
+    <string name="script_dialog_macro_halted_failed">宏 %1$s 已暂停：无法发送回复。</string>
+    <string name="script_dialog_macro_halted_missing">宏 %1$s 已暂停：未找到按钮“%2$s”。</string>
+    <string name="script_dialog_macro_halted_muted">宏 %1$s 已暂停：对象或其所有者已被屏蔽。</string>
+    <string name="script_dialog_macro_halted_textbox">宏 %1$s 已暂停：需要文本输入框。</string>
+    <string name="script_dialog_macro_halted_timeout">宏 %1$s 已暂停：脚本在 4 秒内未响应。</string>
+    <string name="script_dialog_macro_name_label">宏名称</string>
+    <string name="script_dialog_macro_running">正在运行 %1$s：第 %2$d/%3$d 步…</string>
+    <string name="script_dialog_macro_save">保存</string>
+    <string name="script_dialog_macro_stop">停止</string>
+    <string name="script_dialog_pin_action_cd">置顶 %1$s</string>
+    <string name="script_dialog_pinned_indicator_cd">已置顶</string>
+    <string name="script_dialog_record_macro">录制宏</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="other">正在录制宏：%1$d / %2$d 步</item>
+    </plurals>
+    <string name="script_dialog_recording_empty_hint">点击此对象上的按钮以捕获步骤。</string>
+    <string name="script_dialog_recording_stop_save">停止并保存（%1$d）</string>
+    <string name="script_dialog_run_macro_cd">运行宏 %1$s</string>
+    <string name="script_dialog_select_button_cd">选择 %1$s</string>
+    <string name="script_dialog_shortcuts_heading">此对象的快捷方式</string>
+    <string name="script_dialog_tab_active">当前</string>
+    <string name="script_dialog_tab_history">历史（%1$d）</string>
+    <string name="script_dialog_unpin_action_cd">取消置顶 %1$s</string>
     <string name="service_action_disconnect">断开连接</string>
     <string name="service_action_mute_readout">静音朗读</string>
     <string name="service_action_return">返回</string>
@@ -2859,6 +2921,10 @@
     <string name="world_hud_loupe_toggle">4倍放大镜</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">删除 HUD 宏</string>
+    <string name="world_hud_macro_delete_confirm_action">删除</string>
+    <string name="world_hud_macro_delete_confirm_body">删除 HUD 宏“%1$s”？如需恢复，需要重新录制。</string>
+    <string name="world_hud_macro_delete_confirm_title">删除 HUD 宏？</string>
+    <string name="world_hud_macro_deleted_status">已删除 HUD 宏：%1$s</string>
     <string name="world_hud_macro_dialog_target_hud">目标 HUD：%1$s</string>
     <string name="world_hud_macro_move_down_cd">下移宏</string>
     <string name="world_hud_macro_move_up_cd">上移宏</string>

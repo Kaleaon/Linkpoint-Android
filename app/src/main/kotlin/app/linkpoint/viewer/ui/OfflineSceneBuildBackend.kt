@@ -77,7 +77,27 @@ internal class OfflineSceneBuildBackend(
 
     override fun taskInventoryFor(localId: Long): List<TaskInventoryItem> = state.taskInventoryFor(localId)
 
-    override fun isObjectMovable(obj: SimObject): Boolean = true
+    override fun isObjectMovable(obj: SimObject): Boolean = !state.isPrimLocked(obj.localId)
+
+    override fun isObjectLocked(localId: Long): Boolean = state.isPrimLocked(localId)
+
+    private fun rejectIfLocked(
+        localId: Long,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (!state.isPrimLocked(localId)) return false
+        onError(OFFLINE_LOCKED_OBJECT_MESSAGE)
+        return true
+    }
+
+    private fun rejectIfAnyLocked(
+        localIds: Collection<Long>,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (localIds.none { state.isPrimLocked(it) }) return false
+        onError(OFFLINE_LOCKED_OBJECT_MESSAGE)
+        return true
+    }
 
     override fun rezPrim(
         preset: PrimPreset,
@@ -152,6 +172,7 @@ internal class OfflineSceneBuildBackend(
             objects = scene.snapshot(),
             includeSeeds = true,
         ).toList()
+        if (rejectIfAnyLocked(affected, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.DELETE,
             affectedLocalIds = affected,
@@ -186,6 +207,7 @@ internal class OfflineSceneBuildBackend(
             objects = snapshot,
         ).toList()
         if (memberIds.size < 2) return false
+        if (rejectIfAnyLocked(memberIds, onError)) return false
         if (memberIds.size > LinksetRules.MAX_LINKSET_PRIMS) {
             onError(
                 "Cannot link ${memberIds.size} prims: Second Life linksets cannot exceed ${LinksetRules.MAX_LINKSET_PRIMS} prims.",
@@ -256,6 +278,7 @@ internal class OfflineSceneBuildBackend(
         }
         if (toUnlink.isEmpty()) return false
         val affectedIds = toUnlink.map { it.localId }
+        if (rejectIfAnyLocked(affectedIds, onError)) return false
         val worldById = toUnlink.associate { obj ->
             obj.localId to (scene.worldTransform(obj) ?: (obj.position to obj.rotation))
         }
@@ -285,6 +308,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         val kind = when {
             scale != null -> OfflineSceneEditKind.SCALE
             rotation != null && position == null -> OfflineSceneEditKind.ROTATION
@@ -312,6 +336,7 @@ internal class OfflineSceneBuildBackend(
         if (updates.isEmpty()) return false
         val affectedIds = updates.map { it.localId }.filter { scene.get(it) != null }
         if (affectedIds.isEmpty()) return false
+        if (rejectIfAnyLocked(affectedIds, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.ALIGN,
             affectedLocalIds = affectedIds,
@@ -365,6 +390,7 @@ internal class OfflineSceneBuildBackend(
         label: String,
         onError: (String) -> Unit,
     ): GeometrySnapAlignMove? {
+        if (rejectIfLocked(root.localId, onError)) return null
         val move = PrimAlignSolver.solveGeometrySnapAlign(
             root = root,
             sourceTarget = sourceTarget,
@@ -398,6 +424,7 @@ internal class OfflineSceneBuildBackend(
     ): Boolean {
         val existing = scene.get(localId) ?: return false
         if (existing.sculpt?.kind == SculptKind.MESH) return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.PRIM_PARAMS,
             affectedLocalIds = listOf(localId),
@@ -413,6 +440,7 @@ internal class OfflineSceneBuildBackend(
     ): Boolean {
         val existing = scene.get(localId) ?: return false
         if (existing.sculpt?.kind == SculptKind.MESH || sculpt?.kind == SculptKind.MESH) return false
+        if (rejectIfLocked(localId, onError)) return false
         val active = sculpt?.takeIf {
             it.kind == SculptKind.SCULPT &&
                 (it.assetId.mostSignificantBits != 0L || it.assetId.leastSignificantBits != 0L)
@@ -431,6 +459,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.TEXTURE,
             affectedLocalIds = listOf(localId),
@@ -451,19 +480,28 @@ internal class OfflineSceneBuildBackend(
             faceIndex = faceIndex,
             forcePlanarOnTargets = forcePlanarOnTargets,
         )
-        if (result.updates.isNotEmpty()) {
-            val affectedIds = result.updates.map { it.localId }
+        val unlockedUpdates = result.updates.filterNot { state.isPrimLocked(it.localId) }
+        if (unlockedUpdates.size < result.updates.size && unlockedUpdates.isEmpty()) {
+            onError(OFFLINE_LOCKED_OBJECT_MESSAGE)
+            return result.copy(updates = emptyList())
+        }
+        if (unlockedUpdates.isNotEmpty()) {
+            val affectedIds = unlockedUpdates.map { it.localId }
             val _ = state.commitMutation(
                 kind = OfflineSceneEditKind.TEXTURE,
                 affectedLocalIds = affectedIds,
                 label = "Align Planar Faces",
             ) {
-                for (update in result.updates) {
+                for (update in unlockedUpdates) {
                     scene.updateObjectLocal(update.localId) { it.copy(textures = update.updatedTextureEntry) }
                 }
             }
         }
-        return result
+        return if (unlockedUpdates.size == result.updates.size) {
+            result
+        } else {
+            result.copy(updates = unlockedUpdates)
+        }
     }
 
     override suspend fun commitLegacyMaterialEdit(
@@ -473,6 +511,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         val validFaces = faceIndices.filter { it >= 0 }.distinct()
         if (validFaces.isEmpty()) return false
         val alreadyMatches = validFaces.all { face ->
@@ -498,6 +537,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         val obj = scene.get(localId) ?: return false
+        if (rejectIfLocked(localId, onError)) return false
         val validFaces = faceIndices.filter { it >= 0 }.distinct()
         if (validFaces.isEmpty()) return false
         val maxFace = validFaces.max()
@@ -529,6 +569,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         val validFaces = faceIndices.filter { it >= 0 }.distinct()
         if (validFaces.isEmpty()) return false
         val override = material.toMaterialOverride()
@@ -551,6 +592,9 @@ internal class OfflineSceneBuildBackend(
     ): Result<Unit> {
         val obj = scene.get(localId)
             ?: return Result.failure(IllegalArgumentException("Object #$localId not found"))
+        if (rejectIfLocked(localId, onError)) {
+            return Result.failure(IllegalStateException(OFFLINE_LOCKED_OBJECT_MESSAGE))
+        }
         val validFaces = faceIndices.filter { it >= 0 }.distinct()
         if (validFaces.isEmpty()) {
             return Result.failure(IllegalArgumentException("No faces selected"))
@@ -579,6 +623,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.FEATURES,
             affectedLocalIds = listOf(localId),
@@ -594,6 +639,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.FEATURES,
             affectedLocalIds = listOf(localId),
@@ -609,6 +655,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.FEATURES,
             affectedLocalIds = listOf(localId),
@@ -634,6 +681,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.FEATURES,
             affectedLocalIds = listOf(localId),
@@ -649,6 +697,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.FEATURES,
             affectedLocalIds = listOf(localId),
@@ -664,6 +713,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.FEATURES,
             affectedLocalIds = listOf(localId),
@@ -682,6 +732,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.OBJECT_FLAGS,
             affectedLocalIds = listOf(localId),
@@ -703,6 +754,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.OBJECT_FLAGS,
             affectedLocalIds = listOf(localId),
@@ -718,6 +770,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
         val normalized = material and PhysicalMaterial.MASK
         return state.commitMutation(
             kind = OfflineSceneEditKind.FEATURES,
@@ -735,6 +788,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         val info = state.inspectInfoFor(localId) ?: return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.OBJECT_SALE,
             affectedLocalIds = listOf(localId),
@@ -753,6 +807,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         val info = state.inspectInfoFor(localId) ?: return false
+        if (rejectIfLocked(localId, onError)) return false
         return state.commitMutation(
             kind = OfflineSceneEditKind.METADATA,
             affectedLocalIds = listOf(localId),
@@ -820,6 +875,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         val obj = scene.get(localId) ?: return false
+        if (rejectIfLocked(localId, onError)) return false
         val parentUuid = obj.fullId ?: UUID(0L, localId)
         val existing = state.taskInventoryFor(localId)
         val item = TaskInventoryItem(
@@ -849,6 +905,7 @@ internal class OfflineSceneBuildBackend(
         onError: (String) -> Unit,
     ): Boolean {
         val obj = scene.get(localId) ?: return false
+        if (rejectIfLocked(localId, onError)) return false
         val parentUuid = obj.fullId ?: UUID(0L, localId)
         val existing = state.taskInventoryFor(localId)
         val item = TaskInventoryItem(
@@ -878,6 +935,7 @@ internal class OfflineSceneBuildBackend(
         itemId: UUID,
         onError: (String) -> Unit,
     ): Boolean {
+        if (rejectIfLocked(localId, onError)) return false
         val existing = state.taskInventoryFor(localId)
         val filtered = existing.filterNot { it.itemId == itemId }
         if (filtered.size == existing.size) return false
@@ -918,6 +976,17 @@ internal class OfflineSceneBuildBackend(
         return false
     }
 
+    override fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+        onError: (String) -> Unit,
+    ): Boolean {
+        onError(OFFLINE_SIMULATOR_ONLY_MESSAGE)
+        return false
+    }
+
     companion object {
         const val OFFLINE_SIMULATOR_ONLY_MESSAGE: String =
             "Requires a live simulator connection"
@@ -925,6 +994,8 @@ internal class OfflineSceneBuildBackend(
             "Group assignment and deeding require a live simulator connection"
         const val OFFLINE_SCRIPT_EXECUTION_UNSUPPORTED_MESSAGE: String =
             "Script execution, reset, and recompilation require a live simulator connection"
+        const val OFFLINE_LOCKED_OBJECT_MESSAGE: String =
+            "Object is locked. Unlock it in the Permissions tab before editing."
 
         internal fun GltfMaterial.toMaterialOverride(): MaterialOverride {
             val overrideTextures = WIRE_OVERRIDE_TEXTURE_SLOTS.map { slot ->

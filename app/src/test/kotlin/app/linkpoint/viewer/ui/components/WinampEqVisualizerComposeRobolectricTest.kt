@@ -82,4 +82,43 @@ class WinampEqVisualizerComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("winamp_eq_visualizer").assertIsDisplayed()
     }
+
+    @Test
+    fun advancingAnimationClockWithLiveLevelsDoesNotRecomposeWinampEqVisualizerHost() {
+        composeRule.mainClock.autoAdvance = false
+        val liveLevels = floatArrayOf(0.9f, 0.75f, 0.6f, 0.0f, 0.85f, 0.5f, 0.4f, 0.7f)
+        var compositionCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides true) {
+                    SideEffect { compositionCount++ }
+                    WinampEqVisualizer(
+                        modifier = Modifier
+                            .width(160.dp)
+                            .height(20.dp),
+                        active = true,
+                        bars = liveLevels.size,
+                        levels = liveLevels,
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        val initialCompositions = compositionCount
+        assertEquals(1, initialCompositions)
+
+        // Advance across a full 2.4s loop and wraparound with live telemetry; draw-phase modulation must not recompose.
+        repeat(60) {
+            composeRule.mainClock.advanceTimeBy(50L)
+        }
+
+        assertEquals(
+            "WinampEqVisualizer must modulate live levels in Canvas draw phase without recomposing",
+            initialCompositions,
+            compositionCount,
+        )
+        val _ = composeRule.onNodeWithTag("winamp_eq_visualizer").assertIsDisplayed()
+    }
 }

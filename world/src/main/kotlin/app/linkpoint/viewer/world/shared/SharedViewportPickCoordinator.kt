@@ -56,6 +56,7 @@ class SharedViewportPickCoordinator(
     private val pickExecutor: Executor,
     private val heightmapProvider: () -> Heightmap? = { null },
     private val onWorldDoubleTapProvider: () -> ((Vec3) -> Unit)? = { null },
+    private val onWorldTerrainTapProvider: () -> ((Vec3) -> Unit)? = { null },
     private val onEmptyWorldTap: () -> Unit = {},
     private val mouselookSelfVisibilityProvider: () -> MouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
     private val mouselookSelfVisibilitySnapshotProvider: (() -> MouselookSelfVisibilitySnapshot)? = null,
@@ -87,6 +88,7 @@ class SharedViewportPickCoordinator(
         onWorldSecondaryPickProvider: () -> ((PickHit) -> Unit)? = { null },
         onDiagnosticPickProvider: () -> ((List<DiagnosticPickHit>) -> Unit)?,
         onWorldDoubleTapProvider: () -> ((Vec3) -> Unit)? = { null },
+        onWorldTerrainTapProvider: () -> ((Vec3) -> Unit)? = { null },
         mouselookSelfVisibilityProvider: () -> MouselookSelfVisibility = { MouselookSelfVisibility.HIDE_ALL },
         mouselookSelfVisibilitySnapshotProvider: (() -> MouselookSelfVisibilitySnapshot)? = null,
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
@@ -120,6 +122,7 @@ class SharedViewportPickCoordinator(
         },
         heightmapProvider = { session.heightmap },
         onWorldDoubleTapProvider = onWorldDoubleTapProvider,
+        onWorldTerrainTapProvider = onWorldTerrainTapProvider,
         onEmptyWorldTap = session::clearObjectMediaFocus,
         mouselookSelfVisibilityProvider = mouselookSelfVisibilityProvider,
         mouselookSelfVisibilitySnapshotProvider = mouselookSelfVisibilitySnapshotProvider,
@@ -277,8 +280,18 @@ class SharedViewportPickCoordinator(
                             if (!isDestroyed()) onBuildPickFilteredOutProvider()?.invoke(anchoredFiltered)
                         }
                     } else {
+                        val terrainPoint = if (onWorldTerrainTapProvider() != null) {
+                            heightmapProvider()?.raycast(ray)?.worldPoint
+                        } else {
+                            null
+                        }
                         postToMainThread {
-                            if (!isDestroyed()) onEmptyWorldTap()
+                            if (!isDestroyed()) {
+                                if (terrainPoint != null) {
+                                    onWorldTerrainTapProvider()?.invoke(terrainPoint)
+                                }
+                                onEmptyWorldTap()
+                            }
                         }
                     }
                 }
@@ -751,7 +764,13 @@ class SharedViewportPickCoordinator(
         resolveWorldLabel: (PickHit) -> String,
         postToMainThread: (() -> Unit) -> Unit,
         onHoverTarget: (ViewportHoverTarget?) -> Unit,
+        isHoverSuppressed: () -> Boolean = { false },
     ) {
+        if (isHoverSuppressed()) {
+            clearHover()
+            onHoverTarget(null)
+            return
+        }
         if (viewWidth <= 0 || viewHeight <= 0 || isDestroyed()) {
             onHoverTarget(null)
             return
@@ -760,6 +779,11 @@ class SharedViewportPickCoordinator(
         if (!hudControls.hudEditLayoutMode) {
             val hudHit = hudControls.pickVisibleHudAt(hoverX, hoverY, viewWidth, viewHeight)
             if (hudHit != null) {
+                if (isHoverSuppressed()) {
+                    clearHover()
+                    onHoverTarget(null)
+                    return
+                }
                 val label = resolveHudLabel(hudHit.pick.localId, hudHit.hudRootId)
                 onHoverTarget(
                     ViewportHoverTarget(
@@ -790,7 +814,7 @@ class SharedViewportPickCoordinator(
         val ignoreId = effectiveIgnoreLocalId()
         val selfVisibility = resolveMouselookSelfVisibilitySnapshot()
         pickExecutor.execute {
-            if (isDestroyed() || hoverGeneration.get() != gen) return@execute
+            if (isDestroyed() || isHoverSuppressed() || hoverGeneration.get() != gen) return@execute
             val ray = WorldPicker.screenToRay(
                 normX = eyeMap.normX,
                 normY = eyeMap.normY,
@@ -815,7 +839,7 @@ class SharedViewportPickCoordinator(
                 mouselookSelfVisibility = selfVisibility,
                 ignoreClickActionIgnore = !buildModeSelectionActive,
             )
-            if (!isDestroyed() && hoverGeneration.get() == gen) {
+            if (!isDestroyed() && !isHoverSuppressed() && hoverGeneration.get() == gen) {
                 val target = hit?.let { rawHit ->
                     val resolvedHit = normalizeWorldPickHit(
                         hit = rawHit,
@@ -831,7 +855,7 @@ class SharedViewportPickCoordinator(
                     )
                 }
                 postToMainThread {
-                    if (!isDestroyed() && hoverGeneration.get() == gen) {
+                    if (!isDestroyed() && !isHoverSuppressed() && hoverGeneration.get() == gen) {
                         onHoverTarget(target)
                     }
                 }

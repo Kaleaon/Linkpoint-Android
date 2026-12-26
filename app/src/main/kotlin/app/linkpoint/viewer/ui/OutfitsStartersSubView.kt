@@ -340,6 +340,11 @@ internal fun OutfitsStartersSubView(
     }
 
     val isUltraCompact = rememberIsUltraCompactWidth()
+    val headerExtraBottomSpace = if (gridViewMode) {
+        0.dp
+    } else {
+        (densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
+    }
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.TopCenter,
@@ -354,7 +359,7 @@ internal fun OutfitsStartersSubView(
                 .testTag("starters_content_grid"),
             contentPadding = densityTokens.screenContentPadding.withShellOverlayBottom(),
             horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(if (gridViewMode) densityTokens.listSpacing else look.cardStackSpacing),
         ) {
             outfitsReconnectingBannerItem(isConnected)
 
@@ -363,6 +368,7 @@ internal fun OutfitsStartersSubView(
                     ThemedCard(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(bottom = headerExtraBottomSpace)
                             .testTag("starters_status_banner"),
                         accentBarColor = if (status.isError) cs.error else cs.primary,
                     ) {
@@ -415,6 +421,7 @@ internal fun OutfitsStartersSubView(
                     },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(bottom = headerExtraBottomSpace)
                         .worldTextInputFocus(host.worldInput)
                         .testTag("starters_search_field"),
                 )
@@ -424,6 +431,7 @@ internal fun OutfitsStartersSubView(
                 LinkpointHorizontalScrollStrip(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(bottom = headerExtraBottomSpace)
                         .testTag("starters_category_chips_row"),
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     verticalAlignment = Alignment.CenterVertically,
@@ -461,7 +469,9 @@ internal fun OutfitsStartersSubView(
 
             item(key = "starters_section_header", span = { GridItemSpan(maxLineSpan) }) {
                 Column(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = headerExtraBottomSpace),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
                 ) {
                     Row(
@@ -685,7 +695,7 @@ private fun StarterAvatarCard(
             null
         },
         accentBarColor = if (isThisStarterBusy) cs.primary else null,
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed starter avatar portrait preview
+        contentPadding = if (gridMode) PaddingValues(0.dp) else null, // guardrail-allow-zero-padding: full-bleed starter avatar portrait preview
     ) {
         if (gridMode) {
             Column(modifier = Modifier.fillMaxWidth()) {
@@ -734,7 +744,6 @@ private fun StarterAvatarCard(
             }
         } else {
             AdaptiveCompactEntityHeader(
-                modifier = Modifier.padding(densityTokens.cardPadding),
                 horizontalSpacing = densityTokens.listSpacing,
                 verticalSpacing = densityTokens.listSpacing,
                 leading = {
