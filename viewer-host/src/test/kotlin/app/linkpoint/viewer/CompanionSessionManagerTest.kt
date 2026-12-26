@@ -1151,6 +1151,105 @@ class CompanionSessionManagerTest {
     }
 
     @Test
+    fun automaticReconnectRejectsChangedEndpointAndNewPrimaryCanonicalAccount() = runTest(StandardTestDispatcher()) {
+        val original = Grid(key = "custom-test", label = "Original", loginUrl = "https://original.example/login")
+        val profile = profileAria.copy(gridKey = original.key, gridLabel = original.label)
+        var resolvedGrid = original
+        var primaryScope = "unrelated"
+        var loginCalls = 0
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            primaryScope = { primaryScope },
+            createdSessions = sessions,
+            credentialsProvider = {
+                CompanionReconnectCredentials(resolvedGrid, "fixture-secret", "", true)
+            },
+            loginAction = { _, _, _, _, _ ->
+                loginCalls++
+                fakeLoginResult()
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+            reconnectDelayCalculator = { 1_000L },
+        )
+        val accountScope = profile.normalizedIdentity()
+        assertTrue(manager.startCompanion(profile, original, "fixture-initial", "", true) is CompanionStartResult.Started)
+        runCurrent()
+        val companion = requireNotNull(sessions[accountScope])
+        assertEquals(1, loginCalls)
+
+        setSessionFlow(companion, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        assertTrue(manager.hasActiveAutoReconnect())
+        // Same alias now points to a different endpoint. No stored credentials may be sent there.
+        resolvedGrid = original.copy(loginUrl = "https://replacement.example/login")
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(1, loginCalls)
+        assertFalse(manager.hasActiveAutoReconnect())
+
+        // Reconnect to the unchanged endpoint explicitly, then reserve the same resident
+        // as primary with another accepted spelling while backoff runs.
+        resolvedGrid = original
+        assertTrue(manager.reconnectCompanion(profile, original, "fixture-initial", "", true) is CompanionStartResult.Started)
+        runCurrent()
+        assertEquals(2, loginCalls)
+        setSessionFlow(companion, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        assertTrue(manager.hasActiveAutoReconnect())
+        primaryScope = companionCanonicalAccountScope(original, "aria trader")
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(2, loginCalls)
+        assertFalse(manager.hasActiveAutoReconnect())
+        assertEquals(CompanionStartResult.MatchesPrimaryAccount, manager.reconnectCompanion(profile, original, "fixture", "", true))
+
+        manager.disconnectCompanionForPrimaryAccount(primaryScope)
+        assertTrue(manager.companionAlts.value.isEmpty())
+    }
+
+    @Test
+    fun automaticReconnectRejectsTransportPolicyChangedInsideWakeLock() = runTest(StandardTestDispatcher()) {
+        var grid = Grid(key = "custom-test", label = "Grid", loginUrl = "https://grid.example/login")
+        val original = grid
+        val profile = profileAria.copy(gridKey = original.key, gridLabel = original.label)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        var loginCalls = 0
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            credentialsProvider = { CompanionReconnectCredentials(grid, "fixture", "", true) },
+            withWakeLock = { _, block ->
+                grid = original.copy(allowInsecureTls = true)
+                block()
+            },
+            loginAction = { _, _, _, _, _ ->
+                loginCalls++
+                fakeLoginResult()
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+            reconnectDelayCalculator = { 1_000L },
+        )
+        assertTrue(manager.startCompanion(profile, original, "fixture", "", true) is CompanionStartResult.Started)
+        runCurrent()
+        val companion = requireNotNull(sessions[profile.normalizedIdentity()])
+        setSessionFlow(companion, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        assertTrue(manager.hasActiveAutoReconnect())
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(1, loginCalls)
+        assertFalse(manager.hasActiveAutoReconnect())
+        manager.disconnectAll()
+    }
+
+    @Test
     fun companionAutoReconnectPausesOfflineAndResumesOnNetworkRestoreOrWake() = runTest(StandardTestDispatcher()) {
         val monitor = BasicNetworkMonitor(initialOnline = true)
         val sessions = LinkedHashMap<String, ViewerSession>()
