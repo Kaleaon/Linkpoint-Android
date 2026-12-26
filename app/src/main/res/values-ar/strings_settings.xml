@@ -662,7 +662,7 @@
     <string name="settings_background_battery_opt_restricted">مقيّد — يمنع نظام أندرويد جلسات الخلفية وإعادة تشغيل الخدمة. انقر لفتح إعدادات البطارية واختر محسّن أو غير مقيدة.</string>
     <string name="settings_background_battery_opt_title">كتيبة أندرويد</string>
     <string name="settings_background_battery_opt_unavailable">تعذر فتح إعدادات بطارية النظام تلقائيًا. افتح إعدادات أندرويد ثم التطبيقات ثم اختر Linkpoint ثم البطارية.</string>
-    <string name="settings_background_battery_opt_unrestricted">غير مقيدة - لن يوقف (أندرويد) (لينك بوينت) في الخلفية -</string>
+    <string name="settings_background_battery_opt_unrestricted">غير مقيد — لن يُوقف Android تطبيق Linkpoint في الخلفية. انقر لمراجعة إعدادات النظام.</string>
     <string name="settings_background_exact_alarm_allowed">مسموح — يمكن لـ Linkpoint جدولة تنبيهات إبقاء الاتصال الدقيقة في الخلفية كل 25 ثانية أثناء وضع السكون. انقر لمراجعة إعدادات النظام.</string>
     <string name="settings_background_exact_alarm_badge_allowed">مسموح</string>
     <string name="settings_background_exact_alarm_badge_restricted">مقيّد</string>
@@ -1868,7 +1868,7 @@
     <string name="settings_lovense_revoke">إلغاء الإذن</string>
     <string name="settings_lovense_save_endpoint">إنقاذ نقطة النهاية</string>
     <string name="settings_lovense_sending_pulse">جارٍ إرسال نبضة اختبار…</string>
-    <string name="settings_lovense_sheet_disabled_body">دمج \"اللوفينز\" الموحد معوق بالفشل، وتمكن من إرسال الأوامر المكتوبة إلى \"لوفينس ريموت\" أو \"لوفنسي\"</string>
+    <string name="settings_lovense_sheet_disabled_body">تكامل Lovense Standard API معطّل افتراضيًا. فعّله في الإعدادات ← لمسيات Lovense لتمرير الأوامر البرمجية إلى Lovense Remote أو Lovense Connect.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="zero">لا توجد جلسات نشطة (%1$d) · الحد الأقصى %2$d/20</item>
         <item quantity="one">جلسة نشطة واحدة (%1$d) · الحد الأقصى %2$d/20</item>
@@ -2460,7 +2460,7 @@
     <string name="settings_parcel_admin_brush_small">صغير</string>
     <string name="settings_parcel_admin_confirm_return_group_message">يُعيد جميع العناصر المملوكة للمجموعة أو المعيّنة لها في قطعة الأرض هذه إلى مخزون مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">مجموعة العودة؟</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">يعيدون كل الأشياء التي يملكها سكان آخرون إلى سجلات مالكيهم، لا يمكن أن يكون هذا غير صحيح.</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">يُعيد جميع الكائنات على هذه القطعة المملوكة لمقيمين آخرين إلى مخازن مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">إعادة الأجسام غير المتفجرة؟</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">إرجاع المحدد</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">يُعيد جميع الكائنات على هذه القطعة المملوكة للمقيمين أو المجموعات المحددة (المحدد: %1$d) إلى مخازنهم. لا يمكن التراجع عن هذا الإجراء.</string>

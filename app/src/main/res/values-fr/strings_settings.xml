@@ -2287,9 +2287,9 @@
     <string name="settings_parcel_admin_brush_radius">Rayon du pinceau</string>
     <string name="settings_parcel_admin_brush_size">Taille de la brosse: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Petit</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">Retourne tous les objets appartenant à un groupe ou à un groupe sur ce colis aux inventaires de leurs propriétaires.</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">Renvoie tous les objets appartenant ou affectés à un groupe sur cette parcelle dans l\'inventaire de leurs propriétaires. Cette action est irréversible.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Retour d\'objets de groupe ?</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">Retourne tous les objets de cette parcelle appartenant à d\'autres résidents à l\'inventaire de leurs propriétaires.</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">Renvoie tous les objets de cette parcelle appartenant à d\'autres résidents dans l\'inventaire de leurs propriétaires. Cette action est irréversible.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">Retour d\'objets non-propriétaires?</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">Renvoyer la sélection</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Renvoie tous les objets sur cette parcelle appartenant aux résidents ou groupes sélectionnés (sélectionnés : %1$d) dans leurs inventaires. Cette action est irréversible.</string>

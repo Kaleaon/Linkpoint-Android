@@ -1022,7 +1022,7 @@
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">硬件键盘( SL 标准)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">倒转 Look X (Yaw)</string>
     <string name="settings_controls_settings_invert_look_y_pitch">反向 Look Y (Pitch) (中文(简体) ).</string>
-    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s已经被分配到“%2$s”。</string>
+    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s 已分配给“%2$s”。要重新分配吗？</string>
     <string name="settings_controls_settings_keyboard_stick_turn_speed">键盘 / 杆转速: %1$s</string>
     <string name="settings_controls_settings_left_stick_moves_right_stick">左起杆动,右起杆旋转相机,一起跳出,一起蹲出,一起Y起飞出,一起LT/RT缩放</string>
     <string name="settings_controls_settings_listening_for_hardware_input">正在收听硬件输入…</string>

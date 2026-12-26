@@ -1906,7 +1906,7 @@
     <string name="settings_mcp_control_center_local_loopback">Loopback local: %1$s</string>
     <string name="settings_mcp_control_center_mcp_server_internet_bridge">Servidor MCP y puente de Internet</string>
     <string name="settings_mcp_control_center_network_access_scope">Ámbito de acceso a la red</string>
-    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">Una vez que un cliente MCP externo conecta localmente o a través de Internet, cada llamada de lectura, rapidez y herramienta aparece aquí.</string>
+    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">Aún no se han registrado llamadas a herramientas de agentes. Cuando un cliente MCP externo se conecte localmente o por Internet, cada lectura, instrucción y llamada a herramienta aparecerá aquí.</string>
     <string name="settings_mcp_control_center_public_https_endpoint_updated_notice">Punto final HTTPS público actualizado</string>
     <string name="settings_mcp_control_center_public_https_url_tunnel_reverse">URL de HTTPS pública (Túnel / Proxy inverso)</string>
     <string name="settings_mcp_control_center_quick_permission_profiles">Perfiles de Permisión Rápida</string>
