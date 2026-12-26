@@ -280,6 +280,8 @@ def _extract_job_gradle_tasks(job: dict) -> tuple[set[tuple[str, str]], set[tupl
         if "./gradlew" not in run_script:
             continue
         unfolded = re.sub(r"\\\r?\n", " ", run_script)
+        if re.search(r"(?:^|\s)--dry-run(?:\s|$)", unfolded):
+            continue
         excluded_tokens = set(_EXCLUDED_GRADLE_TASK_RE.findall(unfolded))
         for match in _GRADLE_UNIT_TEST_TASK_RE.finditer(unfolded):
             module, task = match.group(1), match.group(2)
@@ -1351,14 +1353,22 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":viewer-host:compileDebugKotlin",
             ":app:compileDebugKotlin",
             ":app:compileDebugUnitTestKotlin",
-            ":app:mergeDexBenchmark",
         ):
             self.assertIn(task, compile_run)
+        self.assertNotIn(":app:mergeDexBenchmark", compile_run)
+        self.assertIn("-Plinkpoint.maxConcurrentKotlinCompileModules=2", compile_run)
         self.assertIn("-Plinkpoint.skipNativeBuild=true", compile_run)
         self.assertIn("--init-script tools/ci/gradle-cache-retention.init.gradle.kts", compile_run)
         self.assertIn("--dependency-verification=strict", compile_run)
         self.assertIn("--build-cache", compile_run)
         self.assertIn("--no-daemon", compile_run)
+        self.assertFalse(
+            any(
+                isinstance(s, dict) and "-Dorg.gradle.unsafe.isolated-projects=true" in str(s.get("run") or "")
+                for s in compile_steps
+            ),
+            "app-compile-debug must not block Stage 2 with the Project Isolation dry-run step",
+        )
 
         prune_steps = [
             s for s in compile_steps
@@ -1413,11 +1423,30 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":viewer-host:testDebugUnitTest",
             ":app:compileDebugAndroidTestKotlin",
             ":app:checkDebugAarMetadata",
+            ":app:mergeDexBenchmark",
         ):
             self.assertIn(task, checks_run)
         self.assertIn("--dependency-verification=strict", checks_run)
         self.assertIn("--continue", checks_run)
         self.assertNotIn(":app:testDebugUnitTest", checks_run)
+        save_config_idx = next(
+            idx
+            for idx, s in enumerate(checks_steps)
+            if isinstance(s, dict) and s.get("name") == "Save Gradle configuration cache (app-checks)"
+        )
+        isolated_steps = [
+            (idx, s)
+            for idx, s in enumerate(checks_steps)
+            if isinstance(s, dict) and "-Dorg.gradle.unsafe.isolated-projects=true" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(isolated_steps), 1, "Expected Project Isolation dry-run step in app-checks")
+        isolated_idx, isolated_step = isolated_steps[0]
+        self.assertGreater(
+            isolated_idx,
+            save_config_idx,
+            "Project Isolation dry-run step must run after saving app-checks Gradle configuration cache",
+        )
+        self.assertEqual(isolated_step.get("if"), "needs.detect-changes.outputs.app == 'true'")
         self.assertNotIn(":app:verifyRoborazziDebug", checks_run)
         self.assertNotIn(":app:lintDebug", checks_run)
 

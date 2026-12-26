@@ -193,6 +193,7 @@ PRECOMMIT_GRADLE_TASKS=(
     :app:testDebugUnitTest
     :app:compileDebugAndroidTestKotlin
     :app:checkDebugAarMetadata
+    :app:mergeDexBenchmark
     :app:checkReleaseAarMetadata
     :viewer-contracts:lintDebug
     :world:lintDebug
