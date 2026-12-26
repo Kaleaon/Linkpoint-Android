@@ -399,7 +399,10 @@ internal fun ThemedSheetDragHandle(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = LocalLinkpointDensity.current.rowVerticalPadding, bottom = 6.dp),
+            .padding(
+                top = LocalLinkpointDensity.current.rowVerticalPadding,
+                bottom = LocalLinkpointDensity.current.compactSpacing,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         when (style) {
@@ -602,7 +605,7 @@ fun ThemedDockedSheetSurface(
                     color = tokens.dragHandleColor,
                     secondaryColor = cs.secondary,
                     modifier = Modifier.padding(
-                        top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, 4.dp),
+                        top = (pack.spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing),
                     ),
                 )
             }

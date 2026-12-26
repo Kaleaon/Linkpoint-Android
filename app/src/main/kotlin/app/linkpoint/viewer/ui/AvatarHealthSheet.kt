@@ -441,7 +441,7 @@ fun AvatarHealthSheet(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = shedItem.name,
+                                        text = shedItem.name.ifBlank { stringResource(R.string.enum_attachment_point_generic) },
                                         style = MaterialTheme.typography.bodySmall,
                                         fontWeight = FontWeight.Medium,
                                         color = cs.onSurface,
