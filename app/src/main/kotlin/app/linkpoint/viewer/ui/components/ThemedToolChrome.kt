@@ -3066,7 +3066,7 @@ fun ThemedTerminalBanner(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
@@ -5072,7 +5072,7 @@ fun ThemedSectionTitle(
         }
         when (sectionChrome.dividerKind) {
             SectionTitleDividerKind.ART_DECO_RULE -> {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 ArtDecoRuleHeaderDivider(
                     metallic = LocalLinkpoint.current.metallic,
                     fallbackAccent = titleColor,
@@ -5082,12 +5082,12 @@ fun ThemedSectionTitle(
             }
 
             SectionTitleDividerKind.DOUBLE_EDITORIAL -> {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 ThemedHorizontalDivider(style = ThemedDividerStyle.DOUBLE_EDITORIAL)
             }
 
             SectionTitleDividerKind.SINGLE -> {
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 ThemedHorizontalDivider(style = ThemedDividerStyle.SINGLE)
             }
 

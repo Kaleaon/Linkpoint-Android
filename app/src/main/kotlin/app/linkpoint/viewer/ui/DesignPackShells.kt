@@ -315,7 +315,10 @@ internal fun PipBoyConsoleShell(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.Bold,
                         color = cs.primary,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                        modifier = Modifier.padding(
+                            horizontal = LocalLinkpointDensity.current.compactSpacing,
+                            vertical = LocalLinkpointDensity.current.microSpacing,
+                        ),
                     )
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.7f))
                     val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
@@ -334,7 +337,14 @@ internal fun PipBoyConsoleShell(
                                     onClick = { state.onSelectDestination(dest) },
                                 )
                                 .shellChatDropTarget(state, dest, navShape)
-                                .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = if (fitMetrics.compressionPass > 0) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding)
+                                .padding(
+                                    horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                    vertical = if (fitMetrics.compressionPass > 0) {
+                                        LocalLinkpointDensity.current.microSpacing
+                                    } else {
+                                        LocalLinkpointDensity.current.menuItemVerticalPadding
+                                    },
+                                )
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -401,7 +411,10 @@ internal fun PipBoyConsoleShell(
                                         balance = state.balance,
                                         crtEnabled = crtEnabled,
                                         borderWidth = chromeRuleWidth,
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
+                                        contentPadding = PaddingValues(
+                                            horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                            vertical = 3.dp,
+                                        ),
                                         modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                                     )
                                 }
@@ -441,8 +454,8 @@ internal fun PipBoyConsoleShell(
                                 },
                                 modifier = Modifier.padding(
                                     start = LocalLinkpointDensity.current.listSpacing,
-                                    end = 4.dp,
-                                    top = if (dockTelemetryInRail || collapseHeaderToSingleLine) 0.dp else 4.dp,
+                                    end = LocalLinkpointDensity.current.microSpacing,
+                                    top = if (dockTelemetryInRail || collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.microSpacing,
                                     bottom = if (dockTelemetryInRail || collapseHeaderToSingleLine) 0.dp else 2.dp,
                                 ),
                             )
@@ -583,7 +596,7 @@ internal fun PipBoyConsoleShell(
                                     )
                                     .padding(
                                         horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
-                                        vertical = if (isCompactWorldMode) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                        vertical = if (isCompactWorldMode) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.menuItemVerticalPadding,
                                     )
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 contentAlignment = Alignment.Center,
@@ -643,7 +656,10 @@ internal fun PipBoyConsoleShell(
                                         balance = state.balance,
                                         crtEnabled = crtEnabled,
                                         borderWidth = chromeRuleWidth,
-                                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 3.dp),
+                                        contentPadding = PaddingValues(
+                                            horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                            vertical = 3.dp,
+                                        ),
                                         modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
                                     )
                                     ThemedHorizontalDivider(
@@ -978,7 +994,10 @@ private fun PipBoyTelemetryCell(
         .semantics(mergeDescendants = true) {
             contentDescription = cellDescription
         }
-        .padding(horizontal = 6.dp, vertical = if (stacked) 3.dp else 4.dp)
+        .padding(
+            horizontal = LocalLinkpointDensity.current.compactSpacing,
+            vertical = if (stacked) 3.dp else LocalLinkpointDensity.current.microSpacing,
+        )
     if (stacked) {
         Column(
             modifier = cellModifier,
@@ -1069,7 +1088,7 @@ private fun PipBoyLinkGaugeCell(
             .semantics(mergeDescendants = true) {
                 contentDescription = linkDescription
             }
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 3.dp),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
         Row(
@@ -1301,8 +1320,8 @@ internal fun StargateCommandShell(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(
-                                    vertical = if (isCompressed) 2.dp else 6.dp,
-                                    horizontal = if (isCompressed) 2.dp else 4.dp,
+                                    vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
+                                    horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
                                 ),
                             iconSize = if (isCompressed) 15.dp else 18.dp,
                             labelColor = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
@@ -1394,9 +1413,9 @@ internal fun StargateCommandShell(
                             titleLetterSpacing = 1.4.sp,
                             modifier = Modifier.padding(
                                 start = LocalLinkpointDensity.current.screenPadding,
-                                end = 4.dp,
+                                end = LocalLinkpointDensity.current.microSpacing,
                                 top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
-                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 6.dp,
+                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                             ),
                         )
                     }
@@ -1445,7 +1464,10 @@ internal fun StargateCommandShell(
                                     shape = navShape,
                                     onClick = { state.onSelectDestination(dest) },
                                 )
-                                .padding(vertical = 6.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                .padding(
+                                    vertical = LocalLinkpointDensity.current.compactSpacing,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
+                                )
                                 .testTag("nav_tab_${dest.testTagKey}"),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1871,8 +1893,8 @@ internal fun LiquidGlassShell(
                                     )
                                     .shellChatDropTarget(state, dest, navShape)
                                     .padding(
-                                        vertical = if (isCompressed) 2.dp else 6.dp,
-                                        horizontal = if (isCompressed) 2.dp else 4.dp,
+                                        vertical = if (isCompressed) 2.dp else LocalLinkpointDensity.current.compactSpacing,
+                                        horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
                                     )
                                     .testTag("nav_tab_${dest.testTagKey}")
                                 Column(
@@ -1959,7 +1981,7 @@ internal fun LiquidGlassShell(
                         .fillMaxWidth()
                         .padding(
                             horizontal = panelGap,
-                            vertical = if (collapseHeader) 0.dp else 4.dp,
+                            vertical = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.microSpacing,
                         ),
                     contentAlignment = if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter,
                 ) {
@@ -2018,7 +2040,7 @@ internal fun LiquidGlassShell(
                                 },
                                 modifier = Modifier.padding(
                                     start = if (state.isUltraCompactWidth) LocalLinkpointDensity.current.screenPadding else LocalLinkpointDensity.current.sectionSpacing,
-                                    end = if (state.isUltraCompactWidth) 4.dp else 6.dp,
+                                    end = if (state.isUltraCompactWidth) LocalLinkpointDensity.current.microSpacing else LocalLinkpointDensity.current.compactSpacing,
                                     top = if (collapseHeader) 0.dp else 2.dp,
                                     bottom = if (collapseHeader) 0.dp else 2.dp,
                                 ),
@@ -2130,7 +2152,10 @@ internal fun LiquidGlassShell(
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
-                                    .padding(vertical = 4.dp, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                    .padding(
+                                        vertical = LocalLinkpointDensity.current.microSpacing,
+                                        horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
+                                    )
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -2382,7 +2407,10 @@ internal fun M3ExpressiveShell(
                         subtitleFontWeight = FontWeight.SemiBold,
                         minHeight = packGeometry.toolbarHeightDp.dp,
                         collapseToSingleLine = collapseHeader,
-                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
+                        modifier = Modifier.padding(
+                            start = LocalLinkpointDensity.current.screenPadding,
+                            end = LocalLinkpointDensity.current.microSpacing,
+                        ),
                     )
                 }
             },
@@ -2422,7 +2450,10 @@ internal fun M3ExpressiveShell(
                                         onClick = { state.onSelectDestination(dest) },
                                     )
                                     .semantics { selected = active }
-                                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                                    .padding(
+                                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                                        vertical = LocalLinkpointDensity.current.compactSpacing,
+                                    )
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -2431,7 +2462,10 @@ internal fun M3ExpressiveShell(
                                     modifier = Modifier
                                         .clip(navShape)
                                         .background(if (active) cs.primaryContainer else Color.Transparent)
-                                        .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = 4.dp),
+                                        .padding(
+                                            horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                                            vertical = LocalLinkpointDensity.current.microSpacing,
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     ShellBadgedTabIcon(
