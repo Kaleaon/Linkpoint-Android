@@ -14,6 +14,7 @@ import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldAabb
 import app.linkpoint.core.scene.WorldPicker
+import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.viewer.world.WorldGizmoHaptic
 import app.linkpoint.viewer.world.WorldHostBridge
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +30,7 @@ enum class ViewportGizmoKind {
     NONE,
     BUILD_STUDIO,
     AVATAR_POSER,
+    TERRAIN_SCULPT,
 }
 
 /** Configuration pushed from UI (`WorldScreen`) into [ViewportGizmoController]. */
@@ -52,6 +54,13 @@ data class ViewportGizmoConfig(
     val measurePointB: Vec3? = null,
     val measureShowAvatarSilhouette: Boolean = false,
     val measureAvatarHeightMeters: Float = ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
+    val terrainActionLabel: String = "Raise",
+    val terrainRadiusMeters: Float = 4f,
+    val terrainBaseSeconds: Float = 0.25f,
+    val terrainCameraMode: Boolean = false,
+    val terrainSampleMode: Boolean = false,
+    val terrainBlocked: Boolean = false,
+    val terrainLockedHeightMeters: Float? = null,
 ) {
     companion object {
         const val DEFAULT_GRID_SNAP_METERS: Float = 0.25f
@@ -79,24 +88,31 @@ data class ViewportGizmoCallbacks(
     val onPoserSelectBone: (boneName: String) -> Unit = {},
     val onPoserBoneDrag: (boneName: String, rotation: BoneRotationDeg, isFinal: Boolean) -> Unit = { _, _, _ -> },
     val onMeasurePinDrag: (pin: MeasurePinId, worldPoint: Vec3, isFinal: Boolean) -> Unit = { _, _, _ -> },
+    val onTerrainSculptStroke: (worldPoint: Vec3, seconds: Float, pressure: Float?) -> Unit = { _, _, _ -> },
+    val onTerrainSampleHeight: (heightMeters: Float) -> Unit = {},
+    val onTerrainHoverUpdate: (worldPoint: Vec3?, pressure: Float?) -> Unit = { _, _ -> },
     val onHapticEvent: (WorldGizmoHaptic) -> Unit = {},
+    val onBuildTransformCancel: () -> Unit = {},
 )
 
 /**
  * Shared, backend-agnostic gizmo state and drag controller composed by both Filament
  * (`WorldRenderer`) and OpenGL ES (`GlesWorldRenderer`).
  *
- * Projects Build Studio and Avatar Poser gizmos every frame via [ViewportGizmoProjector],
- * handles pointer-ID-scoped touch grabs from [app.linkpoint.viewer.world.ViewportTouchController],
- * hit-tests 30 Hz stylus hover updates from [app.linkpoint.viewer.world.StylusHoverTracker],
- * and emits throttled optimistic transform updates plus LRA haptic detents.
+ * Projects Build Studio, Avatar Poser, and Terrain Sculpt gizmos every frame via
+ * [ViewportGizmoProjector], handles pointer-ID-scoped touch grabs from
+ * [app.linkpoint.viewer.world.ViewportTouchController], hit-tests 30 Hz stylus hover updates
+ * from [app.linkpoint.viewer.world.StylusHoverTracker], and emits throttled transform / terrain
+ * updates plus LRA haptic detents.
  */
 class ViewportGizmoController(
     private val scene: SceneStore,
     private val ownLocalIdProvider: () -> Long?,
     private val avatarPoseProvider: (Long) -> AvatarPose? = { null },
+    private val heightmapProvider: () -> Heightmap? = { null },
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val networkThrottleMs: Long = DEFAULT_NETWORK_THROTTLE_MS,
+    private val terrainStrokeThrottleMs: Long = DEFAULT_TERRAIN_STROKE_THROTTLE_MS,
 ) {
     private data class CameraSnapshot(
         val pose: CameraPose,
@@ -172,6 +188,27 @@ class ViewportGizmoController(
     private var activeBuildDrag: ActiveBuildDrag? = null
     private var activePoserDrag: ActivePoserDrag? = null
     private var activeMeasurePinDrag: ActiveMeasurePinDrag? = null
+    private var activeTerrainStroke: Boolean = false
+    private var terrainBrushWorldPoint: Vec3? = null
+    private var lastTerrainStrokeSendMs: Long = 0L
+    private var lastPointerToolType: Int = MotionEvent.TOOL_TYPE_FINGER
+    private var lastPointerPressure: Float = 1f
+
+    /** True when Terrain Sculpt is active in Sculpt mode (enabling two-finger camera handoff). */
+    val isTerrainSculptActive: Boolean
+        get() = config.kind == ViewportGizmoKind.TERRAIN_SCULPT && !config.terrainCameraMode
+
+    /** Records the latest touch/stylus pressure from [MotionEvent] before grab down/move. */
+    fun updatePointerPressure(pressure: Float, toolType: Int) {
+        synchronized(lock) {
+            lastPointerToolType = toolType
+            lastPointerPressure = if (pressure.isFinite() && pressure > 0f) {
+                pressure.coerceIn(0.05f, 1.0f)
+            } else {
+                1.0f
+            }
+        }
+    }
 
     fun configure(next: ViewportGizmoConfig) {
         synchronized(lock) {
@@ -182,6 +219,11 @@ class ViewportGizmoController(
                 activeBuildDrag = null
                 activePoserDrag = null
                 activeMeasurePinDrag = null
+                activeTerrainStroke = false
+                if (kindChanged || next.kind == ViewportGizmoKind.NONE) {
+                    terrainBrushWorldPoint = null
+                    lastTerrainStrokeSendMs = 0L
+                }
                 activeHandle = null
                 activeDeltaLabel = null
                 hoveredHandle = null
@@ -207,6 +249,9 @@ class ViewportGizmoController(
             activeBuildDrag = null
             activePoserDrag = null
             activeMeasurePinDrag = null
+            activeTerrainStroke = false
+            terrainBrushWorldPoint = null
+            lastTerrainStrokeSendMs = 0L
             if (_gizmoState.value.active) {
                 _gizmoState.value = ProjectedGizmoState.INACTIVE
             }
@@ -266,39 +311,97 @@ class ViewportGizmoController(
         action: Int,
         xPx: Float,
         yPx: Float,
-    ): GizmoHandleId? = synchronized(lock) {
-        val state = _gizmoState.value
-        if (!state.active || action == MotionEvent.ACTION_HOVER_EXIT) {
-            if (hoveredHandle != null) {
-                hoveredHandle = null
-                _gizmoState.value = state.copy(hoveredHandle = null)
+    ): GizmoHandleId? {
+        var terrainHoverPoint: Vec3? = null
+        var notifyTerrainHover = false
+        val hit = synchronized(lock) {
+            val state = _gizmoState.value
+            if (config.kind == ViewportGizmoKind.TERRAIN_SCULPT) {
+                if (action == MotionEvent.ACTION_HOVER_EXIT) {
+                    notifyTerrainHover = true
+                    terrainHoverPoint = null
+                    reprojectLocked()
+                    return@synchronized null
+                }
+                val cam = lastCamera ?: return@synchronized null
+                val picked = raycastTerrainLocked(cam, xPx, yPx)
+                if (picked != null) {
+                    terrainBrushWorldPoint = picked
+                    terrainHoverPoint = picked
+                    notifyTerrainHover = true
+                    reprojectLocked()
+                }
+                return@synchronized null
             }
-            return@synchronized null
+            if (!state.active || action == MotionEvent.ACTION_HOVER_EXIT) {
+                if (hoveredHandle != null) {
+                    hoveredHandle = null
+                    _gizmoState.value = state.copy(hoveredHandle = null)
+                }
+                return@synchronized null
+            }
+            val radius = ViewportGizmoProjector.hitRadiusPx(MotionEvent.TOOL_TYPE_STYLUS, config.density)
+            val handleHit = ViewportGizmoProjector.hitTestHandle(state, xPx, yPx, radius)
+            if (handleHit != hoveredHandle) {
+                hoveredHandle = handleHit
+                _gizmoState.value = state.copy(hoveredHandle = handleHit)
+            }
+            handleHit
         }
-        val radius = ViewportGizmoProjector.hitRadiusPx(MotionEvent.TOOL_TYPE_STYLUS, config.density)
-        val hit = ViewportGizmoProjector.hitTestHandle(state, xPx, yPx, radius)
-        if (hit != hoveredHandle) {
-            hoveredHandle = hit
-            _gizmoState.value = state.copy(hoveredHandle = hit)
+        if (notifyTerrainHover) {
+            callbacks.onTerrainHoverUpdate(terrainHoverPoint, null)
         }
-        hit
+        return hit
     }
 
     /**
      * Touch-down handler wired into [app.linkpoint.viewer.world.ViewportTouchController.onGizmoGrabDown].
-     * Returns `true` if a gizmo handle or joint pin claimed the pointer; `false` allows camera
-     * orbit, pinch zoom, and tap picking to proceed normally.
+     * Returns `true` if a gizmo handle, joint pin, or terrain brush claimed the pointer; `false`
+     * allows camera orbit, pinch zoom, and tap picking to proceed normally.
      */
     fun onGizmoGrabDown(
         xPx: Float,
         yPx: Float,
         toolType: Int = MotionEvent.TOOL_TYPE_FINGER,
+        pressure: Float? = null,
     ): Boolean {
         val hapticToDispatch: WorldGizmoHaptic?
         var boneToSelect: String? = null
+        var sampledHeight: Float? = null
+        var terrainStroke: Triple<Vec3, Float, Float?>? = null
+        var terrainHoverPoint: Vec3? = null
+        var terrainHoverPressure: Float? = null
         val claimed = synchronized(lock) {
             val state = _gizmoState.value
             val cam = lastCamera ?: return@synchronized false
+            if (config.kind == ViewportGizmoKind.TERRAIN_SCULPT) {
+                if (config.terrainCameraMode) return@synchronized false
+                val picked = raycastTerrainLocked(cam, xPx, yPx) ?: return@synchronized false
+                terrainBrushWorldPoint = picked
+                val effectivePressure = resolveStylusPressureLocked(toolType, pressure)
+                terrainHoverPoint = picked
+                terrainHoverPressure = effectivePressure
+                if (config.terrainSampleMode) {
+                    sampledHeight = picked.z
+                    activeTerrainStroke = false
+                    reprojectLocked()
+                    return@synchronized true
+                }
+                if (config.terrainBlocked) {
+                    activeTerrainStroke = false
+                    reprojectLocked()
+                    return@synchronized false
+                }
+                activeTerrainStroke = true
+                val effectiveSeconds = computeTerrainStrokeSeconds(config.terrainBaseSeconds, effectivePressure)
+                val nowMs = clockMs()
+                if (lastTerrainStrokeSendMs == 0L || (nowMs - lastTerrainStrokeSendMs) >= terrainStrokeThrottleMs) {
+                    lastTerrainStrokeSendMs = nowMs
+                    terrainStroke = Triple(picked, effectiveSeconds, effectivePressure)
+                }
+                reprojectLocked()
+                return@synchronized true
+            }
             if (!state.active) return@synchronized false
             if (!state.isPoserMode && state.mode != GizmoMode.MEASURE && (state.locked || config.isObjectLocked)) {
                 return@synchronized false
@@ -424,7 +527,21 @@ class ViewportGizmoController(
             }
         }
 
-        if (!claimed) return false
+        if (!claimed) {
+            terrainHoverPoint?.let { callbacks.onTerrainHoverUpdate(it, terrainHoverPressure) }
+            return false
+        }
+        terrainHoverPoint?.let { callbacks.onTerrainHoverUpdate(it, terrainHoverPressure) }
+        sampledHeight?.let { h ->
+            callbacks.onTerrainSampleHeight(h)
+            callbacks.onHapticEvent(WorldGizmoHaptic.SnapDetent(isZeroCrossing = true))
+            return true
+        }
+        terrainStroke?.let { (pt, secs, press) ->
+            callbacks.onTerrainSculptStroke(pt, secs, press)
+            callbacks.onHapticEvent(WorldGizmoHaptic.AxisSelect)
+            return true
+        }
         hapticToDispatch = WorldGizmoHaptic.AxisSelect
         boneToSelect?.let { callbacks.onPoserSelectBone(it) }
         callbacks.onHapticEvent(hapticToDispatch)
@@ -435,15 +552,39 @@ class ViewportGizmoController(
     fun onGizmoGrabMove(
         xPx: Float,
         yPx: Float,
+        pressure: Float? = null,
     ) {
         var buildUpdatesToSend: List<GizmoBuildTransformUpdate>? = null
         var beforePositions: Map<Long, Vec3> = emptyMap()
         var poserUpdateToSend: Pair<String, BoneRotationDeg>? = null
         var measurePinUpdateToSend: Pair<MeasurePinId, Vec3>? = null
+        var terrainStrokeToSend: Triple<Vec3, Float, Float?>? = null
+        var terrainHoverPoint: Vec3? = null
+        var terrainHoverPressure: Float? = null
         var detentHaptic: WorldGizmoHaptic? = null
 
         synchronized(lock) {
             val cam = lastCamera ?: return
+            if (activeTerrainStroke && config.kind == ViewportGizmoKind.TERRAIN_SCULPT) {
+                if (config.terrainBlocked || config.terrainCameraMode || config.terrainSampleMode) {
+                    activeTerrainStroke = false
+                    reprojectLocked()
+                    return@synchronized
+                }
+                val picked = raycastTerrainLocked(cam, xPx, yPx) ?: return@synchronized
+                terrainBrushWorldPoint = picked
+                val effectivePressure = resolveStylusPressureLocked(lastPointerToolType, pressure)
+                terrainHoverPoint = picked
+                terrainHoverPressure = effectivePressure
+                val nowMs = clockMs()
+                if (lastTerrainStrokeSendMs == 0L || (nowMs - lastTerrainStrokeSendMs) >= terrainStrokeThrottleMs) {
+                    lastTerrainStrokeSendMs = nowMs
+                    val effectiveSeconds = computeTerrainStrokeSeconds(config.terrainBaseSeconds, effectivePressure)
+                    terrainStrokeToSend = Triple(picked, effectiveSeconds, effectivePressure)
+                }
+                reprojectLocked()
+                return@synchronized
+            }
             val ray = ViewportGizmoProjector.pointerRay(
                 xPx = xPx,
                 yPx = yPx,
@@ -549,6 +690,8 @@ class ViewportGizmoController(
         }
 
         detentHaptic?.let { callbacks.onHapticEvent(it) }
+        terrainHoverPoint?.let { callbacks.onTerrainHoverUpdate(it, terrainHoverPressure) }
+        terrainStrokeToSend?.let { (pt, secs, press) -> callbacks.onTerrainSculptStroke(pt, secs, press) }
         measurePinUpdateToSend?.let { (pin, pt) -> callbacks.onMeasurePinDrag(pin, pt, false) }
         poserUpdateToSend?.let { (bone, rot) -> callbacks.onPoserBoneDrag(bone, rot, false) }
         buildUpdatesToSend?.let { updates ->
@@ -588,6 +731,7 @@ class ViewportGizmoController(
                 finalMeasurePinUpdate = measureDrag.pin to measureDrag.latestWorldPoint
                 activeMeasurePinDrag = null
             }
+            activeTerrainStroke = false
             activeHandle = null
             activeDeltaLabel = null
             reprojectLocked()
@@ -606,6 +750,7 @@ class ViewportGizmoController(
 
     /** Cancel handler wired into [app.linkpoint.viewer.world.ViewportTouchController.onGizmoGrabCancel]. */
     fun onGizmoGrabCancel() {
+        var cancelledBuildDrag = false
         var restorePoser: Pair<String, BoneRotationDeg>? = null
         var restoreMeasurePin: Pair<MeasurePinId, Vec3>? = null
         synchronized(lock) {
@@ -621,6 +766,7 @@ class ViewportGizmoController(
                 }
                 applyOptimisticLocalUpdates(restoreUpdates)
                 activeBuildDrag = null
+                cancelledBuildDrag = true
             }
             val poserDrag = activePoserDrag
             if (poserDrag != null) {
@@ -636,9 +782,13 @@ class ViewportGizmoController(
                 }
                 activeMeasurePinDrag = null
             }
+            activeTerrainStroke = false
             activeHandle = null
             activeDeltaLabel = null
             reprojectLocked()
+        }
+        if (cancelledBuildDrag) {
+            callbacks.onBuildTransformCancel()
         }
         restorePoser?.let { (bone, rot) ->
             callbacks.onPoserBoneDrag(bone, rot, false)
@@ -829,6 +979,40 @@ class ViewportGizmoController(
         val nextState = when (cfg.kind) {
             ViewportGizmoKind.NONE -> ProjectedGizmoState.INACTIVE
 
+            ViewportGizmoKind.TERRAIN_SCULPT -> {
+                val hm = heightmapProvider()
+                val center = terrainBrushWorldPoint
+                    ?: raycastTerrainLocked(
+                        cam = cam,
+                        xPx = cam.viewportOffsetX + cam.activeViewportWidth * 0.5f,
+                        yPx = cam.viewportHeight * 0.5f,
+                    )?.also { terrainBrushWorldPoint = it }
+                if (center == null) {
+                    ProjectedGizmoState.INACTIVE
+                } else {
+                    val stylusPressure = if (isStylusToolType(lastPointerToolType)) lastPointerPressure else 0f
+                    ViewportGizmoProjector.projectTerrainBrushRing(
+                        centerWorld = center,
+                        radiusMeters = cfg.terrainRadiusMeters,
+                        actionLabel = cfg.terrainActionLabel,
+                        isActiveStroke = activeTerrainStroke,
+                        isSampleMode = cfg.terrainSampleMode,
+                        isBlocked = cfg.terrainBlocked,
+                        pressure = stylusPressure,
+                        lockedHeightMeters = cfg.terrainLockedHeightMeters,
+                        pose = cam.pose,
+                        fovDegrees = cam.fovDegrees,
+                        nearPlane = cam.nearPlane,
+                        farPlane = cam.farPlane,
+                        width = cam.viewportWidth,
+                        height = cam.viewportHeight,
+                        viewportOffsetX = cam.viewportOffsetX,
+                        viewportWidth = cam.activeViewportWidth,
+                        heightSampler = { wx, wy -> hm?.sampleBilinear(wx, wy) },
+                    )
+                }
+            }
+
             ViewportGizmoKind.BUILD_STUDIO -> {
                 val targets = resolveBuildTargetObjectsLocked()
                 if (cfg.mode == GizmoMode.MEASURE) {
@@ -1008,8 +1192,44 @@ class ViewportGizmoController(
         return if (len > 1e-6f) Quat(x / len, y / len, z / len, w / len) else Quat.IDENTITY
     }
 
+    private fun raycastTerrainLocked(
+        cam: CameraSnapshot,
+        xPx: Float,
+        yPx: Float,
+    ): Vec3? {
+        val hm = heightmapProvider() ?: return null
+        val ray = ViewportGizmoProjector.pointerRay(
+            xPx = xPx,
+            yPx = yPx,
+            pose = cam.pose,
+            fovDegrees = cam.fovDegrees,
+            viewportWidth = cam.activeViewportWidth,
+            viewportHeight = cam.viewportHeight,
+            viewportOffsetX = cam.viewportOffsetX,
+        )
+        return hm.raycast(ray)?.worldPoint
+    }
+
+    private fun resolveStylusPressureLocked(toolType: Int, explicitPressure: Float?): Float? {
+        if (!isStylusToolType(toolType)) return null
+        val raw = explicitPressure ?: lastPointerPressure
+        return if (raw.isFinite() && raw > 0f) raw.coerceIn(0.05f, 1.0f) else 1.0f
+    }
+
+    private fun isStylusToolType(toolType: Int): Boolean = toolType == MotionEvent.TOOL_TYPE_STYLUS || toolType == MotionEvent.TOOL_TYPE_ERASER
+
+    private fun computeTerrainStrokeSeconds(baseSeconds: Float, stylusPressure: Float?): Float {
+        val safeBase = baseSeconds.coerceIn(0.05f, 2.0f)
+        if (stylusPressure == null) return safeBase
+        val scale = 0.25f + 0.75f * stylusPressure.coerceIn(0.05f, 1.0f)
+        return (safeBase * scale).coerceIn(0.05f, 2.0f)
+    }
+
     companion object {
         /** ~20 Hz network update cadence while dragging; final release always sends immediately. */
         const val DEFAULT_NETWORK_THROTTLE_MS: Long = 50L
+
+        /** At most 8 Hz (`125 ms`) `ModifyLand` UDP cadence during continuous terrain brush drags. */
+        const val DEFAULT_TERRAIN_STROKE_THROTTLE_MS: Long = 125L
     }
 }

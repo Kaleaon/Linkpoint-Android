@@ -462,6 +462,7 @@ enum class InventoryCreationKind {
     SCRIPT,
     WEARABLE,
     GESTURE,
+    MATERIAL,
     UPLOAD,
     LANDMARK,
 }
@@ -488,11 +489,12 @@ enum class CurrentOutfitItemAction {
     DELETE,
 }
 
-/** Pure-JVM editable inventory item kind for notecard/script/gesture edit checks. */
+/** Pure-JVM editable inventory item kind for notecard/script/gesture/material edit checks. */
 enum class EditableInventoryItemKind {
     NOTECARD,
     SCRIPT,
     GESTURE,
+    MATERIAL,
 }
 
 /** Pure-JVM issue preventing editing an inventory item. */
@@ -528,6 +530,7 @@ enum class InventoryMutationOp {
     DELETE_ITEM,
     EMPTY_FOLDER,
     REMOVE_OUTFIT_ITEM,
+    UPDATE_ITEM_PERMISSIONS,
 }
 
 /** Pure-JVM outfit folder action for COF/Trash validation notices. */
@@ -3982,6 +3985,8 @@ data class InventoryState(
     /**
      * Returns loaded non-trashed items created at or after [minCreationDateSec] (Unix epoch seconds),
      * optionally filtered by [assetTypes] and [query], and ordered by [sortOrder].
+     * When [limit] is smaller than [Int.MAX_VALUE], uses bounded top-K selection to avoid sorting
+     * all matching items and keeps memory bounded to `O(limit)`.
      */
     fun recentItems(
         minCreationDateSec: Int = 0,
@@ -3989,17 +3994,39 @@ data class InventoryState(
         query: String = "",
         sortOrder: InventorySortOrder = InventorySortOrder.NEWEST_FIRST,
         knownNames: Map<UUID, String> = emptyMap(),
+        limit: Int = Int.MAX_VALUE,
     ): List<InventoryItem> {
+        if (limit <= 0) return emptyList()
         val preparedQuery = PreparedInventoryQuery.from(query)
         val hasAssetTypes = assetTypes.isNotEmpty()
         val hasQuery = preparedQuery.isNotEmpty
         val needsResolve = hasAssetTypes || hasQuery
+        if (limit < Int.MAX_VALUE) {
+            val collector = BoundedTopKInventoryCollector(
+                limit = limit,
+                comparator = comparatorForSortOrder(sortOrder),
+            )
+            for ((folderId, folderItems) in items) {
+                if (isLibraryFolder(folderId)) continue
+                for (item in folderItems) {
+                    if (isLibraryItem(item)) continue
+                    if (isItemInTrash(item)) continue
+                    if (minCreationDateSec > 0 && item.creationDate < minCreationDateSec) continue
+                    val resolved = if (needsResolve) resolveItem(item) else item
+                    if (hasAssetTypes && effectiveAssetTypeForResolved(resolved) !in assetTypes) continue
+                    if (hasQuery && !matchesSearchQuery(item, preparedQuery, knownNames, resolved)) {
+                        continue
+                    }
+                    collector.offer(item)
+                }
+            }
+            return collector.toSortedList()
+        }
         val seen = HashSet<UUID>()
         val matches = ArrayList<InventoryItem>()
         for ((folderId, folderItems) in items) {
             if (isLibraryFolder(folderId)) continue
             for (item in folderItems) {
-                if (!seen.add(item.id)) continue
                 if (isLibraryItem(item)) continue
                 if (isItemInTrash(item)) continue
                 if (minCreationDateSec > 0 && item.creationDate < minCreationDateSec) continue
@@ -4008,7 +4035,8 @@ data class InventoryState(
                 if (hasQuery && !matchesSearchQuery(item, preparedQuery, knownNames, resolved)) {
                     continue
                 }
-                matches.add(item)
+                if (!seen.add(item.id)) continue
+                val _ = matches.add(item)
             }
         }
         return sortItems(matches, sortOrder)
@@ -4065,13 +4093,15 @@ data class InventoryState(
         return sortItems(matches, sortOrder)
     }
 
+    private fun comparatorForSortOrder(sortOrder: InventorySortOrder): Comparator<InventoryItem> = when (sortOrder) {
+        InventorySortOrder.NAME_ASC -> CASE_INSENSITIVE_ITEM_NAME_COMPARATOR
+        InventorySortOrder.NEWEST_FIRST -> NEWEST_FIRST_ITEM_COMPARATOR
+    }
+
     private fun sortItems(
         source: List<InventoryItem>,
         sortOrder: InventorySortOrder,
-    ): List<InventoryItem> = when (sortOrder) {
-        InventorySortOrder.NAME_ASC -> source.sortedWith(CASE_INSENSITIVE_ITEM_NAME_COMPARATOR)
-        InventorySortOrder.NEWEST_FIRST -> source.sortedWith(NEWEST_FIRST_ITEM_COMPARATOR)
-    }
+    ): List<InventoryItem> = source.sortedWith(comparatorForSortOrder(sortOrder))
 
     /**
      * Eligible destination folders when moving, copying, or linking an item or folder:
@@ -4108,6 +4138,101 @@ data class InventoryState(
                 val byDate = b.creationDate.compareTo(a.creationDate)
                 if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
             }
+    }
+}
+
+/**
+ * Bounded top-K collector using an inline max-heap (worst item at index 0) with `O(K)` memory
+ * and `O(N log K)` worst-case time, preserving first-seen insertion order on comparator ties
+ * and deduplicating by [InventoryItem.id].
+ */
+internal class BoundedTopKInventoryCollector(
+    private val limit: Int,
+    private val comparator: Comparator<InventoryItem>,
+) {
+    private var heapItems: Array<InventoryItem?> = arrayOfNulls(minOf(limit, 64))
+    private var heapOrder: IntArray = IntArray(heapItems.size)
+    private var size: Int = 0
+    private var nextOrder: Int = 0
+    private val inHeapIds: HashSet<UUID> = HashSet(minOf(limit, 64) * 2)
+
+    fun offer(item: InventoryItem) {
+        if (limit <= 0) return
+        if (size == limit) {
+            val worst = heapItems[0]!!
+            if (comparator.compare(item, worst) >= 0) return
+            if (item.id in inHeapIds) return
+            val _ = inHeapIds.remove(worst.id)
+            val _ = inHeapIds.add(item.id)
+            heapItems[0] = item
+            heapOrder[0] = nextOrder++
+            siftDown(0, size)
+            return
+        }
+        if (!inHeapIds.add(item.id)) return
+        if (size == heapItems.size) {
+            val newCap = minOf(limit, heapItems.size * 2)
+            heapItems = heapItems.copyOf(newCap)
+            heapOrder = heapOrder.copyOf(newCap)
+        }
+        val idx = size++
+        heapItems[idx] = item
+        heapOrder[idx] = nextOrder++
+        siftUp(idx)
+    }
+
+    fun toSortedList(): List<InventoryItem> {
+        if (size == 0) return emptyList()
+        var remaining = size
+        while (remaining > 1) {
+            remaining--
+            swap(0, remaining)
+            siftDown(0, remaining)
+        }
+        val result = ArrayList<InventoryItem>(size)
+        for (i in 0 until size) {
+            val _ = result.add(heapItems[i]!!)
+        }
+        return result
+    }
+
+    private fun isWorse(aIdx: Int, bIdx: Int): Boolean {
+        val cmp = comparator.compare(heapItems[aIdx]!!, heapItems[bIdx]!!)
+        return if (cmp != 0) cmp > 0 else heapOrder[aIdx] > heapOrder[bIdx]
+    }
+
+    private fun siftUp(startIdx: Int) {
+        var idx = startIdx
+        while (idx > 0) {
+            val parent = (idx - 1) ushr 1
+            if (!isWorse(idx, parent)) break
+            swap(idx, parent)
+            idx = parent
+        }
+    }
+
+    private fun siftDown(startIdx: Int, heapSize: Int) {
+        var idx = startIdx
+        val half = heapSize ushr 1
+        while (idx < half) {
+            var child = (idx shl 1) + 1
+            val right = child + 1
+            if (right < heapSize && isWorse(right, child)) {
+                child = right
+            }
+            if (!isWorse(child, idx)) break
+            swap(idx, child)
+            idx = child
+        }
+    }
+
+    private fun swap(i: Int, j: Int) {
+        val tmpItem = heapItems[i]
+        heapItems[i] = heapItems[j]
+        heapItems[j] = tmpItem
+        val tmpOrder = heapOrder[i]
+        heapOrder[i] = heapOrder[j]
+        heapOrder[j] = tmpOrder
     }
 }
 
@@ -4634,6 +4759,32 @@ fun canManageParcel(
 }
 
 /**
+ * Returns true when the resident identified by [selfId] is allowed to terraform [parcel] in [region].
+ *
+ * - Blocks edits whenever [RegionInfo.blockTerraform] is true.
+ * - Permits edits when [canManageParcel] is true or the parcel sets [ParcelFlags.ALLOW_TERRAFORM].
+ */
+fun canTerraformParcel(
+    region: RegionInfo?,
+    parcel: ParcelInfo?,
+    selfId: UUID?,
+    groups: List<GroupInfo>,
+    estateOwnerId: UUID? = null,
+    isGodlike: Boolean = false,
+): Boolean {
+    if (region?.blockTerraform == true) return false
+    if (parcel == null || parcel.localId < 0) return false
+    if ((parcel.parcelFlags and ParcelFlags.ALLOW_TERRAFORM) != 0L) return true
+    return canManageParcel(
+        parcel = parcel,
+        selfId = selfId,
+        groups = groups,
+        estateOwnerId = estateOwnerId,
+        isGodlike = isGodlike,
+    )
+}
+
+/**
  * Returns true when the resident identified by [selfId] is authorized to freeze, unfreeze,
  * eject, or eject-and-ban avatars on [parcel]:
  * - Godlike agents
@@ -4776,6 +4927,10 @@ data class ParcelInfo(
     val category: Int = 0,
     /** Place snapshot texture UUID shown in search and About Land (`ParcelProperties.SnapshotID`). */
     val snapshotId: UUID? = null,
+    /** When true, avatars on other parcels can see and chat with avatars on this parcel (`ParcelData.SeeAVs`). */
+    val seeAvatars: Boolean = true,
+    /** True when the simulator provided `ParcelData.SeeAVs` (modern parcel limit data support). */
+    val haveNewParcelLimitData: Boolean = false,
 )
 
 /** Official Second Life parcel search directory categories (`LLParcel::ECategory`). */
@@ -5334,6 +5489,8 @@ data class ScriptDialog(
     val receivedAt: Long = 0,
     /** True when the dialog originated from an object worn on one of the local avatar's HUD slots. */
     val isFromWornHud: Boolean = false,
+    /** True when this prompt was reopened from the session dialog history buffer. */
+    val isReopenedFromHistory: Boolean = false,
 ) {
     /** Index of the text-box marker button, or -1 for an ordinary button dialog. */
     val textBoxIndex: Int get() = buttons.indexOf(TEXT_BOX_MARKER)
@@ -5362,7 +5519,132 @@ data class ScriptDialog(
          * field, and the wire writer adds a NUL terminator inside the same 255-byte budget.
          */
         const val MAX_REPLY_BYTES = 254
+
+        /** Typical LSL script listen timeout after which reopened dialogs may no longer respond. */
+        const val LISTENER_EXPIRY_HINT_MS = 60_000L
     }
+}
+
+/** How a [ScriptDialog] left the active queue before being archived in session history. */
+enum class ScriptDialogHistoryOutcome {
+    SELECTED,
+    REPLIED,
+    DISMISSED,
+    SUPERSEDED,
+}
+
+/**
+ * Immutable snapshot of a [ScriptDialog] captured on answer, text reply, dismissal, or
+ * in-place replacement by `objectId`.
+ */
+data class ScriptDialogHistoryEntry(
+    val referenceId: String,
+    val objectId: UUID,
+    val objectName: String,
+    val ownerId: UUID?,
+    val ownerName: String,
+    val channel: Int,
+    val imageId: UUID,
+    val message: String,
+    val buttons: List<String>,
+    val isTextBox: Boolean,
+    val isFromWornHud: Boolean,
+    val receivedAt: Long,
+    val archivedAt: Long,
+    val outcome: ScriptDialogHistoryOutcome,
+    val selectedResponse: String? = null,
+) {
+    fun toScriptDialog(reopenedFromHistory: Boolean = true): ScriptDialog = ScriptDialog(
+        objectId = objectId,
+        objectName = objectName,
+        ownerName = ownerName,
+        message = message,
+        channel = channel,
+        imageId = imageId,
+        buttons = buttons,
+        ownerId = ownerId,
+        receivedAt = receivedAt,
+        isFromWornHud = isFromWornHud,
+        isReopenedFromHistory = reopenedFromHistory,
+    )
+
+    fun isPotentiallyStale(
+        nowMs: Long,
+        expiryMs: Long = ScriptDialog.LISTENER_EXPIRY_HINT_MS,
+    ): Boolean = (nowMs - receivedAt) >= expiryMs
+}
+
+/** Step type inside a recorded `llDialog` / `llTextBox` macro sequence. */
+enum class ScriptDialogMacroStepKind(val wireKey: String) {
+    BUTTON("btn"),
+    TEXT("txt"),
+    ;
+
+    companion object {
+        fun fromWireKey(raw: String): ScriptDialogMacroStepKind = when (raw.trim().lowercase()) {
+            "txt", "text" -> TEXT
+            else -> BUTTON
+        }
+    }
+}
+
+/** A single ordered step in a scripted object dialog macro. */
+data class ScriptDialogMacroStep(
+    val kind: ScriptDialogMacroStepKind,
+    val value: String,
+)
+
+/** Live state of the script dialog macro recorder for a single scripted object. */
+sealed class ScriptDialogRecordingState {
+    data object Idle : ScriptDialogRecordingState()
+
+    data class Recording(
+        val objectId: UUID,
+        val objectName: String,
+        val ownerId: UUID?,
+        val steps: List<ScriptDialogMacroStep> = emptyList(),
+    ) : ScriptDialogRecordingState()
+}
+
+/** Why sequential script dialog macro replay stopped before completion. */
+enum class ScriptDialogMacroHaltReason {
+    MISSING_BUTTON,
+    TEXT_BOX_MISMATCH,
+    TIMEOUT,
+    DISCONNECTED,
+    DIFFERENT_OBJECT,
+    MUTED,
+    REPLY_FAILED,
+    CANCELLED,
+}
+
+/** Live state of the sequential script dialog macro replay controller. */
+sealed class ScriptDialogMacroReplayState {
+    data object Idle : ScriptDialogMacroReplayState()
+
+    data class Running(
+        val macroName: String,
+        val objectId: UUID,
+        val steps: List<ScriptDialogMacroStep>,
+        val currentStepIndex: Int,
+        val waitingForNextDialog: Boolean,
+        val stepStartedAtMs: Long,
+    ) : ScriptDialogMacroReplayState() {
+        val totalSteps: Int get() = steps.size
+        val displayStepNumber: Int get() = (currentStepIndex + 1).coerceAtMost(steps.size.coerceAtLeast(1))
+    }
+
+    data class Completed(
+        val macroName: String,
+        val stepsExecuted: Int,
+    ) : ScriptDialogMacroReplayState()
+
+    data class Halted(
+        val macroName: String,
+        val reason: ScriptDialogMacroHaltReason,
+        val stepIndex: Int,
+        val expectedValue: String? = null,
+    ) : ScriptDialogMacroReplayState()
 }
 
 /** A decoded `ScriptTeleportRequest` (`Low 195` / `llMapDestination`) event emitted for the World Map. */

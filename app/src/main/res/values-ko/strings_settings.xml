@@ -463,6 +463,27 @@
     <string name="quick_routine_stealth_away_step_1">자리 비움 상태</string>
     <string name="quick_routine_stealth_away_step_2">포즈 초기화</string>
     <string name="quick_routine_stealth_away_summary">이동 중지, 자리 비움 설정 및 아바타 포즈 초기화</string>
+    <string name="region_debug_console_capability_unavailable">사용 불가</string>
+    <string name="region_debug_console_clear_cd">콘솔 지우기</string>
+    <string name="region_debug_console_clipboard_label">리전 디버그 콘솔</string>
+    <string name="region_debug_console_copied_feedback">콘솔 출력이 클립보드에 복사되었습니다.</string>
+    <string name="region_debug_console_copy_cd">콘솔 출력 복사</string>
+    <string name="region_debug_console_empty_hint">위에서 빠른 명령을 선택하거나 아래에 시뮬레이터 명령을 입력하세요.</string>
+    <string name="region_debug_console_history_next_cd">다음 명령</string>
+    <string name="region_debug_console_history_prev_cd">이전 명령</string>
+    <string name="region_debug_console_input_cd">시뮬레이터 콘솔 명령</string>
+    <string name="region_debug_console_input_placeholder">시뮬레이터 명령 입력…</string>
+    <string name="region_debug_console_open_btn">리전 디버그 콘솔</string>
+    <string name="region_debug_console_open_cd">리전 디버그 콘솔 열기</string>
+    <string name="region_debug_console_quick_chip_cd">명령 %1$s 삽입</string>
+    <string name="region_debug_console_region_divider">%1$s 진입</string>
+    <string name="region_debug_console_send">보내기</string>
+    <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
+    <string name="region_debug_console_title">리전 디버그 콘솔</string>
+    <string name="region_debug_console_unavailable_capability">이 리전은 SimConsoleAsync 또는 SimConsole 기능을 제공하지 않습니다.</string>
+    <string name="region_debug_console_unavailable_disconnected">리전 디버그 콘솔을 사용하려면 시뮬레이터에 연결하세요.</string>
+    <string name="region_debug_console_unavailable_permissions">시뮬레이터 콘솔 명령을 실행하려면 에스테이트 관리자 또는 리전 소유자 권한이 필요합니다.</string>
+    <string name="region_debug_console_unknown_region">—</string>
     <string name="render_engine_filament_subtitle">물리 기반 PBR 머티리얼, 하늘 IBL, 캐스케이드 태양 그림자, 블룸</string>
     <string name="render_engine_gles_subtitle">Lumiya 스타일의 경량 GLES 3.0(ES 2.0 폴백) 셰이더 및 드로우 리스트 엔진</string>
     <string name="settings_abandon_land_confirm">토지 포기</string>
@@ -2128,6 +2149,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">토지 자동 반환 타이머가 업데이트되었습니다(시뮬레이터 확인 완료).</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 또는 양의 분 수를 입력하세요.</string>
     <string name="settings_parcel_admin_auto_return_label">자동 반환 시간(분, 0 = 끔)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">아바타 개인정보 보호</string>
     <string name="settings_parcel_admin_ban_duration_always">영구</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">수동으로 해제할 때까지 영구 차단</string>
     <string name="settings_parcel_admin_ban_duration_expired">만료됨</string>
@@ -2242,6 +2264,10 @@
     <string name="settings_parcel_admin_search_show_directory">검색에 장소 표시</string>
     <string name="settings_parcel_admin_search_snapshot">장소 스냅샷</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">장소 스냅샷 선택</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">비공개 구획: 이웃 구획에서 숨겨짐</string>
+    <string name="settings_parcel_admin_see_avatars_summary">끄면 인접 구획에서 아바타와 로컬 채팅이 숨겨집니다</string>
+    <string name="settings_parcel_admin_see_avatars_title">다른 구획의 아바타가 이 구획의 아바타를 보고 채팅할 수 있음</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">이 리전은 구획 아바타 개인정보 보호를 지원하지 않습니다.</string>
     <string name="settings_parcel_admin_selected_resident">선택: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">제스처 및 오브젝트 소리를 토지 경계 내로 제한합니다</string>
     <string name="settings_parcel_admin_sound_local_title">이 토지로 소리 제한</string>
@@ -2306,16 +2332,17 @@
     <plurals name="settings_rlva_enabled_summary">
         <item quantity="other">활성 (제한 %1$d개) — 착용 중인 오브젝트가 @명령을 보낼 수 있습니다</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">활성 제한 숨기기</string>
-    <string name="settings_rlva_inspect_active_restrictions">활성 제한 검사 (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">RLVa 안전 허브 숨기기</string>
     <string name="settings_rlva_mode_allow_all">모두 허용</string>
     <string name="settings_rlva_mode_allow_all_desc">경고: 소유자는 무능한 검사 — 범위에 있는 어떤 목표든지 RLVa @commands를 발행할 수 있습니다.</string>
     <string name="settings_rlva_mode_owner_only">이름 *</string>
     <string name="settings_rlva_mode_owner_only_desc">avatar에 의해 소유 된 객체는 RLVa @commands를 실행할 수 있습니다.</string>
     <string name="settings_rlva_mode_trusted_owners">신뢰할 수 있는 소유자</string>
     <string name="settings_rlva_mode_trusted_owners_desc">RLVa @commands를 자신의 개체에서 허용하고 아래 나열된 신뢰할 수있는 소유자 UUIDs에서.</string>
+    <string name="settings_rlva_open_safety_hub">RLVa 안전 허브 열기 (%1$d개 활성)</string>
     <string name="settings_rlva_owner_verification_title">명령 소유권 검증</string>
     <string name="settings_rlva_remove_trusted_owner_cd">신뢰할 수있는 소유자 %1$s 제거</string>
+    <string name="settings_rlva_trust_policy_summary">신뢰 정책: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">추가</string>
     <string name="settings_rlva_trusted_owner_empty">신뢰할 수없는 소유자가 아직 추가되지 않았습니다. 위의 아바타 UUID를 붙여서 개체를 허용하십시오.</string>
     <string name="settings_rlva_trusted_owner_invalid">유효한 비-제로 UUID를 입력하십시오 (예를들면 a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

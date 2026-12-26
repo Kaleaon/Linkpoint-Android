@@ -227,6 +227,7 @@ class ViewerHostSettingsBackupController(
         host.syncChatOutboundOptionsToSession()
         host.chatAutoReplaceEnabled.value = prefs.chatAutoReplaceEnabled
         host.chatAutoReplaceLists.value = prefs.loadChatAutoReplaceLists()
+        host.recentEmojiShortcodes.value = prefs.loadChatRecentEmojis()
         val reloadedMouselookVis = prefs.mouselookSelfVisibility
         host.mouselookSelfVisibility.value = reloadedMouselookVis
         host.hideSelfInMouselook.value = reloadedMouselookVis != MouselookSelfVisibility.SHOW_ALL
@@ -293,9 +294,12 @@ class ViewerHostSettingsBackupController(
         host.rlvaOwnerVerificationMode.value = prefs.rlvaOwnerVerificationMode
         val reloadedRlvaOwners = prefs.loadRlvaTrustedOwners(activeGridScope)
         host.rlvaTrustedOwners.value = reloadedRlvaOwners
+        val reloadedRlvaPolicy = prefs.loadRlvaTrustPolicy(activeGridScope)
+        host.rlvaTrustPolicy.value = reloadedRlvaPolicy
         host.session.setRlvaEnabled(prefs.rlvaEnabled)
         host.session.setRlvaOwnerVerificationMode(prefs.rlvaOwnerVerificationMode)
         host.session.setRlvaTrustedOwners(reloadedRlvaOwners)
+        host.session.setRlvaTrustPolicy(reloadedRlvaPolicy)
         val reloadedLovenseConfig = prefs.loadLovenseConfig(activeGridScope)
         host.lovenseConfig.value = reloadedLovenseConfig
         host.session.configureLovense(reloadedLovenseConfig)

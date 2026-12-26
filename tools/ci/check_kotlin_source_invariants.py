@@ -78,6 +78,9 @@ under app/src/test/kotlin/:
  19. Branded loading-state contracts: only the skin-aware shared controls may
      import/call the Material fallback; inventory, profile and recovery
      adoption remains wired to the localized, accessible loading states.
+ 20. Direct LocalConfiguration.current.screenWidthDp / screenHeightDp reads
+     under app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing
+     currentLinkpointWindowClass() / LocalWindowInfo / BoxWithConstraints).
 """
 
 from __future__ import annotations
@@ -178,6 +181,9 @@ _OPT_OUT_RE = re.compile(r"\bplayInteractionSound\s*=\s*false\b")
 _FILL_START_RE = re.compile(r"\b(?:fillMaxSize|fillMaxWidth)\s*\(")
 _WIDTH_IN_CALL_RE = re.compile(r"\bwidthIn\s*\(")
 _MAX_ARG_RE = re.compile(r"\bmax\s*=")
+_LOCAL_CONFIG_SCREEN_DIM_RE = re.compile(
+    r"\bLocalConfiguration\.current\.screen(?:Width|Height)Dp\b"
+)
 
 _FORBIDDEN_ANDROID10_VERSION_CODES_RE = re.compile(
     r"\bBuild\.VERSION_CODES\.(?:O(?:_MR1)?|P|Q)\b"
@@ -2022,6 +2028,23 @@ def find_branded_loading_state_violations(main_sources: Mapping[str, str]) -> li
     return errors
 
 
+def find_local_config_screen_dimension_violations(source: str, rel_ui_path: str) -> list[str]:
+    """Invariant 20: reject direct LocalConfiguration.current.screenWidthDp/screenHeightDp reads."""
+    masked = mask_kotlin_strings_and_comments(source)
+    lines = source.splitlines()
+    violations: list[str] = []
+    for line_idx, masked_line in enumerate(masked.splitlines()):
+        if _LOCAL_CONFIG_SCREEN_DIM_RE.search(masked_line):
+            raw_line = lines[line_idx].strip() if line_idx < len(lines) else ""
+            violations.append(
+                f"{UI_KOTLIN_REL_PATH.as_posix()}/{rel_ui_path}:{line_idx + 1}: "
+                f"direct LocalConfiguration.current.screenWidthDp/screenHeightDp read "
+                f"(use currentLinkpointWindowClass(), LocalWindowInfo.current.containerSize, "
+                f"or BoxWithConstraints instead): {raw_line}"
+            )
+    return violations
+
+
 def check_repo(
     repo_root: Path,
     *,
@@ -2106,6 +2129,7 @@ def check_repo(
         violations.extend(find_raw_enum_label_or_routine_copy_violations(source, rel_ui))
         violations.extend(find_fixed_dp_rounded_corner_shape_violations(source, rel_ui))
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
+        violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
         raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
             source,
             rel_repo,
@@ -2186,7 +2210,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 19 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 20 static Kotlin source invariants passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0

@@ -477,6 +477,27 @@
     <string name="quick_routine_stealth_away_step_1">Estado Ausente</string>
     <string name="quick_routine_stealth_away_step_2">Restablecer pose</string>
     <string name="quick_routine_stealth_away_summary">Detener movimiento, establecer estado Ausente y restablecer pose del avatar</string>
+    <string name="region_debug_console_capability_unavailable">No disponible</string>
+    <string name="region_debug_console_clear_cd">Limpiar consola</string>
+    <string name="region_debug_console_clipboard_label">Consola de depuración de región</string>
+    <string name="region_debug_console_copied_feedback">Salida de la consola copiada al portapapeles.</string>
+    <string name="region_debug_console_copy_cd">Copiar salida de la consola</string>
+    <string name="region_debug_console_empty_hint">Selecciona un comando rápido arriba o introduce un comando del simulador abajo.</string>
+    <string name="region_debug_console_history_next_cd">Comando siguiente</string>
+    <string name="region_debug_console_history_prev_cd">Comando anterior</string>
+    <string name="region_debug_console_input_cd">Comando de consola del simulador</string>
+    <string name="region_debug_console_input_placeholder">Introduce un comando del simulador…</string>
+    <string name="region_debug_console_open_btn">Consola de depuración de región</string>
+    <string name="region_debug_console_open_cd">Abrir consola de depuración de región</string>
+    <string name="region_debug_console_quick_chip_cd">Insertar comando %1$s</string>
+    <string name="region_debug_console_region_divider">Entrada en %1$s</string>
+    <string name="region_debug_console_send">Enviar</string>
+    <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
+    <string name="region_debug_console_title">Consola de depuración de región</string>
+    <string name="region_debug_console_unavailable_capability">Esta región no anuncia SimConsoleAsync ni SimConsole.</string>
+    <string name="region_debug_console_unavailable_disconnected">Conéctate a un simulador para usar la consola de depuración de región.</string>
+    <string name="region_debug_console_unavailable_permissions">Se requieren permisos de administrador de finca o propietario de región para ejecutar comandos de consola del simulador.</string>
+    <string name="region_debug_console_unknown_region">—</string>
     <string name="render_engine_filament_subtitle">Materiales PBR de base física, cielo IBL, sombras de sol cascadas, y florecer</string>
     <string name="render_engine_gles_subtitle">Motor ligero de shaders y listas de dibujo GLES 3.0 (con respaldo ES 2.0) inspirado en Lumiya</string>
     <string name="settings_abandon_land_confirm">Abandonar terreno</string>
@@ -2242,6 +2263,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Temporizador de devolución automática actualizado (confirmado por el simulador).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Introduce 0 o un número positivo de minutos.</string>
     <string name="settings_parcel_admin_auto_return_label">Minutos de devolución automática (0 = desactivado)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Privacidad de avatares</string>
     <string name="settings_parcel_admin_ban_duration_always">Siempre</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Bloqueo permanente hasta eliminarlo manualmente</string>
     <string name="settings_parcel_admin_ban_duration_expired">Expirado</string>
@@ -2356,6 +2378,10 @@
     <string name="settings_parcel_admin_search_show_directory">Mostrar lugar en la búsqueda</string>
     <string name="settings_parcel_admin_search_snapshot">Foto del lugar</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Elegir foto del lugar</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Parcela privada: oculta a los vecinos</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Desactiva esta opción para ocultar avatares y el chat local a las parcelas vecinas</string>
+    <string name="settings_parcel_admin_see_avatars_title">Los avatares en otras parcelas pueden ver y chatear con los avatares en esta parcela</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Esta región no admite la privacidad de avatares en parcelas.</string>
     <string name="settings_parcel_admin_selected_resident">Seleccionado: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene los sonidos de gestos y objetos dentro de los límites de la parcela</string>
     <string name="settings_parcel_admin_sound_local_title">Restringir el sonido a esta parcela</string>
@@ -2422,16 +2448,17 @@
         <item quantity="many">Activo (%1$d restricciones) — los objetos que llevas pueden emitir @comandos</item>
         <item quantity="other">Activo (%1$d restricciones) — los objetos que llevas pueden emitir @comandos</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">Ocultar restricciones activas</string>
-    <string name="settings_rlva_inspect_active_restrictions">Inspeccionar restricciones activas (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">Ocultar Centro de seguridad RLVa</string>
     <string name="settings_rlva_mode_allow_all">Permitir todo</string>
     <string name="settings_rlva_mode_allow_all_desc">Advertencia: control de propietario deshabilitado — cualquier objeto en el rango puede emitir RLVa @commands.</string>
     <string name="settings_rlva_mode_owner_only">Propietario</string>
     <string name="settings_rlva_mode_owner_only_desc">Sólo los objetos de su avatar pueden ejecutar RLVa @commands.</string>
     <string name="settings_rlva_mode_trusted_owners">Propietarios confiados</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Permite RLVa @commands de sus propios objetos y de los UUIDs propietarios de confianza listados a continuación.</string>
+    <string name="settings_rlva_open_safety_hub">Abrir Centro de seguridad RLVa (%1$d activos)</string>
     <string name="settings_rlva_owner_verification_title">Verificación del Propietario del Comando</string>
     <string name="settings_rlva_remove_trusted_owner_cd">Eliminar el propietario de confianza %1$s</string>
+    <string name="settings_rlva_trust_policy_summary">Política de confianza: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">Añadir</string>
     <string name="settings_rlva_trusted_owner_empty">Todavía no se han añadido propietarios de confianza. Paste un avatar UUID arriba para permitir sus objetos.</string>
     <string name="settings_rlva_trusted_owner_invalid">Introduzca un UUID válido (por ejemplo, a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

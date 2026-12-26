@@ -1050,10 +1050,20 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
         composeRule.onNodeWithTag("topbar_appearance_button").assertDoesNotExist()
 
-        // Non-duplicated session controls remain visible and interactive in the LED strip.
-        val _ = composeRule.onNodeWithTag("topbar_master_mute_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("topbar_notifications_button").assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("topbar_account_hub_button").assertIsDisplayed()
+        // Non-duplicated session controls remain visible, interactive, and meet 48dp touch targets in the LED strip.
+        for (tag in listOf("topbar_master_mute_button", "topbar_notifications_button", "topbar_account_hub_button")) {
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertIsDisplayed()
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(
+                "Winamp desktop $tag must have width >= 48.dp, got ${bounds.width}",
+                bounds.width >= 48.dp,
+            )
+            assertTrue(
+                "Winamp desktop $tag must have height >= 48.dp, got ${bounds.height}",
+                bounds.height >= 48.dp,
+            )
+        }
 
         // Single L$ balance and Theme Studio controls live in the desktop menu telemetry strip.
         composeRule.onAllNodesWithTag("desktop_status_balance").assertCountEquals(1)
@@ -1063,11 +1073,11 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(1, balanceClicks)
         assertEquals(1, themeClicks)
 
-        // Compact desktop LED strip keeps total Winamp top bar within 112dp at 1x font scale with 48dp menu bar.
+        // Desktop LED strip with standard 48dp touch targets keeps total Winamp top bar within 128dp at 1x font scale with 48dp menu bar.
         val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Winamp desktop top bar with titlebar must be <= 112.dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height <= 112.dp,
+            "Winamp desktop top bar with titlebar must be <= 128.dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height <= 128.dp,
         )
 
         // ThemedDropdownMenu opens from View header with dynamic floater checkmarks.
@@ -1163,8 +1173,8 @@ class DesktopChromeComposeRobolectricTest {
 
         val topBarBounds = composeRule.onNodeWithTag("shell_winamp_top_bar").getUnclippedBoundsInRoot()
         assertTrue(
-            "Compact-height Winamp desktop top bar without titlebar must be <= 90.dp at 1x font scale, got ${topBarBounds.height}",
-            topBarBounds.height <= 90.dp,
+            "Compact-height Winamp desktop top bar without titlebar must be <= 106.dp at 1x font scale, got ${topBarBounds.height}",
+            topBarBounds.height <= 106.dp,
         )
     }
 
@@ -3645,7 +3655,6 @@ class DesktopChromeComposeRobolectricTest {
     fun hoistedDesktopShortcuts_fireFromMenuBarDropdownAndTaskbarAndSuppressDuringInlineChat() {
         val host = testHost()
         val previousLayout = host.layoutState.value
-        val previousTextInputFocused = host.worldInput.textInputFocused
         val previousFloatersEnabled = host.desktopFloatersEnabled.value
         host.setDesktopFloatersEnabled(true)
         host.layoutPackController.updateState { current ->
@@ -3752,7 +3761,6 @@ class DesktopChromeComposeRobolectricTest {
             composeRule.waitForIdle()
             val _ = chatInput.assertTextContains("Hello", substring = true)
         } finally {
-            host.worldInput.textInputFocused = previousTextInputFocused
             host.setDesktopFloatersEnabled(previousFloatersEnabled)
             host.layoutPackController.updateState { previousLayout }
         }
@@ -3763,7 +3771,6 @@ class DesktopChromeComposeRobolectricTest {
     fun ctrlTabAndCtrlShiftTab_cycleDesktopFloatersInZOrderAndCycleNonWorldSplitPane() {
         val host = testHost()
         val previousLayout = host.layoutState.value
-        val previousTextInputFocused = host.worldInput.textInputFocused
         val previousFloatersEnabled = host.desktopFloatersEnabled.value
         host.setDesktopFloatersEnabled(true)
         host.layoutPackController.updateState { current ->
@@ -3902,7 +3909,6 @@ class DesktopChromeComposeRobolectricTest {
             val _ = mapChip.assertIsNotSelected()
         } finally {
             composeRule.mainClock.autoAdvance = true
-            host.worldInput.textInputFocused = previousTextInputFocused
             host.setDesktopFloatersEnabled(previousFloatersEnabled)
             host.layoutPackController.updateState { previousLayout }
         }
@@ -4773,7 +4779,7 @@ class DesktopChromeComposeRobolectricTest {
 
         composeRule.setContent {
             val activePalette = if (useMetro) metroPalette else paperPalette
-            val activeLayout = if (useMetro) LayoutPacks.METRO else LayoutPacks.POLISHED
+            val activeLayout = if (useMetro) LayoutPacks.METRO else LayoutPacks.COMPACT
             LinkpointTheme(
                 palette = activePalette,
                 layout = activeLayout,
@@ -5092,7 +5098,6 @@ class DesktopChromeComposeRobolectricTest {
     fun rootPreviewKeyEvent_suppressesDesktopShortcutsWhileWorldOverlayOpenAndRestoresWhenClosed() {
         val host = testHost()
         val previousLayout = host.layoutState.value
-        val previousTextInputFocused = host.worldInput.textInputFocused
         val previousOverlayOpen = host.worldInput.overlayOpen
         val previousFloatersEnabled = host.desktopFloatersEnabled.value
         host.setDesktopFloatersEnabled(true)
@@ -5176,7 +5181,6 @@ class DesktopChromeComposeRobolectricTest {
             )
         } finally {
             host.worldInput.overlayOpen = previousOverlayOpen
-            host.worldInput.textInputFocused = previousTextInputFocused
             host.setDesktopFloatersEnabled(previousFloatersEnabled)
             host.layoutPackController.updateState { previousLayout }
         }

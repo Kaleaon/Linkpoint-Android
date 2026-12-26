@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import kotlin.math.ceil
@@ -348,7 +349,7 @@ internal fun rememberLcarsWorldBadgeReservedWidth(
     val textMeasurer = rememberTextMeasurer()
     val badgeTextStyle = MaterialTheme.typography.labelSmall.copy(
         fontWeight = FontWeight.Bold,
-        letterSpacing = tokens.labelLetterSpacing,
+        letterSpacing = 0.8.sp,
     )
     val measuredLabelWidthDp = if (label.isNotBlank()) {
         val measuredPx = textMeasurer.measure(

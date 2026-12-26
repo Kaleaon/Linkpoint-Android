@@ -267,6 +267,187 @@ internal class ViewerSessionShapeAppearanceHandler(
     }
 
     /**
+     * Non-mutating RLVa pre-check for Crowd Diet candidate planning.
+     * Returns the RLVa block reason if detaching this attachment is restricted, or null if allowed.
+     */
+    fun checkCrowdDietDetachRlva(
+        itemId: UUID?,
+        localId: Long? = null,
+        pointId: Int = 0,
+    ): String? {
+        with(session) {
+            if (!rlva.enabled) return null
+            val pointName = if (pointId > 0) WornAttachmentTracker.canonicalNameForPointId(pointId).orEmpty() else ""
+            val decision = when {
+                itemId != null -> attachmentRlvaGate.canDetachInventoryItem(
+                    itemId = itemId,
+                    targetId = itemId,
+                    rawPointName = pointName,
+                )
+
+                localId != null -> attachmentRlvaGate.canDetachSceneObject(
+                    localId = localId,
+                    rawPointName = pointName,
+                )
+
+                else -> AttachmentRlvaGate.Decision.Allowed
+            }
+            return (decision as? AttachmentRlvaGate.Decision.Blocked)?.reason
+        }
+    }
+
+    /**
+     * Batch-detach non-HUD attachments selected by Crowd Diet under [ViewerSession.withOutfitMutationLock].
+     *
+     * Skips any HUD attachment points, checks [ViewerSession.attachmentRlvaGate] before each detach,
+     * detaches all unlocked items, and performs a single serialized Current Outfit Folder cleanup.
+     */
+    suspend fun shedAttachmentsForCrowdDietResult(
+        targets: List<CrowdDietDetachTarget>,
+    ): CrowdDietDetachBatchResult {
+        with(session) {
+            if (!isConnectedForOutfitAction()) {
+                val msg = "Not connected to Second Life"
+                val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NotConnected))
+                return CrowdDietDetachBatchResult(
+                    failureMessage = msg,
+                    failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
+                )
+            }
+            if (targets.isEmpty()) {
+                return CrowdDietDetachBatchResult()
+            }
+            return withOutfitMutationLock {
+                if (!isConnectedForOutfitAction()) {
+                    val msg = "Not connected to Second Life"
+                    val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.NotConnected))
+                    return@withOutfitMutationLock CrowdDietDetachBatchResult(
+                        failureMessage = msg,
+                        failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
+                    )
+                }
+                val inv = _inventory.value
+                val cofId = inv.currentOutfitFolderId()
+                val detachedItemIds = LinkedHashSet<UUID>()
+                val detachedLocalIds = LinkedHashSet<Long>()
+                val blockedSlots = ArrayList<TryOnBlockedSlot>()
+
+                for (target in targets) {
+                    if (target.pointId > 0 && AttachmentPoints.isHud(target.pointId)) {
+                        continue
+                    }
+                    val canonicalPoint = if (target.pointId > 0) {
+                        WornAttachmentTracker.canonicalNameForPointId(target.pointId).orEmpty()
+                    } else {
+                        ""
+                    }
+                    val slotLabel = target.pointLabel.ifBlank {
+                        if (target.pointId > 0) {
+                            TryOnOutfitSandbox.formatAttachmentPointLabel(target.pointId)
+                        } else {
+                            target.name.ifBlank { "Attachment" }
+                        }
+                    }
+                    val itemId = target.itemId
+                    if (itemId != null) {
+                        val resolvedPoint = wornAttachmentTracker.resolvePointId(itemId, scene, selfId) ?: target.pointId
+                        if (resolvedPoint > 0 && AttachmentPoints.isHud(resolvedPoint)) {
+                            continue
+                        }
+                        val gate = attachmentRlvaGate.canDetachInventoryItem(
+                            itemId = itemId,
+                            targetId = itemId,
+                            rawPointName = canonicalPoint,
+                        )
+                        if (gate is AttachmentRlvaGate.Decision.Blocked) {
+                            blockedSlots += TryOnBlockedSlot(
+                                slotLabel = slotLabel,
+                                reason = gate.reason,
+                                pointId = resolvedPoint.takeIf { it > 0 },
+                            )
+                            continue
+                        }
+                        val detachResult = detachInventoryItemInternal(
+                            itemId = itemId,
+                            attachmentPointName = canonicalPoint,
+                            syncCof = false,
+                            recordOptimisticCofRemoval = cofId != null,
+                        )
+                        when (detachResult) {
+                            is OutfitActionResult.Success -> detachedItemIds += itemId
+
+                            is OutfitActionResult.BlockedByRlva -> {
+                                blockedSlots += TryOnBlockedSlot(
+                                    slotLabel = slotLabel,
+                                    reason = detachResult.reason ?: "Detaching is restricted by RLVa",
+                                    pointId = resolvedPoint.takeIf { it > 0 },
+                                )
+                            }
+
+                            else -> Unit
+                        }
+                    } else if (target.localId != null) {
+                        val obj = scene.get(target.localId)
+                        val root = obj?.let { scene.attachmentRoot(it) } ?: obj
+                        val livePoint = root?.attachmentPoint?.takeIf { it > 0 } ?: target.pointId
+                        if (livePoint > 0 && AttachmentPoints.isHud(livePoint)) {
+                            continue
+                        }
+                        val gate = attachmentRlvaGate.canDetachSceneObject(
+                            localId = target.localId,
+                            rawPointName = canonicalPoint,
+                        )
+                        if (gate is AttachmentRlvaGate.Decision.Blocked) {
+                            blockedSlots += TryOnBlockedSlot(
+                                slotLabel = slotLabel,
+                                reason = gate.reason,
+                                pointId = livePoint.takeIf { it > 0 },
+                            )
+                            continue
+                        }
+                        val detachResult = groupNotecardHandler.detachSceneObjectInternal(target.localId, canonicalPoint)
+                        when (detachResult) {
+                            is OutfitActionResult.Success -> detachedLocalIds += target.localId
+
+                            is OutfitActionResult.BlockedByRlva -> {
+                                blockedSlots += TryOnBlockedSlot(
+                                    slotLabel = slotLabel,
+                                    reason = detachResult.reason ?: "Detaching is restricted by RLVa",
+                                    pointId = livePoint.takeIf { it > 0 },
+                                )
+                            }
+
+                            else -> Unit
+                        }
+                    }
+                }
+
+                val cofSyncOk = if (cofId != null && detachedItemIds.isNotEmpty()) {
+                    cofCoordinator.removeLinksMatching(cofId, detachedItemIds)
+                } else {
+                    true
+                }
+
+                CrowdDietDetachBatchResult(
+                    detachedItemIds = detachedItemIds,
+                    detachedLocalIds = detachedLocalIds,
+                    blockedSlots = blockedSlots,
+                    failureMessage = if (!cofSyncOk) {
+                        "Failed to update Current Outfit folder while shedding attachments."
+                    } else {
+                        null
+                    },
+                    failureReason = if (!cofSyncOk) {
+                        TryOnRevertFailureReason.COF_SYNC_FAILED
+                    } else {
+                        null
+                    },
+                )
+            }
+        }
+    }
+
+    /**
      * Revert the resident's appearance back to [snapshot] in a single serialized mutation.
      *
      * Every attachment detach and re-attach is gated per slot by [attachmentRlvaGate], every
@@ -274,8 +455,14 @@ internal class ViewerSessionShapeAppearanceHandler(
      * layer-order updates run inside [cofCoordinator]'s mutex. Unlocked slots are restored even
      * when one or more slots are blocked by RLVa, and every blocked slot is returned in
      * [TryOnRevertResult.blockedSlots].
+     *
+     * When [onlyRestoreAttachmentIds] is non-null (used by Crowd Diet), only the listed baseline
+     * attachments are restored without detaching unrelated attachments or overwriting wearables.
      */
-    suspend fun revertToTryOnSnapshotResult(snapshot: TryOnOutfitSnapshot): TryOnRevertResult {
+    suspend fun revertToTryOnSnapshotResult(
+        snapshot: TryOnOutfitSnapshot,
+        onlyRestoreAttachmentIds: Set<UUID>? = null,
+    ): TryOnRevertResult {
         with(session) {
             if (!isConnectedForOutfitAction()) {
                 val msg = "Not connected to Second Life"
@@ -285,18 +472,21 @@ internal class ViewerSessionShapeAppearanceHandler(
                     failureReason = TryOnRevertFailureReason.NOT_CONNECTED,
                 )
             }
+            val attachmentsOnlyMode = onlyRestoreAttachmentIds != null
             // Batch-fetch any unloaded baseline attachment/wearable items outside the outfit mutation
             // lock so network I/O never stalls concurrent outfit operations.
             val baselineItemIds = LinkedHashSet<UUID>()
             for (itemId in snapshot.attachmentsByItemId.keys) {
-                if (itemId != Messages.NULL_UUID) {
+                if (itemId != Messages.NULL_UUID && (onlyRestoreAttachmentIds == null || itemId in onlyRestoreAttachmentIds)) {
                     val _ = baselineItemIds.add(itemId)
                 }
             }
-            for (layers in snapshot.wearablesBySlot.values) {
-                for (worn in layers) {
-                    if (worn.itemId != Messages.NULL_UUID) {
-                        val _ = baselineItemIds.add(worn.itemId)
+            if (!attachmentsOnlyMode) {
+                for (layers in snapshot.wearablesBySlot.values) {
+                    for (worn in layers) {
+                        if (worn.itemId != Messages.NULL_UUID) {
+                            val _ = baselineItemIds.add(worn.itemId)
+                        }
                     }
                 }
             }
@@ -337,7 +527,8 @@ internal class ViewerSessionShapeAppearanceHandler(
                     }
                 }
 
-                // 1. Reconcile attachments: detach added try-on items, re-attach displaced baseline items.
+                // 1. Reconcile attachments: detach added try-on items (unless attachmentsOnlyMode),
+                //    and re-attach displaced/shed baseline items.
                 val currentAttachments = TryOnOutfitSandbox.collectCurrentAttachments(
                     inventory = inv,
                     cofId = cofId,
@@ -348,45 +539,48 @@ internal class ViewerSessionShapeAppearanceHandler(
                     resolveWearableSlot = ::resolveWearableSlot,
                 )
                 val detachedTargetIds = LinkedHashSet<UUID>()
-                for ((itemId, curRec) in currentAttachments) {
-                    if (itemId in snapshot.attachmentsByItemId) continue
-                    val pointName = WornAttachmentTracker.canonicalNameForPointId(curRec.pointId).orEmpty()
-                    val gate = attachmentRlvaGate.canDetachInventoryItem(
-                        itemId = itemId,
-                        targetId = itemId,
-                        rawPointName = pointName,
-                    )
-                    if (gate is AttachmentRlvaGate.Decision.Blocked) {
-                        blockedSlots += TryOnBlockedSlot(
-                            slotLabel = curRec.pointLabel,
-                            reason = gate.reason,
-                            pointId = curRec.pointId,
+                if (!attachmentsOnlyMode) {
+                    for ((itemId, curRec) in currentAttachments) {
+                        if (itemId in snapshot.attachmentsByItemId) continue
+                        val pointName = WornAttachmentTracker.canonicalNameForPointId(curRec.pointId).orEmpty()
+                        val gate = attachmentRlvaGate.canDetachInventoryItem(
+                            itemId = itemId,
+                            targetId = itemId,
+                            rawPointName = pointName,
                         )
-                        continue
-                    }
-                    val detachResult = detachInventoryItemInternal(
-                        itemId = itemId,
-                        attachmentPointName = pointName,
-                        syncCof = false,
-                        recordOptimisticCofRemoval = cofId != null,
-                    )
-                    when (detachResult) {
-                        is OutfitActionResult.Success -> detachedTargetIds += itemId
-
-                        is OutfitActionResult.BlockedByRlva -> {
+                        if (gate is AttachmentRlvaGate.Decision.Blocked) {
                             blockedSlots += TryOnBlockedSlot(
                                 slotLabel = curRec.pointLabel,
-                                reason = detachResult.reason ?: "Detaching is restricted by RLVa",
+                                reason = gate.reason,
                                 pointId = curRec.pointId,
                             )
+                            continue
                         }
+                        val detachResult = detachInventoryItemInternal(
+                            itemId = itemId,
+                            attachmentPointName = pointName,
+                            syncCof = false,
+                            recordOptimisticCofRemoval = cofId != null,
+                        )
+                        when (detachResult) {
+                            is OutfitActionResult.Success -> detachedTargetIds += itemId
 
-                        else -> Unit
+                            is OutfitActionResult.BlockedByRlva -> {
+                                blockedSlots += TryOnBlockedSlot(
+                                    slotLabel = curRec.pointLabel,
+                                    reason = detachResult.reason ?: "Detaching is restricted by RLVa",
+                                    pointId = curRec.pointId,
+                                )
+                            }
+
+                            else -> Unit
+                        }
                     }
                 }
 
                 val attachmentsToRestore = ArrayList<Pair<InventoryItem, Int>>()
                 for ((itemId, baseRec) in snapshot.attachmentsByItemId) {
+                    if (onlyRestoreAttachmentIds != null && itemId !in onlyRestoreAttachmentIds) continue
                     if (itemId in currentAttachments) continue
                     val invItem = inv.findItem(itemId)
                         ?.let { inv.resolveItem(it) }
@@ -416,84 +610,94 @@ internal class ViewerSessionShapeAppearanceHandler(
                     attachmentsToRestore += (invItem to sanitizedPt)
                 }
 
-                // 2. Reconcile wearables & BoM layer order per slot, respecting RLVa outfit locks.
+                // 2. Reconcile wearables & BoM layer order per slot (skipped in attachmentsOnlyMode).
                 val currentWearables = wornWearables.value
-                val allWearableSlots = (snapshot.wearablesBySlot.keys + currentWearables.keys).sortedBy { it.code }
                 val desiredWearables = LinkedHashMap<WearableType, List<WornWearable>>()
                 val restoredWearableSlots = HashSet<WearableType>()
                 val removedWearableTargetIds = LinkedHashSet<UUID>()
                 val wearableItemsToLink = ArrayList<InventoryItem>()
 
-                for (slot in allWearableSlots) {
-                    val baseLayers = snapshot.wearablesBySlot[slot].orEmpty()
-                    val curLayers = currentWearables[slot].orEmpty()
-                    val baseIds = baseLayers.map { it.itemId }
-                    val curIds = curLayers.map { it.itemId }
-                    if (baseIds == curIds) {
-                        if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
-                        continue
+                if (attachmentsOnlyMode) {
+                    for ((slot, layers) in currentWearables) {
+                        if (layers.isNotEmpty()) desiredWearables[slot] = layers
                     }
-                    val needsRemove = curIds.any { it !in baseIds }
-                    val needsWear = baseIds.any { it !in curIds }
-                    val needsReorderOnly = !needsRemove && !needsWear
-                    val removeBlocked = needsRemove && rlva.enabled && !rlva.canRemoveOutfit(slot.rlvaName)
-                    val wearBlocked = needsWear && rlva.enabled && !rlva.canAddOutfit(slot.rlvaName)
-                    val reorderBlocked = needsReorderOnly && rlva.enabled && (
-                        !rlva.canModifyOutfit() ||
-                            !rlva.canAddOutfit(slot.rlvaName) ||
-                            !rlva.canRemoveOutfit(slot.rlvaName)
-                        )
-                    if (removeBlocked || wearBlocked || reorderBlocked) {
-                        val reason = when {
-                            removeBlocked -> "Removing ${slot.label} is restricted by RLVa"
-                            wearBlocked -> "Wearing ${slot.label} is restricted by RLVa"
-                            else -> "Reordering ${slot.label} is restricted by RLVa"
-                        }
-                        blockedSlots += TryOnBlockedSlot(
-                            slotLabel = slot.label,
-                            reason = reason,
-                            wearableType = slot,
-                        )
-                        if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
-                        continue
-                    }
-                    if (baseLayers.isNotEmpty()) {
-                        val slotResolvedItems = ArrayList<InventoryItem>(baseLayers.size)
-                        var slotHasUnresolvedBaseline = false
-                        for (worn in baseLayers) {
-                            if (worn.itemId == Messages.NULL_UUID) continue
-                            val resolvedItem = inv.findItem(worn.itemId)
-                                ?.let { inv.resolveItem(it) }
-                                ?.takeUnless { it.assetType == AT_LINK }
-                            if (resolvedItem != null) {
-                                slotResolvedItems += resolvedItem
-                            } else if (worn.itemId !in existingCofTargetIds) {
-                                slotHasUnresolvedBaseline = true
-                                unresolvedItems += TryOnUnresolvedItem(
-                                    itemId = worn.itemId,
-                                    label = worn.name.ifBlank { slot.label },
-                                )
-                            }
-                        }
-                        if (slotHasUnresolvedBaseline) {
-                            // Guard COF link removal and keep current wearable state for this slot so
-                            // it does not lose its COF link silently when the baseline item cannot be
-                            // resolved for cofCoordinator.syncAddItems.
+                } else {
+                    val allWearableSlots = (snapshot.wearablesBySlot.keys + currentWearables.keys).sortedBy { it.code }
+                    for (slot in allWearableSlots) {
+                        val baseLayers = snapshot.wearablesBySlot[slot].orEmpty()
+                        val curLayers = currentWearables[slot].orEmpty()
+                        val baseIds = baseLayers.map { it.itemId }
+                        val curIds = curLayers.map { it.itemId }
+                        if (baseIds == curIds) {
                             if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
                             continue
                         }
-                        desiredWearables[slot] = baseLayers
-                        wearableItemsToLink += slotResolvedItems
-                    }
-                    for (cur in curLayers) {
-                        if (cur.itemId !in baseIds) {
-                            removedWearableTargetIds += cur.itemId
+                        val needsRemove = curIds.any { it !in baseIds }
+                        val needsWear = baseIds.any { it !in curIds }
+                        val needsReorderOnly = !needsRemove && !needsWear
+                        val removeBlocked = needsRemove && rlva.enabled && !rlva.canRemoveOutfit(slot.rlvaName)
+                        val wearBlocked = needsWear && rlva.enabled && !rlva.canAddOutfit(slot.rlvaName)
+                        val reorderBlocked = needsReorderOnly && rlva.enabled && (
+                            !rlva.canModifyOutfit() ||
+                                !rlva.canAddOutfit(slot.rlvaName) ||
+                                !rlva.canRemoveOutfit(slot.rlvaName)
+                            )
+                        if (removeBlocked || wearBlocked || reorderBlocked) {
+                            val reason = when {
+                                removeBlocked -> "Removing ${slot.label} is restricted by RLVa"
+                                wearBlocked -> "Wearing ${slot.label} is restricted by RLVa"
+                                else -> "Reordering ${slot.label} is restricted by RLVa"
+                            }
+                            blockedSlots += TryOnBlockedSlot(
+                                slotLabel = slot.label,
+                                reason = reason,
+                                wearableType = slot,
+                            )
+                            if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
+                            continue
                         }
+                        if (baseLayers.isNotEmpty()) {
+                            val slotResolvedItems = ArrayList<InventoryItem>(baseLayers.size)
+                            var slotHasUnresolvedBaseline = false
+                            for (worn in baseLayers) {
+                                if (worn.itemId == Messages.NULL_UUID) continue
+                                val resolvedItem = inv.findItem(worn.itemId)
+                                    ?.let { inv.resolveItem(it) }
+                                    ?.takeUnless { it.assetType == AT_LINK }
+                                if (resolvedItem != null) {
+                                    slotResolvedItems += resolvedItem
+                                } else if (worn.itemId !in existingCofTargetIds) {
+                                    slotHasUnresolvedBaseline = true
+                                    unresolvedItems += TryOnUnresolvedItem(
+                                        itemId = worn.itemId,
+                                        label = worn.name.ifBlank { slot.label },
+                                    )
+                                }
+                            }
+                            if (slotHasUnresolvedBaseline) {
+                                // Guard COF link removal and keep current wearable state for this slot so
+                                // it does not lose its COF link silently when the baseline item cannot be
+                                // resolved for cofCoordinator.syncAddItems.
+                                if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
+                                continue
+                            }
+                            desiredWearables[slot] = baseLayers
+                            wearableItemsToLink += slotResolvedItems
+                        }
+                        for (cur in curLayers) {
+                            if (cur.itemId !in baseIds) {
+                                removedWearableTargetIds += cur.itemId
+                            }
+                        }
+                        restoredWearableSlots += slot
                     }
-                    restoredWearableSlots += slot
                 }
 
-                val baselineDescriptions = TryOnOutfitSandbox.resolveBaselineWearableDescriptions(snapshot)
+                val baselineDescriptions = if (attachmentsOnlyMode) {
+                    emptyMap()
+                } else {
+                    TryOnOutfitSandbox.resolveBaselineWearableDescriptions(snapshot)
+                }
                 val initialLayerPlan = WearableLayerOrderPlanner.plan(desiredWearables)
                 var stackableOrderDescriptions = LinkedHashMap<UUID, String>(baselineDescriptions).apply {
                     putAll(initialLayerPlan.descriptionsByTargetId)
@@ -501,19 +705,23 @@ internal class ViewerSessionShapeAppearanceHandler(
                 var committedStackableOrder = initialLayerPlan.orderedTargetIdsBySlot
                 val restoredAttachmentItems = ArrayList<InventoryItem>()
                 val optimisticCofAddIds = LinkedHashSet<UUID>()
-                val baseOutfitFolderForCof = snapshot.baseOutfitFolderId?.let { id ->
-                    inv.folders[id]?.takeUnless {
-                        inv.isLibraryFolder(it.id) ||
-                            inv.isCurrentOutfitFolder(it.id) ||
-                            it.typeDefault == 14 ||
-                            it.id == inv.trashFolderId() ||
-                            inv.isFolderInTrash(it.id)
-                    }
-                }
-                val baseOutfitUpdate = if (baseOutfitFolderForCof != null) {
-                    CofSyncCoordinator.BaseOutfitUpdate.Replace(baseOutfitFolderForCof)
+                val baseOutfitUpdate = if (attachmentsOnlyMode) {
+                    CofSyncCoordinator.BaseOutfitUpdate.Preserve
                 } else {
-                    CofSyncCoordinator.BaseOutfitUpdate.Clear
+                    val baseOutfitFolderForCof = snapshot.baseOutfitFolderId?.let { id ->
+                        inv.folders[id]?.takeUnless {
+                            inv.isLibraryFolder(it.id) ||
+                                inv.isCurrentOutfitFolder(it.id) ||
+                                it.typeDefault == 14 ||
+                                it.id == inv.trashFolderId() ||
+                                inv.isFolderInTrash(it.id)
+                        }
+                    }
+                    if (baseOutfitFolderForCof != null) {
+                        CofSyncCoordinator.BaseOutfitUpdate.Replace(baseOutfitFolderForCof)
+                    } else {
+                        CofSyncCoordinator.BaseOutfitUpdate.Clear
+                    }
                 }
 
                 val cofSyncOk = try {
@@ -1402,6 +1610,8 @@ internal class ViewerSessionShapeAppearanceHandler(
         name: String,
         description: String,
         nextOwnerMask: Long = WearablePermissions.PERM_DEFAULT_NEXT_OWNER,
+        groupMask: Long? = null,
+        everyoneMask: Long? = null,
     ): InventoryItem {
         with(session) {
             val c = circuit ?: throw java.io.IOException("Not connected to simulator.")
@@ -1417,6 +1627,8 @@ internal class ViewerSessionShapeAppearanceHandler(
                 name = cleanName,
                 description = cleanDesc,
                 nextOwnerMask = nextOwnerMask and 0xFFFFFFFFL,
+                groupMask = groupMask?.and(0xFFFFFFFFL),
+                everyoneMask = everyoneMask?.and(0xFFFFFFFFL),
                 recordSyntheticItemId = false,
                 rejectNullItemId = true,
             )
@@ -1512,6 +1724,8 @@ internal class ViewerSessionShapeAppearanceHandler(
                 name = cleanName,
                 description = cleanDesc,
                 nextOwnerMask = resolvedNextOwnerMask,
+                groupMask = resolvedGroupMask,
+                everyoneMask = resolvedEveryoneMask,
             )
             val itemToBind = createdItem.copy(
                 parentId = createdItem.parentId.takeUnless { it == Messages.NULL_UUID } ?: targetFolder,
@@ -1521,6 +1735,8 @@ internal class ViewerSessionShapeAppearanceHandler(
                 invType = 18,
                 flags = if (createdItem.flags != 0) createdItem.flags else wearableTypeCode,
                 nextOwnerMask = resolvedNextOwnerMask and 0xFFFFFFFFL,
+                groupMask = resolvedGroupMask and 0xFFFFFFFFL,
+                everyoneMask = resolvedEveryoneMask and 0xFFFFFFFFL,
             )
             val expectedDirGen = assetDiskCache?.dirGeneration()
             val (confirmedAssetId, _) = uploadWearableAsset(itemToBind, payload)
