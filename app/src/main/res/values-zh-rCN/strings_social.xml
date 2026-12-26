@@ -1645,13 +1645,6 @@
     <string name="social_voice_captions_model_download_low_storage">可用存储空间不足，无法下载此离线语言包。</string>
     <string name="social_voice_captions_model_download_metered">计费网络下已启用仅通过 Wi-Fi 下载。</string>
     <string name="social_voice_captions_model_download_title">需要离线语言包（%1$s → %2$s，约 %3$d MB）</string>
-    <string name="social_voice_captions_move_down">向下移动字幕</string>
-    <string name="social_voice_captions_move_up">向上移动字幕</string>
-    <string name="social_voice_captions_position_bottom">底部位置</string>
-    <string name="social_voice_captions_position_default">默认位置</string>
-    <string name="social_voice_captions_position_middle">中间位置</string>
-    <string name="social_voice_captions_position_top">顶部位置</string>
-    <string name="social_voice_captions_reset_position">重置字幕位置</string>
     <string name="social_voice_captions_save_action">保存文字记录</string>
     <string name="social_voice_captions_save_cd">保存语音文字记录</string>
     <string name="social_voice_captions_save_failed">无法保存文字记录</string>

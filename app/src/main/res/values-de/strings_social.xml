@@ -1716,13 +1716,6 @@
     <string name="social_voice_captions_model_download_low_storage">Nicht genügend freier Speicherplatz für dieses Offline-Sprachpaket.</string>
     <string name="social_voice_captions_model_download_metered">Nur-WLAN-Downloads sind bei einer getakteten Verbindung aktiv.</string>
     <string name="social_voice_captions_model_download_title">Offline-Sprachpaket erforderlich (%1$s → %2$s, ~%3$d MB)</string>
-    <string name="social_voice_captions_move_down">Untertitel nach unten verschieben</string>
-    <string name="social_voice_captions_move_up">Untertitel nach oben verschieben</string>
-    <string name="social_voice_captions_position_bottom">Untere Position</string>
-    <string name="social_voice_captions_position_default">Standardposition</string>
-    <string name="social_voice_captions_position_middle">Mittlere Position</string>
-    <string name="social_voice_captions_position_top">Obere Position</string>
-    <string name="social_voice_captions_reset_position">Untertitel-Position zurücksetzen</string>
     <string name="social_voice_captions_save_action">Transkript speichern</string>
     <string name="social_voice_captions_save_cd">Sprachtranskript speichern</string>
     <string name="social_voice_captions_save_failed">Transkript konnte nicht gespeichert werden</string>

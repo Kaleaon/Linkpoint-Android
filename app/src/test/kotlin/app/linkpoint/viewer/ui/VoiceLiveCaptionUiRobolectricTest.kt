@@ -426,15 +426,9 @@ class VoiceLiveCaptionUiRobolectricTest {
         val initialY = overlay.fetchSemanticsNode().positionInRoot.y
         val customActions = overlay.fetchSemanticsNode().config
             .getOrElse(SemanticsActions.CustomActions) { emptyList() }
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val retiredLabels = listOf(
-            context.getString(R.string.social_voice_captions_move_up),
-            context.getString(R.string.social_voice_captions_move_down),
-            context.getString(R.string.social_voice_captions_reset_position),
-        )
         assertTrue(
             "Retired caption move/reset custom actions must not be exposed: $customActions",
-            customActions.none { it.label in retiredLabels },
+            customActions.isEmpty(),
         )
         assertEquals(initialY, overlay.fetchSemanticsNode().positionInRoot.y, 1f)
     }
@@ -635,7 +629,6 @@ class VoiceLiveCaptionUiRobolectricTest {
     fun captionOverlayRetiresLegacyVerticalDragAndPositionDetentButton() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val density = context.resources.displayMetrics.density
-        var persistedFractionCalls = 0
         var lastReportedOffsetPx: Int? = null
 
         composeRule.setContent {
@@ -650,7 +643,6 @@ class VoiceLiveCaptionUiRobolectricTest {
                         onCopyTranscript = {},
                         onSaveTranscript = {},
                         onHideCaptions = {},
-                        onVerticalOffsetFractionChange = { persistedFractionCalls++ },
                         onOffsetYPxChanged = { lastReportedOffsetPx = it },
                     )
                 }
@@ -670,7 +662,6 @@ class VoiceLiveCaptionUiRobolectricTest {
         composeRule.waitForIdle()
         val afterDragY = overlay.fetchSemanticsNode().positionInRoot.y
         assertEquals(initialY, afterDragY, 1f)
-        assertEquals(0, persistedFractionCalls)
         assertEquals(0, lastReportedOffsetPx)
     }
 
