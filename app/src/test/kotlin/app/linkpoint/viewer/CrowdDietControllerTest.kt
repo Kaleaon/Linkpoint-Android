@@ -1,0 +1,331 @@
+package app.linkpoint.viewer
+
+import app.linkpoint.core.CrowdDietDetachBatchResult
+import app.linkpoint.core.CrowdDietDetachTarget
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TryOnBlockedSlot
+import app.linkpoint.core.TryOnOutfitSnapshot
+import app.linkpoint.core.TryOnRevertResult
+import app.linkpoint.core.model.AttachmentResourcesReport
+import app.linkpoint.core.model.AttachmentScriptEntry
+import app.linkpoint.core.model.ScriptResourceSummary
+import app.linkpoint.core.net.MapBlockInfo
+import app.linkpoint.core.scene.AttachmentComplexity
+import app.linkpoint.core.scene.AvatarComplexityReport
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class CrowdDietControllerTest {
+
+    private companion object {
+        const val POINT_SKULL = 2
+        const val POINT_SPINE = 9
+        const val POINT_NECK = 39
+        const val POINT_HUD_CENTER = 35
+    }
+
+    private class FakeCrowdDietGateway : CrowdDietGateway {
+        var connected = true
+        var tryOnActive = false
+        val rlvaBlockedItemIds = mutableSetOf<UUID>()
+        var currentComplexity: AvatarComplexityReport? = null
+        var capturedSnapshots = 0
+        var lastShedTargets: List<CrowdDietDetachTarget> = emptyList()
+        var lastRestoreSnapshot: TryOnOutfitSnapshot? = null
+        var lastRestoreAttachmentIds: Set<UUID>? = null
+        var nextShedResult: ((List<CrowdDietDetachTarget>) -> CrowdDietDetachBatchResult)? = null
+        var nextRestoreResult: TryOnRevertResult = TryOnRevertResult(restoredAttachmentCount = 1)
+
+        override fun isConnected(): Boolean = connected
+
+        override fun isTryOnSessionActive(): Boolean = tryOnActive
+
+        override fun captureSnapshot(complexityReport: AvatarComplexityReport?): TryOnOutfitSnapshot {
+            capturedSnapshots++
+            return TryOnOutfitSnapshot(
+                capturedAtMs = 1_000L * capturedSnapshots,
+                baseOutfitFolderId = null,
+                cofTargetIds = emptySet(),
+                wearableOrderDescriptions = emptyMap(),
+                wearablesBySlot = emptyMap(),
+                attachmentsByItemId = emptyMap(),
+                totalArcScore = complexityReport?.score,
+            )
+        }
+
+        override fun resolveComplexity(): AvatarComplexityReport? = currentComplexity
+
+        override fun isDetachBlockedByRlva(itemId: UUID?, localId: Long?, pointId: Int): String? = if (itemId != null && itemId in rlvaBlockedItemIds) "RLVa @detach=n" else null
+
+        override suspend fun shedAttachments(targets: List<CrowdDietDetachTarget>): CrowdDietDetachBatchResult {
+            lastShedTargets = targets
+            return nextShedResult?.invoke(targets) ?: CrowdDietDetachBatchResult(
+                detachedItemIds = targets.mapNotNull { it.itemId }.toSet(),
+                detachedLocalIds = targets.mapNotNull { it.localId }.toSet(),
+            )
+        }
+
+        override suspend fun restoreShedAttachments(
+            snapshot: TryOnOutfitSnapshot,
+            shedItemIds: Set<UUID>,
+        ): TryOnRevertResult {
+            lastRestoreSnapshot = snapshot
+            lastRestoreAttachmentIds = shedItemIds
+            return nextRestoreResult
+        }
+    }
+
+    private fun sampleComplexityReport(
+        wingsId: UUID = UUID.fromString("11111111-0000-4000-8000-000000000001"),
+        hairId: UUID = UUID.fromString("11111111-0000-4000-8000-000000000002"),
+        collarId: UUID = UUID.fromString("11111111-0000-4000-8000-000000000003"),
+        hudId: UUID = UUID.fromString("11111111-0000-4000-8000-000000000004"),
+    ): AvatarComplexityReport = AvatarComplexityReport(
+        avatarId = UUID.fromString("00000000-0000-4000-8000-000000000001"),
+        localId = 100L,
+        score = 135_000,
+        attachmentCount = 4,
+        triangleEstimate = 80_000,
+        isJellyDoll = false,
+        attachments = listOf(
+            AttachmentComplexity(
+                localId = 1L,
+                fullId = wingsId,
+                attachItemId = wingsId,
+                attachmentPoint = POINT_SPINE,
+                displayName = "Feathered Wings",
+                score = 45_000,
+                triangleEstimate = 40_000,
+                isMesh = true,
+            ),
+            AttachmentComplexity(
+                localId = 2L,
+                fullId = hairId,
+                attachItemId = hairId,
+                attachmentPoint = POINT_SKULL,
+                displayName = "Flexi Hair",
+                score = 35_000,
+                triangleEstimate = 25_000,
+                isMesh = true,
+            ),
+            AttachmentComplexity(
+                localId = 3L,
+                fullId = collarId,
+                attachItemId = collarId,
+                attachmentPoint = POINT_NECK,
+                displayName = "RLVa Collar",
+                score = 25_000,
+                triangleEstimate = 10_000,
+                isMesh = true,
+            ),
+            AttachmentComplexity(
+                localId = 4L,
+                fullId = hudId,
+                attachItemId = hudId,
+                attachmentPoint = POINT_HUD_CENTER,
+                displayName = "Mesh Body HUD",
+                score = 20_000,
+                triangleEstimate = 5_000,
+                isMesh = false,
+            ),
+        ),
+    )
+
+    private fun sampleScriptReport(
+        wingsId: UUID = UUID.fromString("11111111-0000-4000-8000-000000000001"),
+        hairId: UUID = UUID.fromString("11111111-0000-4000-8000-000000000002"),
+        hudId: UUID = UUID.fromString("11111111-0000-4000-8000-000000000004"),
+    ): AttachmentResourcesReport = AttachmentResourcesReport(
+        summary = ScriptResourceSummary(
+            usedMemoryBytes = 4_200_000L,
+            availableMemoryBytes = 10_000_000L,
+            usedUrls = 4,
+            availableUrls = 20,
+        ),
+        attachments = listOf(
+            AttachmentScriptEntry(
+                objectId = hairId,
+                name = "Flexi Hair",
+                attachmentPoint = "Skull",
+                memoryBytes = 2_400_000L,
+                urls = 2,
+            ),
+            AttachmentScriptEntry(
+                objectId = wingsId,
+                name = "Feathered Wings",
+                attachmentPoint = "Spine",
+                memoryBytes = 600_000L,
+                urls = 1,
+            ),
+            AttachmentScriptEntry(
+                objectId = hudId,
+                name = "Mesh Body HUD",
+                attachmentPoint = "HUD Center",
+                memoryBytes = 1_200_000L,
+                urls = 1,
+            ),
+        ),
+    )
+
+    @Test
+    fun plannerExcludesHudsAndRlvaLocksAndRanksByPreset() {
+        val wingsId = UUID.fromString("11111111-0000-4000-8000-000000000001")
+        val hairId = UUID.fromString("11111111-0000-4000-8000-000000000002")
+        val collarId = UUID.fromString("11111111-0000-4000-8000-000000000003")
+        val hudId = UUID.fromString("11111111-0000-4000-8000-000000000004")
+
+        val complexity = sampleComplexityReport(wingsId, hairId, collarId, hudId)
+        val scripts = sampleScriptReport(wingsId, hairId, hudId)
+
+        val arcPlan = CrowdDietPlanner.buildPlan(
+            preset = CrowdDietPreset.UNDER_80K_ARC,
+            complexityReport = complexity,
+            scriptReport = scripts,
+            isDetachBlockedByRlva = { itemId, _, _ -> if (itemId == collarId) "Locked" else null },
+        )
+        assertTrue(arcPlan.exceedsCrowdThreshold)
+        assertEquals(listOf(wingsId, hairId), arcPlan.candidatesToShed.map { it.itemId })
+        assertEquals(listOf(collarId), arcPlan.lockedCandidates.map { it.itemId })
+        assertFalse("HUD must never be selected for auto-shed", arcPlan.candidatesToShed.any { it.itemId == hudId })
+        assertEquals(55_000, arcPlan.projectedArc)
+
+        val scriptsPlan = CrowdDietPlanner.buildPlan(
+            preset = CrowdDietPreset.TRIM_HEAVY_SCRIPTS,
+            complexityReport = complexity,
+            scriptReport = scripts,
+            isDetachBlockedByRlva = { itemId, _, _ -> if (itemId == collarId) "Locked" else null },
+        )
+        assertTrue(scriptsPlan.exceedsCrowdThreshold)
+        assertEquals(hairId, scriptsPlan.candidatesToShed.first().itemId)
+        assertFalse("HUD must never be selected for script trim", scriptsPlan.candidatesToShed.any { it.itemId == hudId })
+    }
+
+    @Test
+    fun controllerStartRestorePartialRlvaAndClearLifecycle() = runTest {
+        val wingsId = UUID.fromString("11111111-0000-4000-8000-000000000001")
+        val hairId = UUID.fromString("11111111-0000-4000-8000-000000000002")
+        val collarId = UUID.fromString("11111111-0000-4000-8000-000000000003")
+
+        val gateway = FakeCrowdDietGateway().apply {
+            rlvaBlockedItemIds += collarId
+        }
+        val controller = CrowdDietController(gateway)
+        val complexity = sampleComplexityReport(wingsId, hairId, collarId)
+        val scripts = sampleScriptReport(wingsId, hairId)
+
+        // Blocked while Try-On demo session is active.
+        gateway.tryOnActive = true
+        val blockedResult = controller.startCrowdDiet(CrowdDietPreset.UNDER_80K_ARC, complexity, scripts)
+        assertFalse(blockedResult.started)
+        assertTrue(blockedResult.blockedByTryOn)
+        assertFalse(controller.state.value.active)
+        assertEquals(0, gateway.capturedSnapshots)
+
+        // Normal start succeeds and captures in-memory baseline snapshot.
+        gateway.tryOnActive = false
+        val started = controller.startCrowdDiet(CrowdDietPreset.UNDER_80K_ARC, complexity, scripts)
+        assertTrue(started.started)
+        assertEquals(2, started.shedCount)
+        assertEquals(80_000, started.estimatedArcSaved)
+        assertTrue(controller.state.value.active)
+        assertEquals(setOf(wingsId, hairId), controller.state.value.shedItemIds)
+        assertNotNull(controller.state.value.baseline)
+
+        // Partial RLVa block on restore keeps Crowd Diet active so user can retry.
+        gateway.nextRestoreResult = TryOnRevertResult(
+            restoredAttachmentCount = 1,
+            blockedSlots = listOf(TryOnBlockedSlot(slotLabel = "Spine", reason = "RLVa @attach=n")),
+        )
+        val partialRestore = controller.restoreOutfit()
+        assertFalse(partialRestore.isFullRevert)
+        assertEquals(setOf(wingsId, hairId), gateway.lastRestoreAttachmentIds)
+        assertTrue(
+            "Partial RLVa block must keep Crowd Diet active so user can retry",
+            controller.state.value.active,
+        )
+        assertTrue(controller.state.value.lastNoticeIsError)
+
+        // Full restore clears active state and baseline.
+        gateway.nextRestoreResult = TryOnRevertResult(restoredAttachmentCount = 2)
+        val fullRestore = controller.restoreOutfit()
+        assertTrue(fullRestore.isFullRevert)
+        assertFalse(controller.state.value.active)
+        assertNull(controller.state.value.baseline)
+        assertTrue(controller.state.value.shedItems.isEmpty())
+
+        // Re-start and verify disconnect clear() resets in-memory state cleanly.
+        val _ = controller.startCrowdDiet(CrowdDietPreset.UNDER_80K_ARC, complexity, scripts)
+        assertTrue(controller.state.value.active)
+        controller.clear()
+        assertFalse(controller.state.value.active)
+        assertNull(controller.state.value.baseline)
+        assertTrue(controller.state.value.shedItems.isEmpty())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun safeArrivalRunsCrowdDietBeforeExecutingTeleportWhenOptedIn() = runTest {
+        val events = mutableListOf<String>()
+        val coordinator = PreTeleportReadinessCoordinator(
+            scope = this,
+            currentRegionProvider = { null },
+            deviceTierProvider = { DeviceTier.STANDARD },
+            mapBlocksProvider = { emptyMap() },
+            mapBlocksFetchedAtMsProvider = { 0L },
+            probeByGridCoords = { _, _, _ -> null },
+            probeByRegionName = { name, _ ->
+                MapBlockInfo(
+                    x = 1000,
+                    y = 1000,
+                    name = name,
+                    access = 13,
+                    regionFlags = 0,
+                    waterHeight = 20,
+                    agents = 52,
+                    mapImageId = UUID.randomUUID(),
+                )
+            },
+            onArmSafeArrival = { events += "arm_safe_arrival" },
+            onDeferHopStop = {},
+            onBeforeSafeArrivalTeleport = { enableCrowdDiet ->
+                if (enableCrowdDiet) {
+                    events += "crowd_diet_shed"
+                }
+            },
+        )
+
+        coordinator.requestTeleport(
+            PreTeleportRequest(
+                displayTitle = "Music Fest Arena",
+                regionName = "Music Fest Arena",
+                x = 128,
+                y = 128,
+                z = 25,
+                origin = PreTeleportOrigin.TELEPORT_SCREEN,
+                executeTeleport = { events += "teleport" },
+            ),
+        )
+        advanceUntilIdle()
+        assertNotNull("Crowded region should surface readiness prompt", coordinator.pendingPrompt.value)
+
+        coordinator.confirmSafeArrival(enableCrowdDiet = true)
+        advanceUntilIdle()
+
+        val shedIndex = events.indexOf("crowd_diet_shed")
+        val teleportIndex = events.indexOf("teleport")
+        assertTrue("Crowd Diet shed must run when opted in", shedIndex >= 0)
+        assertTrue("Teleport must execute", teleportIndex >= 0)
+        assertTrue(
+            "Crowd Diet shedding must complete before teleport executes: $events",
+            shedIndex < teleportIndex,
+        )
+    }
+}

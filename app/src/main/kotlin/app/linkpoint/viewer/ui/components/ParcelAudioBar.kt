@@ -504,6 +504,7 @@ fun ParcelAudioBarContent(
             colorScheme = cs,
             containerColor = baseContainerColor,
             chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+            includeCyberpunkCornerTicks = true,
         )
     }
 

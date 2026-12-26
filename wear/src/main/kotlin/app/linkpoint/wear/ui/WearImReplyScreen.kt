@@ -23,10 +23,8 @@ import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.items
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TitleCard
@@ -100,7 +98,7 @@ internal fun WearImReplyScreen(
             }
         } else {
             items(threads, key = { it.peerId }) { thread ->
-                TitleCard(
+                WearAudioTitleCard(
                     onClick = { onSelectThread(thread.peerId) },
                     enabled = !isSending,
                     colors = CardDefaults.cardColors(
@@ -136,7 +134,7 @@ internal fun WearImReplyScreen(
         }
 
         item {
-            CompactButton(
+            WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {
@@ -242,7 +240,7 @@ internal fun WearImThreadScreen(
 
             item {
                 val prompt = stringResource(R.string.wear_im_reply_prompt, selectedThread.peerName)
-                Button(
+                WearAudioButton(
                     onClick = {
                         dictateUnavailable = false
                         val launched = runCatching {
@@ -279,7 +277,7 @@ internal fun WearImThreadScreen(
             }
 
             items(cannedReplies) { replyText ->
-                Button(
+                WearAudioButton(
                     onClick = {
                         onSendReply(
                             WearCommand.SendImReply(
@@ -317,7 +315,7 @@ internal fun WearImThreadScreen(
         }
 
         item {
-            CompactButton(
+            WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {
