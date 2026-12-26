@@ -1196,27 +1196,15 @@ internal fun Main(
     }
 
     val handleShellBubbleKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
-        val gating = DesktopShortcutGatingState(
+        dispatchRootBubbleKeyEvent(
+            keyEvent = keyEvent,
             textInputFocused = host.worldInput.textInputFocused,
             hasOpenShellModal = hasOpenModalState.value,
             hasOpenWorldOverlay = host.worldInput.overlayOpen,
+            isDesktopModeEnabled = isDesktopMenuBarActive(),
+            performUiAudio = currentPerformUiAudio,
+            onActivateMenuBar = { desktopMenuBarActivationNonce++ },
         )
-        if (shouldActivateDesktopMenuBarOnBubbleKeyEvent(
-                key = keyEvent.key,
-                type = keyEvent.type,
-                isCtrlPressed = keyEvent.isCtrlPressed,
-                isShiftPressed = keyEvent.isShiftPressed,
-                isAltPressed = keyEvent.isAltPressed,
-                gating = gating,
-                isDesktopModeEnabled = isDesktopMenuBarActive(),
-            )
-        ) {
-            currentPerformUiAudio(UiInteractionSound.SELECTION_TICK)
-            desktopMenuBarActivationNonce++
-            true
-        } else {
-            false
-        }
     }
 
     // movableContentOf preserves each screen's internal state — and keeps WorldScreen's

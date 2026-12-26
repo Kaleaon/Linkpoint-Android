@@ -115,69 +115,35 @@ data class KeyChord(
 
         fun keyCodeLabel(code: Int): String = when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> "Up"
-
             KeyEvent.KEYCODE_DPAD_DOWN -> "Down"
-
             KeyEvent.KEYCODE_DPAD_LEFT -> "Left"
-
             KeyEvent.KEYCODE_DPAD_RIGHT -> "Right"
-
             KeyEvent.KEYCODE_DPAD_CENTER -> "Center"
-
             KeyEvent.KEYCODE_PAGE_UP -> "PgUp"
-
             KeyEvent.KEYCODE_PAGE_DOWN -> "PgDn"
-
             KeyEvent.KEYCODE_MOVE_HOME -> "Home"
-
             KeyEvent.KEYCODE_ESCAPE -> "Esc"
-
             KeyEvent.KEYCODE_SPACE -> "Space"
-
             KeyEvent.KEYCODE_ENTER -> "Enter"
-
             KeyEvent.KEYCODE_TAB -> "Tab"
-
             KeyEvent.KEYCODE_EQUALS -> "="
-
             KeyEvent.KEYCODE_MINUS -> "-"
-
             KeyEvent.KEYCODE_SLASH -> "/"
-
             in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z -> ('A' + (code - KeyEvent.KEYCODE_A)).toString()
-
             in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 -> ('0' + (code - KeyEvent.KEYCODE_0)).toString()
-
-            in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 -> "F${code - KeyEvent.KEYCODE_F1 + 1}"
-
             KeyEvent.KEYCODE_BUTTON_A -> "A"
-
             KeyEvent.KEYCODE_BUTTON_B -> "B"
-
             KeyEvent.KEYCODE_BUTTON_X -> "X"
-
             KeyEvent.KEYCODE_BUTTON_Y -> "Y"
-
             KeyEvent.KEYCODE_BUTTON_L1 -> "L1 / LB"
-
             KeyEvent.KEYCODE_BUTTON_R1 -> "R1 / RB"
-
             KeyEvent.KEYCODE_BUTTON_L2 -> "L2 / LT"
-
             KeyEvent.KEYCODE_BUTTON_R2 -> "R2 / RT"
-
             KeyEvent.KEYCODE_BUTTON_THUMBL -> "L3"
-
             KeyEvent.KEYCODE_BUTTON_THUMBR -> "R3"
-
             KeyEvent.KEYCODE_BUTTON_START -> "Start"
-
             KeyEvent.KEYCODE_BUTTON_SELECT -> "Select"
-
-            else -> {
-                val raw = runCatching { KeyEvent.keyCodeToString(code) }.getOrDefault("KEY_$code")
-                raw.removePrefix("KEYCODE_").replace('_', ' ')
-            }
+            else -> formatFunctionOrFallbackKeyCodeLabel(code)
         }
 
         fun gamepadButtonLabel(code: Int): String = when (code) {

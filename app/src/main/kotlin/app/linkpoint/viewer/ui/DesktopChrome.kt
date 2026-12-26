@@ -63,7 +63,6 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -801,9 +800,7 @@ internal fun DesktopMenuButtonsRow(
     Row(
         modifier = modifier
             .horizontalScroll(rememberScrollState())
-            .onFocusChanged { focusState ->
-                menuBarHasFocus = focusState.hasFocus
-            }
+            .onFocusChanged { menuBarHasFocus = it.hasFocus }
             .onPreviewKeyEvent { keyEvent ->
                 if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                 val result = DesktopMenuNavigationReducer.onKeyDown(
@@ -941,15 +938,8 @@ internal fun DesktopMenuButtonsRow(
                         )
                         .onPreviewKeyEvent { keyEvent ->
                             if (keyEvent.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                            if (keyEvent.key == Key.F10 &&
-                                !keyEvent.isCtrlPressed &&
-                                !keyEvent.isShiftPressed &&
-                                !keyEvent.isAltPressed
-                            ) {
-                                navState = DesktopMenuNavigationReducer.closeMenu(
-                                    navState,
-                                    restoreFocus = false,
-                                )
+                            if (keyEvent.isUnmodifiedF10KeyDown()) {
+                                navState = DesktopMenuNavigationReducer.closeMenu(navState, restoreFocus = false)
                                 performUiAudio(UiInteractionSound.DRAWER_CLOSE)
                                 desktopChrome.onReleaseMenuFocus()
                                 return@onPreviewKeyEvent true

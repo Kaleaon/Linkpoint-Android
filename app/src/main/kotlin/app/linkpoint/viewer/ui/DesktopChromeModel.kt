@@ -5,6 +5,11 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpLayoutState
@@ -798,6 +803,43 @@ internal fun shouldActivateDesktopMenuBarOnBubbleKeyEvent(
     !isAltPressed &&
     !gating.textInputFocused &&
     !gating.hasBlockingOverlay
+
+internal fun KeyEvent.isUnmodifiedF10KeyDown(): Boolean = type == KeyEventType.KeyDown &&
+    key == Key.F10 &&
+    !isCtrlPressed &&
+    !isShiftPressed &&
+    !isAltPressed
+
+internal fun dispatchRootBubbleKeyEvent(
+    keyEvent: KeyEvent,
+    textInputFocused: Boolean,
+    hasOpenShellModal: Boolean,
+    hasOpenWorldOverlay: Boolean,
+    isDesktopModeEnabled: Boolean,
+    performUiAudio: (UiInteractionSound) -> Unit,
+    onActivateMenuBar: () -> Unit,
+): Boolean {
+    val gating = DesktopShortcutGatingState(
+        textInputFocused = textInputFocused,
+        hasOpenShellModal = hasOpenShellModal,
+        hasOpenWorldOverlay = hasOpenWorldOverlay,
+    )
+    if (!shouldActivateDesktopMenuBarOnBubbleKeyEvent(
+            key = keyEvent.key,
+            type = keyEvent.type,
+            isCtrlPressed = keyEvent.isCtrlPressed,
+            isShiftPressed = keyEvent.isShiftPressed,
+            isAltPressed = keyEvent.isAltPressed,
+            gating = gating,
+            isDesktopModeEnabled = isDesktopModeEnabled,
+        )
+    ) {
+        return false
+    }
+    performUiAudio(UiInteractionSound.SELECTION_TICK)
+    onActivateMenuBar()
+    return true
+}
 
 /**
  * Unified shell preview key-event resolver shared by `Root.kt` for persistent pane cycling
