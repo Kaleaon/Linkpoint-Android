@@ -11,6 +11,10 @@ Verifies across all files in ``.github/workflows/`` that:
 3. Every ``always()`` ccache ``actions/cache/save`` step is preceded by a
    ``check-ccache`` step and gated on
    ``steps.check-ccache.outputs.has_entries == 'true'``.
+4. Every non-Spotless ``./gradlew`` invocation that runs with Gradle
+   configuration cache enabled passes ``-Plinkpoint.enableSpotless=false``
+   (excluding intentional exemptions: ``spotlessCheck``, ``spotlessApply``,
+   ``--no-configuration-cache``, ``--stop``, and ``import-build``).
 """
 
 from __future__ import annotations
@@ -32,6 +36,11 @@ _STEP_CACHE_KEY_REF_RE = re.compile(
 _MATRIX_PIN_CLAUSE_RE = re.compile(
     r"^matrix\.([A-Za-z0-9_-]+)\s*==\s*(?:'[^']+'|\"[^\"]+\")$"
 )
+_GRADLEW_CMD_RE = re.compile(r"(?:^|[\s'\"(&|;])\./gradlew(?=$|[\s'\"])")
+_ARRAY_EXPANSION_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\[@\]\}")
+_SPOTLESS_TASK_RE = re.compile(r"(?:^|[\s'\"(=])spotless(?:Check|Apply)(?=$|[\s'\")])")
+_STOP_FLAG_RE = re.compile(r"(?:^|[\s'\"])--stop(?=$|[\s'\"|;&])")
+_NO_CONFIG_CACHE_RE = re.compile(r"(?:^|[\s'\"])--no-configuration-cache(?=$|[\s'\"|;&])")
 
 
 def _strip_gh_expr(expr: str) -> str:
@@ -333,11 +342,73 @@ def find_unguarded_always_ccache_saves(workflow_name: str, workflow: dict) -> li
     return errors
 
 
+def _extract_gradlew_invocations(run_script: str) -> list[str]:
+    unfolded = re.sub(r"\\\r?\n", " ", run_script)
+    invocations: list[str] = []
+    for raw_line in unfolded.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if _GRADLEW_CMD_RE.search(stripped):
+            invocations.append(" ".join(stripped.split()))
+    return invocations
+
+
+def _array_handles_spotless(run_script: str, array_name: str) -> bool:
+    opt_out_re = re.compile(
+        rf"\b{re.escape(array_name)}\+=\([^)]*-Plinkpoint\.enableSpotless=false"
+    )
+    return bool(opt_out_re.search(run_script))
+
+
+def find_missing_spotless_opt_outs(workflow_name: str, workflow: dict) -> list[str]:
+    jobs = workflow.get("jobs")
+    if not isinstance(jobs, dict):
+        return []
+
+    errors: list[str] = []
+    for job_id, job in jobs.items():
+        if not isinstance(job, dict):
+            continue
+        for step in job.get("steps") or []:
+            if not isinstance(step, dict):
+                continue
+            run_script = str(step.get("run") or "")
+            if "./gradlew" not in run_script:
+                continue
+            working_dir = str(step.get("working-directory") or "")
+            step_targets_import_build = (
+                "import-build" in working_dir or "import-build" in run_script
+            )
+            step_name = str(step.get("name") or "<unnamed>")
+            for invocation in _extract_gradlew_invocations(run_script):
+                if (
+                    _SPOTLESS_TASK_RE.search(invocation)
+                    or _NO_CONFIG_CACHE_RE.search(invocation)
+                    or _STOP_FLAG_RE.search(invocation)
+                    or step_targets_import_build
+                ):
+                    continue
+                if "-Plinkpoint.enableSpotless=false" in invocation:
+                    continue
+                array_vars = _ARRAY_EXPANSION_RE.findall(invocation)
+                if any(_array_handles_spotless(run_script, var) for var in array_vars):
+                    continue
+                errors.append(
+                    f"{workflow_name} (job '{job_id}', step '{step_name}'): "
+                    f"non-Spotless ./gradlew invocation must pass "
+                    f"-Plinkpoint.enableSpotless=false (or --no-configuration-cache): "
+                    f"{invocation}"
+                )
+    return errors
+
+
 def audit_workflow(workflow_name: str, workflow: dict) -> list[str]:
     return (
         find_parallel_cache_save_collisions(workflow_name, workflow)
         + find_matrix_cache_save_races(workflow_name, workflow)
         + find_unguarded_always_ccache_saves(workflow_name, workflow)
+        + find_missing_spotless_opt_outs(workflow_name, workflow)
     )
 
 
@@ -653,6 +724,168 @@ class WorkflowCacheContractsTest(unittest.TestCase):
             errors = audit_workflow_dir(Path(tmpdir))
             self.assertEqual(len(errors), 1)
             self.assertIn("bad.yml", errors[0])
+
+    def test_synthetic_missing_spotless_opt_out_fails_and_exemptions_pass(self) -> None:
+        missing_multiline_wf = {
+            "jobs": {
+                "refresh": {
+                    "steps": [
+                        {
+                            "name": "Run instrumentation",
+                            "run": (
+                                "set -euo pipefail\n"
+                                "./gradlew \\\n"
+                                "  :app:pixel6Api34AtdDebugAndroidTest \\\n"
+                                "  --dependency-verification=strict \\\n"
+                                "  --build-cache\n"
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        errors = find_missing_spotless_opt_outs("synthetic-missing.yml", missing_multiline_wf)
+        self.assertEqual(len(errors), 1)
+        self.assertIn("synthetic-missing.yml", errors[0])
+        self.assertIn("-Plinkpoint.enableSpotless=false", errors[0])
+
+        # Multi-invocation step: spotlessCheck is exempt, but a second non-Spotless
+        # invocation in the same step must still opt out.
+        mixed_step_wf = {
+            "jobs": {
+                "verify": {
+                    "steps": [
+                        {
+                            "name": "Mixed Gradle invocations",
+                            "run": (
+                                "./gradlew spotlessCheck --no-configuration-cache\n"
+                                "./gradlew :core:test --dependency-verification=strict\n"
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        mixed_errors = find_missing_spotless_opt_outs("synthetic-mixed.yml", mixed_step_wf)
+        self.assertEqual(len(mixed_errors), 1)
+        self.assertIn(":core:test", mixed_errors[0])
+
+        # Array-based invocation without -Plinkpoint.enableSpotless=false in the array must fail.
+        missing_array_wf = {
+            "jobs": {
+                "array-job": {
+                    "steps": [
+                        {
+                            "name": "Array Gradle",
+                            "run": (
+                                "GRADLE_ARGS=(:core:test)\n"
+                                './gradlew "${GRADLE_ARGS[@]}" --build-cache\n'
+                            ),
+                        }
+                    ]
+                }
+            }
+        }
+        self.assertEqual(
+            len(find_missing_spotless_opt_outs("synthetic-array-bad.yml", missing_array_wf)),
+            1,
+        )
+
+        # Safe variants and intentional exemptions must all pass.
+        safe_wf = {
+            "jobs": {
+                "safe-job": {
+                    "steps": [
+                        {
+                            "name": "Explicit opt-out",
+                            "run": (
+                                "./gradlew \\\n"
+                                "  :app:assembleDebug \\\n"
+                                "  -Plinkpoint.enableSpotless=false \\\n"
+                                "  --build-cache\n"
+                            ),
+                        },
+                        {
+                            "name": "Spotless check",
+                            "run": "./gradlew spotlessCheck -PspotlessRatchetFrom=HEAD",
+                        },
+                        {
+                            "name": "Spotless apply",
+                            "run": "./gradlew spotlessApply -Plinkpoint.enableSpotless=true",
+                        },
+                        {
+                            "name": "No config cache",
+                            "run": "./gradlew :app:assembleDebug --no-configuration-cache",
+                        },
+                        {
+                            "name": "Daemon stop hook",
+                            "run": "trap './gradlew --stop || true' EXIT\n./gradlew --stop || true\n",
+                        },
+                        {
+                            "name": "Import build",
+                            "run": (
+                                'cd "${RUNNER_TEMP}/import-build-verify/import-build"\n'
+                                "./gradlew :app:assembleDebug --build-cache\n"
+                            ),
+                        },
+                        {
+                            "name": "Conditional Spotless array",
+                            "run": (
+                                'if [ "${RUN_SPOTLESS}" = "true" ]; then\n'
+                                '  GRADLE_ARGS+=(spotlessCheck "-PspotlessRatchetFrom=HEAD")\n'
+                                "else\n"
+                                "  GRADLE_ARGS+=(-Plinkpoint.enableSpotless=false)\n"
+                                "fi\n"
+                                './gradlew "${GRADLE_ARGS[@]}" --build-cache\n'
+                            ),
+                        },
+                        {
+                            "name": "Commented out gradlew",
+                            "run": "# ./gradlew :app:assembleDebug\necho ok\n",
+                        },
+                    ]
+                }
+            }
+        }
+        self.assertEqual(find_missing_spotless_opt_outs("synthetic-safe.yml", safe_wf), [])
+
+        # Verify folded YAML scalar (>-) loaded via _load_workflows is checked accurately.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            folded_bad = Path(tmpdir) / "folded-bad.yml"
+            folded_bad.write_text(
+                "name: Folded Bad\n"
+                "on: workflow_dispatch\n"
+                "jobs:\n"
+                "  build:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - name: Build APK\n"
+                "        run: >-\n"
+                "          ./gradlew\n"
+                "          :app:assembleDebug\n"
+                "          --build-cache\n",
+                encoding="utf-8",
+            )
+            folded_errors = audit_workflow_dir(Path(tmpdir))
+            self.assertEqual(len(folded_errors), 1)
+            self.assertIn("folded-bad.yml", folded_errors[0])
+
+            folded_bad.write_text(
+                "name: Folded Good\n"
+                "on: workflow_dispatch\n"
+                "jobs:\n"
+                "  build:\n"
+                "    runs-on: ubuntu-latest\n"
+                "    steps:\n"
+                "      - name: Build APK\n"
+                "        run: >-\n"
+                "          ./gradlew\n"
+                "          :app:assembleDebug\n"
+                "          -Plinkpoint.enableSpotless=false\n"
+                "          --build-cache\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(audit_workflow_dir(Path(tmpdir)), [])
 
 
 if __name__ == "__main__":
