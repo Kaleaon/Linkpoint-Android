@@ -136,9 +136,9 @@ data class ThemedControlStateTokens(
         /** Subtle elevation lift applied to floating windows while moving or resizing. */
         val DRAG_ELEVATION_DELTA: Dp = 6.dp
 
-        private const val HIGH_CONTRAST_TEXT_FLOOR: Double = 7.0
-        private const val HIGH_CONTRAST_CHROME_FLOOR: Double = 4.5
-        private const val DISABLED_BORDER_MIN_CONTRAST: Double = 2.0
+        internal const val HIGH_CONTRAST_TEXT_FLOOR: Double = 7.0
+        internal const val HIGH_CONTRAST_CHROME_FLOOR: Double = 4.5
+        internal const val DISABLED_BORDER_MIN_CONTRAST: Double = 2.0
         private const val DROPDOWN_SELECTED_MIN_CONTRAST: Double = 1.15
 
         private fun opaqueOverSurface(color: Color, surfaceOpaque: Color): Color = if (color.alpha < 1f) {
@@ -2031,6 +2031,8 @@ internal fun resolveThemedClickableSurfaceColors(
     color: Color,
     contentColor: Color,
     border: BorderStroke?,
+    highContrast: Boolean = false,
+    surfaceColor: Color = Color.Unspecified,
 ): ThemedClickableSurfaceColors {
     if (enabled) {
         return ThemedClickableSurfaceColors(
@@ -2039,17 +2041,74 @@ internal fun resolveThemedClickableSurfaceColors(
             border = border,
         )
     }
-    val disabledAlpha = ThemedControlStateTokens.DISABLED_ALPHA
-    val dimmedContainer = if (color == Color.Transparent) {
-        Color.Transparent
+    val disabledAlpha = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
     } else {
-        color.copy(alpha = color.alpha * disabledAlpha)
+        ThemedControlStateTokens.DISABLED_ALPHA
     }
-    val dimmedContent = contentColor.copy(alpha = contentColor.alpha * disabledAlpha)
+    val disabledContentFloor = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
+    } else {
+        ColorContrast.WCAG_AA_CHROME
+    }
+    val disabledBorderFloor = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
+    } else {
+        ThemedControlStateTokens.DISABLED_BORDER_MIN_CONTRAST
+    }
+    val backdropOpaque = if (surfaceColor != Color.Unspecified) {
+        surfaceColor.copy(alpha = 1f)
+    } else {
+        Color.Unspecified
+    }
+    val dimmedContainer = when {
+        color == Color.Transparent -> Color.Transparent
+
+        backdropOpaque != Color.Unspecified -> {
+            val baseContainerOpaque = if (color.alpha < 1f) {
+                ColorContrast.blend(backdropOpaque, color, color.alpha)
+            } else {
+                color.copy(alpha = 1f)
+            }
+            ColorContrast.blend(backdropOpaque, baseContainerOpaque, disabledAlpha)
+        }
+
+        else -> color.copy(alpha = color.alpha * disabledAlpha)
+    }
+    val contrastBg = when {
+        dimmedContainer != Color.Transparent && dimmedContainer.alpha >= 1f -> dimmedContainer
+
+        dimmedContainer != Color.Transparent && backdropOpaque != Color.Unspecified ->
+            ColorContrast.blend(backdropOpaque, dimmedContainer, dimmedContainer.alpha)
+
+        backdropOpaque != Color.Unspecified -> backdropOpaque
+
+        color != Color.Transparent -> color.copy(alpha = 1f)
+
+        else -> Color.Unspecified
+    }
+    val dimmedContent = if (contrastBg != Color.Unspecified) {
+        ColorContrast.ensureMinContrast(
+            fg = ColorContrast.blend(contrastBg, contentColor.copy(alpha = 1f), disabledAlpha),
+            bg = contrastBg,
+            minRatio = disabledContentFloor,
+        )
+    } else {
+        contentColor.copy(alpha = contentColor.alpha * disabledAlpha)
+    }
     val dimmedBorder = border?.let { stroke ->
         val solidColor = (stroke.brush as? SolidColor)?.value
         if (solidColor != null) {
-            LookResolver.borderStroke(color = solidColor.copy(alpha = solidColor.alpha * disabledAlpha), width = stroke.width)
+            val resolvedBorderColor = if (contrastBg != Color.Unspecified) {
+                ColorContrast.ensureMinContrast(
+                    fg = ColorContrast.blend(contrastBg, solidColor.copy(alpha = 1f), disabledAlpha),
+                    bg = contrastBg,
+                    minRatio = disabledBorderFloor,
+                )
+            } else {
+                solidColor.copy(alpha = solidColor.alpha * disabledAlpha)
+            }
+            LookResolver.borderStroke(color = resolvedBorderColor, width = stroke.width)
         } else {
             stroke
         }

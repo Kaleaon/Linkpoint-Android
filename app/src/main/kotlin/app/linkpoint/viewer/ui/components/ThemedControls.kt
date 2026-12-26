@@ -4106,11 +4106,14 @@ fun ThemedSurface(
     } else {
         style.contentColor
     }
+    val highContrast = LocalHighContrastEnabled.current
     val resolvedTreatmentContainer = resolveThemedClickableSurfaceColors(
         enabled = enabled,
         color = style.containerColor,
         contentColor = effectiveContentColor,
         border = null,
+        highContrast = highContrast,
+        surfaceColor = cs.surface,
     ).containerColor
     val frostedSurfaceSpec = if (
         becomesFrostedHost &&
@@ -4134,6 +4137,12 @@ fun ThemedSurface(
         color = surfacePolicy.surfaceColor,
         contentColor = frostedSurfaceSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
+        highContrast = highContrast,
+        surfaceColor = if (surfacePolicy.surfaceColor == Color.Transparent && resolvedTreatmentContainer != Color.Transparent) {
+            resolvedTreatmentContainer
+        } else {
+            cs.surface
+        },
     )
     val containerContrastColor = resolveThemedContainerContrastColor(
         containerColor = style.containerColor,
@@ -5783,6 +5792,8 @@ fun ThemedClickableSurface(
     val cs = MaterialTheme.colorScheme
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
+    val highContrast = LocalHighContrastEnabled.current
+    val stateTokens = rememberThemedControlStateTokens()
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val (style, surfacePolicy) = resolveThemedSurfacePolicy(
@@ -5852,6 +5863,8 @@ fun ThemedClickableSurface(
         color = style.containerColor,
         contentColor = effectiveContentColor,
         border = null,
+        highContrast = highContrast,
+        surfaceColor = cs.surface,
     ).containerColor
     val frostedClickableSpec = if (
         !nestedInFrostedHost &&
@@ -5878,18 +5891,36 @@ fun ThemedClickableSurface(
         color = surfacePolicy.surfaceColor,
         contentColor = frostedClickableSpec?.contentColor ?: effectiveContentColor,
         border = surfacePolicy.surfaceBorder,
+        highContrast = highContrast,
+        surfaceColor = if (surfacePolicy.surfaceColor == Color.Transparent && resolvedTreatmentContainer != Color.Transparent) {
+            resolvedTreatmentContainer
+        } else {
+            cs.surface
+        },
     )
     val cornerGeometry = resolveThemedSurfaceCornerGeometry(
         shape = style.shape,
         role = role,
         layout = layout,
     )
+    val drawInteractiveBorder = !look.retroControlBevel.enabled &&
+        !look.usesRetroBevelChrome() &&
+        !look.usesSkeuomorphTactileBevel()
     val sizedModifier = modifier
         .defaultMinSize(
             minWidth = look.densityTokens.minTouchTarget,
             minHeight = look.densityTokens.minTouchTarget,
         )
         .minimumInteractiveComponentSize()
+        .themedInteractiveState(
+            interactionSource = resolvedInteractionSource,
+            enabled = enabled,
+            shape = style.shape,
+            pointerIcon = PointerIcon.Hand,
+            stateTokens = stateTokens,
+            borderWidth = look.controlBorderWidth,
+            drawBorder = drawInteractiveBorder,
+        )
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = style.shape)
 
     CompositionLocalProvider(LocalFocusRingShape provides style.shape) {

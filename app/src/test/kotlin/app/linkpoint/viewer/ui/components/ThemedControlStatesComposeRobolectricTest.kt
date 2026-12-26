@@ -30,6 +30,7 @@ import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -78,6 +79,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.CornerProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -654,17 +656,53 @@ class ThemedControlStatesComposeRobolectricTest {
     @Test
     fun resolveThemedClickableSurfaceColorsUsesSharedDisabledAlphaToken() {
         val enabledBorder = BorderStroke(1.dp, Color(0xFF336699))
+        val surface = Color(0xFF121212)
+        val container = Color(0xFF222222)
         val disabledColors = resolveThemedClickableSurfaceColors(
             enabled = false,
-            color = Color(0xFF222222),
+            color = container,
             contentColor = Color(0xFFEEEEEE),
             border = enabledBorder,
+            highContrast = false,
+            surfaceColor = surface,
         )
-        val expectedAlpha = Color.White.copy(alpha = ThemedControlStateTokens.DISABLED_ALPHA).alpha
-        assertEquals(expectedAlpha, disabledColors.containerColor.alpha, 0.0001f)
-        assertEquals(expectedAlpha, disabledColors.contentColor.alpha, 0.0001f)
+        assertEquals(
+            ColorContrast.blend(surface, container, ThemedControlStateTokens.DISABLED_ALPHA),
+            disabledColors.containerColor,
+        )
+        assertEquals(1f, disabledColors.contentColor.alpha, 0.0001f)
+        assertTrue(
+            ColorContrast.contrastRatio(disabledColors.contentColor, disabledColors.containerColor) >= ColorContrast.WCAG_AA_CHROME,
+        )
         val disabledBorderColor = (disabledColors.border?.brush as? SolidColor)?.value
-        assertEquals(expectedAlpha, disabledBorderColor?.alpha ?: 0f, 0.0001f)
+        assertNotNull(disabledBorderColor)
+        assertTrue(
+            ColorContrast.contrastRatio(requireNotNull(disabledBorderColor), disabledColors.containerColor) >=
+                ThemedControlStateTokens.DISABLED_BORDER_MIN_CONTRAST,
+        )
+
+        val highContrastDisabled = resolveThemedClickableSurfaceColors(
+            enabled = false,
+            color = container,
+            contentColor = Color(0xFFEEEEEE),
+            border = enabledBorder,
+            highContrast = true,
+            surfaceColor = surface,
+        )
+        assertEquals(
+            ColorContrast.blend(surface, container, ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA),
+            highContrastDisabled.containerColor,
+        )
+        assertTrue(
+            ColorContrast.contrastRatio(highContrastDisabled.contentColor, highContrastDisabled.containerColor) >=
+                ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR,
+        )
+        val hcBorderColor = (highContrastDisabled.border?.brush as? SolidColor)?.value
+        assertNotNull(hcBorderColor)
+        assertTrue(
+            ColorContrast.contrastRatio(requireNotNull(hcBorderColor), highContrastDisabled.containerColor) >=
+                ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR,
+        )
     }
 
     @Test
@@ -2174,6 +2212,240 @@ class ThemedControlStatesComposeRobolectricTest {
                 exit()
             }
             composeRule.waitForIdle()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun themedHudChipExposesHoverAndPressOverlaysWhenEnabledAndSuppressesWhenDisabled() {
+        val chipPacks = listOf(
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.METRO,
+            LayoutPacks.WIN95,
+            LayoutPacks.SKEUOMORPH,
+        )
+        var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    ThemedHudChip(
+                        label = "Camera",
+                        onClick = {},
+                        enabled = true,
+                        modifier = Modifier.testTag("hud_chip_enabled"),
+                    )
+                    ThemedHudChip(
+                        label = "Locked",
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("hud_chip_disabled"),
+                    )
+                }
+            }
+        }
+
+        for (pack in chipPacks) {
+            activePack = pack
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val expectedDrawBorder = pack == LayoutPacks.M3_EXPRESSIVE
+
+            assertTrue(
+                "${pack.key} enabled ThemedHudChip must attach HoverableElement",
+                hasHoverableElement("hud_chip_enabled"),
+            )
+            assertEquals(
+                "${pack.key} enabled ThemedHudChip must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                collectPointerHoverIcons("hud_chip_enabled"),
+            )
+            assertFalse(
+                "${pack.key} disabled ThemedHudChip must not attach HoverableElement",
+                hasHoverableElement("hud_chip_disabled"),
+            )
+            assertTrue(
+                "${pack.key} disabled ThemedHudChip must not attach pointer hover icon",
+                collectPointerHoverIcons("hud_chip_disabled").isEmpty(),
+            )
+            assertTrue(
+                "${pack.key} resting enabled ThemedHudChip must not attach interactive overlay draw",
+                collectInteractiveOverlayDraws("hud_chip_enabled").isEmpty(),
+            )
+
+            val _ = composeRule.onNodeWithTag("hud_chip_enabled").performMouseInput {
+                enter(center)
+            }
+            composeRule.waitForIdle()
+
+            val hoveredDraws = collectInteractiveOverlayDraws("hud_chip_enabled")
+            assertEquals("${pack.key} hovered ThemedHudChip must attach one interactive overlay", 1, hoveredDraws.size)
+            assertEquals(
+                "${pack.key} hovered ThemedHudChip overlay shape must match chipShape",
+                look.chipShape,
+                hoveredDraws.single().shape,
+            )
+            assertEquals(
+                "${pack.key} hovered ThemedHudChip drawBorder mismatch",
+                expectedDrawBorder,
+                hoveredDraws.single().drawBorder,
+            )
+
+            val _ = composeRule.onNodeWithTag("hud_chip_enabled").performMouseInput {
+                press()
+            }
+            composeRule.waitForIdle()
+            val pressedDraws = collectInteractiveOverlayDraws("hud_chip_enabled")
+            assertEquals("${pack.key} pressed ThemedHudChip must attach one interactive overlay", 1, pressedDraws.size)
+            assertEquals(
+                "${pack.key} pressed ThemedHudChip drawBorder mismatch",
+                expectedDrawBorder,
+                pressedDraws.single().drawBorder,
+            )
+
+            val _ = composeRule.onNodeWithTag("hud_chip_enabled").performMouseInput {
+                release()
+                exit()
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "${pack.key} ThemedHudChip must clear interactive overlay after pointer exit",
+                collectInteractiveOverlayDraws("hud_chip_enabled").isEmpty(),
+            )
+
+            val _ = composeRule.onNodeWithTag("hud_chip_disabled").performMouseInput {
+                enter(center)
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "${pack.key} disabled ThemedHudChip must remain visually inert on hover",
+                collectInteractiveOverlayDraws("hud_chip_disabled").isEmpty(),
+            )
+            val _ = composeRule.onNodeWithTag("hud_chip_disabled").performMouseInput {
+                exit()
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
+    fun themedClickableSurfaceExposesHoverAndPressOverlaysAndRespectsHighContrast() {
+        val surfacePacks = listOf(
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.WIN95,
+            LayoutPacks.SKEUOMORPH,
+        )
+        var activePack by mutableStateOf(LayoutPacks.M3_EXPRESSIVE)
+        var highContrast by mutableStateOf(false)
+        lateinit var scope: CoroutineScope
+        val enabledInteraction = MutableInteractionSource()
+        val disabledInteraction = MutableInteractionSource()
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                CompositionLocalProvider(LocalHighContrastEnabled provides highContrast) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                        ThemedClickableSurface(
+                            onClick = {},
+                            enabled = true,
+                            interactionSource = enabledInteraction,
+                            modifier = Modifier.testTag("clickable_surface_enabled"),
+                        ) {
+                            Text("Settings Tile")
+                        }
+                        ThemedClickableSurface(
+                            onClick = {},
+                            enabled = false,
+                            interactionSource = disabledInteraction,
+                            modifier = Modifier.testTag("clickable_surface_disabled"),
+                        ) {
+                            Text("Disabled Tile")
+                        }
+                    }
+                }
+            }
+        }
+
+        for (pack in surfacePacks) {
+            activePack = pack
+            highContrast = pack == LayoutPacks.M3_EXPRESSIVE
+            composeRule.waitForIdle()
+
+            val expectedDrawBorder = pack == LayoutPacks.M3_EXPRESSIVE
+
+            assertTrue(
+                "${pack.key} enabled ThemedClickableSurface must attach HoverableElement",
+                hasHoverableElement("clickable_surface_enabled"),
+            )
+            assertEquals(
+                "${pack.key} enabled ThemedClickableSurface must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                collectPointerHoverIcons("clickable_surface_enabled"),
+            )
+            assertFalse(
+                "${pack.key} disabled ThemedClickableSurface must not attach HoverableElement",
+                hasHoverableElement("clickable_surface_disabled"),
+            )
+            assertTrue(
+                "${pack.key} disabled ThemedClickableSurface must not attach pointer hover icon",
+                collectPointerHoverIcons("clickable_surface_disabled").isEmpty(),
+            )
+            assertTrue(
+                "${pack.key} resting enabled ThemedClickableSurface must not attach interactive overlay draw",
+                collectInteractiveOverlayDraws("clickable_surface_enabled").isEmpty(),
+            )
+
+            val hover = HoverInteraction.Enter()
+            val disabledHover = HoverInteraction.Enter()
+            scope.launch {
+                enabledInteraction.emit(hover)
+                disabledInteraction.emit(disabledHover)
+            }
+            composeRule.waitForIdle()
+
+            val hoveredDraws = collectInteractiveOverlayDraws("clickable_surface_enabled")
+            assertEquals("${pack.key} hovered ThemedClickableSurface must attach one interactive overlay", 1, hoveredDraws.size)
+            assertEquals(
+                "${pack.key} hovered ThemedClickableSurface drawBorder mismatch",
+                expectedDrawBorder,
+                hoveredDraws.single().drawBorder,
+            )
+            assertTrue(
+                "${pack.key} disabled ThemedClickableSurface must remain inert on hover",
+                collectInteractiveOverlayDraws("clickable_surface_disabled").isEmpty(),
+            )
+
+            val press = PressInteraction.Press(Offset.Zero)
+            scope.launch { enabledInteraction.emit(press) }
+            composeRule.waitForIdle()
+            val pressedDraws = collectInteractiveOverlayDraws("clickable_surface_enabled")
+            assertEquals("${pack.key} pressed ThemedClickableSurface must attach one interactive overlay", 1, pressedDraws.size)
+            assertEquals(
+                "${pack.key} pressed ThemedClickableSurface drawBorder mismatch",
+                expectedDrawBorder,
+                pressedDraws.single().drawBorder,
+            )
+
+            scope.launch {
+                enabledInteraction.emit(PressInteraction.Release(press))
+                enabledInteraction.emit(HoverInteraction.Exit(hover))
+                disabledInteraction.emit(HoverInteraction.Exit(disabledHover))
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "${pack.key} ThemedClickableSurface must clear interactive overlay after release/exit",
+                collectInteractiveOverlayDraws("clickable_surface_enabled").isEmpty(),
+            )
         }
     }
 }

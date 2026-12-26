@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -79,6 +80,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -108,6 +110,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.HudChipBorderColorRole
 import app.linkpoint.viewer.theme.HudChipInactiveColorRole
@@ -170,11 +173,12 @@ internal fun activeAccentForeground(
     accent: Color,
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color = ColorContrast.bestOnColor(
     container = accent,
     preferred = preferredAccentForeground(accent, colorScheme, extra),
     alternate = colorScheme.onSurface,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
+    minRatio = minRatio,
 )
 
 /**
@@ -185,12 +189,13 @@ internal fun activeGlossedAccentForeground(
     accent: Color,
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
+    minRatio: Double = ColorContrast.WCAG_AA_TEXT,
 ): Color = ColorContrast.bestOnGlossedColor(
     base = accent,
     highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
     preferred = preferredAccentForeground(accent, colorScheme, extra),
     alternate = colorScheme.onSurface,
-    minRatio = ColorContrast.WCAG_AA_TEXT,
+    minRatio = minRatio,
 )
 
 /**
@@ -3717,6 +3722,61 @@ fun ThemedToolPanelCollapseButton(
     }
 }
 
+private fun resolveActiveChipBackground(
+    accent: Color,
+    isGlossed: Boolean,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors?,
+    highContrast: Boolean,
+): Color {
+    val rawBg = accent.copy(alpha = 1f)
+    if (!highContrast) return rawBg
+    val textFloor = ThemedControlStateTokens.HIGH_CONTRAST_TEXT_FLOOR
+    if (isGlossed) {
+        val highlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+        val glossed = ColorContrast.aeroGlossCompositedSurface(rawBg, highlight)
+        val whiteOk = ColorContrast.contrastRatio(ColorContrast.WHITE, rawBg) >= textFloor &&
+            ColorContrast.contrastRatio(ColorContrast.WHITE, glossed) >= textFloor
+        val blackOk = ColorContrast.contrastRatio(ColorContrast.BLACK, rawBg) >= textFloor &&
+            ColorContrast.contrastRatio(ColorContrast.BLACK, glossed) >= textFloor
+        if (whiteOk || blackOk) return rawBg
+        val contrastTarget = if (ColorContrast.relativeLuminance(rawBg) < 0.25) {
+            ColorContrast.WHITE
+        } else {
+            ColorContrast.BLACK
+        }
+        var adjusted = ColorContrast.ensureMinContrast(
+            fg = rawBg,
+            bg = contrastTarget,
+            minRatio = textFloor,
+        )
+        val adjustedGlossed = ColorContrast.aeroGlossCompositedSurface(adjusted, highlight)
+        if (ColorContrast.contrastRatio(contrastTarget, adjustedGlossed) < textFloor) {
+            adjusted = ColorContrast.ensureMinContrast(
+                fg = adjusted,
+                bg = contrastTarget,
+                minRatio = textFloor + 1.5,
+            )
+        }
+        return adjusted
+    }
+    val maxPossible = maxOf(
+        ColorContrast.contrastRatio(ColorContrast.WHITE, rawBg),
+        ColorContrast.contrastRatio(ColorContrast.BLACK, rawBg),
+    )
+    if (maxPossible >= textFloor) return rawBg
+    val contrastTarget = if (ColorContrast.relativeLuminance(rawBg) < 0.18) {
+        ColorContrast.WHITE
+    } else {
+        ColorContrast.BLACK
+    }
+    return ColorContrast.ensureMinContrast(
+        fg = rawBg,
+        bg = contrastTarget,
+        minRatio = textFloor,
+    )
+}
+
 /**
  * Computes the foreground and opaque reference background for [ThemedHudChip] in both
  * active and inactive states across all [NavChrome] styles via exhaustive [LookResolver.hudChipChromeFor].
@@ -3728,35 +3788,48 @@ internal fun hudChipColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
     glassEnabled: Boolean = true,
+    highContrast: Boolean = false,
 ): Pair<Color, Color> {
     val chipChrome = LookResolver.hudChipChromeFor(navChrome)
+    val textFloor = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_TEXT_FLOOR
+    } else {
+        ColorContrast.WCAG_AA_TEXT
+    }
     if (active) {
-        val bg = accent.copy(alpha = 1f)
-        val fg = if (chipChrome.inactiveColorRole == HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH) {
-            activeGlossedAccentForeground(bg, colorScheme, extra)
+        val isGlossed = chipChrome.inactiveColorRole == HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH
+        val bg = resolveActiveChipBackground(
+            accent = accent,
+            isGlossed = isGlossed,
+            colorScheme = colorScheme,
+            extra = extra,
+            highContrast = highContrast,
+        )
+        val fg = if (isGlossed) {
+            activeGlossedAccentForeground(bg, colorScheme, extra, minRatio = textFloor)
         } else {
-            activeAccentForeground(bg, colorScheme, extra)
+            activeAccentForeground(bg, colorScheme, extra, minRatio = textFloor)
         }
         return fg to bg
     }
     return when (chipChrome.inactiveColorRole) {
         HudChipInactiveColorRole.ACCENT_ON_BACKGROUND -> {
-            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, ColorContrast.WCAG_AA_TEXT)
+            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.background, textFloor)
             fg to colorScheme.background
         }
 
         HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_LOW -> {
-            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerLow, textFloor)
             fg to colorScheme.surfaceContainerLow
         }
 
         HudChipInactiveColorRole.ACCENT_ON_CONTAINER_LOW -> {
-            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.surfaceContainerLow, ColorContrast.WCAG_AA_TEXT)
+            val fg = ColorContrast.ensureMinContrast(accent, colorScheme.surfaceContainerLow, textFloor)
             fg to colorScheme.surfaceContainerLow
         }
 
         HudChipInactiveColorRole.FROSTED_ON_SURFACE_ON_CONTAINER_HIGH -> {
-            val fg = if (glassEnabled) {
+            val fg = if (glassEnabled && !highContrast) {
                 val backgrounds = listOf(colorScheme.surfaceContainerHigh) + frostedChipCompositeEnvelope(
                     baseSurface = colorScheme.surfaceContainerHigh,
                     colorScheme = colorScheme,
@@ -3765,10 +3838,10 @@ internal fun hudChipColors(
                 ColorContrast.ensureMinContrastAgainstAll(
                     colorScheme.onSurface,
                     backgrounds,
-                    ColorContrast.WCAG_AA_TEXT,
+                    textFloor,
                 )
             } else {
-                ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+                ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, textFloor)
             }
             fg to colorScheme.surfaceContainerHigh
         }
@@ -3779,13 +3852,13 @@ internal fun hudChipColors(
                 highlight = ColorContrast.specularHighlightFor(colorScheme, extra),
                 preferred = colorScheme.onSurface,
                 alternate = colorScheme.onBackground,
-                minRatio = ColorContrast.WCAG_AA_TEXT,
+                minRatio = textFloor,
             )
             fg to colorScheme.surfaceContainerHigh
         }
 
         HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH -> {
-            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, ColorContrast.WCAG_AA_TEXT)
+            val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, colorScheme.surfaceContainerHigh, textFloor)
             fg to colorScheme.surfaceContainerHigh
         }
     }
@@ -3801,12 +3874,25 @@ internal fun hudChipActiveBorderColor(
     navChrome: NavChrome,
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
+    highContrast: Boolean = false,
 ): Color {
-    val bg = accent.copy(alpha = 1f)
-    return if (LookResolver.hudChipChromeFor(navChrome).borderColorRole == HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE) {
-        activeGlossedAccentForeground(bg, colorScheme, extra)
+    val isGlossed = LookResolver.hudChipChromeFor(navChrome).borderColorRole == HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE
+    val bg = resolveActiveChipBackground(
+        accent = accent,
+        isGlossed = isGlossed,
+        colorScheme = colorScheme,
+        extra = extra,
+        highContrast = highContrast,
+    )
+    val minRatio = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
     } else {
-        activeAccentForeground(bg, colorScheme, extra)
+        ColorContrast.WCAG_AA_TEXT
+    }
+    return if (isGlossed) {
+        activeGlossedAccentForeground(bg, colorScheme, extra, minRatio = minRatio)
+    } else {
+        activeAccentForeground(bg, colorScheme, extra, minRatio = minRatio)
     }
 }
 
@@ -3819,9 +3905,9 @@ internal fun hudChipActiveBorderColor(
 internal fun hudChipActiveCueThickness(navChrome: NavChrome): Dp = LookResolver.hudChipChromeFor(navChrome).activeCueThickness
 
 /**
- * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1) border color for [ThemedHudChip] across all
- * [NavChrome] styles via exhaustive [LookResolver.hudChipChromeFor], including
- * [NavChrome.TOP_PIVOT], [NavChrome.LIQUID_GLASS], and [NavChrome.FRUTIGER_AERO].
+ * Computes the WCAG 2.2 SC 1.4.11 (>= 3.0:1, or >= 4.5:1 in high-contrast mode) border color for
+ * [ThemedHudChip] across all [NavChrome] styles via exhaustive [LookResolver.hudChipChromeFor],
+ * including [NavChrome.TOP_PIVOT], [NavChrome.LIQUID_GLASS], and [NavChrome.FRUTIGER_AERO].
  */
 internal fun hudChipBorderColor(
     active: Boolean,
@@ -3830,54 +3916,111 @@ internal fun hudChipBorderColor(
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
     glassEnabled: Boolean = true,
-): Color = when (LookResolver.hudChipChromeFor(navChrome).borderColorRole) {
-    HudChipBorderColorRole.ACCENT_ALWAYS -> accent
-
-    HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS -> colorScheme.outlineVariant
-
-    HudChipBorderColorRole.ACCENT_WHEN_ACTIVE -> if (active) accent else colorScheme.outlineVariant
-
-    HudChipBorderColorRole.FROSTED_ACCENT_WHEN_ACTIVE -> when {
-        active -> accent
-
-        glassEnabled -> ColorContrast.ensureMinContrastAgainstAll(
-            fg = colorScheme.outlineVariant,
-            backgrounds = listOf(colorScheme.surfaceContainerHigh) + frostedChipCompositeEnvelope(
-                baseSurface = colorScheme.surfaceContainerHigh,
-                colorScheme = colorScheme,
-                extra = extra,
-            ),
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
-
-        else -> ColorContrast.ensureMinContrast(
-            fg = colorScheme.outlineVariant,
-            bg = colorScheme.surfaceContainerHigh,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
+    highContrast: Boolean = false,
+): Color {
+    val chipChrome = LookResolver.hudChipChromeFor(navChrome)
+    val chromeFloor = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
+    } else {
+        ColorContrast.WCAG_AA_CHROME
     }
+    val referenceBg = if (active) {
+        resolveActiveChipBackground(
+            accent = accent,
+            isGlossed = chipChrome.borderColorRole == HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE,
+            colorScheme = colorScheme,
+            extra = extra,
+            highContrast = highContrast,
+        )
+    } else {
+        when (chipChrome.inactiveColorRole) {
+            HudChipInactiveColorRole.ACCENT_ON_BACKGROUND -> colorScheme.background
 
-    HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE -> {
-        val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
-        if (active) {
-            val bg = accent.copy(alpha = 1f)
-            ColorContrast.ensureMinContrastAgainstBoth(
-                fg = accent,
-                bg1 = bg,
-                bg2 = ColorContrast.aeroGlossCompositedSurface(bg, glossHighlight),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
-            )
+            HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_LOW,
+            HudChipInactiveColorRole.ACCENT_ON_CONTAINER_LOW,
+            -> colorScheme.surfaceContainerLow
+
+            HudChipInactiveColorRole.FROSTED_ON_SURFACE_ON_CONTAINER_HIGH,
+            HudChipInactiveColorRole.GLOSS_ON_SURFACE_ON_CONTAINER_HIGH,
+            HudChipInactiveColorRole.ON_SURFACE_ON_CONTAINER_HIGH,
+            -> colorScheme.surfaceContainerHigh
+        }
+    }
+    return when (chipChrome.borderColorRole) {
+        HudChipBorderColorRole.ACCENT_ALWAYS -> if (highContrast) {
+            ColorContrast.ensureMinContrast(fg = accent, bg = referenceBg, minRatio = chromeFloor)
         } else {
-            ColorContrast.ensureMinContrastAgainstAll(
+            accent
+        }
+
+        HudChipBorderColorRole.OUTLINE_VARIANT_ALWAYS -> if (highContrast) {
+            ColorContrast.ensureMinContrast(fg = colorScheme.outlineVariant, bg = referenceBg, minRatio = chromeFloor)
+        } else {
+            colorScheme.outlineVariant
+        }
+
+        HudChipBorderColorRole.ACCENT_WHEN_ACTIVE -> {
+            val raw = if (active) accent else colorScheme.outlineVariant
+            if (highContrast) {
+                ColorContrast.ensureMinContrast(fg = raw, bg = referenceBg, minRatio = chromeFloor)
+            } else {
+                raw
+            }
+        }
+
+        HudChipBorderColorRole.FROSTED_ACCENT_WHEN_ACTIVE -> when {
+            active -> if (highContrast) {
+                ColorContrast.ensureMinContrast(fg = accent, bg = referenceBg, minRatio = chromeFloor)
+            } else {
+                accent
+            }
+
+            glassEnabled && !highContrast -> ColorContrast.ensureMinContrastAgainstAll(
                 fg = colorScheme.outlineVariant,
-                backgrounds = listOf(
-                    colorScheme.background,
-                    colorScheme.surface,
-                    colorScheme.surfaceContainerHigh,
-                    ColorContrast.aeroGlossCompositedSurface(colorScheme.surfaceContainerHigh, glossHighlight),
+                backgrounds = listOf(colorScheme.surfaceContainerHigh) + frostedChipCompositeEnvelope(
+                    baseSurface = colorScheme.surfaceContainerHigh,
+                    colorScheme = colorScheme,
+                    extra = extra,
                 ),
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = chromeFloor,
             )
+
+            else -> ColorContrast.ensureMinContrast(
+                fg = colorScheme.outlineVariant,
+                bg = colorScheme.surfaceContainerHigh,
+                minRatio = chromeFloor,
+            )
+        }
+
+        HudChipBorderColorRole.GLOSS_ACCENT_WHEN_ACTIVE -> {
+            val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
+            if (active) {
+                ColorContrast.ensureMinContrastAgainstBoth(
+                    fg = accent,
+                    bg1 = referenceBg,
+                    bg2 = ColorContrast.aeroGlossCompositedSurface(referenceBg, glossHighlight),
+                    minRatio = chromeFloor,
+                )
+            } else {
+                val backgrounds = if (highContrast) {
+                    listOf(
+                        colorScheme.surfaceContainerHigh,
+                        ColorContrast.aeroGlossCompositedSurface(colorScheme.surfaceContainerHigh, glossHighlight),
+                    )
+                } else {
+                    listOf(
+                        colorScheme.background,
+                        colorScheme.surface,
+                        colorScheme.surfaceContainerHigh,
+                        ColorContrast.aeroGlossCompositedSurface(colorScheme.surfaceContainerHigh, glossHighlight),
+                    )
+                }
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = colorScheme.outlineVariant,
+                    backgrounds = backgrounds,
+                    minRatio = chromeFloor,
+                )
+            }
         }
     }
 }
@@ -4123,7 +4266,14 @@ internal fun hudChipUsesShaderBackdrop(
     else -> false
 }
 
-internal fun hudChipFrostedGlassAlpha(enabled: Boolean): Float = if (enabled) 0.74f else 0.74f * 0.38f
+internal fun hudChipFrostedGlassAlpha(
+    enabled: Boolean,
+    hudOverlaySurfaceAlpha: Float = HUD_OVERLAY_SURFACE_ALPHA,
+): Float = if (enabled) {
+    0.74f
+} else {
+    hudOverlaySurfaceAlpha.coerceIn(HUD_OVERLAY_SURFACE_ALPHA, 1f)
+}
 
 internal fun hudChipFrostedCornerRadius(pack: LayoutPack): Dp = if (pack.look.chips || pack.look.card == CardStyle.FROSTED) {
     999.dp
@@ -4209,6 +4359,8 @@ internal fun hudChipBackgroundColor(
     colorScheme: ColorScheme,
     glassEnabled: Boolean = true,
     inFrostedBackdropHost: Boolean = false,
+    highContrast: Boolean = false,
+    stateTokens: ThemedControlStateTokens? = null,
 ): Color {
     if (
         hudChipUsesShaderBackdrop(
@@ -4220,12 +4372,19 @@ internal fun hudChipBackgroundColor(
     ) {
         return Color.Transparent
     }
-    val bg = when {
+    if (!enabled) {
+        val resolvedTokens = stateTokens ?: ThemedControlStateTokens.resolve(
+            look = resolvedLook,
+            colorScheme = colorScheme,
+            highContrast = highContrast,
+        )
+        return resolvedTokens.hudDisabledContainerColor
+    }
+    return when {
         isActive -> activeBaseBg
         resolvedLook.look.card == CardStyle.CAP -> colorScheme.background.copy(alpha = resolvedLook.lcars.hudChipInactiveAlpha)
         else -> resolvedLook.chipInactiveContainer.copy(alpha = resolvedLook.hudChipInactiveAlpha)
     }
-    return if (enabled || bg == Color.Transparent) bg else bg.copy(alpha = bg.alpha * 0.38f)
 }
 
 internal fun hudChipBorder(
@@ -4268,7 +4427,13 @@ internal fun resolveMacAquaHudChipGel(
     colorScheme: ColorScheme,
     specularHighlight: Color,
     enabled: Boolean = true,
+    highContrast: Boolean = false,
 ): MacAquaGelStyle {
+    val enabledFloor = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_TEXT_FLOOR
+    } else {
+        ColorContrast.WCAG_AA_TEXT
+    }
     val resolved = resolveMacAquaGelStyle(
         containerColor = accent.copy(alpha = 1f),
         primary = colorScheme.primary,
@@ -4276,15 +4441,25 @@ internal fun resolveMacAquaHudChipGel(
         specularHighlight = specularHighlight,
         foreground = preferredForeground,
         alternateForeground = colorScheme.onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_TEXT,
+        minContrastRatio = enabledFloor,
         cornerRadius = 24.dp,
     )
     if (enabled) return resolved
+    val disabledAlpha = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
+    } else {
+        ThemedControlStateTokens.DISABLED_ALPHA
+    }
+    val disabledFloor = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_CHROME_FLOOR
+    } else {
+        ColorContrast.WCAG_AA_CHROME
+    }
     val surfaceOpaque = colorScheme.surface.copy(alpha = 1f)
     val disabledBase = ColorContrast.blend(
         surfaceOpaque,
         resolved.base.copy(alpha = 1f),
-        ThemedControlStateTokens.DISABLED_ALPHA,
+        disabledAlpha,
     )
     return resolveMacAquaGelStyle(
         containerColor = disabledBase,
@@ -4297,7 +4472,7 @@ internal fun resolveMacAquaHudChipGel(
             0.32f,
         ),
         alternateForeground = colorScheme.onSurface,
-        minContrastRatio = ColorContrast.WCAG_AA_CHROME,
+        minContrastRatio = disabledFloor,
         cornerRadius = 24.dp,
     )
 }
@@ -4328,6 +4503,9 @@ fun ThemedHudChip(
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedBackdropHost = LocalFrostedBackdropHost.current
+    val highContrast = LocalHighContrastEnabled.current
+    val stateTokens = rememberThemedControlStateTokens()
+    val chipInteractionSource = remember { MutableInteractionSource() }
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
     val showStatefulActiveCue = isStateful && isActive
@@ -4352,6 +4530,7 @@ fun ThemedHudChip(
             colorScheme = cs,
             extra = lp,
             glassEnabled = glassEnabled,
+            highContrast = highContrast,
         )
     }
     val activeCueColor = hudChipActiveBorderColor(
@@ -4359,9 +4538,10 @@ fun ThemedHudChip(
         navChrome = pack.navChrome,
         colorScheme = cs,
         extra = lp,
+        highContrast = highContrast,
     )
     val effectiveBg = if (recessedColors != null) {
-        recessedColors.surface
+        if (enabled) recessedColors.surface else stateTokens.hudDisabledContainerColor
     } else {
         hudChipBackgroundColor(
             pack = pack,
@@ -4372,6 +4552,8 @@ fun ThemedHudChip(
             colorScheme = cs,
             glassEnabled = glassEnabled,
             inFrostedBackdropHost = inFrostedBackdropHost,
+            highContrast = highContrast,
+            stateTokens = stateTokens,
         )
     }
     val chipBorderColor = if (recessedColors != null) {
@@ -4392,6 +4574,7 @@ fun ThemedHudChip(
             colorScheme = cs,
             extra = lp,
             glassEnabled = glassEnabled,
+            highContrast = highContrast,
         )
     }
     val border = if (recessedColors != null) {
@@ -4409,22 +4592,22 @@ fun ThemedHudChip(
         )
     }
     val densityTokens = resolvedLook.densityTokens
-    val effectiveBorderColor = if (showStatefulActiveCue && pack.navChrome != NavChrome.TOP_PIVOT) {
-        activeCueColor
-    } else {
-        chipBorderColor
+    val disabledBorderColor = when {
+        recessedColors != null -> stateTokens.hudDisabledBorderColor
+        showStatefulActiveCue && pack.navChrome != NavChrome.TOP_PIVOT -> stateTokens.chipDisabledSelectedBorderColor
+        else -> stateTokens.chipDisabledBorderColor
     }
     val effectiveBorder = if (enabled || border == null) {
         border
     } else {
         resolvedLook.borderStroke(
-            color = effectiveBorderColor.copy(alpha = effectiveBorderColor.alpha * 0.38f),
+            color = disabledBorderColor,
             width = border.width,
         )
     }
     val topPivotBarModifier = if (showStatefulActiveCue && pack.navChrome == NavChrome.TOP_PIVOT) {
         val barHeight = hudChipActiveCueThickness(NavChrome.TOP_PIVOT)
-        val barColor = if (enabled) activeCueColor else activeCueColor.copy(alpha = 0.38f)
+        val barColor = if (enabled) activeCueColor else stateTokens.chipDisabledSelectedBorderColor
         Modifier.drawWithContent {
             drawContent()
             val px = barHeight.toPx()
@@ -4464,9 +4647,12 @@ fun ThemedHudChip(
             onClick()
         }
     }
+    val interactionIndication = LocalIndication.current
     val interactionModifier = when {
         checked != null -> Modifier.audioToggleable(
             value = checked,
+            interactionSource = chipInteractionSource,
+            indication = interactionIndication,
             enabled = enabled,
             role = if (role == Role.Button) Role.Checkbox else role,
             sound = { null },
@@ -4475,6 +4661,8 @@ fun ThemedHudChip(
 
         selected != null || role == Role.Tab || role == Role.RadioButton -> Modifier.audioSelectable(
             selected = isActive,
+            interactionSource = chipInteractionSource,
+            indication = interactionIndication,
             enabled = enabled,
             sound = null,
             onClick = hapticClick,
@@ -4482,6 +4670,8 @@ fun ThemedHudChip(
         )
 
         else -> Modifier.audioClickable(
+            interactionSource = chipInteractionSource,
+            indication = interactionIndication,
             enabled = enabled,
             sound = null,
             onClick = hapticClick,
@@ -4504,18 +4694,16 @@ fun ThemedHudChip(
             colorScheme = cs,
             specularHighlight = lp.specularHighlight,
             enabled = enabled,
+            highContrast = highContrast,
         )
     } else {
         null
     }
-    val stateTokens = rememberThemedControlStateTokens()
     val effectiveFg = macAquaChipGel?.contentColor
         ?: if (enabled) {
             fg
-        } else if (isActive) {
-            stateTokens.chipDisabledSelectedContentColor
         } else {
-            stateTokens.chipDisabledContentColor
+            stateTokens.hudDisabledContentColor
         }
     val skeuomorphChipElevation = if (pack.navChrome == NavChrome.SKEUOMORPH && enabled) {
         if (isActive) {
@@ -4542,7 +4730,10 @@ fun ThemedHudChip(
             val frostedCornerRadii = resolveHudChipFrostedCornerRadii(pack = pack, shape = resolvedShape)
             Modifier.themedLiquidGlass(
                 cornerRadius = frostedCornerRadii.topStart,
-                alpha = hudChipFrostedGlassAlpha(enabled),
+                alpha = hudChipFrostedGlassAlpha(
+                    enabled = enabled,
+                    hudOverlaySurfaceAlpha = resolvedLook.hudOverlaySurfaceAlpha,
+                ),
                 refractionStrength = 0.8f,
                 borderColor = chipBorderPolicy.rimBorderColor,
                 rimWidth = chipBorderPolicy.rimBorderWidth,
@@ -4592,13 +4783,17 @@ fun ThemedHudChip(
         val glossCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
         Modifier.frutigerAeroGloss(
             cornerRadius = glossCornerRadii.topStart,
-            tint = if (enabled) aeroBaseTint else aeroBaseTint.copy(alpha = 0.38f),
+            tint = if (enabled) aeroBaseTint else stateTokens.hudDisabledContainerColor.copy(alpha = 1f),
             drawRim = chipBorderPolicy.modifierBorder == null,
             cornerRadii = glossCornerRadii,
         )
     } else {
         Modifier
     }
+    val drawInteractiveBorder = pack.navChrome != NavChrome.TOP_PIVOT &&
+        !resolvedLook.retroControlBevel.enabled &&
+        !resolvedLook.usesRetroBevelChrome() &&
+        !resolvedLook.usesSkeuomorphTactileBevel()
 
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         Row(
@@ -4629,6 +4824,15 @@ fun ThemedHudChip(
                     },
                 )
                 .then(topPivotBarModifier)
+                .themedInteractiveState(
+                    interactionSource = chipInteractionSource,
+                    enabled = enabled,
+                    shape = resolvedShape,
+                    pointerIcon = PointerIcon.Hand,
+                    stateTokens = stateTokens,
+                    borderWidth = resolvedLook.controlBorderWidth,
+                    drawBorder = drawInteractiveBorder,
+                )
                 .padding(
                     horizontal = densityTokens.hudChipHorizontalPadding,
                     vertical = densityTokens.menuItemVerticalPadding,

@@ -150,6 +150,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -3689,6 +3690,8 @@ private fun SliderNumericValueChip(
             color = cs.surfaceContainerHigh,
             contentColor = cs.onSurface,
             border = chipBorder,
+            highContrast = LocalHighContrastEnabled.current,
+            surfaceColor = cs.surface,
         )
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
