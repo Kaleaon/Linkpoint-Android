@@ -37,6 +37,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1598,6 +1599,8 @@ class OutfitsSearchSaveAndQuickStripTest {
                 session.connect(testLogin(sim))
                 val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
                 session.fetchInventoryFolders(listOf(cofId))
+                // Record a known body fallback point so this unrezzed COF item is confirmed non-HUD.
+                session.attachmentStateReconciler.tracker.recordFallback(unresolvedAttachTarget, 39) // Neck
 
                 // Populate self avatar + 260 removable body attachments + 1 RLVa-locked chest attachment + 1 HUD.
                 val selfLocalId = 100L
@@ -1795,22 +1798,140 @@ class OutfitsSearchSaveAndQuickStripTest {
                 session.attachmentStateReconciler.recordAttach(listOf(reconcilerBodyId), attachmentPt = 2) // Skull
                 session.attachmentStateReconciler.recordAttach(listOf(reconcilerUnknownPointId), attachmentPt = 0) // Unknown / pending default
 
+                assertEquals(AttachmentSlotKind.BODY, session.classifyAttachmentSlot(reconcilerBodyId))
+                assertEquals(AttachmentSlotKind.UNKNOWN, session.classifyAttachmentSlot(reconcilerUnknownPointId))
+
                 val res = session.detachAllAttachmentsResult(includeHuds = false)
 
                 assertTrue("Expected Success, got $res", res is OutfitActionResult.Success)
-                assertEquals(2, (res as OutfitActionResult.Success).itemCount)
+                val ok = res as OutfitActionResult.Success
+                assertEquals(1, ok.itemCount)
+                assertTrue(
+                    "Expected detail to note skipped unresolved attachment, got ${ok.detail}",
+                    ok.detail?.contains("1 unresolved attachment skipped") == true,
+                )
 
-                val fallbackPackets = sim.awaitState(what = "2 DetachAttachmentIntoInv packets") {
-                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.size == 2 }
+                val fallbackPackets = sim.awaitState(what = "1 DetachAttachmentIntoInv packet") {
+                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.size == 1 }
                 }
                 val detachedItemIds = fallbackPackets.map { pkt ->
                     val r = WireReader(pkt.second)
                     assertEquals(sim.agent, r.uuid())
                     r.uuid()
                 }.toSet()
-                assertEquals(setOf(reconcilerBodyId, reconcilerUnknownPointId), detachedItemIds)
+                assertEquals(setOf(reconcilerBodyId), detachedItemIds)
                 assertFalse(reconcilerBodyId in session.wornAttachmentIds.value)
-                assertFalse(reconcilerUnknownPointId in session.wornAttachmentIds.value)
+                assertTrue(
+                    "Point-0 unresolved attachment must remain in wornAttachmentIds on body-only detach",
+                    reconcilerUnknownPointId in session.wornAttachmentIds.value,
+                )
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun attachmentSlotClassificationCoversBodyHudAndUnknownPoints() {
+        assertEquals(AttachmentSlotKind.UNKNOWN, WornAttachmentTracker.classifyPointId(null))
+        assertEquals(AttachmentSlotKind.UNKNOWN, WornAttachmentTracker.classifyPointId(0))
+        assertEquals(AttachmentSlotKind.UNKNOWN, WornAttachmentTracker.classifyPointId(-1))
+        assertEquals(AttachmentSlotKind.UNKNOWN, WornAttachmentTracker.classifyPointId(0x80))
+        assertEquals(AttachmentSlotKind.UNKNOWN, WornAttachmentTracker.classifyPointId(99))
+        assertEquals(AttachmentSlotKind.BODY, WornAttachmentTracker.classifyPointId(1)) // Chest
+        assertEquals(AttachmentSlotKind.BODY, WornAttachmentTracker.classifyPointId(39)) // Neck
+        assertEquals(AttachmentSlotKind.HUD, WornAttachmentTracker.classifyPointId(AttachmentPoint.HUD_CENTER))
+        assertEquals(AttachmentSlotKind.HUD, WornAttachmentTracker.classifyPointId(AttachmentPoint.HUD_TOP_RIGHT or 0x80))
+
+        val reconciler = AttachmentStateReconciler()
+        val scene = app.linkpoint.core.scene.SceneStore()
+        val selfId = UUID.randomUUID()
+        val bodyId = UUID.randomUUID()
+        val hudId = UUID.randomUUID()
+        val unknownId = UUID.randomUUID()
+        reconciler.recordAttach(listOf(bodyId), attachmentPt = 2)
+        reconciler.recordAttach(listOf(hudId), attachmentPt = AttachmentPoint.HUD_BOTTOM_LEFT)
+        reconciler.recordAttach(listOf(unknownId), attachmentPt = 0)
+
+        assertEquals(AttachmentSlotKind.BODY, reconciler.classifySlot(bodyId, scene, selfId))
+        assertEquals(AttachmentSlotKind.HUD, reconciler.classifySlot(hudId, scene, selfId))
+        assertEquals(AttachmentSlotKind.UNKNOWN, reconciler.classifySlot(unknownId, scene, selfId))
+    }
+
+    @Test
+    fun detachAllAttachmentsResultSkipsUnknownCofItemsOnBodyOnlyAndDetachesAllWhenIncludeHudsTrue(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val unknownCofTargetId = UUID.randomUUID()
+                val unknownCofLink = testItem(
+                    parentId = cofId,
+                    name = "Unrezzed HUD Or Accessory",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = unknownCofTargetId,
+                )
+                val bodyCofTargetId = UUID.randomUUID()
+                val bodyCofLink = testItem(
+                    parentId = cofId,
+                    name = "Known Jacket",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = bodyCofTargetId,
+                )
+                val hudCofTargetId = UUID.randomUUID()
+                val hudCofLink = testItem(
+                    parentId = cofId,
+                    name = "Known HUD",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = hudCofTargetId,
+                )
+                val http = testHttp(calls, folderItems = mapOf(cofId to listOf(unknownCofLink, bodyCofLink, hudCofLink)))
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                session.fetchInventoryFolders(listOf(cofId))
+
+                // Record unknown item in reconciler at point 0 as well to verify deduped counting across COF + reconciler.
+                session.attachmentStateReconciler.recordAttach(listOf(unknownCofTargetId), attachmentPt = 0)
+                session.attachmentStateReconciler.recordAttach(listOf(hudCofTargetId), attachmentPt = AttachmentPoint.HUD_TOP_RIGHT)
+
+                // 1) Body-only detach with HUD + unknownCofTargetId (present in both COF and reconciler) +
+                // unconfirmed bodyCofTargetId returns NotWorn noting 2 (not 3) unresolved attachments.
+                val noBodyRes = session.detachAllAttachmentsResult(includeHuds = false)
+                assertTrue("Expected NotWorn, got $noBodyRes", noBodyRes is OutfitActionResult.NotWorn)
+                val noBodyDetail = (noBodyRes as OutfitActionResult.NotWorn).detail
+                assertTrue(
+                    "Expected deduplicated count of 2 unresolved attachments in NotWorn detail, got $noBodyDetail",
+                    noBodyDetail?.contains("2 unresolved attachments") == true,
+                )
+                assertTrue("Must not send DetachAttachmentIntoInv for unknown item", sim.packets.none { it.first == Msg.DetachAttachmentIntoInv })
+                assertTrue(unknownCofTargetId in session.wornAttachmentIds.value)
+                assertTrue(
+                    "Unknown COF link must remain intact",
+                    session.inventory.value.items[cofId].orEmpty().any { it.assetId == unknownCofTargetId },
+                )
+
+                // 2) Now confirm bodyCofTargetId as BODY and run includeHuds = true -> detaches BODY, HUD, and UNKNOWN in one batch.
+                session.attachmentStateReconciler.recordAttach(listOf(bodyCofTargetId), attachmentPt = 1) // Chest
+                val allRes = session.detachAllAttachmentsResult(includeHuds = true)
+                assertTrue("Expected Success, got $allRes", allRes is OutfitActionResult.Success)
+                assertEquals(3, (allRes as OutfitActionResult.Success).itemCount)
+
+                val fallbackPackets = sim.awaitState(what = "3 DetachAttachmentIntoInv packets") {
+                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.size == 3 }
+                }
+                val detachedIds = fallbackPackets.map { pkt ->
+                    val r = WireReader(pkt.second)
+                    assertEquals(sim.agent, r.uuid())
+                    r.uuid()
+                }.toSet()
+                assertEquals(setOf(unknownCofTargetId, bodyCofTargetId, hudCofTargetId), detachedIds)
+                assertFalse(unknownCofTargetId in session.wornAttachmentIds.value)
+                assertFalse(bodyCofTargetId in session.wornAttachmentIds.value)
+                assertFalse(hudCofTargetId in session.wornAttachmentIds.value)
             } finally {
                 scope.cancel()
             }
@@ -2868,6 +2989,66 @@ class OutfitsSearchSaveAndQuickStripTest {
             } finally {
                 scope.cancel()
                 dispatcher.close()
+            }
+        }
+    }
+
+    @Test
+    fun detachAllHudsResultReportsUnresolvedAttachmentsInsteadOfNoHudsWorn(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+            try {
+                val calls = CopyOnWriteArrayList<RecordedCall>()
+                val unknownCofTargetId = UUID.randomUUID()
+                val unknownCofLink = testItem(
+                    parentId = cofId,
+                    name = "Unrezzed HUD",
+                    assetType = 24,
+                    invType = 6,
+                    assetId = unknownCofTargetId,
+                )
+                val confirmedHudTargetId = UUID.randomUUID()
+                val http = testHttp(calls, folderItems = mapOf(cofId to listOf(unknownCofLink)))
+                val session = ViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+                session.connect(testLogin(sim))
+                val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") { it["FetchInventoryDescendents2"] }
+                session.fetchInventoryFolders(listOf(cofId))
+
+                // 1) Only unresolved attachment present -> NotWorn reports unresolved attachment instead of "No HUDs are currently worn."
+                val unresolvedOnlyRes = session.detachAllHudsResult()
+                assertTrue("Expected NotWorn, got $unresolvedOnlyRes", unresolvedOnlyRes is OutfitActionResult.NotWorn)
+                val notWornDetail = (unresolvedOnlyRes as OutfitActionResult.NotWorn).detail
+                assertNotEquals("No HUDs are currently worn.", notWornDetail)
+                assertTrue(
+                    "Expected unresolved verification wording in detail, got $notWornDetail",
+                    notWornDetail?.contains("1 unresolved attachment") == true,
+                )
+                assertTrue("Must not send DetachAttachmentIntoInv for unresolved item", sim.packets.none { it.first == Msg.DetachAttachmentIntoInv })
+
+                // 2) Add a confirmed HUD alongside the unresolved item -> detaches confirmed HUD, skips unresolved item, notes it in detail.
+                session.attachmentStateReconciler.recordAttach(listOf(confirmedHudTargetId), attachmentPt = AttachmentPoint.HUD_CENTER)
+                val mixedRes = session.detachAllHudsResult()
+                assertTrue("Expected Success, got $mixedRes", mixedRes is OutfitActionResult.Success)
+                val ok = mixedRes as OutfitActionResult.Success
+                assertEquals(1, ok.itemCount)
+                assertTrue(
+                    "Expected detail to note skipped unresolved attachment, got ${ok.detail}",
+                    ok.detail?.contains("1 unresolved attachment skipped") == true,
+                )
+
+                val fallbackPackets = sim.awaitState(what = "1 DetachAttachmentIntoInv packet for confirmed HUD") {
+                    it.packets.filter { p -> p.first == Msg.DetachAttachmentIntoInv }.takeIf { list -> list.size == 1 }
+                }
+                val r = WireReader(fallbackPackets.single().second)
+                assertEquals(sim.agent, r.uuid())
+                assertEquals(confirmedHudTargetId, r.uuid())
+                assertFalse(confirmedHudTargetId in session.wornAttachmentIds.value)
+                assertTrue(
+                    "Unresolved COF link must remain intact",
+                    session.inventory.value.items[cofId].orEmpty().any { it.assetId == unknownCofTargetId },
+                )
+            } finally {
+                scope.cancel()
             }
         }
     }

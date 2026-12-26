@@ -591,6 +591,12 @@ object MobileMaterialCompiler {
         _records.value = emptyList()
     }
 
+    fun resetForTests() {
+        effectiveMaxCacheBytes = DEFAULT_MAX_CACHE_BYTES
+        _records.value = emptyList()
+        onCompileFailure = null
+    }
+
     private fun sha256Short(input: String): String {
         val digest = MessageDigest.getInstance("SHA-256").digest(input.toByteArray(Charsets.UTF_8))
         return digest.toHexString(0, 8)
