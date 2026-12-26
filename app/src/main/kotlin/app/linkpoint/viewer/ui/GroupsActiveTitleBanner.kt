@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material3.*
@@ -24,7 +23,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -163,7 +162,7 @@ internal fun GroupsActiveTitleBanner(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("groups_active_title_banner"),
-        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.PRIMARY),
         accentBarColor = cs.primary,
     ) {
         Column(
@@ -260,7 +259,7 @@ internal fun GroupListCard(
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = MaterialTheme.shapes.small,
-        containerColor = if (isTagActive) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
+        containerColor = if (isTagActive) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow,
         borderColor = if (isTagActive) cs.primary else cs.outlineVariant,
         modifier = Modifier
             .fillMaxWidth()
@@ -349,7 +348,7 @@ internal fun GroupListCard(
                         .testTagForGroupId("group_open_chat", group.id),
                     variant = ThemedButtonVariant.TONAL,
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.social_info_chat))
                 }

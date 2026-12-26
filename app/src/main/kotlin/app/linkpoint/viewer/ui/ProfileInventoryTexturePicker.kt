@@ -5,8 +5,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,9 +41,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -299,6 +295,26 @@ internal fun InventoryTexturePickerDialog(
         maxHeight = 600.dp,
         scrollableBody = false,
         modifier = Modifier.testTag("profile_texture_picker_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = { onSelectTexture(null) },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("profile_texture_picker_clear_btn"),
+            ) {
+                Text(stringResource(R.string.social_profile_portrait_clear))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(R.string.social_info_cancel))
+            }
+        },
     ) {
         ThemedTextField(
             value = query,
@@ -312,7 +328,7 @@ internal fun InventoryTexturePickerDialog(
                         onClick = { query = "" },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
-                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.social_presence_and_logs_clear))
+                        Icon(LinkpointIcons.Action.ClearInput, contentDescription = stringResource(R.string.social_presence_and_logs_clear))
                     }
                 }
             },
@@ -349,22 +365,31 @@ internal fun InventoryTexturePickerDialog(
 
         when {
             (currentLoadingFolder || !currentHasLoadedTextures) && currentFilteredTextures.isEmpty() -> {
-                LinkpointLoadingState(
-                    modifier = Modifier.fillMaxWidth(),
-                    layout = LinkpointLoadingLayout.Block,
-                    label = stringResource(R.string.social_texture_picker_loading),
-                    // Bounded: this loader sits beside the interactive search field while
-                    // filtering runs on a background dispatcher; an unbounded crystal loop
-                    // recomposes every frame indefinitely (and never lets Compose idle)
-                    // until the result lands.
-                    boundedAnimation = true,
-                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    LinkpointLoadingState(
+                        modifier = Modifier.fillMaxWidth(),
+                        layout = LinkpointLoadingLayout.Block,
+                        label = stringResource(R.string.social_texture_picker_loading),
+                        // Bounded: this loader sits beside the interactive search field while
+                        // filtering runs on a background dispatcher; an unbounded crystal loop
+                        // recomposes every frame indefinitely (and never lets Compose idle)
+                        // until the result lands.
+                        boundedAnimation = true,
+                    )
+                }
             }
 
             currentFilteredTextures.isEmpty() -> {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
                         .padding(vertical = LocalLinkpointDensity.current.cardPadding),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
@@ -473,30 +498,6 @@ internal fun InventoryTexturePickerDialog(
                         }
                     }
                 }
-            }
-        }
-
-        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        ThemedFlowActionRow(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-            itemVerticalAlignment = Alignment.CenterVertically,
-        ) {
-            ThemedButton(
-                onClick = { onSelectTexture(null) },
-                variant = ThemedButtonVariant.OUTLINED,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("profile_texture_picker_clear_btn"),
-            ) {
-                Text(stringResource(R.string.social_profile_portrait_clear))
-            }
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-            ) {
-                Text(stringResource(R.string.social_info_cancel))
             }
         }
     }
@@ -681,11 +682,29 @@ internal fun ProfileGroupInspectorDialog(
         maxHeight = 520.dp,
         scrollableBody = false,
         modifier = Modifier.testTag("profile_group_inspector_dialog"),
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("profile_group_inspector_close_btn"),
+            ) {
+                Text(stringResource(R.string.social_info_close))
+            }
+        },
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false),
+                .weight(1f, fill = false)
+                .then(
+                    if (groupState !is AsyncLoadState.Loaded) {
+                        Modifier.verticalScroll(rememberScrollState())
+                    } else {
+                        Modifier
+                    },
+                ),
         ) {
             LinkpointAsyncStateContainer(
                 state = groupState,
@@ -760,20 +779,6 @@ internal fun ProfileGroupInspectorDialog(
                         )
                     }
                 }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.End,
-        ) {
-            ThemedButton(
-                onClick = onDismiss,
-                variant = ThemedButtonVariant.TEXT,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("profile_group_inspector_close_btn"),
-            ) {
-                Text(stringResource(R.string.social_info_close))
             }
         }
     }

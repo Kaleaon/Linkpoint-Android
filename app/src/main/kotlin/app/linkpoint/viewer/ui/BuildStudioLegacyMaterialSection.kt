@@ -29,7 +29,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -104,7 +104,7 @@ internal fun BuildStudioLegacyMaterialCapabilityBanner(
     val density = LocalLinkpointLook.current.densityTokens
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
-        containerColor = cs.subtleContainerTint(ContainerTone.TERTIARY),
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
         shape = MaterialTheme.shapes.small,
         borderColor = cs.tertiary,
         modifier = modifier.fillMaxWidth().testTag("build_legacy_material_cap_banner"),

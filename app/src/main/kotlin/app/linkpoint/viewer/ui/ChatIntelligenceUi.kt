@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -148,7 +144,7 @@ internal fun ChatCatchUpDigestCard(
                             .testTag("${testTagPrefix}_toggle"),
                     ) {
                         Icon(
-                            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                             contentDescription = stringResource(
                                 if (expanded) R.string.chat_ai_digest_collapse_cd else R.string.chat_ai_digest_expand_cd,
                             ),
@@ -359,7 +355,7 @@ private fun DigestInteractiveBadgesSection(
                             )
                             if (onOpenSlurl != null) {
                                 Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                    imageVector = LinkpointIcons.Action.OpenExternal,
                                     contentDescription = null,
                                     tint = cs.onTertiaryContainer,
                                     modifier = Modifier.size(16.dp),

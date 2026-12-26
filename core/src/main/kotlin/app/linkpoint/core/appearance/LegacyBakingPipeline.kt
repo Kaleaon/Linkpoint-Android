@@ -235,6 +235,15 @@ object AvatarLayerCompositor {
     )
 
     /**
+     * Return true when [paramId] matches one of the RGB tint parameter IDs for
+     * [wearableType] in [VisualParams.WEARABLE_TINT_SPECS].
+     */
+    fun isWearableTintParam(wearableType: WearableType, paramId: Int): Boolean {
+        val spec = VisualParams.tintSpecFor(wearableType) ?: return false
+        return paramId == spec.redParamId || paramId == spec.greenParamId || paramId == spec.blueParamId
+    }
+
+    /**
      * Extract normalized RGB tint multipliers (`0f..1f`) for [wearableType] from parsed `LLWearable`
      * [parameters], using the canonical [VisualParams.WEARABLE_TINT_SPECS] table.
      */

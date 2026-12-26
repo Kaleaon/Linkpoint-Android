@@ -49,9 +49,9 @@ internal fun resolveChatTranscriptRowVisuals(
         pipBoyTokens != null && isOutgoing -> pipBoyTokens.outgoingLiveRowFill
         pipBoyTokens != null && isHistorical -> pipBoyTokens.incomingHistoricalRowFill
         pipBoyTokens != null -> pipBoyTokens.incomingLiveRowFill
-        isHistorical && isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f)
+        isHistorical && isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f, highContrast = look.highContrast)
         isHistorical -> colorScheme.surfaceContainerLow
-        isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
+        isOutgoing -> colorScheme.subtleContainerTint(ContainerTone.PRIMARY, highContrast = look.highContrast)
         else -> colorScheme.surfaceContainer
     }
     val bubbleBorder = resolveTranscriptBubbleBorder(

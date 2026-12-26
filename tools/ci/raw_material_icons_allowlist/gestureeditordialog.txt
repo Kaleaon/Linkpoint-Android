@@ -1,1 +1,1 @@
-app/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt 11
+app/src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt 8

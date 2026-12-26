@@ -65,7 +65,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
@@ -174,6 +174,7 @@ fun AppearanceBottomSheet(
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
     val compactDensityEnabled by host.compactDensityEnabled.collectAsStateWithLifecycle()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
+    val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
     var family by remember { mutableStateOf(PaletteFamily.ALL) }
     var activeTab by rememberSaveable { mutableStateOf(ThemeStudioTab.CUSTOMIZE) }
     val context = LocalContext.current
@@ -350,10 +351,12 @@ fun AppearanceBottomSheet(
         fallbackColors,
         useVoidBackground,
         resolvedActivePalette.light,
+        highContrast,
     ) {
         CustomThemeCodec.auditCustomThemeContrast(
             colors = draftTheme.colors,
             fallbackColors = fallbackColors,
+            minRatio = ColorContrast.textFloor(highContrast),
             useVoidBackground = useVoidBackground,
             fallbackLight = resolvedActivePalette.light,
         )
@@ -750,78 +753,17 @@ fun AppearanceBottomSheet(
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
                                         largeTypeEnabled = largeTypeEnabled,
                                     )
-                                    ThemedSurface(
-                                        role = ThemedSurfaceRole.TILE,
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        ThemedSwitchRow(
-                                            title = stringResource(R.string.settings_compact_density_title),
-                                            summary = stringResource(
-                                                if (compactDensityEnabled) {
-                                                    R.string.settings_compact_density_summary_on
-                                                } else {
-                                                    R.string.settings_compact_density_summary_off
-                                                },
-                                            ),
-                                            checked = compactDensityEnabled,
-                                            onCheckedChange = {
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                host.setCompactDensityEnabled(it)
-                                            },
-                                            modifier = Modifier
-                                                .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding)
-                                                .testTag("appearance_compact_density_switch"),
-                                        )
-                                    }
-                                    ThemedSurface(
-                                        role = ThemedSurfaceRole.TILE,
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        ThemedSwitchRow(
-                                            title = stringResource(R.string.settings_large_type_title),
-                                            summary = stringResource(
-                                                if (largeTypeEnabled) {
-                                                    R.string.settings_large_type_summary_on
-                                                } else {
-                                                    R.string.settings_large_type_summary_off
-                                                },
-                                            ),
-                                            checked = largeTypeEnabled,
-                                            onCheckedChange = {
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                host.setLargeTypeEnabled(it)
-                                            },
-                                            modifier = Modifier
-                                                .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding)
-                                                .testTag("appearance_large_type_switch"),
-                                        )
-                                    }
-                                    ThemedSurface(
-                                        role = ThemedSurfaceRole.TILE,
-                                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        ThemedSwitchRow(
-                                            title = stringResource(R.string.settings_desktop_floaters_title),
-                                            summary = stringResource(
-                                                if (desktopFloatersEnabled) {
-                                                    R.string.settings_desktop_floaters_summary_on
-                                                } else {
-                                                    R.string.settings_desktop_floaters_summary_off
-                                                },
-                                            ),
-                                            checked = desktopFloatersEnabled,
-                                            onCheckedChange = {
-                                                performHaptic(HapticEffect.CHIP_TAP)
-                                                host.setDesktopFloatersEnabled(it)
-                                            },
-                                            modifier = Modifier
-                                                .padding(horizontal = LocalLinkpointLook.current.densityTokens.textButtonHorizontalPadding)
-                                                .testTag("appearance_desktop_floaters_switch"),
-                                        )
-                                    }
+                                    AppearanceLayoutsDisplayToggles(
+                                        compactDensityEnabled = compactDensityEnabled,
+                                        largeTypeEnabled = largeTypeEnabled,
+                                        desktopFloatersEnabled = desktopFloatersEnabled,
+                                        reduceMotionEnabled = reduceMotionEnabled,
+                                        onToggleCompactDensity = host::setCompactDensityEnabled,
+                                        onToggleLargeType = host::setLargeTypeEnabled,
+                                        onToggleDesktopFloaters = host::setDesktopFloatersEnabled,
+                                        onToggleReduceMotion = host::setReduceMotionEnabled,
+                                        performHaptic = performHaptic,
+                                    )
                                 }
                             }
                             item(key = "section_layout_packs") {
@@ -1774,27 +1716,6 @@ internal fun LiveDesignPreviewCard(
     }
 }
 
-internal data class FeaturedComboChipColors(
-    val containerColor: Color,
-    val contentColor: Color,
-    val labelColor: Color,
-    val borderColor: Color,
-)
-
-internal fun resolveFeaturedComboChipColors(
-    colorScheme: ColorScheme,
-    selected: Boolean,
-): FeaturedComboChipColors = FeaturedComboChipColors(
-    containerColor = if (selected) {
-        colorScheme.subtleContainerTint(ContainerTone.PRIMARY)
-    } else {
-        colorScheme.surfaceContainerLow
-    },
-    contentColor = colorScheme.onSurface,
-    labelColor = if (selected) colorScheme.primary else colorScheme.onSurface,
-    borderColor = if (selected) colorScheme.primary else colorScheme.outlineVariant,
-)
-
 @Composable
 internal fun rememberMaterialYouPreviewSwatches(): List<Color> {
     val systemDarkTheme = isSystemInDarkTheme()
@@ -1860,7 +1781,7 @@ private fun FeaturedDesignCombosStrip(
                     activeLayout = layout,
                     comboLayout = comboLayout,
                 )
-                val chipColors = resolveFeaturedComboChipColors(cs, isSelected)
+                val chipColors = resolveFeaturedComboChipColors(cs, isSelected, highContrast = LocalHighContrastEnabled.current)
                 val comboSwatches = if (comboPalette.isDynamicPalette()) {
                     listOf(materialYouSwatches[0], materialYouSwatches[2], materialYouSwatches[3])
                 } else {
@@ -2433,7 +2354,7 @@ private fun LayoutPackTile(
     val activeLayout = LocalLinkpointLayout.current
     val cs = MaterialTheme.colorScheme
     val containerColor = when {
-        selected -> cs.subtleContainerTint(ContainerTone.PRIMARY)
+        selected -> cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
         activeLayout.navChrome == NavChrome.LCARS_SPLIT_FRAME -> cs.surfaceContainerLow
         else -> cs.surfaceContainerLow
     }
@@ -3236,7 +3157,7 @@ private fun MaterialYouPaletteTile(
     val tileLook = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val systemDarkTheme = isSystemInDarkTheme()
-    val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
+    val bgColor = if (selected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
@@ -3298,7 +3219,7 @@ private fun PaletteRow(
     val activeLayout = LocalLinkpointLayout.current
     val tileLook = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val bgColor = if (selected) cs.subtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
+    val bgColor = if (selected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY) else cs.surfaceContainerLow
 
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
