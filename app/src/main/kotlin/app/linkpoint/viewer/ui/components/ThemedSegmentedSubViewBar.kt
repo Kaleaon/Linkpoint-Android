@@ -1138,11 +1138,10 @@ fun ThemedSegmentedSubViewBar(
         look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         glassEnabled &&
         !inFrostedHost
-    var options: List<ThemedSegmentedOption<String>> = emptyList()
     CompositionLocalProvider(
         LocalFrostedBackdropHost provides (inFrostedHost || useFrostedGlass),
     ) {
-        options = entries.map { entry ->
+        val options = entries.map { entry ->
             ThemedSegmentedOption(
                 value = entry.id,
                 label = labelProvider(entry),
@@ -1152,19 +1151,23 @@ fun ThemedSegmentedSubViewBar(
                 badgeTag = badgeTagProvider(entry),
             )
         }
+        // Labels observe the effective host; the selector must resolve its own surface
+        // against the original parent host so standalone frosted chrome is retained.
+        CompositionLocalProvider(LocalFrostedBackdropHost provides inFrostedHost) {
+            ThemedSegmentedSelector(
+                options = options,
+                selectedValue = selectedId,
+                onSelect = onSelect,
+                modifier = modifier,
+                role = Role.Tab,
+                fillMaxWidth = true,
+                scrollable = scrollable,
+                compact = compact,
+                containerTestTag = "themed_segmented_subview_bar",
+                rowTestTag = rowTestTag,
+            )
+        }
     }
-    ThemedSegmentedSelector(
-        options = options,
-        selectedValue = selectedId,
-        onSelect = onSelect,
-        modifier = modifier,
-        role = Role.Tab,
-        fillMaxWidth = true,
-        scrollable = scrollable,
-        compact = compact,
-        containerTestTag = "themed_segmented_subview_bar",
-        rowTestTag = rowTestTag,
-    )
 }
 
 internal fun resolveMacAquaSegmentedTabGel(
