@@ -359,6 +359,7 @@ class ChatComposerAssistComposeRobolectricTest {
         app.host.chatSentHistory.clearAll()
         app.host.chatSentHistory.record(ChatDraftKey.Local, "Previous local line")
         app.host.chatDrafts.setDraft(ChatDraftKey.Local, "")
+        RuntimeEnvironment.setQualifiers("w720dp-h800dp")
 
         composeRule.setContent {
             ChatScreen(host = app.host)
