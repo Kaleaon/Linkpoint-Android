@@ -1765,6 +1765,7 @@ private fun Messages(
                                     )
                                 }
                             }
+                        }
                     }
                     if (partitioned.overflow.isNotEmpty()) {
                         val overflowActions = partitioned.overflow.map { entryIndex ->
@@ -2517,7 +2518,6 @@ private fun Messages(
             }
         }
     }
-}
 }
 
 @Composable
