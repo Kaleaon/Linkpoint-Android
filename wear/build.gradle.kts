@@ -4,29 +4,29 @@ import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
 import app.linkpoint.buildlogic.StampReleaseManifestTask
 import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
-import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
+import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
 import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
-import java.io.File
 import java.time.Duration
 
 plugins {
     id("linkpoint.build-logic")
+    id("linkpoint.android-signing")
     id("linkpoint.lint-limiter")
     id("linkpoint.robolectric-test-limiter")
+    id("linkpoint.verification-dependencies")
+    id("linkpoint.git-hooks")
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
 
-apply(from = rootProject.file("gradle/signing.gradle.kts"))
-
 val hasWearUnitTestSources = layout.projectDirectory.dir("src/test").asFile.isDirectory
 
-val prepareSharedRobolectricDependencies =
+val sharedRobolectricDependencies =
     if (hasWearUnitTestSources) {
-        findSharedRobolectricDependenciesTask(project)
+        createSharedRobolectricDependenciesConfiguration(project)
     } else {
         null
     }
@@ -44,33 +44,21 @@ android {
         versionName = "2.0.0"
     }
 
-    val hasDebugSigning = project.extra["linkpointHasDebugSigning"] as Boolean
-    val debugKeystoreFile = project.extra["linkpointDebugKeystoreFile"] as File?
-    val debugKeystorePassword = project.extra["linkpointDebugKeystorePassword"] as String?
-    val debugKeyAlias = project.extra["linkpointDebugKeyAlias"] as String?
-    val debugKeyPassword = project.extra["linkpointDebugKeyPassword"] as String?
-
-    val hasReleaseSigning = project.extra["linkpointHasReleaseSigning"] as Boolean
-    val releaseKeystoreFile = project.extra["linkpointReleaseKeystoreFile"] as File?
-    val releaseStorePassword = project.extra["linkpointReleaseStorePassword"] as String?
-    val releaseKeyAlias = project.extra["linkpointReleaseKeyAlias"] as String?
-    val releaseKeyPassword = project.extra["linkpointReleaseKeyPassword"] as String?
-
     signingConfigs {
-        if (hasDebugSigning) {
+        linkpointSigning.debug?.let { debugSigning ->
             getByName("debug") {
-                storeFile = debugKeystoreFile
-                storePassword = debugKeystorePassword
-                keyAlias = debugKeyAlias
-                keyPassword = debugKeyPassword
+                storeFile = debugSigning.storeFile
+                storePassword = debugSigning.storePassword
+                keyAlias = debugSigning.keyAlias
+                keyPassword = debugSigning.keyPassword
             }
         }
-        if (hasReleaseSigning) {
+        linkpointSigning.release?.let { releaseSigning ->
             create("release") {
-                storeFile = releaseKeystoreFile
-                storePassword = releaseStorePassword
-                keyAlias = releaseKeyAlias
-                keyPassword = releaseKeyPassword
+                storeFile = releaseSigning.storeFile
+                storePassword = releaseSigning.storePassword
+                keyAlias = releaseSigning.keyAlias
+                keyPassword = releaseSigning.keyPassword
             }
         }
     }
@@ -90,7 +78,7 @@ android {
                 //noinspection ChromeOsAbiSupport
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
             }
-            if (hasReleaseSigning) {
+            if (linkpointSigning.hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -177,12 +165,9 @@ android {
                 forkEvery = configuredWearTestForkEvery,
                 maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
             )
-            prepareSharedRobolectricDependencies?.let { robolectricTask ->
-                test.dependsOn(robolectricTask)
+            sharedRobolectricDependencies?.let { robolectricDeps ->
                 test.jvmArgumentProviders.add(
-                    RobolectricOfflineArgProvider(
-                        robolectricTask.map { it.destinationDir },
-                    ),
+                    RobolectricOfflineArgProvider(robolectricDeps),
                 )
             }
             test.testLogging {
@@ -289,7 +274,7 @@ kotlin {
 
 composeCompiler {
     stabilityConfigurationFiles.add(
-        rootProject.layout.projectDirectory.file("compose_stability.conf"),
+        isolated.rootProject.projectDirectory.file("compose_stability.conf"),
     )
     if (providers.gradleProperty("linkpoint.composeMetrics").orNull?.toBoolean() == true) {
         val composeCompilerOut = layout.buildDirectory.dir("compose_compiler")

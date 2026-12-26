@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import contextlib
 import http.server
+import io
 import json
 import os
 import re
@@ -13,6 +15,7 @@ import tempfile
 import textwrap
 import threading
 import unittest
+from collections.abc import Iterable
 from pathlib import Path
 from unittest import mock
 
@@ -344,6 +347,8 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "core/src/main/kotlin/app/linkpoint/core/scene/SceneGraph.kt",
             "core/src/main/kotlin/app/linkpoint/core/sim/RegionSession.kt",
             "core/src/main/kotlin/app/linkpoint/core/terrain/TerrainPatchDecoder.kt",
+            "core/src/main/kotlin/app/linkpoint/core/tools/DumpTool.kt",
+            "core/src/main/kotlin/app/linkpoint/core/tools/MapTiles.kt",
             "core/src/main/kotlin/app/linkpoint/core/util/ByteBufferExt.kt",
             "core/src/main/kotlin/app/linkpoint/core/util/Protocol.kt",
             "core/src/main/kotlin/app/linkpoint/core/voice/VoiceClient.kt",
@@ -360,7 +365,6 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         non_runtime_core_paths = (
             "core/src/main/kotlin/app/linkpoint/core/group/GroupManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt",
-            "core/src/main/kotlin/app/linkpoint/core/tools/DumpTool.kt",
             "core/src/main/kotlin/app/linkpoint/core/worlds/GridDirectory.kt",
         )
         for path in non_runtime_core_paths:
@@ -415,16 +419,41 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 flags = detector.classify_changed_files([path])
                 self.assertFalse(flags["ci_helpers"], flags)
 
-    def test_core_test_fixtures_triggers_core_mockgrid_and_app_tests_but_not_release_build_or_instrumentation(self) -> None:
+    def test_core_test_fixtures_triggers_core_mockgrid_app_and_instrumentation_but_not_release_build(self) -> None:
         flags = detector.classify_changed_files(["core/src/testFixtures/kotlin/app/linkpoint/core/FakeGrid.kt"])
         self.assertTrue(flags["core"])
         self.assertTrue(flags["mockgrid"])
         self.assertTrue(flags["app"])
         self.assertFalse(flags["wear"])
         self.assertTrue(flags["opensim"])
+        self.assertTrue(flags["app_instrumentation"])
         self.assertFalse(flags["app_build"])
-        self.assertFalse(flags["app_instrumentation"])
         self.assertFalse(flags["filament_matc"])
+
+    def test_canonical_workloads_manifest_triggers_dependent_ci_jobs(self) -> None:
+        flags = detector.classify_changed_files(["tools/ci/canonical_workloads.json"])
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": True,
+                "spotless": False,
+                "spotless_full": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": True,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": True,
+                "import_build": False,
+                "benchmarks": True,
+                "opensim": True,
+            },
+        )
+        self.assertIsNotNone(detector.BENCHMARKS_RE.search("tools/ci/canonical_workloads.json"))
 
     def test_mockgrid_only_skips_core_and_app(self) -> None:
         flags = detector.classify_changed_files(["mockgrid/src/main/kotlin/MockGridMain.kt"])
@@ -689,10 +718,9 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "app/src/main/res/values/strings.xml",
             "app/src/test/kotlin/app/linkpoint/viewer/ViewerHostTest.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/data/ChatLogStore.kt",
-            "core/src/testFixtures/kotlin/app/linkpoint/core/FakeGrid.kt",
+            "core/src/test/kotlin/app/linkpoint/core/FooTest.kt",
             "core/src/main/kotlin/app/linkpoint/core/group/GroupManager.kt",
             "core/src/main/kotlin/app/linkpoint/core/mcp/McpServer.kt",
-            "core/src/main/kotlin/app/linkpoint/core/tools/DumpTool.kt",
             "core/src/main/kotlin/app/linkpoint/core/worlds/GridDirectory.kt",
         )
         for path in non_instrumentation_paths:
@@ -948,6 +976,87 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 self.assertTrue(
                     package_dir.is_dir(),
                     f"APP_INSTRUMENTATION_RE lists removed or nonexistent viewer package directory: {package_dir}",
+                )
+
+    def test_build_logic_test_only_runs_core_and_spotless_without_full_ci(self) -> None:
+        flags = detector.classify_changed_files(
+            ["build-logic/src/test/kotlin/app/linkpoint/buildlogic/TestShardPartitionTest.kt"]
+        )
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "spotless": True,
+                "spotless_full": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "import_build": False,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+
+        resource_flags = detector.classify_changed_files(
+            ["build-logic/src/test/resources/fixture.txt"]
+        )
+        self.assertEqual(
+            resource_flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "spotless": False,
+                "spotless_full": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "import_build": False,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+
+    def test_build_logic_main_and_build_scripts_preserve_full_routing(self) -> None:
+        for path in (
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
+            "build-logic/build.gradle.kts",
+            "build-logic/settings.gradle.kts",
+        ):
+            with self.subTest(build_logic_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": False,
+                        "spotless": True,
+                        "spotless_full": False,
+                        "core": True,
+                        "mockgrid": True,
+                        "jvm_gradle": True,
+                        "jvm_tests": True,
+                        "app": True,
+                        "wear": True,
+                        "filament_matc": False,
+                        "app_build": True,
+                        "app_instrumentation": True,
+                        "import_build": True,
+                        "benchmarks": True,
+                        "opensim": True,
+                    },
                 )
 
     def test_shared_gradle_and_ci_files_trigger_all_modules(self) -> None:
@@ -1714,6 +1823,28 @@ class DetectFlagsGitIntegrationTest(unittest.TestCase):
         self.assertEqual(outputs["core"], "false")
         self.assertEqual(outputs["app"], "false")
 
+    def test_cli_accepts_app_roborazzi_job_choice(self) -> None:
+        repo, base_sha, _ = self._create_linear_repo({"app/src/main/kotlin/Hud.kt": "class Hud\n"})
+        out_file = repo / "github_output.txt"
+        stdout = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            rc = detector.main([
+                "--event",
+                "merge_group",
+                "--base-sha",
+                base_sha,
+                "--job",
+                "app-roborazzi",
+                "--repo-root",
+                str(repo),
+                "--github-output",
+                str(out_file),
+            ])
+        self.assertEqual(rc, 0)
+        self.assertIn("Roborazzi visual snapshot verification", stdout.getvalue())
+        outputs = dict(line.split("=", 1) for line in out_file.read_text(encoding="utf-8").splitlines())
+        self.assertEqual(outputs["app"], "true")
+
     def test_merge_group_fails_open_when_base_sha_unavailable_or_empty_diff(self) -> None:
         repo, _, head_sha = self._create_linear_repo({"app/src/main/kotlin/Hud.kt": "class Hud\n"})
         for label, base_sha in (
@@ -1888,7 +2019,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
             "gradle/wrapper/gradle-wrapper.jar",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
-            "gradle/signing.gradle.kts",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
             "core/build.gradle.kts",
             "mockgrid/build.gradle.kts",
             "macrobenchmark/build.gradle.kts",
@@ -1931,7 +2062,7 @@ class SensitivePathClassificationTest(unittest.TestCase):
                 if entry.strip() and entry.strip().endswith((".gradle", ".gradle.kts"))
             }
         )
-        self.assertIn("gradle/signing.gradle.kts", tracked_gradle_scripts)
+        self.assertIn("build-logic/build.gradle.kts", tracked_gradle_scripts)
         for path in tracked_gradle_scripts:
             with self.subTest(gradle_script=path):
                 result = detector.classify_sensitive_paths([path])
@@ -2285,7 +2416,9 @@ class SensitivePathGateTest(unittest.TestCase):
         self.assertIn("pull_request_review:", gate_text)
         self.assertIn("types: [submitted, dismissed]", gate_text)
         self.assertIn("merge_group:", gate_text)
-        self.assertIn("group: sensitive-path-gate-${{ github.event.pull_request.number || github.ref }}", gate_text)
+        self.assertIn("format('sensitive-path-gate-noop-{0}', github.run_id)", gate_text)
+        self.assertIn("github.event.label.name != 'duplicate-pr'", gate_text)
+        self.assertIn("format('sensitive-path-gate-{0}', github.event.pull_request.number || github.ref)", gate_text)
         self.assertIn("cancel-in-progress: true", gate_text)
         self.assertIn(
             "if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_review') || (!github.event.pull_request.draft && github.event.action != 'closed')",
@@ -2875,6 +3008,19 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("needs_fallback_detect", wf_text)
 
         workflow = self._load_workflow_yaml(".github/workflows/opensim-live.yml")
+        opensim_concurrency = workflow.get("concurrency") or {}
+        opensim_group = str(opensim_concurrency.get("group") or "")
+        self.assertIn("format('opensim-live-noop-{0}', github.run_id)", opensim_group)
+        self.assertIn("github.event.label.name != 'duplicate-pr'", opensim_group)
+        self.assertIn("github.event.label.name != 'run-opensim-benchmarks'", opensim_group)
+        self.assertIn(
+            "format('opensim-live-{0}-{1}-{2}', github.workflow, github.event_name, github.event.pull_request.number || github.ref)",
+            opensim_group,
+        )
+        self.assertEqual(
+            opensim_concurrency.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}",
+        )
         # A skipped required job may count as successful. Every open, non-draft PR
         # label event must still run the gate; workload benchmark labels are gated separately.
         self.assertEqual(
@@ -2921,6 +3067,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("needs.opensim-live-gate.result == 'success'", workload_if)
         self.assertIn("github.event_name == 'merge_group' && needs.opensim-live-gate.outputs.run_opensim == 'true'", workload_if)
         self.assertIn("!github.event.pull_request.draft && github.event.action != 'closed'", workload_if)
+        self.assertIn(
+            "((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr' || github.event.label.name == 'run-opensim-benchmarks')",
+            workload_if,
+        )
         self.assertIn("needs.opensim-live-gate.outputs.run_opensim == 'true'", workload_if)
         self.assertIn("contains(github.event.pull_request.labels.*.name, 'run-opensim-benchmarks')", workload_if)
 
@@ -3181,10 +3331,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
     def test_ci_and_pr_audit_workflow_contracts(self) -> None:
         ci_text = (self.REPO_ROOT / ".github/workflows/ci.yml").read_text(encoding="utf-8")
         self.assertIn("types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled, closed]", ci_text)
-        self.assertIn(
-            "group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
-            ci_text,
-        )
+        ci_workflow = self._load_workflow_yaml(".github/workflows/ci.yml")
+        ci_group = str((ci_workflow.get("concurrency") or {}).get("group") or "")
+        self.assertIn("format('ci-noop-{0}', github.run_id)", ci_group)
+        self.assertIn("github.event.label.name != 'duplicate-pr'", ci_group)
+        self.assertIn("format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)", ci_group)
         self.assertIn(
             "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
             ci_text,
@@ -3195,7 +3346,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr'))",
+            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged && !contains(github.event.pull_request.labels.*.name, 'duplicate-pr') && ((github.event.action != 'labeled' && github.event.action != 'unlabeled') || github.event.label.name == 'duplicate-pr'))",
             ci_text,
         )
         self.assertIn("assemble_apks: ${{ github.event_name != 'pull_request' }}", ci_text)
@@ -3365,6 +3516,8 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
                     release_lint_step = step
 
         self.assertGreater(len(gradle_steps), 0, "Expected at least one ./gradlew step in reusable-verify.yml")
+        # app-compile-debug compiles debug artifacts and runs an opt-in Gradle Project Isolation
+        # dry-run configuration check (-Dorg.gradle.unsafe.isolated-projects=true --dry-run);
         # app-macrobenchmark has a conditional blocking AAR metadata/assembly check (only when
         # inputs.instrumentation_non_blocking is true) plus managed-device tests that combine
         # those tasks on standard runs; benchmarks has pass 1 plus a conditional single-pass
@@ -3372,6 +3525,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         # single-invocation runs and reuses a job-scoped --daemon (stopped before cache save)
         # across separate debug and release ./gradlew invocations on non-PR runs.
         expected_no_daemon_counts = {
+            "app-compile-debug": 2,
             "app-macrobenchmark": 2,
             "benchmarks": 2,
             "wear-test-and-lint": 2,
@@ -3560,10 +3714,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
         )
         self.assertIn("app-macrobenchmark", jobs, "Expected dedicated Stage 2 'app-macrobenchmark' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["detect-changes", "repo-guardrails", "app-build"])
+        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug", "app-build"])
         self.assertEqual(
             jobs["app-macrobenchmark"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
         )
         self.assertEqual(jobs["benchmarks"].get("needs"), ["detect-changes", "repo-guardrails", "core-and-mockgrid", "app-compile-debug"])
         self.assertEqual(
@@ -4054,6 +4208,8 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
     REPO_ROOT = Path(__file__).resolve().parents[2]
     MAIN_KOTLIN_ROOT = REPO_ROOT / "app/src/main/kotlin"
     ANDROID_TEST_ROOT = REPO_ROOT / "app/src/androidTest"
+    MACROBENCHMARK_ROOT = REPO_ROOT / "macrobenchmark/src"
+    _TRACKED_PACKAGE_PREFIXES = ("app.linkpoint.viewer", "app.linkpoint.core")
 
     _KOTLIN_NON_CODE_RE = re.compile(
         r'"""[\s\S]*?"""'
@@ -4081,26 +4237,17 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
     )
 
     @classmethod
-    def _index_main_kotlin_symbols(
+    def _index_kotlin_roots(
         cls,
+        kotlin_roots: Iterable[Path],
     ) -> tuple[dict[tuple[str, str], set[str]], dict[tuple[str, str], set[str]], dict[str, set[str]]]:
         type_symbols: dict[tuple[str, str], set[str]] = {}
         all_symbols: dict[tuple[str, str], set[str]] = {}
         pkg_files: dict[str, set[str]] = {}
 
-        kotlin_roots = [
-            root
-            for root in (
-                cls.MAIN_KOTLIN_ROOT,
-                cls.REPO_ROOT / "viewer-contracts/src/main/kotlin",
-                cls.REPO_ROOT / "world/src/main/kotlin",
-                cls.REPO_ROOT / "viewer-data/src/main/kotlin",
-                cls.REPO_ROOT / "media-audio/src/main/kotlin",
-                cls.REPO_ROOT / "viewer-host/src/main/kotlin",
-            )
-            if root.is_dir()
-        ]
         for kotlin_root in kotlin_roots:
+            if not kotlin_root.is_dir():
+                continue
             for kt_file in sorted(kotlin_root.rglob("*.kt")):
                 text = kt_file.read_text(encoding="utf-8")
                 pkg_match = cls._PACKAGE_RE.search(text)
@@ -4121,12 +4268,55 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
         return type_symbols, all_symbols, pkg_files
 
     @classmethod
+    def _index_main_kotlin_symbols(
+        cls,
+    ) -> tuple[dict[tuple[str, str], set[str]], dict[tuple[str, str], set[str]], dict[str, set[str]]]:
+        kotlin_roots = (
+            cls.MAIN_KOTLIN_ROOT,
+            cls.REPO_ROOT / "core/src/main/kotlin",
+            cls.REPO_ROOT / "core/src/testFixtures/kotlin",
+            cls.REPO_ROOT / "viewer-contracts/src/main/kotlin",
+            cls.REPO_ROOT / "world/src/main/kotlin",
+            cls.REPO_ROOT / "world/src/testFixtures/kotlin",
+            cls.REPO_ROOT / "viewer-data/src/main/kotlin",
+            cls.REPO_ROOT / "media-audio/src/main/kotlin",
+            cls.REPO_ROOT / "viewer-host/src/main/kotlin",
+        )
+        return cls._index_kotlin_roots(kotlin_roots)
+
+    @classmethod
+    def _is_tracked_package(cls, pkg: str) -> bool:
+        return any(pkg == prefix or pkg.startswith(f"{prefix}.") for prefix in cls._TRACKED_PACKAGE_PREFIXES)
+
+    @classmethod
+    def _resolve_symbol_files(
+        cls,
+        prefix: str,
+        tail: str,
+        all_symbols: dict[tuple[str, str], set[str]],
+        pkg_files: dict[str, set[str]],
+    ) -> set[str]:
+        if tail == "*":
+            return pkg_files.get(prefix, set())
+        matched_files = all_symbols.get((prefix, tail), set())
+        if not matched_files:
+            cur = prefix
+            while "." in cur and not matched_files:
+                cur_pkg, outer = cur.rsplit(".", 1)
+                matched_files = all_symbols.get((cur_pkg, outer), set())
+                cur = cur_pkg
+        return matched_files
+
+    @classmethod
     def _collect_android_test_production_files(cls) -> tuple[dict[str, set[str]], list[str]]:
         type_symbols, all_symbols, pkg_files = cls._index_main_kotlin_symbols()
+        test_roots = tuple(root for root in (cls.ANDROID_TEST_ROOT, cls.MACROBENCHMARK_ROOT) if root.is_dir())
+        _, test_only_symbols, test_only_pkg_files = cls._index_kotlin_roots(test_roots)
         referenced_by: dict[str, set[str]] = {}
         unresolved_imports: list[str] = []
 
-        for test_file in sorted(cls.ANDROID_TEST_ROOT.rglob("*.kt")):
+        test_files = sorted(kt_file for root in test_roots for kt_file in root.rglob("*.kt"))
+        for test_file in test_files:
             test_rel = test_file.relative_to(cls.REPO_ROOT).as_posix()
             code = cls._KOTLIN_NON_CODE_RE.sub(" ", test_file.read_text(encoding="utf-8"))
             pkg_match = cls._PACKAGE_RE.search(code)
@@ -4137,24 +4327,17 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
                 prefix, tail, alias = imp_match.group(1), imp_match.group(2), imp_match.group(3)
                 if tail != "*":
                     explicitly_imported_names.add(alias or tail)
-                if prefix != "app.linkpoint.viewer" and not prefix.startswith("app.linkpoint.viewer."):
+                if not cls._is_tracked_package(prefix):
                     continue
-                if tail == "*":
-                    matched_files = pkg_files.get(prefix, set())
-                else:
-                    matched_files = all_symbols.get((prefix, tail), set())
-                    if not matched_files:
-                        cur = prefix
-                        while "." in cur and not matched_files:
-                            cur_pkg, outer = cur.rsplit(".", 1)
-                            matched_files = all_symbols.get((cur_pkg, outer), set())
-                            cur = cur_pkg
+                matched_files = cls._resolve_symbol_files(prefix, tail, all_symbols, pkg_files)
                 if not matched_files:
+                    if cls._resolve_symbol_files(prefix, tail, test_only_symbols, test_only_pkg_files):
+                        continue
                     unresolved_imports.append(f"{test_rel}: import {prefix}.{tail}")
                 for prod_rel in matched_files:
                     referenced_by.setdefault(prod_rel, set()).add(test_rel)
 
-            if test_pkg == "app.linkpoint.viewer" or test_pkg.startswith("app.linkpoint.viewer."):
+            if cls._is_tracked_package(test_pkg):
                 same_pkg_types = sorted(
                     name
                     for (pkg, name) in type_symbols
@@ -4172,11 +4355,11 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
         self.assertEqual(
             unresolved_imports,
             [],
-            f"Unresolved app.linkpoint.viewer.* imports in app/src/androidTest/: {unresolved_imports}",
+            f"Unresolved app.linkpoint.viewer.*/app.linkpoint.core.* imports in app/src/androidTest/ or macrobenchmark/src/: {unresolved_imports}",
         )
         self.assertTrue(
             referenced_by,
-            "Expected app/src/androidTest/ to reference at least one production Kotlin file",
+            "Expected app/src/androidTest/ and macrobenchmark/src/ to reference at least one production/testFixture Kotlin file",
         )
         uncovered: list[str] = []
         for prod_rel in sorted(referenced_by):
@@ -4191,26 +4374,42 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
         self.assertEqual(
             uncovered,
             [],
-            "Production files referenced by app/src/androidTest/ must trigger app_instrumentation=True "
+            "Production and testFixture files referenced by app/src/androidTest/ or macrobenchmark/src/ must trigger app_instrumentation=True "
             f"(update APP_INSTRUMENTATION_RE in tools/ci/detect_ci_changes.py): {uncovered}",
         )
 
     def test_parity_check_fails_when_allowlist_rule_omits_referenced_production_file(self) -> None:
-        narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace(
-            "|world/src/main/",
-            "",
+        cases = (
+            (
+                "|world/src/main/",
+                "world/src/main/kotlin/app/linkpoint/viewer/world/NativeJ2kDecoder.kt",
+            ),
+            (
+                "|core/src/testFixtures/",
+                "core/src/testFixtures/kotlin/app/linkpoint/core/benchmark/CanonicalWorkloads.kt",
+            ),
+            (
+                "tools|",
+                "core/src/main/kotlin/app/linkpoint/core/tools/MapTiles.kt",
+            ),
         )
-        self.assertNotEqual(
-            narrowed_pattern,
-            detector.APP_INSTRUMENTATION_RE.pattern,
-            "Expected APP_INSTRUMENTATION_RE to include world/src/main/",
-        )
-        with mock.patch.object(detector, "APP_INSTRUMENTATION_RE", re.compile(narrowed_pattern)):
-            uncovered = self._find_uncovered_android_test_files()
-        self.assertTrue(
-            any("world/src/main/kotlin/app/linkpoint/viewer/world/NativeJ2kDecoder.kt" in item for item in uncovered),
-            f"Expected NativeJ2kDecoder.kt to be reported as uncovered, got: {uncovered}",
-        )
+        for rule_fragment, expected_uncovered in cases:
+            with self.subTest(omitted_rule=rule_fragment):
+                narrowed_pattern = detector.APP_INSTRUMENTATION_RE.pattern.replace(
+                    rule_fragment,
+                    "",
+                )
+                self.assertNotEqual(
+                    narrowed_pattern,
+                    detector.APP_INSTRUMENTATION_RE.pattern,
+                    f"Expected APP_INSTRUMENTATION_RE to include {rule_fragment}",
+                )
+                with mock.patch.object(detector, "APP_INSTRUMENTATION_RE", re.compile(narrowed_pattern)):
+                    uncovered = self._find_uncovered_android_test_files()
+                self.assertTrue(
+                    any(expected_uncovered in item for item in uncovered),
+                    f"Expected {expected_uncovered} to be reported as uncovered, got: {uncovered}",
+                )
 
 
 class BuildConfigCiRoutingParityTest(unittest.TestCase):
@@ -4220,7 +4419,7 @@ class BuildConfigCiRoutingParityTest(unittest.TestCase):
         re.M,
     )
     _STABILITY_FILE_ARG_RE = re.compile(
-        r"(rootProject\s*\.\s*)?(?:layout\s*\.\s*projectDirectory\s*\.\s*)?file\s*\(\s*\"([^\"]+)\"\s*\)",
+        r"((?:(?:isolated\s*\.\s*)?rootProject\s*\.\s*|rootProjectDir\s*\.\s*))?(?:(?:layout\s*\.\s*)?projectDirectory\s*\.\s*)?file\s*\(\s*\"([^\"]+)\"\s*\)",
     )
 
     @classmethod

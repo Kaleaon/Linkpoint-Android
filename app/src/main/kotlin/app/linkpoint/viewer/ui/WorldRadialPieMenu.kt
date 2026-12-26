@@ -672,14 +672,16 @@ fun WorldRadialPieMenu(
                 stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
             } ?: stringResource(notice.resId)
         },
-        sitRlvaBlockedState = if (sitReach.blockedByUnsitRestriction) {
-            stringResource(R.string.world_action_stand_blocked_rlva)
-        } else {
-            rlvaSitBlockedNotice(sitReach.maxDistanceMeters).let { notice ->
+        sitRlvaBlockedState = when {
+            sitReach.blockedByDistance -> rlvaSitBlockedNotice(sitReach.maxDistanceMeters).let { notice ->
                 notice.maxDistanceMeters?.let { limit ->
                     stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
                 } ?: stringResource(notice.resId)
             }
+
+            sitReach.blockedByUnsitRestriction -> stringResource(R.string.world_action_stand_blocked_rlva)
+
+            else -> stringResource(R.string.world_action_sit_blocked_rlva)
         },
     )
 
