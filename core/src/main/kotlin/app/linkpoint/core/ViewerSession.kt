@@ -4129,6 +4129,7 @@ class ViewerSession(
 
     internal val agentLanguageLock = Any()
     internal var agentLanguagePending: AgentLanguageRequest? = null
+
     @Volatile internal var agentLanguageJob: Job? = null
 
     @JvmName("selfAvatarBoundingSize")
@@ -6539,16 +6540,3 @@ class ViewerSession(
     ): BudgetEviction? = messageSyncHandler.enforceGlobalGroupAndConferenceChatBudget(protectedGroupId, protectedConferenceId)
     internal fun addChat(e: ChatEntry, trackUnread: Boolean = true) = messageSyncHandler.addChat(e, trackUnread)
 }
-
-internal enum class AutoPilotFlightSuppressionReason {
-    SIM_FORCED_LANDING,
-    VERTICAL_STALL,
-}
-
-internal data class AutoPilotFlightSuppression(
-    val reason: AutoPilotFlightSuppressionReason,
-    val suppressedAtMs: Long,
-    val targetX: Float,
-    val targetY: Float,
-    val targetZ: Float,
-)

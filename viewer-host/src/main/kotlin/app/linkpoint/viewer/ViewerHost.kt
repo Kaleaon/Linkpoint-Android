@@ -10052,7 +10052,9 @@ class ViewerHost(
         synchronized(groupNoticeDigestMemoryLock) {
             if (session.state.value != ConnectionState.CONNECTED ||
                 resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
-            ) return
+            ) {
+                return
+            }
             if (loadedDigestAccountScope != normalizedScope) {
                 clearInMemoryGroupNoticeDigest()
             }
@@ -10065,7 +10067,9 @@ class ViewerHost(
             synchronized(groupNoticeDigestMemoryLock) {
                 if (session.state.value != ConnectionState.CONNECTED ||
                     resolveActiveAccountScopeOrNull()?.trim() != normalizedScope
-                ) return@synchronized
+                ) {
+                    return@synchronized
+                }
                 loadedDigestAccountScope = normalizedScope
                 _cachedGroupNoticeDigest.value = snapshot
                 if (snapshot != null) {
