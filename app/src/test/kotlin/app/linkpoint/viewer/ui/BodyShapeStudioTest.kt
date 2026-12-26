@@ -113,6 +113,8 @@ class BodyShapeStudioTest {
             File("viewer-data/$relativePath"),
             File("../media-audio/$relativePath"),
             File("media-audio/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         ).firstOrNull { it.exists() } ?: File("app/$relativePath")
         assertTrue("Expected source file to exist: ${file.path}", file.exists())
         val files = when (file.name) {
@@ -700,7 +702,7 @@ class BodyShapeStudioTest {
         assertEquals(
             "Saving Shape must NOT copy unsaved Skin bytes into baselineParams",
             originalSkinByte,
-            state.baselineParams[skinParamIdx],
+            state.baselineParams!![skinParamIdx],
         )
         assertEquals(
             "Saving Shape must preserve unsaved Skin live preview bytes",

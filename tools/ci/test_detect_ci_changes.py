@@ -944,11 +944,23 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertIn("mediaaudio", packages)
         for package in packages:
             with self.subTest(viewer_package=package):
-                package_dir = viewer_root / package
+                app_package = viewer_root / package
+                host_package = repo_root / "viewer-host/src/main/kotlin/app/linkpoint/viewer" / package
                 self.assertTrue(
-                    package_dir.is_dir(),
-                    f"APP_INSTRUMENTATION_RE lists removed or nonexistent viewer package directory: {package_dir}",
+                    app_package.is_dir() or host_package.is_dir(),
+                    f"APP_INSTRUMENTATION_RE lists removed or nonexistent viewer package: {package}",
                 )
+                # Keep legacy app paths covered for deletion/rebase diffs, while proving that
+                # moved production sources still trigger instrumentation in the extracted module.
+                if not app_package.is_dir():
+                    moved_sources = sorted(host_package.rglob("*.kt"))
+                    self.assertTrue(moved_sources, f"No Kotlin sources in relocated viewer package: {host_package}")
+                    for source in moved_sources:
+                        relative = source.relative_to(repo_root).as_posix()
+                        self.assertTrue(
+                            detector.APP_INSTRUMENTATION_RE.search(relative),
+                            f"Relocated viewer package source does not trigger instrumentation: {relative}",
+                        )
 
     def test_shared_gradle_and_ci_files_trigger_all_modules(self) -> None:
         shared_files = [
@@ -1247,11 +1259,13 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         for baseline_path in (
             "tools/ci/opensim_workload_baseline.json",
             "tools/ci/opensim_live_latency_baseline.json",
+            ".github/workflows/opensim-workload-baseline-refresh.yml",
         ):
             with self.subTest(baseline_path=baseline_path):
                 baseline_flags = detector.classify_changed_files([baseline_path])
                 self.assertTrue(baseline_flags["opensim"], baseline_flags)
                 self.assertTrue(baseline_flags["ci_helpers"], baseline_flags)
+                self.assertFalse(baseline_flags["benchmarks"], baseline_flags)
                 self.assertFalse(baseline_flags["app_instrumentation"], baseline_flags)
                 self.assertFalse(baseline_flags["core"], baseline_flags)
                 self.assertFalse(baseline_flags["app"], baseline_flags)
@@ -4063,6 +4077,7 @@ class AndroidTestInstrumentationParityTest(unittest.TestCase):
                 cls.REPO_ROOT / "world/src/main/kotlin",
                 cls.REPO_ROOT / "viewer-data/src/main/kotlin",
                 cls.REPO_ROOT / "media-audio/src/main/kotlin",
+                cls.REPO_ROOT / "viewer-host/src/main/kotlin",
             )
             if root.is_dir()
         ]

@@ -25,6 +25,8 @@ class WorldHudSlotArchitectureTest {
     private fun appSource(relativePath: String): String {
         val candidates = listOf(
             File("app/src/main/kotlin/$relativePath"),
+            File("viewer-host/src/main/kotlin/$relativePath"),
+            File("../viewer-host/src/main/kotlin/$relativePath"),
             File("src/main/kotlin/$relativePath"),
             File("viewer-data/src/main/kotlin/$relativePath"),
             File("../viewer-data/src/main/kotlin/$relativePath"),

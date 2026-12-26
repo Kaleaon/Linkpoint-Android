@@ -146,6 +146,7 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
         ":world" to "preBuild",
         ":viewer-data" to "preBuild",
         ":media-audio" to "preBuild",
+        ":viewer-host" to "preBuild",
         ":core" to "compileKotlin",
         ":mockgrid" to "compileKotlin",
         ":wear" to "preBuild",
@@ -159,7 +160,7 @@ if (!isImportBuild && layout.projectDirectory.dir(".githooks").asFile.isDirector
 }
 
 val verificationResolutionProjects =
-    listOf(":viewer-contracts", ":world", ":viewer-data", ":media-audio", ":app", ":wear", ":macrobenchmark")
+    listOf(":viewer-contracts", ":world", ":viewer-data", ":media-audio", ":viewer-host", ":app", ":wear", ":macrobenchmark")
 verificationResolutionProjects.forEach { projectPath ->
     findProject(projectPath)?.pluginManager?.apply("linkpoint.verification-dependencies")
 }
