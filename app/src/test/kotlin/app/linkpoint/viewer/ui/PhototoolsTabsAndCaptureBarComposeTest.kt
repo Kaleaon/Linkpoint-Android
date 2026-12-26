@@ -143,8 +143,9 @@ class PhototoolsTabsAndCaptureBarComposeTest {
 
         composeRule.setContent {
             LinkpointTheme(palette = Palettes.ALL.first()) {
-                // Constrained height forces ENVIRONMENT and LOOK tab bodies to scroll.
-                Box(modifier = Modifier.fillMaxWidth().height(380.dp)) {
+                // Constrained height keeps PHOTO mode's 3-row pinned footer above compact-height
+                // unpinning while still forcing ENVIRONMENT, LOOK, and CAMERA tab bodies to scroll.
+                Box(modifier = Modifier.fillMaxWidth().height(480.dp)) {
                     PhototoolsDrawer(
                         host = host,
                         cameraRig = CameraRig(),
