@@ -37,6 +37,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performKeyInput
@@ -1245,5 +1246,78 @@ class DpadFocusAndCaptureComposeRobolectricTest {
         assertTrue(coordinator.tryExitActiveCapture())
         composeRule.waitForIdle()
         assertFalse(mapCaptureActive)
+    }
+
+    @Test
+    fun focusLossAndDisablingCapturePopSoftKeyEntryAndRestoreParentSoftKeyBarLabels() {
+        val softKeyHost = SoftKeyHost()
+        var captureEnabled by mutableStateOf(true)
+        var captured by mutableStateOf(false)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalSoftKeyRegistry provides softKeyHost) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RegisterSoftKeys(
+                        left = SoftKeyAction("Options") {},
+                        center = SoftKeyAction("Select", legendOnly = true),
+                        right = SoftKeyAction("Close") {},
+                    )
+                    Column(Modifier.size(320.dp, 533.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .testTag("capture_softkey_target")
+                                .size(80.dp)
+                                .linkpointDpadCapture(
+                                    captureEnabled = captureEnabled,
+                                    onCaptureChanged = { captured = it },
+                                    onCapturedKeyEvent = { true },
+                                ),
+                        )
+                        Button(
+                            onClick = {},
+                            modifier = Modifier.testTag("other_focus_button"),
+                        ) { Text("Other") }
+                        SoftKeyBar(registry = softKeyHost, applySystemBarPadding = false)
+                    }
+                }
+            }
+        }
+
+        val target = composeRule.onNodeWithTag("capture_softkey_target")
+        val other = composeRule.onNodeWithTag("other_focus_button")
+
+        // Before capture: parent soft-key labels are shown.
+        val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("Options")
+        val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Close")
+
+        // Enter capture -> SoftKeyBar shows capture-exit label and blanks left slot.
+        val _ = target.requestFocus()
+        composeRule.waitForIdle()
+        val _ = target.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertTrue(captured)
+        val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("")
+        val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Back")
+
+        // Focus loss pops capture entry and restores parent labels.
+        val _ = other.requestFocus()
+        composeRule.waitForIdle()
+        assertFalse(captured)
+        val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("Options")
+        val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Close")
+
+        // Re-enter capture, then disable capture -> pops capture entry and restores parent labels.
+        val _ = target.requestFocus()
+        composeRule.waitForIdle()
+        val _ = target.performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.waitForIdle()
+        assertTrue(captured)
+        val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Back")
+
+        composeRule.runOnUiThread { captureEnabled = false }
+        composeRule.waitForIdle()
+        assertFalse(captured)
+        val _ = composeRule.onNodeWithTag("soft_key_left").assertTextEquals("Options")
+        val _ = composeRule.onNodeWithTag("soft_key_right").assertTextEquals("Close")
     }
 }

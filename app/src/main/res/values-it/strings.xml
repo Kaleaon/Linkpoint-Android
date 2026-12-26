@@ -2433,6 +2433,8 @@
     </plurals>
     <string name="script_dialog_recording_empty_hint">Tocca i pulsanti su questo oggetto per acquisire i passaggi.</string>
     <string name="script_dialog_recording_stop_save">Arresta e salva (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">Esegui macro %1$s</string>
+    <string name="script_dialog_select_button_cd">Seleziona %1$s</string>
     <string name="script_dialog_shortcuts_heading">Scorciatoie per questo oggetto</string>
     <string name="script_dialog_tab_active">Attivo</string>
     <string name="script_dialog_tab_history">Cronologia (%1$d)</string>

@@ -4713,6 +4713,8 @@
     <string name="world_terrain_sculpt_close_cd">地形スカルプトを閉じる</string>
     <string name="world_terrain_sculpt_elevation_unknown">高度 —</string>
     <string name="world_terrain_sculpt_elevation_z">高度 %1$s m</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">ブラシ適用</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">中央Zを取得</string>
     <string name="world_terrain_sculpt_mode_camera">カメラ</string>
     <string name="world_terrain_sculpt_mode_sculpt">スカルプト</string>
     <string name="world_terrain_sculpt_open_3d_button">3D ビューポートでスカルプト</string>

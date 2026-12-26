@@ -163,4 +163,50 @@ class HardwareInputUiAudioComposeRobolectricTest {
         assertEquals(15, confirmedValue)
         assertEquals(List(5) { UiInteractionSound.BUTTON_TAP }, sounds)
     }
+
+    @Test
+    fun dpadCaptureRightSoftKeyExitEmitsSingleToggleOffWithoutExtraButtonTap() {
+        val sounds = mutableListOf<UiInteractionSound>()
+        val softKeyHost = SoftKeyHost()
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalUiAudioFeedback provides { sounds += it },
+                LocalSoftKeyRegistry provides softKeyHost,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RegisterSoftKeys(
+                        right = SoftKeyAction("Close") {},
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(120.dp)
+                            .linkpointDpadCapture(
+                                onCapturedKeyEvent = { true },
+                            )
+                            .testTag("capture_softkey_audio_surface"),
+                    )
+                }
+            }
+        }
+
+        val surface = composeRule.onNodeWithTag("capture_softkey_audio_surface")
+        val _ = surface.requestFocus()
+        composeRule.waitForIdle()
+
+        // Enter capture -> TOGGLE_ON
+        val _ = surface.performKeyPress(keyDown(AndroidKeyEvent.KEYCODE_DPAD_CENTER))
+        val _ = surface.performKeyPress(keyUp(AndroidKeyEvent.KEYCODE_DPAD_CENTER))
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.TOGGLE_ON), sounds)
+
+        // Exit capture via KEYCODE_SOFT_RIGHT -> single TOGGLE_OFF, no duplicate BUTTON_TAP
+        sounds.clear()
+        composeRule.runOnUiThread {
+            assertTrue(softKeyHost.dispatchKeyEvent(AndroidKeyEvent.KEYCODE_SOFT_RIGHT, AndroidKeyEvent.ACTION_DOWN))
+            assertTrue(softKeyHost.dispatchKeyEvent(AndroidKeyEvent.KEYCODE_SOFT_RIGHT, AndroidKeyEvent.ACTION_UP))
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(UiInteractionSound.TOGGLE_OFF), sounds)
+    }
 }
