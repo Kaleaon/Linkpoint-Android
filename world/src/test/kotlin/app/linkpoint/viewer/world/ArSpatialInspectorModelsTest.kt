@@ -475,4 +475,82 @@ class ArSpatialInspectorModelsTest {
         )
         assertEquals(orbitMode, fallbackFromAr)
     }
+
+    @Test
+    fun surfaceLeaseRejectsLateCallbacksAndDeferredCreationAfterReplacement() {
+        val old = Any()
+        val replacement = Any()
+        val lease = ArInspectorSurfaceLease<Any>()
+        lease.attach(old)
+        val oldGeneration = requireNotNull(lease.created(old))
+        assertTrue(lease.isCurrentReady(old, oldGeneration))
+
+        lease.attach(replacement)
+        assertFalse(lease.ready)
+        assertFalse(lease.isCurrentReady(old, oldGeneration))
+        assertNull(lease.created(old))
+        assertFalse(lease.destroyed(old))
+
+        val replacementGeneration = requireNotNull(lease.created(replacement))
+        assertTrue(lease.isCurrentReady(replacement, replacementGeneration))
+        assertFalse(lease.destroyed(old))
+        assertTrue(lease.isCurrentReady(replacement, replacementGeneration))
+
+        assertTrue(lease.destroyed(replacement))
+        assertFalse(lease.ready)
+        assertFalse(lease.isCurrentReady(replacement, replacementGeneration))
+
+        // A SurfaceHolder can be reused, but an old deferred create must never be replayed.
+        val newGeneration = requireNotNull(lease.created(replacement))
+        assertFalse(lease.isCurrentReady(replacement, replacementGeneration))
+        assertTrue(lease.isCurrentReady(replacement, newGeneration))
+        lease.clear()
+        assertFalse(lease.isCurrentReady(replacement, newGeneration))
+        assertNull(lease.currentGeneration(replacement))
+    }
+
+    @Test
+    fun stoppedArSessionRequiresNewFrameBeforeCameraCanRender() {
+        val staleSubmittedFlagAfterStop = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = false,
+            hasSubmittedCameraFrame = true,
+        )
+        assertTrue(staleSubmittedFlagAfterStop.clearSwapChain)
+        assertFalse(staleSubmittedFlagAfterStop.renderCameraBackground)
+
+        val reconnectedAwaitingFrame = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = false,
+        )
+        assertTrue(reconnectedAwaitingFrame.clearSwapChain)
+        assertFalse(reconnectedAwaitingFrame.renderCameraBackground)
+    }
+
+    @Test
+    fun cameraTeardownRetiresConsumerBeforeProducerAndStopsCameraOnGpuStall() {
+        for (backendDrained in listOf(true, false)) {
+            val calls = mutableListOf<String>()
+            val retired = releaseArInspectorCameraResources(
+                retireLayer = {
+                    tryRetireArInspectorCameraLayer(
+                        hideLayer = { calls += "hide" },
+                        backendDrained = {
+                            calls += "drain"
+                            backendDrained
+                        },
+                        destroyLayer = { calls += "destroy" },
+                    )
+                },
+                releaseBridge = { calls += "release bridge" },
+            )
+
+            assertEquals(backendDrained, retired)
+            assertEquals(
+                if (backendDrained) listOf("hide", "drain", "destroy", "release bridge") else listOf("hide", "drain", "release bridge"),
+                calls,
+            )
+        }
+    }
 }

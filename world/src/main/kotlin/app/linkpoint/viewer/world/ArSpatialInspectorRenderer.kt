@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -61,6 +63,7 @@ import java.util.UUID
 import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.max
+import android.view.View as AndroidView
 
 /**
  * Viewport contract consumed by `ArSpatialInspectorSheet` so Compose UI and Robolectric tests
@@ -303,6 +306,70 @@ internal fun resolveArInspectorFramePassPolicy(
     )
 }
 
+/** Tracks the one attached holder and fences deferred swapchain creation after a surface loss. */
+internal class ArInspectorSurfaceLease<T : Any> {
+    var holder: T? = null
+        private set
+    var ready: Boolean = false
+        private set
+    private var generation: Long = 0L
+
+    fun attach(next: T) {
+        if (holder === next) return
+        holder = next
+        ready = false
+        generation++
+    }
+
+    fun created(candidate: T): Long? {
+        if (holder !== candidate) return null
+        if (!ready) {
+            ready = true
+            generation++
+        }
+        return generation
+    }
+
+    fun destroyed(candidate: T): Boolean {
+        if (holder !== candidate || !ready) return false
+        ready = false
+        generation++
+        return true
+    }
+
+    fun currentGeneration(candidate: T): Long? = generation.takeIf { holder === candidate && ready }
+
+    fun isCurrentReady(candidate: T, token: Long): Boolean = holder === candidate && ready && generation == token
+
+    fun clear() {
+        holder = null
+        ready = false
+        generation++
+    }
+}
+
+/** Hide a consumer before a bounded backend probe; never destroy it on a failed probe. */
+internal inline fun tryRetireArInspectorCameraLayer(
+    hideLayer: () -> Unit,
+    backendDrained: () -> Boolean,
+    destroyLayer: () -> Unit,
+): Boolean {
+    hideLayer()
+    if (!backendDrained()) return false
+    destroyLayer()
+    return true
+}
+
+/** The producer must stop even if the consumer cannot be retired on a stalled backend. */
+internal inline fun releaseArInspectorCameraResources(
+    retireLayer: () -> Boolean,
+    releaseBridge: () -> Unit,
+): Boolean = try {
+    retireLayer()
+} finally {
+    releaseBridge()
+}
+
 /**
  * Isolated, lifecycle-managed Filament renderer powering the shared AR Spatial Inspector.
  *
@@ -451,6 +518,7 @@ class ArSpatialInspectorRenderer(
     private var arCoreSceneLayer: ArCoreFilamentSceneLayer? = null
     private var arCoreSessionActive: Boolean = false
     private var arCoreCameraFrameSubmitted: Boolean = false
+    private var arCoreLayerRetirementPending: Boolean = false
     private var appliedFramePassPolicy: ArSpatialInspectorFramePassPolicy? = null
     private var lastReportedTracking: ArCoreTrackingStatus = ArCoreTrackingStatus.INACTIVE
     private var lastFrameNanos: Long = 0L
@@ -479,7 +547,8 @@ class ArSpatialInspectorRenderer(
 
     @Volatile
     private var attachedSurface: SurfaceView? = null
-    private var attachedHolder: SurfaceHolder? = null
+    private val surfaceLease = ArInspectorSurfaceLease<SurfaceHolder>()
+    private var pausedArSurface: SurfaceView? = null
     private var width: Int = 1
     private var height: Int = 1
 
@@ -538,21 +607,33 @@ class ArSpatialInspectorRenderer(
     override fun attach(surfaceView: SurfaceView) {
         if (destroyed) return
         if (attachedSurface === surfaceView) return
-        attachedHolder?.removeCallback(this)
+        surfaceLease.holder?.let { previous ->
+            previous.removeCallback(this)
+            surfaceLease.clear()
+            cancelScheduledFrame()
+            if (arCoreCameraFrameSubmitted) attachedSurface?.visibility = AndroidView.INVISIBLE
+            deactivateArCoreSession()
+            val _ = swapChainCoordinator.onSurfaceDestroyed()
+        }
+        pausedArSurface = null
         attachedSurface = surfaceView
         val holder = surfaceView.holder
-        attachedHolder = holder
+        surfaceLease.attach(holder)
+        started = true
         holder.addCallback(this)
-        displayPowerMonitor.start(surfaceView.display)
+        if (paused) {
+            hideArSurfaceWhilePaused()
+        } else {
+            displayPowerMonitor.start(surfaceView.display)
+        }
         vsyncDirty = true
         viewQualityDirty = true
         val surface = holder.surface
-        if (surface != null && surface.isValid) {
+        if (!surfaceLease.ready && surface != null && surface.isValid) {
             width = surfaceView.width.coerceAtLeast(1)
             height = surfaceView.height.coerceAtLeast(1)
-            recreateSwapChain(holder)
+            surfaceCreated(holder)
         }
-        started = true
         scheduleNextFrame()
     }
 
@@ -561,10 +642,16 @@ class ArSpatialInspectorRenderer(
         if (paused) {
             displayPowerMonitor.stop()
             cancelScheduledFrame()
+            hideArSurfaceWhilePaused()
             deactivateArCoreSession()
             trimDispatcher.onStopped()
         } else if (started && !destroyed) {
-            displayPowerMonitor.start(attachedSurface?.display)
+            val hiddenSurface = pausedArSurface
+            pausedArSurface = null
+            if (hiddenSurface != null && hiddenSurface === attachedSurface) {
+                hiddenSurface.visibility = AndroidView.VISIBLE
+            }
+            if (surfaceLease.ready) displayPowerMonitor.start(attachedSurface?.display)
             vsyncDirty = true
             viewQualityDirty = true
             scheduleNextFrame()
@@ -578,6 +665,16 @@ class ArSpatialInspectorRenderer(
         vsyncDirty = true
         if (!enabled) {
             deactivateArCoreSession()
+        } else if (paused) {
+            hideArSurfaceWhilePaused()
+        }
+    }
+
+    private fun hideArSurfaceWhilePaused() {
+        val surface = attachedSurface ?: return
+        if ((arModeRequested || arCoreSessionActive) && surface.visibility == AndroidView.VISIBLE) {
+            pausedArSurface = surface
+            surface.visibility = AndroidView.INVISIBLE
         }
     }
 
@@ -678,32 +775,36 @@ class ArSpatialInspectorRenderer(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (destroyed) return
-        displayPowerMonitor.start(attachedSurface?.display)
+        if (destroyed || !holder.surface.isValid) return
+        val generation = surfaceLease.created(holder) ?: return
+        if (!paused) displayPowerMonitor.start(attachedSurface?.display)
         vsyncDirty = true
         viewQualityDirty = true
-        recreateSwapChain(holder)
+        recreateSwapChain(holder, generation)
         scheduleNextFrame()
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         if (destroyed) return
+        val generation = surfaceLease.currentGeneration(holder) ?: return
         this.width = width.coerceAtLeast(1)
         this.height = height.coerceAtLeast(1)
         displayPowerMonitor.updateDisplay(attachedSurface?.display)
         vsyncDirty = true
         viewQualityDirty = true
         if (swapChainCoordinator.windowSwapChain == null) {
-            recreateSwapChain(holder)
+            recreateSwapChain(holder, generation)
         }
         updateViewportAndProjection()
         scheduleNextFrame()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (destroyed || !surfaceLease.destroyed(holder)) return
         displayPowerMonitor.stop()
-        swapChainCoordinator.onSurfaceDestroyed()
+        cancelScheduledFrame()
+        deactivateArCoreSession()
+        val _ = swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
         if (pendingGpuCacheFlush.isPending && !(started && !paused && frameScheduled)) {
             scheduleStoppedGpuCacheFlushDrain()
@@ -712,7 +813,12 @@ class ArSpatialInspectorRenderer(
 
     override fun doFrame(frameTimeNanos: Long) {
         frameScheduled = false
-        if (destroyed || !started || paused) return
+        if (destroyed || !started || paused || !surfaceLease.ready) return
+        val holder = surfaceLease.holder ?: return
+        if (!holder.surface.isValid) {
+            surfaceDestroyed(holder)
+            return
+        }
 
         drainPendingTrim(fromStoppedHandler = false)
         if (destroyed) return
@@ -814,14 +920,12 @@ class ArSpatialInspectorRenderer(
         loadScope.cancel()
         stagingBufferPool.close()
         mainHandler.removeCallbacks(pendingSwapChainDrainRunnable)
-        attachedHolder?.removeCallback(this)
-        attachedHolder = null
-        attachedSurface?.holder?.removeCallback(this)
+        surfaceLease.holder?.removeCallback(this)
+        surfaceLease.clear()
         attachedSurface = null
+        pausedArSurface = null
 
         deactivateArCoreSession()
-        arCoreSceneLayer?.destroy()
-        arCoreSceneLayer = null
 
         val _ = destroyFilamentRendererBounded(
             timeoutNanos = SwapChainLifecycleCoordinator.DEFAULT_SURFACE_DESTROY_FLUSH_TIMEOUT_NS,
@@ -834,6 +938,9 @@ class ArSpatialInspectorRenderer(
                 Log.w(TAG, "Filament post-swapchain flushAndWait($waitedNanos ns) timed out during AR inspector destroy")
             },
             destroySceneResources = {
+                arCoreSceneLayer?.destroy()
+                arCoreSceneLayer = null
+                arCoreLayerRetirementPending = false
                 clearSubjectGeometry()
                 clearFloorGrid()
                 clear3dFallbackBoundsWireframe()
@@ -851,6 +958,8 @@ class ArSpatialInspectorRenderer(
                 true
             },
             abandonResourcesCpuOnly = {
+                arCoreSceneLayer = null
+                arCoreLayerRetirementPending = false
                 subjectEntities.clear()
                 subjectFaces.clear()
                 gridEntities.clear()
@@ -901,7 +1010,7 @@ class ArSpatialInspectorRenderer(
     }
 
     private fun scheduleNextFrame() {
-        if (destroyed || !started || paused || frameScheduled) return
+        if (destroyed || !started || paused || !surfaceLease.ready || frameScheduled) return
         frameScheduled = true
         Choreographer.getInstance().postFrameCallback(this)
     }
@@ -913,11 +1022,11 @@ class ArSpatialInspectorRenderer(
         }
     }
 
-    private fun recreateSwapChain(holder: SurfaceHolder) {
+    private fun recreateSwapChain(holder: SurfaceHolder, generation: Long) {
         val surface = holder.surface
         if (surface == null || !surface.isValid) return
         val _ = swapChainCoordinator.onSurfaceCreated {
-            if (destroyed || !surface.isValid) {
+            if (destroyed || !surface.isValid || !surfaceLease.isCurrentReady(holder, generation)) {
                 null
             } else {
                 engine.createSwapChain(surface)
@@ -986,6 +1095,17 @@ class ArSpatialInspectorRenderer(
     }
 
     private fun stepArCoreFrame(dt: Float) {
+        if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            arModeRequested = false
+            deactivateArCoreSession()
+            onArSessionFailed?.invoke("Camera permission is not granted")
+            return
+        }
+        if (arCoreLayerRetirementPending && !retireArCoreSceneLayer()) {
+            arModeRequested = false
+            onArSessionFailed?.invoke("Previous ARCore camera layer has not been released")
+            return
+        }
         val sc = scene ?: return
 
         setFloorGridVisible(false)
@@ -1161,23 +1281,50 @@ class ArSpatialInspectorRenderer(
         }
     }
 
+    /** Never reuse a retired layer's submitted camera frame across AR sessions. */
+    private fun retireArCoreSceneLayer(): Boolean {
+        val layer = arCoreSceneLayer ?: return true
+        arCoreLayerRetirementPending = true
+        return try {
+            // Do not call native destruction on a backend that cannot drain. A later AR attempt
+            // may retry retirement; the layer is never sampled in the meantime.
+            val retired = tryRetireArInspectorCameraLayer(
+                hideLayer = { layer.setVisible(false) },
+                backendDrained = { engine.flushAndWait(SwapChainLifecycleCoordinator.DEFAULT_PROBE_FLUSH_TIMEOUT_NS) },
+                destroyLayer = layer::destroy,
+            )
+            if (retired) {
+                arCoreSceneLayer = null
+                arCoreLayerRetirementPending = false
+            }
+            retired
+        } catch (_: RuntimeException) {
+            false
+        }
+    }
+
     private fun deactivateArCoreSession() {
-        arCoreEglBridge?.release()
-        arCoreEglBridge = null
-        arCoreSceneLayer?.setVisible(false)
         arCoreCameraFrameSubmitted = false
         if (arCoreSessionActive) {
             arCoreSessionActive = false
             vsyncDirty = true
         }
-        applyFramePassPolicy(
-            resolveArInspectorFramePassPolicy(
-                arModeRequested = false,
-                arCoreSessionActive = false,
-                hasSubmittedCameraFrame = false,
-            ),
+        val bridge = arCoreEglBridge
+        arCoreEglBridge = null
+        // Release the Filament consumer and its acquired buffers before closing the producer's
+        // ImageReader when the backend is healthy. Camera shutdown is unconditional.
+        val _ = releaseArInspectorCameraResources(
+            retireLayer = ::retireArCoreSceneLayer,
+            releaseBridge = { bridge?.release() },
         )
         if (!destroyed) {
+            applyFramePassPolicy(
+                resolveArInspectorFramePassPolicy(
+                    arModeRequested = false,
+                    arCoreSessionActive = false,
+                    hasSubmittedCameraFrame = false,
+                ),
+            )
             scene?.skybox = lightingRig.skybox
         }
         if (lastReportedTracking != ArCoreTrackingStatus.INACTIVE) {

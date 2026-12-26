@@ -302,13 +302,29 @@ internal fun ArSpatialInspectorSheet(
     }
 
     DisposableEffect(lifecycleOwner, activeRenderer) {
+        // The renderer can be created while this owner is only STARTED. Camera capture must
+        // wait for RESUMED, even before the first lifecycle callback arrives.
+        activeRenderer?.setPaused(!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE,
                 Lifecycle.Event.ON_STOP,
                 -> activeRenderer?.setPaused(true)
 
-                Lifecycle.Event.ON_RESUME -> activeRenderer?.setPaused(false)
+                Lifecycle.Event.ON_RESUME -> {
+                    val granted = initialPermissionGranted ?: (
+                        context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+                        )
+                    cameraPermissionGranted = granted
+                    if (!granted && state.isArMode) {
+                        activeRenderer?.setArModeEnabled(false)
+                        state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
+                            state = state,
+                            reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
+                        )
+                    }
+                    activeRenderer?.setPaused(false)
+                }
 
                 else -> Unit
             }
