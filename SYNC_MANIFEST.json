@@ -1,6 +1,6 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 1536,
+  "import_build_file_count": 1541,
   "included_exact_files": [
     "tools/ci/benchmark_baseline.json",
     "tools/ci/canonical_workloads.json",
@@ -25,6 +25,7 @@
     "app/src/benchmarkTest/",
     "app/src/main/design-tokens/",
     "build-logic/src/test/",
+    "wear-contract/src/test/",
     "core/src/test/",
     "core/src/testFixtures/",
     "core/src/liveTest/",
@@ -48,7 +49,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "31231b3df0885d7f8bd534b3d4b6e162fe34110d",
-  "tests_only_file_count": 3921,
-  "tests_only_total_files": 3922
+  "source_sha": "48ed18db3b745c7fab9ad3ca7aaf1c42e1153dc3",
+  "tests_only_file_count": 3924,
+  "tests_only_total_files": 3925
 }
