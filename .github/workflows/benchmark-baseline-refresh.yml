@@ -114,6 +114,7 @@ jobs:
             :app:benchmarkNativeTexcomp \
             :app:benchmarkNativeVorbis \
             -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --max-workers=1 \
             --build-cache \
@@ -281,6 +282,7 @@ jobs:
               ./gradlew \
                 "${GRADLE_ARGS[@]}" \
                 -Plinkpoint.enableSpotless=false \
+                -Plinkpoint.skipNativeBuild=true \
                 --dependency-verification=strict \
                 --max-workers=1 \
                 --build-cache \

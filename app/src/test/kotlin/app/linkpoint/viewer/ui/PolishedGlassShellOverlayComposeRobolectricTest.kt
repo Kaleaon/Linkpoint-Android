@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -36,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -46,11 +49,13 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
 import androidx.core.graphics.createBitmap
@@ -66,6 +71,7 @@ import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -76,6 +82,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import org.junit.Assert.assertEquals
@@ -2257,6 +2264,362 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 "Tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48dp in ${viewportWidthInt}dp BOOK ($layoutDirection)",
                 tabBounds.height.value >= 48f - 0.5f,
             )
+        }
+    }
+
+    @Test
+    fun snackbarClearsNavBarCutoutsAndImeWhenBottomDockHides() {
+        lateinit var hostView: View
+        var isWide by mutableStateOf(true)
+        var isCompactHeight by mutableStateOf(false)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val snack = remember { SnackbarHostState() }
+            LaunchedEffect(snack) {
+                val _ = snack.showSnackbar(
+                    message = "Hidden dock snackbar",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            val boxWidth = when {
+                isWide -> 800.dp
+                isCompactHeight -> 640.dp
+                else -> 411.dp
+            }
+            val boxHeight = when {
+                isWide -> 600.dp
+                isCompactHeight -> 360.dp
+                else -> 700.dp
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = boxWidth, height = boxHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = boxWidth,
+                            snack = snack,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+
+        // 1. Wide mode: bottom dock hidden, snackbar must clear nav bar, rail, and end display cutout.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (24f * density).toInt(),
+                cutoutRight = (20f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+        val wideRailBounds = composeRule.onNodeWithTag("shell_polished_rail").getUnclippedBoundsInRoot()
+        val wideSnackBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Wide-mode snackbar bottom (${wideSnackBounds.bottom}) must clear 48dp nav bar + 12dp margin",
+            wideSnackBounds.bottom.value <= 600f - 48f - 12f + 1.5f,
+        )
+        assertTrue(
+            "Wide-mode snackbar left (${wideSnackBounds.left}) must clear start rail right (${wideRailBounds.right})",
+            wideSnackBounds.left.value >= wideRailBounds.right.value - 1.5f,
+        )
+        assertTrue(
+            "Wide-mode snackbar right (${wideSnackBounds.right}) must clear 20dp end display cutout + 12dp margin",
+            wideSnackBounds.right.value <= 800f - 20f - 12f + 1.5f,
+        )
+
+        // 2. Compact-height landscape mode: bottom dock hidden, snackbar must clear nav bar and end cutout.
+        composeRule.runOnUiThread {
+            isWide = false
+            isCompactHeight = true
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (40f * density).toInt(),
+                cutoutLeft = (24f * density).toInt(),
+                cutoutRight = (20f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+        val compactHeightSnackBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact-height snackbar bottom (${compactHeightSnackBounds.bottom}) must clear 40dp nav bar + 12dp margin",
+            compactHeightSnackBounds.bottom.value <= 360f - 40f - 12f + 1.5f,
+        )
+        assertTrue(
+            "Compact-height snackbar right (${compactHeightSnackBounds.right}) must clear 20dp end cutout + 12dp margin",
+            compactHeightSnackBounds.right.value <= 640f - 20f - 12f + 1.5f,
+        )
+
+        // 3. Compact portrait with open IME: bottom dock hidden, snackbar must clear 260dp IME and horizontal cutouts.
+        composeRule.runOnUiThread {
+            isWide = false
+            isCompactHeight = false
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (16f * density).toInt(),
+                cutoutRight = (20f * density).toInt(),
+                imeBottom = (260f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+        val imeSnackBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "IME-open snackbar bottom (${imeSnackBounds.bottom}) must clear 260dp IME + 12dp margin",
+            imeSnackBounds.bottom.value <= 700f - 260f - 12f + 1.5f,
+        )
+        assertTrue(
+            "IME-open snackbar left (${imeSnackBounds.left}) must clear 16dp start cutout + 12dp margin",
+            imeSnackBounds.left.value >= 16f + 12f - 1.5f,
+        )
+        assertTrue(
+            "IME-open snackbar right (${imeSnackBounds.right}) must clear 20dp end cutout + 12dp margin",
+            imeSnackBounds.right.value <= 411f - 20f - 12f + 1.5f,
+        )
+    }
+
+    @Test
+    fun snackbarClearsSoftKeyBarInKeypadMode() {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val snack = remember { SnackbarHostState() }
+            LaunchedEffect(snack) {
+                val _ = snack.showSnackbar(
+                    message = "Keypad dock snackbar",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(
+                    LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = true),
+                ) {
+                    Box(Modifier.size(width = 411.dp, height = 700.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(viewportWidthDp = 411.dp, snack = snack),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val softKeyBounds = composeRule.onNodeWithTag("soft_key_bar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val snackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "SoftKeyBar must have positive height in keypad mode",
+            softKeyBounds.height > 0.dp,
+        )
+        assertTrue(
+            "Snackbar bottom (${snackbarBounds.bottom}) must clear SoftKeyBar top (${softKeyBounds.top}) in keypad mode",
+            snackbarBounds.bottom <= softKeyBounds.top + 1.dp,
+        )
+    }
+
+    @Test
+    fun shellBottomBarContainerForwardsCustomContentColorAndPreservesDefaultOnSurface() {
+        val customColor = Color(0xFF12AB89)
+        var capturedDefaultContentColor = Color.Unspecified
+        var capturedDefaultOnSurface = Color.Unspecified
+        var capturedCustomContentColor = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    capturedDefaultOnSurface = MaterialTheme.colorScheme.onSurface
+                    Column {
+                        ShellBottomBarContainer(
+                            minHeight = 56.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            applySystemBarPadding = false,
+                        ) {
+                            capturedDefaultContentColor = LocalContentColor.current
+                            Text("Default")
+                        }
+                        ShellBottomBarContainer(
+                            minHeight = 56.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = customColor,
+                            applySystemBarPadding = false,
+                        ) {
+                            capturedCustomContentColor = LocalContentColor.current
+                            Text("Custom")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "ShellBottomBarContainer must preserve default MaterialTheme.colorScheme.onSurface contentColor",
+            capturedDefaultOnSurface,
+            capturedDefaultContentColor,
+        )
+        assertEquals(
+            "ShellBottomBarContainer must forward explicit contentColor to DecoratedChromeSurface",
+            customColor,
+            capturedCustomContentColor,
+        )
+    }
+
+    @Test
+    fun polishedHeaderAppliesCanonicalLetterSpacingAndCalibratedChromeAcrossLightAndDarkPalettes() {
+        val palettes = listOf(
+            Palettes.ALL.first { it.light },
+            Palettes.ALL.first { !it.light },
+        )
+        var activePalette by mutableStateOf(palettes.first())
+        var glassEnabled by mutableStateOf(true)
+        var isCompactHeight by mutableStateOf(false)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            val boxWidth = if (isCompactHeight) 640.dp else 411.dp
+            val boxHeight = if (isCompactHeight) 360.dp else 800.dp
+            LinkpointTheme(palette = activePalette, layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = boxWidth, height = boxHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                isWide = isCompactHeight,
+                                isCompactHeight = isCompactHeight,
+                                viewportWidthDp = boxWidth,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().background(Color(0xFF00E5FF)))
+                        }
+                    }
+                }
+            }
+        }
+
+        for (palette in palettes) {
+            val scheme = buildLinkpointColorScheme(palette, polishedPack)
+            val extra = buildLinkpointExtraColors(palette, polishedPack)
+            val look = LookResolver.resolve(polishedPack, scheme, extra)
+            val expectedActivePillBg = scheme.opaqueContainerColors(ContainerTone.PRIMARY).container
+
+            for (effectsEnabled in listOf(true, false)) {
+                // 1. Compact portrait mode: header letter spacing (0.2sp) + opaque active dock pill.
+                composeRule.runOnUiThread {
+                    activePalette = palette
+                    glassEnabled = effectsEnabled
+                    isCompactHeight = false
+                }
+                composeRule.waitForIdle()
+
+                val titleNode = composeRule.onNodeWithText("Welcome Island").fetchSemanticsNode()
+                val textLayoutResults = mutableListOf<TextLayoutResult>()
+                val _ = titleNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(textLayoutResults)
+                assertTrue(
+                    "Expected title TextLayoutResult for ${palette.key} (glass=$effectsEnabled)",
+                    textLayoutResults.isNotEmpty(),
+                )
+                assertEquals(
+                    "Polished header title must apply canonical 0.2sp letter spacing (${palette.key}, glass=$effectsEnabled)",
+                    polishedPack.headerLetterSpacing.sp,
+                    textLayoutResults.first().layoutInput.style.letterSpacing,
+                )
+
+                val activeDockBitmap = captureNodeBitmap(rootView, "nav_tab_${NavDestination.WORLD.testTagKey}")
+                val dockPillSample = Color(
+                    activeDockBitmap.getPixel(
+                        (activeDockBitmap.width * 0.15f).roundToInt().coerceIn(0, activeDockBitmap.width - 1),
+                        (activeDockBitmap.height * 0.5f).roundToInt().coerceIn(0, activeDockBitmap.height - 1),
+                    ),
+                )
+                assertTrue(
+                    "Active dock pill pixel ($dockPillSample) must match opaque primaryContainer " +
+                        "($expectedActivePillBg) for ${palette.key} (glass=$effectsEnabled)",
+                    colorDistance(dockPillSample, expectedActivePillBg) <= 0.08f,
+                )
+
+                // 2. Compact-height landscape merged-rail mode: calibrated divider + opaque active rail pill.
+                composeRule.runOnUiThread {
+                    isCompactHeight = true
+                }
+                composeRule.waitForIdle()
+
+                val dividerNode = composeRule.onNodeWithTag("shell_polished_rail_header_divider")
+                val _ = dividerNode.assertIsDisplayed()
+                if (!effectsEnabled) {
+                    val expectedDivider = resolveLiquidGlassRailDividerColor(
+                        colorScheme = scheme,
+                        look = look,
+                        glassEnabled = false,
+                    )
+                    val dividerBitmap = captureNodeBitmap(rootView, "shell_polished_rail_header_divider")
+                    val dividerSample = Color(
+                        dividerBitmap.getPixel(
+                            dividerBitmap.width / 2,
+                            dividerBitmap.height / 2,
+                        ),
+                    )
+                    assertTrue(
+                        "Merged-rail divider pixel ($dividerSample) must match resolveLiquidGlassRailDividerColor " +
+                            "($expectedDivider) for ${palette.key} when glass is disabled",
+                        colorDistance(dividerSample, expectedDivider) <= 0.08f,
+                    )
+                }
+
+                val activeRailBitmap = captureNodeBitmap(rootView, "nav_tab_${NavDestination.WORLD.testTagKey}")
+                val railPillSample = Color(
+                    activeRailBitmap.getPixel(
+                        (activeRailBitmap.width * 0.15f).roundToInt().coerceIn(0, activeRailBitmap.width - 1),
+                        (activeRailBitmap.height * 0.5f).roundToInt().coerceIn(0, activeRailBitmap.height - 1),
+                    ),
+                )
+                assertTrue(
+                    "Active rail pill pixel ($railPillSample) must match opaque primaryContainer " +
+                        "($expectedActivePillBg) for ${palette.key} (glass=$effectsEnabled)",
+                    colorDistance(railPillSample, expectedActivePillBg) <= 0.08f,
+                )
+            }
         }
     }
 
