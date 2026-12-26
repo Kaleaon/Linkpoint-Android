@@ -446,10 +446,10 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     } finally {
                         val swapStartNs = System.nanoTime()
-                        val submissionRecorded = if (useNativeCompletionCallback) {
-                            gpuCompletionTracker.recordSubmission(swapStartNs)
+                        val externalSubmissionToken = if (useNativeCompletionCallback) {
+                            gpuCompletionTracker.recordSubmissionToken(swapStartNs)
                         } else {
-                            false
+                            0L
                         }
                         var endFrameSucceeded = false
                         try {
@@ -458,12 +458,12 @@ internal class WorldRendererFrameLoopDelegate(
                             }
                             endFrameSucceeded = true
                         } finally {
-                            if (submissionRecorded && !endFrameSucceeded) {
-                                val _ = gpuCompletionTracker.rollbackLastSubmission(swapStartNs)
+                            if (!endFrameSucceeded && externalSubmissionToken > 0L) {
+                                val _ = gpuCompletionTracker.rollbackSubmission(externalSubmissionToken)
                             }
+                            val submitEndNs = System.nanoTime()
+                            frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
                         }
-                        val submitEndNs = System.nanoTime()
-                        frameSwapPhaseNs = (submitEndNs - swapStartNs).coerceAtLeast(0L)
                     }
                 }
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
@@ -512,7 +512,9 @@ internal class WorldRendererFrameLoopDelegate(
                     displayRefreshHz = decision.displayRefreshHz,
                     gpuExecutionNanos = externalPacingGpuNanos,
                     swapWaitNanos = frameSwapPhaseNs,
+                    telemetryGpuExecutionNanos = externalFreshGpuNanos,
                     freshGpuExecutionNanos = externalFreshGpuNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
@@ -540,6 +542,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,
@@ -1444,11 +1447,20 @@ internal class WorldRendererFrameLoopDelegate(
                 )
                 if (renderer.beginFrame(extSc, frameTimeNanos)) {
                     try {
-                        renderer.render(view)
-                        if (showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds()) {
-                            hudRenderer.setViewport(extW, extH)
-                            hudRenderer.render(renderer)
-                        }
+                        renderSecondaryExternalFramePasses(
+                            arCoreSessionActive = arCoreSessionActive,
+                            renderArCoreBackground = {
+                                arCoreSceneLayer?.renderCameraBackground(renderer, extW, extH)
+                            },
+                            renderMainView = {
+                                renderer.render(view)
+                            },
+                            shouldRenderHuds = showWornHudsOnExternalDisplay && !pictureInPictureMode && canShowHuds(),
+                            renderHuds = {
+                                hudRenderer.setViewport(extW, extH)
+                                hudRenderer.render(renderer)
+                            },
+                        )
                     } finally {
                         renderer.endFrame()
                     }
@@ -2280,10 +2292,10 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     } finally {
                         val swapStartNs = System.nanoTime()
-                        val submissionRecorded = if (useNativeCompletionCallback) {
-                            gpuCompletionTracker.recordSubmission(swapStartNs)
+                        val submissionToken = if (useNativeCompletionCallback) {
+                            gpuCompletionTracker.recordSubmissionToken(swapStartNs)
                         } else {
-                            false
+                            0L
                         }
                         var endFrameSucceeded = false
                         try {
@@ -2292,11 +2304,11 @@ internal class WorldRendererFrameLoopDelegate(
                             }
                             endFrameSucceeded = true
                         } finally {
-                            if (submissionRecorded && !endFrameSucceeded) {
-                                val _ = gpuCompletionTracker.rollbackLastSubmission(swapStartNs)
+                            if (!endFrameSucceeded && submissionToken > 0L) {
+                                val _ = gpuCompletionTracker.rollbackSubmission(submissionToken)
                             }
+                            frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
                         }
-                        frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
                     }
                 }
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
@@ -2364,7 +2376,9 @@ internal class WorldRendererFrameLoopDelegate(
                     displayRefreshHz = decision.displayRefreshHz,
                     gpuExecutionNanos = pacingGpuDurationNanos,
                     swapWaitNanos = frameSwapPhaseNs,
+                    telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
                     freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
@@ -2395,6 +2409,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,

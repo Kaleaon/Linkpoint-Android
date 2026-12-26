@@ -562,6 +562,10 @@
     <string name="notif_channel_vip_friend_im_name">رسائل أصدقاء VIP الفورية</string>
     <string name="notif_channel_world_alerts_desc">دعوات الانتقال الفوري وطلبات الصداقة ودعوات المجموعات وحوارات البرامج النصية وتنبيهات المحاكي أثناء عمل Linkpoint في الخلفية</string>
     <string name="notif_channel_world_alerts_name">تنبيهات العالم</string>
+    <string name="notif_companion_disconnected_kicked">تم قطع اتصال الجلسة بواسطة المحاكي.</string>
+    <string name="notif_companion_reconnect_auth_refused">توقف تسجيل الدخول مؤقتًا: تحتاج بيانات الحساب أو شروط الشبكة إلى مراجعة.</string>
+    <string name="notif_companion_reconnect_exhausted">انقطع اتصال الجلسة بعد محاولات إعادة الاتصال. انقر لإعادة الاتصال.</string>
+    <string name="notif_companion_reconnect_mfa_required">توقف تسجيل الدخول مؤقتًا: المصادقة متعددة العوامل مطلوبة.</string>
     <plurals name="notif_conversations_count">
         <item quantity="zero">%1$d محادثة</item>
         <item quantity="one">محادثة واحدة (%1$d)</item>

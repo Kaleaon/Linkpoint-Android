@@ -1159,7 +1159,9 @@ class LitMaterialTest {
     fun allLitMaterialsEnableSpecularAaBentNormalAoAndPreservePostLightingBlending() {
         val depthWritingPostLightingBlending = mapOf(
             "prim_lit.mat" to "transparent",
+            "prim_lit_instanced.mat" to "transparent",
             "prim_lit_mask.mat" to "transparent",
+            "prim_lit_mask_instanced.mat" to "transparent",
             "prim_lit_ext.mat" to "transparent",
             "prim_lit_ext_mask.mat" to "transparent",
             "prim_lit_ext_probe.mat" to "transparent",
@@ -1169,7 +1171,9 @@ class LitMaterialTest {
         )
         val transparentLitPolicies = mapOf(
             "prim_lit_blend.mat" to ("add" to "default"),
+            "prim_lit_blend_instanced.mat" to ("add" to "default"),
             "prim_lit_blend_2pass.mat" to ("add" to "default"),
+            "prim_lit_blend_2pass_instanced.mat" to ("add" to "default"),
             "prim_lit_ext_blend.mat" to ("add" to "default"),
             "prim_lit_ext_probe_blend.mat" to ("add" to "default"),
             "water_lit.mat" to (null to "screenspace"),
@@ -1200,7 +1204,9 @@ class LitMaterialTest {
 
         val lowTierConstrainedLitPostLightingBlending = mapOf(
             "prim_lit_low.mat" to "transparent",
+            "prim_lit_low_instanced.mat" to "transparent",
             "prim_lit_mask_low.mat" to "transparent",
+            "prim_lit_mask_low_instanced.mat" to "transparent",
             "terrain_low.mat" to "transparent",
         )
 

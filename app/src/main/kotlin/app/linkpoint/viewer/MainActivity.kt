@@ -534,11 +534,15 @@ class MainActivity :
             ) {
                 return@wrapKeyInterceptingWindowCallback true
             }
-            if (event.action == KeyEvent.ACTION_DOWN &&
-                event.keyCode == KeyEvent.KEYCODE_ESCAPE &&
-                host.worldInput.pointerCaptured.value
+            if (
+                tryConsumeEscapePointerCaptureRelease(
+                    action = event.action,
+                    keyCode = event.keyCode,
+                    pointerCaptured = host.worldInput.pointerCaptured.value,
+                    releasePointerCapture = ::releaseWindowPointerCapture,
+                )
             ) {
-                releaseWindowPointerCapture()
+                return@wrapKeyInterceptingWindowCallback true
             }
             if (
                 app.linkpoint.viewer.ui.dispatchSoftKeyIfEligible(
@@ -1056,6 +1060,22 @@ internal fun handleWindowFocusChanged(
         worldHaptics?.cancelAll()
         haltMovement()
     }
+}
+
+internal fun tryConsumeEscapePointerCaptureRelease(
+    action: Int,
+    keyCode: Int,
+    pointerCaptured: Boolean,
+    releasePointerCapture: () -> Unit,
+): Boolean {
+    if (action == KeyEvent.ACTION_DOWN &&
+        keyCode == KeyEvent.KEYCODE_ESCAPE &&
+        pointerCaptured
+    ) {
+        releasePointerCapture()
+        return true
+    }
+    return false
 }
 
 internal fun wrapKeyInterceptingWindowCallback(
