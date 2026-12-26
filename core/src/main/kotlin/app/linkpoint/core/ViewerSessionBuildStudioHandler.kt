@@ -171,7 +171,8 @@ internal class ViewerSessionBuildStudioHandler(
         val clean = permissions.sanitized()
         val desiredNextOwner = clean.nextOwnerMask and ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS
         val clearNextOwner = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS and desiredNextOwner.inv()
-        if (desiredNextOwner != 0L && clearNextOwner != 0L) {
+        val setsBitsBeyondTransferOnly = (desiredNextOwner and ObjectPermissionsLogic.PERM_TRANSFER.inv()) != 0L
+        if (setsBitsBeyondTransferOnly) {
             // Enable desired bits first so the simulator's Copy/Transfer invariant is satisfied before clearing.
             updateObjectPermissions(
                 localId = localId,
@@ -179,6 +180,8 @@ internal class ViewerSessionBuildStudioHandler(
                 set = true,
                 mask = desiredNextOwner,
             )
+        }
+        if (clearNextOwner != 0L) {
             updateObjectPermissions(
                 localId = localId,
                 field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,

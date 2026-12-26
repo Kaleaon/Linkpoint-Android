@@ -453,6 +453,8 @@ class UiSoundPolicyTest {
             sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
             advanceUntilIdle()
             assertEquals(1, pool.playedStreamIds.size)
+            assertEquals(0, focusCoordinator.activeUiChimeLeases)
+            val playingStream = pool.playedStreamIds.single()
 
             // Direct playInteraction() during AUDIOFOCUS_LOSS_TRANSIENT is suppressed immediately.
             nowMs += 1_000L
@@ -460,6 +462,7 @@ class UiSoundPolicyTest {
             sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
             advanceUntilIdle()
             assertEquals(1, pool.playedStreamIds.size)
+            assertTrue("An already playing lease-free cue must stop on pause", playingStream in pool.stoppedStreamIds)
 
             // Queue-time race: cue is dispatched while focus is gained, but AUDIOFOCUS_LOSS_TRANSIENT
             // arrives before audioWorkQueue executes SoundPool.play().
@@ -467,11 +470,12 @@ class UiSoundPolicyTest {
             nowMs += 1_000L
             sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
             focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_LOSS_TRANSIENT)
+            // Recovery before the queued cue reaches SoundPool must not replay that old tap.
+            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
             advanceUntilIdle()
             assertEquals(1, pool.playedStreamIds.size)
 
             // After AUDIOFOCUS_GAIN, subsequent interaction cues play normally.
-            focusBridge.dispatchMediaFocusChange(AudioManager.AUDIOFOCUS_GAIN)
             nowMs += 1_000L
             sounds.playInteraction(UiInteractionSound.BUTTON_TAP, NavChrome.BOTTOM_DOCK)
             advanceUntilIdle()
@@ -656,6 +660,7 @@ class UiSoundPolicyTest {
         private val nextSampleId = AtomicInteger(1)
         private val nextStreamId = AtomicInteger(100)
         val playedStreamIds = CopyOnWriteArrayList<Int>()
+        val stoppedStreamIds = CopyOnWriteArrayList<Int>()
 
         override fun setOnLoadCompleteListener(listener: (sampleId: Int, status: Int) -> Unit) {
             this.listener = listener
@@ -675,7 +680,9 @@ class UiSoundPolicyTest {
             return streamId
         }
 
-        override fun stop(streamId: Int) = Unit
+        override fun stop(streamId: Int) {
+            val _ = stoppedStreamIds.add(streamId)
+        }
 
         override fun release() = Unit
     }

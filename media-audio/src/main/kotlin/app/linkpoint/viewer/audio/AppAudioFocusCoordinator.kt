@@ -143,6 +143,7 @@ class AppAudioFocusCoordinator constructor(
 
     private var worldAudioWanted: Boolean = false
     private var worldAudioLostPermanently: Boolean = false
+    private var remoteCastingActive: Boolean = false
 
     private val noisyReceiverSyncLock = Any()
     private var noisyReceiverRegistered: Boolean = false
@@ -161,8 +162,8 @@ class AppAudioFocusCoordinator constructor(
 
     /**
      * Monotonic revision incremented whenever voice, telecom voice, incoming call ringtone focus
-     * activates, or external media focus transitions to paused via `AUDIOFOCUS_LOSS_TRANSIENT`,
-     * allowing bounded cold-start replay waiters to cancel immediately.
+     * activates, or external media focus is interrupted or lost, allowing bounded cold-start
+     * replay waiters to cancel immediately.
      */
     val voiceOrRingtoneFocusRevision: StateFlow<Long> = _voiceOrRingtoneFocusRevision.asStateFlow()
 
@@ -232,6 +233,9 @@ class AppAudioFocusCoordinator constructor(
 
     val isWorldAudioWanted: Boolean
         get() = synchronized(lock) { worldAudioWanted }
+
+    val isRemoteCastingActive: Boolean
+        get() = synchronized(lock) { remoteCastingActive }
 
     private data class PreemptedTransientLane(
         val lane: TransientFocusLane,
@@ -315,9 +319,9 @@ class AppAudioFocusCoordinator constructor(
 
     private fun hasHigherPriorityActiveLaneLocked(lane: TransientFocusLane): Boolean = voiceFocusActive || telecomVoiceActive || hasHigherPriorityActiveTransientLaneLocked(lane)
 
-    private fun anyMediaLaneWantedLocked(): Boolean = mediaWanted || overlayMediaLeaseCount > 0 || worldAudioWanted
+    private fun anyMediaLaneWantedLocked(): Boolean = (!remoteCastingActive && (mediaWanted || overlayMediaLeaseCount > 0)) || worldAudioWanted
 
-    private fun wantsNoisyReceiverLocked(): Boolean = overlayMediaLeaseCount > 0 ||
+    private fun wantsNoisyReceiverLocked(): Boolean = (!remoteCastingActive && overlayMediaLeaseCount > 0) ||
         worldAudioWanted ||
         laneStateLocked(TransientFocusLane.TONE_PREVIEW).active ||
         uiChimeExternalFocusHeld ||
@@ -375,9 +379,12 @@ class AppAudioFocusCoordinator constructor(
         syncNoisyReceiver()
     }
 
-    private fun anyMediaLaneRecoverableLocked(): Boolean = (mediaWanted && !mediaLostPermanently) ||
-        (overlayMediaLeaseCount > 0 && !overlayMediaLostPermanently) ||
-        (worldAudioWanted && !worldAudioLostPermanently)
+    private fun anyMediaLaneRecoverableLocked(): Boolean = (
+        !remoteCastingActive && (
+            (mediaWanted && !mediaLostPermanently) ||
+                (overlayMediaLeaseCount > 0 && !overlayMediaLostPermanently)
+            )
+        ) || (worldAudioWanted && !worldAudioLostPermanently)
 
     private fun effectiveParcelMediaStateLocked(targetState: MediaFocusState): MediaFocusState = if (overlayMediaLeaseCount > 0) MediaFocusState.PAUSED else targetState
 
@@ -467,7 +474,7 @@ class AppAudioFocusCoordinator constructor(
         }
     }
 
-    private fun preemptUiChimeLocked(): PreemptedUiChime {
+    private fun preemptUiChimeLocked(stopLeaseFreeInteractions: Boolean = false): PreemptedUiChime {
         val hadActiveLease = uiChimeExternalFocusHeld || activeUiChimeLeaseCount > 0
         val token = if (uiChimeExternalFocusHeld) uiChimeFocusRequestToken else null
         if (hadActiveLease) {
@@ -478,7 +485,9 @@ class AppAudioFocusCoordinator constructor(
         uiChimeFocusGeneration++
         return PreemptedUiChime(
             token = token,
-            stopCallback = if (hadActiveLease) uiChimeStopCallback else null,
+            // Short interaction cues intentionally do not acquire chime focus leases.
+            // External media loss must also stop them and invalidate their queued work.
+            stopCallback = if (hadActiveLease || stopLeaseFreeInteractions) uiChimeStopCallback else null,
         )
     }
 
@@ -1209,7 +1218,10 @@ class AppAudioFocusCoordinator constructor(
             if (mediaWanted && !mediaLostPermanently) {
                 _mediaFocusState.value = MediaFocusState.PAUSED
             }
-            if (hasHigherThanMediaFocusLocked()) {
+            if (remoteCastingActive) {
+                _overlayMediaFocusState.value = MediaFocusState.GAINED
+                needRequest = false
+            } else if (hasHigherThanMediaFocusLocked()) {
                 _overlayMediaFocusState.value = higherThanMediaFocusStateLocked()
                 needRequest = false
             } else if (mediaFocusHeld) {
@@ -1295,7 +1307,7 @@ class AppAudioFocusCoordinator constructor(
         val currentState: MediaFocusState
         synchronized(lock) {
             overlayMediaLostPermanently = false
-            if (overlayMediaLeaseCount == 0) {
+            if (overlayMediaLeaseCount == 0 || remoteCastingActive) {
                 shouldRequest = false
                 currentState = _overlayMediaFocusState.value
             } else if (hasHigherThanMediaFocusLocked()) {
@@ -1374,6 +1386,13 @@ class AppAudioFocusCoordinator constructor(
                 }
                 _mediaFocusState.value = MediaFocusState.GAINED
                 needRequest = false
+                currentState = MediaFocusState.GAINED
+            } else if (remoteCastingActive) {
+                mediaLostPermanently = false
+                mediaTokenToAbandon = null
+                parkedTokensToAbandon = emptyList()
+                needRequest = false
+                _mediaFocusState.value = MediaFocusState.GAINED
                 currentState = MediaFocusState.GAINED
             } else if (wasWanted && mediaLostPermanently) {
                 // External app took permanent focus or output became noisy while parcel audio
@@ -1459,7 +1478,7 @@ class AppAudioFocusCoordinator constructor(
         val currentState: MediaFocusState
         synchronized(lock) {
             mediaLostPermanently = false
-            if (!mediaWanted) {
+            if (!mediaWanted || remoteCastingActive) {
                 shouldRequest = false
                 currentState = _mediaFocusState.value
             } else if (hasHigherThanMediaFocusLocked()) {
@@ -1600,6 +1619,53 @@ class AppAudioFocusCoordinator constructor(
         return finalState
     }
 
+    /**
+     * Marks whether parcel or overlay media is currently casting remotely via Google Cast.
+     *
+     * When [active] is `true`, releases local `AUDIOFOCUS_GAIN` for parcel and overlay media
+     * (unless 3D world audio still needs it) without affecting WebRTC voice, UI chimes, ringtones,
+     * dictation, or spoken readout on the phone.
+     */
+    fun setRemoteCastingActive(active: Boolean) {
+        val mediaTokenToAbandon: Long?
+        val parkedTokensToAbandon: List<Pair<TransientFocusLane, Long>>
+        val shouldRestoreLocalMedia: Boolean
+        synchronized(lock) {
+            if (remoteCastingActive == active) return
+            remoteCastingActive = active
+            if (active) {
+                if (!anyMediaLaneRecoverableLocked()) {
+                    mediaTokenToAbandon = if (mediaFocusHeld) mediaFocusRequestToken else null
+                    if (mediaFocusHeld) {
+                        mediaFocusHeld = false
+                        mediaFocusRequestToken = null
+                        externalMediaFocusState = MediaFocusState.GAINED
+                        mediaFocusGeneration++
+                    }
+                    parkedTokensToAbandon = collectParkedTransientTokensLocked()
+                } else {
+                    mediaTokenToAbandon = null
+                    parkedTokensToAbandon = emptyList()
+                }
+                shouldRestoreLocalMedia = false
+            } else {
+                mediaTokenToAbandon = null
+                parkedTokensToAbandon = emptyList()
+                shouldRestoreLocalMedia = anyMediaLaneRecoverableLocked() &&
+                    !hasHigherThanMediaFocusLocked() &&
+                    !mediaFocusHeld
+            }
+        }
+        abandonTransientTokens(parkedTokensToAbandon)
+        if (mediaTokenToAbandon != null) {
+            val _ = runCatching { bridge.abandonMediaFocus(mediaTokenToAbandon) }
+        }
+        if (shouldRestoreLocalMedia) {
+            val _ = requestMediaFocusIfIdle()
+        }
+        syncNoisyReceiver()
+    }
+
     /** Abandon all held voice, ringtone, mic capture, dictation, tone preview, spoken readout, UI chime, and media audio focus requests cleanly. Idempotent. */
     fun release() {
         val voiceTokenToAbandon: Long?
@@ -1651,6 +1717,7 @@ class AppAudioFocusCoordinator constructor(
             _mediaFocusState.value = MediaFocusState.GAINED
             worldAudioWanted = false
             worldAudioLostPermanently = false
+            remoteCastingActive = false
             _worldAudioFocusState.value = MediaFocusState.GAINED
         }
         if (voiceTokenToAbandon != null) {
@@ -1916,7 +1983,7 @@ class AppAudioFocusCoordinator constructor(
                     externalMediaFocusState = MediaFocusState.PAUSED
                     _voiceOrRingtoneFocusRevision.value += 1L
                     setActiveMediaLanesStateLocked(MediaFocusState.PAUSED)
-                    preemptedUiChime = preemptUiChimeLocked()
+                    preemptedUiChime = preemptUiChimeLocked(stopLeaseFreeInteractions = true)
                 }
 
                 AudioManager.AUDIOFOCUS_LOSS -> {
@@ -1925,8 +1992,9 @@ class AppAudioFocusCoordinator constructor(
                     mediaFocusRequestToken = null
                     externalMediaFocusState = MediaFocusState.GAINED
                     mediaFocusGeneration++
+                    _voiceOrRingtoneFocusRevision.value += 1L
                     setActiveMediaLanesStateLocked(MediaFocusState.PAUSED, markPermanentLoss = true)
-                    preemptedUiChime = preemptUiChimeLocked()
+                    preemptedUiChime = preemptUiChimeLocked(stopLeaseFreeInteractions = true)
                 }
             }
         }

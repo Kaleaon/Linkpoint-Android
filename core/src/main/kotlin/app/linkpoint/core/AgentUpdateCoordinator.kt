@@ -84,7 +84,12 @@ class AgentUpdateCoordinator(
     private val axisDotThreshold: Float = DEFAULT_AXIS_DOT_THRESHOLD,
     private val farEpsilon: Float = DEFAULT_FAR_EPSILON,
 ) {
-    private val latestSnapshot = AtomicReference<AgentCameraSnapshot?>(null)
+    private data class LatestCameraState(
+        val raw: AgentCameraSnapshot,
+        val effective: AgentCameraSnapshot,
+    )
+
+    private val latestState = AtomicReference<LatestCameraState?>(null)
     private val latestLookAtTarget = AtomicReference<Vec3?>(null)
     private val lastEmittedSnapshot = AtomicReference<AgentCameraSnapshot?>(null)
     private val lastEmittedAtMs = AtomicLong(Long.MIN_VALUE)
@@ -97,7 +102,7 @@ class AgentUpdateCoordinator(
     /** Latest renderer-supplied camera snapshot, or `null` when headless / cleared. */
     val currentSnapshot: AgentCameraSnapshot?
         get() =
-            latestSnapshot.get()?.let { snap ->
+            latestState.get()?.raw?.let { snap ->
                 val currentFar = farMeters
                 if (snap.farMeters == currentFar) snap else snap.copy(farMeters = currentFar)
             }
@@ -107,13 +112,39 @@ class AgentUpdateCoordinator(
         get() = latestLookAtTarget.get()
 
     /**
+     * Returns `true` when the latest effective camera snapshot differs significantly from the last
+     * emitted snapshot and still needs a trailing-edge `AgentUpdate` transmission.
+     */
+    fun hasPendingCameraPose(): Boolean {
+        val latest = latestState.get()?.effective ?: return false
+        val currentFar = farMeters
+        val latestWithFar = if (latest.farMeters == currentFar) latest else latest.copy(farMeters = currentFar)
+        val emitted = lastEmittedSnapshot.get() ?: return true
+        return isSignificantlyDifferent(emitted, latestWithFar)
+    }
+
+    /**
+     * Recompute the cached effective camera snapshot for the current [bodyYaw] and [lookAtPrivacy]
+     * without altering the underlying raw camera pose.
+     */
+    fun refreshEffectiveSnapshot(
+        bodyYaw: Float,
+        lookAtPrivacy: LookAtPrivacyPolicy,
+    ) {
+        val _ =
+            latestState.updateAndGet { state ->
+                state?.copy(effective = applyLookAtPrivacy(state.raw, bodyYaw, lookAtPrivacy))
+            }
+    }
+
+    /**
      * Record a new camera pose from the renderer (lock-free).
      *
-     * Always stores the latest raw [AgentCameraSnapshot] atomically, while deduplicating against
-     * and recording [lastEmittedSnapshot] in the privacy-neutralized domain resolved via
-     * [applyLookAtPrivacy]. Returns `true` only when the effective pose differs significantly from
-     * the last emitted snapshot AND [minUpdateIntervalMs] has elapsed since the last emission,
-     * signalling the caller to transmit an `AgentUpdate`.
+     * Always stores the latest raw [AgentCameraSnapshot] and its privacy-neutralized effective
+     * snapshot atomically, while deduplicating against and recording [lastEmittedSnapshot] in the
+     * privacy-neutralized domain resolved via [applyLookAtPrivacy]. Returns `true` only when the
+     * effective pose differs significantly from the last emitted snapshot AND [minUpdateIntervalMs]
+     * has elapsed since the last emission, signalling the caller to transmit an `AgentUpdate`.
      */
     fun updateCameraPose(
         eye: Vec3,
@@ -124,10 +155,10 @@ class AgentUpdateCoordinator(
     ): Boolean {
         if (!eye.isFinite() || !center.isFinite() || !up.isFinite()) return false
         val next = buildSnapshot(eye = eye, target = center, up = up, farMeters = farMeters)
-        latestSnapshot.set(next)
+        val effectiveNext = applyLookAtPrivacy(next, bodyYaw, lookAtPrivacy)
+        latestState.set(LatestCameraState(raw = next, effective = effectiveNext))
         latestLookAtTarget.set(center)
 
-        val effectiveNext = applyLookAtPrivacy(next, bodyYaw, lookAtPrivacy)
         val prev = lastEmittedSnapshot.get()
         if (prev != null && !isSignificantlyDifferent(prev, effectiveNext)) return false
 
@@ -150,7 +181,13 @@ class AgentUpdateCoordinator(
         val clamped = meters.coerceIn(MIN_FAR_METERS, MAX_FAR_METERS)
         if (abs(clamped - farMeters) < farEpsilon) return false
         farMeters = clamped
-        latestSnapshot.updateAndGet { it?.copy(farMeters = clamped) }
+        val _ =
+            latestState.updateAndGet { state ->
+                state?.copy(
+                    raw = state.raw.copy(farMeters = clamped),
+                    effective = state.effective.copy(farMeters = clamped),
+                )
+            }
         return true
     }
 
@@ -222,7 +259,7 @@ class AgentUpdateCoordinator(
      * preserving the user's configured [drawDistanceMeters].
      */
     fun clearCameraPose() {
-        latestSnapshot.set(null)
+        latestState.set(null)
         latestLookAtTarget.set(null)
         lastEmittedSnapshot.set(null)
         lastEmittedAtMs.set(Long.MIN_VALUE)
