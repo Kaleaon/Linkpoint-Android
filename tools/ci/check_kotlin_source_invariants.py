@@ -336,11 +336,7 @@ _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\
 # LocalAdaptiveSheetSpec.current directly (e.g. wide studio workspaces/rosters/tables).
 # Single-column pickers and readers (such as ChangeThumbnailSheet) must use CONTENT_READER
 # or WORLD_HUD_DRAWER instead of being added here.
-CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset(
-    {
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/AreaSearchPanel.kt",
-    }
-)
+CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST: frozenset[str] = frozenset()
 
 _PACKAGE_DECL_RE = re.compile(r"^\s*package\s+([A-Za-z_][A-Za-z0-9_.]*)", re.MULTILINE)
 _IMPORT_DECL_RE = re.compile(
