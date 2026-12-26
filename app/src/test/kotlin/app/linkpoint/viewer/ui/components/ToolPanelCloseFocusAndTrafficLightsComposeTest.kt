@@ -6,11 +6,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -18,6 +20,7 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
@@ -79,17 +82,20 @@ class ToolPanelCloseFocusAndTrafficLightsComposeTest {
         val beveledChrome = setOf(NavChrome.WIN95_CLASSIC, NavChrome.WINAMP_CLASSIC)
         var activeIdx by mutableIntStateOf(0)
         var closeCount = 0
+        val headerRequester = FocusRequester()
 
         composeRule.setContent {
             val pack = packs[activeIdx]
             LinkpointTheme(palette = Palettes.ALL.first(), layout = pack) {
                 key(pack.key) {
-                    ThemedToolPanel(
-                        title = "Inspector ${pack.key}",
-                        onClose = { closeCount++ },
-                        closeTestTag = "custom_close_${pack.key}",
-                    ) {
-                        Text("Panel body")
+                    CompositionLocalProvider(LocalPanelHeaderFocusRequester provides headerRequester) {
+                        ThemedToolPanel(
+                            title = "Inspector ${pack.key}",
+                            onClose = { closeCount++ },
+                            closeTestTag = "custom_close_${pack.key}",
+                        ) {
+                            Text(if (LocalPanelHeaderFocusRequester.current == null) "Panel body" else "Unexpected inherited header focus")
+                        }
                     }
                 }
             }
@@ -100,6 +106,18 @@ class ToolPanelCloseFocusAndTrafficLightsComposeTest {
                 activeIdx = index
             }
             composeRule.waitForIdle()
+
+            // Assert actual pane semantics and inherited header focus, not private source structure.
+            composeRule.onAllNodes(
+                SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Inspector ${pack.key}"),
+            ).assertCountEquals(1)
+            val _ = composeRule.onNodeWithText("Panel body").assertExists()
+            composeRule.runOnUiThread {
+                headerRequester.requestFocus()
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithText("Inspector ${pack.key}").assertIsFocused()
+            composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
 
             val closeNode = composeRule.onNodeWithTag("tool_panel_close")
             val bounds = closeNode.getUnclippedBoundsInRoot()
