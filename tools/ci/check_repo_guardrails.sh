@@ -2814,8 +2814,11 @@ end
 required_common_verification_tasks = %w[
   :build-logic:compileKotlin
   :build-logic:compileTestKotlin
+  :wear-contract:compileTestKotlin
+  :core:compileTestKotlin
   :core:compileBenchmarkTestKotlin
   :core:compileLiveTestKotlin
+  :mockgrid:compileTestKotlin
   resolveVerificationDependencies
   :viewer-contracts:compileDebugUnitTestKotlin
   :viewer-contracts:compileReleaseKotlin
@@ -2843,6 +2846,65 @@ required_common_verification_tasks = %w[
 required_write_verification_tasks = [":core:compileSettingsTestKotlin"] + required_common_verification_tasks
 required_strict_verification_tasks = [":core:settingsTest"] + required_common_verification_tasks
 
+require "shellwords"
+gradle_flags_with_value = %w[
+  --write-verification-metadata
+  --dependency-verification
+  --exclude-task
+  -x
+  --max-workers
+  --project-dir
+  -p
+  --build-file
+  -b
+  --settings-file
+  -c
+  --init-script
+  -I
+  --gradle-user-home
+  -g
+  --args
+  --tests
+  --console
+  --warning-mode
+  --configuration-cache-problems
+  --priority
+  --include-build
+  -D
+  -P
+  --system-prop
+  --project-prop
+]
+extract_gradle_verification_tasks = lambda do |cmd|
+  tokens = begin
+    Shellwords.split(cmd)
+  rescue ArgumentError
+    cmd.split(/\s+/)
+  end
+  gradlew_idx = tokens.index { |tok| tok == "./gradlew" || tok.end_with?("/gradlew") }
+  return [] unless gradlew_idx
+
+  tasks = []
+  skip_next = false
+  tokens[(gradlew_idx + 1)..].each do |tok|
+    if skip_next
+      skip_next = false
+      next
+    end
+    break if tok.match?(/\A(?:&&|\|\||;|\||[0-9]*>[>&]?|>>|<)\z/)
+
+    if gradle_flags_with_value.include?(tok)
+      skip_next = true
+      next
+    end
+    next if tok.start_with?("-")
+
+    tasks << tok
+  end
+  tasks.uniq
+end
+
+doc_write_verification_task_sets = {}
 ["AGENTS.md", "docs/AUTO-PUBLISH.md"].each do |rel_path|
   file_text = File.read(File.join(repo_root, rel_path), encoding: "UTF-8")
   unfolded = file_text.gsub(/\\\r?\n/, " ")
@@ -2855,6 +2917,9 @@ required_strict_verification_tasks = [":core:settingsTest"] + required_common_ve
   if write_cmd_matches.empty?
     errors << "#{rel_path}: missing local ./gradlew --write-verification-metadata command"
   else
+    doc_write_verification_task_sets[rel_path] = write_cmd_matches.map do |cmd|
+      extract_gradle_verification_tasks.call(cmd)
+    end
     settings_test_re = /(?:^|\s):core:settingsTest(?:\s|$)/
     if write_cmd_matches.any? { |cmd| cmd.match?(settings_test_re) }
       errors << "#{rel_path}: local --write-verification-metadata command must use :core:compileSettingsTestKotlin instead of :core:settingsTest"
@@ -3384,6 +3449,22 @@ else
       end
       if strict_cmds.none? { |cmd| cmd.match?(mod_task_re) }
         errors << "refresh-verification-metadata.yml (job compute-refresh): strict re-verification step must include a task for settings.gradle.kts module #{mod}"
+      end
+    end
+  end
+
+  unless write_cmds.empty?
+    workflow_write_tasks = write_cmds.flat_map { |cmd| extract_gradle_verification_tasks.call(cmd) }.uniq - ["spotlessCheck"]
+    doc_write_verification_task_sets.each do |rel_path, cmd_task_lists|
+      cmd_task_lists.each do |doc_tasks|
+        missing_in_doc = workflow_write_tasks - doc_tasks
+        unless missing_in_doc.empty?
+          errors << "#{rel_path}: local --write-verification-metadata command is missing task(s) from refresh-verification-metadata.yml: #{missing_in_doc.join(', ')}"
+        end
+        extra_in_doc = doc_tasks - workflow_write_tasks
+        unless extra_in_doc.empty?
+          errors << "#{rel_path}: local --write-verification-metadata command has extra task(s) not in refresh-verification-metadata.yml: #{extra_in_doc.join(', ')}"
+        end
       end
     end
   end
