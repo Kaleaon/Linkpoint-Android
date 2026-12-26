@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -416,6 +417,212 @@ class ArSpatialInspectorModelsTest {
         assertFalse(coordinator.shouldRenderFrame(t0 + 16_666_667L))
         // Following 60 Hz VSync (~33.3ms later) should render
         assertTrue(coordinator.shouldRenderFrame(t0 + 33_333_333L))
+    }
+
+    @Test
+    fun arInspectorAdpfAndVrrHintsTrackOrbitArPowerThermalWorkAndTeardown() {
+        val coordinator = SharedFramePacingCoordinator(deviceTier = DeviceTier.STANDARD)
+        val applier = SharedSurfaceFrameRateApplier()
+        val appliedRates = mutableListOf<Float>()
+        val targetDurations = mutableListOf<Long>()
+        val powerEfficiencyStates = mutableListOf<Boolean>()
+        val reportedWorkDurations = mutableListOf<Long>()
+        var sessionClosed = false
+
+        val fakeSession = object : PerformanceHintSessionAdapter {
+            override fun reportActualWorkDuration(actualDurationNanos: Long) {
+                val _ = reportedWorkDurations.add(actualDurationNanos)
+            }
+
+            override fun reportActualWorkDuration(
+                totalDurationNanos: Long,
+                cpuDurationNanos: Long,
+                gpuDurationNanos: Long,
+                workPeriodStartTimestampNanos: Long,
+            ) {
+                val _ = reportedWorkDurations.add(totalDurationNanos)
+            }
+
+            override fun updateTargetWorkDuration(targetDurationNanos: Long) {
+                val _ = targetDurations.add(targetDurationNanos)
+            }
+
+            override fun setPreferPowerEfficiency(enabled: Boolean) {
+                val _ = powerEfficiencyStates.add(enabled)
+            }
+
+            override fun close() {
+                sessionClosed = true
+            }
+        }
+        val hintController = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, initialTarget ->
+                val _ = targetDurations.add(initialTarget)
+                fakeSession
+            },
+            tidProvider = { 42 },
+        )
+
+        fun sync(
+            telemetry: DisplayPowerTelemetry,
+            arModeActive: Boolean,
+            forceSync: Boolean = false,
+        ): SharedFramePacingCoordinator.TelemetrySyncResult {
+            val profile = resolveArSpatialInspectorRenderProfile(
+                deviceTier = coordinator.currentDeviceTier,
+                postProcessingSupported = true,
+                batterySaverEnabled = telemetry.powerState.effectiveBatterySaver,
+                thermalTier = telemetry.powerState.thermalTier,
+                gameMode = telemetry.powerState.gameMode,
+            )
+            val effectiveCap = resolveArInspectorFrameRateCap(
+                arModeActive = arModeActive,
+                profile = profile,
+                powerState = telemetry.powerState,
+            )
+            val syncResult = coordinator.syncDisplayTelemetry(
+                telemetry = telemetry,
+                vsyncMode = VSyncMode.ADAPTIVE,
+                frameRateCap = effectiveCap,
+                batterySaverEnabled = telemetry.powerState.effectiveBatterySaver,
+                forceSync = forceSync,
+            )
+            if (syncResult.vsyncDirty) {
+                applier.applyInternal(
+                    surfaceValid = true,
+                    sdkInt = 35,
+                    decision = syncResult.decision,
+                    onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+                    onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+                )
+                hintController.updateTargetFps(syncResult.decision.targetFps)
+            }
+            if (syncResult.preferPowerEfficiencyChanged || forceSync) {
+                hintController.setPreferPowerEfficiency(syncResult.preferPowerEfficiency)
+            }
+            return syncResult
+        }
+
+        val nominal120 = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 90),
+        )
+        val initialSync = sync(nominal120, arModeActive = false, forceSync = true)
+        assertFalse(initialSync.preferPowerEfficiency)
+        assertTrue(powerEfficiencyStates.none { it })
+        assertEquals(initialSync.decision.surfaceFrameRateHint, appliedRates.last(), 0.01f)
+        assertTrue(targetDurations.isNotEmpty())
+
+        // 1. Downgrading to CONSTRAINED in 3D orbit caps VRR and ADPF target to 30 FPS.
+        val tierResult = coordinator.updateDeviceTier(DeviceTier.CONSTRAINED)
+        assertTrue(tierResult.tierChanged)
+        val constrainedSync = sync(nominal120, arModeActive = false, forceSync = true)
+        assertEquals(30f, constrainedSync.decision.targetFps, 0.01f)
+        assertEquals(30f, appliedRates.last(), 0.01f)
+        assertEquals(
+            RenderPerformanceHintController.targetWorkDurationNanosForFps(30f),
+            targetDurations.last(),
+        )
+
+        // 2. AR mode under OS Power Save Mode + thermal throttling caps to 30 FPS and enables preferPowerEfficiency.
+        val _ = coordinator.updateDeviceTier(DeviceTier.STANDARD)
+        val ecoTelemetry = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(
+                osPowerSaveMode = true,
+                thermalHeadroom = 0.95f,
+                thermalThrottling = true,
+            ),
+        )
+        val ecoSync = sync(ecoTelemetry, arModeActive = true, forceSync = true)
+        assertEquals(30f, ecoSync.decision.targetFps, 0.01f)
+        assertTrue(ecoSync.preferPowerEfficiency)
+        assertTrue(powerEfficiencyStates.last())
+
+        // 3. Per-frame work duration reporting forwards measured workNanos to ADPF.
+        hintController.reportActualWorkDuration(
+            totalDurationNanos = 8_200_000L,
+            cpuDurationNanos = 8_200_000L,
+            gpuDurationNanos = 0L,
+            workPeriodStartTimestampNanos = 987_654_321L,
+            targetFps = coordinator.currentVSyncDecision.targetFps,
+        )
+        assertEquals(listOf(8_200_000L), reportedWorkDurations)
+
+        // 4. Resetting surface applier re-applies hints after surface recreation, and close() tears down ADPF.
+        val countBeforeReset = appliedRates.size
+        applier.reset()
+        applier.applyInternal(
+            surfaceValid = true,
+            sdkInt = 35,
+            decision = ecoSync.decision,
+            onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+            onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+        )
+        assertEquals(countBeforeReset + 1, appliedRates.size)
+
+        hintController.close()
+        assertTrue(sessionClosed)
+    }
+
+    @Test
+    fun resolveArInspectorFramePassPolicyHandlesArPassthroughStartupAndOrbitFallback() {
+        // Active ARCore passthrough with a submitted camera HardwareBuffer uses dual-view compositing.
+        val activeAr = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = true,
+        )
+        assertTrue(activeAr.translucentMainView)
+        assertFalse(activeAr.clearSwapChain)
+        assertEquals(0.0, activeAr.clearAlpha, 1e-6)
+        assertTrue(activeAr.discardBeforeClear)
+        assertTrue(activeAr.renderCameraBackground)
+
+        // AR startup before ARCore session activates clears to opaque black without drawing camera pass.
+        val arStartingSession = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = false,
+            hasSubmittedCameraFrame = false,
+        )
+        assertFalse(arStartingSession.translucentMainView)
+        assertTrue(arStartingSession.clearSwapChain)
+        assertEquals(1.0, arStartingSession.clearAlpha, 1e-6)
+        assertTrue(arStartingSession.discardBeforeClear)
+        assertFalse(arStartingSession.renderCameraBackground)
+
+        // AR session active but before the first camera HardwareBuffer arrives still clears to opaque black.
+        val arAwaitingFirstFrame = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = false,
+        )
+        assertFalse(arAwaitingFirstFrame.translucentMainView)
+        assertTrue(arAwaitingFirstFrame.clearSwapChain)
+        assertEquals(1.0, arAwaitingFirstFrame.clearAlpha, 1e-6)
+        assertTrue(arAwaitingFirstFrame.discardBeforeClear)
+        assertFalse(arAwaitingFirstFrame.renderCameraBackground)
+
+        // 3D orbit studio mode uses opaque blend mode with skybox fill (no swapchain clear, no camera pass).
+        val orbitMode = resolveArInspectorFramePassPolicy(
+            arModeRequested = false,
+            arCoreSessionActive = false,
+            hasSubmittedCameraFrame = false,
+        )
+        assertFalse(orbitMode.translucentMainView)
+        assertFalse(orbitMode.clearSwapChain)
+        assertEquals(1.0, orbitMode.clearAlpha, 1e-6)
+        assertTrue(orbitMode.discardBeforeClear)
+        assertFalse(orbitMode.renderCameraBackground)
+
+        // Fallback to 3D orbit mode always forces opaque blend mode and disables camera pass even if stale flags exist.
+        val fallbackFromAr = resolveArInspectorFramePassPolicy(
+            arModeRequested = false,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = true,
+        )
+        assertEquals(orbitMode, fallbackFromAr)
     }
 
     @Test

@@ -25,7 +25,7 @@ import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
 import app.linkpoint.buildlogic.configureRoborazziOnlyFiltering
 import app.linkpoint.buildlogic.configureTestSharding
 import app.linkpoint.buildlogic.configureTestWorkerIsolation
-import app.linkpoint.buildlogic.findSharedRobolectricDependenciesTask
+import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
 import app.linkpoint.buildlogic.isImportBuild
 import app.linkpoint.buildlogic.resolveConfiguredExcludeRoborazzi
 import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
@@ -35,14 +35,16 @@ import app.linkpoint.buildlogic.resolveConfiguredTestShard
 import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
 import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.api.tasks.testing.logging.TestLogEvent
-import java.io.File
 import java.time.Duration
 
 plugins {
     id("linkpoint.build-logic")
+    id("linkpoint.android-signing")
     id("linkpoint.lint-limiter")
     id("linkpoint.kotlin-compile-limiter")
     id("linkpoint.robolectric-test-limiter")
+    id("linkpoint.verification-dependencies")
+    id("linkpoint.git-hooks")
     alias(libs.plugins.android.application)
     // AGP 9 has built-in Kotlin support: applying the
     // org.jetbrains.kotlin.android plugin is a hard error since AGP 9.0
@@ -51,8 +53,6 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
 }
-
-apply(from = rootProject.file("gradle/signing.gradle.kts"))
 
 val disableCcache =
     providers
@@ -82,7 +82,6 @@ val resolvedCcachePathProvider =
             .orElse(pathCcacheProvider.map { it.trim() })
             .orElse("")
     }
-
 val isImportBuild = isImportBuild(project)
 
 if (!isImportBuild) {
@@ -91,10 +90,11 @@ if (!isImportBuild) {
         outputDir.set(layout.projectDirectory.dir("src/test/snapshots"))
     }
 }
+val rootProjectDir = isolated.rootProject.projectDirectory
 val hasCoreTestFixtures =
-    !isImportBuild && rootProject.layout.projectDirectory.dir("core/src/testFixtures").asFile.isDirectory
+    !isImportBuild && rootProjectDir.dir("core/src/testFixtures").asFile.isDirectory
 val hasWorldTestFixtures =
-    !isImportBuild && rootProject.layout.projectDirectory.dir("world/src/testFixtures").asFile.isDirectory
+    !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
 val hasAppTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasAppBenchmarkTestSources =
@@ -106,16 +106,16 @@ val nativeTexcompTestSource = layout.projectDirectory.file("src/test/cpp/linkpoi
 val hasNativeTexcompTestSource =
     !isImportBuild && nativeTexcompTestSource.asFile.isFile
 val nativeJ2kTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_j2k_test.cpp")
-val nativeJ2kCorpusDir = rootProject.layout.projectDirectory.dir("core/src/test/resources/j2k")
+val nativeJ2kCorpusDir = rootProjectDir.dir("core/src/test/resources/j2k")
 val hasNativeJ2kTestSource =
     !isImportBuild && nativeJ2kTestSource.asFile.isFile && nativeJ2kCorpusDir.asFile.isDirectory
 val nativeVorbisTestSource = layout.projectDirectory.file("src/test/cpp/linkpoint_vorbis_test.cpp")
 val hasNativeVorbisTestSource =
     !isImportBuild && nativeVorbisTestSource.asFile.isFile
-val filamentMaterialsSourceDir = rootProject.layout.projectDirectory.dir("materials")
-val compileMaterialsScript = rootProject.layout.projectDirectory.file("tools/compile_materials.sh")
-val setupFilamentMatcScript = rootProject.layout.projectDirectory.file("tools/ci/setup_filament_matc.sh")
-val matcSha256Manifest = rootProject.layout.projectDirectory.file("tools/ci/filament_matc.sha256")
+val filamentMaterialsSourceDir = rootProjectDir.dir("materials")
+val compileMaterialsScript = rootProjectDir.file("tools/compile_materials.sh")
+val setupFilamentMatcScript = rootProjectDir.file("tools/ci/setup_filament_matc.sh")
+val matcSha256Manifest = rootProjectDir.file("tools/ci/filament_matc.sha256")
 val hasFilamentMaterialSources =
     filamentMaterialsSourceDir.asFile.isDirectory &&
         compileMaterialsScript.asFile.isFile &&
@@ -161,9 +161,9 @@ val generateAppFunctionsSchema =
         outputAssetsDir.set(layout.buildDirectory.dir("generated/assets/appFunctionsSchema"))
     }
 
-val prepareSharedRobolectricDependencies =
+val sharedRobolectricDependencies =
     if (hasAnyUnitTestSources) {
-        findSharedRobolectricDependenciesTask(project)
+        createSharedRobolectricDependenciesConfiguration(project)
     } else {
         null
     }
@@ -263,8 +263,15 @@ if (skipNativeBuild) {
         )
     val blockedTasks =
         gradle.startParameter.taskNames.filter { rawTask ->
-            val simpleTaskName = rawTask.substringAfterLast(':')
-            blockedSkipNativeTaskPattern.containsMatchIn(simpleTaskName)
+            val targetsApp =
+                !rawTask.contains(':') ||
+                    rawTask.substringBeforeLast(':').let { it == ":app" || it == "app" }
+            if (!targetsApp) {
+                false
+            } else {
+                val simpleTaskName = rawTask.substringAfterLast(':')
+                blockedSkipNativeTaskPattern.containsMatchIn(simpleTaskName)
+            }
         }
     if (blockedTasks.isNotEmpty()) {
         throw org.gradle.api.GradleException(
@@ -311,7 +318,7 @@ android {
     fun escapeBuildConfigString(value: String): String = "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
     val dotEnvText =
-        providers.fileContents(rootProject.layout.projectDirectory.file(".env")).asText.orNull
+        providers.fileContents(rootProjectDir.file(".env")).asText.orNull
             ?: providers.fileContents(layout.projectDirectory.file(".env")).asText.orNull
 
     defaultConfig {
@@ -351,33 +358,21 @@ android {
         }
     }
 
-    val hasDebugSigning = project.extra["linkpointHasDebugSigning"] as Boolean
-    val debugKeystoreFile = project.extra["linkpointDebugKeystoreFile"] as File?
-    val debugKeystorePassword = project.extra["linkpointDebugKeystorePassword"] as String?
-    val debugKeyAlias = project.extra["linkpointDebugKeyAlias"] as String?
-    val debugKeyPassword = project.extra["linkpointDebugKeyPassword"] as String?
-
-    val hasReleaseSigning = project.extra["linkpointHasReleaseSigning"] as Boolean
-    val releaseKeystoreFile = project.extra["linkpointReleaseKeystoreFile"] as File?
-    val releaseStorePassword = project.extra["linkpointReleaseStorePassword"] as String?
-    val releaseKeyAlias = project.extra["linkpointReleaseKeyAlias"] as String?
-    val releaseKeyPassword = project.extra["linkpointReleaseKeyPassword"] as String?
-
     signingConfigs {
-        if (hasDebugSigning) {
+        linkpointSigning.debug?.let { debugSigning ->
             getByName("debug") {
-                storeFile = debugKeystoreFile
-                storePassword = debugKeystorePassword
-                keyAlias = debugKeyAlias
-                keyPassword = debugKeyPassword
+                storeFile = debugSigning.storeFile
+                storePassword = debugSigning.storePassword
+                keyAlias = debugSigning.keyAlias
+                keyPassword = debugSigning.keyPassword
             }
         }
-        if (hasReleaseSigning) {
+        linkpointSigning.release?.let { releaseSigning ->
             create("release") {
-                storeFile = releaseKeystoreFile
-                storePassword = releaseStorePassword
-                keyAlias = releaseKeyAlias
-                keyPassword = releaseKeyPassword
+                storeFile = releaseSigning.storeFile
+                storePassword = releaseSigning.storePassword
+                keyAlias = releaseSigning.keyAlias
+                keyPassword = releaseSigning.keyPassword
             }
         }
     }
@@ -424,7 +419,7 @@ android {
                 abiFilters += listOf("arm64-v8a", "armeabi-v7a")
                 debugSymbolLevel = "FULL"
             }
-            if (hasReleaseSigning) {
+            if (linkpointSigning.hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
         }
@@ -576,12 +571,9 @@ android {
                 forkEvery = configuredAppTestForkEvery,
                 maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
             )
-            prepareSharedRobolectricDependencies?.let { robolectricTask ->
-                test.dependsOn(robolectricTask)
+            sharedRobolectricDependencies?.let { robolectricDeps ->
                 test.jvmArgumentProviders.add(
-                    RobolectricOfflineArgProvider(
-                        robolectricTask.map { it.destinationDir },
-                    ),
+                    RobolectricOfflineArgProvider(robolectricDeps),
                 )
             }
             test.testLogging {
@@ -646,7 +638,7 @@ val releaseVersionName =
         .orElse("2.0.0")
 val dotEnvBugReportKey =
     providers
-        .fileContents(rootProject.layout.projectDirectory.file(".env"))
+        .fileContents(rootProjectDir.file(".env"))
         .asText
         .orElse(providers.fileContents(layout.projectDirectory.file(".env")).asText)
         .map { StampManifestBugReportKeyTask.readDotEnvValue(it, "BUG_REPORT_KEY").orEmpty() }
@@ -823,13 +815,20 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.ui)
     implementation(libs.media3.session)
+    implementation(libs.media3.cast)
+    implementation(libs.androidx.mediarouter)
     implementation(libs.okhttp)
-    implementation(libs.mlkit.language.id)
+    implementation(libs.play.services.mlkit.language.id)
     implementation(libs.mlkit.translate)
-    implementation(libs.mlkit.smart.reply)
+    implementation(libs.mlkit.smart.reply) {
+        // Smart Reply pulls bundled com.google.mlkit:language-id transitively; keep
+        // language-id-common resolved via play-services-mlkit-language-id so
+        // liblanguage_id_l2c_jni.so is not packaged into release APKs.
+        exclude(group = "com.google.mlkit", module = "language-id")
+    }
     implementation(libs.mlkit.genai.summarization)
     implementation(libs.mlkit.pose.detection)
-    implementation(libs.mlkit.text.recognition)
+    implementation(libs.play.services.mlkit.text.recognition)
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
@@ -878,6 +877,7 @@ dependencies {
         androidTestImplementation(libs.androidx.test.rules)
         androidTestImplementation(libs.compose.ui.test.junit4)
         androidTestImplementation(libs.filament.android)
+        androidTestImplementation(libs.stream.webrtc.android)
         // Expose WorkManager (already pulled in transitively by androidx.glance:glance-appwidget)
         // to androidTest so StartupSmokeInstrumentationTest can verify WorkDatabase_Impl.
         androidTestImplementation(libs.androidx.work.runtime) {
@@ -899,7 +899,7 @@ kotlin {
 
 composeCompiler {
     stabilityConfigurationFiles.add(
-        rootProject.layout.projectDirectory.file("compose_stability.conf"),
+        isolated.rootProject.projectDirectory.file("compose_stability.conf"),
     )
     if (providers.gradleProperty("linkpoint.composeMetrics").orNull?.toBoolean() == true) {
         val composeCompilerOut = layout.buildDirectory.dir("compose_compiler")
@@ -1123,11 +1123,10 @@ if (!isImportBuild) {
         testNativeVorbis?.let { dependsOn(it) }
     }
 
-    val nativeBenchmarkRootDir = rootProject.layout.projectDirectory
     val nativeBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
-            .map { nativeBenchmarkRootDir.dir(it) }
+            .map { rootProjectDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     val nativeBenchmarkJsonHeader = layout.projectDirectory.file("src/test/cpp/linkpoint_native_benchmark_json.h")
     val nativeTexcompBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_benchmark.cpp")
@@ -1238,7 +1237,6 @@ if (!isImportBuild) {
 }
 
 if (hasAppBenchmarkTestSources) {
-    val rootProjectDir = rootProject.layout.projectDirectory
     val appBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
@@ -1265,12 +1263,9 @@ if (hasAppBenchmarkTestSources) {
         val debugUnitTests = tasks.withType<Test>().matching { it.name == "testDebugUnitTest" }
         testClassesDirs = files(providers.provider { debugUnitTests.map { it.testClassesDirs } })
         classpath = files(providers.provider { debugUnitTests.map { it.classpath } })
-        prepareSharedRobolectricDependencies?.let { robolectricTask ->
-            dependsOn(robolectricTask)
+        sharedRobolectricDependencies?.let { robolectricDeps ->
             jvmArgumentProviders.add(
-                RobolectricOfflineArgProvider(
-                    robolectricTask.map { it.destinationDir },
-                ),
+                RobolectricOfflineArgProvider(robolectricDeps),
             )
         }
         testLogging {

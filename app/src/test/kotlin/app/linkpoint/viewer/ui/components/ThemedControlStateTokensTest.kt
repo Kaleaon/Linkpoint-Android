@@ -11,6 +11,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SegStyle
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
@@ -1035,8 +1036,13 @@ class ThemedControlStateTokensTest {
                     "surfaceContainerHigh" to surfaceContainerHighOpaque,
                 )
 
-                if (tokens.dragElevationDelta <= 0.dp) {
-                    failures += "$ctx dragElevationDelta must be positive (${tokens.dragElevationDelta})"
+                val expectedDragElevationDelta = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
+                    0.dp
+                } else {
+                    ThemedControlStateTokens.DRAG_ELEVATION_DELTA
+                }
+                if (tokens.dragElevationDelta != expectedDragElevationDelta) {
+                    failures += "$ctx dragElevationDelta must be $expectedDragElevationDelta for overlayShadowPolicy=${look.overlayShadowPolicy} (got ${tokens.dragElevationDelta})"
                 }
                 if (tokens.hoveredSurfaceOverlayColor.alpha <= 0f || tokens.hoveredSurfaceOverlayColor.alpha >= 1f) {
                     failures += "$ctx hoveredSurfaceOverlayColor alpha must be in (0, 1)"

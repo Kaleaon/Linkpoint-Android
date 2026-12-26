@@ -722,4 +722,163 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
         assertEquals(false, payload["obscure_media"])
         assertEquals(false, payload["obscure_music"])
     }
+
+    @Test
+    fun optionsTabSeeAvatarsSwitchInteractiveForLandownerAndSavesOverCapability() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val postedBody = CompletableDeferred<ByteArray>()
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = postedBody.complete(body)
+                return HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+            }
+        }
+        val parcel = ParcelInfo(
+            localId = 91,
+            name = "Starlight Villa",
+            description = "Private residence",
+            areaSqm = 1024,
+            ownerId = ownerId,
+            maxPrims = 351,
+            totalPrims = 142,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.ALLOW_FLY,
+            seeAvatars = true,
+            haveNewParcelLimitData = true,
+        )
+        configureSession(
+            session = host.session,
+            parcel = parcel,
+            capabilities = mapOf("ParcelPropertiesUpdate" to "http://cap.test/parcel-update"),
+            fakeHttp = fakeHttp,
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "permissions")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_avatar_privacy_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_see_avatars_unsupported_note").assertDoesNotExist()
+        composeRule.onNodeWithTag("parcel_see_avatars_private_caption").assertDoesNotExist()
+
+        val _ = composeRule
+            .onNodeWithTag("parcel_see_avatars_switch")
+            .performScrollTo()
+            .assertIsEnabled()
+            .assertIsOn()
+            .performClick()
+            .assertIsOff()
+
+        val _ = composeRule.onNodeWithTag("parcel_see_avatars_private_caption").performScrollTo().assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("parcel_save_flags").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val payload = Llsd.parseXml(withTimeout(5_000L) { postedBody.await() }).asLlsdMap()
+        assertNotNull(payload)
+        assertEquals(91, payload!!["local_id"])
+        assertEquals(false, payload["see_avs"])
+    }
+
+    @Test
+    fun optionsTabSeeAvatarsSwitchDisabledWithNoteWhenRegionUnsupported() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val parcel = ParcelInfo(
+            localId = 92,
+            name = "Legacy Sim Lot",
+            description = "Older simulator without SeeAVs",
+            areaSqm = 1024,
+            ownerId = ownerId,
+            maxPrims = 351,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.ALLOW_FLY,
+            seeAvatars = false,
+            haveNewParcelLimitData = false,
+        )
+        configureSession(
+            session = host.session,
+            parcel = parcel,
+            capabilities = mapOf("ParcelPropertiesUpdate" to "http://cap.test/parcel-update"),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "permissions")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_avatar_privacy_card").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_see_avatars_unsupported_note").performScrollTo().assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("parcel_see_avatars_switch")
+            .performScrollTo()
+            .assertIsNotEnabled()
+            .assertIsOn()
+        composeRule.onNodeWithTag("parcel_see_avatars_private_caption").assertDoesNotExist()
+    }
+
+    @Test
+    fun optionsTabSeeAvatarsSwitchReadOnlyForVisitorOnSupportedRegion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val parcel = ParcelInfo(
+            localId = 93,
+            name = "Private Courtyard",
+            description = "Visitor view",
+            areaSqm = 1024,
+            ownerId = ownerId,
+            maxPrims = 351,
+            totalPrims = 40,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.ALLOW_FLY,
+            seeAvatars = false,
+            haveNewParcelLimitData = true,
+        )
+        configureSession(
+            session = host.session,
+            parcel = parcel,
+            selfId = visitorId,
+            capabilities = mapOf("ParcelPropertiesUpdate" to "http://cap.test/parcel-update"),
+        )
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_PARCEL, "permissions")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ParcelAdminScreen(host = host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("parcel_avatar_privacy_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_see_avatars_unsupported_note").assertDoesNotExist()
+        val _ = composeRule
+            .onNodeWithTag("parcel_see_avatars_switch")
+            .performScrollTo()
+            .assertIsNotEnabled()
+            .assertIsOff()
+        val _ = composeRule.onNodeWithTag("parcel_see_avatars_private_caption").performScrollTo().assertIsDisplayed()
+    }
 }

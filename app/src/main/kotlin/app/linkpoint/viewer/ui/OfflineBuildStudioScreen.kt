@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.GridCacheKey
@@ -96,6 +97,7 @@ import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.OfflineBuildStudioController
@@ -326,6 +328,8 @@ internal fun OfflineBuildStudioScreen(
     localAssetStore: StudioLocalAssetStore? = null,
     offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
     colladaAvailableSpaceBytesProvider: ((File) -> Long)? = null,
+    outboxStagingFreeSpaceBytesProvider: ((File) -> Long)? = null,
+    outboxTierDefaults: DeviceTierDefaults? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -542,6 +546,7 @@ internal fun OfflineBuildStudioScreen(
     var stagedExportWarningsText by rememberSaveable { mutableStateOf("") }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
+    var copiedShape by remember { mutableStateOf(BuildShapeClipboard()) }
     var pfsWorking by remember { mutableStateOf(false) }
     var pendingPfsOverwriteAction by rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
     var showOutboxQueueDialog by rememberSaveable { mutableStateOf(false) }
@@ -1035,15 +1040,33 @@ internal fun OfflineBuildStudioScreen(
                                     controller.snapshotProject(request.projectName)
                                 } else {
                                     val snapshotPrims = state.buildLocalScenePrims()
-                                    val assets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
+                                    val pbrMaterials = LinkedHashMap<UUID, GltfMaterial>(currentFallbackPbrMaterials)
+                                    val materialLookup = resolvedOfflineBaseMaterialLookup
+                                    if (materialLookup != null) {
+                                        for (prim in snapshotPrims) {
+                                            for (matId in prim.materialIds) {
+                                                if (matId != app.linkpoint.core.llsd.Llsd.NIL_UUID && matId !in pbrMaterials) {
+                                                    materialLookup(matId)?.let { pbrMaterials[matId] = it }
+                                                }
+                                            }
+                                        }
+                                    }
+                                    val textureAssets = LocalScenePrimMapper.collectReferencedLocalTextureAssets(
                                         prims = snapshotPrims,
                                         textureStore = effectiveTextureStore,
+                                        pbrMaterials = pbrMaterials,
                                     )
+                                    val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
+                                        currentFallbackNonTextureAssets.size + textureAssets.size,
+                                    )
+                                    mergedAssets.putAll(currentFallbackNonTextureAssets)
+                                    mergedAssets.putAll(textureAssets)
                                     PrimforgeProject(
                                         manifest = PfsManifest(projectName = request.projectName),
                                         regionName = request.projectName,
                                         prims = snapshotPrims,
-                                        assets = assets,
+                                        pbrMaterials = pbrMaterials,
+                                        assets = mergedAssets,
                                     )
                                 }
                             }
@@ -1054,11 +1077,20 @@ internal fun OfflineBuildStudioScreen(
                                 )
                                 return@launch
                             }
+                            val resolvedOutboxTierDefaults = outboxTierDefaults
+                                ?: host?.prefs?.deviceTierDefaults
+                                ?: tierDefaults
+                            val freeSpaceProvider: (File) -> Long = outboxStagingFreeSpaceBytesProvider
+                                ?: { dir -> allocatableSpaceBytesForStaging(ctx, dir) }
                             val targetFile = withContext(Dispatchers.IO) {
                                 stageOfflineOutboxBuild(
                                     filesDir = ctx.filesDir,
                                     accountScope = scopeKey,
                                     project = project,
+                                    outboxStore = store,
+                                    maxTotalBytes = resolvedOutboxTierDefaults.offlineOutboxStagedBuildsMaxBytes,
+                                    minFreeSpaceBytes = resolvedOutboxTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
+                                    freeSpaceProvider = freeSpaceProvider,
                                 )
                             }
                             stagedFile = targetFile
@@ -1078,6 +1110,17 @@ internal fun OfflineBuildStudioScreen(
                             }
                             when (enqueueResult) {
                                 is OfflineOutboxResult.Ok -> {
+                                    if (
+                                        host != null &&
+                                        store === host.offlineOutboxStore &&
+                                        OfflineOutboxStore.sanitizeScope(host.activeAccountKey()) ==
+                                        OfflineOutboxStore.sanitizeScope(scopeKey)
+                                    ) {
+                                        val refreshed = withContext(Dispatchers.IO) {
+                                            store.loadItems(scopeKey)
+                                        }
+                                        host.pendingOutboxItems.value = refreshed
+                                    }
                                     statusBanner = BuildStudioStatus(
                                         message = ctx.getString(
                                             R.string.world_build_rez_studio_plan_queued_offline_status,
@@ -1106,6 +1149,26 @@ internal fun OfflineBuildStudioScreen(
                                 val _ = runCatching { file.delete() }
                             }
                             throw ce
+                        } catch (stagingFailure: OfflineOutboxBuildStagingException) {
+                            stagedFile?.let { file ->
+                                withContext(Dispatchers.IO) {
+                                    val _ = runCatching { file.delete() }
+                                }
+                            }
+                            val errMsg = when (stagingFailure.reason) {
+                                OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
+                                    resources.getString(R.string.world_build_rez_studio_plan_queue_insufficient_space)
+
+                                OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED ->
+                                    resources.getString(R.string.world_build_rez_studio_plan_queue_quota_exceeded)
+
+                                OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
+                                    resources.getString(R.string.world_build_rez_studio_plan_queue_stage_failed)
+                            }
+                            statusBanner = BuildStudioStatus(
+                                message = errMsg,
+                                isError = true,
+                            )
                         } catch (e: Exception) {
                             stagedFile?.let { file ->
                                 withContext(Dispatchers.IO) {
@@ -2245,6 +2308,8 @@ internal fun OfflineBuildStudioScreen(
                         onShapeParamsChange = { offlineShapeParams = it },
                         sculptInfo = offlineSculptInfo,
                         onSculptInfoChange = { offlineSculptInfo = it },
+                        shapeClipboard = copiedShape,
+                        onShapeClipboardChange = { copiedShape = it },
                         canModifyObject = true,
                         assetDisplayNames = assetDisplayNames,
                         historyRevision = state.revision.toInt(),

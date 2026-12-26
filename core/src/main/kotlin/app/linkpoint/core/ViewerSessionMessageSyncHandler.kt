@@ -137,9 +137,8 @@ internal class ViewerSessionMessageSyncHandler(
                         }
                         _rlvaRestrictions.value = rlva.activeRestrictions()
                         _rlvaVisionSphere.value = rlva.visionSphereState()
-                        if (!rlva.canReceiveChat() && _localTypingPeers.value.isNotEmpty()) {
-                            localTypingPeerTracker.clear()
-                            _localTypingPeers.value = emptyMap()
+                        if (!rlva.canReceiveChat()) {
+                            clearLocalTypingPeers()
                         }
                         if (runStateCleared || !effectiveRunAllowed) {
                             syncSimulatorAlwaysRun()
@@ -3167,28 +3166,40 @@ internal class ViewerSessionMessageSyncHandler(
                 if (!typing) {
                     synchronized(outgoingTypingLock) {
                         localTypingIndicatorSent = false
+                        updateTypingAgentStateLocked(false)
                         activeTypingAnimationId = null
                     }
                 }
                 return
             }
             if (!rlva.canSendChat(0)) {
-                if (!typing) {
-                    synchronized(outgoingTypingLock) {
+                var clearedTyping = false
+                synchronized(outgoingTypingLock) {
+                    if (localTypingIndicatorSent) {
                         localTypingIndicatorSent = false
+                        updateTypingAgentStateLocked(false)
+                        clearedTyping = true
+                    }
+                    if (!typing) {
                         activeTypingAnimationId = null
                     }
+                }
+                if (clearedTyping) {
+                    sendAgentUpdate()
                 }
                 return
             }
             var chatTypeToSend: Int? = null
             var animToSend: Pair<UUID, Boolean>? = null
+            var typingStateChanged = false
             synchronized(outgoingTypingLock) {
                 if (typing) {
                     val settings = typingSettingsBacking
                     if (settings.sendLocalTypingIndicators && !localTypingIndicatorSent) {
                         localTypingIndicatorSent = true
+                        updateTypingAgentStateLocked(true)
                         chatTypeToSend = ChatType.START_TYPING
+                        typingStateChanged = true
                     }
                     if (settings.playTypingAnimation && activeTypingAnimationId == null) {
                         val targetAnim = typingAnimationOverrideProvider?.invoke() ?: AvatarAnimations.TYPE_ANIM_ID
@@ -3198,7 +3209,9 @@ internal class ViewerSessionMessageSyncHandler(
                 } else {
                     if (localTypingIndicatorSent) {
                         localTypingIndicatorSent = false
+                        updateTypingAgentStateLocked(false)
                         chatTypeToSend = ChatType.STOP_TYPING
+                        typingStateChanged = true
                     }
                     activeTypingAnimationId?.let { prevAnim ->
                         activeTypingAnimationId = null
@@ -3211,6 +3224,9 @@ internal class ViewerSessionMessageSyncHandler(
             }
             animToSend?.let { anim ->
                 c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
+            }
+            if (typingStateChanged) {
+                sendAgentUpdate()
             }
         }
     }
@@ -3774,6 +3790,7 @@ internal class ViewerSessionMessageSyncHandler(
             val hasActiveInput = hasActiveAgentUpdateInput()
             return if (
                 (!_agentPaused.value && hasActiveInput) ||
+                agentUpdateCoordinator.hasPendingCameraPose() ||
                 (standUpUntil != 0L && now < standUpUntil) ||
                 (sitOnGroundUntil != 0L && now < sitOnGroundUntil)
             ) {

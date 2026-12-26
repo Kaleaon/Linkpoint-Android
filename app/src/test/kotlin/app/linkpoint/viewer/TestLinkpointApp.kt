@@ -4,6 +4,7 @@ import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.ui.crystal.CrystalLoaderDefaults
 import app.linkpoint.viewer.update.UpdateNotifications
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.MobileMaterialCompiler
@@ -23,6 +24,7 @@ import javax.crypto.SecretKey
 class TestLinkpointApp : LinkpointApp() {
     init {
         localeRefreshDispatcher = Dispatchers.Unconfined
+        CrystalLoaderDefaults.defaultBounded = true
     }
 
     override fun probeDeviceHardwareProfile(): DeviceHardwareProfile = DeviceHardwareProfile(

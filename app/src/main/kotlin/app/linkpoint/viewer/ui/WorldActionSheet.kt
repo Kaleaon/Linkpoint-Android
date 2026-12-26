@@ -36,7 +36,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -504,6 +503,7 @@ fun WorldActionSheet(
     val sitTooFarByRlva = sitReach.blockedByDistance
     val sitBlockedByUnsitRlva = sitReach.blockedByUnsitRestriction
     val sitBlockedByRlva = sitReach.blockedByRlva
+    val standBlockedMsg = stringResource(R.string.world_action_stand_blocked_rlva)
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
 
@@ -631,12 +631,6 @@ fun WorldActionSheet(
             worldActionUnpackStatusMessage(unpackProgress)?.let { message ->
                 statusMsg = message.asString(context)
             }
-        }
-    }
-
-    DisposableEffect(host.worldInput) {
-        onDispose {
-            host.worldInput.textInputFocused = false
         }
     }
 
@@ -1113,7 +1107,7 @@ fun WorldActionSheet(
                                             ok = session.standUp()
                                         }
                                     ) {
-                                        statusMsg = context.getString(if (ok) R.string.world_action_standing_up else R.string.world_action_stand_blocked_rlva)
+                                        statusMsg = if (ok) context.getString(R.string.world_action_standing_up) else standBlockedMsg
                                     }
                                 },
                                 modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_stand"),
@@ -1131,7 +1125,7 @@ fun WorldActionSheet(
                                     if (sitBlockedByRlva) {
                                         statusMsg = when {
                                             sitTooFarByRlva -> context.rlvaReachBlockedMessage(rlvaSitBlockedNotice(maxSitDist))
-                                            sitBlockedByUnsitRlva -> context.getString(R.string.world_action_stand_blocked_rlva)
+                                            sitBlockedByUnsitRlva -> standBlockedMsg
                                             else -> context.getString(R.string.world_action_sit_blocked_rlva)
                                         }
                                     } else {
@@ -1244,10 +1238,10 @@ fun WorldActionSheet(
                             modifier = Modifier.size(16.dp),
                         )
                         Text(
-                            text = if (sitTooFarByRlva && maxSitDist != null) {
-                                stringResource(R.string.world_action_sit_blocked_rlva_max, maxSitDist)
-                            } else {
-                                stringResource(R.string.world_action_sit_blocked_rlva)
+                            text = when {
+                                sitTooFarByRlva && maxSitDist != null -> stringResource(R.string.world_action_sit_blocked_rlva_max, maxSitDist)
+                                sitReach.blockedByUnsitRestriction -> standBlockedMsg
+                                else -> stringResource(R.string.world_action_sit_blocked_rlva)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = cs.tertiary,
@@ -2551,6 +2545,7 @@ fun ObjectDetailsDialog(
                     )
                 }
 
+                val dialogStandBlockedMsg = stringResource(R.string.world_action_stand_blocked_rlva)
                 if (isSeated) {
                     ThemedButton(
                         enabled = !unsitBlockedByRlva,
@@ -2560,7 +2555,7 @@ fun ObjectDetailsDialog(
                                     ok = session.standUp()
                                 }
                             ) {
-                                feedback = dialogContext.getString(if (ok) R.string.world_action_standing_up else R.string.world_action_stand_blocked_rlva)
+                                feedback = if (ok) dialogContext.getString(R.string.world_action_standing_up) else dialogStandBlockedMsg
                             }
                         },
                         modifier = Modifier
@@ -2581,7 +2576,7 @@ fun ObjectDetailsDialog(
                             if (sitBlockedByRlva) {
                                 feedback = when {
                                     sitTooFarByRlva -> dialogSitBlockedMaxMsg
-                                    sitBlockedByUnsitRlva -> dialogContext.getString(R.string.world_action_stand_blocked_rlva)
+                                    sitBlockedByUnsitRlva -> dialogStandBlockedMsg
                                     else -> dialogContext.getString(R.string.world_action_sit_blocked_rlva)
                                 }
                             } else {
