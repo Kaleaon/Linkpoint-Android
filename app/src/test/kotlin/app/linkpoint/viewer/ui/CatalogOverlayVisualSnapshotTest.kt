@@ -93,8 +93,9 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "post_unpack_triage_sheet",
     )
 
-    val EXTRA_CONCRETE_OVERLAY_SURFACE_IDS: List<String> =
-        BASELINE_CONCRETE_OVERLAY_SURFACE_IDS + DENSE_CONCRETE_OVERLAY_SURFACE_IDS
+    val EXTRA_CONCRETE_OVERLAY_SURFACE_IDS: List<String> by lazy {
+        CONCRETE_SNAPSHOT_SURFACE_IDS
+    }
 
     val ALL_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
         OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } + EXTRA_CONCRETE_OVERLAY_SURFACE_IDS
@@ -116,7 +117,18 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "phototools_drawer",
         "sell_land_modal",
         "lsl_script_editor",
-    ) + EXTRA_CONCRETE_OVERLAY_SURFACE_IDS
+    ).plus(BASELINE_CONCRETE_OVERLAY_SURFACE_IDS).plus(DENSE_CONCRETE_OVERLAY_SURFACE_IDS).distinct()
+
+    /** Resolve required non-catalog overlays once, for both capture and golden completeness. */
+    val CONCRETE_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
+        val catalogIds = OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId }.toSet()
+        val concreteIds = OverlayRegistry.CONCRETE_ENTRIES.map { it.surfaceId }.toSet()
+        val requiredIds = (BASELINE_CONCRETE_OVERLAY_SURFACE_IDS + DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
+            REPRESENTATIVE_STRESS_SURFACE_IDS).distinct()
+        requiredIds.filterNot { it in catalogIds }.onEach { id ->
+            require(id in concreteIds) { "Unknown required concrete overlay surfaceId '$id'" }
+        }
+    }
 
     val STRESS_BUCKETS: List<String> = listOf(
         BUCKET_RTL_360DP,
