@@ -731,11 +731,16 @@
     <string name="roleplay_export_ic_log_cd">导出 IC 聊天记录</string>
     <string name="roleplay_ooc_placeholder">OOC 消息…</string>
     <string name="roleplay_persona_active_badge">当前</string>
+    <string name="roleplay_persona_ao_picker_title">选择 AO 套装</string>
     <string name="roleplay_persona_ao_section">AO 套装</string>
     <string name="roleplay_persona_cancel_action">取消</string>
     <string name="roleplay_persona_chip_ao">AO 套装：%1$s</string>
     <string name="roleplay_persona_chip_outfit">装扮：%1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">清除%1$s选择</string>
+    <string name="roleplay_persona_confirm_delete_active_message">永久删除当前启用的角色“%1$s”？当前启用的角色将被清除。</string>
+    <string name="roleplay_persona_confirm_delete_message">永久删除角色“%1$s”？</string>
+    <string name="roleplay_persona_confirm_delete_title">删除角色？</string>
     <string name="roleplay_persona_delete_cd">删除角色 %1$s</string>
     <string name="roleplay_persona_edit_cd">编辑角色 %1$s</string>
     <string name="roleplay_persona_empty_summary">创建角色后，只需轻点一次即可切换装扮、AO 套装、称号器命令与聊天范围。</string>
@@ -747,7 +752,10 @@
     <string name="roleplay_persona_new_action">新建</string>
     <string name="roleplay_persona_none_option">无</string>
     <string name="roleplay_persona_ooc_style_section">OOC 括号样式</string>
+    <string name="roleplay_persona_outfit_picker_title">选择装扮文件夹</string>
     <string name="roleplay_persona_outfit_section">装扮文件夹</string>
+    <string name="roleplay_persona_picker_empty_search">未找到匹配项。</string>
+    <string name="roleplay_persona_picker_search_hint">按名称搜索…</string>
     <string name="roleplay_persona_pill_cd">当前角色：%1$s。打开角色工作室</string>
     <string name="roleplay_persona_range_section">默认聊天范围</string>
     <string name="roleplay_persona_save_action">保存角色</string>
@@ -1531,11 +1539,23 @@
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">%1$d 个图元包含无法通过协议同步的悬浮文本，将被忽略。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="other">%1$d 个图元使用了传统材质，但当前区域未提供 RenderMaterials 能力，传统材质将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="other">%1$d 个图元使用了图元媒体，但当前区域未提供 ObjectMedia 能力，图元媒体将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="other">%1$d 个图元使用了 PBR 材质或覆盖，但当前区域未提供 ModifyMaterialParams 能力，PBR 材质将被忽略。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="other">%1$d 个图元包含无法通过协议同步的粒子系统，将被忽略。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="other">%1$d 个图元使用无法通过协议同步的雕刻几何体，将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="other">%1$d 个图元包含暂存内容（脚本或记事卡），无法在网格同步期间直接上传，将被忽略。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="other">%1$d 个图元包含无法通过协议同步的纹理动画，将被忽略。</item>
@@ -1594,6 +1614,7 @@
     <plurals name="world_build_rez_studio_plan_local_texture_count">
         <item quantity="other">引用了 %1$d 张本地纹理</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">已清除已加载的工作室方案以释放内存。请重新选择 .pfs 文件以继续。</string>
     <string name="world_build_rez_studio_plan_parcel_label">地块：%1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">工作室方案文件为空。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">无效或无法读取的 .pfs 工作室项目归档。</string>
@@ -2100,6 +2121,38 @@
     <string name="world_build_studio_position_local_section">位置 (局部)</string>
     <string name="world_build_studio_position_pasted">已粘贴位置</string>
     <string name="world_build_studio_position_reference_section">位置 (参考)</string>
+    <string name="world_build_studio_preflight_collapse_cd">收起权限预检</string>
+    <string name="world_build_studio_preflight_expand_cd">展开权限预检</string>
+    <string name="world_build_studio_preflight_fix_all">修复所有可改项</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="other">将 \"%2$s\" 中 %1$d 个可修改项的下一所有者权限更新为 %3$s？</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">修复可修改项的权限？</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="other">已更新 %2$s 中 %1$d 个项目的下一所有者权限</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">修复</string>
+    <string name="world_build_studio_preflight_fix_item_status">已更新 %1$s 的下一所有者权限</string>
+    <string name="world_build_studio_preflight_item_leak_tag">复制+转让泄漏</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">与预设不符</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">只读</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="other">在 %1$d 个项目中检测到复制+转让泄漏。买家可能同时复制并转售。</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">下一所有者权限：%1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">可复制 / 不可转让</string>
+    <string name="world_build_studio_preflight_preset_full_perm">完全权限</string>
+    <string name="world_build_studio_preflight_preset_label">创作者策略预设</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">可修改 / 可复制 / 不可转让</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">可修改 / 不可复制 / 可转让</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">不可复制 / 可转让</string>
+    <string name="world_build_studio_preflight_status_attention">需要检查</string>
+    <string name="world_build_studio_preflight_status_ready">就绪</string>
+    <string name="world_build_studio_preflight_title">权限预检审计</string>
+    <string name="world_build_studio_preflight_warning_default_name">容器图元仍使用空白或默认名称 \"Object\"。</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">内容中未找到地标。</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">内容中未找到说明记事卡。</string>
+    <string name="world_build_studio_preflight_warning_missing_script">内容中未找到解包脚本。</string>
     <string name="world_build_studio_prev_part">上一个部件</string>
     <string name="world_build_studio_price_l">价格(L$)</string>
     <string name="world_build_studio_prim_number">图元 #%1$d</string>
@@ -2384,6 +2437,7 @@
     <string name="world_command_palette_category_routines">快捷流程</string>
     <string name="world_command_palette_category_settings">设置</string>
     <string name="world_command_palette_category_social">社交</string>
+    <string name="world_command_palette_chip_cd">打开命令面板</string>
     <string name="world_command_palette_chip_label">命令</string>
     <string name="world_command_palette_clear_cd">清除搜索</string>
     <string name="world_command_palette_confirm_title">需要确认：%1$s</string>
@@ -2847,6 +2901,7 @@
     <string name="world_inspector_card_ownership">所有权与创建信息</string>
     <string name="world_inspector_card_permissions">权限矩阵</string>
     <string name="world_inspector_card_scripts">脚本引擎与运行状态</string>
+    <string name="world_inspector_copy_uuid_cd">复制对象 UUID %1$s</string>
     <string name="world_inspector_linkset_created_value">创建时间：%1$s</string>
     <string name="world_inspector_linkset_creator_value">创作者：%1$s</string>
     <string name="world_inspector_linkset_empty">链接组中没有子图元</string>
@@ -2871,6 +2926,7 @@
     <plurals name="world_inspector_status_scripts_reset">
         <item quantity="other">已重置 %1$d 个脚本</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">已复制对象 UUID %1$s</string>
     <string name="world_inspector_uuid_label">对象 UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">为防止永久丢失，Second Life 已阻止将不可复制物品“%1$s”恢复到上次位置。请改用“在世界中放置”。</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3411,6 +3467,7 @@
     <string name="world_mouselook_click_to_recapture">点击视口以重新捕获鼠标</string>
     <string name="world_movement_hide_cd">隐藏移动垫</string>
     <string name="world_movement_reveal_cd">显示移动垫</string>
+    <string name="world_nameplate_distance_typing">%1$s · 正在输入…</string>
     <string name="world_nearby_resident">附近居民</string>
     <string name="world_notecard_tp_chip">传送：%1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -3434,6 +3491,7 @@
     <string name="world_object_detail_not_for_sale">不出售</string>
     <string name="world_object_detail_owner">所有者</string>
     <string name="world_object_detail_position">位置</string>
+    <string name="world_object_detail_rotation">旋转</string>
     <string name="world_object_detail_sale">出售</string>
     <string name="world_object_detail_traits">特性</string>
     <string name="world_object_detail_your_perms">你的权限</string>
@@ -3468,6 +3526,8 @@
     <string name="world_one_handed_swap_to_right_cd">将拇指弧切换至右手</string>
     <string name="world_outfit_lookbook_add">添加</string>
     <string name="world_outfit_lookbook_close_cd">关闭装扮图鉴</string>
+    <string name="world_outfit_lookbook_current">当前</string>
+    <string name="world_outfit_lookbook_current_cd">当前装扮，%1$s</string>
     <string name="world_outfit_lookbook_empty_all">暂无已保存的装扮。</string>
     <string name="world_outfit_lookbook_empty_pinned">暂无置顶装扮。点击装扮卡片上的图钉图标即可置顶。</string>
     <string name="world_outfit_lookbook_filter_all">全部 (%1$d)</string>
@@ -3475,6 +3535,7 @@
     <plurals name="world_outfit_lookbook_item_count">
         <item quantity="other">%1$d 项</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">置顶装扮</string>
     <string name="world_outfit_lookbook_remove">脱下</string>
     <string name="world_outfit_lookbook_search_cd">搜索装扮</string>

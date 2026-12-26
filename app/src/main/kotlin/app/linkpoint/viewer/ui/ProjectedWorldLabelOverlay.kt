@@ -117,6 +117,7 @@ fun ProjectedWorldLabelOverlay(
     val textMeasurer = rememberTextMeasurer(cacheSize = PROJECTED_LABEL_TEXT_CACHE_SIZE)
     val arcPillFormat = stringResource(R.string.world_xray_pill_arc)
     val arcPillJellyDollFormat = stringResource(R.string.world_xray_pill_arc_jellydoll)
+    val nameplateDistanceTypingFormat = stringResource(R.string.world_nameplate_distance_typing)
 
     val nameplateTitleStyle = remember(typography) {
         typography.labelLarge.copy(
@@ -285,7 +286,11 @@ fun ProjectedWorldLabelOverlay(
                     } else {
                         null
                     }
-                    val distText = candidate.secondaryText
+                    val distText = formatAvatarNameplateSubtitle(
+                        secondaryText = candidate.secondaryText,
+                        isTyping = candidate.isTyping,
+                        distanceTypingFormat = nameplateDistanceTypingFormat,
+                    )
                     val subHeight = if (!distText.isNullOrEmpty()) {
                         lineGap + textMeasurer.measure(
                             text = AnnotatedString(distText),
@@ -642,7 +647,11 @@ fun ProjectedWorldLabelOverlay(
                     } else {
                         null
                     }
-                    val distText = label.secondaryText
+                    val distText = formatAvatarNameplateSubtitle(
+                        secondaryText = label.secondaryText,
+                        isTyping = allowAvatarNames && label.isTyping,
+                        distanceTypingFormat = nameplateDistanceTypingFormat,
+                    )
                     val subLayout = if (!distText.isNullOrEmpty()) {
                         textMeasurer.measure(
                             text = AnnotatedString(distText),
@@ -908,6 +917,15 @@ internal fun spatialPinCategoryLabel(category: SpatialPinCategory): String = whe
     SpatialPinCategory.BUILD_NOTE -> stringResource(R.string.spatial_pin_category_build)
     SpatialPinCategory.LANDMARK -> stringResource(R.string.spatial_pin_category_explore)
     SpatialPinCategory.GENERAL -> stringResource(R.string.spatial_pin_category_note)
+}
+
+internal fun formatAvatarNameplateSubtitle(
+    secondaryText: String?,
+    isTyping: Boolean,
+    distanceTypingFormat: String,
+): String? {
+    val distText = secondaryText?.takeIf { it.isNotEmpty() } ?: return null
+    return if (isTyping) distanceTypingFormat.format(distText) else distText
 }
 
 private fun DrawScope.drawGlyphRoundRect(
@@ -1527,6 +1545,18 @@ private fun DrawScope.drawProjectedLabelFrame(
     alphaScale: Float = 1f,
 ) {
     when (frameStyle.cornerStyle) {
+        HudOverlayCornerStyle.SHARP -> {
+            val topLeft = Offset(left, top)
+            val frameSize = Size(width, height)
+            drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
+            drawRect(
+                color = borderColor,
+                topLeft = topLeft,
+                size = frameSize,
+                style = Stroke(width = borderWidthPx),
+            )
+        }
+
         HudOverlayCornerStyle.CHAMFER -> {
             buildChamferedRectPath(
                 path = framePath,
@@ -1544,48 +1574,10 @@ private fun DrawScope.drawProjectedLabelFrame(
             )
         }
 
-        HudOverlayCornerStyle.SHARP -> {
-            val topLeft = Offset(left, top)
-            val frameSize = Size(width, height)
-            drawRect(color = fillColor, topLeft = topLeft, size = frameSize)
-            drawRect(
-                color = borderColor,
-                topLeft = topLeft,
-                size = frameSize,
-                style = Stroke(width = borderWidthPx),
-            )
-        }
-
         HudOverlayCornerStyle.ROUNDED -> {
             val topLeft = Offset(left, top)
             val frameSize = Size(width, height)
-            if (useAeroGloss) {
-                drawFrutigerAeroCanvasGloss(
-                    topLeft = topLeft,
-                    size = frameSize,
-                    cornerRadiusPx = cornerRadiusPx,
-                    base = aeroBaseColor,
-                    accent = frameStyle.aeroAccent,
-                    highlight = frameStyle.aeroHighlight,
-                    glassEnabled = glassEnabled,
-                    borderColor = aeroBorderColor,
-                    borderWidthPx = borderWidthPx,
-                    alphaScale = alphaScale,
-                )
-            } else if (useFrostedGlass) {
-                drawLiquidGlassCanvasFrame(
-                    topLeft = topLeft,
-                    size = frameSize,
-                    cornerRadiusPx = cornerRadiusPx,
-                    fillTint = aeroBaseColor,
-                    highlight = frameStyle.frostedHighlight,
-                    borderColor = aeroBorderColor,
-                    isLight = frameStyle.frostedIsLight,
-                    glassEnabled = glassEnabled,
-                    borderWidthPx = borderWidthPx,
-                    alphaScale = alphaScale,
-                )
-            } else {
+            if (!useAeroGloss && !useFrostedGlass) {
                 val corner = CornerRadius(cornerRadiusPx, cornerRadiusPx)
                 drawRoundRect(
                     color = fillColor,
@@ -1599,6 +1591,32 @@ private fun DrawScope.drawProjectedLabelFrame(
                     size = frameSize,
                     cornerRadius = corner,
                     style = Stroke(width = borderWidthPx),
+                )
+            } else if (useAeroGloss) {
+                drawFrutigerAeroCanvasGloss(
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadiusPx = cornerRadiusPx,
+                    base = aeroBaseColor,
+                    accent = frameStyle.aeroAccent,
+                    highlight = frameStyle.aeroHighlight,
+                    glassEnabled = glassEnabled,
+                    borderColor = aeroBorderColor,
+                    borderWidthPx = borderWidthPx,
+                    alphaScale = alphaScale,
+                )
+            } else {
+                drawLiquidGlassCanvasFrame(
+                    topLeft = topLeft,
+                    size = frameSize,
+                    cornerRadiusPx = cornerRadiusPx,
+                    fillTint = aeroBaseColor,
+                    highlight = frameStyle.frostedHighlight,
+                    borderColor = aeroBorderColor,
+                    isLight = frameStyle.frostedIsLight,
+                    glassEnabled = glassEnabled,
+                    borderWidthPx = borderWidthPx,
+                    alphaScale = alphaScale,
                 )
             }
         }
