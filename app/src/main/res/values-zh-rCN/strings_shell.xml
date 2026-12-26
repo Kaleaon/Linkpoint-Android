@@ -2138,6 +2138,7 @@
     <string name="tab_chat">聊天</string>
     <string name="tab_chat_compact">聊天</string>
     <string name="tab_friends">好友</string>
+    <string name="tab_groups">群组</string>
     <string name="tab_inventory">物品栏</string>
     <string name="tab_inventory_rail">物品</string>
     <string name="tab_map">地图</string>

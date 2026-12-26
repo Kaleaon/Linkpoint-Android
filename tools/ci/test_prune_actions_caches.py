@@ -22,6 +22,7 @@ from prune_actions_caches import (
     SETUP_GRADLE_SUBCACHE_PREFIXES,
     _extract_ccache_v2_scope,
     _extract_v3_config_cache_scope,
+    _extract_v4_config_cache_scope,
     main,
     select_caches_to_delete,
 )
@@ -352,19 +353,21 @@ class PruneActionsCachesTest(unittest.TestCase):
         caches = [
             _cache(1, "gradle-config-cache-v2-Linux-app-build-legacyhash", created_at="2026-12-20T00:00:00Z"),
             _cache(2, "gradle-config-cache-v3-Linux-app-build-hash1-sha1-1", created_at="2026-12-21T00:00:00Z"),
-            _cache(3, "gradle-config-cache-v3-Linux-app-build-hash1-sha2-1", created_at="2026-12-22T00:00:00Z"),
+            _cache(3, "gradle-config-cache-v4-Linux-app-build-hash1-10001-1", created_at="2026-12-21T12:00:00Z"),
+            _cache(8, "gradle-config-cache-v4-Linux-app-build-hash1-10002-1", created_at="2026-12-22T00:00:00Z"),
             # Protected caches that must never be deleted.
             _cache(4, "android-sdk-linux-37.0-37.0.0-ndk-28.2.13676358-cmake-3.22.1-v3", created_at="2026-12-01T00:00:00Z"),
             _cache(5, "ccache-v1-Linux-app-build-ndk-28.2.13676358-abcd", created_at="2026-12-01T00:00:00Z"),
             _cache(6, "opensim-big-oar-furniture-vault-497ff7cb-v2-with-ids-1-1", created_at="2026-12-01T00:00:00Z"),
-            # Legacy v2 config caches on main are now retired unconditionally.
+            # Legacy v2 config caches on main are retired unconditionally.
             _cache(7, "gradle-config-cache-v2-Linux-app-lint-debug-hash1", created_at="2026-12-01T00:00:00Z"),
         ]
         candidates = select_caches_to_delete(caches)
-        self.assertEqual({c.cache_id for c in candidates}, {1, 2, 7})
+        self.assertEqual({c.cache_id for c in candidates}, {1, 2, 3, 7})
         reasons = {c.cache_id: c.reason for c in candidates}
         self.assertEqual(reasons[1], "legacy-gradle-config-cache-v2")
-        self.assertEqual(reasons[2], "superseded-gradle-config-cache-v3:app-build")
+        self.assertEqual(reasons[2], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[3], "superseded-gradle-config-cache-v4:app-build")
         self.assertEqual(reasons[7], "legacy-gradle-config-cache-v2")
 
     def test_retires_all_v2_config_caches_across_all_scopes_on_main(self) -> None:
@@ -409,26 +412,28 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(deleted_ids, {101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111})
         self.assertTrue(all(c.reason == "legacy-gradle-config-cache-v2" for c in candidates))
 
-    def test_prunes_superseded_v3_config_caches_across_all_scopes_on_main_and_pr_refs(self) -> None:
+    def test_prunes_legacy_v3_and_superseded_v4_config_caches_across_all_scopes_on_main_and_pr_refs(self) -> None:
         caches = [
-            # main app-test-and-lint: keep newest (202), prune older (201).
+            # main legacy v3 entries -> delete unconditionally (201, 202, 203, 204).
             _cache(201, "gradle-config-cache-v3-Linux-app-test-and-lint-hash1-sha1-1", created_at="2026-12-21T00:00:00Z"),
             _cache(202, "gradle-config-cache-v3-Linux-app-test-and-lint-hash2-sha2-1", created_at="2026-12-22T00:00:00Z"),
-            # main wear-test-and-lint: keep newest (204), prune older (203).
-            _cache(203, "gradle-config-cache-v3-Linux-wear-test-and-lint-hash1-sha1-1", created_at="2026-12-21T00:00:00Z"),
-            _cache(204, "gradle-config-cache-v3-Linux-wear-test-and-lint-hash1-sha2-2", created_at="2026-12-22T00:00:00Z"),
-            # main core-and-mockgrid composite scope: keep newest (206), prune older (205).
+            _cache(203, "gradle-config-cache-v3-Linux-wear-test-and-lint-hash1", created_at="2026-12-21T00:00:00Z"),
+            _cache(204, "gradle-config-cache-v3-Linux-app-checks-hash1", created_at="2026-12-22T00:00:00Z"),
+            # main v4 app-checks: keep newest (222), prune older (221).
+            _cache(221, "gradle-config-cache-v4-Linux-app-checks-hash1-10001-1", created_at="2026-12-21T00:00:00Z"),
+            _cache(222, "gradle-config-cache-v4-Linux-app-checks-hash1-10002-1", created_at="2026-12-22T00:00:00Z"),
+            # main v4 core-and-mockgrid composite scope: keep newest (206), prune older (205).
             _cache(
                 205,
-                "gradle-config-cache-v3-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-sha1-1",
+                "gradle-config-cache-v4-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-10001-1",
                 created_at="2026-12-21T00:00:00Z",
             ),
             _cache(
                 206,
-                "gradle-config-cache-v3-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-sha2-1",
+                "gradle-config-cache-v4-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-hash1-10002-1",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # PR #42 app-lint-debug: delete all PR-scoped v3 config caches (207, 208).
+            # PR #42 app-lint-debug v4 and legacy v3: delete all PR-scoped config caches (207, 208, 223).
             _cache(
                 207,
                 "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha1-1",
@@ -437,14 +442,20 @@ class PruneActionsCachesTest(unittest.TestCase):
             ),
             _cache(
                 208,
-                "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha2-1",
+                "gradle-config-cache-v4-Linux-app-lint-debug-hash1-10001-1",
                 ref="refs/pull/42/merge",
                 created_at="2026-12-22T00:00:00Z",
             ),
-            # PR #99 app-lint-debug: separate PR ref, single entry -> also delete (209).
+            _cache(
+                223,
+                "gradle-config-cache-v4-Linux-app-lint-debug-hash1-10002-1",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-22T01:00:00Z",
+            ),
+            # PR #99 app-lint-debug v4: separate PR ref, single entry -> also delete (209).
             _cache(
                 209,
-                "gradle-config-cache-v3-Linux-app-lint-debug-hash1-sha3-1",
+                "gradle-config-cache-v4-Linux-app-lint-debug-hash1-10003-1",
                 ref="refs/pull/99/merge",
                 created_at="2026-12-20T00:00:00Z",
             ),
@@ -452,17 +463,52 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {201, 203, 205, 207, 208, 209})
+        self.assertEqual(deleted_ids, {201, 202, 203, 204, 205, 207, 208, 209, 221, 223})
         reasons = {c.cache_id: c.reason for c in candidates}
-        self.assertEqual(reasons[201], "superseded-gradle-config-cache-v3:app-test-and-lint")
-        self.assertEqual(reasons[203], "superseded-gradle-config-cache-v3:wear-test-and-lint")
+        self.assertEqual(reasons[201], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[202], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[203], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[204], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[221], "superseded-gradle-config-cache-v4:app-checks")
         self.assertEqual(
             reasons[205],
-            "superseded-gradle-config-cache-v3:core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false",
+            "superseded-gradle-config-cache-v4:core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false",
         )
         self.assertEqual(reasons[207], "pr-gradle-config-cache-v3:app-lint-debug")
-        self.assertEqual(reasons[208], "pr-gradle-config-cache-v3:app-lint-debug")
-        self.assertEqual(reasons[209], "pr-gradle-config-cache-v3:app-lint-debug")
+        self.assertEqual(reasons[208], "pr-gradle-config-cache-v4:app-lint-debug")
+        self.assertEqual(reasons[223], "pr-gradle-config-cache-v4:app-lint-debug")
+        self.assertEqual(reasons[209], "pr-gradle-config-cache-v4:app-lint-debug")
+
+    def test_extract_v4_config_cache_scope_handles_run_suffixed_and_unsuffixed_keys(self) -> None:
+        digest = "05e45e6dec1234567890abcdef1234567890abcdef1234567890abcdef123456"
+        self.assertEqual(
+            _extract_v4_config_cache_scope(f"gradle-config-cache-v4-Linux-app-checks-{digest}-51991249086-1"),
+            "app-checks",
+        )
+        self.assertEqual(
+            _extract_v4_config_cache_scope(f"gradle-config-cache-v4-Linux-app-checks-{digest}"),
+            "app-checks",
+        )
+        self.assertEqual(
+            _extract_v4_config_cache_scope(
+                f"gradle-config-cache-v4-Linux-app-unit-tests-shard-0-of-3-{digest}-51991249086-2"
+            ),
+            "app-unit-tests-shard-0-of-3",
+        )
+        self.assertEqual(
+            _extract_v4_config_cache_scope(
+                f"gradle-config-cache-v4-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-{digest}-51991249086-1"
+            ),
+            "core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false",
+        )
+        for malformed in (
+            "gradle-config-cache-v3-Linux-app-checks-hash1",
+            "gradle-config-cache-v4-Linux-onlyscope",
+            "gradle-config-cache-v4-Linux-app-checks-",
+            "gradle-config-cache-v4-Linux--hash1",
+        ):
+            with self.subTest(key=malformed):
+                self.assertIsNone(_extract_v4_config_cache_scope(malformed))
 
     def test_extract_v3_config_cache_scope_handles_unsuffixed_and_legacy_suffixed_keys(self) -> None:
         digest = "05e45e6dec1234567890abcdef1234567890abcdef1234567890abcdef123456"
@@ -507,32 +553,40 @@ class PruneActionsCachesTest(unittest.TestCase):
             with self.subTest(key=malformed):
                 self.assertIsNone(_extract_v3_config_cache_scope(malformed))
 
-    def test_prunes_legacy_suffixed_v3_config_caches_when_unsuffixed_key_supersedes_and_prunes_unsuffixed_pr_refs(self) -> None:
+    def test_prunes_legacy_v3_and_superseded_v4_shard_and_pr_refs(self) -> None:
         digest1 = "05e45e6dec1234567890abcdef1234567890abcdef1234567890abcdef123456"
         digest2 = "99e45e6dec1234567890abcdef1234567890abcdef1234567890abcdef999999"
         sha = "c47bd9d647e0f3c4d902c5f76307ff51debacd31"
         caches = [
-            # Rollout: legacy suffixed v3 entry superseded by newer unsuffixed v3 entry for app-checks.
+            # Rollout: legacy v3 entries on main are pruned unconditionally (210, 211).
             _cache(210, f"gradle-config-cache-v3-Linux-app-checks-{digest1}-{sha}-1", created_at="2026-12-21T00:00:00Z"),
             _cache(211, f"gradle-config-cache-v3-Linux-app-checks-{digest1}", created_at="2026-12-22T00:00:00Z"),
-            # Two unsuffixed v3 entries for the same shard scope (build script hash changed): keep newer (213), prune older (212).
-            _cache(212, f"gradle-config-cache-v3-Linux-app-unit-tests-shard-0-of-3-{digest1}", created_at="2026-12-21T00:00:00Z"),
-            _cache(213, f"gradle-config-cache-v3-Linux-app-unit-tests-shard-0-of-3-{digest2}", created_at="2026-12-22T00:00:00Z"),
-            # Unsuffixed v3 entry on a PR merge ref -> delete unconditionally (214).
+            # Two v4 entries for the same shard scope (build script or task hash changed): keep newer (213), prune older (212).
+            _cache(212, f"gradle-config-cache-v4-Linux-app-unit-tests-shard-0-of-3-{digest1}-51991249085-1", created_at="2026-12-21T00:00:00Z"),
+            _cache(213, f"gradle-config-cache-v4-Linux-app-unit-tests-shard-0-of-3-{digest2}-51991249086-1", created_at="2026-12-22T00:00:00Z"),
+            # PR merge ref entries (v3 and v4) -> delete unconditionally (214, 215).
             _cache(
                 214,
                 f"gradle-config-cache-v3-Linux-app-lint-debug-{digest1}",
                 ref="refs/pull/42/merge",
                 created_at="2026-12-22T01:00:00Z",
             ),
+            _cache(
+                215,
+                f"gradle-config-cache-v4-Linux-app-lint-debug-{digest1}-51991249086-1",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-22T02:00:00Z",
+            ),
         ]
         candidates = select_caches_to_delete(caches)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {210, 212, 214})
+        self.assertEqual(deleted_ids, {210, 211, 212, 214, 215})
         reasons = {c.cache_id: c.reason for c in candidates}
-        self.assertEqual(reasons[210], "superseded-gradle-config-cache-v3:app-checks")
-        self.assertEqual(reasons[212], "superseded-gradle-config-cache-v3:app-unit-tests-shard-0-of-3")
+        self.assertEqual(reasons[210], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[211], "legacy-gradle-config-cache-v3")
+        self.assertEqual(reasons[212], "superseded-gradle-config-cache-v4:app-unit-tests-shard-0-of-3")
         self.assertEqual(reasons[214], "pr-gradle-config-cache-v3:app-lint-debug")
+        self.assertEqual(reasons[215], "pr-gradle-config-cache-v4:app-lint-debug")
 
     def test_retires_all_v2_instrumentation_and_baseline_scopes_on_main(self) -> None:
         caches = [

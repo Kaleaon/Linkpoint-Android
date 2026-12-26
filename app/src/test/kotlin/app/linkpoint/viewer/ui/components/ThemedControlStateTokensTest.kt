@@ -1339,6 +1339,7 @@ class ThemedControlStateTokensTest {
                         overlayColor = overlayColor,
                         overlayOpacity = overlayOpacity,
                         overlayBlendMode = overlayBlendMode,
+                        minTextContrast = ColorContrast.textFloor(highContrast),
                     )
 
                     val errorFloor = ColorContrast.WCAG_AA_TEXT
