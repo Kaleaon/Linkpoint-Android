@@ -1328,19 +1328,22 @@ class MacAquaChromeAndGeometryRobolectricTest {
                     badgeBounds.bottom <= tabBounds.bottom + 0.5.dp,
             )
             assertTrue(
-                "count=$count: Chat label (${labelBounds.left}) must leave >= 18.dp for the leading icon inside nav_tab_chat (${tabBounds.left})",
-                labelBounds.left - tabBounds.left >= 18.dp,
+                "count=$count: badge ($badgeBounds) overlaid on the icon must sit above Chat label ($labelBounds) without overlapping it",
+                badgeBounds.bottom <= labelBounds.top + 1.dp,
             )
+            val iconBounds = composeRule.onNodeWithTag("nav_tab_icon_chat", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
             assertTrue(
-                "count=$count: badge ($badgeBounds) must sit to the right of Chat label ($labelBounds) without overlapping icon or label",
-                badgeBounds.left >= labelBounds.right - 0.5.dp,
+                "count=$count: icon ($iconBounds) must sit above Chat label ($labelBounds)",
+                iconBounds.bottom <= labelBounds.top + 1.dp,
             )
             if (sel == NavDestination.CHAT) {
                 val activeDotBounds = composeRule.onNodeWithTag("mac_aqua_active_dot_chat", useUnmergedTree = true)
                     .getUnclippedBoundsInRoot()
                 assertTrue(
-                    "count=$count: active dot ($activeDotBounds) must sit to the left of Chat label ($labelBounds)",
-                    activeDotBounds.right <= labelBounds.left + 0.5.dp,
+                    "count=$count: active dot ($activeDotBounds) must sit below Chat label ($labelBounds) inside nav_tab_chat ($tabBounds)",
+                    activeDotBounds.top >= labelBounds.bottom - 0.5.dp &&
+                        activeDotBounds.bottom <= tabBounds.bottom + 0.5.dp,
                 )
             }
 
