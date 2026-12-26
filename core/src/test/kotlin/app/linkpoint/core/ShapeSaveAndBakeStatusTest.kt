@@ -4755,7 +4755,11 @@ class ShapeSaveAndBakeStatusTest {
                 val _ = session.wornWearables.awaitState(what = "worn shape and shirt") {
                     it[WearableType.SHIRT]?.firstOrNull()?.itemId == shirtItemId
                 }
+                val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+                val _ = session.wearablesSynced.awaitState(what = "wearables synced") { it }
+                val _ = session.isOutfitMutationBusy.awaitState(what = "outfit mutation idle") { !it }
 
+                val defaultShirtByte = VisualParams.defaultParams()[shirtIdx].toInt() and 0xFF
                 val localParams = VisualParams.defaultParams().also {
                     it[shapeIdx] = 215.toByte()
                     it[shirtIdx] = 205.toByte()
@@ -4774,15 +4778,15 @@ class ShapeSaveAndBakeStatusTest {
                 assertTrue("Expected Success, got $takeOffRes", takeOffRes is OutfitActionResult.Success)
                 assertEquals(setOf(WearableType.SHAPE), session.dirtyAppearanceSlots.value)
 
-                // Taking off SHIRT enqueues a COF sync whose legacy bake resets the
-                // now-unworn SHIRT slot to defaults and commits it as the preview.
-                // Await that settle before injecting v2: if the bake instead starts
-                // after v2 lands, its commit overwrites the clean server SHIRT byte
-                // with the default byte (observed 199 vs expected 73 in CI).
-                val defaultShirtByte = VisualParams.defaultParams()[shirtIdx].toInt() and 0xFF
-                val _ = session.scene.awaitSceneValue(what = "take-off bake settled SHIRT default") { sc ->
+                // Taking off SHIRT enqueues a COF sync whose async legacy bake resets the
+                // now-unworn SHIRT slot to defaults and commits it against v1/cof2.
+                // Await that settle before injecting AvatarAppearance v2: if the bake instead
+                // starts after v2 lands, it snapshots v2/cof3 and overwrites the clean server
+                // SHIRT byte with the default byte (observed 199 vs expected 73 in CI).
+                val _ = session.scene.awaitSceneValue(what = "legacy bake default reset after SHIRT take-off") { sc ->
                     sc.avatarAppearance(sim.agent)?.takeIf {
-                        (it.visualParams[shirtIdx].toInt() and 0xFF) == defaultShirtByte
+                        it.appearanceVersion == 1 &&
+                            (it.visualParams[shirtIdx].toInt() and 0xFF) == defaultShirtByte
                     }
                 }
 
