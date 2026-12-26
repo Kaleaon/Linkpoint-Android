@@ -9,7 +9,7 @@
 material {
     name : water_lit,
     shadingModel : lit,
-    reflections : screenspace,
+    reflections : default,
     blending : transparent,
     culling : none,
     depthWrite : false,

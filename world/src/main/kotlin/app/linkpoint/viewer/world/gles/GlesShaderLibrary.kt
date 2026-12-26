@@ -1170,7 +1170,7 @@ object GlesShaderCatalog {
                 float value = clamp(texture(uComposition, vUv).r * 3.0, 0.0, 3.0);
                 float base = min(floor(value), 2.0);
                 float f = value - base;
-                const float layerWeightEps = 0.004;
+                const float layerWeightEps = 0.01;
                 bool sampleLower = f < (1.0 - layerWeightEps);
                 bool sampleUpper = f > layerWeightEps;
                 f = !sampleUpper ? 0.0 : (!sampleLower ? 1.0 : f);
@@ -1218,7 +1218,7 @@ object GlesShaderCatalog {
                 vec2 ddxYZ = vec2(signX * rawDdxYZ.x, rawDdxYZ.y);
                 vec2 ddyYZ = vec2(signX * rawDdyYZ.x, rawDdyYZ.y);
 
-                const float triWeightEps = 0.01;
+                const float triWeightEps = 0.05;
                 vec3 triW = vec3(0.0, 0.0, 1.0);
                 if (useTriplanar) {
                     vec3 triAbsN = abs(worldGeoNormal);
@@ -1229,12 +1229,11 @@ object GlesShaderCatalog {
                     triW = triWSum > 1e-5 ? (triW / triWSum) : vec3(0.0, 0.0, 1.0);
                     float distFade = 1.0 - smoothstep(triFadeStart, max(triFadeEnd, triFadeStart + 0.001), camDist);
                     triW = mix(vec3(0.0, 0.0, 1.0), triW, distFade);
+                    if (triW.x <= triW.y && triW.x <= triW.z) { triW.x = 0.0; } else if (triW.y <= triW.z) { triW.y = 0.0; } else { triW.z = 0.0; }
                     triW *= step(vec3(triWeightEps), triW);
                     float prunedTriWSum = triW.x + triW.y + triW.z;
                     triW = prunedTriWSum > 1e-5 ? (triW / prunedTriWSum) : vec3(0.0, 0.0, 1.0);
-                    if (triW.x <= 0.0 && triW.y <= 0.0) {
-                        useTriplanar = false;
-                    }
+                    if (triW.x <= 0.0 && triW.y <= 0.0) useTriplanar = false;
                 }
 
                 bool anyNormal = false;
