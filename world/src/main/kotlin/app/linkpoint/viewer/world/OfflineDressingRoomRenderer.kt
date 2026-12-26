@@ -78,24 +78,12 @@ import kotlinx.coroutines.withContext
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
-import java.util.concurrent.Executor
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.cos
 import kotlin.math.sin
 
-/**
- * Pure-Kotlin pre-flight decision for [OfflineDressingRoomRenderer] reusing
- * [RenderBackendProbe.evaluatePreFlight] so OpenGL ES 2.0 devices or broken Filament runtimes
- * fall back safely to 2D lookbook thumbnails without touching native JNI.
- */
-data class DressingRoomPreFlightDecision(
-    val activeBackend: RenderEngineBackend,
-    val activeFilamentApi: FilamentBackendApi,
-    val fallbackReason: RenderFallbackReason?,
-) {
-    val isFilamentSupported: Boolean
-        get() = activeBackend == RenderEngineBackend.FILAMENT
-}
+/** Source-compatible alias for [StudioPreFlightDecision]. */
+typealias DressingRoomPreFlightDecision = StudioPreFlightDecision
 
 fun evaluateDressingRoomPreFlight(
     vulkanCapability: VulkanCapabilityInfo,
@@ -106,44 +94,23 @@ fun evaluateDressingRoomPreFlight(
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
     vulkanRuntimeFallbackActive: Boolean = false,
     vulkanRuntimeFallbackLatch: VulkanAutoFallbackLatch? = null,
-): DressingRoomPreFlightDecision {
-    val status = RenderBackendProbe.evaluatePreFlight(
-        requested = requestedBackend,
-        glesMajor = glesMajor,
-        glesMinor = glesMinor,
-        filamentApiPreference = filamentApiPreference,
-        vulkanCapability = vulkanCapability,
-        filamentInitError = filamentInitError,
-        vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
-        vulkanRuntimeFallbackLatch = vulkanRuntimeFallbackLatch,
-    )
-    return DressingRoomPreFlightDecision(
-        activeBackend = status.activeBackend,
-        activeFilamentApi = status.activeFilamentApi,
-        fallbackReason = status.fallbackReason,
-    )
-}
+): DressingRoomPreFlightDecision = evaluateStudioPreFlight(
+    vulkanCapability,
+    glesMajor,
+    glesMinor,
+    requestedBackend,
+    filamentApiPreference,
+    filamentInitError,
+    vulkanRuntimeFallbackActive,
+    vulkanRuntimeFallbackLatch,
+)
 
 fun evaluateDressingRoomPreFlight(
     context: Context,
     requestedBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
     filamentApiPreference: FilamentGraphicsApi = FilamentGraphicsApi.AUTO,
     filamentInitError: Throwable? = FilamentRuntimeState.initError,
-): DressingRoomPreFlightDecision {
-    val (glesMajor, glesMinor) = RenderBackendProbe.detectDeviceGlEsVersion(context)
-    val vulkanCapability = RenderBackendProbe.detectDeviceVulkanCapability(context, allowEglProbe = false)
-    val activeLatch = RenderBackendProbe.resolveVulkanAutoFallbackLatch(context)
-    return evaluateDressingRoomPreFlight(
-        vulkanCapability = vulkanCapability,
-        glesMajor = glesMajor,
-        glesMinor = glesMinor,
-        requestedBackend = requestedBackend,
-        filamentApiPreference = filamentApiPreference,
-        filamentInitError = filamentInitError,
-        vulkanRuntimeFallbackActive = activeLatch != null,
-        vulkanRuntimeFallbackLatch = activeLatch,
-    )
-}
+): DressingRoomPreFlightDecision = evaluateStudioPreFlight(context, requestedBackend, filamentApiPreference, filamentInitError)
 
 /**
  * Pure-Kotlin touch-orbit and pinch-zoom camera state for the offline 3D dressing room.
@@ -803,73 +770,16 @@ class DressingRoomTextureCache<T : Any>(
     }
 }
 
-/**
- * Computes the full mipmap chain level count `floor(log2(max(width, height))) + 1` for a 2D
- * texture. Non-positive or `1x1` dimensions return `1`.
- */
-fun computeMipLevels(width: Int, height: Int): Int {
-    val maxDim = maxOf(width, height)
-    if (maxDim <= 1) return 1
-    return 32 - Integer.numberOfLeadingZeros(maxDim)
-}
+/** Source-compatible alias for [StudioMipPlan]. */
+typealias DressingRoomMipPlan = StudioMipPlan
 
-/**
- * Returns `true` only for uncompressed color-renderable RGBA8 formats (`RGBA8`, `SRGB8_A8`) that
- * support GPU-side `Texture.generateMipmaps(engine)`. Block-compressed formats (ASTC/ETC2/EAC/DXT)
- * and depth/stencil formats must supply their own mip chains and must never invoke `generateMipmaps`.
- */
-fun isUncompressedColorRenderableFormat(format: Texture.InternalFormat): Boolean = when (format) {
-    Texture.InternalFormat.RGBA8,
-    Texture.InternalFormat.SRGB8_A8,
-    -> true
-
-    else -> false
-}
-
-/** Resolved mip level count, Filament `Texture.Usage` mask, and GPU mipmap-generation flag. */
-data class DressingRoomMipPlan(
-    val levels: Int,
-    val usage: Int,
-    val generateMipmaps: Boolean,
-)
-
-/**
- * Resolves the safe mipmap allocation and generation plan for an [OfflineDressingRoomRenderer]
- * texture upload:
- * - Allocates the full `computeMipLevels(width, height)` chain with
- *   `Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE` and schedules `generateMipmaps(engine)`
- *   only when the texture has more than 1 level, uses an uncompressed color-renderable format, and
- *   both the backend policy ([allowGpuMipmapGeneration]) and driver probe ([formatMipmappable])
- *   permit GPU mipmap generation.
- * - Otherwise clamps to `levels = 1` with `Texture.Usage.DEFAULT` and `generateMipmaps = false`
- *   so `LINEAR_MIPMAP_LINEAR` samplers never read uninitialized mip levels.
- */
 fun resolveDressingRoomMipPlan(
     width: Int,
     height: Int,
     internalFormat: Texture.InternalFormat,
     allowGpuMipmapGeneration: Boolean,
     formatMipmappable: Boolean,
-): DressingRoomMipPlan {
-    val fullLevels = computeMipLevels(width, height)
-    val canGenerate = fullLevels > 1 &&
-        isUncompressedColorRenderableFormat(internalFormat) &&
-        allowGpuMipmapGeneration &&
-        formatMipmappable
-    return if (canGenerate) {
-        DressingRoomMipPlan(
-            levels = fullLevels,
-            usage = Texture.Usage.DEFAULT or Texture.Usage.GEN_MIPMAPPABLE,
-            generateMipmaps = true,
-        )
-    } else {
-        DressingRoomMipPlan(
-            levels = 1,
-            usage = Texture.Usage.DEFAULT,
-            generateMipmaps = false,
-        )
-    }
-}
+): DressingRoomMipPlan = resolveStudioMipPlan(width, height, internalFormat, allowGpuMipmapGeneration, formatMipmappable)
 
 /**
  * Bounded, thread-safe pool of native-order direct [ByteBuffer] staging slabs for asynchronous
@@ -1512,11 +1422,11 @@ class OfflineDressingRoomRenderer(
     private val hydrated: HydratedOfflineAvatar = snapshot.hydrateIntoScene(offlineScene)
     private val avatarRenderer = AvatarRenderer(engine = engine, animFetcher = null, sharedPool = null)
 
-    private var renderer: Renderer? = null
-    private var scene: Scene? = null
-    private var view: View? = null
-    private var cameraEntity: Int = 0
-    private var camera: Camera? = null
+    private val coreHandles = FilamentCoreHandles<Renderer, Scene, View, Camera>()
+    private val renderer: Renderer? get() = coreHandles.renderer
+    private val scene: Scene? get() = coreHandles.scene
+    private val view: View? get() = coreHandles.view
+    private val camera: Camera? get() = coreHandles.camera
     private var materials: Materials? = null
     private var colorGrading: ColorGrading? = null
     private val lightingRig = OfflineStudioLightingRig()
@@ -1570,11 +1480,7 @@ class OfflineDressingRoomRenderer(
 
     init {
         val targetApi = activeFilamentApi.toMaterialTargetApi()
-        renderer = engine.createRenderer()
-        scene = engine.createScene()
-        view = engine.createView()
-        cameraEntity = EntityManager.get().create()
-        camera = engine.createCamera(cameraEntity)
+        coreHandles.createAll(engine)
         applyStudioCameraExposure(camera)
         materials = Materials(
             engine = engine,
@@ -2299,53 +2205,14 @@ class OfflineDressingRoomRenderer(
             deviceTier = deviceTier,
             requiredColorSpaces = requiredColorSpaces,
         ) { texData, internalFormat ->
-            val rgba = texData.levels.firstOrNull() ?: return@commitDecodedTextures null
-            runCatching {
-                val formatMipmappable = runCatching {
-                    Texture.isTextureFormatMipmappable(engine, internalFormat)
-                }.getOrDefault(false)
-                val mipPlan = resolveDressingRoomMipPlan(
-                    width = texData.width,
-                    height = texData.height,
-                    internalFormat = internalFormat,
-                    allowGpuMipmapGeneration = allowGpuMipmapGeneration,
-                    formatMipmappable = formatMipmappable,
-                )
-                val tex = Texture.Builder()
-                    .width(texData.width)
-                    .height(texData.height)
-                    .levels(mipPlan.levels)
-                    .sampler(Texture.Sampler.SAMPLER_2D)
-                    .format(internalFormat)
-                    .usage(Texture.Usage.DEFAULT or mipPlan.usage)
-                    .build(engine)
-                val buf = stagingBufferPool.acquire(rgba.size)
-                var handedToFilament = false
-                try {
-                    val _ = buf.put(rgba)
-                    val _ = buf.flip()
-                    tex.uploadImage(
-                        engine = engine,
-                        level = 0,
-                        buffer = buf,
-                        format = Texture.Format.RGBA,
-                        type = Texture.Type.UBYTE,
-                        callbackExecutor = DIRECT_CALLBACK_EXECUTOR,
-                        callback = Runnable { stagingBufferPool.release(buf) },
-                    )
-                    handedToFilament = true
-                    if (mipPlan.generateMipmaps) {
-                        tex.generateMipmaps(engine)
-                    }
-                    tex
-                } catch (e: Throwable) {
-                    if (!handedToFilament) {
-                        stagingBufferPool.release(buf)
-                    }
-                    engine.destroyTexture(tex)
-                    throw e
-                }
-            }.getOrNull()
+            uploadStudioRgba8Texture(
+                engine = engine,
+                texData = texData,
+                internalFormat = internalFormat,
+                stagingBufferPool = stagingBufferPool,
+                enableMipmaps = true,
+                allowGpuMipmapGeneration = allowGpuMipmapGeneration,
+            )
         }
     }
 
@@ -2820,29 +2687,12 @@ class OfflineDressingRoomRenderer(
             abandonAllSwapChains = { swapChainCoordinator.abandonAll() },
             releaseScratchBuffers = { Geometry.releaseScratchBuffers() },
             destroyEngineAndCoreHandles = {
-                view?.let {
-                    it.scene = null
-                    it.camera = null
-                    engine.destroyView(it)
-                }
-                view = null
-                scene?.let { engine.destroyScene(it) }
-                scene = null
-                renderer?.let { engine.destroyRenderer(it) }
-                renderer = null
-                if (cameraEntity != 0) {
-                    if (camera != null) {
-                        engine.destroyCameraComponent(cameraEntity)
-                        camera = null
-                    }
-                    EntityManager.get().destroy(cameraEntity)
-                    cameraEntity = 0
-                }
+                coreHandles.destroyAll(engine)
                 engine.destroy()
             },
             onAbandonStalledBackend = { stage ->
                 teardownAbandoned = true
-                clearCoreHandleReferences()
+                coreHandles.clearReferences()
                 Log.e(
                     TAG,
                     "Abandoning synchronous Filament SwapChain/Engine teardown at $stage after flushAndWait timeout to avoid permanent main-thread wedge",
@@ -2862,21 +2712,12 @@ class OfflineDressingRoomRenderer(
         lightingRig.abandonCpuOnly()
         colorGrading = null
         materials = null
-        clearCoreHandleReferences()
-    }
-
-    private fun clearCoreHandleReferences() {
-        view = null
-        scene = null
-        renderer = null
-        camera = null
-        cameraEntity = 0
+        coreHandles.clearReferences()
     }
 
     companion object {
         private const val TAG = "OfflineDressingRoom"
         private const val DEFAULT_AVATAR_HEIGHT = 1.8f
-        private val DIRECT_CALLBACK_EXECUTOR = Executor { runnable -> runnable.run() }
         private val DEFAULT_FACE_APPEARANCE = FaceAppearance(
             textureId = FaceAppearance.NULL_ID,
             color = floatArrayOf(1f, 1f, 1f, 1f),
