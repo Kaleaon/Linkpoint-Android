@@ -3434,6 +3434,8 @@ object LookResolver {
 
     private fun isBrutalistLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.BRUTALIST
 
+    private fun isCyberpunkLayout(layout: LayoutPack): Boolean = layout.navChrome == NavChrome.CYBERPUNK
+
     fun resolveFloaterChrome(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -3451,15 +3453,17 @@ object LookResolver {
         val isEditorialPress = isPressEditorialLayout(layout)
         val isSwissGrid = isSwissGridLayout(layout)
         val isBrutalist = isBrutalistLayout(layout)
+        val isCyberpunk = isCyberpunkLayout(layout)
         val rawHeaderStyle = when {
             isEditorialPress -> DesktopHeaderStyle.EDITORIAL
             isSwissGrid -> DesktopHeaderStyle.RULE
             isBrutalist -> DesktopHeaderStyle.FLAT
+            isCyberpunk -> DesktopHeaderStyle.STANDARD
             else -> wc.headerStyle
         }
         val cornerStyle = when {
             isEditorialPress -> DesktopCornerStyle.QUIET
-            isSwissGrid || isBrutalist -> DesktopCornerStyle.SHARP
+            isSwissGrid || isBrutalist || isCyberpunk -> DesktopCornerStyle.SHARP
             else -> wc.cornerStyle
         }
         val effectivePanelRadius = if (isSwissGrid || isBrutalist) 0.dp else wc.panelRadius
@@ -3501,11 +3505,12 @@ object LookResolver {
             isTonalCard -> colorScheme.surfaceContainerHigh
             else -> colorScheme.surface
         }
-        val isCyberpunkCornerTicksFrame = layout.navChrome == NavChrome.CYBERPUNK
+        val isCyberpunkCornerTicksFrame = isCyberpunk
         val isArtDecoRuleLayout = layout.look.head == HeadStyle.RULE && layout.look.card == CardStyle.RULE
         val isGeometricStepped = !isEditorialPress &&
             !isSwissGrid &&
             !isBrutalist &&
+            !isCyberpunkCornerTicksFrame &&
             (isArtDecoRuleLayout || rawHeaderStyle == DesktopHeaderStyle.GEOMETRIC_STEPPED) &&
             !isBevelFrame &&
             !isTitlebarChrome &&
@@ -3516,6 +3521,7 @@ object LookResolver {
         val isGlassChrome = !isEditorialPress &&
             !isSwissGrid &&
             !isBrutalist &&
+            !isCyberpunkCornerTicksFrame &&
             !isBevelFrame &&
             !isSweepDesk &&
             !isTitlebarChrome &&
@@ -3959,7 +3965,8 @@ object LookResolver {
             layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
             isPressEditorialLayout(layout) ||
             isSwissGridLayout(layout) ||
-            isBrutalistLayout(layout)
+            isBrutalistLayout(layout) ||
+            isCyberpunkLayout(layout)
         ) {
             layout.desktopAdaptation
         } else {
