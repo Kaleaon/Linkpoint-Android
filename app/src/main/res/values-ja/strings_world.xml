@@ -2561,7 +2561,6 @@
     <string name="world_command_palette_category_routines">ルーティン</string>
     <string name="world_command_palette_category_settings">設定</string>
     <string name="world_command_palette_category_social">ソーシャル</string>
-    <string name="world_command_palette_chip_cd">コマンドパレットを開く</string>
     <string name="world_command_palette_chip_label">コマンド</string>
     <string name="world_command_palette_clear_cd">検索をクリア</string>
     <string name="world_command_palette_confirm_title">確認が必要: %1$s</string>
@@ -4713,6 +4712,8 @@
     <string name="world_terrain_sculpt_close_cd">地形スカルプトを閉じる</string>
     <string name="world_terrain_sculpt_elevation_unknown">高度 —</string>
     <string name="world_terrain_sculpt_elevation_z">高度 %1$s m</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">ブラシ適用</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">中央Zを取得</string>
     <string name="world_terrain_sculpt_mode_camera">カメラ</string>
     <string name="world_terrain_sculpt_mode_sculpt">スカルプト</string>
     <string name="world_terrain_sculpt_open_3d_button">3D ビューポートでスカルプト</string>

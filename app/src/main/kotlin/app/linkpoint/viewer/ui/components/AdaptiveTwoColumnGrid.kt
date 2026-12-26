@@ -26,7 +26,7 @@ import app.linkpoint.viewer.ui.resolveAdaptiveColumnCount
 @Composable
 internal fun <T> AdaptiveTwoColumnGrid(
     items: List<T>,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     horizontalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.listSpacing,
     minTwoColumnWidth: Dp = ADAPTIVE_TWO_COLUMN_MIN_WIDTH,
@@ -34,7 +34,7 @@ internal fun <T> AdaptiveTwoColumnGrid(
     itemContent: @Composable (item: T, itemModifier: Modifier) -> Unit,
 ) {
     val effectiveFontScale = currentEffectiveFontScale()
-    BoxWithConstraints(modifier = modifier) {
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val columns = resolveAdaptiveColumnCount(
             containerWidth = maxWidth,
             effectiveFontScale = effectiveFontScale,

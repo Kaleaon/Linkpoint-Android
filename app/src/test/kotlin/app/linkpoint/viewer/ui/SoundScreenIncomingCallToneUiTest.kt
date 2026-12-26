@@ -374,6 +374,10 @@ class SoundScreenIncomingCallToneUiTest {
             registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         }
         composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            !host.audioFocusCoordinator.isUiChimeFocusHeld &&
+                host.audioFocusCoordinator.activeUiChimeLeases == 0
+        }
         assertFalse(host.audioFocusCoordinator.isUiChimeFocusHeld)
         assertEquals(0, host.audioFocusCoordinator.activeUiChimeLeases)
         host.audioFocusCoordinator.releaseUiChimeLease(pauseLease!!)
@@ -390,6 +394,10 @@ class SoundScreenIncomingCallToneUiTest {
             showEffects = false
         }
         composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 2_000L) {
+            !host.audioFocusCoordinator.isUiChimeFocusHeld &&
+                host.audioFocusCoordinator.activeUiChimeLeases == 0
+        }
         assertFalse(host.audioFocusCoordinator.isUiChimeFocusHeld)
         assertEquals(0, host.audioFocusCoordinator.activeUiChimeLeases)
         host.audioFocusCoordinator.releaseUiChimeLease(disposeLease!!)
