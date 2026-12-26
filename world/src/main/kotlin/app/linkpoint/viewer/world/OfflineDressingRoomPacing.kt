@@ -31,6 +31,7 @@ data class DressingRoomRenderProfile(
     val ssaoEnabled: Boolean = false,
     val ssaoResolution: Float = 0.5f,
     val ssaoQuality: FilamentQualityLevel = FilamentQualityLevel.LOW,
+    val screenSpaceRefractionEnabled: Boolean = false,
     val hdrColorBufferQuality: FilamentQualityLevel = FilamentQualityLevel.HIGH,
     val dithering: FilamentDithering = FilamentDithering.NONE,
 )
@@ -89,6 +90,14 @@ fun resolveDressingRoomRenderProfile(
         deviceTier == DeviceTier.HIGH_END && thermalTier != ThermalHeadroomTier.PRE_THROTTLE -> FilamentQualityLevel.HIGH
         else -> FilamentQualityLevel.MEDIUM
     }
+    val screenSpaceRefractionEnabled = FilamentRenderPolicy.resolveScreenSpaceRefractionEnabled(
+        postProcessingSupported = postProcessingSupported,
+        deviceTier = deviceTier,
+        batterySaverEnabled = effectiveBatteryEco,
+        thermalThrottling = thermalTier == ThermalHeadroomTier.THROTTLED,
+        conserveMode = false,
+        hasRefractiveMaterials = true,
+    )
     val bufferAndDithering = FilamentRenderPolicy.resolveViewBufferAndDithering(
         deviceTier = deviceTier,
         postProcessingSupported = postProcessingSupported,
@@ -105,6 +114,7 @@ fun resolveDressingRoomRenderProfile(
         ssaoEnabled = ssaoEnabled,
         ssaoResolution = ssaoResolution,
         ssaoQuality = ssaoQuality,
+        screenSpaceRefractionEnabled = screenSpaceRefractionEnabled,
         hdrColorBufferQuality = bufferAndDithering.hdrColorBufferQuality,
         dithering = bufferAndDithering.dithering,
     )
