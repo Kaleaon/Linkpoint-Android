@@ -88,9 +88,9 @@ class OarBuilderLocalGridImportTest {
                 assertEquals(SculptKind.SCULPT, sculptSphere.sculpt!!.kind)
 
                 val meshPyramid = scene.first { it.name == "LLMesh pyramid" }
-                assertNotNull(meshPyramid.sculpt)
-                assertEquals(SculptKind.MESH, meshPyramid.sculpt!!.kind)
-                val meshId = meshPyramid.sculpt!!.assetId
+                val meshSculpt = checkNotNull(meshPyramid.sculpt) { "LLMesh pyramid must retain its sculpt metadata" }
+                assertEquals(SculptKind.MESH, meshSculpt.kind)
+                val meshId = meshSculpt.assetId
 
                 val sign = scene.first { it.name == "Sign" }
                 assertEquals("Linkpoint test", sign.text)

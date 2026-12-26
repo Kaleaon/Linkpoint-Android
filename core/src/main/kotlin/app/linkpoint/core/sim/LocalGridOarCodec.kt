@@ -37,6 +37,7 @@ import org.w3c.dom.Element
 import org.xml.sax.InputSource
 import java.io.BufferedOutputStream
 import java.io.EOFException
+import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.StringReader
@@ -370,7 +371,15 @@ object LocalGridOarCodec {
             val header = ByteArray(512)
             while (true) {
                 val read = readFully(bounded, header)
-                if (read < 512 || header.all { it.toInt() == 0 }) break
+                if (read != header.size) {
+                    throw EOFException("Truncated OAR tar header or missing end marker ($read/${header.size} bytes)")
+                }
+                if (header.all { it.toInt() == 0 }) {
+                    // Accept one complete TAR end block for compatibility with older writers.
+                    // Consume zero record padding through EOF so gzip validates CRC and size.
+                    validateTarEnd(bounded, skipScratch)
+                    break
+                }
 
                 entryCount++
                 if (entryCount > limits.maxEntries) {
@@ -409,8 +418,8 @@ object LocalGridOarCodec {
                 val isObjectXml = !isDirectory && lower.startsWith("objects/") && lower.endsWith(".xml")
 
                 if (!isAssetEntry && !isSettingsXml && !isObjectXml) {
-                    if (size > 0L) skipFully(bounded, size, skipScratch)
-                    if (pad > 0L) skipFully(bounded, pad, skipScratch)
+                    if (size > 0L) skipFully(bounded, size, skipScratch, entryName)
+                    if (pad > 0L) skipFully(bounded, pad, skipScratch, entryName)
                     continue
                 }
 
@@ -427,8 +436,8 @@ object LocalGridOarCodec {
                         (loadedAssetBytes - priorSize) <= limits.maxAssetBytes - size
 
                     if (assetId == null || !fitsEntryBudget || !fitsAssetCount || !fitsAssetBytes) {
-                        if (size > 0L) skipFully(bounded, size, skipScratch)
-                        if (pad > 0L) skipFully(bounded, pad, skipScratch)
+                        if (size > 0L) skipFully(bounded, size, skipScratch, entryName)
+                        if (pad > 0L) skipFully(bounded, pad, skipScratch, entryName)
                         skippedAssetCount++
                         continue
                     }
@@ -437,7 +446,7 @@ object LocalGridOarCodec {
                     if (readFully(bounded, data) != data.size) {
                         throw EOFException("Truncated OAR asset entry '$entryName'")
                     }
-                    if (pad > 0L) skipFully(bounded, pad, skipScratch)
+                    if (pad > 0L) skipFully(bounded, pad, skipScratch, entryName)
 
                     val suffix = match.groupValues[2].trim()
                     val assetType = inferAssetTypeFromFileSuffix(suffix.lowercase(Locale.ROOT))
@@ -470,12 +479,14 @@ object LocalGridOarCodec {
 
                 val data = if (size > 0L) {
                     val buf = ByteArray(size.toInt())
-                    val _ = readFully(bounded, buf)
+                    if (readFully(bounded, buf) != buf.size) {
+                        throw EOFException("Truncated OAR XML entry '$entryName'")
+                    }
                     buf
                 } else {
                     ByteArray(0)
                 }
-                if (pad > 0L) skipFully(bounded, pad, skipScratch)
+                if (pad > 0L) skipFully(bounded, pad, skipScratch, entryName)
 
                 when {
                     isSettingsXml && data.isNotEmpty() -> {
@@ -1191,12 +1202,22 @@ object LocalGridOarCodec {
         return total
     }
 
-    private fun skipFully(input: InputStream, count: Long, scratch: ByteArray) {
+    private fun skipFully(input: InputStream, count: Long, scratch: ByteArray, entryName: String) {
         var remaining = count
         while (remaining > 0L) {
             val n = input.read(scratch, 0, minOf(remaining, scratch.size.toLong()).toInt())
-            if (n < 0) break
+            if (n < 0) throw EOFException("Truncated OAR tar entry or padding '$entryName' ($remaining bytes missing)")
             remaining -= n
+        }
+    }
+
+    private fun validateTarEnd(input: InputStream, scratch: ByteArray) {
+        while (true) {
+            val n = input.read(scratch)
+            if (n < 0) return
+            for (i in 0 until n) {
+                if (scratch[i].toInt() != 0) throw IOException("Nonzero data follows OAR tar end marker")
+            }
         }
     }
 
