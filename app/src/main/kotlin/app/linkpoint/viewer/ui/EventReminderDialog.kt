@@ -35,6 +35,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.SavedLookPreset
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -90,14 +91,18 @@ internal data class ReadyKitPickerSources(
 internal fun rememberReadyKitPickerSources(host: ViewerHost?): ReadyKitPickerSources {
     if (host == null) return ReadyKitPickerSources()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
+    val connState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = connState == ConnectionState.CONNECTED
     val savedLookPresets by host.savedLookPresets.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val myOutfitsId = host.session.myOutfitsFolderId()
 
     LaunchedEffect(
+        isConnected,
         myOutfitsId,
         myOutfitsId != null && myOutfitsId in inv.loaded,
     ) {
+        if (!isConnected) return@LaunchedEffect
         if (myOutfitsId != null && myOutfitsId !in inv.loaded) {
             val _ = fetchOutfitScreenFolders(
                 cofId = null,

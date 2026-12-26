@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -546,6 +547,7 @@ internal fun OfflineBuildStudioScreen(
     var stagedExportWarningsText by rememberSaveable { mutableStateOf("") }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
+    var faceDropperActive by rememberSaveable { mutableStateOf(false) }
     var copiedShape by remember { mutableStateOf(BuildShapeClipboard()) }
     var pfsWorking by remember { mutableStateOf(false) }
     var pendingPfsOverwriteAction by rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
@@ -812,7 +814,6 @@ internal fun OfflineBuildStudioScreen(
         state.gridSettings,
         state.editLinkedEnabled,
         state.multiSelectEnabled,
-        state.revision,
         isGizmoLocked,
         gizmoMode,
         uiDensity,
@@ -853,6 +854,9 @@ internal fun OfflineBuildStudioScreen(
                     isFinal = isFinal,
                     beforePositions = beforePositions,
                 )
+            },
+            onBuildTransformCancel = {
+                state.onGizmoTransformCancelled()
             },
             onMeasurePinDrag = { pin, worldPoint, _ ->
                 when (pin) {
@@ -1387,82 +1391,127 @@ internal fun OfflineBuildStudioScreen(
                     .fillMaxWidth()
                     .height(188.dp)
             }
-            OfflineBuildStudioViewport(
-                session = studioSession,
-                deviceTier = deviceTier,
-                memoryBudgetProfile = memoryBudgetProfile,
-                cameraState = cameraState,
-                onCameraChange = { cameraState = it },
-                gizmoConfig = gizmoConfig,
-                gizmoCallbacks = gizmoCallbacks,
-                onGizmoModeChange = { gizmoMode = it },
-                onGizmoCoordFrameToggle = {
-                    val nextFrame = if (state.gridSettings.frame == BuildCoordinateFrame.LOCAL) {
-                        BuildCoordinateFrame.WORLD
-                    } else {
-                        BuildCoordinateFrame.LOCAL
-                    }
-                    state.selectCoordinateFrame(nextFrame)
-                },
-                onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
-                onPickHit = { hit ->
-                    if (gizmoMode == GizmoMode.MEASURE) {
-                        if (hit != null) {
-                            pinMeasurePoint(hit.worldPoint)
+            Box(modifier = viewportModifier) {
+                OfflineBuildStudioViewport(
+                    session = studioSession,
+                    deviceTier = deviceTier,
+                    memoryBudgetProfile = memoryBudgetProfile,
+                    cameraState = cameraState,
+                    onCameraChange = { cameraState = it },
+                    gizmoConfig = gizmoConfig,
+                    gizmoCallbacks = gizmoCallbacks,
+                    onGizmoModeChange = { gizmoMode = it },
+                    onGizmoCoordFrameToggle = {
+                        val nextFrame = if (state.gridSettings.frame == BuildCoordinateFrame.LOCAL) {
+                            BuildCoordinateFrame.WORLD
+                        } else {
+                            BuildCoordinateFrame.LOCAL
                         }
-                    } else if (hit == null) {
-                        state.clearSelection()
-                    } else {
-                        state.handleViewportPick(hit.obj.localId)
-                    }
-                },
-                viewportContentDescription = viewportContentDescription,
-                modifier = viewportModifier.clip(look.cardShape),
-                onMeasureReset = {
-                    measurePointA = null
-                    measurePointB = null
-                },
-                onMeasureSwapPins = {
-                    if (measurePointA != null || measurePointB != null) {
-                        val prevA = measurePointA
-                        measurePointA = measurePointB
-                        measurePointB = prevA
-                    }
-                },
-                onMeasureAvatarSilhouetteToggle = {
-                    measureShowAvatarSilhouette = !measureShowAvatarSilhouette
-                },
-                onMeasureAvatarHeightCycle = {
-                    measureAvatarHeightMeters = ViewportGizmoProjector.nextAvatarHeightPreset(measureAvatarHeightMeters)
-                },
-                assetCacheManager = host?.caches,
-                localAssetStore = effectiveLocalAssetStore,
-                gridKey = gridKey,
-                projectBaseMaterialProvider = projectBaseMaterialProvider,
-                projectMeshBytesProvider = projectMeshBytesProvider,
-                projectSculptBytesProvider = projectSculptBytesProvider,
-                assetResolver = studioAssetResolver,
-                lightingPreset = lightingPreset,
-                sceneGeometryVersion = state.sceneGeometryVersion,
-                sceneTransformVersion = state.sceneTransformVersion,
-                projectAssetsVersion = retainedAssetsVersion,
-                paused = arInspectorSubject != null,
-                forceFallback = force2DFallback,
-                requestedBackend = requestedBackend,
-                filamentApiPreference = filamentApiPreference,
-                trimEventFlow = host?.buildStudioTrimEvent,
-                registerAsActiveEngine = registerAsActiveEngine,
-                unregisterAsActiveEngine = unregisterAsActiveEngine,
-                preFlightEvaluator = preFlightEvaluator,
-                rendererFactory = rendererFactory,
-                fallbackContent = {
-                    OfflineBuildViewportFallbackCard(
-                        primCount = prims.size,
-                        selectedCount = state.selectedLocalIds.size,
-                        fillHeight = fillViewportHeight,
+                        state.selectCoordinateFrame(nextFrame)
+                    },
+                    onGizmoSnapToggle = { state.toggleSnap(!state.gridSettings.snapEnabled) },
+                    onPickHit = { hit ->
+                        if (faceDropperActive) {
+                            if (hit != null) {
+                                val liveObj = state.scene.get(hit.obj.localId) ?: hit.obj
+                                val sampleFaceIdx = hit.faceIndex.coerceAtLeast(0)
+                                val objName = state.inspectInfoFor(liveObj.localId)?.name?.takeIf { it.isNotBlank() }
+                                val label = if (objName != null) {
+                                    ctx.getString(R.string.world_build_studio_swatch_object_face_label, objName, sampleFaceIdx)
+                                } else {
+                                    ctx.getString(R.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
+                                }
+                                val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
+                                    obj = liveObj,
+                                    faceIndex = sampleFaceIdx,
+                                    scene = state.scene,
+                                    label = label,
+                                    sourceObjectName = objName,
+                                    baseMaterialLookup = projectBaseMaterialProvider,
+                                )
+                                val addResult = BuildStudioMaterialSwatchSession.add(sampled)
+                                faceDropperActive = false
+                                statusBanner = when (addResult) {
+                                    is SwatchAddResult.Added -> BuildStudioStatus(
+                                        message = ctx.getString(
+                                            R.string.world_build_studio_swatch_sampled_status,
+                                            addResult.added.label,
+                                        ),
+                                        isError = false,
+                                    )
+
+                                    is SwatchAddResult.TrayFullAllPinned -> BuildStudioStatus(
+                                        message = ctx.getString(R.string.world_build_studio_swatch_tray_full_pinned),
+                                        isError = true,
+                                    )
+                                }
+                            }
+                        } else if (gizmoMode == GizmoMode.MEASURE) {
+                            if (hit != null) {
+                                pinMeasurePoint(hit.worldPoint)
+                            }
+                        } else if (hit == null) {
+                            state.clearSelection()
+                        } else {
+                            state.handleViewportPick(hit.obj.localId)
+                        }
+                    },
+                    viewportContentDescription = viewportContentDescription,
+                    modifier = Modifier.fillMaxSize().clip(look.cardShape),
+                    onMeasureReset = {
+                        measurePointA = null
+                        measurePointB = null
+                    },
+                    onMeasureSwapPins = {
+                        if (measurePointA != null || measurePointB != null) {
+                            val prevA = measurePointA
+                            measurePointA = measurePointB
+                            measurePointB = prevA
+                        }
+                    },
+                    onMeasureAvatarSilhouetteToggle = {
+                        measureShowAvatarSilhouette = !measureShowAvatarSilhouette
+                    },
+                    onMeasureAvatarHeightCycle = {
+                        measureAvatarHeightMeters = ViewportGizmoProjector.nextAvatarHeightPreset(measureAvatarHeightMeters)
+                    },
+                    assetCacheManager = host?.caches,
+                    localAssetStore = effectiveLocalAssetStore,
+                    gridKey = gridKey,
+                    projectBaseMaterialProvider = projectBaseMaterialProvider,
+                    projectMeshBytesProvider = projectMeshBytesProvider,
+                    projectSculptBytesProvider = projectSculptBytesProvider,
+                    assetResolver = studioAssetResolver,
+                    lightingPreset = lightingPreset,
+                    sceneGeometryVersion = state.sceneGeometryVersion,
+                    sceneTransformVersion = state.sceneTransformVersion,
+                    projectAssetsVersion = retainedAssetsVersion,
+                    paused = arInspectorSubject != null,
+                    forceFallback = force2DFallback,
+                    requestedBackend = requestedBackend,
+                    filamentApiPreference = filamentApiPreference,
+                    trimEventFlow = host?.buildStudioTrimEvent,
+                    registerAsActiveEngine = registerAsActiveEngine,
+                    unregisterAsActiveEngine = unregisterAsActiveEngine,
+                    preFlightEvaluator = preFlightEvaluator,
+                    rendererFactory = rendererFactory,
+                    fallbackContent = {
+                        OfflineBuildViewportFallbackCard(
+                            primCount = prims.size,
+                            selectedCount = state.selectedLocalIds.size,
+                            fillHeight = fillViewportHeight,
+                        )
+                    },
+                )
+                if (faceDropperActive) {
+                    BuildStudioFaceDropperBar(
+                        onCancel = { faceDropperActive = false },
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 8.dp, start = 12.dp, end = 12.dp),
                     )
-                },
-            )
+                }
+            }
 
             OfflineBuildViewportControlBar(
                 hasSelection = state.selectedLocalIds.isNotEmpty(),
@@ -2298,6 +2347,38 @@ internal fun OfflineBuildStudioScreen(
                             rotDecimals = rotDecimals,
                         )
                     }
+                    LaunchedEffect(
+                        state,
+                        selectedPrim.localId,
+                        offlineTransformFields,
+                        posSizeDecimals,
+                        rotDecimals,
+                    ) {
+                        snapshotFlow { state.liveTransformVersion }
+                            .drop(1)
+                            .collect {
+                                val livePrim = state.scene.get(selectedPrim.localId) ?: return@collect
+                                offlineTransformFields.applySnapshot(
+                                    snapshot = BuildObjectSnapshot(
+                                        position = livePrim.position,
+                                        rotationEulerDeg = livePrim.rotation.toEulerDegrees(),
+                                        scale = livePrim.scale,
+                                        params = livePrim.params,
+                                        texture = BuildTextureSnapshot.from(livePrim.textures),
+                                        features = BuildFeaturesSnapshot.from(livePrim),
+                                        flags = BuildObjectFlagsSnapshot.fromUpdateFlags(livePrim.updateFlags),
+                                        sale = BuildSaleSnapshot(
+                                            saleType = 0,
+                                            salePrice = 0,
+                                        ),
+                                        kind = BuildEditKind.TRANSFORM,
+                                        sculpt = livePrim.sculpt,
+                                    ),
+                                    posSizeDecimals = posSizeDecimals,
+                                    rotDecimals = rotDecimals,
+                                )
+                            }
+                    }
                     val offlineExtendedFields = remember(selectedPrim.localId, state.revision) {
                         createBuildStudioExtendedFields(
                             restoredSnapshot = null,
@@ -2391,6 +2472,7 @@ internal fun OfflineBuildStudioScreen(
                         readOnlyMsg = stringResource(R.string.world_build_studio_features_read_only),
                         onOpenAssetPicker = openOfflineAssetPicker,
                         onRecordTextureEdit = { _, _ -> },
+                        onStartFaceDropper = { faceDropperActive = true },
                         onStatus = setStatus,
                         onClose = {},
                         host = host,
