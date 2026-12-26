@@ -513,6 +513,7 @@ class DiskByteCache(
         data: ByteArray,
         timestampMs: Long = System.currentTimeMillis(),
         expectedDirGeneration: Long? = null,
+        canPublish: () -> Boolean = { true },
     ): Boolean {
         if (!enabled || data.isEmpty() || isDiskPressureActive()) return false
         val size = data.size.toLong()
@@ -520,6 +521,7 @@ class DiskByteCache(
         val (targetDir, generation) = synchronized(lock) {
             if (maxBytes <= 0L || size > maxBytes) return false
             if (expectedDirGeneration != null && dirGeneration != expectedDirGeneration) return false
+            if (!canPublish()) return false
             dir to dirGeneration
         }
 
@@ -529,49 +531,35 @@ class DiskByteCache(
         val tmpName = "$fileName.${tmpCounter.incrementAndGet()}.tmp"
         val tmp = File(targetDir, tmpName)
         activeTmpFiles.add(tmpName)
-        val moved = try {
+        val victims = try {
             FileOutputStream(tmp).use { out ->
                 out.write(data)
                 out.flush()
             }
             val _ = runCatching { tmp.setLastModified(timestampMs) }
-            if (synchronized(lock) { dirGeneration != generation || !enabled }) {
-                val _ = runCatching { tmp.delete() }
-                return false
-            }
-            moveAtomically(tmp, target)
-        } catch (_: Exception) {
-            val _ = runCatching { tmp.delete() }
-            false
-        } finally {
-            activeTmpFiles.remove(tmpName)
-        }
-        if (!moved) return false
-
-        var written = false
-        var deleteTargetOnAbort = false
-        val victims = synchronized(lock) {
-            if (dirGeneration != generation || !enabled || maxBytes <= 0L || size > maxBytes) {
-                deleteTargetOnAbort = dirGeneration == generation && !entries.containsKey(fileName)
-                emptyList()
-            } else {
+            // Publication and index updates share the removal lock. The write-behind
+            // request's identity must still be current at the instant of publication.
+            synchronized(lock) {
+                if (dirGeneration != generation || !enabled || maxBytes <= 0L || size > maxBytes || !canPublish()) {
+                    return false
+                }
+                if (!moveAtomically(tmp, target)) return false
                 entries.remove(fileName)?.let { old ->
                     bytesUsed = (bytesUsed - old.sizeBytes).coerceAtLeast(0L)
                 }
                 entries[fileName] = Entry(fileName, size, timestampMs, timestampMs)
                 bytesUsed += size
-                written = true
                 collectTrimVictimsLocked(maxBytes).second
             }
-        }
-        if (deleteTargetOnAbort) {
-            val _ = runCatching { target.delete() }
+        } catch (_: Exception) {
+            return false
+        } finally {
+            val _ = runCatching { tmp.delete() }
+            activeTmpFiles.remove(tmpName)
         }
         deleteFiles(victims)
-        if (written) {
-            onBytesWritten?.invoke(size)
-        }
-        return written
+        onBytesWritten?.invoke(size)
+        return true
     }
 
     fun trimToSize(targetBytes: Long): PurgeResult {
