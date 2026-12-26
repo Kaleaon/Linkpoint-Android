@@ -1062,6 +1062,9 @@ data class ResolvedLook(
     val paletteOverlayOpacity: Float = 0f,
     val paletteOverlayBlendMode: String? = null,
     val isLight: Boolean = false,
+    val highContrast: Boolean = false,
+    val textFloor: Double = ColorContrast.WCAG_AA_TEXT,
+    val chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
     val specularHighlight: Color = Color.White,
     val lcars: LcarsChromeTokens = LcarsChromeTokens(),
     val desktopAdaptation: DesktopAdaptation = DesktopAdaptation.DEFAULT,
@@ -1119,11 +1122,12 @@ data class ResolvedLook(
         enforceContrast: Boolean = true,
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
-        clampOpaque: Boolean = containerColor != null || extraBackgrounds.isNotEmpty(),
+        clampOpaque: Boolean = highContrast || containerColor != null || extraBackgrounds.isNotEmpty(),
     ): Color {
         if (!enforceContrast || color == Color.Transparent || color == Color.Unspecified) {
             return color
         }
+        val minRatio = if (highContrast) LookResolver.HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
         fun normalizeExtraBackground(candidate: Color): Color? = candidate
             .takeIf {
                 it != Color.Transparent &&
@@ -1155,7 +1159,7 @@ data class ResolvedLook(
         val resolved = ColorContrast.resolveInteractiveBorderColor(
             borderColor = color,
             backgrounds = backgrounds,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
+            minRatio = minRatio,
             clampOpaque = clampOpaque,
         )
         if (
@@ -1163,13 +1167,13 @@ data class ResolvedLook(
             (clampOpaque || color.alpha < 1f) &&
             color.alpha > 0f &&
             resolvedExtras.any { bg ->
-                ColorContrast.compositedContrastRatio(resolved, bg) < ColorContrast.WCAG_AA_CHROME
+                ColorContrast.compositedContrastRatio(resolved, bg) < minRatio
             }
         ) {
             return ColorContrast.resolveInteractiveBorderColor(
                 borderColor = color,
                 backgrounds = resolvedExtras,
-                minRatio = ColorContrast.WCAG_AA_CHROME,
+                minRatio = minRatio,
                 clampOpaque = clampOpaque,
             )
         }
@@ -1179,9 +1183,9 @@ data class ResolvedLook(
     /**
      * Constructs a semantic [BorderStroke] using this look's [controlBorderWidth] (or an optional
      * [width] override) and [color], avoiding raw `BorderStroke(1.dp, ...)` literals at call sites.
-     * Active border colors are clamped to at least `3.0:1` against [cardContrastSurface],
-     * [panelSurface], an optional [containerColor], and any [extraBackgrounds] unless
-     * [enforceContrast] is `false`.
+     * Active border colors are clamped to at least `3.0:1` (or `4.5:1` when [highContrast] is
+     * `true`) against [cardContrastSurface], [panelSurface], an optional [containerColor], and any
+     * [extraBackgrounds] unless [enforceContrast] is `false`.
      */
     fun borderStroke(
         color: Color = controlBorder,
@@ -1189,7 +1193,7 @@ data class ResolvedLook(
         enforceContrast: Boolean = true,
         containerColor: Color? = null,
         extraBackgrounds: List<Color> = emptyList(),
-        clampOpaque: Boolean = containerColor != null || extraBackgrounds.isNotEmpty(),
+        clampOpaque: Boolean = highContrast || containerColor != null || extraBackgrounds.isNotEmpty(),
     ): BorderStroke = BorderStroke(
         width,
         resolveInteractiveBorderColor(
@@ -2354,9 +2358,11 @@ object LookResolver {
         accentColor: Color,
         colorScheme: ColorScheme,
         extra: LinkpointColors? = null,
+        highContrast: Boolean = false,
     ): Pair<Color, Color> {
         val look = layout.look
         val chromeProfile = chromeProfileFor(layout)
+        val textFloor = ColorContrast.textFloor(highContrast)
         return when {
             (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
                 look.head == HeadStyle.TITLEBAR -> {
@@ -2372,38 +2378,42 @@ object LookResolver {
                     extra != null && bg == extra.badge -> extra.onBadge
                     else -> colorScheme.onPrimary
                 }
-                val fg = ColorContrast.bestOnColor(bg, preferred, colorScheme.onSurface, ColorContrast.WCAG_AA_TEXT)
+                val fg = ColorContrast.bestOnColor(bg, preferred, colorScheme.onSurface, textFloor)
                 fg to bg
             }
 
             look.card == CardStyle.CHAMFER -> {
-                val bg = ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
-                val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                val bg = if (highContrast) {
+                    colorScheme.surfaceContainerLow
+                } else {
+                    ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
+                }
+                val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
                 fg to bg
             }
 
             chromeProfile == ChromeProfile.TERMINAL_CRT -> {
                 val baseBg = if (layout.cornerSmall == 0.dp) colorScheme.surfaceContainerHighest else colorScheme.background
                 val bg = ColorContrast.blend(baseBg, accentColor, 0.14f)
-                val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
                 fg to bg
             }
 
             chromeProfile == ChromeProfile.BRUTALIST -> {
                 val bg = colorScheme.surfaceContainer
-                val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+                val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, textFloor)
                 fg to bg
             }
 
             look.head == HeadStyle.PIVOT -> {
                 val bg = if (look.card == CardStyle.FLAT) colorScheme.surface else colorScheme.surfaceContainerLow
-                val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+                val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, textFloor)
                 fg to bg
             }
 
             look.head == HeadStyle.RULE -> {
                 val bg = colorScheme.surfaceContainer
-                val fg = ColorContrast.ensureMinContrast(accentColor, bg, ColorContrast.WCAG_AA_TEXT)
+                val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
                 fg to bg
             }
 
@@ -2415,13 +2425,13 @@ object LookResolver {
                 CardStyle.TONAL,
             ) -> {
                 val bg = ColorContrast.blend(colorScheme.surfaceContainerHigh, accentColor, 0.08f)
-                val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+                val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, textFloor)
                 fg to bg
             }
 
             else -> {
                 val bg = colorScheme.surfaceContainer
-                val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, ColorContrast.WCAG_AA_TEXT)
+                val fg = ColorContrast.ensureMinContrast(colorScheme.onSurface, bg, textFloor)
                 fg to bg
             }
         }
@@ -3477,8 +3487,8 @@ object LookResolver {
         paletteOverlayBlendMode: String? = null,
         highContrast: Boolean = false,
     ): ResolvedFloaterChrome {
-        val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
-        val chromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
+        val textFloor = ColorContrast.textFloor(highContrast)
+        val chromeFloor = ColorContrast.chromeFloor(highContrast)
         val wc = desktopAdaptation.windowChrome
         val sweep = desktopAdaptation.sweep
         val isEditorialPress = isPressEditorialLayout(layout)
@@ -3654,8 +3664,8 @@ object LookResolver {
                 if (!wc.shadow.enabled) {
                     DesktopShadowSpec.NONE
                 } else {
-                    val offsetX = if (isActive) wc.shadow.offsetX.coerceAtLeast(3.dp) else wc.shadow.offsetX.coerceAtMost(2.dp).coerceAtLeast(1.dp)
-                    val offsetY = if (isActive) wc.shadow.offsetY.coerceAtLeast(3.dp) else wc.shadow.offsetY.coerceAtMost(2.dp).coerceAtLeast(1.dp)
+                    val offsetX = if (isActive) wc.shadow.offsetX.coerceIn(3.dp, 4.dp) else wc.shadow.offsetX.coerceAtMost(2.dp).coerceAtLeast(1.dp)
+                    val offsetY = if (isActive) wc.shadow.offsetY.coerceIn(3.dp, 4.dp) else wc.shadow.offsetY.coerceAtMost(2.dp).coerceAtLeast(1.dp)
                     wc.shadow.copy(
                         enabled = true,
                         offsetX = offsetX,
@@ -3906,21 +3916,22 @@ object LookResolver {
             accentBand = sweep.accentBand,
         )
 
+        val isBevelActionButton = isTitlebarChrome || isBevelFrame
         val actionButtonStyle = when {
-            isTitlebarChrome -> FloaterActionButtonStyle.BEVEL
+            isBevelActionButton -> FloaterActionButtonStyle.BEVEL
             isSweepDesk -> FloaterActionButtonStyle.PILL
             isMacAquaChrome -> FloaterActionButtonStyle.TRAFFIC_LIGHT
             else -> FloaterActionButtonStyle.OUTLINED
         }
-        val actionButtonSize = if (isTitlebarChrome) 28.dp else 24.dp
+        val actionButtonSize = if (isBevelActionButton) 28.dp else 24.dp
         val actionButtonShape = when {
-            isTitlebarChrome || isBevelFrame || isSharpFlatOverlay || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
+            isBevelActionButton || isSharpFlatOverlay || isGeometricStepped || isSwissGrid || isBrutalist -> RectangleShape
             isChamferFrame -> CutCornerShape(layout.cornerSmall.coerceAtLeast(4.dp))
             effectiveControlRadius <= 0.dp -> RectangleShape
             else -> RoundedCornerShape(effectiveControlRadius)
         }
-        val actionButtonBackground = if (isTitlebarChrome) windowSurface else Color.Transparent
-        val actionButtonForeground = if (isTitlebarChrome) {
+        val actionButtonBackground = if (isBevelActionButton) windowSurface else Color.Transparent
+        val actionButtonForeground = if (isBevelActionButton) {
             ColorContrast.bestOnColor(
                 container = windowSurface,
                 preferred = colorScheme.onSurface,
@@ -3930,9 +3941,9 @@ object LookResolver {
         } else {
             titleBarForeground
         }
-        val actionButtonBorderWidth = if (isTitlebarChrome || isBorderlessTonal) 0.dp else 1.dp
-        val actionButtonUseBevel = isTitlebarChrome
-        val actionButtonAlpha = if (isTitlebarChrome) {
+        val actionButtonBorderWidth = if (isBevelActionButton || isBorderlessTonal) 0.dp else 1.dp
+        val actionButtonUseBevel = isBevelActionButton
+        val actionButtonAlpha = if (isBevelActionButton) {
             1f
         } else {
             resolveActionButtonAlpha(
@@ -3989,8 +4000,7 @@ object LookResolver {
         )
     }
 
-    private const val HIGH_CONTRAST_TEXT_FLOOR = 7.0
-    private const val HIGH_CONTRAST_CHROME_FLOOR = 4.5
+    internal const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
 
     /** Pure, exhaustive resolver producing a WCAG-verified [ResolvedLook] for any palette × layout pair. */
     fun resolve(
@@ -4002,8 +4012,8 @@ object LookResolver {
         compactDensityEnabled: Boolean = false,
         highContrast: Boolean = false,
     ): ResolvedLook {
-        val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
-        val chromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
+        val textFloor = ColorContrast.textFloor(highContrast)
+        val chromeFloor = ColorContrast.chromeFloor(highContrast)
         val rawDesktopAdaptation = if (
             layout.desktopAdaptation != DesktopAdaptation.DEFAULT ||
             isPressEditorialLayout(layout) ||
@@ -4386,7 +4396,13 @@ object LookResolver {
         } else {
             cardShadowElevation
         }
-        val (headerFg, headerBg) = headerColorsFor(layout, colorScheme.primary, colorScheme, extra)
+        val (headerFg, headerBg) = headerColorsFor(
+            layout = layout,
+            accentColor = colorScheme.primary,
+            colorScheme = colorScheme,
+            extra = extra,
+            highContrast = highContrast,
+        )
         val headerDividerColor = ColorContrast.ensureMinContrast(
             if (chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER) {
                 colorScheme.primary
@@ -4965,7 +4981,7 @@ object LookResolver {
             else -> 0.sp
         }
         val isCyberpunkOrWireframeHud = usesWireframeHud || layout.navChrome == NavChrome.CYBERPUNK
-        val hudOverlayBorderWidth = if (usesWireframeHud) controlBorderWidth else 1.5.dp
+        val hudOverlayBorderWidth = if (usesWireframeHud || highContrast) controlBorderWidth else 1.5.dp
         val hudOverlaySurfaceAlpha = if (isBrutalist || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudBannerSurfaceAlpha = if (isBrutalist || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
         val hudMacroStripSurfaceAlpha = if (isBrutalist || highContrast) 1.0f else HUD_OVERLAY_SURFACE_ALPHA
@@ -5128,6 +5144,9 @@ object LookResolver {
             paletteOverlayOpacity = paletteOverlayOpacity,
             paletteOverlayBlendMode = paletteOverlayBlendMode,
             isLight = extra.isLight,
+            highContrast = highContrast,
+            textFloor = textFloor,
+            chromeFloor = chromeFloor,
             specularHighlight = extra.specularHighlight,
             lcars = lcarsTokens,
             desktopAdaptation = resolvedDesktopAdaptation,
@@ -5177,7 +5196,7 @@ object LookResolver {
                     }
                 )
         ) {
-            ring = ColorContrast.ensureMinContrast(preferred, cardSurface, HIGH_CONTRAST_TEXT_FLOOR)
+            ring = ColorContrast.ensureMinContrast(preferred, cardSurface, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
             halo = if (ColorContrast.relativeLuminance(ring) > 0.5) ColorContrast.BLACK else ColorContrast.WHITE
         }
         return ring to halo

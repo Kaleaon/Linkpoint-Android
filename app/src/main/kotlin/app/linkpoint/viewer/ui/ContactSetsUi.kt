@@ -105,6 +105,16 @@ import java.util.Locale
 import java.util.UUID
 
 /**
+ * Parses a string-stored identity id, treating the nil UUID as no identity.
+ * A bare [UUID.fromString] null check lets the nil UUID through: as a contact-set
+ * member it sits invisibly in the selected set (no friend row can deselect it)
+ * and is saved back on every edit, and as a paused-thread id it can resolve to
+ * a nil-id friend/group name. Partial-zero UUIDs are real ids and are kept.
+ */
+internal fun storedIdentityUuid(raw: String): UUID? = runCatching { UUID.fromString(raw.trim()) }.getOrNull()
+    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+
+/**
  * Pure-JVM contrast-safe color resolver for a [ContactSet] ARGB swatch on [surface].
  *
  * Sanitizes [colorArgb] via [ContactSets.sanitizeColorArgb] and adjusts lightness via
@@ -1086,7 +1096,7 @@ internal fun ContactSetsManagerContent(
                 val targetSet = sets.firstOrNull { it.id == currentMode.set.id } ?: currentMode.set
                 var selectedIds by remember(targetSet.id) {
                     mutableStateOf(
-                        targetSet.memberIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.toSet(),
+                        targetSet.memberIds.mapNotNull(::storedIdentityUuid).toSet(),
                     )
                 }
                 Row(

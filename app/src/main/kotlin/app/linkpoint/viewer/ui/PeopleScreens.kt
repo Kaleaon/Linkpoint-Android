@@ -3221,7 +3221,7 @@ private fun RadarPlotCanvas(
             minRatio = ColorContrast.WCAG_AA_CHROME,
         )
     }
-    val cyberpunkRadarColors = remember(navChrome, primary, secondary, tertiary, okColor, radarSurfaceColor) {
+    val cyberpunkRadarColors = remember(navChrome, primary, secondary, tertiary, okColor, radarSurfaceColor, highContrast) {
         if (navChrome == NavChrome.CYBERPUNK) {
             resolveCyberpunkRadarColors(
                 primary = primary,
@@ -3229,6 +3229,7 @@ private fun RadarPlotCanvas(
                 tertiary = tertiary,
                 okColor = okColor,
                 radarSurfaceColor = radarSurfaceColor,
+                highContrast = highContrast,
             )
         } else {
             null
@@ -5301,16 +5302,12 @@ private fun RadarAvatarCard(
                                         stringResource(R.string.social_people_resident_fallback),
                                     ),
                                     onClick = {
-                                        val sceneObj = host.session.scene.findByFullId(a.id)
-                                        val lookPos = sceneObj?.position ?: Vec3(
-                                            a.x.toFloat(),
-                                            a.y.toFloat(),
-                                            a.z.toFloat(),
-                                        )
-                                        host.focusCameraTarget.value = CameraFocusTarget(
-                                            fallbackPosition = lookPos,
-                                            localId = sceneObj?.localId,
-                                            fullId = a.id,
+                                        host.focusCameraTarget.value = buildResidentCameraFocusTarget(
+                                            scene = host.session.scene,
+                                            residentId = a.id,
+                                            fallbackX = a.x.toFloat(),
+                                            fallbackY = a.y.toFloat(),
+                                            fallbackZ = a.z.toFloat(),
                                             displayName = residentDisplayName,
                                         )
                                     },
