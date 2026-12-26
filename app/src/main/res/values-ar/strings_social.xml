@@ -2081,13 +2081,6 @@
     <string name="social_voice_captions_model_download_low_storage">لا توجد مساحة تخزين حرة كافية لتنزيل حزمة اللغة دون اتصال.</string>
     <string name="social_voice_captions_model_download_metered">التنزيل عبر Wi-Fi فقط مفعّل على اتصال محدود.</string>
     <string name="social_voice_captions_model_download_title">يلزم تنزيل حزمة لغة دون اتصال (%1$s ← %2$s، ~%3$d MB)</string>
-    <string name="social_voice_captions_move_down">تحريك الترجمة لأسفل</string>
-    <string name="social_voice_captions_move_up">تحريك الترجمة لأعلى</string>
-    <string name="social_voice_captions_position_bottom">الموضع السفلي</string>
-    <string name="social_voice_captions_position_default">الموضع الافتراضي</string>
-    <string name="social_voice_captions_position_middle">الموضع الأوسط</string>
-    <string name="social_voice_captions_position_top">الموضع العلوي</string>
-    <string name="social_voice_captions_reset_position">إعادة موضع الترجمة</string>
     <string name="social_voice_captions_save_action">حفظ النص</string>
     <string name="social_voice_captions_save_cd">حفظ نص الصوت</string>
     <string name="social_voice_captions_save_failed">تعذر حفظ النص</string>

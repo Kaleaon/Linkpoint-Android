@@ -1868,13 +1868,6 @@
     <string name="social_voice_captions_model_download_low_storage">No hay suficiente espacio libre para descargar este paquete de idioma sin conexión.</string>
     <string name="social_voice_captions_model_download_metered">Las descargas solo por Wi-Fi están activadas en una conexión medida.</string>
     <string name="social_voice_captions_model_download_title">Se necesita paquete sin conexión (%1$s → %2$s, ~%3$d MB)</string>
-    <string name="social_voice_captions_move_down">Mover subtítulos hacia abajo</string>
-    <string name="social_voice_captions_move_up">Mover subtítulos hacia arriba</string>
-    <string name="social_voice_captions_position_bottom">Posición inferior</string>
-    <string name="social_voice_captions_position_default">Posición predeterminada</string>
-    <string name="social_voice_captions_position_middle">Posición media</string>
-    <string name="social_voice_captions_position_top">Posición superior</string>
-    <string name="social_voice_captions_reset_position">Restablecer posición de subtítulos</string>
     <string name="social_voice_captions_save_action">Guardar transcripción</string>
     <string name="social_voice_captions_save_cd">Guardar transcripción de voz</string>
     <string name="social_voice_captions_save_failed">No se pudo guardar la transcripción</string>

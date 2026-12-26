@@ -1726,13 +1726,6 @@
     <string name="social_voice_captions_model_download_low_storage">이 오프라인 언어 팩을 다운로드할 여유 저장 공간이 부족합니다.</string>
     <string name="social_voice_captions_model_download_metered">데이터 요금제 연결에서 Wi-Fi 전용 다운로드가 켜져 있습니다.</string>
     <string name="social_voice_captions_model_download_title">오프라인 언어 팩 필요 (%1$s → %2$s, 약 %3$d MB)</string>
-    <string name="social_voice_captions_move_down">자막 아래로 이동</string>
-    <string name="social_voice_captions_move_up">자막 위로 이동</string>
-    <string name="social_voice_captions_position_bottom">하단 위치</string>
-    <string name="social_voice_captions_position_default">기본 위치</string>
-    <string name="social_voice_captions_position_middle">중간 위치</string>
-    <string name="social_voice_captions_position_top">상단 위치</string>
-    <string name="social_voice_captions_reset_position">자막 위치 초기화</string>
     <string name="social_voice_captions_save_action">대화 기록 저장</string>
     <string name="social_voice_captions_save_cd">음성 대화 기록 저장</string>
     <string name="social_voice_captions_save_failed">대화 기록을 저장할 수 없습니다</string>
