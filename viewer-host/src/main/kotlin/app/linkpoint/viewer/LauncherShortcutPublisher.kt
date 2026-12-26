@@ -132,12 +132,9 @@ object LauncherShortcutPlanner {
     /** Nil UUID is no identity: it must never name a landmark, outfit or resident. */
     private fun UUID.isNilIdentity(): Boolean = mostSignificantBits == 0L && leastSignificantBits == 0L
 
-    private fun parseIdentityUuid(raw: String?): UUID? = raw
-        ?.trim()
-        ?.takeIf { it.isNotEmpty() }
-        ?.let { clean ->
-            runCatching { UUID.fromString(clean) }.getOrNull()
-        }?.takeUnless { it.isNilIdentity() }
+    private fun parseIdentityUuid(raw: String?): UUID? = raw?.trim()?.takeIf { it.isNotEmpty() }?.let { clean ->
+        runCatching { UUID.fromString(clean) }.getOrNull()
+    }?.takeUnless { it.isNilIdentity() }
 
     fun planDynamicShortcuts(
         savedAccounts: List<SavedAccountProfile>,

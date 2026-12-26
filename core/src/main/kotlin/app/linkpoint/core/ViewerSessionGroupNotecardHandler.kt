@@ -731,10 +731,12 @@ internal class ViewerSessionGroupNotecardHandler(
                 )
             }
             val basePt = attachmentPt and 0x7F
+            // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
+            // additive form; it masks the point itself.
             val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
                 itemId = item.id,
                 targetId = targetId,
-                attachmentPt = basePt,
+                attachmentPt = attachmentPt,
                 add = add,
             )
             if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
@@ -1261,10 +1263,12 @@ internal class ViewerSessionGroupNotecardHandler(
             val basePt = attachmentPt and 0x7F
             val worldObj = target.obj
             val targetLocalId = target.localId
+            // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
+            // additive form; it masks the point itself.
             val attachDecision = attachmentRlvaGate.canAttachWorldObject(
                 localId = targetLocalId,
                 worldObj = worldObj,
-                attachmentPt = basePt,
+                attachmentPt = attachmentPt,
                 add = add,
             )
             if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {

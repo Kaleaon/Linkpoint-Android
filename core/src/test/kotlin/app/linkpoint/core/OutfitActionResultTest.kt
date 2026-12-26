@@ -513,15 +513,6 @@ class OutfitActionResultTest {
                     description = "",
                     assetId = UUID.randomUUID(),
                 )
-                val secondMeshItem = InventoryItem(
-                    id = UUID.randomUUID(),
-                    parentId = objectsId,
-                    name = "Second Additive Mesh Bracelet",
-                    assetType = 49,
-                    invType = 22,
-                    description = "",
-                    assetId = UUID.randomUUID(),
-                )
                 val existingTatId = UUID.randomUUID()
                 val existingTatAssetId = UUID.randomUUID()
                 val stackedTat = InventoryItem(
@@ -584,7 +575,7 @@ class OutfitActionResultTest {
                 val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@remattach=n")
                 val _ = session.rlva.processCommand(rlvRelayId, "RLV Relay", "@remoutfit=n")
 
-                assertTrue(session.attachInventoryItemResult(secondMeshItem) is OutfitActionResult.Success)
+                assertTrue(session.attachInventoryItemResult(meshItem) is OutfitActionResult.Success)
                 assertTrue(session.attachInventoryItemResult(secondStackedTat) is OutfitActionResult.Success)
                 assertEquals(
                     listOf(existingTatId, stackedTat.id, secondStackedTat.id),
