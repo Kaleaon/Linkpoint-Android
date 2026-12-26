@@ -432,6 +432,49 @@ class LayoutPackStateControllerTest {
     }
 
     @Test
+    fun openNewInventoryFloaterSpawnsSecondaryWhenPrimaryIsOpenInDefaultRightSlot() {
+        val sp = LayoutTestSharedPreferences()
+        val prefs = Prefs(sp)
+        val controller = LayoutPackStateController(
+            initialPackKey = "polished",
+            initialPaletteKey = "ink",
+            loadOverrides = { prefs.layoutPackOverrides },
+            saveOverrides = { prefs.layoutPackOverrides = it },
+            initialViewport = LpViewport(1280, 800),
+        )
+
+        // Open primary inventory in its default RIGHT dock slot.
+        controller.closePanel(LpLayoutModel.INVENTORY_PANEL_ID)
+        val openedState = controller.setPanelVisible(LpLayoutModel.INVENTORY_PANEL_ID, true)
+        val primaryPanel = openedState.panels[LpLayoutModel.INVENTORY_PANEL_ID]
+        assertTrue(primaryPanel?.open == true)
+        assertEquals(LpDockSlot.RIGHT, primaryPanel?.slot)
+        assertEquals(
+            listOf(LpLayoutModel.INVENTORY_PANEL_ID),
+            LpLayoutModel.openInventoryFloaterIds(controller.layoutState.value),
+        )
+
+        // First call spawns inventory#2 immediately rather than re-floating primary inventory.
+        assertEquals(LpLayoutModel.secondaryInventoryPanelId(2), controller.openNewInventoryFloater())
+        assertEquals(
+            listOf("inventory", "inventory#2"),
+            LpLayoutModel.openInventoryFloaterIds(controller.layoutState.value),
+        )
+        assertEquals(LpDockSlot.RIGHT, controller.layoutState.value.panels["inventory"]?.slot)
+        assertEquals(LpDockSlot.FLOATING, controller.layoutState.value.panels["inventory#2"]?.slot)
+
+        // Remaining calls still honor MAX_INVENTORY_FLOATERS = 4 and never persist secondary panels.
+        assertEquals(LpLayoutModel.secondaryInventoryPanelId(3), controller.openNewInventoryFloater())
+        assertEquals(LpLayoutModel.secondaryInventoryPanelId(4), controller.openNewInventoryFloater())
+        assertEquals(null, controller.openNewInventoryFloater())
+        assertEquals(
+            listOf("inventory", "inventory#2", "inventory#3", "inventory#4"),
+            LpLayoutModel.openInventoryFloaterIds(controller.layoutState.value),
+        )
+        assertFalse(prefs.layoutPackOverrides.keys.any { it.contains("inventory#") })
+    }
+
+    @Test
     fun shadedClampAndEnforceFloaterRectUseHeaderHeightWhilePreservingUnshadedHeight() {
         val viewport = LpViewport(1280, 820)
         val lowerRect = LpRect(xDp = 120, yDp = 794, widthDp = 420, heightDp = 440)

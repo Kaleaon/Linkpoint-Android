@@ -329,7 +329,7 @@ class LayoutPackStateController(
         var openedId: String? = null
         updateState { state ->
             val primaryOpen = state.panels[LpLayoutModel.INVENTORY_PANEL_ID]?.let {
-                it.open && it.slot == LpDockSlot.FLOATING
+                it.open && it.slot != LpDockSlot.HIDDEN
             } == true
             val targetId = if (!primaryOpen) {
                 LpLayoutModel.INVENTORY_PANEL_ID
