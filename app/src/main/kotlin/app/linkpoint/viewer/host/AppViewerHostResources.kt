@@ -799,6 +799,12 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.TRY_ON_NOTICE_RLVA_BLOCKED_REVERT -> R.string.try_on_notice_rlva_blocked_revert
         ViewerHostStringKey.TRY_ON_NOTICE_SLOT_LIST_PAIR -> R.string.try_on_notice_slot_list_pair
         ViewerHostStringKey.TRY_ON_NOTICE_UNRESOLVED_REVERT -> R.string.try_on_notice_unresolved_revert
+        ViewerHostStringKey.CROWD_DIET_NOTICE_ALREADY_LIGHT -> R.string.crowd_diet_notice_already_light
+        ViewerHostStringKey.CROWD_DIET_NOTICE_NOT_CONNECTED -> R.string.crowd_diet_notice_not_connected
+        ViewerHostStringKey.CROWD_DIET_NOTICE_RESTORED -> R.string.crowd_diet_notice_restored
+        ViewerHostStringKey.CROWD_DIET_NOTICE_RLVA_BLOCKED_RESTORE -> R.string.crowd_diet_notice_rlva_blocked_restore
+        ViewerHostStringKey.CROWD_DIET_NOTICE_RLVA_BLOCKED_SHED -> R.string.crowd_diet_notice_rlva_blocked_shed
+        ViewerHostStringKey.CROWD_DIET_NOTICE_TRY_ON_ACTIVE -> R.string.crowd_diet_notice_try_on_active
         ViewerHostStringKey.QS_TILE_POCKET_MODE_LABEL -> R.string.qs_tile_pocket_mode_label
         ViewerHostStringKey.QS_TILE_POCKET_MODE_OFF -> R.string.qs_tile_pocket_mode_off
         ViewerHostStringKey.QS_TILE_POCKET_MODE_ON -> R.string.qs_tile_pocket_mode_on

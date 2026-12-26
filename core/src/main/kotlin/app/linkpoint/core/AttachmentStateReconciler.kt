@@ -120,6 +120,13 @@ internal class AttachmentStateReconciler(
         selfId: UUID?,
     ): String? = tracker.resolvePointName(itemId, scene, selfId)
 
+    /** Classify the attachment slot for [itemId] via live scene or fallback tracker (`BODY`, `HUD`, or `UNKNOWN`). */
+    fun classifySlot(
+        itemId: UUID,
+        scene: SceneStore,
+        selfId: UUID?,
+    ): AttachmentSlotKind = tracker.classifySlot(itemId, scene, selfId)
+
     /**
      * Resolve a known attachment point (`1..55`) for any of [itemIds] from live scene objects
      * or [WornAttachmentTracker]. Used for default-point replacements (`attachmentPt == 0 && !add`).

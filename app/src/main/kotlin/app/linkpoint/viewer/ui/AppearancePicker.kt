@@ -69,6 +69,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
@@ -2055,36 +2056,26 @@ private fun AppearanceLayoutPackSection(
                 .fillMaxWidth()
                 .testTag("appearance_layout_packs_recessed_container"),
         ) {
-            Column(
+            AdaptiveTwoColumnGrid(
+                items = LayoutPacks.ALL,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(gridPad)
                     .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                for (pair in LayoutPacks.ALL.chunked(2)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        for (pack in pair) {
-                            val isSelected = currentLayoutKey == pack.key
-                            LayoutPackTile(
-                                pack = pack,
-                                selected = isSelected,
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    if (isSelected) {
-                                        performUiAudio(UiInteractionSound.SELECTION_TICK)
-                                    }
-                                    onSelectLayout(pack.key)
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
+            ) { pack, itemModifier ->
+                val isSelected = currentLayoutKey == pack.key
+                LayoutPackTile(
+                    pack = pack,
+                    selected = isSelected,
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        if (isSelected) {
+                            performUiAudio(UiInteractionSound.SELECTION_TICK)
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
-                    }
-                }
+                        onSelectLayout(pack.key)
+                    },
+                    modifier = itemModifier,
+                )
             }
         }
     }

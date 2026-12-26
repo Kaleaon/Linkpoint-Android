@@ -74,15 +74,36 @@ class SystemHighContrastPropagationTest {
                 assertContrast("$id onSecondary/secondary", hc.onSecondary, hc.secondary, HIGH_CONTRAST_TEXT_FLOOR)
                 assertContrast("$id onTertiary/tertiary", hc.onTertiary, hc.tertiary, HIGH_CONTRAST_TEXT_FLOOR)
                 assertContrast("$id onError/error", hc.onError, hc.error, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onPrimaryContainer/primaryContainer", hc.onPrimaryContainer, hc.primaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onSecondaryContainer/secondaryContainer", hc.onSecondaryContainer, hc.secondaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onTertiaryContainer/tertiaryContainer", hc.onTertiaryContainer, hc.tertiaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onErrorContainer/errorContainer", hc.onErrorContainer, hc.errorContainer, HIGH_CONTRAST_TEXT_FLOOR)
             }
         }
     }
 
     @Test
     fun colorSchemeDynamicOverloadMeetsHighContrastFloorsAcrossAllLayouts() {
+        val midLuminance = Color(0xFF777777)
         val dynamicSamples = listOf(
             "dynamicDark" to (darkColorScheme() to false),
             "dynamicLight" to (lightColorScheme() to true),
+            "dynamicDarkDeadZoneContainers" to (
+                darkColorScheme(
+                    primaryContainer = midLuminance,
+                    secondaryContainer = midLuminance,
+                    tertiaryContainer = midLuminance,
+                    errorContainer = midLuminance,
+                ) to false
+                ),
+            "dynamicLightDeadZoneContainers" to (
+                lightColorScheme(
+                    primaryContainer = midLuminance,
+                    secondaryContainer = midLuminance,
+                    tertiaryContainer = midLuminance,
+                    errorContainer = midLuminance,
+                ) to true
+                ),
         )
         for ((sampleName, sample) in dynamicSamples) {
             val (rawScheme, isLight) = sample
@@ -107,6 +128,10 @@ class SystemHighContrastPropagationTest {
                     assertContrast("$id error/$surfName", hc.error, surf, HIGH_CONTRAST_TEXT_FLOOR)
                     assertContrast("$id outlineVariant/$surfName", hc.outlineVariant, surf, HIGH_CONTRAST_CHROME_FLOOR)
                 }
+                assertContrast("$id onPrimaryContainer/primaryContainer", hc.onPrimaryContainer, hc.primaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onSecondaryContainer/secondaryContainer", hc.onSecondaryContainer, hc.secondaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onTertiaryContainer/tertiaryContainer", hc.onTertiaryContainer, hc.tertiaryContainer, HIGH_CONTRAST_TEXT_FLOOR)
+                assertContrast("$id onErrorContainer/errorContainer", hc.onErrorContainer, hc.errorContainer, HIGH_CONTRAST_TEXT_FLOOR)
             }
         }
     }
@@ -160,6 +185,12 @@ class SystemHighContrastPropagationTest {
                     hcLook.controlBorderWidth >= 2.dp,
                 )
 
+                assertContrast(
+                    "$id tonalButtonContent/tonalButtonContainer",
+                    hcLook.tonalButtonContent,
+                    hcLook.tonalButtonContainer,
+                    HIGH_CONTRAST_TEXT_FLOOR,
+                )
                 assertContrast(
                     "$id controlBorder/cardContrastSurface",
                     hcLook.controlBorder,

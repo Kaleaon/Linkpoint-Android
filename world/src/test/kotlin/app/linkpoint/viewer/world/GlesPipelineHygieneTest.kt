@@ -77,7 +77,22 @@ class GlesPipelineHygieneTest {
         val file =
             candidates.firstOrNull { it.exists() }
                 ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
+        val files = when (file.name) {
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
+            )
+
+            else -> listOf(file)
+        }
+        return files.joinToString("\n") { it.readText() }
     }
 
     private fun baseDrawItem(
@@ -717,12 +732,12 @@ class GlesPipelineHygieneTest {
         assertTrue(rendererSrc.contains("const val CAMERA_FAR = 1000f"))
 
         // Context-loss recovery and per-view camera scratch buffer.
-        assertTrue(rendererSrc.contains("private fun handleContextLost()"))
+        assertTrue(rendererSrc.contains("internal fun handleContextLost()"))
         assertTrue(rendererSrc.contains("GlesEglStatus.CONTEXT_LOST"))
         assertTrue(rendererSrc.contains("glContext.attachWindowSurfaceStatus(holder.surface)"))
         assertTrue(rendererSrc.contains("handleContextLost(holder.surface)"))
         assertTrue(rendererSrc.contains("uniformBuffers.resetAfterContextLoss()"))
-        assertTrue(rendererSrc.contains("private val viewCamPos = FloatArray(3)"))
+        assertTrue(rendererSrc.contains("internal val viewCamPos = FloatArray(3)"))
         assertTrue(rendererSrc.contains("camPos = viewCamPos"))
         assertTrue(rendererSrc.contains("GlesDrawListPlanner.resolveProgramId(item)"))
 
