@@ -5269,7 +5269,8 @@ class ViewerSession(
         maxConcurrentBatches: Int = 2,
         batchDelayMs: Long = 50L,
         essentialOnly: Boolean? = null,
-    ) = mapLandmarkHandler.startInventoryCrawl(batchSize, maxConcurrentBatches, batchDelayMs, essentialOnly)
+        includeLibrary: Boolean = false,
+    ) = mapLandmarkHandler.startInventoryCrawl(batchSize, maxConcurrentBatches, batchDelayMs, essentialOnly, includeLibrary)
     fun stopInventoryCrawl() = inventoryFetchHandler.stopInventoryCrawl()
 
     internal fun mergeLiveInventoryUpdate(
