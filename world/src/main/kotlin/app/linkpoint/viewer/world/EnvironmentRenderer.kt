@@ -202,6 +202,7 @@ class EnvironmentRenderer(
     private var waterLayerVisible = true
     private var waterReceiveShadows = false
     private var cloudsAndStarsVisible = true
+    private var appliedCloudShadingTier: CloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP
     private var lastAppliedGodRaysStrength = 0f
 
     /** Whether the star field is currently in the scene: it is added on the
@@ -213,6 +214,7 @@ class EnvironmentRenderer(
 
     val isSkyVisible: Boolean get() = skyInScene
     val isCloudsActive: Boolean get() = cloudInScene
+    val currentCloudShadingTier: CloudShadingTier get() = appliedCloudShadingTier
     val isStarsActive: Boolean get() = starInScene
     val isWaterVisible: Boolean get() = waterInScene
     val isAuroraSkyActive: Boolean get() = auroraSkyInScene
@@ -387,6 +389,7 @@ class EnvironmentRenderer(
         cloudMi.setParameter("uCloudNoise", materials.white, materials.sampler)
         cloudMi.setParameter("uCloudNoiseNext", materials.white, materials.sampler)
         cloudMi.setParameter("uBlendFactor", 0f)
+        cloudMi.setParameter("uCloudQuality", appliedCloudShadingTier.shaderParamValue)
         // Bloom samplers (design §6, stars): bound white until the first fetch
         // lands; the renderable is not in the scene until then, so nothing samples
         // them. The blend factor is always 0.0 — renderStarsDeferred never
@@ -803,6 +806,16 @@ class EnvironmentRenderer(
         )
     }
 
+    /**
+     * Switches `clouds.mat` between [CloudShadingTier.LEGACY_SINGLE_TAP] (`0f`) and
+     * [CloudShadingTier.VOLUMETRIC_CIRRUS] (`1f`), skipping redundant JNI updates when unchanged.
+     */
+    fun setCloudShadingTier(tier: CloudShadingTier) {
+        if (appliedCloudShadingTier == tier) return
+        appliedCloudShadingTier = tier
+        cloudMi.setParameter("uCloudQuality", tier.shaderParamValue)
+    }
+
     /** Apply a new environment sample. [waterHeight] is the region's water level, [camera] the eye position. */
     fun update(s: EnvSample, waterHeight: Float, camera: FloatArray, timeSeconds: Float, pixelAngle: Float, lighting: Lighting) {
         setAtmosphereUniforms(skyMi, s)
@@ -857,6 +870,7 @@ class EnvironmentRenderer(
         cloudMi.setParameter("uCloudPosDensity2", d2[0], d2[1], d2[2])
         cloudMi.setParameter("uCloudScale", c.cloudScale.toFloat())
         cloudMi.setParameter("uCloudVariance", c.cloudVariance.toFloat())
+        cloudMi.setParameter("uCloudQuality", appliedCloudShadingTier.shaderParamValue)
         bindCloudNoise(s)
         bindStarBloom(s, timeSeconds)
 
@@ -1563,6 +1577,28 @@ class EnvironmentRenderer(
         engine.destroyMaterialInstance(starsMi)
         auroraSkyMi?.let { engine.destroyMaterialInstance(it) }
         godRaysMi?.let { engine.destroyMaterialInstance(it) }
+    }
+
+    companion object {
+        /**
+         * Pure-JVM cloud shading tier resolution shared by [EnvironmentRenderer] and
+         * [WorldRendererEnvironmentDelegate.syncQualityPostOptions].
+         */
+        fun resolveCloudShadingTier(
+            preset: GraphicsPreset,
+            deviceTier: DeviceTier = DeviceTier.STANDARD,
+            batterySaverEnabled: Boolean = false,
+            thermalThrottling: Boolean = false,
+            gpuOverloaded: Boolean = false,
+            postProcessingSupported: Boolean = true,
+        ): CloudShadingTier = WorldRenderOptimization.resolveCloudShadingTier(
+            presetLevel = preset.level,
+            deviceTier = deviceTier,
+            batterySaverEnabled = batterySaverEnabled,
+            thermalThrottling = thermalThrottling,
+            gpuOverloaded = gpuOverloaded,
+            postProcessingSupported = postProcessingSupported,
+        )
     }
 
     /** Unit icosphere (20 * 4^n faces) with triangles wound inward, as seen from inside the dome. */

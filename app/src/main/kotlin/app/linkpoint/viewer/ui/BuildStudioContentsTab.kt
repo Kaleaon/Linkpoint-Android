@@ -113,16 +113,17 @@ internal fun BuildStudioContentsTab(
         null
     }
     val selfId = host?.session?.selfId ?: UUID(0L, 0L)
+    val isOfflineLocked = !backend.isLiveSession && backend.isObjectLocked(selectedObject.localId)
     val canModify =
-        remember(backend.isLiveSession, inspectInfo, selfId, activeGroupId) {
+        remember(backend.isLiveSession, inspectInfo, selfId, activeGroupId, isOfflineLocked) {
             if (!backend.isLiveSession) {
-                true
+                !isOfflineLocked
             } else {
                 ObjectPermissionsLogic.canModifyObject(inspectInfo, selfId, activeGroupId)
             }
         }
     val canMutateContents = if (!backend.isLiveSession) {
-        canMutate
+        canMutate && !isOfflineLocked
     } else {
         canMutateTaskContents(canMutate, inspectInfo, selfId, activeGroupId)
     }
