@@ -104,7 +104,9 @@ EXPECTED_CONFIG_CACHE_HASH = (
     "hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', "
     "'build-logic/settings.gradle.kts', 'build-logic/src/main/**', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
-    "'tools/ci/gradle-cache-retention.init.gradle.kts')"
+    "'tools/ci/gradle-cache-retention.init.gradle.kts', "
+    "'gradle/verification-metadata.xml', 'gradle/verification-keyring.keys', "
+    "'compose_stability.conf', 'app/google-services.json')"
 )
 EXPECTED_IMPORT_BUILD_SCRIPTS_HASH = (
     "hashFiles('tools/ci/export_sync_branches.py', 'tools/ci/import_build_manifest.py')"
@@ -2495,10 +2497,33 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         )
         compute_env = compute_step.get("env", {})
         base_hash_expr = str(compute_env.get("BASE_CONFIG_HASH") or "")
+        self.assertEqual(base_hash_expr, f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}")
         self.assertIn(EXPECTED_CONFIG_CACHE_HASH, base_hash_expr)
         self.assertIn("'build-logic/src/main/**'", base_hash_expr)
         self.assertNotIn("'build-logic/src/**'", base_hash_expr)
         self.assertIn("'tools/ci/gradle-cache-retention.init.gradle.kts'", base_hash_expr)
+        expected_hashed_patterns = (
+            "gradle.properties",
+            "settings.gradle.kts",
+            "**/build.gradle.kts",
+            "build-logic/settings.gradle.kts",
+            "build-logic/src/main/**",
+            "gradle/libs.versions.toml",
+            "gradle/wrapper/gradle-wrapper.properties",
+            "tools/ci/gradle-cache-retention.init.gradle.kts",
+            "gradle/verification-metadata.xml",
+            "gradle/verification-keyring.keys",
+            "compose_stability.conf",
+            "app/google-services.json",
+        )
+        self.assertEqual(len(expected_hashed_patterns), 12)
+        for pattern in expected_hashed_patterns:
+            self.assertIn(f"'{pattern}'", base_hash_expr)
+            if "*" not in pattern:
+                self.assertTrue(
+                    (REPO_ROOT / pattern).is_file(),
+                    f"BASE_CONFIG_HASH literal input missing from repository: {pattern}",
+                )
         import_hash_expr = str(compute_env.get("IMPORT_BUILD_SCRIPTS_HASH") or "")
         self.assertIn(EXPECTED_IMPORT_BUILD_SCRIPTS_HASH, import_hash_expr)
 
