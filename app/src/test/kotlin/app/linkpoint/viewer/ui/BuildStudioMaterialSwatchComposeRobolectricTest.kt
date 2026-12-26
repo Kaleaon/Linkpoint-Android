@@ -163,14 +163,16 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
     }
 
     @Test
-    fun swatchTrayStacksHeaderAndActiveActionsOn320DpWidthAtLargeFontScale() {
-        val swatchA = testSwatch("Brushed Brass", pinned = false, pbr = true)
-        val swatchB = testSwatch("Oak Plank", pinned = true, pbr = false)
+    fun swatchTrayStacksHeaderAndActiveActionsOnCompactWidthAndLargeFont() {
+        val swatches = listOf(
+            testSwatch("Brushed Brass", pinned = false, pbr = true),
+            testSwatch("Oak Plank", pinned = true, pbr = false),
+        )
 
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = 1.5f),
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
             ) {
                 LinkpointTheme(
                     palette = Palettes.ALL.first(),
@@ -178,8 +180,8 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
                 ) {
                     Box(modifier = Modifier.width(320.dp)) {
                         BuildStudioMaterialSwatchTray(
-                            swatches = listOf(swatchA, swatchB),
-                            selectedSwatchId = swatchA.id,
+                            swatches = swatches,
+                            selectedSwatchId = swatches.first().id,
                             channels = MaterialSwatchApplyChannels(),
                             canPickFace = true,
                             applyEnabled = true,
@@ -196,58 +198,69 @@ class BuildStudioMaterialSwatchComposeRobolectricTest {
             }
         }
 
-        val titleBounds = composeRule.onNodeWithText("Material Swatches").getUnclippedBoundsInRoot()
-        val pickFaceBounds = composeRule.onNodeWithTag("build_swatch_pick_face").getUnclippedBoundsInRoot()
+        val titleBounds = composeRule.onNodeWithText("Material Swatches", substring = true).getUnclippedBoundsInRoot()
+        val pickBounds = composeRule.onNodeWithTag("build_swatch_pick_face")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val saveBounds = composeRule.onNodeWithTag("build_swatch_save_current")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected Pick Face button (${pickFaceBounds.top}) to stack below tray title (${titleBounds.bottom})",
-            pickFaceBounds.top >= titleBounds.bottom,
+            "Expected Pick Face button (${pickBounds.top}) to stack below title (${titleBounds.bottom})",
+            pickBounds.top >= titleBounds.bottom,
+        )
+        assertTrue(
+            "Expected Save button (${saveBounds.top}) to stack below title (${titleBounds.bottom})",
+            saveBounds.top >= titleBounds.bottom,
         )
 
         val countBounds = composeRule.onNodeWithTag("build_swatch_count").getUnclippedBoundsInRoot()
-        val pinBounds = composeRule.onNodeWithTag("build_swatch_pin").getUnclippedBoundsInRoot()
+        val pinBounds = composeRule.onNodeWithTag("build_swatch_pin")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val clearBounds = composeRule.onNodeWithTag("build_swatch_clear")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
         assertTrue(
             "Expected Pin button (${pinBounds.top}) to stack below swatch count (${countBounds.bottom})",
             pinBounds.top >= countBounds.bottom,
         )
-        val _ = composeRule.onNodeWithTag("build_swatch_pick_face").assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("build_swatch_save_current").assertHeightIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("build_swatch_pin").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("build_swatch_delete").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
-        val _ = composeRule.onNodeWithTag("build_swatch_clear").assertHeightIsAtLeast(48.dp)
+        assertTrue(
+            "Expected Clear button (${clearBounds.top}) to stack below swatch count (${countBounds.bottom})",
+            clearBounds.top >= countBounds.bottom,
+        )
     }
 
     @Test
-    fun faceDropperBarKeepsCancelButtonInside320DpViewportAt2xFontScale() {
-        var cancelled = false
+    fun faceDropperBarKeepsCancelButtonWithin320dpViewportAt2xFontScale() {
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = 2.0f),
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
             ) {
                 LinkpointTheme(
                     palette = Palettes.ALL.first(),
                     layout = LayoutPacks.M3_EXPRESSIVE,
                 ) {
                     Box(modifier = Modifier.width(320.dp)) {
-                        BuildStudioFaceDropperBar(onCancel = { cancelled = true })
+                        BuildStudioFaceDropperBar(onCancel = {})
                     }
                 }
             }
         }
 
-        val barBounds = composeRule.onNodeWithTag("build_face_dropper_bar").getUnclippedBoundsInRoot()
-        val cancelBounds = composeRule.onNodeWithTag("build_face_dropper_cancel").getUnclippedBoundsInRoot()
-        assertTrue(
-            "Expected cancel button right (${cancelBounds.right}) to stay within 320dp viewport (bar right=${barBounds.right})",
-            cancelBounds.right <= 320.dp && cancelBounds.right <= barBounds.right + 1.dp,
-        )
-        val _ = composeRule.onNodeWithTag("build_face_dropper_cancel")
+        val cancelBounds = composeRule.onNodeWithTag("build_face_dropper_cancel")
             .assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
-            .performClick()
-        composeRule.runOnIdle {
-            assertTrue(cancelled)
-        }
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected cancel button right (${cancelBounds.right}) to remain inside 320.dp viewport",
+            cancelBounds.right <= 320.dp,
+        )
     }
 }

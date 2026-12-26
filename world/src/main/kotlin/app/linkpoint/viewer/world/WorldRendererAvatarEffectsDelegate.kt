@@ -1620,11 +1620,15 @@ internal class WorldRendererAvatarEffectsDelegate(
                 batterySaverEnabled = effectiveBatterySaver,
                 gpuOverloaded = gpuOverloaded,
             )
+            val hadActiveProjector = materials.hasActiveProjector
             materials.reproject(
                 projectors = activeProjectorsList,
                 textures = boundProjectorTextures,
                 requiresShaderSrgbDecode = boundProjectorSrgb,
             )
+            if (hadActiveProjector != materials.hasActiveProjector) {
+                forceSync = true
+            }
             if (stats.lights != lightEntities.size) {
                 stats = stats.copy(lights = lightEntities.size)
             }

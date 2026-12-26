@@ -347,7 +347,6 @@ internal fun EstatePathfindingTabContent(
                 ) {
                     AdaptiveCompactEntityHeader(
                         horizontalSpacing = density.itemSpacing,
-                        verticalSpacing = density.compactSpacing,
                         modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         title = {
                             Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
@@ -605,7 +604,6 @@ private fun PathfindingNavMeshStatusBanner(
     ) {
         AdaptiveCompactEntityHeader(
             horizontalSpacing = density.itemSpacing,
-            verticalSpacing = density.compactSpacing,
             modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
@@ -680,7 +678,6 @@ private fun PathfindingLinksetCard(
         ) {
             AdaptiveCompactEntityHeader(
                 horizontalSpacing = density.itemSpacing,
-                verticalSpacing = density.compactSpacing,
                 title = {
                     Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
                         Text(
@@ -1050,13 +1047,6 @@ internal fun PathfindingTerrainWalkabilityDialog(
     }
 }
 
-private data class WalkabilityFieldSpec(
-    val value: String,
-    val onValueChange: (String) -> Unit,
-    val labelRes: Int,
-    val suffix: String,
-)
-
 @Composable
 private fun WalkabilityFieldsGrid(
     aText: String,
@@ -1076,26 +1066,26 @@ private fun WalkabilityFieldsGrid(
         WalkabilityFieldSpec(
             value = aText,
             onValueChange = onAChange,
-            labelRes = R.string.settings_estate_pathfinding_walkability_a,
-            suffix = "a",
+            label = stringResource(R.string.settings_estate_pathfinding_walkability_a),
+            testTag = "${tagPrefix}_a",
         ),
         WalkabilityFieldSpec(
             value = bText,
             onValueChange = onBChange,
-            labelRes = R.string.settings_estate_pathfinding_walkability_b,
-            suffix = "b",
+            label = stringResource(R.string.settings_estate_pathfinding_walkability_b),
+            testTag = "${tagPrefix}_b",
         ),
         WalkabilityFieldSpec(
             value = cText,
             onValueChange = onCChange,
-            labelRes = R.string.settings_estate_pathfinding_walkability_c,
-            suffix = "c",
+            label = stringResource(R.string.settings_estate_pathfinding_walkability_c),
+            testTag = "${tagPrefix}_c",
         ),
         WalkabilityFieldSpec(
             value = dText,
             onValueChange = onDChange,
-            labelRes = R.string.settings_estate_pathfinding_walkability_d,
-            suffix = "d",
+            label = stringResource(R.string.settings_estate_pathfinding_walkability_d),
+            testTag = "${tagPrefix}_d",
         ),
     )
     AdaptiveTwoColumnGrid(
@@ -1106,12 +1096,19 @@ private fun WalkabilityFieldsGrid(
         ThemedTextField(
             value = field.value,
             onValueChange = field.onValueChange,
-            label = { Text(stringResource(field.labelRes)) },
+            label = { Text(field.label) },
             singleLine = true,
             keyboardOptions = numberOptions,
             modifier = itemModifier
                 .worldTextInputFocus(worldInput)
-                .testTag("${tagPrefix}_${field.suffix}"),
+                .testTag(field.testTag),
         )
     }
 }
+
+private data class WalkabilityFieldSpec(
+    val value: String,
+    val onValueChange: (String) -> Unit,
+    val label: String,
+    val testTag: String,
+)

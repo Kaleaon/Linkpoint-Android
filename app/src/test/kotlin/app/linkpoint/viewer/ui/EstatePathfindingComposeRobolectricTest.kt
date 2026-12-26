@@ -4,7 +4,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -17,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
@@ -265,82 +268,89 @@ class EstatePathfindingComposeRobolectricTest {
     }
 
     @Test
-    fun compactWidthAndLargeFontStackPathfindingActionsAndWalkabilityGrid() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        setSessionFields(
-            session = app.host.session,
-            connected = true,
-            capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
-            pathfindingState = PathfindingState(
-                isAvailable = true,
-                canModifyNavMesh = true,
-                loaded = true,
-                navMeshStatus = NavMeshStatus(state = NavMeshStatusState.PENDING, version = 3),
-                linksets = listOf(
-                    PathfindingLinkset(
-                        objectId = floorId,
-                        name = "Courtyard Stone Floor",
-                        ownerId = ownerId,
-                        landImpact = 4,
-                        useType = PathfindingLinksetUseType.WALKABLE,
-                        walkability = PathfindingWalkability(100, 100, 100, 100),
-                    ),
-                ),
-                terrainWalkability = PathfindingWalkability(100, 90, 80, 70),
-            ),
-            knownNames = mapOf(ownerId to "Aria Vance"),
-        )
-
+    fun compactWidthAndLargeFontStackActionButtonsAndCollapseWalkabilityGrid() {
         RuntimeEnvironment.setFontScale(1.5f)
         try {
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            setSessionFields(
+                session = app.host.session,
+                connected = true,
+                capabilities = mapOf(Caps.CAP_RETRIEVE_NAV_MESH_SRC to "https://sim.example.org/cap/nav"),
+                pathfindingState = PathfindingState(
+                    isAvailable = true,
+                    canModifyNavMesh = true,
+                    loaded = true,
+                    navMeshStatus = NavMeshStatus(state = NavMeshStatusState.PENDING, version = 4),
+                    linksets = listOf(
+                        PathfindingLinkset(
+                            objectId = floorId,
+                            name = "Courtyard Stone Floor",
+                            ownerId = ownerId,
+                            landImpact = 4,
+                            useType = PathfindingLinksetUseType.WALKABLE,
+                            walkability = PathfindingWalkability(100, 90, 80, 70),
+                        ),
+                    ),
+                    terrainWalkability = PathfindingWalkability(100, 90, 80, 70),
+                ),
+                knownNames = mapOf(ownerId to "Aria Vance"),
+            )
+
             composeRule.setContent {
-                LinkpointTheme(palette = Palettes.ALL.first()) {
-                    Column(
-                        modifier = Modifier
-                            .width(320.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        EstatePathfindingTabContent(
-                            host = app.host,
-                            isConnected = true,
-                            disconnectedMsg = "Disconnected",
-                            onStatus = {},
-                        )
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        Column(
+                            modifier = Modifier
+                                .width(320.dp)
+                                .verticalScroll(rememberScrollState()),
+                        ) {
+                            EstatePathfindingTabContent(
+                                host = app.host,
+                                isConnected = true,
+                                disconnectedMsg = "Disconnected",
+                                onStatus = {},
+                            )
+                        }
                     }
                 }
             }
-            composeRule.waitForIdle()
 
-            val navTitle = composeRule.onNodeWithTag("pathfinding_navmesh_status_text").getUnclippedBoundsInRoot()
-            val rebakeBtn = composeRule.onNodeWithTag("pathfinding_rebake_btn")
-            val _ = rebakeBtn.assertHeightIsAtLeast(48.dp)
-            val rebakeBounds = rebakeBtn.getUnclippedBoundsInRoot()
+            val statusBounds = composeRule.onNodeWithTag("pathfinding_navmesh_status_text").getUnclippedBoundsInRoot()
+            val rebakeBounds = composeRule.onNodeWithTag("pathfinding_rebake_btn")
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
             assertTrue(
-                "Expected Rebake button (${rebakeBounds.top}) to stack below navmesh status (${navTitle.bottom})",
-                rebakeBounds.top >= navTitle.bottom,
+                "Expected Rebake button (${rebakeBounds.top}) to stack below status text (${statusBounds.bottom})",
+                rebakeBounds.top >= statusBounds.bottom,
             )
 
-            val linksetTitle = composeRule.onNodeWithText("Courtyard Stone Floor").getUnclippedBoundsInRoot()
-            val linksetEdit = composeRule.onNodeWithTag("pathfinding_linkset_edit_$floorId")
-            val _ = linksetEdit.performScrollTo().assertHeightIsAtLeast(48.dp)
-            val linksetEditBounds = linksetEdit.getUnclippedBoundsInRoot()
+            val linksetTitleBounds = composeRule.onNodeWithText("Courtyard Stone Floor")
+                .performScrollTo()
+                .getUnclippedBoundsInRoot()
+            val linksetEditBounds = composeRule.onNodeWithTag("pathfinding_linkset_edit_$floorId")
+                .performScrollTo()
+                .assertHeightIsAtLeast(48.dp)
+                .getUnclippedBoundsInRoot()
             assertTrue(
-                "Expected linkset edit button (${linksetEditBounds.top}) to stack below title (${linksetTitle.bottom})",
-                linksetEditBounds.top >= linksetTitle.bottom,
+                "Expected linkset type button (${linksetEditBounds.top}) to stack below title (${linksetTitleBounds.bottom})",
+                linksetEditBounds.top >= linksetTitleBounds.bottom,
             )
 
-            val terrainValues = composeRule.onNodeWithTag("pathfinding_terrain_walkability_values")
-            val _ = terrainValues.performScrollTo()
-            val terrainValuesBounds = terrainValues.getUnclippedBoundsInRoot()
+            val terrainValuesBounds = composeRule.onNodeWithTag("pathfinding_terrain_walkability_values")
+                .performScrollTo()
+                .getUnclippedBoundsInRoot()
             val terrainEditBtn = composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn")
             val _ = terrainEditBtn.performScrollTo().assertHeightIsAtLeast(48.dp)
             val terrainEditBounds = terrainEditBtn.getUnclippedBoundsInRoot()
             assertTrue(
-                "Expected terrain edit button (${terrainEditBounds.top}) to stack below values (${terrainValuesBounds.bottom})",
+                "Expected terrain Edit button (${terrainEditBounds.top}) to stack below values (${terrainValuesBounds.bottom})",
                 terrainEditBounds.top >= terrainValuesBounds.bottom,
             )
 
-            // Open terrain walkability dialog and confirm A/B/C/D stack into a single vertical column
+            // Open terrain walkability dialog and verify WalkabilityFieldsGrid collapses to one vertical column.
             val _ = terrainEditBtn.performClick()
             composeRule.waitForIdle()
 

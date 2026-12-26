@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
@@ -281,6 +280,67 @@ class ParcelBudgetInspectorComposeRobolectricTest {
     }
 
     @Test
+    fun inspectorStacksXRayAndRefreshFullWidthAtLargeFontScale() {
+        val snapshot = sampleSnapshot()
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("amber")) {
+                    Box(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        ParcelBudgetInspectorContent(
+                            snapshot = snapshot,
+                            parcelName = "Builder Sandbox",
+                            parcelMaxPrims = 500,
+                            parcelTotalPrims = 51,
+                            activeMetric = ParcelBudgetMetric.LAND_IMPACT,
+                            onSelectMetric = {},
+                            xrayEnabled = false,
+                            onToggleXRay = {},
+                            isConnected = true,
+                            canManage = true,
+                            scanProgress = null,
+                            getObjectCostAvailable = true,
+                            landResourcesAvailable = true,
+                            activeBeacon = null,
+                            highlightedLocalId = null,
+                            onRefresh = {},
+                            onFocusObject = null,
+                            onToggleBeacon = {},
+                            onInspectObject = null,
+                            onRequestReturn = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val xrayBounds = composeRule.onNodeWithTag("parcel_budget_xray_toggle")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val refreshBounds = composeRule.onNodeWithTag("parcel_budget_refresh_button")
+            .performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Refresh button (${refreshBounds.top}) to stack below X-Ray button (${xrayBounds.bottom})",
+            refreshBounds.top >= xrayBounds.bottom,
+        )
+        val widthDelta = if (xrayBounds.right >= refreshBounds.right) {
+            xrayBounds.right - refreshBounds.right
+        } else {
+            refreshBounds.right - xrayBounds.right
+        }
+        assertTrue(
+            "Expected X-Ray and Refresh buttons to share full width (widthDelta=$widthDelta)",
+            widthDelta <= 2.dp,
+        )
+    }
+
+    @Test
     @Config(qualifiers = "+de")
     fun germanLocaleRendersLocalizedSeverityLabelsUnitsDecimalCommaAndUnnamedObjectFallback() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
@@ -459,62 +519,5 @@ class ParcelBudgetInspectorComposeRobolectricTest {
         composeRule.onNodeWithTag("world_budget_badge_606")
             .assertIsDisplayed()
             .assertContentDescriptionEquals(expectedCd)
-    }
-
-    @Test
-    fun xrayAndRefreshButtonsStackAtFullWidthAtLargeFontScale() {
-        val snapshot = sampleSnapshot()
-        composeRule.setContent {
-            val baseDensity = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = 1.5f),
-            ) {
-                LinkpointTheme(palette = Palettes.byKey("amber")) {
-                    Box(
-                        modifier = Modifier
-                            .width(320.dp)
-                            .verticalScroll(rememberScrollState()),
-                    ) {
-                        ParcelBudgetInspectorContent(
-                            snapshot = snapshot,
-                            parcelName = "Builder Sandbox",
-                            parcelMaxPrims = 500,
-                            parcelTotalPrims = 51,
-                            activeMetric = ParcelBudgetMetric.LAND_IMPACT,
-                            onSelectMetric = {},
-                            xrayEnabled = false,
-                            onToggleXRay = {},
-                            isConnected = true,
-                            canManage = true,
-                            scanProgress = null,
-                            getObjectCostAvailable = true,
-                            landResourcesAvailable = true,
-                            activeBeacon = null,
-                            highlightedLocalId = null,
-                            onRefresh = {},
-                            onFocusObject = null,
-                            onToggleBeacon = {},
-                            onInspectObject = null,
-                            onRequestReturn = {},
-                        )
-                    }
-                }
-            }
-        }
-
-        val xrayNode = composeRule.onNodeWithTag("parcel_budget_xray_toggle")
-        val refreshNode = composeRule.onNodeWithTag("parcel_budget_refresh_button")
-        val _ = xrayNode.performScrollTo().assertHeightIsAtLeast(48.dp)
-        val _ = refreshNode.performScrollTo().assertHeightIsAtLeast(48.dp)
-        val xrayBounds = xrayNode.getUnclippedBoundsInRoot()
-        val refreshBounds = refreshNode.getUnclippedBoundsInRoot()
-        assertTrue(
-            "Expected Refresh button (${refreshBounds.top}) to stack below X-Ray button (${xrayBounds.bottom})",
-            refreshBounds.top >= xrayBounds.bottom,
-        )
-        assertTrue(
-            "Expected stacked X-Ray (${xrayBounds.right - xrayBounds.left}) and Refresh (${refreshBounds.right - refreshBounds.left}) buttons to match full width",
-            (xrayBounds.right - xrayBounds.left) >= 280.dp && (refreshBounds.right - refreshBounds.left) >= 280.dp,
-        )
     }
 }

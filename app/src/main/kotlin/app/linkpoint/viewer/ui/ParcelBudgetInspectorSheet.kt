@@ -686,22 +686,22 @@ internal fun ParcelBudgetInspectorContent(
         // 3D Budget X-Ray toggle + Refresh
         AdaptiveCompactActionRow(
             spacing = spacing,
-            primaryAction = { actionModifier ->
+            primaryAction = { buttonModifier ->
                 ThemedButton(
                     onClick = { onToggleXRay(!xrayEnabled) },
                     variant = if (xrayEnabled) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.OUTLINED,
                     checked = xrayEnabled,
-                    modifier = actionModifier.testTag("parcel_budget_xray_toggle"),
+                    modifier = buttonModifier.testTag("parcel_budget_xray_toggle"),
                 ) {
                     Text(stringResource(R.string.world_parcel_budget_xray_toggle))
                 }
             },
-            secondaryAction = { actionModifier ->
+            secondaryAction = { buttonModifier ->
                 ThemedButton(
                     onClick = onRefresh,
                     enabled = isConnected,
                     variant = ThemedButtonVariant.OUTLINED,
-                    modifier = actionModifier.testTag("parcel_budget_refresh_button"),
+                    modifier = buttonModifier.testTag("parcel_budget_refresh_button"),
                 ) {
                     Text(stringResource(R.string.world_parcel_budget_refresh))
                 }

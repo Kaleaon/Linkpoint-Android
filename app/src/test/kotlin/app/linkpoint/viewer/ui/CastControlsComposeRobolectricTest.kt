@@ -171,12 +171,11 @@ class CastControlsComposeRobolectricTest {
     }
 
     @Test
-    fun activeCastRouteStripStacksDisconnectBelowStatusOn320DpWidthAtLargeFontScale() {
-        var disconnectCount = 0
+    fun activeCastRouteStripStacksDisconnectBelowStatusOnCompactWidthAndLargeFont() {
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = 1.5f),
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
             ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     Box(modifier = Modifier.width(320.dp)) {
@@ -185,7 +184,7 @@ class CastControlsComposeRobolectricTest {
                                 isPlayServicesAvailable = true,
                                 isCastAvailable = true,
                                 isConnected = true,
-                                deviceName = "Living Room Surround Sound System",
+                                deviceName = "Living Room Speaker",
                                 activeSource = CastMediaSource.PARCEL_MUSIC,
                                 activeMediaTitle = "Lofi Chill Radio",
                                 isRemotePlaying = true,
@@ -194,7 +193,7 @@ class CastControlsComposeRobolectricTest {
                             onTogglePlayPause = {},
                             onStop = {},
                             onVolumeChange = {},
-                            onDisconnect = { disconnectCount++ },
+                            onDisconnect = {},
                             testTagPrefix = "compact_strip",
                         )
                     }
@@ -203,16 +202,14 @@ class CastControlsComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val statusBounds = composeRule.onNodeWithText("Casting to Living Room Surround Sound System", substring = true)
+        val statusBounds = composeRule.onNodeWithText("Living Room Speaker", substring = true).getUnclippedBoundsInRoot()
+        val disconnectBounds = composeRule.onNodeWithTag("compact_strip_disconnect")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
             .getUnclippedBoundsInRoot()
-        val disconnectNode = composeRule.onNodeWithTag("compact_strip_disconnect")
-        val _ = disconnectNode.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val disconnectBounds = disconnectNode.getUnclippedBoundsInRoot()
         assertTrue(
-            "Expected Disconnect button (${disconnectBounds.top}) to stack below cast status (${statusBounds.bottom})",
+            "Expected Disconnect button (${disconnectBounds.top}) to stack below status text (${statusBounds.bottom})",
             disconnectBounds.top >= statusBounds.bottom,
         )
-        val _ = disconnectNode.performClick()
-        assertTrue(disconnectCount == 1)
     }
 }

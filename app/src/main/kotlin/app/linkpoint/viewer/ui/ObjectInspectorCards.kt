@@ -287,20 +287,17 @@ internal fun ObjectInspectorCategorizedGrid(
         )
     }
 
+    val windowLayoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
+    val effectiveFontScale = currentEffectiveFontScale()
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
             .testTag("world_object_details_section"),
     ) {
-        val windowLayoutClass = LocalWindowLayoutClass.current
-        val splitSelection = LocalNonWorldSplitSelection.current
-        val effectiveFontScale = currentEffectiveFontScale()
         val useTwoColumns = !compactSingleColumn &&
-            effectiveFontScale < LARGE_FONT_COLLAPSE_SCALE_THRESHOLD &&
-            windowLayoutClass.canUseInternalTwoPaneSplitInPane(
-                containerWidthDp = maxWidth,
-                splitSelection = splitSelection,
-            )
+            windowLayoutClass.canUseInternalTwoPaneSplitInPane(maxWidth, splitSelection) &&
+            effectiveFontScale < LARGE_FONT_COLLAPSE_SCALE_THRESHOLD
         if (useTwoColumns) {
             Column(
                 modifier = Modifier

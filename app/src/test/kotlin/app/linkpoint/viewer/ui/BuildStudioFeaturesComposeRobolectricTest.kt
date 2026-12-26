@@ -497,11 +497,11 @@ class BuildStudioFeaturesComposeRobolectricTest {
     }
 
     @Test
-    fun numericFieldRowsAndReflectionProbeNearClipStackVerticallyAtLargeFontScale() {
+    fun numericFieldRowsAndReflectionProbeNearClipStackAtLargeFontScale() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val objId = UUID.randomUUID()
         val selected = SimObject(
-            localId = 78L,
+            localId = 89L,
             fullId = objId,
             hasFlexible = true,
             flexible = FlexibleParams(),
@@ -523,7 +523,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
         composeRule.setContent {
             val baseDensity = LocalDensity.current
             CompositionLocalProvider(
-                LocalDensity provides Density(baseDensity.density, fontScale = 1.5f),
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
             ) {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
                     Box(

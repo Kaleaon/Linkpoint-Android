@@ -4122,7 +4122,7 @@ class Prefs(
         if (safeScope.isEmpty()) return
         val key = "$KEY_CONTACT_SETS_V1_PREFIX$safeScope"
         sp.edit {
-            if (state.sets.isEmpty() && state.aliases.isEmpty()) {
+            if (state.isEmpty) {
                 remove(key)
             } else {
                 putString(key, ContactSets.encode(state))

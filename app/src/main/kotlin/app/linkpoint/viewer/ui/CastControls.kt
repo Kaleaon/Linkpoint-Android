@@ -117,7 +117,6 @@ internal fun ActiveCastRouteStrip(
         ) {
             AdaptiveCompactEntityHeader(
                 horizontalSpacing = density.listSpacing,
-                verticalSpacing = density.compactSpacing,
                 leading = {
                     Icon(
                         imageVector = if (isVideoCast) {
