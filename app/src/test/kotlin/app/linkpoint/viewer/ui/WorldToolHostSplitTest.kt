@@ -72,6 +72,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.PLACES,
             ActiveWorldTool.ANIMATION_EXPLORER,
             ActiveWorldTool.BUILD_STUDIO,
+            ActiveWorldTool.TERRAIN_SCULPT,
             ActiveWorldTool.SCRIPT_DEBUG,
         )
         val modalTools = setOf(
@@ -85,6 +86,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.TARGET_PICKER,
             ActiveWorldTool.COMMAND_PALETTE,
             ActiveWorldTool.LSL_BRIDGE,
+            ActiveWorldTool.PARCEL_BUDGET,
         )
 
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)

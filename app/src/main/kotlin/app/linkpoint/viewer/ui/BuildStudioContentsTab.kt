@@ -245,7 +245,7 @@ internal fun BuildStudioContentsTab(
             Icon(
                 LinkpointIcons.Action.Add,
                 contentDescription = null,
-                modifier = Modifier.padding(end = 6.dp),
+                modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
             )
             Text(stringResource(R.string.world_build_studio_new_script))
         }
@@ -258,7 +258,7 @@ internal fun BuildStudioContentsTab(
             Icon(
                 LinkpointIcons.Inventory.Object,
                 contentDescription = null,
-                modifier = Modifier.padding(end = 6.dp),
+                modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
             )
             Text(stringResource(R.string.world_build_studio_add_item))
         }
@@ -1505,6 +1505,7 @@ private fun PermissionBitBadge(
             ),
             color = fg,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

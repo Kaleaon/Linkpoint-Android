@@ -1543,18 +1543,11 @@ internal class ViewerSessionGroupNotecardHandler(
     fun expandAttachmentItemIds(itemIds: Set<UUID>): Set<UUID> {
         with(session) {
             if (itemIds.isEmpty()) return emptySet()
-            val out = LinkedHashSet<UUID>(itemIds)
-            val cofId = currentOutfitFolderId() ?: return out
-            for (entry in _inventory.value.items[cofId].orEmpty()) {
-                if (entry.id in itemIds) {
-                    if (entry.assetType == AT_LINK && entry.assetId != null) {
-                        out += entry.assetId
-                    }
-                } else if (entry.assetType == AT_LINK && entry.assetId in itemIds) {
-                    out += entry.id
-                }
+            val cofId = currentOutfitFolderId() ?: return LinkedHashSet(itemIds)
+            val cofLinks = _inventory.value.items[cofId].orEmpty().map { entry ->
+                entry.id to entry.assetId.takeIf { entry.assetType == AT_LINK }
             }
-            return out
+            return expandAttachmentItemIdsWithCofLinks(itemIds, cofLinks)
         }
     }
 

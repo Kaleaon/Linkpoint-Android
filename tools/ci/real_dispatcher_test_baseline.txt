@@ -56,7 +56,6 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/RenderBackendCapabilitiesTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/ui/RlvaUiGatesTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/ui/VideoOverlayCacheResetComposeRobolectricTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldActionSheetUnpackRobolectricTest.kt 1
-app/src/test/kotlin/app/linkpoint/viewer/ui/WorldChatBarTest.kt 2
 app/src/test/kotlin/app/linkpoint/viewer/ui/WorldQuickTouchSitTest.kt 1
 app/src/test/kotlin/app/linkpoint/viewer/world/ViewportVideoRecorderTest.kt 1
 core/src/test/kotlin/app/linkpoint/core/AbuseReportTest.kt 3

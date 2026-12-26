@@ -1308,14 +1308,6 @@ internal fun dispatchChatOrSlashCommandResult(
 }
 
 /**
- * A single auto-fading nearby local chat line queued for the collapsed `WorldChatBar` overlay.
- */
-internal data class NearbyChatToastItem(
-    val entry: ChatEntry,
-    val expiresAtMs: Long,
-)
-
-/**
  * Pure, JVM-testable queue for transient nearby local chat overlay pills above the collapsed
  * [WorldChatBar]. Suppresses pre-existing scrollback loaded before mount, filters outgoing
  * and muted lines, caps visible items to [maxVisible] (default 3), and auto-expires each line
@@ -2355,7 +2347,7 @@ fun WorldChatBar(
                 var lastChatBarLayoutMode by remember { mutableIntStateOf(-1) }
                 var restoreFocusAfterLayoutChange by remember { mutableStateOf(false) }
 
-                val chatInputRow: @Composable (Modifier, Boolean) -> Unit = { rowModifier, isCompact ->
+                val chatInputRow: @Composable (Modifier, Boolean, Boolean) -> Unit = { rowModifier, isCompact, showChannelBadge ->
                     Row(
                         modifier = rowModifier
                             .defaultMinSize(minHeight = resolvedTargetSize)
@@ -2366,7 +2358,7 @@ fun WorldChatBar(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
-                        if (!isCompact) {
+                        if (!isCompact && showChannelBadge) {
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = MaterialTheme.shapes.extraSmall,
@@ -2477,6 +2469,7 @@ fun WorldChatBar(
                 }
 
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val barMaxWidth = maxWidth
                     val density = LocalDensity.current
                     val textMeasurer = rememberTextMeasurer()
                     val baseTextStyle = LocalTextStyle.current
@@ -2712,7 +2705,7 @@ fun WorldChatBar(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(rowSpacing),
                                 ) {
-                                    chatInputRow(Modifier.weight(1f), true)
+                                    chatInputRow(Modifier.weight(1f), true, true)
                                     WorldChatSendButton(
                                         targetSize = resolvedTargetSize,
                                         canSend = canSend,
@@ -2773,7 +2766,7 @@ fun WorldChatBar(
                                         }
                                     }
                                 }
-                                chatInputRow(Modifier.weight(1f), true)
+                                chatInputRow(Modifier.weight(1f), true, true)
                                 WorldChatTrailingActions(
                                     compactLayout = true,
                                     targetSize = resolvedTargetSize,
@@ -2860,7 +2853,9 @@ fun WorldChatBar(
                                 }
                             }
 
-                            chatInputRow(Modifier.weight(1f), false)
+                            // Below 680dp the channel badge yields so the input keeps >=160dp;
+                            // channel stays in placeholder/content description/range semantics.
+                            chatInputRow(Modifier.weight(1f), false, barMaxWidth >= 680.dp)
 
                             WorldChatTrailingActions(
                                 compactLayout = false,
@@ -3322,7 +3317,7 @@ internal fun formatNearbyChatToastPreview(
 }
 
 @Composable
-private fun NearbyChatOverlayStrip(
+internal fun NearbyChatOverlayStrip(
     toasts: List<NearbyChatToastItem>,
     translationStates: Map<Long, MessageTranslationState>,
     privacyShieldActive: Boolean,
@@ -3800,23 +3795,4 @@ private fun WorldChatMiniFeed(
             }
         }
     }
-}
-
-@Composable
-internal fun NearbyChatOverlayStripForTest(
-    toasts: List<NearbyChatToastItem>,
-    translationStates: Map<Long, MessageTranslationState>,
-    privacyShieldActive: Boolean,
-    shape: Shape,
-    onTapToast: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    NearbyChatOverlayStrip(
-        toasts = toasts,
-        translationStates = translationStates,
-        privacyShieldActive = privacyShieldActive,
-        shape = shape,
-        onTapToast = onTapToast,
-        modifier = modifier,
-    )
 }

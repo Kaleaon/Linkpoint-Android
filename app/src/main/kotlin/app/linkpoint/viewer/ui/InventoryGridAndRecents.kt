@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.layout.Arrangement
@@ -289,7 +288,7 @@ internal fun FolderGridCard(
         else -> null
     }
     val cardBorder = if (isPipBoyFocused) {
-        BorderStroke(width = 2.dp, color = cs.primary)
+        LocalLinkpointLook.current.borderStroke(color = cs.primary, width = 2.dp)
     } else {
         null
     }
@@ -342,15 +341,18 @@ internal fun FolderGridCard(
                     },
                     contentColor = if (isPipBoy) cs.primary else cs.onPrimaryContainer,
                     borderColor = contrastTokens?.badgeBorder,
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.compactSpacing,
+                        vertical = 2.dp,
+                    ),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
+                        .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag("inventory_suitcase_badge_${folder.id}"),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
                     ) {
                         Icon(
                             imageVector = LinkpointIcons.Inventory.Package,
@@ -372,7 +374,7 @@ internal fun FolderGridCard(
             Modifier
                 .fillMaxWidth()
                 .background(cs.primary)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp)
                 .testTag("inventory_pipboy_focused_grid_card")
         } else {
             Modifier.fillMaxWidth()
@@ -506,7 +508,7 @@ internal fun ItemGridCard(
         else -> null
     }
     val cardBorder = if (isPipBoyFocused) {
-        BorderStroke(width = 2.dp, color = cs.primary)
+        LocalLinkpointLook.current.borderStroke(color = cs.primary, width = 2.dp)
     } else {
         null
     }
@@ -565,7 +567,7 @@ internal fun ItemGridCard(
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(4.dp)
+                        .padding(LocalLinkpointDensity.current.microSpacing)
                         .testTag(badgeTag),
                 ) {
                     Text(

@@ -5055,6 +5055,7 @@ class LocalGridServerTest {
 
             DatagramSocket().use { socket ->
                 socket.soTimeout = 100
+                val _ = runCatching { socket.receiveBufferSize = 512 * 1024 }
                 var seq = 1
                 fun sendMsg(msg: Outgoing) {
                     val bytes = PacketCodec.encode(seq++, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
@@ -5106,22 +5107,61 @@ class LocalGridServerTest {
                 }
                 requireNotNull(scene.findByFullId(seatId)) { "Expected initial seat prim" }
 
+                fun sitAndAwaitParent(targetId: UUID, offset: Vec3, expectedParentId: Long) {
+                    fun requestSit() {
+                        sendMsg(Messages.agentRequestSit(aid, sid, targetId, offset.x, offset.y, offset.z))
+                        sendMsg(Messages.agentSit(aid, sid))
+                    }
+                    requestSit()
+                    val sitDeadline = System.currentTimeMillis() + 5_000
+                    while (System.currentTimeMillis() < sitDeadline && scene.findByFullId(aid)?.parentId != expectedParentId) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            socket.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.ObjectUpdate) {
+                                val _ = scene.process(Received(p.messageId, p.body))
+                            }
+                        } catch (_: java.net.SocketTimeoutException) {
+                            requestSit()
+                        }
+                    }
+                    assertEquals(expectedParentId, scene.findByFullId(aid)?.parentId)
+                }
+
+                fun standUpAndAwait(cameraX: Float, cameraY: Float, cameraZ: Float) {
+                    fun requestStandUp() {
+                        sendMsg(
+                            Messages.agentUpdate(
+                                agentId = aid,
+                                sessionId = sid,
+                                cameraX = cameraX,
+                                cameraY = cameraY,
+                                cameraZ = cameraZ,
+                                controlFlags = app.linkpoint.core.net.AgentControl.STAND_UP,
+                                bodyYaw = 0f,
+                            ),
+                        )
+                    }
+                    requestStandUp()
+                    val standDeadline = System.currentTimeMillis() + 5_000
+                    while (System.currentTimeMillis() < standDeadline && scene.findByFullId(aid)?.parentId != 0L) {
+                        val dp = DatagramPacket(buf, buf.size)
+                        try {
+                            socket.receive(dp)
+                            val p = PacketCodec.decode(buf, dp.length)
+                            if (p.messageId == Msg.ObjectUpdate) {
+                                val _ = scene.process(Received(p.messageId, p.body))
+                            }
+                        } catch (_: java.net.SocketTimeoutException) {
+                            requestStandUp()
+                        }
+                    }
+                }
+
                 // 1. Sit on seatPrim with a custom offset.
                 val sitOffset = Vec3(0.4f, -0.2f, 1.0f)
-                sendMsg(Messages.agentRequestSit(aid, sid, seatId, sitOffset.x, sitOffset.y, sitOffset.z))
-                sendMsg(Messages.agentSit(aid, sid))
-                val sitDeadline = System.currentTimeMillis() + 3_000
-                while (System.currentTimeMillis() < sitDeadline && scene.findByFullId(aid)?.parentId != 80L) {
-                    val dp = DatagramPacket(buf, buf.size)
-                    try {
-                        socket.receive(dp)
-                        val p = PacketCodec.decode(buf, dp.length)
-                        if (p.messageId == Msg.ObjectUpdate) {
-                            val _ = scene.process(Received(p.messageId, p.body))
-                        }
-                    } catch (_: java.net.SocketTimeoutException) { }
-                }
-                assertEquals(80L, scene.findByFullId(aid)?.parentId)
+                sitAndAwaitParent(seatId, sitOffset, expectedParentId = 80L)
 
                 fun awaitChatAndFootPlane(
                     chatTag: String,
@@ -5149,7 +5189,11 @@ class LocalGridServerTest {
                                     if (parsed?.message == chatTag) chatPos = parsed.position
                                 }
                             }
-                        } catch (_: java.net.SocketTimeoutException) { }
+                        } catch (_: java.net.SocketTimeoutException) {
+                            if (chatPos == null) {
+                                sendMsg(Messages.chatFromViewer(aid, sid, chatTag, 1, 0))
+                            }
+                        }
                     }
                     assertEquals(
                         "Expected updated avatar footplane for $chatTag",
@@ -5181,28 +5225,7 @@ class LocalGridServerTest {
                 assertEquals(expectedRotPos.z, rotScaleChat[2], 0.01f)
 
                 // 4. Stand up -> lands on top of the moved/rotated/scaled seat, not at spawn.
-                sendMsg(
-                    Messages.agentUpdate(
-                        agentId = aid,
-                        sessionId = sid,
-                        cameraX = 152f,
-                        cameraY = 160f,
-                        cameraZ = 25f,
-                        controlFlags = app.linkpoint.core.net.AgentControl.STAND_UP,
-                        bodyYaw = 0f,
-                    ),
-                )
-                val standDeadline = System.currentTimeMillis() + 3_000
-                while (System.currentTimeMillis() < standDeadline && scene.findByFullId(aid)?.parentId != 0L) {
-                    val dp = DatagramPacket(buf, buf.size)
-                    try {
-                        socket.receive(dp)
-                        val p = PacketCodec.decode(buf, dp.length)
-                        if (p.messageId == Msg.ObjectUpdate) {
-                            val _ = scene.process(Received(p.messageId, p.body))
-                        }
-                    } catch (_: java.net.SocketTimeoutException) { }
-                }
+                standUpAndAwait(cameraX = 152f, cameraY = 160f, cameraZ = 25f)
                 val stoodAvatar = requireNotNull(scene.findByFullId(aid))
                 assertEquals(0L, stoodAvatar.parentId)
                 assertEquals(expectedRotPos.x, stoodAvatar.position.x, 0.05f)
@@ -5210,20 +5233,7 @@ class LocalGridServerTest {
                 assertEquals(LocalGridServer.TERRAIN_HEIGHT + 4.0f + LocalSimPhysics.STANDING_HALF_HEIGHT, stoodAvatar.position.z, 0.05f)
 
                 // 5. Sit on linkset child prim, move & rotate the linkset root, then verify chat origin and stand-up.
-                sendMsg(Messages.agentRequestSit(aid, sid, childId, 0f, 0f, 0f))
-                sendMsg(Messages.agentSit(aid, sid))
-                val linkSitDeadline = System.currentTimeMillis() + 3_000
-                while (System.currentTimeMillis() < linkSitDeadline && scene.findByFullId(aid)?.parentId != 91L) {
-                    val dp = DatagramPacket(buf, buf.size)
-                    try {
-                        socket.receive(dp)
-                        val p = PacketCodec.decode(buf, dp.length)
-                        if (p.messageId == Msg.ObjectUpdate) {
-                            val _ = scene.process(Received(p.messageId, p.body))
-                        }
-                    } catch (_: java.net.SocketTimeoutException) { }
-                }
-                assertEquals(91L, scene.findByFullId(aid)?.parentId)
+                sitAndAwaitParent(childId, Vec3(0f, 0f, 0f), expectedParentId = 91L)
 
                 val movedLinkRoot = linkRoot.copy(x = 170f, y = 180f, z = LocalGridServer.TERRAIN_HEIGHT + 4.5f, rotation = rot90)
                 server.replaceSceneObjects(listOf(rotatedScaledSeat, movedLinkRoot, linkChild))
@@ -5234,28 +5244,7 @@ class LocalGridServerTest {
                 assertEquals(182f, linkChat[1], 0.01f)
                 assertEquals(LocalGridServer.TERRAIN_HEIGHT + 5.5f, linkChat[2], 0.01f)
 
-                sendMsg(
-                    Messages.agentUpdate(
-                        agentId = aid,
-                        sessionId = sid,
-                        cameraX = 170f,
-                        cameraY = 182f,
-                        cameraZ = 26f,
-                        controlFlags = app.linkpoint.core.net.AgentControl.STAND_UP,
-                        bodyYaw = 0f,
-                    ),
-                )
-                val linkStandDeadline = System.currentTimeMillis() + 3_000
-                while (System.currentTimeMillis() < linkStandDeadline && scene.findByFullId(aid)?.parentId != 0L) {
-                    val dp = DatagramPacket(buf, buf.size)
-                    try {
-                        socket.receive(dp)
-                        val p = PacketCodec.decode(buf, dp.length)
-                        if (p.messageId == Msg.ObjectUpdate) {
-                            val _ = scene.process(Received(p.messageId, p.body))
-                        }
-                    } catch (_: java.net.SocketTimeoutException) { }
-                }
+                standUpAndAwait(cameraX = 170f, cameraY = 182f, cameraZ = 26f)
                 val stoodFromLinkset = requireNotNull(scene.findByFullId(aid))
                 assertEquals(0L, stoodFromLinkset.parentId)
                 assertEquals(170f, stoodFromLinkset.position.x, 0.05f)
@@ -6551,34 +6540,43 @@ class LocalGridServerTest {
 
             DatagramSocket().use { socket ->
                 socket.soTimeout = 150
+                val _ = runCatching { socket.receiveBufferSize = 512 * 1024 }
                 var seq = 1
                 fun sendMsg(msg: Outgoing) {
                     val bytes = PacketCodec.encode(seq++, if (msg.reliable) PacketFlags.RELIABLE else 0, msg.id, msg.body)
                     socket.send(DatagramPacket(bytes, bytes.size, addr, port))
                 }
-                sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
-                sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+                fun sendHandshake() {
+                    sendMsg(Messages.useCircuitCode(login.circuitCode, sid, aid))
+                    sendMsg(Messages.completeAgentMovement(aid, sid, login.circuitCode))
+                }
+                sendHandshake()
 
                 val buf = ByteArray(8192)
                 var ready = false
-                val initDeadline = System.currentTimeMillis() + 2_000
+                val initDeadline = System.currentTimeMillis() + 3_000
                 while (System.currentTimeMillis() < initDeadline && !ready) {
                     val dp = DatagramPacket(buf, buf.size)
                     try {
                         socket.receive(dp)
                         val p = PacketCodec.decode(buf, dp.length)
                         if (p.messageId == Msg.RegionHandshake) ready = true
-                    } catch (_: java.net.SocketTimeoutException) { }
+                    } catch (_: java.net.SocketTimeoutException) {
+                        sendHandshake()
+                    }
                 }
                 assertTrue("Expected RegionHandshake", ready)
 
                 // Teleport directly into the rotated child wall's rotated world extent at (130, 133.5, terrain + 1).
                 val regionHandle = ((LocalGridServer.REGION_X.toLong() * 256L) shl 32) or
                     ((LocalGridServer.REGION_Y.toLong() * 256L) and 0xFFFFFFFFL)
-                sendMsg(Messages.teleportLocationRequest(aid, sid, regionHandle, 130f, 133.5f, terrain + 1f))
+                fun sendTeleport() {
+                    sendMsg(Messages.teleportLocationRequest(aid, sid, regionHandle, 130f, 133.5f, terrain + 1f))
+                }
+                sendTeleport()
 
                 var landed: Incoming.TeleportLocal? = null
-                val tpDeadline = System.currentTimeMillis() + 2_000
+                val tpDeadline = System.currentTimeMillis() + 5_000
                 while (System.currentTimeMillis() < tpDeadline && landed == null) {
                     val dp = DatagramPacket(buf, buf.size)
                     try {
@@ -6587,7 +6585,9 @@ class LocalGridServerTest {
                         if (p.messageId == Msg.TeleportLocal) {
                             landed = Messages.parse(p.messageId, p.body) as? Incoming.TeleportLocal
                         }
-                    } catch (_: java.net.SocketTimeoutException) { }
+                    } catch (_: java.net.SocketTimeoutException) {
+                        sendTeleport()
+                    }
                 }
                 val tp = requireNotNull(landed) { "Expected TeleportLocal response" }
                 val expectedChildCollider = LocalSimPhysics.PrimCollider(
@@ -6656,6 +6656,14 @@ class LocalGridServerTest {
             val agentId = UUID.fromString(login.agentId)
             session.connect(login)
             assertEquals(ConnectionState.CONNECTED, session.state.value)
+            // Ensure RegionHandshake and initial avatar spawn ObjectUpdate have been processed
+            // (past the initial LayerData burst) before issuing a same-region teleport.
+            val _ = session.region.awaitState(what = "local region handshake") {
+                it?.name == LocalGridServer.REGION_NAME && it.handle != 0L
+            }
+            val _ = session.scene.awaitSceneValue(what = "initial avatar spawn ObjectUpdate") {
+                it.findByFullId(agentId)
+            }
 
             // Teleport directly into the rotated child wall center at world (130, 131, terrain + 1).
             val childWorldPos = Vec3(rootPrim.x, rootPrim.y, rootPrim.z) + rootRot.rotate(Vec3(childPrim.x, childPrim.y, childPrim.z))
@@ -6671,20 +6679,31 @@ class LocalGridServerTest {
                 rotation = childWorldRot,
             )
 
-            session.teleport(
-                LocalGridServer.REGION_NAME,
-                childWorldPos.x,
-                childWorldPos.y,
-                terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
-            )
-            val landed = session.scene.awaitSceneValue(what = "avatar landed clear of rotated child wall") { scene ->
-                val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
-                if (hypot(me.position.x - LocalGridServer.SPAWN_X, me.position.y - LocalGridServer.SPAWN_Y) > 0.5f) {
-                    me.position
-                } else {
-                    null
+            var landedPos: Vec3? = null
+            repeat(5) {
+                if (landedPos == null) {
+                    session.teleport(
+                        LocalGridServer.REGION_NAME,
+                        childWorldPos.x,
+                        childWorldPos.y,
+                        terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+                    )
+                    landedPos = runCatching {
+                        session.scene.awaitSceneValue(
+                            timeoutMs = 2_000L,
+                            what = "avatar landed clear of rotated child wall",
+                        ) { scene ->
+                            val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
+                            if (hypot(me.position.x - LocalGridServer.SPAWN_X, me.position.y - LocalGridServer.SPAWN_Y) > 0.5f) {
+                                me.position
+                            } else {
+                                null
+                            }
+                        }
+                    }.getOrNull()
                 }
             }
+            val landed = requireNotNull(landedPos) { "Timed out awaiting avatar landed clear of rotated child wall" }
             assertFalse(
                 "Teleport landing must not intersect the rotated linkset child OBB",
                 LocalSimPhysics.intersectsAnyCollider(

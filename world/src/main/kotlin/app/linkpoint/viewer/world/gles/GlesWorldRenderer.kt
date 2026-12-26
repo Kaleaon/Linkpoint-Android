@@ -660,6 +660,8 @@ class GlesWorldRenderer(
 
     override fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = gizmoController.onStylusHover(action, xPx, yPx)
 
+    override fun triggerTerrainReticleAction(sampleOverride: Boolean?): Boolean = gizmoController.triggerTerrainReticleAction(sampleOverride)
+
     override var showHoverTextLabels: Boolean
         get() = projectedLabels.showHoverTextLabels
         set(value) {

@@ -10,11 +10,10 @@ import app.linkpoint.core.scene.VisualParams
  * hover-height clamping and self bounding-size resolution. Behaviour is unchanged;
  * the handler still owns session state (local override, scene lookup) and delegates
  * the arithmetic/selection here so it can be unit-tested without a session.
+ *
+ * Clamp a raw hover height to the supported range; non-finite input reads as no hover.
  */
-
-/** Clamp a raw hover height to the supported range; non-finite input reads as no hover. */
-internal fun clampAvatarHoverZ(raw: Float): Float =
-    if (raw.isFinite()) raw.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
+internal fun clampAvatarHoverZ(raw: Float): Float = if (raw.isFinite()) raw.coerceIn(MIN_HOVER_HEIGHT, MAX_HOVER_HEIGHT) else 0f
 
 /**
  * Resolve the self avatar's bounding size: computed from [visualParams] when present,

@@ -5,6 +5,7 @@ import app.linkpoint.core.CrowdDietDetachTarget
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.TryOnBlockedSlot
 import app.linkpoint.core.TryOnOutfitSnapshot
+import app.linkpoint.core.TryOnRevertFailureReason
 import app.linkpoint.core.TryOnRevertResult
 import app.linkpoint.core.model.AttachmentResourcesReport
 import app.linkpoint.core.model.AttachmentScriptEntry
@@ -327,5 +328,50 @@ class CrowdDietControllerTest {
             "Crowd Diet shedding must complete before teleport executes: $events",
             shedIndex < teleportIndex,
         )
+    }
+
+    @Test
+    fun plannerLeavesUnnamedAttachmentWithoutPointLabelBlankAndDisconnectedRestoreUsesTypedReason() = runTest {
+        val unnamedId = UUID.fromString("11111111-0000-4000-8000-000000000099")
+        val report = AvatarComplexityReport(
+            avatarId = UUID.fromString("00000000-0000-4000-8000-000000000001"),
+            localId = 100L,
+            score = 120_000,
+            attachmentCount = 1,
+            triangleEstimate = 50_000,
+            isJellyDoll = false,
+            attachments = listOf(
+                AttachmentComplexity(
+                    localId = 9L,
+                    fullId = unnamedId,
+                    attachItemId = unnamedId,
+                    attachmentPoint = 0,
+                    displayName = "   ",
+                    score = 50_000,
+                    triangleEstimate = 40_000,
+                    isMesh = true,
+                ),
+            ),
+        )
+
+        val plan = CrowdDietPlanner.buildPlan(
+            preset = CrowdDietPreset.UNDER_80K_ARC,
+            complexityReport = report,
+            scriptReport = null,
+        )
+        assertEquals(1, plan.candidatesToShed.size)
+        assertEquals("", plan.candidatesToShed.single().name)
+
+        val gateway = FakeCrowdDietGateway()
+        val controller = CrowdDietController(gateway)
+        val started = controller.startCrowdDiet(CrowdDietPreset.UNDER_80K_ARC, report, null)
+        assertTrue(started.started)
+        assertEquals("", controller.state.value.shedItems.single().name)
+
+        gateway.connected = false
+        val restoreResult = controller.restoreOutfit()
+        assertEquals(TryOnRevertFailureReason.NOT_CONNECTED, restoreResult.failureReason)
+        assertNull(restoreResult.failureMessage)
+        assertFalse(restoreResult.isFullRevert)
     }
 }
