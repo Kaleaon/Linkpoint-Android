@@ -834,10 +834,10 @@ private fun clampHighContrastSurface(
 ): Color {
     if (!highContrast) return surface
     val anchor = if (effectiveLight) Color.Black else Color.White
-    return if (ColorContrast.contrastRatio(anchor, surface) >= HIGH_CONTRAST_TEXT_FLOOR) {
+    return if (ColorContrast.contrastRatio(anchor, surface) >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT) {
         surface
     } else {
-        ColorContrast.ensureMinContrast(surface, anchor, HIGH_CONTRAST_TEXT_FLOOR)
+        ColorContrast.ensureMinContrast(surface, anchor, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
     }
 }
 
@@ -1017,9 +1017,6 @@ private fun resolveThemeSurfaces(
     )
 }
 
-private const val HIGH_CONTRAST_TEXT_FLOOR = 7.0
-private const val HIGH_CONTRAST_CHROME_FLOOR = 4.5
-
 /**
  * Pure, unit-testable Material 3 [ColorScheme] builder for any [PaletteDef] × [LayoutPack] pair.
  *
@@ -1040,8 +1037,8 @@ fun buildLinkpointColorScheme(
     val rawInk = surfaces.rawInk
     val rawInk2 = surfaces.rawInk2
     val textSurfaces = surfaces.textSurfaces
-    val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
-    val panelChromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else 3.15
+    val textFloor = ColorContrast.textFloor(highContrast)
+    val panelChromeFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else 3.15
 
     val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, textFloor)
     val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, textFloor)
@@ -1183,9 +1180,8 @@ fun buildLinkpointExtraColors(
     val rawInk2 = surfaces.rawInk2
     val panelSurfaces = surfaces.panelSurfaces
     val textSurfaces = surfaces.textSurfaces
-    val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
-    val chromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
-    val panelChromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else 3.15
+    val textFloor = ColorContrast.textFloor(highContrast)
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
 
     val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, textFloor)
     val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, textFloor)
@@ -1200,18 +1196,8 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
     val info = ColorContrast.ensureMinContrastAgainstAll(palette.color("info"), textSurfaces, textFloor)
-    val clampedBadge = ColorContrast.ensureMinContrastAgainstAll(palette.color("bdg"), panelSurfaces, chromeFloor)
-    val badge = if (
-        highContrast &&
-        maxOf(
-            ColorContrast.contrastRatio(Color.White, clampedBadge),
-            ColorContrast.contrastRatio(Color.Black, clampedBadge),
-        ) < textFloor
-    ) {
-        ColorContrast.ensureMinContrastAgainstAll(clampedBadge, panelSurfaces, textFloor)
-    } else {
-        clampedBadge
-    }
+    val badgeFloor = if (highContrast) textFloor else chromeFloor
+    val badge = ColorContrast.ensureMinContrastAgainstAll(palette.color("bdg"), panelSurfaces, badgeFloor)
     val onBadge = ColorContrast.bestOnColor(badge, palette.color("onbdg"), ink, textFloor)
     val onOk = ColorContrast.bestOnColor(ok, palette.optionalColor("onok") ?: bg, ink, textFloor)
     val onWarn = ColorContrast.bestOnColor(warn, palette.optionalColor("onwarn") ?: bg, ink, textFloor)
@@ -1233,6 +1219,7 @@ fun buildLinkpointExtraColors(
         ColorContrast.blend(ink, Color.White, 0.65f)
     }
 
+    val panelChromeFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else 3.15
     val pri = ColorContrast.ensureMinContrastAgainstAll(
         resolveRawPrimary(palette, forceVoid, rawInk),
         textSurfaces,
@@ -1448,8 +1435,8 @@ fun buildLinkpointColorScheme(
     val rawInk = surfaces.rawInk
     val rawInk2 = surfaces.rawInk2
     val textSurfaces = surfaces.textSurfaces
-    val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
-    val panelChromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else 3.15
+    val textFloor = ColorContrast.textFloor(highContrast)
+    val panelChromeFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else 3.15
 
     val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, textFloor)
     val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, textFloor)
@@ -1666,9 +1653,8 @@ fun buildLinkpointExtraColors(
     val rawInk2 = surfaces.rawInk2
     val panelSurfaces = surfaces.panelSurfaces
     val textSurfaces = surfaces.textSurfaces
-    val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else ColorContrast.WCAG_AA_TEXT
-    val chromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else ColorContrast.WCAG_AA_CHROME
-    val panelChromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else 3.15
+    val textFloor = ColorContrast.textFloor(highContrast)
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
 
     val ink = ColorContrast.ensureMinContrastAgainstAll(rawInk, textSurfaces, textFloor)
     val ink2 = ColorContrast.ensureMinContrastAgainstAll(rawInk2, textSurfaces, textFloor)
@@ -1709,22 +1695,12 @@ fun buildLinkpointExtraColors(
         textSurfaces,
         textFloor,
     )
-    val clampedBadge = ColorContrast.ensureMinContrastAgainstAll(
+    val badgeFloor = if (highContrast) textFloor else chromeFloor
+    val badge = ColorContrast.ensureMinContrastAgainstAll(
         dynamicScheme.secondary.copy(alpha = 1f),
         panelSurfaces,
-        chromeFloor,
+        badgeFloor,
     )
-    val badge = if (
-        highContrast &&
-        maxOf(
-            ColorContrast.contrastRatio(Color.White, clampedBadge),
-            ColorContrast.contrastRatio(Color.Black, clampedBadge),
-        ) < textFloor
-    ) {
-        ColorContrast.ensureMinContrastAgainstAll(clampedBadge, panelSurfaces, textFloor)
-    } else {
-        clampedBadge
-    }
     val onBadge = ColorContrast.bestOnColor(
         badge,
         dynamicScheme.onSecondary.copy(alpha = 1f),
@@ -1751,6 +1727,7 @@ fun buildLinkpointExtraColors(
         ColorContrast.blend(ink, Color.White, 0.65f)
     }
 
+    val panelChromeFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else 3.15
     val pri = ColorContrast.ensureMinContrastAgainstAll(
         resolveDynamicRawPrimary(dynamicScheme, isLight, forceVoid, rawInk),
         textSurfaces,

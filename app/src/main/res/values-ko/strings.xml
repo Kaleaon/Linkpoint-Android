@@ -316,6 +316,7 @@
     <string name="core_notice_inv_rename_folder_failed">인벤토리 폴더 이름을 변경할 수 없습니다.</string>
     <string name="core_notice_inv_rename_item_failed">인벤토리 항목 이름을 변경할 수 없습니다.</string>
     <string name="core_notice_inv_unpin_favorite_failed">즐겨찾기 랜드마크 고정을 해제할 수 없습니다.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">새 인벤토리 항목에 기본 공유 권한을 적용할 수 없습니다.</string>
     <string name="core_notice_inventory_root_unavailable">인벤토리 루트 폴더를 아직 사용할 수 없습니다.</string>
     <string name="core_notice_item_already_rezzing">%1$s을(를) 이미 레즈하는 중입니다.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s은(는) 월드에 레즈할 수 없습니다.</string>

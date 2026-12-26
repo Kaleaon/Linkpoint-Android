@@ -134,10 +134,13 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 }
 
                 WorldAction.INTERACT_RETICLE -> {
-                    if (diagnosticPickMode) {
+                    val executed = if (diagnosticPickMode) {
                         renderer.pickDiagnosticCenter()
-                    } else if (!renderer.activateFocusedHudPrim()) {
-                        renderer.pickCenter()?.let { hit ->
+                    } else if (renderer.activateFocusedHudPrim()) {
+                        true
+                    } else {
+                        val hit = renderer.pickCenter()
+                        if (hit != null) {
                             val targetId = hit.fullId ?: hit.obj.fullId
                             if (!hit.isAvatar) {
                                 host.session.requestObjectProperties(hit.obj.localId, targetId)
@@ -145,8 +148,15 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                                 host.session.requestAgentName(targetId)
                             }
                             openPick(hit)
+                            true
+                        } else {
+                            false
                         }
                     }
+                    resolveDiscreteWorldActionSound(
+                        action = action,
+                        executed = executed,
+                    )?.let(performUiAudio)
                 }
 
                 WorldAction.RELEASE_CONTROLS -> {
@@ -255,12 +265,28 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
 
                 WorldAction.FOCUS_CHAT -> {
                     if (diagnosticPickMode) {
-                        renderer.pickDiagnosticCenter()
+                        val executed = renderer.pickDiagnosticCenter()
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = executed,
+                        )?.let(performUiAudio)
                     } else if (!zenMode && selectedPick == null) {
-                        runCatching { worldChatFocusRequester.requestFocus() }
-                            .onFailure { onFocusChat() }
+                        val focusedInline = runCatching { worldChatFocusRequester.requestFocus() }.isSuccess
+                        if (!focusedInline) {
+                            onFocusChat()
+                        }
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = true,
+                            opensDrawer = !focusedInline,
+                        )?.let(performUiAudio)
                     } else {
                         onFocusChat()
+                        resolveDiscreteWorldActionSound(
+                            action = action,
+                            executed = true,
+                            opensDrawer = true,
+                        )?.let(performUiAudio)
                     }
                 }
 
@@ -578,12 +604,11 @@ internal fun resolveDiscreteWorldActionSound(
         WorldAction.RESET_CAMERA,
         WorldAction.RELEASE_CONTROLS,
         WorldAction.SIT_ON_GROUND,
-        -> UiInteractionSound.BUTTON_TAP
-
-        WorldAction.OPEN_QUICK_MENU,
         WorldAction.INTERACT_RETICLE,
         WorldAction.FOCUS_CHAT,
-        -> null
+        -> UiInteractionSound.BUTTON_TAP
+
+        WorldAction.OPEN_QUICK_MENU -> null
 
         else -> null
     }
