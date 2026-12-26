@@ -369,7 +369,7 @@ class UiSemanticTokenGuardrailTest {
         "AnimationExplorerPanel.kt" to 1,
         "AppearancePicker.kt" to 6,
         "ArSpatialInspectorSheet.kt" to 5,
-        "AreaSearchPanel.kt" to 3,
+        "AreaSearchPanel.kt" to 2,
         "AssetUploadPreviewCards.kt" to 1,
         "AvatarHealthSheet.kt" to 4,
         "AvatarRenderSettingsScreen.kt" to 2,
@@ -6164,6 +6164,356 @@ class UiSemanticTokenGuardrailTest {
                 "SampleScreen.kt:5: raw < 1.0f alpha override on on*Container inside ThemedButton (Text(\"Undo\", color = cs.onSecondaryContainer.copy(alpha = 0.8f)))",
                 "SampleScreen.kt:8: raw < 1.0f alpha override on on*Container inside ThemedButton (Text(\"Allow\", color = cs.onPrimaryContainer.copy(alpha = 0.75f)))",
                 "SampleScreen.kt:11: raw < 1.0f alpha override on on*Container inside ThemedButton (Text(\"Deny\", color = cs.onTertiaryContainer.copy(alpha = 0.65f)))",
+            ),
+            violations,
+        )
+    }
+
+    private val nonScrollableModalCallStartRegex = Regex(
+        """(?<![A-Za-z0-9_.])(ThemedDialog|ThemedBottomSheet)\s*\(""",
+    )
+    private val scrollableBodyFalseArgRegex = Regex("""\bscrollableBody\s*=\s*false\b""")
+    private val modalScrollableContainerCallRegex = Regex(
+        """(?<![A-Za-z0-9_.])(Column|LazyColumn|LazyVerticalGrid|LazyVerticalStaggeredGrid)\s*\(""",
+    )
+    private val verticalScrollModifierRegex = Regex("""\.verticalScroll\s*\(""")
+    private val heightInMaxModifierRegex = Regex("""\.heightIn\s*\([^)]*\bmax\s*=""")
+    private val weightModifierRegex = Regex("""\.weight\s*\(""")
+    private val composableCallOrControlFlowStartRegex = Regex("""^[A-Z][A-Za-z0-9_]*\s*[({]""")
+
+    private fun stripCommentsPreservingLineCount(lines: List<String>): String {
+        val out = StringBuilder()
+        var inBlockComment = false
+        lines.forEachIndexed { lineIndex, line ->
+            if (lineIndex > 0) out.append('\n')
+            var i = 0
+            var inString = false
+            while (i < line.length) {
+                val ch = line[i]
+                val next = if (i + 1 < line.length) line[i + 1] else '\u0000'
+                if (inBlockComment) {
+                    if (ch == '*' && next == '/') {
+                        out.append("  ")
+                        inBlockComment = false
+                        i += 2
+                    } else {
+                        out.append(' ')
+                        i++
+                    }
+                } else if (inString) {
+                    out.append(ch)
+                    if (ch == '\\' && i + 1 < line.length) {
+                        out.append(next)
+                        i += 2
+                    } else {
+                        if (ch == '"') inString = false
+                        i++
+                    }
+                } else if (ch == '/' && next == '/') {
+                    while (i < line.length) {
+                        out.append(' ')
+                        i++
+                    }
+                } else if (ch == '/' && next == '*') {
+                    out.append("  ")
+                    inBlockComment = true
+                    i += 2
+                } else {
+                    if (ch == '"') inString = true
+                    out.append(ch)
+                    i++
+                }
+            }
+        }
+        return out.toString()
+    }
+
+    private fun findMatchingDelimiter(text: String, openIndex: Int, openChar: Char, closeChar: Char): Int {
+        if (openIndex < 0 || openIndex >= text.length || text[openIndex] != openChar) return -1
+        var depth = 0
+        var inString = false
+        var i = openIndex
+        while (i < text.length) {
+            val ch = text[i]
+            if (inString) {
+                if (ch == '\\' && i + 1 < text.length) {
+                    i += 2
+                    continue
+                }
+                if (ch == '"') inString = false
+            } else {
+                when (ch) {
+                    '"' -> inString = true
+
+                    openChar -> depth++
+
+                    closeChar -> {
+                        depth--
+                        if (depth == 0) return i
+                    }
+                }
+            }
+            i++
+        }
+        return -1
+    }
+
+    private fun skipWhitespace(text: String, startIndex: Int): Int {
+        var i = startIndex
+        while (i < text.length && text[i].isWhitespace()) i++
+        return i
+    }
+
+    private fun lineNumberAtOffset(text: String, offset: Int): Int {
+        var line = 1
+        val limit = offset.coerceAtMost(text.length)
+        for (i in 0 until limit) {
+            if (text[i] == '\n') line++
+        }
+        return line
+    }
+
+    private fun hasTopLevelScrollableBodyFalse(argsText: String): Boolean {
+        var parenDepth = 0
+        var braceDepth = 0
+        var inString = false
+        val topLevel = StringBuilder(argsText.length)
+        var i = 0
+        while (i < argsText.length) {
+            val ch = argsText[i]
+            if (inString) {
+                if (ch == '\\' && i + 1 < argsText.length) {
+                    topLevel.append("  ")
+                    i += 2
+                    continue
+                }
+                if (ch == '"') inString = false
+                topLevel.append(' ')
+            } else {
+                when (ch) {
+                    '"' -> {
+                        inString = true
+                        topLevel.append(' ')
+                    }
+
+                    '(' -> {
+                        parenDepth++
+                        topLevel.append(' ')
+                    }
+
+                    ')' -> {
+                        parenDepth--
+                        topLevel.append(' ')
+                    }
+
+                    '{' -> {
+                        braceDepth++
+                        topLevel.append(' ')
+                    }
+
+                    '}' -> {
+                        braceDepth--
+                        topLevel.append(' ')
+                    }
+
+                    else -> topLevel.append(if (parenDepth == 0 && braceDepth == 0) ch else ' ')
+                }
+            }
+            i++
+        }
+        return scrollableBodyFalseArgRegex.find(topLevel.toString()) != null
+    }
+
+    private fun hasTrailingSiblingComposableInSameBlock(bodyText: String, afterContainerEnd: Int): Boolean {
+        var i = skipWhitespace(bodyText, afterContainerEnd)
+        var braceDepth = 0
+        var parenDepth = 0
+        var inString = false
+        while (i < bodyText.length) {
+            val ch = bodyText[i]
+            if (inString) {
+                if (ch == '\\' && i + 1 < bodyText.length) {
+                    i += 2
+                    continue
+                }
+                if (ch == '"') inString = false
+                i++
+                continue
+            }
+            when (ch) {
+                '"' -> {
+                    inString = true
+                    i++
+                }
+
+                '(' -> {
+                    parenDepth++
+                    i++
+                }
+
+                ')' -> {
+                    if (parenDepth > 0) parenDepth--
+                    i++
+                }
+
+                '{' -> {
+                    braceDepth++
+                    i++
+                }
+
+                '}' -> {
+                    if (braceDepth == 0) return false
+                    braceDepth--
+                    i++
+                }
+
+                else -> {
+                    if (braceDepth == 0 && parenDepth == 0 && !ch.isWhitespace() && ch != ';') {
+                        val remaining = bodyText.slice(i until bodyText.length)
+                        if (composableCallOrControlFlowStartRegex.find(remaining) != null) {
+                            return true
+                        }
+                    }
+                    i++
+                }
+            }
+        }
+        return false
+    }
+
+    private fun findUnweightedMaxHeightScrollableInNonScrollableModalViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        val code = stripCommentsPreservingLineCount(lines)
+        val violations = mutableListOf<String>()
+        var modalMatch = nonScrollableModalCallStartRegex.find(code)
+        while (modalMatch != null) {
+            val modalName = modalMatch.groupValues[1]
+            val openParenIdx = modalMatch.range.last
+            val closeParenIdx = findMatchingDelimiter(code, openParenIdx, '(', ')')
+            if (closeParenIdx > openParenIdx) {
+                val argsText = code.slice((openParenIdx + 1) until closeParenIdx)
+                if (hasTopLevelScrollableBodyFalse(argsText)) {
+                    val afterParen = skipWhitespace(code, closeParenIdx + 1)
+                    if (afterParen < code.length && code[afterParen] == '{') {
+                        val closeBodyIdx = findMatchingDelimiter(code, afterParen, '{', '}')
+                        if (closeBodyIdx > afterParen) {
+                            val bodyText = code.slice((afterParen + 1) until closeBodyIdx)
+                            var containerMatch = modalScrollableContainerCallRegex.find(bodyText)
+                            while (containerMatch != null) {
+                                val containerName = containerMatch.groupValues[1]
+                                val cOpenParen = containerMatch.range.last
+                                val cCloseParen = findMatchingDelimiter(bodyText, cOpenParen, '(', ')')
+                                if (cCloseParen > cOpenParen) {
+                                    val cArgs = bodyText.slice((cOpenParen + 1) until cCloseParen)
+                                    val isScrollable = containerName != "Column" ||
+                                        verticalScrollModifierRegex.find(cArgs) != null
+                                    val hasMaxHeight = heightInMaxModifierRegex.find(cArgs) != null
+                                    val hasWeight = weightModifierRegex.find(cArgs) != null
+                                    if (isScrollable && hasMaxHeight && !hasWeight) {
+                                        val afterCArgs = skipWhitespace(bodyText, cCloseParen + 1)
+                                        val containerEnd = if (afterCArgs < bodyText.length && bodyText[afterCArgs] == '{') {
+                                            val cCloseBrace = findMatchingDelimiter(bodyText, afterCArgs, '{', '}')
+                                            if (cCloseBrace > afterCArgs) cCloseBrace + 1 else cCloseParen + 1
+                                        } else {
+                                            cCloseParen + 1
+                                        }
+                                        if (hasTrailingSiblingComposableInSameBlock(bodyText, containerEnd)) {
+                                            val absOffset = afterParen + 1 + containerMatch.range.first
+                                            val lineNo = lineNumberAtOffset(code, absOffset)
+                                            violations += "$relPath:$lineNo: unweighted heightIn(max = ...) $containerName " +
+                                                "before trailing sibling inside $modalName(scrollableBody = false)"
+                                        }
+                                    }
+                                }
+                                containerMatch = containerMatch.next()
+                            }
+                        }
+                    }
+                }
+            }
+            modalMatch = modalMatch.next()
+        }
+        return violations
+    }
+
+    @Test
+    fun noUnweightedMaxHeightScrollableBeforeTrailingSiblingsInNonScrollableModals() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            violations += findUnweightedMaxHeightScrollableInNonScrollableModalViolations(
+                relPath = relPath,
+                lines = readSourceLines(file),
+            )
+        }
+        assertTrue(
+            "Found unweighted heightIn(max = ...) scrollable container before trailing sibling(s) " +
+                "inside ThemedDialog/ThemedBottomSheet with scrollableBody = false. Move action rows " +
+                "into pinned confirmButton/dismissButton/footer slots and apply Modifier.weight(1f, fill = false) " +
+                "so trailing siblings are never clipped in compact viewports or at 200% font scale:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun unweightedMaxHeightScrollableModalGuardrailFlagsStarvingSiblingsAndAllowsSafeLayouts() {
+        val sampleLines = listOf(
+            "@Composable",
+            "fun SampleModals() {",
+            "    ThemedDialog(title = \"Bad\", onDismissRequest = {}, scrollableBody = false) {",
+            "        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {",
+            "            Text(\"Description\")",
+            "        }",
+            "        FlowRow(modifier = Modifier.fillMaxWidth()) {",
+            "            ThemedButton(onClick = {}) { Text(\"Action\") }",
+            "        }",
+            "    }",
+            "    ThemedBottomSheet(onDismissRequest = {}, title = \"BadSheet\", scrollableBody = false) {",
+            "        Column(modifier = Modifier.fillMaxWidth()) {",
+            "            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 240.dp)) {",
+            "                item { Text(\"Row\") }",
+            "            }",
+            "            Text(\"Trailing hint\")",
+            "        }",
+            "    }",
+            "    ThemedDialog(",
+            "        title = \"SafeWeighted\",",
+            "        onDismissRequest = {},",
+            "        scrollableBody = false,",
+            "        confirmButton = { ThemedButton(onClick = {}) { Text(\"Done\") } },",
+            "    ) {",
+            "        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {",
+            "            Text(\"List\")",
+            "        }",
+            "        Text(\"Always visible hint\")",
+            "    }",
+            "    ThemedDialog(",
+            "        title = \"SafePinnedFooter\",",
+            "        onDismissRequest = {},",
+            "        scrollableBody = false,",
+            "        confirmButton = { ThemedButton(onClick = {}) { Text(\"Teleport\") } },",
+            "    ) {",
+            "        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {",
+            "            Text(\"Only child\")",
+            "        }",
+            "    }",
+            "    ThemedDialog(title = \"ScrollableOuter\", onDismissRequest = {}, scrollableBody = true) {",
+            "        Column(modifier = Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState())) {",
+            "            Text(\"Description\")",
+            "        }",
+            "        Text(\"Trailing\")",
+            "    }",
+            "}",
+        )
+        val violations = findUnweightedMaxHeightScrollableInNonScrollableModalViolations("SampleModals.kt", sampleLines)
+        assertEquals(
+            "Expected only the two unweighted scrollable-before-sibling modals to be flagged, got: $violations",
+            listOf(
+                "SampleModals.kt:4: unweighted heightIn(max = ...) Column before trailing sibling inside ThemedDialog(scrollableBody = false)",
+                "SampleModals.kt:13: unweighted heightIn(max = ...) LazyColumn before trailing sibling inside ThemedBottomSheet(scrollableBody = false)",
             ),
             violations,
         )
