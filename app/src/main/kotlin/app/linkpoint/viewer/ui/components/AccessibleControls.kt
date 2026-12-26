@@ -5,7 +5,6 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -160,6 +159,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.BackHandlerWithSoftKey
 import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -1940,9 +1940,7 @@ fun Modifier.linkpointDpadCapture(
         }
     }
 
-    BackHandler(enabled = captured) {
-        exitCapture(true)
-    }
+    BackHandlerWithSoftKey(enabled = captured, softKeyRightSound = null, onBack = exitCaptureWithAudio)
 
     return this
         .drawWithContent {

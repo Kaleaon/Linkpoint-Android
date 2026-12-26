@@ -20,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -6627,15 +6628,44 @@ class LookTokenAndControlContractTest {
                     border = solidBorder,
                     useDefaultBorder = true,
                 )
-                val expectedTintedStroke = look.borderStroke(
+                // The policy resolves borderColor against the raw container
+                // (clampOpaque = false, no explicit container), then the style
+                // resolver contrast-clamps the resulting SolidColor stroke
+                // against the composited container backdrop (clampOpaque =
+                // true) — the same clamp the HUD overlay case below models.
+                // For translucent containers (VIEWPORT_OVERLAY) that second
+                // pass can raise alpha by a step (retro_os: 159 -> 160/255),
+                // so the expectation must model both passes, not just one.
+                fun contrastBackdrop(containerColor: Color): Color = when {
+                    containerColor == Color.Transparent -> cs.surface
+                    containerColor.alpha < 1f -> containerColor.compositeOver(cs.surface)
+                    else -> containerColor
+                }
+                val policyTintedStroke = look.borderStroke(
                     color = tintedBorderColor,
                     containerColor = colorStyle.containerColor,
                     clampOpaque = false,
                 )
+                val expectedTintedStroke = BorderStroke(
+                    policyTintedStroke.width,
+                    look.resolveInteractiveBorderColor(
+                        color = (policyTintedStroke.brush as SolidColor).value,
+                        containerColor = contrastBackdrop(colorStyle.containerColor),
+                        clampOpaque = true,
+                    ),
+                )
+                val expectedSolidStroke = BorderStroke(
+                    solidBorder.width,
+                    look.resolveInteractiveBorderColor(
+                        color = (solidBorder.brush as SolidColor).value,
+                        containerColor = contrastBackdrop(solidStyle.containerColor),
+                        clampOpaque = true,
+                    ),
+                )
                 assertEquals("$tag Metro $preservedRole preserves borderColor style", expectedTintedStroke, colorStyle.border)
                 assertEquals("$tag Metro $preservedRole preserves borderColor surfaceBorder", expectedTintedStroke, colorPolicy.surfaceBorder)
-                assertEquals("$tag Metro $preservedRole preserves SolidColor style", solidBorder, solidStyle.border)
-                assertEquals("$tag Metro $preservedRole preserves SolidColor surfaceBorder", solidBorder, solidPolicy.surfaceBorder)
+                assertEquals("$tag Metro $preservedRole preserves SolidColor style", expectedSolidStroke, solidStyle.border)
+                assertEquals("$tag Metro $preservedRole preserves SolidColor surfaceBorder", expectedSolidStroke, solidPolicy.surfaceBorder)
             }
 
             val overlayBorder = look.viewportOverlayBorder
