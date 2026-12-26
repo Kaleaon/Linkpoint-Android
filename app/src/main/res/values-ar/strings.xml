@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">إعادة تعيين نقطة تثبيت السطح وإعادة وضع العنصر</string>
     <string name="ar_inspector_action_reset_view">إعادة تعيين العرض</string>
     <string name="ar_inspector_action_reset_view_cd">إعادة تعيين عرض الكاميرا المدارية ثلاثية الأبعاد</string>
+    <string name="ar_inspector_action_retry_camera">تفعيل الكاميرا</string>
+    <string name="ar_inspector_action_retry_camera_cd">اطلب إذن الكاميرا لتفعيل وضع الواقع المعزز</string>
     <string name="ar_inspector_close_cd">إغلاق الفاحص المكاني</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s م</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s م · تأثير الأرض %4$d</string>
@@ -1224,6 +1226,15 @@
         <item quantity="many">نقل %1$d عنصرًا</item>
         <item quantity="other">نقل %1$d عنصر</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="zero">داخل %1$s · %2$d عنصر محدد</item>
+        <item quantity="one">داخل %1$s · عنصر واحد محدد (%2$d)</item>
+        <item quantity="two">داخل %1$s · عنصران محددان (%2$d)</item>
+        <item quantity="few">داخل %1$s · %2$d عناصر محددة</item>
+        <item quantity="many">داخل %1$s · %2$d عنصرًا محددًا</item>
+        <item quantity="other">داخل %1$s · %2$d عنصر محدد</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">مجلد جديد من التحديد</string>
     <string name="inventory_bulk_past_copied">تم النسخ</string>
     <string name="inventory_bulk_past_deleted">تم الحذف نهائياً</string>
     <string name="inventory_bulk_past_detached">تم الفصل</string>
@@ -1725,6 +1736,12 @@
     <string name="inventory_undo_renamed">تمت إعادة التسمية إلى %1$s</string>
     <string name="inventory_undo_target_missing">تعذر التراجع: العنصر أو المجلد لم يعد موجودا.</string>
     <string name="inventory_undo_trashed">تم نقل %1$s إلى المهملات</string>
+    <string name="inventory_ungroup_folder">فك تجميع المجلد</string>
+    <string name="inventory_ungroup_folder_body">نقل المحتويات المباشرة للمجلد %1$s إلى %2$s ونقل %1$s إلى المهملات؟</string>
+    <string name="inventory_ungroup_folder_confirm">فك التجميع</string>
+    <string name="inventory_ungroup_folder_empty_notice">المجلد %1$s فارغ ولا يوجد شيء لفك تجميعه.</string>
+    <string name="inventory_ungroup_folder_past">تم فك التجميع</string>
+    <string name="inventory_ungroup_folder_verb">فك التجميع</string>
     <string name="inventory_unprotect_folder">إلغاء حماية المجلد</string>
     <string name="inventory_window_numbered_title">المخزون #%1$d</string>
     <string name="link_manager_action_clean_up">تنظيف</string>
@@ -2556,8 +2573,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s رسالة فورية غير مقروءة</string>
     <string name="presence_widget_unread_im_cd_other">%1$s رسائل فورية غير مقروءة</string>
     <string name="profile_classifieds_load_failed">تعذر تحميل الإعلانات المبوبة من الشبكة.</string>
+    <string name="profile_im_disconnected_feedback">اتصل بشبكة قبل إرسال رسالة فورية.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s غير متصل. ستُوضع رسالتك في قائمة الانتظار للتسليم.</string>
     <string name="profile_load_failed">الشبكة لم تجيب</string>
     <string name="profile_notes_load_failed">تعذر تحميل الملاحظات من الشبكة.</string>
+    <string name="profile_offer_tp_disconnected_feedback">اتصل بشبكة قبل إرسال عرض انتقال فوري.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s غير متصل. تعذر إرسال عرض الانتقال الفوري.</string>
+    <string name="profile_offer_tp_unavailable_state">غير متاح في وضع عدم الاتصال</string>
     <string name="profile_open_editor">فتح محرر الملف الشخصي الكامل</string>
     <string name="profile_picks_empty">لم يتم تحميل أي مفضلات لهذا المقيم بعد.</string>
     <string name="profile_picks_load_failed">تعذر تحميل المختارات من الشبكة.</string>

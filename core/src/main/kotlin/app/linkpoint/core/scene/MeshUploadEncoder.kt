@@ -1343,28 +1343,34 @@ object MeshUploadEncoder {
         val doc = ColladaDomParser.parseDocument(xmlBytes, wrapErrors = false)
         val asset = ColladaDomParser.parseAssetMetadata(doc)
         val unitScale = asset.unitMeterScale
+        val upAxis = asset.upAxis
         var parsedSkin: LlMesh.MeshSkin? = null
         val submeshes = ColladaDomParser.parseScenePrimitives(doc).map { prim ->
-            val positions = if (unitScale != 1f) {
-                FloatArray(prim.positions.size) { i -> prim.positions[i] * unitScale }
+            val positions = transformVec3ToZUp(prim.positions, upAxis = upAxis, scale = unitScale)
+            val normArr = if (prim.normals != null) {
+                val rotated = transformVec3ToZUp(prim.normals, upAxis = upAxis, scale = 1f)
+                normalizeVec3Array(rotated, fallback = Vec3(0f, 0f, 1f))
             } else {
-                prim.positions
+                ColladaDomParser.computeNormals(
+                    positions,
+                    prim.indices,
+                    fallbackY = 0f,
+                    fallbackZ = 1f,
+                )
             }
-            val normArr = prim.normals ?: ColladaDomParser.computeNormals(
-                positions,
-                prim.indices,
-                fallbackY = 0f,
-                fallbackZ = 1f,
-            )
             val primSkin = prim.skin
             if (parsedSkin == null && primSkin != null && primSkin.jointNames.isNotEmpty()) {
                 val mappedNames = primSkin.jointNames.map(::normalizeAvatarJointName)
-                parsedSkin = LlMesh.MeshSkin(
-                    jointNames = mappedNames,
-                    bindShape = primSkin.bindShapeMatrix,
-                    inverseBind = primSkin.inverseBindMatrices,
-                    altInverseBind = null,
-                    pelvisOffset = null,
+                parsedSkin = transformSkinToZUp(
+                    LlMesh.MeshSkin(
+                        jointNames = mappedNames,
+                        bindShape = primSkin.bindShapeMatrix,
+                        inverseBind = primSkin.inverseBindMatrices,
+                        altInverseBind = null,
+                        pelvisOffset = null,
+                    ),
+                    sourceUpAxis = upAxis,
+                    unitScale = unitScale,
                 )
             }
             SubmeshInput(
@@ -1384,7 +1390,138 @@ object MeshUploadEncoder {
         )
     }
 
-    fun parseGlb(bytes: ByteArray, fileName: String = "model.glb"): ParsedModel {
+    /**
+     * Normalize all submesh positions and normals in [model] from [sourceUpAxis] (`Y_UP`, `X_UP`, or `Z_UP`)
+     * into Second Life / OpenSim's right-handed `Z_UP` coordinate space. Preserves `Z_UP` verbatim.
+     */
+    fun normalizeModelToZUp(model: ParsedModel, sourceUpAxis: String): ParsedModel {
+        val axis = sourceUpAxis.trim().uppercase()
+        if (axis == "Z_UP" || (axis != "Y_UP" && axis != "X_UP")) {
+            return model
+        }
+        return model.copy(
+            submeshes = model.submeshes.map { sm ->
+                val positions = transformVec3ToZUp(sm.positions, upAxis = axis, scale = 1f)
+                val normals = if (sm.normals.isNotEmpty()) {
+                    normalizeVec3Array(
+                        transformVec3ToZUp(sm.normals, upAxis = axis, scale = 1f),
+                        fallback = Vec3(0f, 0f, 1f),
+                    )
+                } else {
+                    sm.normals
+                }
+                sm.copy(positions = positions, normals = normals)
+            },
+            skin = model.skin?.let { transformSkinToZUp(it, axis) },
+        )
+    }
+
+    /**
+     * Match the basis/unit transform applied to the vertices: every column-major skin matrix
+     * becomes C * M * C^-1, so inverse-bind * bind-shape * converted position equals the
+     * original bind-space result expressed in the viewer's Z-up meter coordinates.
+     */
+    private fun transformSkinToZUp(
+        skin: LlMesh.MeshSkin,
+        sourceUpAxis: String,
+        unitScale: Float = 1f,
+    ): LlMesh.MeshSkin {
+        val axis = sourceUpAxis.trim().uppercase()
+        if (axis != "X_UP" && axis != "Y_UP" && unitScale == 1f) return skin
+        require(unitScale.isFinite() && unitScale > 0f && (1f / unitScale).isFinite()) {
+            "Invalid rigged mesh unit scale"
+        }
+        val basis = identityMat4()
+        val transformed = transformVec3ToZUp(
+            floatArrayOf(1f, 0f, 0f, 0f, 1f, 0f, 0f, 0f, 1f),
+            upAxis = axis,
+            scale = unitScale,
+        )
+        for (col in 0..2) {
+            for (row in 0..2) {
+                basis[col * 4 + row] = transformed[col * 3 + row]
+            }
+        }
+        val inverse = identityMat4()
+        for (col in 0..2) {
+            for (row in 0..2) {
+                inverse[col * 4 + row] = (basis[row * 4 + col] / unitScale) / unitScale
+            }
+        }
+        fun normalize(matrix: FloatArray): FloatArray = multiplyMat4(multiplyMat4(basis, matrix), inverse).also { converted ->
+            require(converted.all { it.isFinite() }) { "Rigged mesh bind matrix exceeds supported coordinate range" }
+        }
+        return LlMesh.MeshSkin(
+            jointNames = skin.jointNames,
+            bindShape = normalize(skin.bindShape),
+            inverseBind = skin.inverseBind.map(::normalize),
+            altInverseBind = skin.altInverseBind?.map(::normalize),
+            pelvisOffset = skin.pelvisOffset?.times(unitScale),
+        )
+    }
+
+    private fun transformVec3ToZUp(src: FloatArray, upAxis: String, scale: Float): FloatArray {
+        val axis = upAxis.trim().uppercase()
+        val rotateYUp = axis == "Y_UP"
+        val rotateXUp = axis == "X_UP"
+        if (!rotateYUp && !rotateXUp && scale == 1f) {
+            return src.copyOf()
+        }
+        val dst = FloatArray(src.size)
+        var i = 0
+        while (i + 2 < src.size) {
+            val x = src[i] * scale
+            val y = src[i + 1] * scale
+            val z = src[i + 2] * scale
+            when {
+                rotateYUp -> {
+                    // Right-handed Y-up -> Z-up (+90° around X): (x, y, z) -> (x, -z, y)
+                    dst[i] = x
+                    dst[i + 1] = -z
+                    dst[i + 2] = y
+                }
+
+                rotateXUp -> {
+                    // Right-handed X-up -> Z-up (matches Collada 1.4.1 basis & X_UP -> Y_UP -> Z_UP):
+                    // (x, y, z) -> (-y, -z, x)
+                    dst[i] = -y
+                    dst[i + 1] = -z
+                    dst[i + 2] = x
+                }
+
+                else -> {
+                    dst[i] = x
+                    dst[i + 1] = y
+                    dst[i + 2] = z
+                }
+            }
+            i += 3
+        }
+        return dst
+    }
+
+    private fun rotateYUpToZUpInPlace(arr: FloatArray): FloatArray {
+        var i = 0
+        while (i + 2 < arr.size) {
+            val y = arr[i + 1]
+            val z = arr[i + 2]
+            arr[i + 1] = -z
+            arr[i + 2] = y
+            i += 3
+        }
+        return arr
+    }
+
+    /**
+     * Parse a binary glTF 2.0 (`.glb`) payload into submeshes.
+     * By default ([convertYUpToZUp] = `true`), rotates canonical glTF `Y_UP` positions and normals
+     * into Second Life / OpenSim `Z_UP` via `(x, y, z) -> (x, -z, y)`.
+     */
+    fun parseGlb(
+        bytes: ByteArray,
+        fileName: String = "model.glb",
+        convertYUpToZUp: Boolean = true,
+    ): ParsedModel {
         require(bytes.size >= 20) { "GLB file too small" }
         val buf = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
         val magic = buf.int
@@ -1407,11 +1544,19 @@ object MeshUploadEncoder {
         }
         val jsonStr = jsonText ?: throw IllegalArgumentException("GLB missing JSON chunk")
         val bin = binChunk ?: ByteArray(0)
-        return parseGltfDocument(jsonStr, listOf(bin), fileName)
+        return parseGltfDocument(jsonStr, listOf(bin), fileName, convertYUpToZUp = convertYUpToZUp)
     }
 
-    /** Parse a standalone `.gltf` JSON file whose `buffers[].uri` uses embedded base64 `data:` URIs. */
-    fun parseGltfJson(bytes: ByteArray, fileName: String = "model.gltf"): ParsedModel {
+    /**
+     * Parse a standalone `.gltf` JSON file whose `buffers[].uri` uses embedded base64 `data:` URIs.
+     * By default ([convertYUpToZUp] = `true`), rotates canonical glTF `Y_UP` positions and normals
+     * into Second Life / OpenSim `Z_UP` via `(x, y, z) -> (x, -z, y)`.
+     */
+    fun parseGltfJson(
+        bytes: ByteArray,
+        fileName: String = "model.gltf",
+        convertYUpToZUp: Boolean = true,
+    ): ParsedModel {
         val jsonStr = bytes.toString(Charsets.UTF_8)
         val root = Json.parseToJsonElement(jsonStr).jsonObject
         val buffersArr = root["buffers"]?.jsonArray.orEmpty()
@@ -1428,7 +1573,7 @@ object MeshUploadEncoder {
                 )
             }
         }
-        return parseGltfDocument(jsonStr, decodedBuffers, fileName)
+        return parseGltfDocument(jsonStr, decodedBuffers, fileName, convertYUpToZUp = convertYUpToZUp)
     }
 
     private data class RawGltfPrimitive(
@@ -1481,7 +1626,12 @@ object MeshUploadEncoder {
         return composeTrsMatrix(Vec3(tx, ty, tz), quat, sx, sy, sz)
     }
 
-    private fun parseGltfDocument(jsonStr: String, buffers: List<ByteArray>, fileName: String): ParsedModel {
+    private fun parseGltfDocument(
+        jsonStr: String,
+        buffers: List<ByteArray>,
+        fileName: String,
+        convertYUpToZUp: Boolean = true,
+    ): ParsedModel {
         val root = Json.parseToJsonElement(jsonStr).jsonObject
         val accessors = root["accessors"]?.jsonArray.orEmpty()
         val bufferViews = root["bufferViews"]?.jsonArray.orEmpty()
@@ -1636,13 +1786,14 @@ object MeshUploadEncoder {
                     identityMat4()
                 }
             }
-            return LlMesh.MeshSkin(
+            val rawSkin = LlMesh.MeshSkin(
                 jointNames = jointNames,
                 bindShape = identityMat4(),
                 inverseBind = inverseBinds,
                 altInverseBind = null,
                 pelvisOffset = null,
             )
+            return if (convertYUpToZUp) transformSkinToZUp(rawSkin, "Y_UP") else rawSkin
         }
 
         // Pre-decode all meshes so multiple node instances can share decoded accessor arrays.
@@ -1691,10 +1842,15 @@ object MeshUploadEncoder {
             val negDet = !isIdentity && mat4Determinant3x3(effectiveMat) < 0f
             for (prim in rawPrims) {
                 budget.recordPrimitiveEmission(prim.positions.size / 3, "glTF")
-                val positions = if (isIdentity) {
+                val worldPositions = if (isIdentity) {
                     prim.positions.copyOf()
                 } else {
                     transformPositions(prim.positions, effectiveMat)
+                }
+                val positions = if (convertYUpToZUp) {
+                    rotateYUpToZUpInPlace(worldPositions)
+                } else {
+                    worldPositions
                 }
                 val indices = if (negDet) {
                     flipTriangleWinding(prim.indices)
@@ -1702,10 +1858,15 @@ object MeshUploadEncoder {
                     prim.indices.copyOf()
                 }
                 val normals = if (prim.normals != null) {
-                    if (isIdentity) {
+                    val worldNormals = if (isIdentity) {
                         prim.normals.copyOf()
                     } else {
                         transformNormals(prim.normals, effectiveMat)
+                    }
+                    if (convertYUpToZUp) {
+                        rotateYUpToZUpInPlace(worldNormals)
+                    } else {
+                        worldNormals
                     }
                 } else {
                     computeSmoothNormals(positions, indices)

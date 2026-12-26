@@ -104,7 +104,7 @@ class LocalMeshPipelineTest {
         </COLLADA>
     """.trimIndent().toByteArray(Charsets.UTF_8)
 
-    private fun minimalRiggedGltf(): ByteArray {
+    private fun minimalRiggedGltf(inverseBindTranslationY: Float = 0f): ByteArray {
         val buf = ByteBuffer.allocate(3 * 12 + 3 * 4 + 3 * 16 + 3 * 2 + 2 * 64).order(ByteOrder.LITTLE_ENDIAN)
         buf.putFloat(0f)
         buf.putFloat(0f)
@@ -147,7 +147,7 @@ class LocalMeshPipelineTest {
                 1f, 0f, 0f, 0f,
                 0f, 1f, 0f, 0f,
                 0f, 0f, 1f, 0f,
-                0f, 0f, 0f, 1f,
+                0f, inverseBindTranslationY, 0f, 1f,
             )
             for (f in id) buf.putFloat(f)
         }
@@ -263,6 +263,43 @@ class LocalMeshPipelineTest {
         assertTrue(decoded.hasSkin)
         assertEquals(listOf("mCollarLeft", "mCollarRight"), decoded.skin?.jointNames)
         assertTrue(decoded.faces.first().skinWeights!!.any { it > 0.25f })
+    }
+
+    @Test
+    fun gltfRiggedBasisConversionKeepsInverseBindAlignedWithConvertedVertices() {
+        val bytes = minimalRiggedGltf(inverseBindTranslationY = 2f)
+        val raw = MeshUploadEncoder.parseGltfJson(bytes, "rigged.gltf", convertYUpToZUp = false)
+        val converted = MeshUploadEncoder.parseGltfJson(bytes, "rigged.gltf")
+        val manuallyConverted = MeshUploadEncoder.normalizeModelToZUp(raw, "Y_UP")
+        val rawSkin = requireNotNull(raw.skin)
+        val skin = requireNotNull(converted.skin)
+        val manualSkin = requireNotNull(manuallyConverted.skin)
+        assertEquals(2f, rawSkin.inverseBind.first()[13], 0.0001f)
+        assertEquals(0f, skin.inverseBind.first()[13], 0.0001f)
+        assertEquals(2f, skin.inverseBind.first()[14], 0.0001f)
+        assertEquals(skin.inverseBind.first().toList(), manualSkin.inverseBind.first().toList())
+        assertEquals(converted.submeshes.first().positions.toList(), manuallyConverted.submeshes.first().positions.toList())
+
+        // IBM * converted vertex must agree with the original result expressed in Z-up.
+        val sourceResult = transformPositions(floatArrayOf(1f, 2f, 3f), rawSkin.inverseBind.first())
+        val targetResult = transformPositions(floatArrayOf(1f, -3f, 2f), skin.inverseBind.first())
+        assertEquals(listOf(sourceResult[0], -sourceResult[2], sourceResult[1]), targetResult.toList())
+    }
+
+    @Test
+    fun colladaRiggedUnitAndAxisConversionAppliesToBindShapeAndInverseBind() {
+        val identity = "1 0 0 0 0 1 0 0 0 0 1 0 0 0 0 1"
+        val xml = minimalRiggedCollada().toString(Charsets.UTF_8)
+            .replace("<asset><up_axis>Z_UP</up_axis></asset>", """<asset><unit meter="0.5"/><up_axis>Y_UP</up_axis></asset>""")
+            .replace("<bind_shape_matrix>$identity</bind_shape_matrix>", "<bind_shape_matrix>1 0 0 0 0 1 0 4 0 0 1 0 0 0 0 1</bind_shape_matrix>")
+            .replaceFirst("$identity" + 10.toChar(), "1 0 0 0 0 1 0 6 0 0 1 0 0 0 0 1" + 10.toChar())
+        val parsed = MeshUploadEncoder.parseCollada(xml.toByteArray(Charsets.UTF_8), "rigged.dae")
+        val skin = requireNotNull(parsed.skin)
+        assertEquals(0f, skin.bindShape[13], 0.0001f)
+        assertEquals(2f, skin.bindShape[14], 0.0001f)
+        assertEquals(0f, skin.inverseBind.first()[13], 0.0001f)
+        assertEquals(3f, skin.inverseBind.first()[14], 0.0001f)
+        assertTrue(parsed.submeshes.first().positions.asList().chunked(3).any { it[2] == 0.5f })
     }
 
     @Test

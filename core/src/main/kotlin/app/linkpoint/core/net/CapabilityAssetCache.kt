@@ -445,31 +445,80 @@ internal class CapabilityAssetCache<T>(
     }
 
     /**
-     * Drop the RAM entry and any disk-cached raw bytes for [id]. Called when
-     * decoding cached/downloaded bytes fails: poisoned bytes must not be
-     * served again on the next request (official viewer deletes the cache
-     * entry and retries the network).
+     * Drop the RAM entry, failure/cooldown state, and any disk-cached raw bytes for [id].
+     * Called when decoding cached/downloaded bytes fails or when refreshing an entity's materials.
      */
     fun evict(id: UUID, expectedDirGeneration: Long? = null) {
-        val d = cache[id]
-        if (d != null && d.isCompletedSuccess() && cache.remove(id, d)) {
+        val _ = evict(listOf(id), expectedDirGeneration = expectedDirGeneration)
+    }
+
+    /**
+     * Drop RAM entries, in-flight downloads, failure/cooldown tombstones, and any disk-cached
+     * raw bytes for [ids] so subsequent requests re-fetch fresh bytes from the network.
+     *
+     * Bumps [completionVersion] once when any RAM or failure state was removed.
+     * Returns the number of unique IDs that had RAM, in-flight, or failure state evicted.
+     */
+    fun evict(ids: Collection<UUID>, expectedDirGeneration: Long? = null): Int {
+        if (ids.isEmpty()) return 0
+        val unique = LinkedHashSet<UUID>(ids.size)
+        for (id in ids) {
+            val _ = unique.add(id)
+        }
+        val jobsToCancel = ArrayList<Deferred<*>>()
+        val diskKeys = ArrayList<String>(unique.size)
+        var evictedCount = 0
+        for (id in unique) {
+            var removedEntry = false
+            val d = cache.remove(id)
+            if (d != null) {
+                removedEntry = true
+                if (!d.isCompleted) {
+                    val _ = jobsToCancel.add(d)
+                }
+            }
+            synchronized(lruLock) {
+                lruBytes.remove(id)?.let {
+                    totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L)
+                    removedEntry = true
+                }
+                val hadFailure = failures.contains(id)
+                failures.remove(id)
+                val hadTransient = transientFailures.remove(id) != null
+                if (hadFailure || hadTransient) {
+                    removedEntry = true
+                }
+            }
+            if (removedEntry) {
+                evictedCount++
+            }
+            val _ = diskKeys.add("${cacheKeyPrefix}_$id")
+        }
+        for (job in jobsToCancel) {
+            job.cancel()
+        }
+        if (evictedCount > 0) {
             bumpCompletionVersion()
         }
-        synchronized(lruLock) {
-            lruBytes.remove(id)?.let { totalCachedBytes = (totalCachedBytes - it).coerceAtLeast(0L) }
-        }
-        val dc = diskCache?.takeIf { it.enabled } ?: return
-        val targetDirGen = expectedDirGeneration ?: dc.dirGeneration()
-        // DiskByteCache.removeKeys is a bounded file delete; run it off the
-        // caller's thread via the cache scope so render/decode paths never stall.
-        scope.launch(ioDispatcher) {
-            val _ = runCatching {
-                dc.removeKeys(
-                    listOf("${cacheKeyPrefix}_$id"),
-                    expectedDirGeneration = targetDirGen,
-                )
+        val dc = diskCache?.takeIf { it.enabled }
+        if (dc != null && diskKeys.isNotEmpty()) {
+            val targetDirGen = expectedDirGeneration ?: dc.dirGeneration()
+            // DiskByteCache.removeKeys is a bounded file delete; run it off the
+            // caller's thread via the cache scope so render/decode paths never stall.
+            val _ = scope.launch(ioDispatcher) {
+                try {
+                    val _ = dc.removeKeys(
+                        diskKeys,
+                        expectedDirGeneration = targetDirGen,
+                    )
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Best-effort disk removal; RAM and failure state are already cleared.
+                }
             }
         }
+        return evictedCount
     }
 
     fun release(id: UUID) {

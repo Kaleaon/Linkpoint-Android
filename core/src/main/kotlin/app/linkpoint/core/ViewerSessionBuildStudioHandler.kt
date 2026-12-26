@@ -178,7 +178,8 @@ internal class ViewerSessionBuildStudioHandler(
         val clean = permissions.sanitized()
         val desiredNextOwner = clean.nextOwnerMask and ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS
         val clearNextOwner = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS and desiredNextOwner.inv()
-        if (desiredNextOwner != 0L && clearNextOwner != 0L) {
+        val setsBitsBeyondTransferOnly = (desiredNextOwner and ObjectPermissionsLogic.PERM_TRANSFER.inv()) != 0L
+        if (setsBitsBeyondTransferOnly) {
             // Enable desired bits first so the simulator's Copy/Transfer invariant is satisfied before clearing.
             updateObjectPermissions(
                 localId = localId,
@@ -186,6 +187,8 @@ internal class ViewerSessionBuildStudioHandler(
                 set = true,
                 mask = desiredNextOwner,
             )
+        }
+        if (clearNextOwner != 0L) {
             updateObjectPermissions(
                 localId = localId,
                 field = ObjectPermissionsLogic.FIELD_NEXT_OWNER,
@@ -1723,6 +1726,51 @@ internal class ViewerSessionBuildStudioHandler(
                     "Moved \"${item.name}\" to object #$localId"
                 },
             )
+        }
+    }
+
+    /**
+     * Update a task inventory item's next-owner permission mask (`UpdateTaskInventory`, Low 286),
+     * sanitizing via [ObjectPermissionsLogic.sanitizeNextOwnerMask] and scheduling a task inventory refresh.
+     */
+    fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+    ) {
+        with(session) {
+            requireConnected()
+            requireCanModifyTaskObject(localId, objectId)
+            val properties = objectPropertiesBacking[objectId] ?: _objectProperties.value[objectId]
+            if (!ObjectPermissionsLogic.canModifyTaskItem(properties, item, selfId, _activeGroupId.value)) {
+                val message = "You do not have modify permission for this item."
+                _notices.tryEmit(ViewerNotice.Error(message, typedReason = SessionNoticeReason.NoModifyPermissionForObject))
+                throw IllegalArgumentException(message)
+            }
+            val sanitizedMask = ObjectPermissionsLogic.sanitizeNextOwnerMask(
+                ownerMask = item.ownerMask,
+                desiredNextOwnerMask = desiredNextOwnerMask,
+            )
+            val expectedCircuit = circuit!!
+            val reqAgentId = agentId
+            val reqSessionId = sessionId
+            expectedCircuit.send(
+                Messages.updateTaskInventory(
+                    agentId = reqAgentId,
+                    sessionId = reqSessionId,
+                    localId = localId,
+                    item = item,
+                    nextOwnerMask = sanitizedMask,
+                ),
+            )
+            scheduleTaskInventoryRefresh(
+                localId = localId,
+                expectedCircuit = expectedCircuit,
+                reqAgentId = reqAgentId,
+                reqSessionId = reqSessionId,
+            )
+            system("Updated next-owner permissions for \"${item.name}\" in object #$localId")
         }
     }
 
