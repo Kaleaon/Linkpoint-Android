@@ -319,6 +319,8 @@ internal fun DesktopFloatersHost(
     val visibleFloaterIds = remember(visibleFloaters) {
         visibleFloaters.mapTo(mutableSetOf()) { it.first.id }
     }
+    val topVisibleFloaterId = visibleFloaters.lastOrNull()?.first?.id
+    var lastTopVisibleFloaterId by remember(host) { mutableStateOf(topVisibleFloaterId) }
     val currentVisibleFloaterIds by rememberUpdatedState(visibleFloaterIds)
     val anyFloaterFocused = !layoutState.zen && (
         focusedFloaterIds.any { (id, focused) -> focused && id in visibleFloaterIds } ||
@@ -331,38 +333,6 @@ internal fun DesktopFloatersHost(
     SideEffect {
         currentOnDesktopFloaterFocusChanged?.invoke(effectiveDesktopFloaterFocused)
         currentOnDesktopModalOverlayOpenChanged?.invoke(hasModalOverlay)
-    }
-
-    LaunchedEffect(visibleFloaterIds, layoutState.zen, hasModalOverlay) {
-        val staleIds = focusedFloaterIds.keys.filter { it !in visibleFloaterIds }
-        for (staleId in staleIds) {
-            val _ = focusedFloaterIds.remove(staleId)
-        }
-        val staleRequesterIds = floaterFocusRequesters.keys.filter { it !in visibleFloaterIds }
-        for (staleId in staleRequesterIds) {
-            val _ = floaterFocusRequesters.remove(staleId)
-        }
-        if (layoutState.zen) {
-            minimisedTrayFocused = false
-        }
-        val departedFocusedId = lastFocusedFloaterId?.takeIf { it !in visibleFloaterIds }
-        if (departedFocusedId != null) {
-            lastFocusedFloaterId = null
-            if (!layoutState.zen && !hasModalOverlay) {
-                val nextTopId = visibleFloaters.lastOrNull()?.first?.id
-                if (nextTopId != null) {
-                    host.focusLayoutPanel(nextTopId)
-                    val _ = runCatching { floaterFocusRequesters[nextTopId]?.requestFocus() }
-                        .onFailure { if (it is CancellationException) throw it }
-                } else {
-                    focusManager.clearFocus(force = true)
-                    currentOnReturnFocusToViewport?.invoke()
-                }
-            } else if (layoutState.zen && !hasModalOverlay) {
-                focusManager.clearFocus(force = true)
-                currentOnReturnFocusToViewport?.invoke()
-            }
-        }
     }
 
     LaunchedEffect(hasModalOverlay) {
@@ -452,7 +422,7 @@ internal fun DesktopFloatersHost(
                     }
                     .testTag("desktop_world_base_layer"),
             ) {
-                worldViewport(true, false, toggleZen) {
+                worldViewport(true, layoutState.zen, toggleZen) {
                     host.floatLayoutPanel("chat")
                 }
             }
@@ -493,8 +463,6 @@ internal fun DesktopFloatersHost(
                     val canOpenMoreInventoryWindows =
                         openInventoryFloaterCount < LpLayoutModel.MAX_INVENTORY_FLOATERS && !inventoryLocked
 
-                    val topFocusedPanelId = visibleFloaters.lastOrNull()?.first?.id
-
                     CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
                         for ((panelDef, panelState) in visibleFloaters) {
                             val panelId = panelDef.id
@@ -517,7 +485,7 @@ internal fun DesktopFloatersHost(
                                     viewport = liveViewport,
                                     packKey = layoutState.packKey,
                                 )
-                                val isTopFocused = panelId == topFocusedPanelId
+                                val isTopFocused = panelId == topVisibleFloaterId
                                 val titleBarExtraAction: (@Composable () -> Unit)? =
                                     if (panelId == LpLayoutModel.INVENTORY_PANEL_ID) {
                                         {
@@ -640,6 +608,48 @@ internal fun DesktopFloatersHost(
                                 )
                             }
                         }
+                    }
+                }
+
+                LaunchedEffect(visibleFloaterIds, topVisibleFloaterId, layoutState.zen, hasModalOverlay) {
+                    val staleIds = focusedFloaterIds.keys.filter { it !in visibleFloaterIds }
+                    for (staleId in staleIds) {
+                        val _ = focusedFloaterIds.remove(staleId)
+                    }
+                    val staleRequesterIds = floaterFocusRequesters.keys.filter { it !in visibleFloaterIds }
+                    for (staleId in staleRequesterIds) {
+                        val _ = floaterFocusRequesters.remove(staleId)
+                    }
+                    if (layoutState.zen) {
+                        minimisedTrayFocused = false
+                    }
+                    val previousTopVisibleFloaterId = lastTopVisibleFloaterId
+                    lastTopVisibleFloaterId = topVisibleFloaterId
+                    val departedFocusedId = lastFocusedFloaterId?.takeIf { it !in visibleFloaterIds }
+                    if (departedFocusedId != null) {
+                        lastFocusedFloaterId = null
+                        if (!layoutState.zen && !hasModalOverlay) {
+                            if (topVisibleFloaterId != null) {
+                                host.focusLayoutPanel(topVisibleFloaterId)
+                                val _ = runCatching { floaterFocusRequesters[topVisibleFloaterId]?.requestFocus() }
+                                    .onFailure { if (it is CancellationException) throw it }
+                            } else {
+                                focusManager.clearFocus(force = true)
+                                currentOnReturnFocusToViewport?.invoke()
+                            }
+                        } else if (layoutState.zen && !hasModalOverlay) {
+                            focusManager.clearFocus(force = true)
+                            currentOnReturnFocusToViewport?.invoke()
+                        }
+                    } else if (
+                        !layoutState.zen &&
+                        !hasModalOverlay &&
+                        topVisibleFloaterId != null &&
+                        topVisibleFloaterId != previousTopVisibleFloaterId &&
+                        focusedFloaterIds[topVisibleFloaterId] != true
+                    ) {
+                        val _ = runCatching { floaterFocusRequesters[topVisibleFloaterId]?.requestFocus() }
+                            .onFailure { if (it is CancellationException) throw it }
                     }
                 }
             }
