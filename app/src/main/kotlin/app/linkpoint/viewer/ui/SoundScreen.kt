@@ -2581,7 +2581,7 @@ internal fun SoundExplorerSection(
                                         contentDescription = null,
                                         modifier = Modifier.size(18.dp),
                                     )
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(R.string.world_sound_explorer_copy_uuid))
                                 }
                             }
