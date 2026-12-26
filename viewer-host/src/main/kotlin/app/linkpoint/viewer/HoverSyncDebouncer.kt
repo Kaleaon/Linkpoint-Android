@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.model.TeleportSessionState
 import kotlinx.coroutines.CoroutineScope
@@ -98,7 +100,24 @@ internal class HoverSyncDebouncer(
         }
     }
 
+    /** Convenience wrapper observing all transition flows from a [ViewerSession]. */
+    fun observeSession(session: ViewerSession) {
+        observeTransitions(
+            regionTransitionGeneration = session.hoverSyncRegionGeneration,
+            teleportSession = session.teleportSession,
+            region = session.region,
+        )
+    }
+
     companion object {
         const val DEFAULT_DELAY_MS: Long = 220L
+
+        /** Build a debouncer wired to [session]'s connection state, region generation, and hover sync. */
+        fun forSession(scope: CoroutineScope, session: ViewerSession): HoverSyncDebouncer = HoverSyncDebouncer(
+            scope = scope,
+            isConnected = { session.state.value == ConnectionState.CONNECTED },
+            currentRegionGeneration = { session.hoverSyncRegionGeneration.value },
+            syncToGrid = { clamped -> session.setLocalHoverHeight(clamped, syncToGrid = true) },
+        )
     }
 }

@@ -262,35 +262,31 @@ internal class OfflineBuildStudioController(
             _persistenceState.update { it.copy(isWorking = true, lastErrorMessage = null) }
             try {
                 withContext(ioDispatcher) {
-                    synchronized(journalStateLock) {
-                        pendingJournalEntries.clear()
+                    // Sequence numbers are not session identities: edits made before initialization
+                    // can start at 1 even when the existing journal contains higher sequences.
+                    // Never rewrite or clear the journal as part of recovery.
+                    check(!hasActiveSessionJournalEdits()) {
+                        RECOVERY_UNSAVED_EDITS_MESSAGE
                     }
                     val store = projectStore()
                     val rawResult = store.openWithRecovery(limits = tierDefaultsProvider().pfsReadLimits)
-                    val sessionFloor = firstSessionJournalSequence.get()
-                    val preSessionEntries = rawResult.replayedJournalEntries.filter { it.sequence < sessionFloor }
-                    if (preSessionEntries.size != rawResult.replayedJournalEntries.size) {
-                        store.clearJournal()
-                        for (entry in preSessionEntries) {
-                            store.appendJournalEntry(entry)
-                        }
-                    }
-                    firstSessionJournalSequence.set(Long.MAX_VALUE)
                     val replayed = StudioProjectStore.replayJournalEntries(
                         project = rawResult.project,
-                        entries = preSessionEntries,
+                        entries = rawResult.replayedJournalEntries,
                         defaultProjectName = DEFAULT_PROJECT_NAME,
                     )
                     val result = rawResult.copy(
                         project = replayed.project,
                         replayedJournalEntries = replayed.appliedEntries,
                     )
-                    val maxSeq = preSessionEntries.maxOfOrNull { it.sequence } ?: 0L
+                    val maxSeq = rawResult.replayedJournalEntries.maxOfOrNull { it.sequence } ?: 0L
                     val _ = journalSequence.updateAndGet { current -> maxOf(current, maxSeq) }
                     val project = result.project
                     if (project != null) {
+                        check(restoreProjectIntoState(project, guardUserEdits = false, guardSessionEdits = true)) {
+                            RECOVERY_UNSAVED_EDITS_MESSAGE
+                        }
                         retainProjectMetadata(project)
-                        val _ = restoreProjectIntoState(project, guardUserEdits = false)
                         dirty.set(replayed.appliedEntries.isNotEmpty())
                     }
                     val statusAfter = runCatching { store.inspectRecovery() }
@@ -519,9 +515,14 @@ internal class OfflineBuildStudioController(
         _retainedAssetsVersion.update { it + 1 }
     }
 
+    private fun hasActiveSessionJournalEdits(): Boolean = synchronized(journalStateLock) {
+        firstSessionJournalSequence.get() != Long.MAX_VALUE || pendingJournalEntries.isNotEmpty()
+    }
+
     private suspend fun restoreProjectIntoState(
         project: PrimforgeProject,
         guardUserEdits: Boolean,
+        guardSessionEdits: Boolean = false,
     ): Boolean {
         val _ = LocalScenePrimMapper.restoreBundledLocalTextures(
             project = project,
@@ -529,7 +530,9 @@ internal class OfflineBuildStudioController(
         )
         val restored = LocalScenePrimMapper.restoreSceneSnapshot(project.prims)
         return withContext(mainDispatcher) {
-            if (!guardUserEdits || !userEditedBeforeInit.get()) {
+            if ((!guardUserEdits || !userEditedBeforeInit.get()) &&
+                (!guardSessionEdits || !hasActiveSessionJournalEdits())
+            ) {
                 state.replaceSceneObjects(
                     prims = restored.objects,
                     clearHistory = true,
@@ -587,6 +590,8 @@ internal class OfflineBuildStudioController(
         const val DEFAULT_AUTOSAVE_DEBOUNCE_MS: Long = 1_500L
         const val DEFAULT_PROJECT_NAME: String = "Offline Build Studio"
         const val ACTIVE_PROJECT_SUBDIR: String = "offline-studio/active-project"
+        private const val RECOVERY_UNSAVED_EDITS_MESSAGE =
+            "Recovery cannot replace unsaved edits. Export the current scene separately before reopening the saved project."
 
         fun projectDir(filesDir: File): File = File(filesDir, ACTIVE_PROJECT_SUBDIR)
 

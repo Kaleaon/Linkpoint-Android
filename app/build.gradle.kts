@@ -1123,10 +1123,12 @@ if (!isImportBuild) {
         testNativeVorbis?.let { dependsOn(it) }
     }
 
+    // Capture the Directory, not the Kotlin build-script instance, in this retained provider.
+    val reportRootDir = rootProjectDir
     val nativeBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
-            .map { rootProjectDir.dir(it) }
+            .map { reportRootDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     val nativeBenchmarkJsonHeader = layout.projectDirectory.file("src/test/cpp/linkpoint_native_benchmark_json.h")
     val nativeTexcompBenchmarkSource = layout.projectDirectory.file("src/test/cpp/linkpoint_texcomp_benchmark.cpp")
@@ -1237,10 +1239,12 @@ if (!isImportBuild) {
 }
 
 if (hasAppBenchmarkTestSources) {
+    // Capture the Directory, not the Kotlin build-script instance, in this retained provider.
+    val reportRootDir = rootProjectDir
     val appBenchmarkReportDir =
         providers
             .gradleProperty("linkpoint.benchmark.reportDir")
-            .map { rootProjectDir.dir(it) }
+            .map { reportRootDir.dir(it) }
             .orElse(layout.buildDirectory.dir("reports/benchmarks"))
     tasks.register<Test>("benchmarkTest") {
         group = "verification"

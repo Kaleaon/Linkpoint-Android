@@ -6635,7 +6635,6 @@ class UiSemanticTokenGuardrailTest {
      */
     private val legacyAdHocMaxWidthBreakpointAllowlist = mapOf(
         "AssetUploadPreviewCards.kt" to 1,
-        "BuildStudioFeaturesTab.kt" to 1,
         "ChatRichContent.kt" to 2,
         "ClassicAppShells.kt" to 1,
         "ControllerMappingDiagram.kt" to 1,
