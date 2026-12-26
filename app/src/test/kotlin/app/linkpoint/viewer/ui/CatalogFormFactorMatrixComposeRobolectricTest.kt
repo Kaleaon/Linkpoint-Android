@@ -137,7 +137,11 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             if (pumpFrame()) return
         }
         if (expectedHostTag != null && settledAfterFound < 3) {
-            composeRule.waitUntil(timeoutMillis = 5_000L) { pumpFrame() }
+            // Bounded deterministic fallback (240 frames): no wall-clock
+            // polling; pumpFrame idles the looper and advances one frame.
+            repeat(240) {
+                if (pumpFrame()) return
+            }
         }
     }
 
