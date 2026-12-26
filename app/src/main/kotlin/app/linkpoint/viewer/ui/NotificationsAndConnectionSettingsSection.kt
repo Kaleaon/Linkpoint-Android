@@ -35,7 +35,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -1511,31 +1510,39 @@ internal fun rememberOsNotificationsEnabled(
 ): Boolean {
     val appContext = remember(context) { context.applicationContext ?: context }
     val currentChecker by rememberUpdatedState(checker)
-    val enabled by produceState(
-        initialValue = initialEnabled,
-        keys = arrayOf(appContext, lifecycle, permissionVersions, ioDispatcher),
-    ) {
-        // Refresh events belong to one long-lived producer, not to recomposition keys.
-        // The permission result already increments permissionVersions; its launcher
-        // must not also schedule another query.
-        val resumes = MutableStateFlow(0L)
+    // Refresh events belong to one long-lived producer, not to recomposition keys.
+    // The permission result already increments permissionVersions; its launcher
+    // must not also schedule another query. The resume counter and the last
+    // checked pair live outside the effect: an effect restart (for example on
+    // pause) replays the current pair, and that replay must not schedule a
+    // second OS check or reset the retained result to initialEnabled. Only a
+    // future resume or a new permission version is a new pair.
+    val resumes = remember(lifecycle) { MutableStateFlow(0L) }
+    DisposableEffect(lifecycle) {
         val observer = lifecycle.observeFutureResumes { resumes.value += 1 }
-        try {
-            combine(permissionVersions, resumes) { permission, resume -> permission to resume }
-                .collectLatest {
-                    val check = currentChecker
-                    value = withContext(ioDispatcher) { check(appContext) }
-                }
-        } finally {
-            lifecycle.removeObserver(observer)
-        }
+        onDispose { lifecycle.removeObserver(observer) }
+    }
+    var enabled by remember(appContext, lifecycle, permissionVersions, ioDispatcher) {
+        mutableStateOf(initialEnabled)
+    }
+    val lastChecked = remember(appContext, lifecycle, permissionVersions, ioDispatcher) {
+        mutableStateOf<Pair<Int, Long>?>(null)
+    }
+    LaunchedEffect(appContext, lifecycle, permissionVersions, ioDispatcher) {
+        combine(permissionVersions, resumes) { permission, resume -> permission to resume }
+            .collectLatest { pair ->
+                if (lastChecked.value == pair) return@collectLatest
+                lastChecked.value = pair
+                val check = currentChecker
+                enabled = withContext(ioDispatcher) { check(appContext) }
+            }
     }
     return enabled
 }
 
 /**
  * Ignore only lifecycle catch-up during observer registration. The panel's initial
- * produceState check already covers the current permission/OS state.
+ * initial check already covers the current permission/OS state.
  */
 internal fun Lifecycle.observeFutureResumes(onResume: () -> Unit): LifecycleEventObserver {
     var observingLiveEvents = false
