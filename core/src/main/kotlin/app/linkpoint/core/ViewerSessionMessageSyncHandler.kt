@@ -3768,6 +3768,7 @@ internal class ViewerSessionMessageSyncHandler(
             val hasActiveInput = hasActiveAgentUpdateInput()
             return if (
                 (!_agentPaused.value && hasActiveInput) ||
+                agentUpdateCoordinator.hasPendingCameraPose() ||
                 (standUpUntil != 0L && now < standUpUntil) ||
                 (sitOnGroundUntil != 0L && now < sitOnGroundUntil)
             ) {

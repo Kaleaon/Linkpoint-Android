@@ -1068,17 +1068,20 @@ internal class ViewerSessionAutopilotMovementHandler(
      */
     fun updateCameraPose(eye: Vec3, center: Vec3, up: Vec3 = Vec3(0f, 0f, 1f)) {
         with(session) {
-            if (
+            val wasPending = agentUpdateCoordinator.hasPendingCameraPose()
+            val shouldSend =
                 agentUpdateCoordinator.updateCameraPose(
                     eye = eye,
                     center = center,
                     up = up,
                     bodyYaw = bodyYaw,
                     lookAtPrivacy = _lookAtPrivacyPolicy.value,
-                ) &&
-                _state.value == ConnectionState.CONNECTED
-            ) {
+                )
+            if (_state.value != ConnectionState.CONNECTED) return
+            if (shouldSend) {
                 sendAgentUpdate()
+            } else if (!wasPending && agentUpdateCoordinator.hasPendingCameraPose()) {
+                val _ = agentUpdateWake.trySend(Unit)
             }
         }
     }
@@ -2101,6 +2104,10 @@ internal class ViewerSessionAutopilotMovementHandler(
                 if (tearingDown) return
                 val identity = snapshotSessionIdentity() ?: return
                 val root = circuit ?: return
+                agentUpdateCoordinator.refreshEffectiveSnapshot(
+                    bodyYaw = bodyYaw,
+                    lookAtPrivacy = _lookAtPrivacyPolicy.value,
+                )
                 val snapshot = currentAgentCameraSnapshot()
                 root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
                 buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
