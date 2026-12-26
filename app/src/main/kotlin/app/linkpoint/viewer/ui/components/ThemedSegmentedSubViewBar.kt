@@ -1289,18 +1289,11 @@ fun <T> ThemedSegmentedSelector(
                                     measurable.maxIntrinsicWidth(constraints.maxHeight)
                                         .coerceAtLeast(minSegmentWidthPx)
                                 }
-                                val availableInnerWidthPx = measuredWidthPx?.let { widthPx ->
-                                    (widthPx - innerPadding.roundToPx() * 2).coerceAtLeast(0)
-                                }
-                                val targetWidthsPx = if (availableInnerWidthPx != null && availableInnerWidthPx > 0) {
-                                    computeSegmentedBarWidthsPx(
-                                        intrinsicWidthsPx = intrinsicWidthsPx,
-                                        availableWidthPx = availableInnerWidthPx,
-                                        spacingPx = spacingPx,
-                                    )
-                                } else {
-                                    intrinsicWidthsPx
-                                }
+                                // Scrollable bars keep intrinsic, density-scaled segment widths.
+                                // Fill-distributing leftover width made compact tabs wider than
+                                // standard ones (smaller outer padding/spacing left more to
+                                // distribute), inverting density monotonicity.
+                                val targetWidthsPx = intrinsicWidthsPx
                                 val childConstraintsBase = constraints.copy(minWidth = 0)
                                 val placeables = measurables.mapIndexed { index, measurable ->
                                     val targetWidth = targetWidthsPx[index]
@@ -1375,28 +1368,21 @@ fun ThemedSegmentedSubViewBar(
     if (entries.isEmpty()) return
     val isHostedByLcarsRail = LocalLcarsRailHostedSubViewKey.current != null
     if (hideOnLcars && isHostedByLcarsRail) return
-    val look = LocalLinkpointLook.current
-    val glassEnabled = LocalGlassEffectsEnabled.current
-    val inFrostedHost = LocalFrostedBackdropHost.current
-    val useFrostedGlass = look.navChrome != NavChrome.PIP_BOY &&
-        look.look.seg == SegStyle.FILL &&
-        look.surfaceTreatment == SurfaceTreatment.FROSTED &&
-        glassEnabled &&
-        !inFrostedHost
-    var options: List<ThemedSegmentedOption<String>> = emptyList()
-    CompositionLocalProvider(
-        LocalFrostedBackdropHost provides (inFrostedHost || useFrostedGlass),
-    ) {
-        options = entries.map { entry ->
-            ThemedSegmentedOption(
-                value = entry.id,
-                label = labelProvider(entry),
-                enabled = enabledProvider(entry),
-                testTag = testTagProvider(entry),
-                badgeCount = badgeCountProvider(entry),
-                badgeTag = badgeTagProvider(entry),
-            )
-        }
+    // Compute options in this scope, not inside a CompositionLocalProvider
+    // content lambda: snapshot reads in enabledProvider/labelProvider (e.g. a
+    // caller-side `locked` state) must subscribe this scope so the selector
+    // below recomposes with fresh options when they change. Assigning a var
+    // inside the provider lambda recomposed only that lambda, leaving the
+    // selector with stale enabled state.
+    val options = entries.map { entry ->
+        ThemedSegmentedOption(
+            value = entry.id,
+            label = labelProvider(entry),
+            enabled = enabledProvider(entry),
+            testTag = testTagProvider(entry),
+            badgeCount = badgeCountProvider(entry),
+            badgeTag = badgeTagProvider(entry),
+        )
     }
     ThemedSegmentedSelector(
         options = options,

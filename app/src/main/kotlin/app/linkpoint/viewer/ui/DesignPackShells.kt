@@ -1763,10 +1763,17 @@ internal fun LiquidGlassShell(
     val collapseHeader = compactPolicy.collapseHeaderToSingleLine || state.isUltraCompactWidth
     val dockPillRadius = 999.dp
     val dockPillShape = RoundedCornerShape(dockPillRadius)
-    val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val isWorldDestination = state.selectedDestination == NavDestination.WORLD
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
-    val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    // LiquidGlass compact-height book foldables use the floating start rail (canopy
+    // constrained between rail and hinge) instead of a leading-pane bottom dock.
+    // Shared compact-height policy stays unchanged for other shells.
+    val useBookCompactRail = bookLeadingPaneWidthDp != null &&
+        state.isCompactHeight &&
+        !compactPolicy.useStartRail
+    val useStartRail = compactPolicy.useStartRail || useBookCompactRail
+    val showBottomDock = !compactPolicy.hideBottomBar && !useBookCompactRail && !imeVisible
+    val bookDockWidthDp = if (!useStartRail) bookLeadingPaneWidthDp else null
     val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
         windowWidthDp = bookDockWidthDp,
         fontScale = currentEffectiveFontScale(),
@@ -1789,7 +1796,7 @@ internal fun LiquidGlassShell(
         else -> 0.dp
     }
     val bottomOverlayInsetDp = if (showBottomDock) with(density) { bottomDockHeightPx.toDp() } else 0.dp
-    val startOverlayInsetDp = if (compactPolicy.useStartRail) with(density) { startRailWidthPx.toDp() } else 0.dp
+    val startOverlayInsetDp = if (useStartRail) with(density) { startRailWidthPx.toDp() } else 0.dp
 
     val topInsetReporter = LocalShellTopOverlayInsetReporter.current
     DisposableEffect(topInsetReporter, topOverlayInsetDp) {
@@ -1874,7 +1881,7 @@ internal fun LiquidGlassShell(
         }
 
         // Floating wide navigation rail on start edge (landscape phone / tablet)
-        if (compactPolicy.useStartRail) {
+        if (useStartRail) {
             Box(
                 modifier = Modifier
                     .align(Alignment.CenterStart)
@@ -2018,19 +2025,19 @@ internal fun LiquidGlassShell(
             ) {}
         } else {
             val useBookLeadingTopChrome = bookLeadingPaneWidthDp != null
-            val bookRailCanopyMaxWidth = if (useBookLeadingTopChrome && compactPolicy.useStartRail) {
+            val bookRailCanopyMaxWidth = if (useBookLeadingTopChrome && useStartRail) {
                 (bookLeadingPaneWidthDp - startOverlayInsetDp - panelGap * 2).coerceAtLeast(0.dp)
             } else {
                 null
             }
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = !compactPolicy.useStartRail && !useBookLeadingTopChrome,
+                applyStatusBarsPadding = !useStartRail && !useBookLeadingTopChrome,
                 modifier = Modifier
                     .align(if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter)
                     .then(
                         when {
-                            compactPolicy.useStartRail -> Modifier.padding(start = startOverlayInsetDp)
+                            useStartRail -> Modifier.padding(start = startOverlayInsetDp)
                             bookLeadingPaneWidthDp != null -> Modifier.widthIn(max = bookLeadingPaneWidthDp)
                             else -> Modifier
                         },
@@ -2038,7 +2045,7 @@ internal fun LiquidGlassShell(
                     .onSizeChanged { topBarHeightPx = it.height }
                     .then(
                         when {
-                            compactPolicy.useStartRail -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                            useStartRail -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
                             useBookLeadingTopChrome -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Start)
                             else -> Modifier
                         },
@@ -2140,7 +2147,7 @@ internal fun LiquidGlassShell(
         // Floating pill bottom dock (compact portrait / non-wide, hidden when IME is visible)
         if (showBottomDock) {
             val dockOuterVerticalPadding = if (state.isUltraCompactWidth) {
-                2.dp
+                0.dp
             } else {
                 (panelGap * 0.5f).coerceAtLeast(4.dp)
             }
@@ -2192,7 +2199,7 @@ internal fun LiquidGlassShell(
                             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
-                                vertical = if (state.isUltraCompactWidth) 1.dp else 4.dp,
+                                vertical = if (state.isUltraCompactWidth) 0.dp else 4.dp,
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
@@ -2220,7 +2227,7 @@ internal fun LiquidGlassShell(
                                         shape = navShape,
                                         onClick = { state.onSelectDestination(dest) },
                                     )
-                                    .padding(vertical = LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
+                                    .padding(vertical = if (state.isUltraCompactWidth) 0.dp else LocalLinkpointDensity.current.microSpacing, horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp)
                                     .testTag("nav_tab_${dest.testTagKey}"),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),

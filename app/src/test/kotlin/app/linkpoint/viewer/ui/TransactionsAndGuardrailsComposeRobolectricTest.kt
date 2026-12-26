@@ -94,6 +94,7 @@ class TransactionsAndGuardrailsComposeRobolectricTest {
                 }
             }
         }
+        composeRule.waitForIdle()
 
         val list = composeRule.onNodeWithTag("transactions_notices_list")
         val _ = list.assertIsDisplayed()
