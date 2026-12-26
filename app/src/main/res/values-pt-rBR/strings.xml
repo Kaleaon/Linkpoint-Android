@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Redefinir âncora de superfície e reposicionar objeto</string>
     <string name="ar_inspector_action_reset_view">Redefinir visão</string>
     <string name="ar_inspector_action_reset_view_cd">Redefinir visão da câmera orbital 3D</string>
+    <string name="ar_inspector_action_retry_camera">Ativar câmera</string>
+    <string name="ar_inspector_action_retry_camera_cd">Solicitar permissão da câmera para ativar o modo AR</string>
     <string name="ar_inspector_close_cd">Fechar inspetor espacial</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impacto no terreno %4$d</string>
@@ -3063,6 +3065,10 @@
     <string name="world_hud_loupe_toggle">Lupa 4x</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Excluir macro de HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">Excluir</string>
+    <string name="world_hud_macro_delete_confirm_body">Excluir a macro de HUD \"%1$s\"? Você precisará gravá-la novamente se quiser restaurá-la.</string>
+    <string name="world_hud_macro_delete_confirm_title">Excluir macro de HUD?</string>
+    <string name="world_hud_macro_deleted_status">Macro de HUD excluída: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">HUD de destino: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Mover macro para baixo</string>
     <string name="world_hud_macro_move_up_cd">Mover macro para cima</string>

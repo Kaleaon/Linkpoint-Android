@@ -485,6 +485,9 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals("Merged rail header must reset reported top overlay inset to 0.dp when online", 0.dp, reportedTopInsetDp)
+        assertEquals(0.dp, measuredOverlayInsets.calculateTopPadding())
+        composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_orbital_canopy").assertDoesNotExist()
 
         // Showing ErrorRecoveryBanner in merged landscape mode must report its measured height instead of 0.dp.
         runBlocking { app.host.errorRecoveryManager.setOnlineStatus(false) }
@@ -511,6 +514,8 @@ class OrbitalHudShellOverlayComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         assertEquals("Clearing ErrorRecoveryBanner must reset merged top overlay inset to 0.dp", 0.dp, reportedTopInsetDp)
+        assertEquals(0.dp, measuredOverlayInsets.calculateTopPadding())
+        composeRule.onNodeWithTag("error_recovery_banner").assertDoesNotExist()
 
         // Restoring standard height re-reports positive inset; disposing (Zen mode) resets to 0.dp.
         composeRule.runOnUiThread {
