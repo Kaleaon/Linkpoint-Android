@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Flächenanker zurücksetzen und Objekt neu platzieren</string>
     <string name="ar_inspector_action_reset_view">Ansicht zurücksetzen</string>
     <string name="ar_inspector_action_reset_view_cd">3D-Orbit-Kameraansicht zurücksetzen</string>
+    <string name="ar_inspector_action_retry_camera">Kamera aktivieren</string>
+    <string name="ar_inspector_action_retry_camera_cd">Kameraberechtigung anfordern, um den AR-Modus zu aktivieren</string>
     <string name="ar_inspector_close_cd">Raum-Inspektor schließen</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Land-Impact %4$d</string>
@@ -2961,6 +2963,10 @@
     <string name="world_hud_loupe_toggle">4x-Lupe</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">HUD-Makro löschen</string>
+    <string name="world_hud_macro_delete_confirm_action">Löschen</string>
+    <string name="world_hud_macro_delete_confirm_body">HUD-Makro \"%1$s\" löschen? Sie müssen es erneut aufzeichnen, um es wiederherzustellen.</string>
+    <string name="world_hud_macro_delete_confirm_title">HUD-Makro löschen?</string>
+    <string name="world_hud_macro_deleted_status">HUD-Makro gelöscht: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">Ziel-HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Makro nach unten verschieben</string>
     <string name="world_hud_macro_move_up_cd">Makro nach oben verschieben</string>

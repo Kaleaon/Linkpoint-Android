@@ -68,6 +68,10 @@ class BuildManifestIntegrityTest {
         "viewer-data/build.gradle.kts",
         "media-audio/build.gradle.kts",
         "core/build.gradle.kts",
+        "world/build.gradle.kts",
+        "viewer-data/build.gradle.kts",
+        "media-audio/build.gradle.kts",
+        "viewer-host/build.gradle.kts",
         "mockgrid/build.gradle.kts",
         "wear/build.gradle.kts",
         "macrobenchmark/build.gradle.kts",
@@ -168,12 +172,9 @@ class BuildManifestIntegrityTest {
             assertEquals("duplicate <$tag> declaration", names.size, names.toSet().size)
             if (tag in listOf("activity", "service")) {
                 for (name in names.filter { it.startsWith(".") }) {
-                    val source =
-                        File(
-                            root,
-                            "app/src/main/kotlin/app/linkpoint/viewer/${name.removePrefix(".")}.kt",
-                        )
-                    assertTrue("manifest component $name has no source file", source.isFile)
+                    val rel = "src/main/kotlin/app/linkpoint/viewer/${name.removePrefix(".")}.kt"
+                    val source = listOf("app", "viewer-host").map { File(root, "$it/$rel") }.firstOrNull { it.isFile }
+                    assertTrue("manifest component $name has no source file", source != null)
                 }
             }
         }
