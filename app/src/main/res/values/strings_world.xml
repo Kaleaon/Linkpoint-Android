@@ -3558,6 +3558,7 @@
     <string name="world_mouselook_click_to_recapture">Click viewport to recapture mouse</string>
     <string name="world_movement_hide_cd">Hide movement pad</string>
     <string name="world_movement_reveal_cd">Show movement pad</string>
+    <string name="world_nameplate_distance_typing">%1$s · typing…</string>
     <string name="world_nearby_resident">Nearby resident</string>
     <string name="world_notecard_tp_chip">TP: %1$s</string>
     <plurals name="world_object_buy_contents_header">

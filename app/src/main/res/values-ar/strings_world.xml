@@ -4076,6 +4076,7 @@
     <string name="world_mouselook_click_to_recapture">انقر على منفذ العرض لاستعادة التقاط الماوس</string>
     <string name="world_movement_hide_cd">حركة الاختباء</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>
+    <string name="world_nameplate_distance_typing">%1$s · يكتب…</string>
     <string name="world_nearby_resident">مقيم قريب</string>
     <string name="world_notecard_tp_chip">انتقال: %1$s</string>
     <plurals name="world_object_buy_contents_header">

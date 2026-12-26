@@ -3411,6 +3411,7 @@
     <string name="world_mouselook_click_to_recapture">뷰포트를 클릭하여 마우스 캡처 복원</string>
     <string name="world_movement_hide_cd">숨기기 운동 패드</string>
     <string name="world_movement_reveal_cd">쇼 운동 패드</string>
+    <string name="world_nameplate_distance_typing">%1$s · 입력 중…</string>
     <string name="world_nearby_resident">주변 거주자</string>
     <string name="world_notecard_tp_chip">텔레포트: %1$s</string>
     <plurals name="world_object_buy_contents_header">

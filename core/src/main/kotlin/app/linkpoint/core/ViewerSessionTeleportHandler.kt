@@ -1101,6 +1101,7 @@ internal class ViewerSessionTeleportHandler(
             _terrainVersion.value = heightmap.version
             clearParcelOverlayState()
             _nearby.value = emptyList()
+            clearLocalTypingPeers()
             coarse = null
             radarPresenceTracker.reset()
             lastFetchedMediaVersion.clear()

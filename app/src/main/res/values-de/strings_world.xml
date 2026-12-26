@@ -3544,6 +3544,7 @@
     <string name="world_mouselook_click_to_recapture">In die Ansicht klicken, um die Maus wieder einzufangen</string>
     <string name="world_movement_hide_cd">Versteckte Bewegungspille</string>
     <string name="world_movement_reveal_cd">Anzeige-Bewegungs-Pad</string>
+    <string name="world_nameplate_distance_typing">%1$s · tippt…</string>
     <string name="world_nearby_resident">Bewohner in der Nähe</string>
     <string name="world_notecard_tp_chip">Teleport: %1$s</string>
     <plurals name="world_object_buy_contents_header">

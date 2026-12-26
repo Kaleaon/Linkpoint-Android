@@ -3677,6 +3677,7 @@
     <string name="world_mouselook_click_to_recapture">Haz clic en la vista para recapturar el ratón</string>
     <string name="world_movement_hide_cd">Ocultar la almohadilla de movimiento</string>
     <string name="world_movement_reveal_cd">Mostrar almohadilla de movimiento</string>
+    <string name="world_nameplate_distance_typing">%1$s · escribiendo…</string>
     <string name="world_nearby_resident">Residente cercano</string>
     <string name="world_notecard_tp_chip">Teletransporte: %1$s</string>
     <plurals name="world_object_buy_contents_header">

@@ -3810,6 +3810,7 @@
     <string name="world_mouselook_click_to_recapture">Нажмите на окно просмотра, чтобы снова захватить мышь</string>
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>
+    <string name="world_nameplate_distance_typing">%1$s · печатает…</string>
     <string name="world_nearby_resident">Резидент поблизости</string>
     <string name="world_notecard_tp_chip">Телепорт: %1$s</string>
     <plurals name="world_object_buy_contents_header">
