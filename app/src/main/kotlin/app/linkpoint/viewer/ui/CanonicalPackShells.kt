@@ -1062,15 +1062,29 @@ internal fun CyberpunkShell(
                     border = chromeBorder,
                     modifier = Modifier.testTag("shell_cyberpunk_bar"),
                 ) {
+                    val cyberpunkBarHorizontalPadding = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp)
+                    val cyberpunkInterTabSpacing = (listSpacing * 0.5f).coerceIn(2.dp, 6.dp)
+                    val cyberpunkTabHorizontalPadding = 2.dp
+                    val cyberpunkTabLabelStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                    val cyberpunkNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
+                        items = NavDestination.COMPACT_ITEMS,
+                        labelStyle = cyberpunkTabLabelStyle,
+                        casing = ShellTabLabelCasing.UPPERCASE,
+                        barHorizontalPadding = cyberpunkBarHorizontalPadding,
+                        interTabSpacing = cyberpunkInterTabSpacing,
+                        tabHorizontalPadding = cyberpunkTabHorizontalPadding,
+                        availableWidthDp = state.viewportWidthDp?.takeIf { it > 0.dp } ?: rememberWindowWidthDp(),
+                    )
                     AdaptiveCompactNavBar(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
                         contentPadding = PaddingValues(
-                            horizontal = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
+                            horizontal = cyberpunkBarHorizontalPadding,
                             vertical = (spacingUnit * 0.4f).coerceIn(4.dp, 6.dp),
                         ),
-                        horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
-                        scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
+                        horizontalArrangement = Arrangement.spacedBy(cyberpunkInterTabSpacing),
+                        scrollHorizontalArrangement = Arrangement.spacedBy(cyberpunkInterTabSpacing),
+                        forceScroll = cyberpunkNeedsOverflowScroll,
                         overflowFadeColor = cs.surfaceContainerLowest,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.selectedDestination.compactSelection() == dest
@@ -1092,7 +1106,7 @@ internal fun CyberpunkShell(
                             Column(
                                 modifier = Modifier.padding(
                                     vertical = 6.dp,
-                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else cyberpunkTabHorizontalPadding,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center,
@@ -1106,8 +1120,7 @@ internal fun CyberpunkShell(
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
+                                    style = cyberpunkTabLabelStyle,
                                     maxLines = 1,
                                     softWrap = !isScrollable,
                                     overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,

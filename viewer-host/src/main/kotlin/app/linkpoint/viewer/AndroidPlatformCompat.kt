@@ -118,16 +118,17 @@ object PictureInPicturePolicy {
     /**
      * Determines whether the 3D World viewport should actively render frames.
      *
-     * Android moves an Activity in Picture-in-Picture into the `STARTED` (paused, not `RESUMED`)
-     * lifecycle state. Keeping rendering active while `isStarted && isInPictureInPictureMode`
-     * prevents black/frozen frames in PiP while still stopping cleanly on `ON_STOP`.
+     * Android moves a visible Activity into the `STARTED` (paused, not `RESUMED`) lifecycle state
+     * during translucent system dialogs, paused multi-window transitions, and Picture-in-Picture.
+     * Keeping rendering active while `isResumed || isStarted` prevents frozen frames and aborted
+     * recordings while visible, while still stopping cleanly on `ON_STOP` or tab deactivation.
      */
     fun shouldRenderWorldViewport(
         isActive: Boolean,
         isResumed: Boolean,
         isStarted: Boolean,
         isInPictureInPictureMode: Boolean,
-    ): Boolean = isActive && (isResumed || (isStarted && isInPictureInPictureMode))
+    ): Boolean = isActive && (isResumed || isStarted)
 }
 
 /** Resolved installed application version metadata. */

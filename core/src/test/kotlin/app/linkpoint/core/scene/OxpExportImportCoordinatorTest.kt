@@ -2771,14 +2771,14 @@ class OxpExportImportCoordinatorTest {
                             InventoryItem(
                                 id = UUID.randomUUID(),
                                 parentId = folderId,
-                                name = "RestrictedNormal",
+                                name = "PermittedNormal",
                                 assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
                                 invType = 0,
                                 description = "",
                                 assetId = normalTexId,
-                                creatorId = thirdPartyId,
+                                creatorId = creatorId,
                                 ownerId = creatorId,
-                                ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
                             ),
                         ),
                     ),
@@ -2795,7 +2795,8 @@ class OxpExportImportCoordinatorTest {
         val audit = exportCoordinator.auditLinkset(200L, includeContents = false)
         assertTrue(audit.permittedAssets.any { it.assetId == matId })
         assertTrue(audit.permittedAssets.any { it.assetId == baseTexId })
-        assertTrue(audit.blockedAssets.any { it.assetId == normalTexId })
+        assertTrue(audit.permittedAssets.any { it.assetId == normalTexId })
+        assertTrue(audit.blockedAssets.isEmpty())
 
         val out = ByteArrayOutputStream()
         val exportOutcome = exportCoordinator.exportLinkset(audit, includeContents = false, output = out)
@@ -2803,7 +2804,7 @@ class OxpExportImportCoordinatorTest {
         val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
         assertTrue(matId in decoded.assets)
         assertTrue(baseTexId in decoded.assets)
-        assertFalse(normalTexId in decoded.assets)
+        assertTrue(normalTexId in decoded.assets)
 
         val importSession = FakeOxpImportSession(selfId = creatorId)
         val importCoordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
@@ -2822,8 +2823,9 @@ class OxpExportImportCoordinatorTest {
         val uploadedMatBytes = importSession.uploadedMaterials.single().second
         val parsedUploadedMat = GltfMaterial.parseAsset(uploadedMatBytes)
         val newBaseTexId = importSession.uploadedAssetIdByName["BaseTex"]!!
+        val newNormalTexId = importSession.uploadedAssetIdByName["PermittedNormal"]!!
         assertEquals(newBaseTexId, parsedUploadedMat.textures[TextureSlot.BASE_COLOR])
-        assertEquals(normalTexId, parsedUploadedMat.textures[TextureSlot.NORMAL])
+        assertEquals(newNormalTexId, parsedUploadedMat.textures[TextureSlot.NORMAL])
 
         val newMatId = importSession.uploadedAssetIdByName[decoded.assets.getValue(matId).name]!!
         assertEquals(1, importSession.queuedMaterialApplies.size)
@@ -2831,6 +2833,454 @@ class OxpExportImportCoordinatorTest {
         assertEquals(0, side)
         assertEquals(newMatId, appliedMatId)
         assertEquals(1, importSession.flushCount)
+    }
+
+    @Test
+    fun `export blocks PBR material when embedded texture is denied and sanitizes pbrMaterialIds`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val allowedMatId = UUID.fromString("99010000-0000-4000-8000-000000000001")
+        val blockedNormalMatId = UUID.fromString("99010000-0000-4000-8000-000000000002")
+        val blockedTransmissionMatId = UUID.fromString("99010000-0000-4000-8000-000000000003")
+        val blockedThicknessMatId = UUID.fromString("99010000-0000-4000-8000-000000000004")
+        val allowedBaseTexId = UUID.fromString("aa010000-0000-4000-8000-000000000001")
+        val restrictedNormalTexId = UUID.fromString("aa010000-0000-4000-8000-000000000002")
+        val restrictedTransmissionTexId = UUID.fromString("aa010000-0000-4000-8000-000000000003")
+        val restrictedThicknessTexId = UUID.fromString("aa010000-0000-4000-8000-000000000004")
+
+        fun encodeMat(material: GltfMaterial): ByteArray = LlsdBinary.encode(
+            mapOf(
+                "version" to "1.1",
+                "type" to GltfMaterial.ASSET_TYPE,
+                "data" to material.toGltfJson(),
+            ),
+        )
+
+        val allowedMatBytes = encodeMat(
+            GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to allowedBaseTexId)),
+        )
+        val blockedNormalMatBytes = encodeMat(
+            GltfMaterial(
+                textures = mapOf(
+                    TextureSlot.BASE_COLOR to allowedBaseTexId,
+                    TextureSlot.NORMAL to restrictedNormalTexId,
+                ),
+            ),
+        )
+        val blockedTransmissionMatBytes = encodeMat(
+            GltfMaterial(
+                transmissionFactor = 0.5f,
+                transmissionTextureId = restrictedTransmissionTexId,
+            ),
+        )
+        val blockedThicknessMatBytes = encodeMat(
+            GltfMaterial(
+                thicknessFactor = 0.25f,
+                thicknessTextureId = restrictedThicknessTexId,
+            ),
+        )
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 210L, fullId = rootFullId, position = Vec3(128f, 128f, 30f))),
+            ),
+        )
+        scene.updateObjectLocal(210L) {
+            it.copy(
+                materialIds = listOf(
+                    allowedMatId,
+                    blockedNormalMatId,
+                    blockedTransmissionMatId,
+                    blockedThicknessMatId,
+                ),
+            )
+        }
+
+        val folderId = UUID.randomUUID()
+        val exportSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "PBR Gated Prim",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(emptyMap()),
+            inventory = MutableStateFlow(
+                InventoryState(
+                    items = mapOf(
+                        folderId to listOf(
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "AllowedMat",
+                                assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                                invType = 0,
+                                description = "",
+                                assetId = allowedMatId,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "BlockedNormalMat",
+                                assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                                invType = 0,
+                                description = "",
+                                assetId = blockedNormalMatId,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "BlockedTransmissionMat",
+                                assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                                invType = 0,
+                                description = "",
+                                assetId = blockedTransmissionMatId,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "BlockedThicknessMat",
+                                assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                                invType = 0,
+                                description = "",
+                                assetId = blockedThicknessMatId,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "AllowedBase",
+                                assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                                invType = 0,
+                                description = "",
+                                assetId = allowedBaseTexId,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "RestrictedNormal",
+                                assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                                invType = 0,
+                                description = "",
+                                assetId = restrictedNormalTexId,
+                                creatorId = thirdPartyId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                            ),
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "RestrictedTransmission",
+                                assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                                invType = 0,
+                                description = "",
+                                assetId = restrictedTransmissionTexId,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                            ),
+                            // restrictedThicknessTexId intentionally omitted from inventory -> MISSING_METADATA
+                        ),
+                    ),
+                ),
+            ),
+            textureBytes = mapOf(
+                allowedBaseTexId to byteArrayOf(7, 8, 9),
+                restrictedNormalTexId to byteArrayOf(1, 1, 1),
+                restrictedTransmissionTexId to byteArrayOf(2, 2, 2),
+                restrictedThicknessTexId to byteArrayOf(3, 3, 3),
+            ),
+            taskAssetBytes = mapOf(
+                allowedMatId to allowedMatBytes,
+                blockedNormalMatId to blockedNormalMatBytes,
+                blockedTransmissionMatId to blockedTransmissionMatBytes,
+                blockedThicknessMatId to blockedThicknessMatBytes,
+            ),
+        )
+
+        val coordinator = OxpExportCoordinator(exportSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(210L, includeContents = false)
+
+        assertTrue(audit.permittedAssets.any { it.assetId == allowedMatId })
+        assertTrue(audit.permittedAssets.any { it.assetId == allowedBaseTexId })
+        assertEquals(
+            ObjectPermissionsLogic.ExportDenyReason.NOT_CREATOR,
+            audit.blockedAssets.first { it.assetId == restrictedNormalTexId }.eligibility.denyReason,
+        )
+        assertEquals(
+            ObjectPermissionsLogic.ExportDenyReason.NOT_CREATOR,
+            audit.blockedAssets.first { it.assetId == blockedNormalMatId }.eligibility.denyReason,
+        )
+        assertEquals(
+            ObjectPermissionsLogic.ExportDenyReason.MISSING_FULL_PERMISSIONS,
+            audit.blockedAssets.first { it.assetId == restrictedTransmissionTexId }.eligibility.denyReason,
+        )
+        assertEquals(
+            ObjectPermissionsLogic.ExportDenyReason.MISSING_FULL_PERMISSIONS,
+            audit.blockedAssets.first { it.assetId == blockedTransmissionMatId }.eligibility.denyReason,
+        )
+        assertEquals(
+            ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA,
+            audit.blockedAssets.first { it.assetId == restrictedThicknessTexId }.eligibility.denyReason,
+        )
+        assertEquals(
+            ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA,
+            audit.blockedAssets.first { it.assetId == blockedThicknessMatId }.eligibility.denyReason,
+        )
+
+        val downloadedDuringExport = ArrayList<UUID>()
+        exportSession.onFetchRawAsset = { id, _ -> downloadedDuringExport += id }
+
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(audit, includeContents = false, output = out)
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpExportOutcome.Completed)
+        assertEquals(listOf(allowedMatId), downloadedDuringExport)
+
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+        assertEquals(setOf(allowedMatId, allowedBaseTexId), decoded.assets.keys)
+        assertEquals(
+            listOf(allowedMatId, Llsd.NIL_UUID, Llsd.NIL_UUID, Llsd.NIL_UUID),
+            decoded.linkset.single().pbrMaterialIds,
+        )
+    }
+
+    @Test
+    fun `export blocks PBR material with MISSING_METADATA when raw bytes are missing empty or unparseable`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val missingMatId = UUID.fromString("99020000-0000-4000-8000-000000000001")
+        val emptyMatId = UUID.fromString("99020000-0000-4000-8000-000000000002")
+        val corruptMatId = UUID.fromString("99020000-0000-4000-8000-000000000003")
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 211L, fullId = rootFullId, position = Vec3(128f, 128f, 30f))),
+            ),
+        )
+        scene.updateObjectLocal(211L) {
+            it.copy(materialIds = listOf(missingMatId, emptyMatId, corruptMatId))
+        }
+
+        val folderId = UUID.randomUUID()
+        val invItems = listOf(missingMatId, emptyMatId, corruptMatId).mapIndexed { index, id ->
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "UnreadableMat_$index",
+                assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                invType = 0,
+                description = "",
+                assetId = id,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            )
+        }
+        val exportSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Unreadable PBR Prim",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(emptyMap()),
+            inventory = MutableStateFlow(InventoryState(items = mapOf(folderId to invItems))),
+            taskAssetBytes = mapOf(
+                emptyMatId to ByteArray(0),
+                corruptMatId to "not valid gltf or llsd {{{".toByteArray(Charsets.UTF_8),
+            ),
+        )
+
+        val coordinator = OxpExportCoordinator(exportSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(211L, includeContents = false)
+
+        assertTrue(audit.permittedAssets.isEmpty())
+        for (matId in listOf(missingMatId, emptyMatId, corruptMatId)) {
+            val blocked = audit.blockedAssets.firstOrNull { it.assetId == matId }
+            assertNotNull("Expected $matId to be blocked", blocked)
+            assertEquals(ObjectPermissionsLogic.ExportDenyReason.MISSING_METADATA, blocked!!.eligibility.denyReason)
+        }
+
+        val downloadedDuringExport = ArrayList<UUID>()
+        exportSession.onFetchRawAsset = { id, _ -> downloadedDuringExport += id }
+
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(audit, includeContents = false, output = out)
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpExportOutcome.Completed)
+        assertTrue("Blocked materials must not be downloaded during export", downloadedDuringExport.isEmpty())
+
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+        assertTrue(decoded.assets.isEmpty())
+        assertEquals(
+            listOf(Llsd.NIL_UUID, Llsd.NIL_UUID, Llsd.NIL_UUID),
+            decoded.linkset.single().pbrMaterialIds,
+        )
+    }
+
+    @Test
+    fun `export upgrades shared embedded texture and PBR material from denied to allowed across prims`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val childFullId = UUID.randomUUID()
+        val sharedTexId = UUID.fromString("aa030000-0000-4000-8000-000000000001")
+        val sharedMatId = UUID.fromString("99030000-0000-4000-8000-000000000001")
+
+        val matBytes = LlsdBinary.encode(
+            mapOf(
+                "version" to "1.1",
+                "type" to GltfMaterial.ASSET_TYPE,
+                "data" to GltfMaterial(
+                    textures = mapOf(TextureSlot.BASE_COLOR to sharedTexId),
+                ).toGltfJson(),
+            ),
+        )
+
+        // Prim 1 (root) is NOT exportable (owned by thirdPartyId) and references both sharedTexId on a face and sharedMatId.
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(ObjectSpec(localId = 212L, fullId = rootFullId, position = Vec3(128f, 128f, 30f))),
+            ),
+        )
+        scene.updateObjectLocal(212L) {
+            it.copy(
+                textures = TextureEntry(
+                    default = FaceAppearance(sharedTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = emptyMap(),
+                ),
+                materialIds = listOf(sharedMatId),
+            )
+        }
+
+        // Prim 2 (child) IS exportable and references sharedMatId (which embeds sharedTexId).
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 213L,
+                        fullId = childFullId,
+                        parent = 212L,
+                        position = Vec3(1f, 0f, 0f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(213L) {
+            it.copy(materialIds = listOf(sharedMatId))
+        }
+
+        val folderId = UUID.randomUUID()
+        val exportSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = thirdPartyId,
+                        ownerId = thirdPartyId,
+                        ownerMask = ObjectPermissionsLogic.PERM_COPY,
+                        name = "Unexportable Root",
+                    ),
+                    childFullId to ObjectInspectInfo(
+                        objectId = childFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "Exportable Child",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(emptyMap()),
+            taskInventoryStates = MutableStateFlow(emptyMap()),
+            inventory = MutableStateFlow(
+                InventoryState(
+                    items = mapOf(
+                        folderId to listOf(
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "SharedPbrMat",
+                                assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                                invType = 0,
+                                description = "",
+                                assetId = sharedMatId,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                            InventoryItem(
+                                id = UUID.randomUUID(),
+                                parentId = folderId,
+                                name = "SharedEmbeddedTex",
+                                assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
+                                invType = 0,
+                                description = "",
+                                assetId = sharedTexId,
+                                creatorId = creatorId,
+                                ownerId = creatorId,
+                                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+            textureBytes = mapOf(sharedTexId to byteArrayOf(5, 6, 7)),
+            taskAssetBytes = mapOf(sharedMatId to matBytes),
+        )
+
+        val coordinator = OxpExportCoordinator(exportSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(212L, includeContents = false)
+
+        assertEquals(1, audit.blockedPrims.size)
+        assertEquals(1, audit.permittedPrims.size)
+        assertTrue("Shared embedded texture must be upgraded to permitted", audit.permittedAssets.any { it.assetId == sharedTexId })
+        assertTrue("Shared PBR material must be upgraded to permitted", audit.permittedAssets.any { it.assetId == sharedMatId })
+        assertTrue("Neither upgraded asset should remain blocked", audit.blockedAssets.isEmpty())
+
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(audit, includeContents = false, output = out)
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpExportOutcome.Completed)
+
+        val decoded = OxpArchiveCodec.readBytes(out.toByteArray())
+        assertEquals(setOf(sharedTexId, sharedMatId), decoded.assets.keys)
+        assertEquals(listOf(sharedMatId), decoded.linkset.single().pbrMaterialIds)
     }
 
     @Test
