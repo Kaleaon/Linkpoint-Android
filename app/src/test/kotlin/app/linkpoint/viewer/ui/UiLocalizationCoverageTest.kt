@@ -4044,7 +4044,7 @@ class UiLocalizationCoverageTest {
             "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
-            "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),
+            "viewer/ui/PeopleFriendsTab.kt" to setOf("locale_root"),
             "viewer/ui/ProfileScreen.kt" to setOf("locale_root"),
             "viewer/ui/RecentPeopleScreen.kt" to setOf("locale_root"),
             "viewer/ui/SharedMediaSheet.kt" to setOf("locale_root"),

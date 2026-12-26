@@ -2023,7 +2023,7 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertEqual(gradle_step.get("id"), "build-release-apk")
         self.assertLess(gradle_idx, check_ccache_idx)
         gradle_run = str(gradle_step.get("run") or "")
-        self.assertIn("-Plinkpoint.ccachePath=$(command -v ccache)", gradle_run)
+        self.assertNotIn("-Plinkpoint.ccachePath=", gradle_run)
         self.assertIn("--dependency-verification=strict", gradle_run)
 
         stats_steps = [s for s in steps if isinstance(s, dict) and "ccache -s" in str(s.get("run") or "")]

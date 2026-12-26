@@ -233,6 +233,7 @@ internal fun AppearanceEditorTab(
     var copyNameDraft by remember { mutableStateOf("") }
     var pickingTextureSlot by remember { mutableStateOf<WearableTextureSlotSpec?>(null) }
     var manualTextureUuid by remember { mutableStateOf("") }
+    var showTintPickerDialog by remember { mutableStateOf(false) }
 
     val wornShapeItem = remember(inv, wornWearables) { host.session.wornShapeInventoryItem(inv) }
     val defaultShapeFallback = stringResource(R.string.settings_outfits_default_shape_name)
@@ -259,6 +260,7 @@ internal fun AppearanceEditorTab(
     val wornAssetId = wornEntry?.assetId
     LaunchedEffect(selectedSlot, wornItemId) {
         lastFailedWearableSave = null
+        showTintPickerDialog = false
     }
     LaunchedEffect(selectedSlot, wornItemId, slotLayerIds) {
         if (selectedSlot.allowsMultipleLayers) {
@@ -437,6 +439,31 @@ internal fun AppearanceEditorTab(
             )
         }
     val textureSlots = remember(selectedSlot) { VisualParams.textureSlotsFor(selectedSlot) }
+    val tintSpec = remember(selectedSlot) { VisualParams.tintSpecFor(selectedSlot) }
+    val activeTint = remember(selectedSlot, activeWearable) {
+        if (tintSpec == null) {
+            Triple(1f, 1f, 1f)
+        } else {
+            AvatarLayerCompositor.extractWearableTint(selectedSlot, activeWearable?.parameters.orEmpty())
+        }
+    }
+    val savedTint = remember(selectedSlot, wornItemId, editorState.savedWearables) {
+        if (tintSpec == null) {
+            Triple(1f, 1f, 1f)
+        } else {
+            val saved = editorState.savedWearables[selectedSlot to wornItemId]
+                ?: if (!selectedSlot.allowsMultipleLayers) {
+                    editorState.savedWearables.entries.firstOrNull { it.key.first == selectedSlot }?.value
+                } else {
+                    null
+                }
+            AvatarLayerCompositor.extractWearableTint(selectedSlot, saved?.parameters.orEmpty())
+        }
+    }
+    val canResetTint = tintSpec != null && (
+        !wearableTintsMatch(activeTint, savedTint) ||
+            !wearableTintsMatch(activeTint, Triple(1f, 1f, 1f))
+        )
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
     val textureProjection by produceState(
@@ -1594,6 +1621,72 @@ internal fun AppearanceEditorTab(
                     }
                 }
             } else {
+                if (tintSpec != null) {
+                    item(key = "appearance_tint_title_${selectedSlot.code}") {
+                        ThemedSectionTitle(stringResource(R.string.settings_outfits_appearance_tint_section))
+                    }
+                    item(key = "appearance_tint_card_${selectedSlot.code}") {
+                        WearableColorTintCard(
+                            tint = activeTint,
+                            enabled = canEditSliders,
+                            canReset = canResetTint,
+                            onPickColor = { showTintPickerDialog = true },
+                            onResetTint = {
+                                val slot = selectedSlot
+                                val itemId = wornItemId
+                                val current = host.appearanceDraft.state.value
+                                val previousWearable = current.activeWearableFor(slot, itemId)
+                                val previousParams = current.params.copyOf()
+                                val wasSlotDirty = current.isSlotDirty(slot, itemId)
+                                val nextState = host.appearanceDraft.onResetWearableTint(slot, itemId)
+                                statusMessage = ctx.getString(
+                                    R.string.settings_outfits_appearance_tint_reset_status,
+                                    selectedSlotLabel,
+                                )
+                                errorMessage = null
+                                if (tintSpec.hasWireParams) {
+                                    applyShapePreviewToScene(
+                                        host = host,
+                                        selfId = selfId,
+                                        nextParams = nextState.previewParams,
+                                        authoritative = false,
+                                    )
+                                }
+                                host.appearanceBomPreview.previewWearableChannels(slot)
+                                val msg = ctx.getString(
+                                    R.string.settings_outfits_appearance_tint_reset_undo,
+                                    selectedSlotLabel,
+                                )
+                                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                                scope.launch {
+                                    val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                                        val restored = host.appearanceDraft.restoreSlotSnapshot(
+                                            slot = slot,
+                                            previousWearable = previousWearable,
+                                            previousParams = previousParams,
+                                            wasSlotDirty = wasSlotDirty,
+                                            itemId = itemId,
+                                        )
+                                        statusMessage = ctx.getString(
+                                            R.string.settings_outfits_appearance_tint_restored_status,
+                                            selectedSlotLabel,
+                                        )
+                                        errorMessage = null
+                                        if (tintSpec.hasWireParams) {
+                                            applyShapePreviewToScene(
+                                                host = host,
+                                                selfId = selfId,
+                                                nextParams = restored.previewParams,
+                                                authoritative = false,
+                                            )
+                                        }
+                                        host.appearanceBomPreview.previewWearableChannels(slot)
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
                 for ((category, sliders) in groupedSliders) {
                     item(key = "appearance_cat_${selectedSlot.code}_$category") {
                         ThemedSectionTitle(shapeCategoryLabel(category))
@@ -1799,6 +1892,36 @@ internal fun AppearanceEditorTab(
                 pickingTextureSlot = null
             },
             onDismiss = { pickingTextureSlot = null },
+        )
+    }
+
+    if (showTintPickerDialog && tintSpec != null) {
+        WearableColorTintPickerDialog(
+            slotLabel = selectedSlotLabel,
+            initialTint = activeTint,
+            onConfirm = { r, g, b ->
+                val nextState = host.appearanceDraft.onWearableTintChanged(
+                    slot = selectedSlot,
+                    red = r,
+                    green = g,
+                    blue = b,
+                    itemId = wornItemId,
+                )
+                statusMessage = null
+                errorMessage = null
+                if (tintSpec.hasWireParams) {
+                    applyShapePreviewToScene(
+                        host = host,
+                        selfId = selfId,
+                        nextParams = nextState.previewParams,
+                        authoritative = false,
+                    )
+                }
+                host.appearanceBomPreview.previewWearableChannels(selectedSlot)
+                showTintPickerDialog = false
+            },
+            onDismiss = { showTintPickerDialog = false },
+            textInputModifier = Modifier.worldTextInputFocus(host.worldInput),
         )
     }
 }

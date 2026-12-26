@@ -11,6 +11,7 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.RentalDetectionSource
 import app.linkpoint.core.model.RentalNoticeParser
+import app.linkpoint.viewer.LocaleRefreshCoordinator
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.calendar.EventCalendarIntents
 import app.linkpoint.viewer.calendar.EventReminderNotification
@@ -443,5 +444,232 @@ class LandWatchdogControllerTest {
         assertTrue(isolatedStore.loadAll(osgridAccount).isEmpty())
         assertEquals(null, isolatedStore.perGridBytesOnDisk()["osgrid_org"])
         assertEquals(listOf(agniLease), isolatedStore.loadAll(agniAccount))
+    }
+
+    @Test
+    fun localeRefreshUpdatesPersistedRentRemindersWhileLoggedOutAndPrefersInMemoryLeases() {
+        val isolatedRoot = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME)
+        val _ = isolatedRoot.deleteRecursively()
+        val isolatedStore = RentLeaseStore(isolatedRoot)
+        val accountKey = "secondlife_agni_${AccountKey.of("secondlife_agni", "alice.resident")}"
+        val controller = LandWatchdogController(
+            context = app,
+            store = isolatedStore,
+            scope = testScope,
+            ioDispatcher = Dispatchers.Unconfined,
+            clock = { nowMs },
+        )
+        controller.bindAccount(accountKey, "secondlife_agni")
+
+        val initialExpiry = nowMs + 7L * RentLeaseRecord.MS_PER_DAY
+        val lease = RentLeaseRecord(
+            id = "lease-logged-out",
+            rentBoxName = "Coral Bay Cottage",
+            ownerName = "Landlord Bob",
+            parcelName = "Coral Parcel",
+            slurl = "https://maps.secondlife.com/secondlife/Coral%20Bay/128/64/25",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = initialExpiry,
+            cycleDurationDays = 7,
+            amountLinden = 1500,
+        )
+        val saved = controller.saveManualLease(lease)
+
+        val initialReminders = EventReminderStore.loadAll(app).sortedByDescending { it.leadTimeMinutes }
+        assertEquals(3, initialReminders.size)
+        val canceledStage48h = initialReminders.first { it.leadTimeMinutes == 2880 }
+        EventReminderScheduler.cancelReminder(app, canceledStage48h.id, nowMs)
+
+        // Disconnect clears in-memory leases while keeping persisted leases and reminders
+        controller.reset()
+        assertTrue(controller.leases.value.isEmpty())
+
+        val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+        controller.refreshLocale(jaContext)
+
+        val afterLoggedOutJa = EventReminderStore.loadAll(app).sortedByDescending { it.leadTimeMinutes }
+        assertEquals(2, afterLoggedOutJa.size)
+        assertTrue(afterLoggedOutJa.all { it.title == "賃料期限: Coral Bay Cottage" })
+        assertTrue(afterLoggedOutJa.all { it.description.contains("賃料: L$1,500") })
+        for (reminder in afterLoggedOutJa) {
+            val lookupIntent = Intent(app, EventReminderReceiver::class.java).apply {
+                action = EventReminderReceiver.ACTION_FIRE_REMINDER
+                data = EventReminderScheduler.reminderIntentUri(reminder.id)
+            }
+            val registeredPi = PendingIntent.getBroadcast(
+                app,
+                EventReminderScheduler.alarmRequestCode(reminder),
+                lookupIntent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            )
+            assertNotNull(registeredPi)
+            assertEquals(
+                "賃料期限: Coral Bay Cottage",
+                shadowOf(registeredPi!!).savedIntent.getStringExtra(EventReminderReceiver.EXTRA_EVENT_TITLE),
+            )
+        }
+
+        // Rebind and simulate a stale disk copy while in-memory state has a newer name
+        controller.bindAccount(accountKey, "secondlife_agni")
+        val _ = isolatedStore.upsert(accountKey, saved.copy(rentBoxName = "Stale Disk Box"))
+        val deContext = AppLocaleController.createTargetLocaleContext(app, "de")
+        controller.refreshLocale(deContext)
+
+        val afterInMemoryDe = EventReminderStore.loadAll(app).sortedByDescending { it.leadTimeMinutes }
+        assertEquals(2, afterInMemoryDe.size)
+        assertTrue(afterInMemoryDe.all { it.title == "Miete fällig: Coral Bay Cottage" })
+    }
+
+    @Test
+    fun coldStartLocaleRefreshCoordinatorRefreshesPersistedRentRemindersWithoutInitializingViewerHost() {
+        val isolatedRoot = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME)
+        val _ = isolatedRoot.deleteRecursively()
+        val isolatedStore = RentLeaseStore(isolatedRoot)
+        assertNull("ViewerHost must start uninitialized", app.hostOrNull)
+
+        val currentNowMs = System.currentTimeMillis()
+        val expiryMs = currentNowMs + 7L * RentLeaseRecord.MS_PER_DAY
+        val agniAccount = "secondlife_agni_${AccountKey.of("secondlife_agni", "alice.resident")}"
+        val legacyAccount = "legacy_flat_account"
+
+        val agniLease = RentLeaseRecord(
+            id = "lease-cold-agni",
+            rentBoxName = "Harbor Loft",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = expiryMs,
+            cycleDurationDays = 7,
+            amountLinden = 1200,
+        )
+        val legacyLease = RentLeaseRecord(
+            id = "lease-cold-legacy",
+            rentBoxName = "Legacy Cabin",
+            gridScope = "",
+            expiryTimeUtcMs = expiryMs,
+            cycleDurationDays = 7,
+            amountLinden = 800,
+        )
+        val _ = isolatedStore.upsert(agniAccount, agniLease)
+        val _ = isolatedStore.upsert(legacyAccount, legacyLease)
+
+        for (lease in listOf(agniLease, legacyLease)) {
+            val draft = EventCalendarIntents.fromRentLease(lease, context = app)
+            val seriesId = EventCalendarIntents.rentLeaseSeriesId(lease.id, lease.gridScope)
+            val _ = EventReminderScheduler.scheduleMultiStageReminders(
+                context = app,
+                draft = draft,
+                leadTimesMinutes = lease.normalizedLeadTimesMinutes(),
+                seriesId = seriesId,
+                recurrenceIntervalMs = lease.cycleDurationMs,
+                nowMs = currentNowMs,
+            )
+        }
+        assertEquals(6, EventReminderStore.loadAll(app).size)
+
+        val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+        LocaleRefreshCoordinator.refresh(jaContext)
+
+        assertNull("Cold-start locale refresh must not initialize ViewerHost", app.hostOrNull)
+
+        val refreshed = EventReminderStore.loadAll(app)
+        assertEquals(6, refreshed.size)
+        val agniSeriesId = EventCalendarIntents.rentLeaseSeriesId(agniLease.id, agniLease.gridScope)
+        val legacySeriesId = EventCalendarIntents.rentLeaseSeriesId(legacyLease.id, legacyLease.gridScope)
+        val agniReminders = refreshed.filter { it.seriesId == agniSeriesId }
+        val legacyReminders = refreshed.filter { it.seriesId == legacySeriesId }
+        assertEquals(3, agniReminders.size)
+        assertEquals(3, legacyReminders.size)
+        assertTrue(agniReminders.all { it.title == "賃料期限: Harbor Loft" })
+        assertTrue(agniReminders.all { it.description.contains("賃料: L$1,200") })
+        assertTrue(legacyReminders.all { it.title == "賃料期限: Legacy Cabin" })
+        assertTrue(legacyReminders.all { it.description.contains("賃料: L$800") })
+
+        for (reminder in refreshed) {
+            val lookupIntent = Intent(app, EventReminderReceiver::class.java).apply {
+                action = EventReminderReceiver.ACTION_FIRE_REMINDER
+                data = EventReminderScheduler.reminderIntentUri(reminder.id)
+            }
+            val registeredPi = PendingIntent.getBroadcast(
+                app,
+                EventReminderScheduler.alarmRequestCode(reminder),
+                lookupIntent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            )
+            assertNotNull(registeredPi)
+            val expectedTitle = if (reminder.seriesId == agniSeriesId) {
+                "賃料期限: Harbor Loft"
+            } else {
+                "賃料期限: Legacy Cabin"
+            }
+            assertEquals(
+                expectedTitle,
+                shadowOf(registeredPi!!).savedIntent.getStringExtra(EventReminderReceiver.EXTRA_EVENT_TITLE),
+            )
+        }
+    }
+
+    @Test
+    fun bindAccountReconnectRefreshesPersistedRentReminderLocale() {
+        val isolatedRoot = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME)
+        val _ = isolatedRoot.deleteRecursively()
+        val isolatedStore = RentLeaseStore(isolatedRoot)
+        val accountKey = "secondlife_agni_${AccountKey.of("secondlife_agni", "alice.resident")}"
+
+        val initialController = LandWatchdogController(
+            context = app,
+            store = isolatedStore,
+            scope = testScope,
+            ioDispatcher = Dispatchers.Unconfined,
+            clock = { nowMs },
+        )
+        initialController.bindAccount(accountKey, "secondlife_agni")
+
+        val expiryMs = nowMs + 7L * RentLeaseRecord.MS_PER_DAY
+        val lease = RentLeaseRecord(
+            id = "lease-reconnect",
+            rentBoxName = "Coral Bay Cottage",
+            parcelName = "Coral Parcel",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = expiryMs,
+            cycleDurationDays = 7,
+            amountLinden = 1500,
+        )
+        val _ = initialController.saveManualLease(lease)
+        val beforeReconnect = EventReminderStore.loadAll(app)
+        assertEquals(3, beforeReconnect.size)
+        assertTrue(beforeReconnect.all { it.title == "Rent Due: Coral Bay Cottage" })
+        initialController.reset()
+
+        val deContext = AppLocaleController.createTargetLocaleContext(app, "de")
+        val reconnectedController = LandWatchdogController(
+            context = deContext,
+            store = isolatedStore,
+            scope = testScope,
+            ioDispatcher = Dispatchers.Unconfined,
+            clock = { nowMs },
+        )
+        reconnectedController.bindAccount(accountKey, "secondlife_agni")
+
+        assertEquals(1, reconnectedController.leases.value.size)
+        val afterReconnect = EventReminderStore.loadAll(app)
+        assertEquals(3, afterReconnect.size)
+        assertTrue(afterReconnect.all { it.title == "Miete fällig: Coral Bay Cottage" })
+        assertTrue(afterReconnect.all { it.description.contains("Miete: L$1.500") })
+        for (reminder in afterReconnect) {
+            val lookupIntent = Intent(app, EventReminderReceiver::class.java).apply {
+                action = EventReminderReceiver.ACTION_FIRE_REMINDER
+                data = EventReminderScheduler.reminderIntentUri(reminder.id)
+            }
+            val registeredPi = PendingIntent.getBroadcast(
+                app,
+                EventReminderScheduler.alarmRequestCode(reminder),
+                lookupIntent,
+                PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE,
+            )
+            assertNotNull(registeredPi)
+            assertEquals(
+                "Miete fällig: Coral Bay Cottage",
+                shadowOf(registeredPi!!).savedIntent.getStringExtra(EventReminderReceiver.EXTRA_EVENT_TITLE),
+            )
+        }
     }
 }
