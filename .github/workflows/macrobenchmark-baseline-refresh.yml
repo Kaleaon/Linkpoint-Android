@@ -111,7 +111,6 @@ jobs:
             :macrobenchmark:assembleBenchmark \
             :macrobenchmark:pixel6Api34AtdBenchmarkAndroidTest \
             -Plinkpoint.benchmarkAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
             -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator \

@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -53,16 +52,19 @@ import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -327,6 +329,8 @@ internal fun TerrainSculptTopStatusPill(
                             interactionSource = closeInteractionSource,
                             indication = LocalIndication.current,
                             role = Role.Button,
+                            // activeTool's transition owns DRAWER_CLOSE, so don't add a second cue.
+                            sound = null,
                             onClick = onClose,
                         )
                         .semantics { contentDescription = closeCd }
@@ -584,49 +588,33 @@ internal fun TerrainSculptDockedPanel(
         }
 
         if (isKeypadActive) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(densitySpacing.itemSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("terrain_sculpt_keypad_actions_row"),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        onApplyCenterDab()
-                        onHaptic(HapticEffect.CHIP_TAP)
-                    },
-                    enabled = canTerraform,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("terrain_sculpt_keypad_apply_dab"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_terrain_sculpt_keypad_apply_dab),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        onSampleCenterHeight()
-                        onHaptic(HapticEffect.CHIP_TAP)
-                    },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("terrain_sculpt_keypad_sample_center_z"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_terrain_sculpt_keypad_sample_center_z),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.world_terrain_sculpt_keypad_apply_dab),
+                        onClick = {
+                            onApplyCenterDab()
+                            onHaptic(HapticEffect.CHIP_TAP)
+                        },
+                        enabled = canTerraform,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        testTag = "terrain_sculpt_keypad_apply_dab",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.world_terrain_sculpt_keypad_sample_center_z),
+                        onClick = {
+                            onSampleCenterHeight()
+                            onHaptic(HapticEffect.CHIP_TAP)
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "terrain_sculpt_keypad_sample_center_z",
+                    ),
+                ),
+                modifier = Modifier.testTag("terrain_sculpt_keypad_actions_row"),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = densitySpacing.itemSpacing,
+                verticalSpacing = densitySpacing.itemSpacing,
+            )
         }
 
         // Bottom Utility Row: Sculpt | Camera toggle, Sample Z eyedropper, and S / M / L brush size
@@ -844,7 +832,8 @@ internal fun TerrainSculptDockedPanel(
                                         shape = look.segShape,
                                     )
                                     .linkpointBringIntoViewOnFocus()
-                                    .audioClickable(
+                                    .audioSelectable(
+                                        selected = isSelected,
                                         interactionSource = sizeInteractionSource,
                                         indication = LocalIndication.current,
                                         role = Role.Tab,
@@ -853,7 +842,6 @@ internal fun TerrainSculptDockedPanel(
                                             onHaptic(HapticEffect.CHIP_TAP)
                                         },
                                     )
-                                    .semantics { selected = isSelected }
                                     .testTag("terrain_sculpt_size_$sizeCode"),
                             ) {
                                 Text(
@@ -1033,14 +1021,14 @@ private fun TerrainSegmentButton(
                     shape = look.segShape,
                 )
                 .linkpointBringIntoViewOnFocus()
-                .audioClickable(
+                .audioSelectable(
+                    selected = selected,
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
                     role = Role.Tab,
                     onClick = onClick,
                 )
                 .padding(horizontal = densitySpacing.listSpacing)
-                .semantics { this.selected = selected }
                 .testTag(testTag),
         ) {
             Text(

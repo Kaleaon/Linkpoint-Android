@@ -291,7 +291,11 @@ class All21ShellsRailChromeBudgetContractTest(
                     minHeaderHeight = budget.minHeaderHeight,
                     extraFixedHeight = budget.extraFixedHeight,
                     expectedMinChromeHeight = if (mergeHeaderIntoRail) {
-                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + 20.dp + divider * 2 + railBaseGap * 3
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT +
+                            20.dp +
+                            STARGATE_RAIL_CHEVRON_STRIP_HEIGHT +
+                            divider * 2 +
+                            railBaseGap * 4
                     } else {
                         20.dp + divider + railBaseGap
                     },

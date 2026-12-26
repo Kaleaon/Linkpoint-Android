@@ -39,6 +39,9 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -352,64 +355,50 @@ internal fun EstateTelehubDialog(
             }
 
             // 3. Side-by-side Connect Telehub and Add Spawnpoint buttons
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(listSpacing),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        val target = selectedCandidate ?: return@ThemedButton
-                        if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                host.session.connectTelehub(target.fullId)
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_estate_telehub_connect),
+                        onClick = {
+                            val target = selectedCandidate ?: return@AdaptiveCardButtonAction
+                            if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                    host.session.connectTelehub(target.fullId)
+                                }
+                            ) {
+                                onStatus(
+                                    context.getString(R.string.settings_estate_telehub_status_connected, target.name),
+                                )
                             }
-                        ) {
-                            onStatus(
-                                context.getString(R.string.settings_estate_telehub_status_connected, target.name),
-                            )
-                        }
-                    },
-                    variant = ThemedButtonVariant.TONAL,
-                    enabled = canEdit && selectedCandidate != null,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("estate_telehub_connect_btn"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_estate_telehub_connect),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        val target = selectedCandidate ?: return@ThemedButton
-                        if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                                host.session.addTelehubSpawnPoint(target.fullId)
+                        },
+                        enabled = canEdit && selectedCandidate != null,
+                        variant = ThemedButtonVariant.TONAL,
+                        testTag = "estate_telehub_connect_btn",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.settings_estate_telehub_add_spawnpoint),
+                        onClick = {
+                            val target = selectedCandidate ?: return@AdaptiveCardButtonAction
+                            if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                                    host.session.addTelehubSpawnPoint(target.fullId)
+                                }
+                            ) {
+                                onStatus(
+                                    context.getString(
+                                        R.string.settings_estate_telehub_status_spawnpoint_added,
+                                        target.name,
+                                    ),
+                                )
                             }
-                        ) {
-                            onStatus(
-                                context.getString(
-                                    R.string.settings_estate_telehub_status_spawnpoint_added,
-                                    target.name,
-                                ),
-                            )
-                        }
-                    },
-                    variant = ThemedButtonVariant.PRIMARY,
-                    enabled = canAddSpawnPoint,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("estate_telehub_add_spawnpoint_btn"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_estate_telehub_add_spawnpoint),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+                        },
+                        enabled = canAddSpawnPoint,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        testTag = "estate_telehub_add_spawnpoint_btn",
+                    ),
+                ),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
+            )
 
             // 4. Spawnpoints (N / 16) section
             Column(

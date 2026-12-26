@@ -732,6 +732,7 @@ private fun ConferenceChatComposerSection(
         host.chatDrafts.draftFlow(conferenceDraftKey)
     }.collectAsStateWithLifecycle()
     var conferenceError by remember(conference.sessionId) { mutableStateOf<String?>(null) }
+    val rlvaImRestrictedMsg = stringResource(R.string.core_notice_rlva_im_restricted)
     Composer(
         host = host,
         text = text,
@@ -745,8 +746,13 @@ private fun ConferenceChatComposerSection(
         canAutoSend = true,
         onDictationError = { conferenceError = it },
     ) { outgoingText ->
-        host.session.sendConferenceChat(conference.sessionId, outgoingText)
-        recordSentAndClearDraft(host, conferenceDraftKey, outgoingText)
-        conferenceError = null
+        val _ = dispatchConferenceChatWithRlvaGuard(
+            host = host,
+            conferenceSessionId = conference.sessionId,
+            outgoingText = outgoingText,
+            draftKey = conferenceDraftKey,
+            rlvaImRestrictedMsg = rlvaImRestrictedMsg,
+            onError = { conferenceError = it },
+        )
     }
 }
