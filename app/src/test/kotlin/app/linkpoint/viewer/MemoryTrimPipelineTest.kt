@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.TranslationResult
 import app.linkpoint.core.diagnostics.BugReportSeverity
@@ -50,7 +51,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
@@ -67,8 +67,6 @@ import org.robolectric.Shadows
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
@@ -836,21 +834,15 @@ class MemoryTrimPipelineTest {
             assertEquals(1, host.companionAlts.value.size)
 
             host.altMonitorSheetOpen.value = false
-            val altsCleared = CountDownLatch(1)
-            val altsWatcher = Thread {
-                runBlocking { host.companionAlts.first { it.isEmpty() } }
-                altsCleared.countDown()
-            }.apply {
-                isDaemon = true
-                start()
-            }
             host.trimMemory(MemoryTrimTier.AGGRESSIVE)
-            val deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-            while (altsCleared.count > 0L && System.nanoTime() < deadlineNanos) {
-                Shadows.shadowOf(Looper.getMainLooper()).idle()
-                val _ = altsCleared.await(25L, TimeUnit.MILLISECONDS)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            runBlocking {
+                val _ = host.companionAlts.awaitState(
+                    timeoutMs = 5_000L,
+                    what = "ViewerHost.trimMemory(AGGRESSIVE) to disconnect non-viewed companion on CONSTRAINED",
+                ) { it.isEmpty() }
             }
-            altsWatcher.interrupt()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertTrue(
                 "ViewerHost.trimMemory(AGGRESSIVE) must disconnect non-viewed companion on CONSTRAINED",
                 host.companionAlts.value.isEmpty(),
