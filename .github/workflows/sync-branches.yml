@@ -264,12 +264,15 @@ jobs:
               if not apk.is_file():
                   sys.exit(f"ERROR: Expected APK not found: {apk}")
               with zipfile.ZipFile(apk) as zf:
-                  names = set(zf.namelist())
-              missing = [entry for entry in expected if entry not in names]
+                  infos = {info.filename: info for info in zf.infolist()}
+              missing = [
+                  entry for entry in expected
+                  if entry not in infos or infos[entry].file_size == 0
+              ]
               if missing:
                   sys.exit(
-                      f"ERROR: {apk} is missing {len(missing)}/{len(expected)} compiled Filament "
-                      f"shader asset(s): {', '.join(missing)}"
+                      f"ERROR: {apk} is missing or has empty compiled Filament "
+                      f"shader asset(s) ({len(missing)}/{len(expected)}): {', '.join(missing)}"
                   )
               print(f"OK: {apk} contains all {len(expected)} compiled assets/materials/*.filamat bundles.")
           PY
