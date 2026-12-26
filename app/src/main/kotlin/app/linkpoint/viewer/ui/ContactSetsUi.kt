@@ -1161,7 +1161,7 @@ internal fun ContactSetsManagerContent(
                                     ) { next ->
                                         selectedIds = if (next) selectedIds + friend.id else selectedIds - friend.id
                                     }
-                                    .testTag("contact_set_member_toggle_${friend.id}"),
+                                    .testTagForPersonId("contact_set_member_toggle", friend.id),
                             )
                         }
                     }
@@ -1818,7 +1818,7 @@ internal fun TeleportRallyDetailContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
-                            .testTag("teleport_rally_member_${member.agentId}"),
+                            .testTagForPersonId("teleport_rally_member", member.agentId),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                     ) {
