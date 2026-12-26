@@ -53,6 +53,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                         effectiveShowChatBubbles ||
                         effectiveShowVoiceCaptionBubbles ||
                         complexityXRayEnabled ||
+                        objectBudgetXRayEnabled ||
                         showRegionSpatialPins
                     ),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
@@ -62,6 +63,11 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             complexityXRayEnabled = complexityXRayEnabled,
             onSelectXRayAvatar = { label ->
                 resolveXRayAvatarPickHit(host.session.scene, label)?.let { openPick(it, preferRadial = false) }
+            },
+            objectBudgetXRayEnabled = objectBudgetXRayEnabled,
+            onSelectBudgetObject = { label ->
+                host.setParcelBudgetFocusLocalId(label.localId)
+                openTool(ActiveWorldTool.PARCEL_BUDGET)
             },
             showSpatialPins = showRegionSpatialPins,
             selectedSpatialPinId = inspectedSpatialPinId,

@@ -100,6 +100,15 @@ internal fun BuildStudioTextureTab(
         prevMat: BuildLegacyMaterialSnapshot,
         nextMat: BuildLegacyMaterialSnapshot,
     ) -> Unit = { _, _, _, _ -> },
+    onRecordPbrMaterialEdit: (
+        prevTex: BuildTextureSnapshot,
+        nextTex: BuildTextureSnapshot,
+        prevLegacy: BuildLegacyMaterialSnapshot,
+        nextLegacy: BuildLegacyMaterialSnapshot,
+        prevPbr: BuildPbrMaterialSnapshot,
+        nextPbr: BuildPbrMaterialSnapshot,
+    ) -> Unit = { _, _, _, _, _, _ -> },
+    onStartFaceDropper: (() -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit,
     onClose: () -> Unit,
     host: ViewerHost? = null,
@@ -115,11 +124,12 @@ internal fun BuildStudioTextureTab(
     val resources = LocalContext.current.resources
     val scope = rememberCoroutineScope()
     val canMutate = backend.canMutate
+    val canEditTexture = canMutate && canModifyObject
     val hasRenderMaterialsCap = remember(capabilities) {
         BuildStudioTextureLogic.hasRenderMaterialsCapability(capabilities)
     }
     val showMissingRenderMaterialsBanner = backend.isLiveSession && !hasRenderMaterialsCap
-    val canEditLegacyMaterial = canMutate && (!backend.isLiveSession || hasRenderMaterialsCap)
+    val canEditLegacyMaterial = canEditTexture && (!backend.isLiveSession || hasRenderMaterialsCap)
     val resolvedTextureStore = localTextureStore ?: host?.studioLocalAssetStore
     val studioLocalEntries = if (resolvedTextureStore != null) {
         resolvedTextureStore.activeEntries.collectAsStateWithLifecycle().value
@@ -380,6 +390,29 @@ internal fun BuildStudioTextureTab(
         stringResource(R.string.world_build_studio_fix_invalid_numbers_status)
     val faceCopiedStatus = stringResource(R.string.world_build_studio_face_copied_status)
     val facePastedStatus = stringResource(R.string.world_build_studio_face_pasted_status)
+    val materialSwatches by BuildStudioMaterialSwatchSession.swatches.collectAsStateWithLifecycle()
+    var selectedSwatchId by remember { mutableStateOf<UUID?>(null) }
+    var swatchChannels by remember { mutableStateOf(MaterialSwatchApplyChannels()) }
+    var swatchApplyInFlight by remember(liveObject.localId) { mutableStateOf(false) }
+
+    if (!canModifyObject) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerHigh,
+            shape = MaterialTheme.shapes.small,
+            borderColor = cs.outlineVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("build_texture_readonly_notice"),
+        ) {
+            Text(
+                text = readOnlyMsg,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.padding(LocalLinkpointLook.current.densityTokens.listSpacing),
+            )
+        }
+    }
 
     BuildStudioTargetFaceSelector(
         faceIdx = faceIdx,
@@ -391,6 +424,137 @@ internal fun BuildStudioTextureTab(
         mode = textureMode,
         onModeChange = { textureMode = it },
     )
+
+    if (textureMode == TextureEditMode.LEGACY || textureMode == TextureEditMode.PBR) {
+        BuildStudioMaterialSwatchTray(
+            swatches = materialSwatches,
+            selectedSwatchId = selectedSwatchId,
+            channels = swatchChannels,
+            canPickFace = onStartFaceDropper != null,
+            applyEnabled = canMutate && canModifyObject && !swatchApplyInFlight,
+            onPickFace = { onStartFaceDropper?.invoke() },
+            onSaveCurrentFace = {
+                val sampleFaceIdx = faceIdx.coerceAtLeast(0)
+                val basePbrId = BuildStudioTextureLogic.resolveFaceMaterialId(liveObject.materialIds, sampleFaceIdx)
+                val label = basePbrId?.let { assetDisplayNames[it] }
+                    ?: assetDisplayNames[curFace.textureId]
+                    ?: resources.getString(R.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
+                val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
+                    obj = liveObject,
+                    faceIndex = sampleFaceIdx,
+                    scene = backend.scene,
+                    label = label,
+                    baseMaterialLookup = { id -> host?.materials?.peek(id) },
+                    legacyMaterialLookup = { id -> host?.legacyMaterials?.peek(id) },
+                )
+                when (val result = BuildStudioMaterialSwatchSession.add(sampled)) {
+                    is SwatchAddResult.Added -> {
+                        selectedSwatchId = result.added.id
+                        onStatus(
+                            resources.getString(R.string.world_build_studio_swatch_saved_status, result.added.label),
+                            false,
+                        )
+                    }
+
+                    is SwatchAddResult.TrayFullAllPinned -> {
+                        onStatus(
+                            resources.getString(R.string.world_build_studio_swatch_tray_full_pinned),
+                            true,
+                        )
+                    }
+                }
+            },
+            onApplySwatch = { swatch ->
+                selectedSwatchId = swatch.id
+                if (!canModifyObject) {
+                    onStatus(readOnlyMsg, true)
+                    return@BuildStudioMaterialSwatchTray
+                }
+                val prevTexSnap = extendedFields.textureSnapshot
+                val prevLegacySnap = extendedFields.legacyMaterialSnapshot
+                val prevPbrSnap = BuildPbrMaterialSnapshot.from(
+                    obj = liveObject,
+                    faceOverrides = backend.scene.overridesFor(liveObject.localId),
+                    baseMaterialLookup = { id -> host?.materials?.peek(id) },
+                )
+                swatchApplyInFlight = true
+                scope.launch {
+                    try {
+                        val outcome = BuildStudioMaterialSwatchLogic.applySwatchToTarget(
+                            backend = backend,
+                            targetObject = liveObject,
+                            currentTextureSnapshot = prevTexSnap,
+                            currentLegacyMaterialSnapshot = prevLegacySnap,
+                            currentPbrMaterialSnapshot = prevPbrSnap,
+                            faceIdx = faceIdx,
+                            faceCount = faceCount,
+                            swatch = swatch,
+                            channels = swatchChannels,
+                            capabilities = capabilities,
+                        )
+                        when (outcome) {
+                            is SwatchApplyOutcome.Blocked -> {
+                                val msg = when {
+                                    outcome.missingCapabilities.isNotEmpty() -> resources.getString(
+                                        R.string.world_build_studio_swatch_missing_caps_status,
+                                        outcome.missingCapabilities.joinToString(", "),
+                                    )
+
+                                    !outcome.errorMessage.isNullOrBlank() -> outcome.errorMessage
+
+                                    else -> resources.getString(R.string.world_build_studio_swatch_apply_failed)
+                                }
+                                onStatus(msg, true)
+                            }
+
+                            is SwatchApplyOutcome.Applied -> {
+                                extendedFields.textureSnapshot = outcome.nextTextureSnapshot
+                                extendedFields.legacyMaterialSnapshot = outcome.nextLegacyMaterialSnapshot
+                                extendedFields.pbrMaterialSnapshot = outcome.nextPbrMaterialSnapshot
+                                if (outcome.appliedPbr) {
+                                    onRecordPbrMaterialEdit(
+                                        prevTexSnap,
+                                        outcome.nextTextureSnapshot,
+                                        prevLegacySnap,
+                                        outcome.nextLegacyMaterialSnapshot,
+                                        prevPbrSnap,
+                                        outcome.nextPbrMaterialSnapshot,
+                                    )
+                                } else if (outcome.appliedLegacyMaterial) {
+                                    onRecordLegacyMaterialEdit(
+                                        prevTexSnap,
+                                        outcome.nextTextureSnapshot,
+                                        prevLegacySnap,
+                                        outcome.nextLegacyMaterialSnapshot,
+                                    )
+                                } else if (outcome.appliedTexture) {
+                                    onRecordTextureEdit(prevTexSnap, outcome.nextTextureSnapshot)
+                                }
+                                sceneVersion = backend.sceneVersion
+                                onSceneVersionRefresh?.invoke()
+                                onStatus(
+                                    resources.getString(R.string.world_build_studio_swatch_applied_status, swatch.label),
+                                    false,
+                                )
+                            }
+                        }
+                    } finally {
+                        swatchApplyInFlight = false
+                    }
+                }
+            },
+            onTogglePin = { id -> BuildStudioMaterialSwatchSession.togglePin(id) },
+            onRemoveSwatch = { id ->
+                BuildStudioMaterialSwatchSession.remove(id)
+                if (selectedSwatchId == id) selectedSwatchId = null
+            },
+            onClearUnpinned = {
+                BuildStudioMaterialSwatchSession.clearUnpinned()
+                selectedSwatchId = null
+            },
+            onChannelsChange = { swatchChannels = it },
+        )
+    }
 
     when (textureMode) {
         TextureEditMode.LEGACY -> {
@@ -434,7 +598,7 @@ internal fun BuildStudioTextureTab(
                     )
                 }
                 ThemedButton(
-                    enabled = copiedFace != null,
+                    enabled = copiedFace != null && canEditTexture,
                     onClick = {
                         val clipboard = copiedFace ?: return@ThemedButton
                         val pasted = BuildStudioTextureLogic.pasteFaceParameters(curFace, clipboard)
@@ -487,6 +651,7 @@ internal fun BuildStudioTextureTab(
                 LegacyMaterialChannel.DIFFUSE -> {
                     BuildStudioLegacyTextureCard(
                         host = host,
+                        enabled = canEditTexture,
                         supportsInventoryBrowse = backend.supportsServerInventory,
                         canOpenLocalTexturePicker = resolvedTextureStore != null && resolvedApplyLocalTextureOverride != null,
                         canRevertLocalTexture = resolvedClearLocalTextureOverride != null,
@@ -549,6 +714,7 @@ internal fun BuildStudioTextureTab(
                                 label = {
                                     Text(stringResource(R.string.world_build_studio_repeat_u))
                                 },
+                                enabled = canEditTexture,
                                 isError = repUError != null,
                                 errorMessage = repUError,
                                 singleLine = true,
@@ -573,6 +739,7 @@ internal fun BuildStudioTextureTab(
                                 label = {
                                     Text(stringResource(R.string.world_build_studio_repeat_v))
                                 },
+                                enabled = canEditTexture,
                                 isError = repVError != null,
                                 errorMessage = repVError,
                                 singleLine = true,
@@ -590,6 +757,7 @@ internal fun BuildStudioTextureTab(
                         },
                         actions = {
                             ThemedButton(
+                                enabled = canEditTexture,
                                 onClick = {
                                     texUuidStr = FaceAppearance.BLANK_ID.toString()
                                     pickedLegacyTexName =
@@ -601,23 +769,24 @@ internal fun BuildStudioTextureTab(
                             ) { Text(stringResource(R.string.world_build_studio_blank)) }
                         },
                     )
-                    ShapeSlider(stringResource(R.string.world_build_studio_offset_u), offU, -1f..1f) { offU = it }
-                    ShapeSlider(stringResource(R.string.world_build_studio_offset_v), offV, -1f..1f) { offV = it }
+                    ShapeSlider(stringResource(R.string.world_build_studio_offset_u), offU, -1f..1f, enabled = canEditTexture) { offU = it }
+                    ShapeSlider(stringResource(R.string.world_build_studio_offset_v), offV, -1f..1f, enabled = canEditTexture) { offV = it }
                     ThemedLabeledSlider(
                         label = stringResource(R.string.world_build_studio_rotation),
                         value = rotationDeg.coerceIn(-180f, 180f),
                         onValueChange = { rotationDeg = it },
                         valueRange = -180f..180f,
+                        enabled = canEditTexture,
                         unit = SliderValueUnit.DEGREES,
                         modifier = Modifier.testTag("build_legacy_rotation"),
                     )
-                    ShapeSlider(stringResource(R.string.world_build_studio_glow), glow, 0f..1f) { glow = it }
+                    ShapeSlider(stringResource(R.string.world_build_studio_glow), glow, 0f..1f, enabled = canEditTexture) { glow = it }
                     PbrColorCard(
                         title = stringResource(R.string.world_build_studio_legacy_tint_color),
                         r = tintR,
                         g = tintG,
                         b = tintB,
-                        enabled = true,
+                        enabled = canEditTexture,
                         onRChange = { tintR = it },
                         onGChange = { tintG = it },
                         onBChange = { tintB = it },
@@ -632,7 +801,7 @@ internal fun BuildStudioTextureTab(
                             val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
                             val parsedRepU = LocaleFormatters.parseDecimalFloat(repU)
                             val parsedRepV = LocaleFormatters.parseDecimalFloat(repV)
-                            if (canMutate && parsedTex != null && parsedRepU != null && parsedRepV != null) {
+                            if (canEditTexture && parsedTex != null && parsedRepU != null && parsedRepV != null) {
                                 val updatedTe = buildUpdatedLegacyTextureEntry(
                                     te = te,
                                     faceIdx = faceIdx,
@@ -662,7 +831,7 @@ internal fun BuildStudioTextureTab(
                             }
                         },
                     )
-                    ShapeSlider(stringResource(R.string.world_build_studio_opacity), alpha, 0f..1f) { alpha = it }
+                    ShapeSlider(stringResource(R.string.world_build_studio_opacity), alpha, 0f..1f, enabled = canEditTexture) { alpha = it }
                     BuildStudioLegacyDiffuseAlphaSection(
                         alphaMode = diffuseAlphaMode,
                         alphaMaskCutoff = alphaMaskCutoff,
@@ -670,7 +839,7 @@ internal fun BuildStudioTextureTab(
                         onAlphaModeChange = { diffuseAlphaMode = it },
                         onAlphaMaskCutoffChange = { alphaMaskCutoff = it },
                     )
-                    FlagToggle(stringResource(R.string.world_build_studio_fullbright), fullbright) { fullbright = it }
+                    FlagToggle(stringResource(R.string.world_build_studio_fullbright), fullbright, enabled = canEditTexture) { fullbright = it }
                     ThemedSectionTitle(stringResource(R.string.world_build_studio_mapping))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -679,6 +848,7 @@ internal fun BuildStudioTextureTab(
                         for (option in LegacyMappingOption.entries) {
                             ThemedChip(
                                 selected = (texGen and FaceAppearance.TEM_TEX_GEN_MASK) == option.wireValue,
+                                enabled = canEditTexture,
                                 onClick = { texGen = option.wireValue },
                                 label = { Text(stringResource(option.labelRes)) },
                                 modifier = Modifier
@@ -693,6 +863,7 @@ internal fun BuildStudioTextureTab(
                         effectiveSelectedIds = effectiveSelectedIds,
                         faceIdx = faceIdx,
                         texGen = texGen,
+                        isConnected = canEditTexture,
                         extendedFields = extendedFields,
                         onRecordTextureEdit = onRecordTextureEdit,
                         onApplyAlignedFace = { updatedFace ->
@@ -779,6 +950,7 @@ internal fun BuildStudioTextureTab(
                             objectLocalId = liveObject.localId,
                             historyRevision = historyRevision,
                             bumpiness = bumpiness,
+                            enabled = canEditTexture,
                             onBumpinessChange = { bumpiness = it },
                         )
                     }
@@ -868,13 +1040,14 @@ internal fun BuildStudioTextureTab(
                     if (specMapUuidStr.isBlank()) {
                         BuildStudioLegacyShininessChips(
                             shininess = shininess,
+                            enabled = canEditTexture,
                             onShininessChange = { shininess = it },
                         )
                     }
                 }
             }
             ThemedButton(
-                enabled = canMutate && !legacyMaterialInFlight,
+                enabled = canEditTexture && !legacyMaterialInFlight,
                 onClick = {
                     val parsedTex = BuildStudioTextureLogic.parseRequiredUuid(texUuidStr)
                     val parsedRepU = LocaleFormatters.parseDecimalFloat(repU)
@@ -1094,7 +1267,19 @@ internal fun BuildStudioTextureTab(
                 sceneVersion = sceneVersion,
                 capabilities = capabilities,
                 assetDisplayNames = assetDisplayNames,
+                isConnected = canEditTexture,
                 onOpenAssetPicker = onOpenAssetPicker,
+                onRecordPbrMaterialEdit = { prevPbr, nextPbr ->
+                    extendedFields.pbrMaterialSnapshot = nextPbr
+                    onRecordPbrMaterialEdit(
+                        extendedFields.textureSnapshot,
+                        extendedFields.textureSnapshot,
+                        extendedFields.legacyMaterialSnapshot,
+                        extendedFields.legacyMaterialSnapshot,
+                        prevPbr,
+                        nextPbr,
+                    )
+                },
                 onStatus = onStatus,
                 onSceneVersionRefresh = {
                     sceneVersion = backend.sceneVersion
@@ -1220,6 +1405,7 @@ private fun applyLegacyTextureEntryUpdate(
 @Composable
 private fun BuildStudioLegacyShininessChips(
     shininess: Int,
+    enabled: Boolean = true,
     onShininessChange: (Int) -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
@@ -1231,6 +1417,7 @@ private fun BuildStudioLegacyShininessChips(
         for (option in LegacyShininessOption.entries) {
             ThemedChip(
                 selected = (shininess and FaceAppearance.TEM_SHINY_MASK) == option.wireValue,
+                enabled = enabled,
                 onClick = { onShininessChange(option.wireValue) },
                 label = { Text(stringResource(option.labelRes)) },
                 modifier = Modifier
@@ -1247,6 +1434,7 @@ private fun BuildStudioLegacyBumpinessDropdown(
     objectLocalId: Long,
     historyRevision: Int,
     bumpiness: Int,
+    enabled: Boolean = true,
     onBumpinessChange: (Int) -> Unit,
 ) {
     var bumpinessMenuExpanded by remember(faceIdx, objectLocalId, historyRevision) { mutableStateOf(false) }
@@ -1262,6 +1450,7 @@ private fun BuildStudioLegacyBumpinessDropdown(
             )
         }
         ThemedButton(
+            enabled = enabled,
             onClick = { bumpinessMenuExpanded = true },
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
@@ -1339,6 +1528,7 @@ private fun BuildStudioLocalTexturePickerHost(
 @Composable
 private fun BuildStudioLegacyTextureCard(
     host: ViewerHost?,
+    enabled: Boolean = true,
     supportsInventoryBrowse: Boolean,
     canOpenLocalTexturePicker: Boolean,
     canRevertLocalTexture: Boolean,
@@ -1443,6 +1633,7 @@ private fun BuildStudioLegacyTextureCard(
                 ) {
                     if (supportsInventoryBrowse) {
                         ThemedButton(
+                            enabled = enabled,
                             onClick = onBrowseInventory,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier =
@@ -1456,6 +1647,7 @@ private fun BuildStudioLegacyTextureCard(
                     }
                     if (canOpenLocalTexturePicker) {
                         ThemedButton(
+                            enabled = enabled,
                             onClick = onOpenLocalTexturePicker,
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier =
@@ -1515,6 +1707,7 @@ private fun BuildStudioLegacyTextureCard(
                                 }
                                 if (canRevertLocalTexture) {
                                     ThemedButton(
+                                        enabled = enabled,
                                         onClick = onRevertLocalTexture,
                                         variant = ThemedButtonVariant.OUTLINED,
                                         modifier =
@@ -1543,6 +1736,7 @@ private fun BuildStudioLegacyTextureCard(
                 ThemedTextField(
                     value = texUuidStr,
                     onValueChange = onManualUuidChange,
+                    enabled = enabled,
                     label = {
                         Text(
                             stringResource(R.string.world_build_studio_texture_uuid),
