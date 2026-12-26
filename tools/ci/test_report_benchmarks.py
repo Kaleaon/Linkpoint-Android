@@ -2155,7 +2155,7 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "p95": 4.5,
             }
         }
-        comp = report_benchmarks.compare_against_baseline(pass1_records, baseline)
+        comp = report_benchmarks.compare_against_baseline(pass1_records, baseline, in_ci=False)
         self.assertEqual(
             sorted(f["kind"] for f in comp["failures"]),
             ["p05_regression", "regression"],
@@ -2187,7 +2187,6 @@ class ReportBenchmarksTest(unittest.TestCase):
         self.assertEqual(comp["rows"][0]["status"], report_benchmarks.STATUS_FAIL)
 
         # Confirmation passes both median (3.9) and p05 (2.7) -> clears to WARN.
-        comp2 = report_benchmarks.compare_against_baseline(pass1_records, baseline)
         confirm_good = {
             "SpeedupSuite::ratio": {
                 "key": "SpeedupSuite::ratio",
@@ -2201,13 +2200,18 @@ class ReportBenchmarksTest(unittest.TestCase):
                 "p95": 4.9,
             }
         }
-        report_benchmarks.apply_p95_confirmation(comp2, confirm_good, baseline)
-        self.assertEqual(comp2["failures"], [])
-        self.assertEqual(comp2["rows"][0]["status"], report_benchmarks.STATUS_WARN)
-        self.assertEqual(
-            sorted(w["kind"] for w in comp2["warnings"]),
-            ["median_confirmation_cleared", "p05_confirmation_cleared"],
-        )
+        for in_ci in (False, True):
+            with self.subTest(in_ci=in_ci):
+                comp2 = report_benchmarks.compare_against_baseline(pass1_records, baseline, in_ci=in_ci)
+                report_benchmarks.apply_p95_confirmation(comp2, confirm_good, baseline)
+                self.assertEqual(comp2["failures"], [])
+                self.assertEqual(comp2["rows"][0]["status"], report_benchmarks.STATUS_WARN)
+                expected_warnings = ["median_confirmation_cleared", "p05_confirmation_cleared"]
+                if in_ci:
+                    # The synthetic baseline has no commit provenance; CI must
+                    # retain its warning even after numeric recovery is confirmed.
+                    expected_warnings.append("uncalibrated_baseline")
+                self.assertEqual(sorted(w["kind"] for w in comp2["warnings"]), expected_warnings)
 
     def test_resolve_noise_floor_caps_explicit_override_unless_opted_out_or_zero(self) -> None:
         # Non-zero metric: large explicit override is capped by abs(base_value) * min_delta_rel_cap
