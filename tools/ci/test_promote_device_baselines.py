@@ -915,6 +915,65 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             )
         self.assertIn("benchmarksSha256", str(ctx.exception))
 
+    def test_jvm_scope_promote_atomically_rejects_missing_or_blank_provenance(self) -> None:
+        original_jvm = (self.root / "tools/ci/benchmark_baseline.json").read_text(encoding="utf-8")
+        original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+
+        for field, bad_value in (
+            ("workflow", None),
+            ("workflow", "   "),
+            ("runId", None),
+            ("runId", ""),
+        ):
+            with self.subTest(field=field, bad_value=bad_value):
+                candidate = _build_valid_jvm_benchmark_candidate()
+                if bad_value is None:
+                    del candidate["commit"][field]
+                else:
+                    candidate["commit"][field] = bad_value
+                self._write_candidate("jvm", "benchmark_baseline_candidate.json", candidate)
+
+                with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+                    promote_device_baselines.promote_baselines(
+                        repo_root=self.root,
+                        scope="jvm",
+                        artifacts_dir=self.artifacts_dir,
+                    )
+                self.assertIn(field, str(ctx.exception))
+                self.assertEqual(
+                    (self.root / "tools/ci/benchmark_baseline.json").read_text(encoding="utf-8"),
+                    original_jvm,
+                )
+                self.assertEqual(
+                    (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
+                    original_guardrails,
+                )
+
+    def test_jvm_scope_promoted_baseline_fails_strict_validation_when_provenance_stripped(
+        self,
+    ) -> None:
+        self._populate_all_valid_candidates()
+        promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="jvm",
+            artifacts_dir=self.artifacts_dir,
+        )
+        promoted_path = self.root / "tools/ci/benchmark_baseline.json"
+        promoted_doc = json.loads(promoted_path.read_text(encoding="utf-8"))
+
+        for field in ("workflow", "runId"):
+            with self.subTest(stripped_field=field):
+                stripped = copy.deepcopy(promoted_doc)
+                del stripped["commit"][field]
+                with self.assertRaises(ValueError) as ctx:
+                    report_benchmarks.validate_baseline_document(
+                        stripped,
+                        require_commit=True,
+                        require_run_provenance=True,
+                        require_max_spread=True,
+                    )
+                self.assertIn(field, str(ctx.exception))
+
     def test_jvm_scope_rejects_missing_static_benchmark_metric(self) -> None:
         suite_path = self.root / "core/src/benchmarkTest/kotlin/app/linkpoint/core/SampleJvmBenchmarkTest.kt"
         suite_path.parent.mkdir(parents=True, exist_ok=True)
