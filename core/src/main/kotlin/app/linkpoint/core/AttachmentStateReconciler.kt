@@ -222,9 +222,24 @@ internal class AttachmentStateReconciler(
         selfId: UUID?,
         targetIdOf: (T) -> UUID,
         resolveTargetId: (UUID) -> UUID = { it },
+        forceRezTargetIds: Set<UUID> = emptySet(),
     ): BatchAttachPlan<T> {
         if (candidates.isEmpty()) {
             return BatchAttachPlan(itemsToRez = emptyList(), alreadyWornItems = emptyList())
+        }
+        val forcedTargetIds = if (forceRezTargetIds.isEmpty()) {
+            emptySet()
+        } else {
+            HashSet<UUID>(forceRezTargetIds.size * 2).apply {
+                for (id in forceRezTargetIds) {
+                    if (id == Messages.NULL_UUID) continue
+                    this += id
+                    val resolved = resolveTargetId(id)
+                    if (resolved != Messages.NULL_UUID) {
+                        this += resolved
+                    }
+                }
+            }
         }
         val wornTargetIds = HashSet<UUID>()
         for (attachedId in attachedItemIds) {
@@ -254,7 +269,7 @@ internal class AttachmentStateReconciler(
         for (candidate in candidates) {
             val targetId = targetIdOf(candidate)
             if (targetId == Messages.NULL_UUID) continue
-            if (targetId in wornTargetIds) {
+            if (targetId in wornTargetIds && targetId !in forcedTargetIds) {
                 if (seenWornTargets.add(targetId)) {
                     alreadyWornItems += candidate
                 }
