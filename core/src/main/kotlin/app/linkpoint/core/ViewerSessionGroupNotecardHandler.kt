@@ -1895,59 +1895,13 @@ internal class ViewerSessionGroupNotecardHandler(
         }
     }
 
-    private fun resolveAndValidateRezItem(item: InventoryItem): RezItemValidation {
-        with(session) {
-            if (!rlva.canRez()) {
-                val msg = "Rezzing objects is blocked by RLVa restrictions."
-                return RezItemValidation.Invalid(
-                    result = OutfitActionResult.BlockedByRlva(msg),
-                    errorMessage = msg,
-                    typedReason = SessionNoticeReason.RlvaRezRestricted,
-                    emitNoticeInResult = true,
-                )
-            }
-            val inv = _inventory.value
-            val resolved = inv.resolveItem(item)
-            if (inv.isItemInTrash(item) || inv.isItemInTrash(resolved)) {
-                val msg = "Restore \"${item.name}\" from Trash before rezzing it."
-                return RezItemValidation.Invalid(
-                    result = OutfitActionResult.Failed(msg),
-                    errorMessage = msg,
-                    typedReason = SessionNoticeReason.ItemInTrashBeforeAction(item.name, TrashBlockedAction.REZ),
-                    emitNoticeInResult = true,
-                )
-            }
-            val effType = inv.effectiveAssetTypeForResolved(resolved)
-            if (effType != 6 && effType != 49) {
-                val msg = "\"${resolved.name}\" cannot be rezzed in world."
-                return RezItemValidation.Invalid(
-                    result = OutfitActionResult.UnsupportedItem(
-                        assetType = effType,
-                        detail = msg,
-                    ),
-                    errorMessage = msg,
-                    typedReason = SessionNoticeReason.ItemCannotBeRezzed(resolved.name),
-                )
-            }
-            if (resolved.assetType == AT_LINK) {
-                val msg = "Open the original item's folder first before rezzing \"${item.name}\"."
-                return RezItemValidation.Invalid(
-                    result = OutfitActionResult.Failed(msg),
-                    errorMessage = msg,
-                    typedReason = SessionNoticeReason.RezLinkOpenOriginalFolderFirst(item.name),
-                )
-            }
-            if (!resolved.canOwnerCopy && pendingNoCopyRezzes.containsKey(resolved.id)) {
-                val msg = "\"${resolved.name}\" is already being rezzed. Please wait a moment."
-                return RezItemValidation.Invalid(
-                    result = OutfitActionResult.Failed(msg),
-                    errorMessage = msg,
-                    typedReason = SessionNoticeReason.ItemAlreadyBeingRezzed(resolved.name),
-                    emitNoticeInResult = true,
-                )
-            }
-            return RezItemValidation.Valid(resolved)
-        }
+    private fun resolveAndValidateRezItem(item: InventoryItem): RezItemValidation = with(session) {
+        validateRezInventoryItem(
+            item = item,
+            canRez = rlva.canRez(),
+            inventory = _inventory.value,
+            isPendingNoCopyRez = { id -> pendingNoCopyRezzes.containsKey(id) },
+        )
     }
 
     /**
@@ -2034,11 +1988,11 @@ internal class ViewerSessionGroupNotecardHandler(
     fun isNoCopyRestoreToWorldBlocked(
         resolved: InventoryItem,
         allowNoCopyOverride: Boolean = session.allowNoCopyRezRestoreToWorld,
-    ): Boolean = with(session) {
-        if (resolved.canOwnerCopy || allowNoCopyOverride) return false
-        val platform = _gridCapabilityProfile.value.platform
-        platform != GridPlatform.OPENSIM && platform != GridPlatform.LOCAL
-    }
+    ): Boolean = isNoCopyRestoreToWorldBlockedForPlatform(
+        resolved = resolved,
+        allowNoCopyOverride = allowNoCopyOverride,
+        platform = session._gridCapabilityProfile.value.platform,
+    )
 
     private fun sendRezRestoreToWorldPacket(resolved: InventoryItem) {
         with(session) {
