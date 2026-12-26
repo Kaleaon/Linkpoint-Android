@@ -1772,10 +1772,12 @@ internal fun resolveRadialPieSliceColors(
         val activeFill = highContrastGlossFill(
             resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled),
             effectiveHighContrast,
+            aeroColors.highlight,
         )
         val inactiveFill = highContrastGlossFill(
             resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled),
             effectiveHighContrast,
+            aeroColors.highlight,
         )
         val disabledFill = highContrastGlossFill(
             resolveFrutigerAeroGlossBase(
@@ -1783,10 +1785,11 @@ internal fun resolveRadialPieSliceColors(
                 glassEnabled,
             ),
             effectiveHighContrast,
+            aeroColors.highlight,
         )
         return RadialPieSliceColors(
             activeFill = activeFill,
-            activeStroke = resolveFrutigerAeroOuterRimColor(activeFill, aeroColors.accent),
+            activeStroke = resolveFrutigerAeroOuterRimColor(activeFill, aeroColors.accent, minRatio = chromeFloor),
             activeText = ColorContrast.bestOnGlossedColor(
                 base = activeFill,
                 highlight = aeroColors.highlight,
@@ -1795,7 +1798,7 @@ internal fun resolveRadialPieSliceColors(
                 minRatio = textFloor,
             ),
             inactiveFill = inactiveFill,
-            inactiveStroke = resolveFrutigerAeroOuterRimColor(inactiveFill, aeroColors.accent),
+            inactiveStroke = resolveFrutigerAeroOuterRimColor(inactiveFill, aeroColors.accent, minRatio = chromeFloor),
             inactiveText = ColorContrast.bestOnGlossedColor(
                 base = inactiveFill,
                 highlight = aeroColors.highlight,
@@ -2032,15 +2035,26 @@ internal fun resolveRadialPieSliceColors(
 
 /**
  * In high contrast, a mid-luminance gloss fill cannot reach a 7:1 text ratio
- * with any foreground (black needs fill luminance >= 0.30, white <= 0.10).
+ * with any foreground against both the base fill and its peak specular gloss
+ * (black needs fill luminance >= 0.30, white <= 0.10).
  * Shift the fill away from whichever endpoint (black/white) already contrasts
  * better, by the smallest blend that makes 7:1 reachable. No-op otherwise.
  */
-private fun highContrastGlossFill(fill: Color, highContrast: Boolean): Color {
+private fun highContrastGlossFill(
+    fill: Color,
+    highContrast: Boolean,
+    highlight: Color? = null,
+): Color {
     if (!highContrast) return fill
     val opaque = fill.copy(alpha = 1f)
-    val whiteRatio = ColorContrast.contrastRatio(ColorContrast.WHITE, opaque)
-    val blackRatio = ColorContrast.contrastRatio(ColorContrast.BLACK, opaque)
+    fun minEndpointRatio(endpoint: Color, candidate: Color): Double {
+        val baseRatio = ColorContrast.contrastRatio(endpoint, candidate)
+        if (highlight == null) return baseRatio
+        val glossed = ColorContrast.aeroGlossCompositedSurface(candidate, highlight)
+        return minOf(baseRatio, ColorContrast.contrastRatio(endpoint, glossed))
+    }
+    val whiteRatio = minEndpointRatio(ColorContrast.WHITE, opaque)
+    val blackRatio = minEndpointRatio(ColorContrast.BLACK, opaque)
     if (maxOf(whiteRatio, blackRatio) >= 7.0) return fill
     val endpoint = if (whiteRatio >= blackRatio) ColorContrast.WHITE else ColorContrast.BLACK
     val away = if (endpoint == ColorContrast.WHITE) ColorContrast.BLACK else ColorContrast.WHITE
@@ -2049,7 +2063,7 @@ private fun highContrastGlossFill(fill: Color, highContrast: Boolean): Color {
     repeat(24) {
         val mid = (lo + hi) / 2f
         val candidate = ColorContrast.blend(opaque, away, mid)
-        if (ColorContrast.contrastRatio(endpoint, candidate) >= 7.0) hi = mid else lo = mid
+        if (minEndpointRatio(endpoint, candidate) >= 7.0) hi = mid else lo = mid
     }
     return ColorContrast.blend(opaque, away, hi).copy(alpha = fill.alpha)
 }

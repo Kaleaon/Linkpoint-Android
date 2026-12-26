@@ -12900,6 +12900,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_edit_kind_legacy_material">Materiale</string>
     <string name="world_build_edit_kind_object_flags">Flag oggetto</string>
     <string name="world_build_edit_kind_object_sale">Impostazioni vendita</string>
+    <string name="world_build_edit_kind_pbr_material">Materiale PBR</string>
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Trasformazione</string>

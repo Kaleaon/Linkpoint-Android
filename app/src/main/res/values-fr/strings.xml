@@ -12900,6 +12900,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_edit_kind_legacy_material">Matériau</string>
     <string name="world_build_edit_kind_object_flags">Options d’objet</string>
     <string name="world_build_edit_kind_object_sale">Paramètres de vente</string>
+    <string name="world_build_edit_kind_pbr_material">Matériau PBR</string>
     <string name="world_build_edit_kind_shape">Forme</string>
     <string name="world_build_edit_kind_texture">Texture</string>
     <string name="world_build_edit_kind_transform">Transformation</string>
