@@ -3046,6 +3046,14 @@ class ViewerHost(
         onDeferHopStop = { stopId ->
             val _ = hopItineraryController.deferStopAndAdvance(stopId)
         },
+        onBeforeSafeArrivalTeleport = { enableCrowdDiet ->
+            if (enableCrowdDiet && tryOnSandboxController.session.value == null) {
+                val _ = crowdDietController.startCrowdDiet(
+                    preset = CrowdDietPreset.UNDER_80K_ARC,
+                    complexityReport = resolveSelfAvatarComplexity(),
+                )
+            }
+        },
     )
 
     val preTeleportReadinessPrompt: StateFlow<PreTeleportReadinessPrompt?> =
@@ -3357,6 +3365,41 @@ class ViewerHost(
 
     /** Post-session filing or trash-demo handoff state emitted after Keep & File or full Revert. */
     val tryOnHandoff: StateFlow<TryOnPostSessionHandoff?> = tryOnSandboxController.handoff
+
+    private val crowdDietController = CrowdDietController(
+        gateway = object : CrowdDietGateway {
+            override fun isConnected(): Boolean = session.state.value == ConnectionState.CONNECTED
+
+            override fun isTryOnSessionActive(): Boolean = tryOnSandboxController.session.value != null
+
+            override fun captureSnapshot(
+                complexityReport: AvatarComplexityReport?,
+            ): app.linkpoint.core.TryOnOutfitSnapshot = session.captureTryOnSnapshot(complexityReport ?: resolveSelfAvatarComplexity())
+
+            override fun resolveComplexity(): AvatarComplexityReport? = resolveSelfAvatarComplexity()
+
+            override fun isDetachBlockedByRlva(
+                itemId: UUID?,
+                localId: Long?,
+                pointId: Int,
+            ): String? = session.checkCrowdDietDetachRlva(itemId = itemId, localId = localId, pointId = pointId)
+
+            override suspend fun shedAttachments(
+                targets: List<app.linkpoint.core.CrowdDietDetachTarget>,
+            ): app.linkpoint.core.CrowdDietDetachBatchResult = session.shedAttachmentsForCrowdDietResult(targets)
+
+            override suspend fun restoreShedAttachments(
+                snapshot: app.linkpoint.core.TryOnOutfitSnapshot,
+                shedItemIds: Set<UUID>,
+            ): app.linkpoint.core.TryOnRevertResult = session.revertToTryOnSnapshotResult(
+                snapshot = snapshot,
+                onlyRestoreAttachmentIds = shedItemIds,
+            )
+        },
+    )
+
+    /** Live strictly-in-memory Crowd Diet session state. */
+    val crowdDietState: StateFlow<CrowdDietSessionState> = crowdDietController.state
 
     private val boxUnpackCoordinator = BoxUnpackCoordinator(
         scope = scope,
@@ -7000,6 +7043,7 @@ class ViewerHost(
                         griefGuard.onSessionOrRegionReset()
                         griefPanicShieldController.reset()
                         safeArrivalOverrideController.reset()
+                        crowdDietController.clear()
                         preTeleportReadinessCoordinator.cancel()
                         syncForegroundService()
                         flushPendingInboundActionsOnConnect()
@@ -7022,6 +7066,7 @@ class ViewerHost(
                     if (st == ConnectionState.DISCONNECTED) {
                         clearConnectedOutboxUiState()
                         safeArrivalOverrideController.reset()
+                        crowdDietController.clear()
                         preTeleportReadinessCoordinator.cancel()
                         shortcutOutfitEquipCoordinator.cancelPending()
                         eventReadyKitCoordinator.cancelActive()
@@ -7167,6 +7212,7 @@ class ViewerHost(
                             subViews.reset()
                             boxUnpackCoordinator.reset()
                             tryOnSandboxController.clear()
+                            crowdDietController.clear()
                             _activeAssetUpload.value = null
                             miniMapState.update {
                                 it.copy(
@@ -13783,8 +13829,38 @@ class ViewerHost(
         )
     }
 
-    fun confirmPreTeleportSafeArrival() {
-        preTeleportReadinessCoordinator.confirmSafeArrival()
+    fun confirmPreTeleportSafeArrival(enableCrowdDiet: Boolean = false) {
+        preTeleportReadinessCoordinator.confirmSafeArrival(enableCrowdDiet = enableCrowdDiet)
+    }
+
+    fun selectCrowdDietPreset(preset: CrowdDietPreset) {
+        crowdDietController.selectPreset(preset)
+    }
+
+    fun computeCrowdDietPlan(
+        preset: CrowdDietPreset = crowdDietController.state.value.preset,
+        complexityReport: AvatarComplexityReport? = resolveSelfAvatarComplexity(),
+        scriptReport: app.linkpoint.core.model.AttachmentResourcesReport? = null,
+    ): CrowdDietPlan = crowdDietController.buildPlan(
+        preset = preset,
+        complexityReport = complexityReport,
+        scriptReport = scriptReport,
+    )
+
+    suspend fun startCrowdDiet(
+        preset: CrowdDietPreset = crowdDietController.state.value.preset,
+        complexityReport: AvatarComplexityReport? = resolveSelfAvatarComplexity(),
+        scriptReport: app.linkpoint.core.model.AttachmentResourcesReport? = null,
+    ): CrowdDietStartResult = crowdDietController.startCrowdDiet(
+        preset = preset,
+        complexityReport = complexityReport,
+        scriptReport = scriptReport,
+    )
+
+    suspend fun restoreCrowdDietOutfit(): app.linkpoint.core.TryOnRevertResult = crowdDietController.restoreOutfit()
+
+    fun clearCrowdDietNotice() {
+        crowdDietController.clearNotice()
     }
 
     fun confirmPreTeleportNormal() {
