@@ -25,7 +25,7 @@ name: OpenSim Live Tests
 #   `crowded-avatars`, `teleport-churn`) with multi-sample aggregation via
 #   `opensim-workload-benchmarks`.
 # - Multi-sample OpenSim workload baseline refreshes are owned solely by
-#   `.github/workflows/benchmark-baseline-refresh.yml`.
+#   `.github/workflows/opensim-workload-baseline-refresh.yml`.
 # - Nightly schedules and manual dispatches run all four deterministic self-contained
 #   OAR reference workload profiles (`sparse-baseline`, `dense-pbr`, `crowded-avatars`,
 #   `teleport-churn`) via `opensim-workload-benchmarks` without multi-GB downloads,
