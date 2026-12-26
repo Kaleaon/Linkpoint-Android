@@ -52,6 +52,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
@@ -2777,7 +2778,8 @@ internal fun ParcelBoundsSelectorSection(
     val groups by host.session.groups.collectAsStateWithLifecycle()
     val estateCovenant by host.session.estateCovenant.collectAsStateWithLifecycle()
     val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
-    val terrainTile by host.terrainTileBitmap.collectAsStateWithLifecycle()
+    val terrainTileBitmap by host.terrainTileBitmap.collectAsStateWithLifecycle()
+    val terrainTile = remember(terrainTileBitmap) { terrainTileBitmap?.asImageBitmap() }
     val canDivideOrJoin = remember(parcel, groups, estateCovenant, host.session.selfId) {
         host.session.canDivideOrJoinParcel(parcel)
     }
