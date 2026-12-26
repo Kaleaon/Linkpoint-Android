@@ -39,6 +39,7 @@ class SoftKeyHost(
 ) {
     private val lock = Any()
     private val stack = ArrayDeque<SoftKeyEntry>()
+    private val consumedDownKeyCodes = mutableSetOf<Int>()
     private val _activeEntry = MutableStateFlow<SoftKeyEntry?>(null)
     private var textInputFocusCount = 0
 
@@ -138,6 +139,7 @@ class SoftKeyHost(
     fun clear() {
         synchronized(lock) {
             stack.clear()
+            consumedDownKeyCodes.clear()
             publishActiveEntryLocked()
         }
     }
@@ -156,6 +158,14 @@ class SoftKeyHost(
         ignoreTextInputLock: Boolean = false,
     ): Boolean {
         if (!isSoftKeyCode(keyCode)) return false
+        if (action == KeyEvent.ACTION_UP) {
+            val wasConsumedDown = synchronized(lock) { consumedDownKeyCodes.remove(keyCode) }
+            if (wasConsumedDown) return true
+        }
+        if (action == KeyEvent.ACTION_DOWN && repeatCount > 0) {
+            val wasConsumedDown = synchronized(lock) { keyCode in consumedDownKeyCodes }
+            if (wasConsumedDown) return true
+        }
         val textInputLocked = !ignoreTextInputLock && (isTextInputFocused || isExternalTextInputFocused())
         if (isInterceptBlocked() || textInputLocked || isTextEditorFocused) return false
         val targetAction = synchronized(lock) {
@@ -174,6 +184,7 @@ class SoftKeyHost(
         return when (action) {
             KeyEvent.ACTION_DOWN -> {
                 if (repeatCount == 0) {
+                    synchronized(lock) { consumedDownKeyCodes.add(keyCode) }
                     targetAction.onInvoke()
                 }
                 true
