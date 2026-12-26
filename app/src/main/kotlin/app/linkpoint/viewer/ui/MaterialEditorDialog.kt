@@ -280,7 +280,7 @@ private fun rgbToHex(r: Float, g: Float, b: Float): String {
     val ri = (r.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
     val gi = (g.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
     val bi = (b.coerceIn(0f, 1f) * 255f).roundToInt().coerceIn(0, 255)
-    return String.format(Locale.US, "#%02X%02X%02X", ri, gi, bi)
+    return String.format(Locale.ROOT, "#%02X%02X%02X", ri, gi, bi)
 }
 
 private fun parseHexRgb(hex: String): Triple<Float, Float, Float>? {
@@ -297,7 +297,7 @@ private fun radiansToDegrees(rad: Float): Float = (rad * 180.0 / PI).toFloat()
 
 private fun degreesToRadians(deg: Float): Float = (deg * PI / 180.0).toFloat()
 
-private fun formatUvNumber(value: Float, decimals: Int = 2): String = String.format(Locale.US, "%.${decimals}f", value)
+private fun formatUvNumber(value: Float, decimals: Int = 2): String = String.format(Locale.ROOT, "%.${decimals}f", value)
 
 /**
  * Standalone Inventory PBR Material Editor (`AT_MATERIAL = 57`, `IT_MATERIAL = 26`).
@@ -398,12 +398,20 @@ fun MaterialEditorDialog(
                 draft = nextDraft
                 loadError = null
             } else {
-                loadError = result?.exceptionOrNull()?.message?.takeIf { it.isNotBlank() } ?: loadFailedFallback
+                loadError = result?.exceptionOrNull()?.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = R.string.material_editor_load_failed,
+                    logTag = "MaterialEditor",
+                ) ?: loadFailedFallback
             }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            loadError = e.message?.takeIf { it.isNotBlank() } ?: loadFailedFallback
+            loadError = e.toUserFacingError(
+                context = ctx,
+                fallbackResId = R.string.material_editor_load_failed,
+                logTag = "MaterialEditor",
+            )
         } finally {
             loading = false
         }
@@ -475,7 +483,11 @@ fun MaterialEditorDialog(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    saveError = e.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.material_editor_load_failed)
+                    saveError = e.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.material_editor_load_failed,
+                        logTag = "MaterialEditor",
+                    )
                 } finally {
                     saving = false
                 }
@@ -504,7 +516,11 @@ fun MaterialEditorDialog(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    saveError = e.message?.takeIf { it.isNotBlank() } ?: ctx.getString(R.string.material_editor_load_failed)
+                    saveError = e.toUserFacingError(
+                        context = ctx,
+                        fallbackResId = R.string.material_editor_load_failed,
+                        logTag = "MaterialEditor",
+                    )
                 } finally {
                     saving = false
                 }
