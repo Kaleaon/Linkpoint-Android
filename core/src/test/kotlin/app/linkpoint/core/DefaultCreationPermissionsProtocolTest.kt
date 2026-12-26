@@ -593,11 +593,12 @@ class DefaultCreationPermissionsProtocolTest {
                         flags = reqWearableType,
                         creatorId = agentId,
                         ownerId = agentId,
-                        groupId = Messages.NULL_UUID,
+                        groupId = if (reqName.startsWith("Private")) UUID.randomUUID() else Messages.NULL_UUID,
                         baseMask = ObjectPermissionsLogic.PERM_ALL,
                         ownerMask = ObjectPermissionsLogic.PERM_ALL,
-                        groupMask = 0L,
-                        everyoneMask = 0L,
+                        // Simulate a server returning broader sharing than the private request.
+                        groupMask = if (reqName.startsWith("Private")) ObjectPermissionsLogic.PERM_COPY else 0L,
+                        everyoneMask = if (reqName.startsWith("Private")) ObjectPermissionsLogic.PERM_COPY else 0L,
                         nextOwnerMask = reqNextOwnerMask,
                     ).withRecomputedCrc32()
                     session.resolveLiveInventoryDelivery(
@@ -674,6 +675,11 @@ class DefaultCreationPermissionsProtocolTest {
                 Triple(7, 7, "SharedNotecard") to customPerms.notecards,
                 Triple(21, 20, "SharedGesture") to customPerms.gestures,
                 Triple(5, 18, "SharedWearable") to customPerms.wearables,
+                Triple(0, 0, "PrivateTexture") to customPerms.uploads,
+                Triple(10, 10, "PrivateScriptOverride") to customPerms.scripts.copy(
+                    shareWithGroup = false,
+                    allowEveryoneCopy = false,
+                ),
             )
 
             val createdItems = cases.map { (spec, expected) ->
@@ -685,25 +691,31 @@ class DefaultCreationPermissionsProtocolTest {
                     invType = invType,
                     name = itemName,
                     description = "desc",
+                    groupMask = if (itemName == "PrivateScriptOverride") 0L else null,
+                    everyoneMask = if (itemName == "PrivateScriptOverride") 0L else null,
                     recordSyntheticItemId = false,
                     rejectNullItemId = true,
                 )
                 assertNotNull("Expected created item for $itemName", item)
-                assertEquals(expected.groupMask, item!!.groupMask)
-                assertEquals(expected.everyoneMask, item.everyoneMask)
-                assertEquals(expected.nextOwnerMask, item.nextOwnerMask)
-                val cached = session.inventory.value.findItem(item.id)
-                assertNotNull("Expected $itemName in local inventory state", cached)
-                assertEquals(expected.groupMask, cached!!.groupMask)
-                assertEquals(expected.everyoneMask, cached.everyoneMask)
-                item to expected
+                item!! to expected
             }
 
-            val updatePackets = sim.awaitPacket(Msg.UpdateInventoryItem, minCount = cases.size)
-            assertEquals(cases.size, updatePackets.size)
+            // Send a subsequent loopback sentinel to drain the ordered sends without treating
+            // the returned optimistic item (or a timeout) as proof of simulator-side application.
+            assertNotNull(session.rezPrim(PrimPreset.BOX, SimObject.FLAGS_CREATE_SELECTED))
+            val _ = sim.awaitPacket(Msg.ObjectAdd)
+            val updatePackets = sim.packets.filter { it.first == Msg.UpdateInventoryItem }.map { it.second }
+            assertEquals("Each requested sharing change must send an update, including clearing both masks", cases.size, updatePackets.size)
 
             for ((index, pair) in createdItems.withIndex()) {
                 val (item, expected) = pair
+                assertEquals(expected.groupMask, item.groupMask)
+                assertEquals(expected.everyoneMask, item.everyoneMask)
+                assertEquals(expected.nextOwnerMask, item.nextOwnerMask)
+                val cached = session.inventory.value.findItem(item.id)
+                assertNotNull("Expected ${item.name} in local inventory state", cached)
+                assertEquals(expected.groupMask, cached!!.groupMask)
+                assertEquals(expected.everyoneMask, cached.everyoneMask)
                 val decoded = decodeUpdateInventoryItem(updatePackets[index])
                 assertEquals(item.id, decoded.itemId)
                 assertEquals(expected.groupMask, decoded.groupMask)
