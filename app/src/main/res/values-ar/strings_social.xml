@@ -36,12 +36,12 @@
     <string name="alt_monitor_topbar_badge">البدائل · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">فتح مراقب الحسابات البديلة</string>
     <plurals name="alt_monitor_unread_count">
-        <item quantity="zero">%1$d غير مقروءة</item>
-        <item quantity="one">%1$d غير مقروءة</item>
-        <item quantity="two">%1$d غير مقروءتين</item>
-        <item quantity="few">%1$d غير مقروءة</item>
-        <item quantity="many">%1$d غير مقروءة</item>
-        <item quantity="other">%1$d غير مقروءة</item>
+        <item quantity="zero">%1$d رسالة غير مقروءة</item>
+        <item quantity="one">رسالة واحدة غير مقروءة (%1$d)</item>
+        <item quantity="two">رسالتان غير مقروءتين (%1$d)</item>
+        <item quantity="few">%1$d رسائل غير مقروءة</item>
+        <item quantity="many">%1$d رسالة غير مقروءة</item>
+        <item quantity="other">%1$d رسالة غير مقروءة</item>
     </plurals>
     <string name="alt_monitor_you_label">أنت</string>
     <string name="camera_permission_recovery_ar_inspector_body">إذن الكاميرا متوقف. افتح إعدادات Android للسماح بالوصول إلى الكاميرا حتى تتمكن من وضع العناصر وفحصها بالواقع المعزز.</string>
@@ -577,7 +577,7 @@
     <string name="notif_dialog_message_fallback">قائمة برنامج نصي بانتظار الرد</string>
     <string name="notif_direct_reply_blocked_text">لم يُرسَل الرد — محظور بواسطة درع الخصوصية أو RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">إعادة الاتصال</string>
-    <string name="notif_direct_reply_disconnected_text">الرد لم يُرسَل - مُنقطع -</string>
+    <string name="notif_direct_reply_disconnected_text">لم يُرسَل الرد — غير متصل. انقر لإعادة الاتصال.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">في قائمة الانتظار · سيتم الإرسال عند إعادة الاتصال</string>
     <string name="notif_direct_reply_session_changed_text">لم يُرسَل الرد — تغيّرت الشبكة أو الحساب النشط.</string>
@@ -599,6 +599,13 @@
     <string name="notif_offer_lure_fallback">عرض انتقالًا فوريًا</string>
     <string name="notif_offer_teleport_request">طلب انتقال فوري من %1$s: %2$s</string>
     <string name="notif_offer_teleport_request_fallback">طلب انتقالًا فوريًا</string>
+    <string name="notif_payment_paid">تم دفع %1$s إلى %2$s</string>
+    <string name="notif_payment_paid_detail">تم دفع %1$s إلى %2$s — %3$s</string>
+    <string name="notif_payment_received">تم استلام %1$s من %2$s</string>
+    <string name="notif_payment_received_detail">تم استلام %1$s من %2$s — %3$s</string>
+    <string name="notif_payment_system">تحديث الدفع (%1$s)</string>
+    <string name="notif_payment_system_detail">تحديث الدفع (%1$s) — %2$s</string>
+    <string name="notif_payment_system_fallback">تحديث الدفع</string>
     <plurals name="notif_pending_alerts_count">
         <item quantity="zero">%1$d تنبيه معلق</item>
         <item quantity="one">تنبيه واحد معلق (%1$d)</item>
@@ -1271,7 +1278,7 @@
         <item quantity="many">يتم ارتداء %1$d عنصر زي من \"%2$s\".</item>
         <item quantity="other">يتم ارتداء %1$d عنصر زي من \"%2$s\".</item>
     </plurals>
-    <string name="social_info_permanently_delete_all_folders_and">دائماً تحذف كل الملفات و المواد داخل ملفك؟</string>
+    <string name="social_info_permanently_delete_all_folders_and">هل تريد حذف جميع المجلدات والعناصر داخل مجلد سلة المهملات نهائيًا؟</string>
     <string name="social_info_permanently_delete_all_lost_and_found">هل تريد حذف جميع المجلدات والعناصر داخل مجلد المفقودات والموجودات نهائياً؟</string>
     <string name="social_info_permanently_delete_named">حذف \"%1$s\" نهائياً؟ لا يمكن التراجع عن ذلك.</string>
     <string name="social_info_play_gesture">شغلي الأثاث</string>
@@ -1518,7 +1525,7 @@
     <string name="social_presence_and_logs_chat_im_logs">سلاسل IM Logs</string>
     <string name="social_presence_and_logs_clear">خالي</string>
     <string name="social_presence_and_logs_clear_chat_logs">تطهير لغز الشاسعة؟</string>
-    <string name="social_presence_and_logs_delete_all_stored_local_chat">تحذف جميع الدردشة المحلية المخزنة، IM، والمحاضر الجماعية ل %1$s؟ لا يمكن أن يكون هذا غير مقصود.</string>
+    <string name="social_presence_and_logs_delete_all_stored_local_chat">هل تريد حذف جميع سجلات الدردشة المحلية والرسائل الفورية والمجموعات المخزنة لـ %1$s؟ لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">مُصور من قِبل مُقيم، أو قناة، أو كلمة مفاتيح…</string>
     <string name="social_presence_and_logs_monitor">مراقبة</string>
     <string name="social_presence_and_logs_monitoring">قيد المراقبة</string>
@@ -2115,7 +2122,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT جاهز</string>
     <string name="social_voice_chat_bar_mode_speaking">يتحدث</string>
     <string name="social_voice_hardware_ptt_headset_hook">زر سماعة الرأس</string>
-    <string name="social_voice_hardware_ptt_hint">نشط أثناء الصوت المكاني عند تفعيل الضغط للتحدث. يحتفظ زر الصوت الآخر بمستوى صوت النظام العادي.</string>
+    <string name="social_voice_hardware_ptt_hint">نشط أثناء الصوت المكاني عند تفعيل الضغط للتحدث. يعمل زر سماعة الرأس في الخلفية؛ بينما يعمل زرا خفض الصوت ورفع الصوت في المقدمة فقط، ويحتفظ زر الصوت الآخر بمستوى صوت النظام العادي.</string>
     <string name="social_voice_hardware_ptt_off">إيقاف</string>
     <string name="social_voice_hardware_ptt_title">زر PTT الفعلي</string>
     <string name="social_voice_hardware_ptt_volume_down">خفض الصوت</string>
@@ -2202,7 +2209,7 @@
         <item quantity="many">مكالمة المجموعة متصلة · %1$d نشطًا</item>
         <item quantity="other">مكالمة المجموعة متصلة · %1$d نشط</item>
     </plurals>
-    <string name="social_voice_status_ready_spatial">الصوت جاهز (قناة الطرود المكانية)</string>
+    <string name="social_voice_status_ready_spatial">الصوت جاهز (قناة قطعة الأرض المكانية)</string>
     <string name="social_voice_status_ready_webrtc">المنطقة تدعم برنامج \" ويرتك \"</string>
     <plurals name="social_voice_status_spatial_connected">
         <item quantity="zero">الصوت المكاني متصل · %1$d نشط</item>

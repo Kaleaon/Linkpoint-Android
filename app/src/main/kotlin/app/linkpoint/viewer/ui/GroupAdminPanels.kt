@@ -68,6 +68,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -1015,6 +1016,7 @@ internal fun RoleEditorDialog(
         onDismissRequest = onDismiss,
         canDismiss = !hasUnsavedChanges,
         onDismissBlocked = { showDiscardConfirm = true },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
@@ -1763,36 +1765,6 @@ internal fun AssignMemberRolesDialog(
     }
 }
 
-private data class EditGroupInfoDefaults(
-    val charterKey: String?,
-    val charter: String,
-    val insigniaKey: UUID?,
-    val insigniaText: String,
-    val feeKey: Int?,
-    val feeText: String,
-    val openEnrollmentKey: Boolean?,
-    val openEnrollment: Boolean,
-    val showInListKey: Boolean?,
-    val showInList: Boolean,
-    val maturePublishKey: Boolean?,
-    val maturePublish: Boolean,
-)
-
-private fun resolveEditGroupInfoDefaults(profile: GroupProfile?): EditGroupInfoDefaults = EditGroupInfoDefaults(
-    charterKey = profile?.charter,
-    charter = profile?.charter.orEmpty(),
-    insigniaKey = profile?.insigniaId,
-    insigniaText = profile?.insigniaId?.takeIf { it != Messages.NULL_UUID }?.toString().orEmpty(),
-    feeKey = profile?.membershipFee,
-    feeText = (profile?.membershipFee ?: 0).toString(),
-    openEnrollmentKey = profile?.openEnrollment,
-    openEnrollment = profile?.openEnrollment ?: false,
-    showInListKey = profile?.showInList,
-    showInList = profile?.showInList ?: true,
-    maturePublishKey = profile?.maturePublish,
-    maturePublish = profile?.maturePublish ?: false,
-)
-
 /** Dialog for updating group charter, insignia UUID, membership fee, and enrollment flags. */
 @Composable
 internal fun EditGroupInfoDialog(
@@ -1833,6 +1805,7 @@ internal fun EditGroupInfoDialog(
         onDismissRequest = onDismiss,
         canDismiss = !hasUnsavedChanges,
         onDismissBlocked = { showDiscardConfirm = true },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(
@@ -2081,6 +2054,7 @@ internal fun CreateGroupDialog(
                 showDiscardConfirm = true
             }
         },
+        archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         confirmButton = {
             ThemedButton(

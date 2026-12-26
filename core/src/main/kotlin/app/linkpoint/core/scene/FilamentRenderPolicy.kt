@@ -1340,6 +1340,29 @@ object FilamentRenderPolicy {
     }
 
     /**
+     * Resolve whether Filament `View.isScreenSpaceRefractionEnabled` should be enabled for an
+     * interactive view under the active post-processing, device-tier, power, thermal, frame-budget,
+     * and material-capability envelope.
+     *
+     * Returns `true` only when post-processing is supported, the view's scene can bind refractive
+     * materials, [RenderTierPolicy.allowScreenSpaceRefraction] is enabled for [deviceTier], and
+     * neither Battery Saver, thermal throttling, nor `BudgetTier.CONSERVE` is active.
+     */
+    fun resolveScreenSpaceRefractionEnabled(
+        postProcessingSupported: Boolean,
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+        batterySaverEnabled: Boolean = false,
+        thermalThrottling: Boolean = false,
+        conserveMode: Boolean = false,
+        hasRefractiveMaterials: Boolean = true,
+    ): Boolean = postProcessingSupported &&
+        hasRefractiveMaterials &&
+        RenderTierPolicy.forTier(deviceTier).allowScreenSpaceRefraction &&
+        !batterySaverEnabled &&
+        !thermalThrottling &&
+        !conserveMode
+
+    /**
      * Resolve Filament `View.FogOptions`.
      *
      * Always disabled so Filament's built-in Y-up `View.FogOptions` never double-fogs world

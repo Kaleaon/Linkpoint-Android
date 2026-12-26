@@ -497,6 +497,7 @@ fun ThemedModalDialog(
     if (dimBehind) {
         RegisterBackdropBlurOverlay()
     }
+    // ui-audio-primitive: ThemedDialog wraps Compose Dialog with dialog open/close audio
     Dialog(
         onDismissRequest = {
             if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
@@ -572,6 +573,7 @@ fun ThemedModalDialog(
                             Box(
                                 modifier = if (safePane.isConstrained && properties.dismissOnClickOutside) {
                                     Modifier.pointerInput(Unit) {
+                                        // ui-audio-quiet: consumes interior dialog taps so backdrop scrim does not dismiss
                                         detectTapGestures {}
                                     }
                                 } else {
@@ -674,6 +676,39 @@ fun resolveAdaptiveDialogSpec(
     return baseSpec.copy(
         maxWidth = baseSpec.maxWidth.coerceAtMost(safePaneWidthDp),
     )
+}
+
+/**
+ * Pure, JVM-testable resolver computing the effective maximum width for [ThemedDialog].
+ *
+ * Computes `availableWidthDp * widthFraction` (using [safePaneWidthDp] when constrained on a
+ * separating foldable or [windowWidthDp] otherwise) and caps it at [dialogMaxWidth] when
+ * specified. Applying `Modifier.widthIn(max = resolvedMaxWidth).fillMaxWidth()` preserves the
+ * `widthFraction` margin on phones and narrow panes while letting tablets use the full
+ * [dialogMaxWidth] budget without an extra fractional reduction.
+ */
+internal fun resolveThemedDialogMaxWidth(
+    windowWidthDp: Dp,
+    dialogMaxWidth: Dp,
+    widthFraction: Float = 0.92f,
+    safePaneWidthDp: Dp = Dp.Unspecified,
+): Dp {
+    val availableWidthDp = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
+        safePaneWidthDp
+    } else {
+        windowWidthDp
+    }
+    val clampedFraction = widthFraction.coerceIn(0f, 1f)
+    val fractionalWidth = if (availableWidthDp != Dp.Unspecified && availableWidthDp > 0.dp) {
+        availableWidthDp * clampedFraction
+    } else {
+        Dp.Unspecified
+    }
+    return when {
+        fractionalWidth == Dp.Unspecified -> dialogMaxWidth
+        dialogMaxWidth == Dp.Unspecified -> fractionalWidth
+        else -> fractionalWidth.coerceAtMost(dialogMaxWidth)
+    }
 }
 
 /**
@@ -874,6 +909,7 @@ internal fun ThemedDialog(
     }
 
     RegisterBackdropBlurOverlay()
+    // ui-audio-primitive: ThemedAlertDialog wraps Compose Dialog with dialog open/close audio
     Dialog(
         onDismissRequest = {
             if (!dpadCaptureCoordinator.tryExitActiveCapture()) {
@@ -950,12 +986,18 @@ internal fun ThemedDialog(
                     } else {
                         effectiveMaxHeight
                     }
+                    val resolvedMaxWidth = resolveThemedDialogMaxWidth(
+                        windowWidthDp = windowWidthDp,
+                        dialogMaxWidth = dialogMaxWidth,
+                        widthFraction = widthFraction,
+                        safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+                    )
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
                     val dialogView = LocalView.current
                     val baseModifier = modifier
                         .safeAreaChromePadding()
-                        .then(if (dialogMaxWidth != Dp.Unspecified) Modifier.widthIn(max = dialogMaxWidth) else Modifier)
-                        .fillMaxWidth(widthFraction)
+                        .then(if (resolvedMaxWidth != Dp.Unspecified) Modifier.widthIn(max = resolvedMaxWidth) else Modifier)
+                        .fillMaxWidth()
                         .then(
                             when {
                                 fillMaxHeight -> Modifier.fillMaxHeight()
@@ -967,6 +1009,7 @@ internal fun ThemedDialog(
                         .then(
                             if (safePane.isConstrained) {
                                 Modifier.pointerInput(Unit) {
+                                    // ui-audio-quiet: consumes interior alert dialog taps so backdrop scrim does not dismiss
                                     detectTapGestures {}
                                 }
                             } else {
