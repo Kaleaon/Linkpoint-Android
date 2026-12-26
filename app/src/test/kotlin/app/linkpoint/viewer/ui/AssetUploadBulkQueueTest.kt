@@ -281,6 +281,214 @@ class AssetUploadBulkQueueTest {
     }
 
     @Test
+    fun sequentialRunnerFailsUnquotedItemsWithoutRequestingQuoteOrConfirming() = runTest {
+        val item = sampleItem(id = 1, assetName = "unquoted_asset", status = BulkUploadItemStatus.READY, quote = null)
+        var freshQuoteCalls = 0
+        var confirmCalls = 0
+        val statuses = mutableListOf<Pair<BulkUploadItemStatus, String?>>()
+
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = listOf(item),
+            initialQuotes = emptyMap(),
+            requestFreshQuote = {
+                freshQuoteCalls++
+                sampleQuote(it.assetName)
+            },
+            confirmUpload = { _, _ ->
+                confirmCalls++
+                error("confirmUpload must not be called for unquoted items")
+            },
+            onItemUpdated = { _, status, _, _, err -> val _ = statuses.add(status to err) },
+            missingQuoteMessage = "Missing quote",
+        )
+
+        assertTrue(result.succeededItemIds.isEmpty())
+        assertEquals(mapOf(1 to "Missing quote"), result.failedItemErrors)
+        assertEquals(0, freshQuoteCalls)
+        assertEquals(0, confirmCalls)
+        assertEquals(0, result.requotedCount)
+        assertEquals(BulkUploadItemStatus.FAILED to "Missing quote", statuses.last())
+    }
+
+    @Test
+    fun sequentialRunnerAbortsExpiredRequoteWhenFeeIncreasesOrIsNegative() = runTest {
+        val folderId = UUID.randomUUID()
+        val item1 = sampleItem(id = 1, assetName = "price_up", status = BulkUploadItemStatus.QUOTED)
+        val item2 = sampleItem(id = 2, assetName = "price_negative", status = BulkUploadItemStatus.QUOTED)
+        val stale1 = sampleQuote("price_up", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/1", folderId = folderId)
+        val higher1 = sampleQuote("price_up", uploadPrice = 20, uploaderUrl = "https://sim.example.test/fresh/1", folderId = folderId)
+        val stale2 = sampleQuote("price_negative", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/2", folderId = folderId)
+        val negative2 = sampleQuote("price_negative", uploadPrice = -5, uploaderUrl = "https://sim.example.test/fresh/2", folderId = folderId)
+        val confirmedUrls = mutableListOf<String>()
+        val finalQuotes = mutableMapOf<Int, AssetUploadQuote?>()
+
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = listOf(item1, item2),
+            initialQuotes = mapOf(1 to stale1, 2 to stale2),
+            requestFreshQuote = { item -> if (item.id == 1) higher1 else negative2 },
+            confirmUpload = { quote, _ ->
+                val _ = confirmedUrls.add(quote.uploaderUrl)
+                throw UploadQuoteExpiredException("One-time URL expired")
+            },
+            onItemUpdated = { id, status, quote, _, _ ->
+                if (status == BulkUploadItemStatus.FAILED) {
+                    finalQuotes[id] = quote
+                }
+            },
+            currentBalanceProvider = { 1000 },
+            feeIncreasedMessage = "Fee changed",
+        )
+
+        assertTrue(result.succeededItemIds.isEmpty())
+        assertEquals(mapOf(1 to "Fee changed", 2 to "Fee changed"), result.failedItemErrors)
+        assertEquals(2, result.requotedCount)
+        assertEquals(listOf(stale1.uploaderUrl, stale2.uploaderUrl), confirmedUrls)
+        assertEquals(stale1, finalQuotes[1])
+        assertEquals(stale2, finalQuotes[2])
+    }
+
+    @Test
+    fun sequentialRunnerAbortsExpiredRequoteWhenBalanceIsInsufficientOrUnavailable() = runTest {
+        val folderId = UUID.randomUUID()
+        val itemInsufficient = sampleItem(id = 1, assetName = "low_bal", status = BulkUploadItemStatus.QUOTED)
+        val itemUnavailable = sampleItem(id = 2, assetName = "null_bal", status = BulkUploadItemStatus.QUOTED)
+        val stale1 = sampleQuote("low_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/low", folderId = folderId)
+        val fresh1 = sampleQuote("low_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/fresh/low", folderId = folderId)
+        val stale2 = sampleQuote("null_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/null", folderId = folderId)
+        val fresh2 = sampleQuote("null_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/fresh/null", folderId = folderId)
+        val confirmedUrls = mutableListOf<String>()
+        var currentBalance: Int? = 5
+
+        val insufficientResult = BulkUploadRunner.runSequentialBulkUpload(
+            items = listOf(itemInsufficient),
+            initialQuotes = mapOf(1 to stale1),
+            requestFreshQuote = { fresh1 },
+            confirmUpload = { quote, _ ->
+                val _ = confirmedUrls.add(quote.uploaderUrl)
+                throw UploadQuoteExpiredException("Expired")
+            },
+            currentBalanceProvider = { currentBalance },
+            insufficientBalanceMessage = "Insufficient L$",
+        )
+
+        assertTrue(insufficientResult.succeededItemIds.isEmpty())
+        assertEquals(mapOf(1 to "Insufficient L$"), insufficientResult.failedItemErrors)
+        assertEquals(1, insufficientResult.requotedCount)
+        assertEquals(listOf(stale1.uploaderUrl), confirmedUrls)
+
+        confirmedUrls.clear()
+        currentBalance = null
+        val unavailableResult = BulkUploadRunner.runSequentialBulkUpload(
+            items = listOf(itemUnavailable),
+            initialQuotes = mapOf(2 to stale2),
+            requestFreshQuote = { fresh2 },
+            confirmUpload = { quote, _ ->
+                val _ = confirmedUrls.add(quote.uploaderUrl)
+                throw UploadQuoteExpiredException("Expired")
+            },
+            currentBalanceProvider = { currentBalance },
+            insufficientBalanceMessage = "Insufficient L$",
+        )
+
+        assertTrue(unavailableResult.succeededItemIds.isEmpty())
+        assertEquals(mapOf(2 to "Insufficient L$"), unavailableResult.failedItemErrors)
+        assertEquals(1, unavailableResult.requotedCount)
+        assertEquals(listOf(stale2.uploaderUrl), confirmedUrls)
+    }
+
+    @Test
+    fun sequentialRunnerAllowsEqualLowerAndFreeRequotesWithBalanceChecks() = runTest {
+        val folderId = UUID.randomUUID()
+        val items = listOf(
+            sampleItem(id = 1, assetName = "equal_fee", status = BulkUploadItemStatus.QUOTED),
+            sampleItem(id = 2, assetName = "lower_fee", status = BulkUploadItemStatus.QUOTED),
+            sampleItem(id = 3, assetName = "free_fee", status = BulkUploadItemStatus.QUOTED),
+        )
+        val staleQuotes = mapOf(
+            1 to sampleQuote("equal_fee", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/1", folderId = folderId),
+            2 to sampleQuote("lower_fee", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/2", folderId = folderId),
+            3 to sampleQuote("free_fee", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/3", folderId = folderId),
+        )
+        val freshQuotes = mapOf(
+            1 to sampleQuote("equal_fee", uploadPrice = 10, uploaderUrl = "https://sim.example.test/fresh/1", folderId = folderId),
+            2 to sampleQuote("lower_fee", uploadPrice = 5, uploaderUrl = "https://sim.example.test/fresh/2", folderId = folderId),
+            3 to sampleQuote("free_fee", uploadPrice = 0, uploaderUrl = "https://sim.example.test/fresh/3", folderId = folderId),
+        )
+        val balances = ArrayDeque(listOf<Int?>(10, 5, null))
+
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = items,
+            initialQuotes = staleQuotes,
+            requestFreshQuote = { item -> freshQuotes.getValue(item.id) },
+            confirmUpload = { quote, _ ->
+                if (quote.uploaderUrl.contains("/stale/")) {
+                    throw UploadQuoteExpiredException("Expired")
+                }
+                AssetUploadResult(
+                    assetId = UUID.randomUUID(),
+                    inventoryItemId = UUID.randomUUID(),
+                    folderId = quote.folderId,
+                    uploadPrice = quote.uploadPrice,
+                )
+            },
+            currentBalanceProvider = { balances.removeFirst() },
+        )
+
+        assertEquals(listOf(1, 2, 3), result.succeededItemIds)
+        assertTrue(result.failedItemErrors.isEmpty())
+        assertEquals(3, result.requotedCount)
+    }
+
+    @Test
+    fun parallelRunnerIsolatesRequoteGuardRejectionsAndCompletesApprovedSiblings() = runTest {
+        val folderId = UUID.randomUUID()
+        val items = listOf(
+            sampleItem(id = 1, assetName = "ok_one", status = BulkUploadItemStatus.QUOTED),
+            sampleItem(id = 2, assetName = "fee_jump", status = BulkUploadItemStatus.QUOTED),
+            sampleItem(id = 3, assetName = "low_bal", status = BulkUploadItemStatus.QUOTED),
+            sampleItem(id = 4, assetName = "ok_two", status = BulkUploadItemStatus.QUOTED),
+        )
+        val initialQuotes = mapOf(
+            1 to sampleQuote("ok_one", uploadPrice = 10, uploaderUrl = "https://sim.example.test/ok/1", folderId = folderId),
+            2 to sampleQuote("fee_jump", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/2", folderId = folderId),
+            3 to sampleQuote("low_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/stale/3", folderId = folderId),
+            4 to sampleQuote("ok_two", uploadPrice = 10, uploaderUrl = "https://sim.example.test/ok/4", folderId = folderId),
+        )
+
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = items,
+            initialQuotes = initialQuotes,
+            maxConcurrency = 4,
+            requestFreshQuote = { item ->
+                when (item.id) {
+                    2 -> sampleQuote("fee_jump", uploadPrice = 25, uploaderUrl = "https://sim.example.test/fresh/2", folderId = folderId)
+                    3 -> sampleQuote("low_bal", uploadPrice = 10, uploaderUrl = "https://sim.example.test/fresh/3", folderId = folderId)
+                    else -> error("Unexpected requote for ${item.id}")
+                }
+            },
+            confirmUpload = { quote, _ ->
+                delay(10L)
+                if (quote.uploaderUrl.contains("/stale/")) {
+                    throw UploadQuoteExpiredException("Expired")
+                }
+                AssetUploadResult(
+                    assetId = UUID.randomUUID(),
+                    inventoryItemId = UUID.randomUUID(),
+                    folderId = quote.folderId,
+                    uploadPrice = quote.uploadPrice,
+                )
+            },
+            currentBalanceProvider = { 5 },
+            feeIncreasedMessage = "Fee increased",
+            insufficientBalanceMessage = "Balance too low",
+        )
+
+        assertEquals(listOf(1, 4), result.succeededItemIds)
+        assertEquals(mapOf(2 to "Fee increased", 3 to "Balance too low"), result.failedItemErrors)
+        assertEquals(2, result.requotedCount)
+    }
+
+    @Test
     fun sequentialRunnerPreservesCompletedItemsOnPartialFailureAndRetriesFailedOnly() = runTest {
         val folderId = UUID.randomUUID()
         var queue = listOf(

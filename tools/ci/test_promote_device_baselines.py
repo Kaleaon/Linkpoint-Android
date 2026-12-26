@@ -5,10 +5,14 @@ from __future__ import annotations
 
 import copy
 import json
+import os
 from pathlib import Path
 import shutil
+import stat
+import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -1677,6 +1681,362 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             ]
         )
         self.assertEqual(rc, 1)
+
+
+def _extract_resolve_scopes_script() -> str:
+    """Extract the bash script from the resolve-scopes step in promote-device-baselines.yml."""
+    workflow_text = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(
+        encoding="utf-8"
+    )
+    lines = workflow_text.splitlines()
+    in_step = False
+    run_indent: int | None = None
+    script_lines: list[str] = []
+    for line in lines:
+        if not in_step:
+            if line.strip() == "id: resolve-scopes":
+                in_step = True
+            continue
+        if run_indent is None:
+            if line.strip() == "run: |":
+                run_indent = len(line) - len(line.lstrip(" "))
+            continue
+        if line.strip() == "":
+            script_lines.append("")
+            continue
+        current_indent = len(line) - len(line.lstrip(" "))
+        if current_indent <= run_indent:
+            break
+        script_lines.append(line)
+    if not script_lines:
+        raise AssertionError("Could not extract resolve-scopes run script from workflow")
+    return textwrap.dedent("\n".join(script_lines)) + "\n"
+
+
+_FAKE_GH_SCRIPT = """#!/usr/bin/env python3
+import json
+import os
+import sys
+
+with open(os.environ["FAKE_GH_STATE"], encoding="utf-8") as handle:
+    state = json.load(handle)
+
+args = sys.argv[1:]
+if len(args) >= 2 and args[0] == "run" and args[1] == "list":
+    workflow = args[args.index("--workflow") + 1]
+    run_id = state.get("latest_run_by_workflow", {}).get(workflow, "")
+    print(str(run_id) if run_id else "")
+    sys.exit(0)
+
+if args and args[0] == "api":
+    endpoint = None
+    jq_expr = None
+    idx = 1
+    while idx < len(args):
+        token = args[idx]
+        if token == "--paginate":
+            idx += 1
+        elif token == "--jq":
+            jq_expr = args[idx + 1]
+            idx += 2
+        elif token.startswith("-"):
+            idx += 2
+        else:
+            endpoint = token
+            idx += 1
+    if endpoint is None:
+        sys.exit(2)
+    if "/actions/runs/" in endpoint and endpoint.endswith("/artifacts?per_page=100"):
+        run_id = endpoint.split("/actions/runs/")[1].split("/")[0]
+        payload = {"artifacts": state.get("artifacts_by_run", {}).get(run_id, [])}
+        print(json.dumps(payload))
+        sys.exit(0)
+    if "/actions/runs/" in endpoint:
+        run_id = endpoint.split("/actions/runs/")[1]
+        payload = state.get("runs", {}).get(run_id)
+        if payload is None:
+            sys.exit(1)
+        print(json.dumps(payload))
+        sys.exit(0)
+    if "/actions/workflows/" in endpoint:
+        workflow_file = endpoint.split("/actions/workflows/")[1]
+        wf_id = state.get("workflow_ids", {}).get(workflow_file)
+        if wf_id is None:
+            sys.exit(1)
+        print(json.dumps({"id": wf_id}))
+        sys.exit(0)
+    if "/compare/" in endpoint:
+        spec = endpoint.split("/compare/")[1]
+        status = state.get("compare_status", {}).get(spec, "ahead")
+        if jq_expr == ".status":
+            print(status)
+        else:
+            print(json.dumps({"status": status}))
+        sys.exit(0)
+
+sys.stderr.write(f"Unsupported fake gh invocation: {args}\\n")
+sys.exit(2)
+"""
+
+
+class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
+    """Behavioral tests executing the resolve-scopes bash/jq step with a stubbed gh CLI."""
+
+    REPO = "Kaleaon/Linkpoint-Android"
+    GITHUB_SHA = "b2c3d4e5f60718293a4b5c6d7e8f901234567890"
+    VALID_DIGEST = "sha256:" + ("a" * 64)
+
+    WORKFLOW_ARTIFACTS: tuple[tuple[str, str, str], ...] = (
+        ("jvm", "benchmark-baseline-refresh.yml", "benchmark-baseline-candidate-"),
+        ("emulator-macrobenchmark", "macrobenchmark-baseline-refresh.yml", "macrobenchmark-baseline-candidate-"),
+        ("pss-soak", "pss-soak-baseline-refresh.yml", "pss-soak-baseline-candidate-"),
+        ("thermal-stability", "thermal-stability-baseline-refresh.yml", "thermal-stability-baseline-candidate-"),
+        ("profile", "baseline-profile-refresh.yml", "baseline-profile-candidate-"),
+        ("physical-macrobenchmark", "physical-device-lab.yml", "physical-lab-macrobenchmark-reports-"),
+        ("physical-instrumentation", "physical-device-lab.yml", "physical-lab-instrumentation-reports-"),
+        ("opensim-live-latency", "opensim-live-latency-baseline-refresh.yml", "opensim-live-latency-baseline-candidate-"),
+        ("opensim-workload", "opensim-workload-baseline-refresh.yml", "opensim-workload-baseline-candidate-"),
+    )
+
+    def setUp(self) -> None:
+        if shutil.which("bash") is None or shutil.which("jq") is None:
+            self.skipTest("bash and jq are required for resolve-scopes behavioral tests")
+        self.tmpdir = Path(tempfile.mkdtemp(prefix="resolve-scopes-test-"))
+        self.bin_dir = self.tmpdir / "bin"
+        self.bin_dir.mkdir()
+        self.fake_gh = self.bin_dir / "gh"
+        self.fake_gh.write_text(_FAKE_GH_SCRIPT, encoding="utf-8")
+        self.fake_gh.chmod(self.fake_gh.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        self.script_path = self.tmpdir / "resolve_scopes.sh"
+        self.script_path.write_text(_extract_resolve_scopes_script(), encoding="utf-8")
+
+    def tearDown(self) -> None:
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def _build_state(
+        self,
+        *,
+        enabled_scopes: set[str],
+        run_overrides: dict[str, dict] | None = None,
+        artifact_overrides: dict[str, dict] | None = None,
+        compare_status: dict[str, str] | None = None,
+    ) -> dict:
+        run_overrides = run_overrides or {}
+        artifact_overrides = artifact_overrides or {}
+        workflow_ids: dict[str, int] = {}
+        latest_run_by_workflow: dict[str, str] = {}
+        runs: dict[str, dict] = {}
+        artifacts_by_run: dict[str, list[dict]] = {}
+
+        next_wf_id = 100
+        next_run_id = 1000
+        workflow_run_ids: dict[str, str] = {}
+
+        for scope, workflow_file, artifact_prefix in self.WORKFLOW_ARTIFACTS:
+            if workflow_file not in workflow_ids:
+                next_wf_id += 1
+                workflow_ids[workflow_file] = next_wf_id
+            if scope not in enabled_scopes:
+                continue
+            if workflow_file not in workflow_run_ids:
+                next_run_id += 1
+                run_id = str(next_run_id)
+                workflow_run_ids[workflow_file] = run_id
+                latest_run_by_workflow[workflow_file] = run_id
+                run_record = {
+                    "id": int(run_id),
+                    "workflow_id": workflow_ids[workflow_file],
+                    "path": f".github/workflows/{workflow_file}",
+                    "repository": {"full_name": self.REPO},
+                    "head_repository": {"full_name": self.REPO},
+                    "head_branch": "main",
+                    "status": "completed",
+                    "conclusion": "success",
+                    "event": "schedule",
+                    "head_sha": VALID_COMMIT_SHA,
+                    "run_attempt": 1,
+                }
+                if workflow_file in run_overrides:
+                    run_record.update(run_overrides[workflow_file])
+                runs[run_id] = run_record
+                artifacts_by_run[run_id] = []
+
+            run_id = workflow_run_ids[workflow_file]
+            run_record = runs[run_id]
+            artifact_record = {
+                "name": f"{artifact_prefix}{run_record['run_attempt']}",
+                "expired": False,
+                "digest": self.VALID_DIGEST,
+                "workflow_run": {
+                    "id": int(run_id),
+                    "head_sha": run_record["head_sha"],
+                },
+            }
+            if scope in artifact_overrides:
+                artifact_record.update(artifact_overrides[scope])
+            artifacts_by_run[run_id].append(artifact_record)
+
+        return {
+            "workflow_ids": workflow_ids,
+            "latest_run_by_workflow": latest_run_by_workflow,
+            "runs": runs,
+            "artifacts_by_run": artifacts_by_run,
+            "compare_status": compare_status or {},
+        }
+
+    def _run_resolve_scopes(
+        self,
+        *,
+        state: dict,
+        event_name: str = "schedule",
+        input_scope: str = "emulator-and-profile",
+    ) -> tuple[subprocess.CompletedProcess[str], dict[str, str], str]:
+        state_file = self.tmpdir / "state.json"
+        output_file = self.tmpdir / "github_output.txt"
+        summary_file = self.tmpdir / "github_summary.txt"
+        state_file.write_text(json.dumps(state), encoding="utf-8")
+        output_file.write_text("", encoding="utf-8")
+        summary_file.write_text("", encoding="utf-8")
+
+        env = os.environ.copy()
+        env.update(
+            {
+                "PATH": f"{self.bin_dir}:{env.get('PATH', '')}",
+                "FAKE_GH_STATE": str(state_file),
+                "GH_TOKEN": "fake-token",
+                "REPO": self.REPO,
+                "EVENT_NAME": event_name,
+                "INPUT_SCOPE": input_scope,
+                "GITHUB_SHA": self.GITHUB_SHA,
+                "GITHUB_OUTPUT": str(output_file),
+                "GITHUB_STEP_SUMMARY": str(summary_file),
+            }
+        )
+        proc = subprocess.run(
+            ["bash", str(self.script_path)],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        outputs: dict[str, str] = {}
+        for line in output_file.read_text(encoding="utf-8").splitlines():
+            if "=" in line:
+                key, value = line.split("=", 1)
+                outputs[key] = value
+        summary = summary_file.read_text(encoding="utf-8")
+        return proc, outputs, summary
+
+    def test_schedule_enqueues_all_verified_calibration_scopes(self) -> None:
+        all_scopes = {scope for scope, _, _ in self.WORKFLOW_ARTIFACTS}
+        state = self._build_state(enabled_scopes=all_scopes)
+
+        proc, outputs, summary = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "true")
+        self.assertEqual(
+            json.loads(outputs["scopes"]),
+            [scope for scope, _, _ in self.WORKFLOW_ARTIFACTS],
+        )
+        self.assertNotIn("::notice::Skipping scheduled", proc.stdout)
+        self.assertEqual(summary, "")
+
+    def test_schedule_partial_availability_promotes_ready_scopes_without_blocking(self) -> None:
+        ready_scopes = {
+            "jvm",
+            "emulator-macrobenchmark",
+            "profile",
+            "physical-macrobenchmark",
+            "opensim-workload",
+        }
+        state = self._build_state(enabled_scopes=ready_scopes)
+
+        proc, outputs, _ = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "true")
+        self.assertEqual(
+            json.loads(outputs["scopes"]),
+            [
+                "jvm",
+                "emulator-macrobenchmark",
+                "profile",
+                "physical-macrobenchmark",
+                "opensim-workload",
+            ],
+        )
+        for skipped in (
+            "pss-soak",
+            "thermal-stability",
+            "physical-instrumentation",
+            "opensim-live-latency",
+        ):
+            self.assertIn(f"::notice::Skipping scheduled '{skipped}' promotion", proc.stdout)
+
+    def test_schedule_zero_verified_artifacts_sets_has_scopes_false_and_writes_summary(self) -> None:
+        state = self._build_state(enabled_scopes=set())
+
+        proc, outputs, summary = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "false")
+        self.assertEqual(json.loads(outputs["scopes"]), [])
+        self.assertIn(
+            "No verified candidate artifacts found on main for scheduled promotion.",
+            summary,
+        )
+
+    def test_schedule_rejects_unverified_provenance_without_blocking_other_scopes(self) -> None:
+        non_ancestor_sha = "c3d4e5f60718293a4b5c6d7e8f90123456789012"
+        state = self._build_state(
+            enabled_scopes={
+                "jvm",
+                "emulator-macrobenchmark",
+                "pss-soak",
+                "thermal-stability",
+                "profile",
+            },
+            run_overrides={
+                "pss-soak-baseline-refresh.yml": {"head_branch": "feature-branch"},
+                "thermal-stability-baseline-refresh.yml": {"head_sha": non_ancestor_sha},
+            },
+            artifact_overrides={
+                "emulator-macrobenchmark": {"expired": True},
+                "profile": {"digest": "md5:not-a-sha256"},
+            },
+            compare_status={
+                f"{non_ancestor_sha}...{self.GITHUB_SHA}": "diverged",
+            },
+        )
+
+        proc, outputs, _ = self._run_resolve_scopes(state=state, event_name="schedule")
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "true")
+        self.assertEqual(json.loads(outputs["scopes"]), ["jvm"])
+        for rejected in ("emulator-macrobenchmark", "pss-soak", "thermal-stability", "profile"):
+            self.assertIn(f"::notice::Skipping scheduled '{rejected}' promotion", proc.stdout)
+
+    def test_workflow_dispatch_accepts_valid_scope_and_rejects_invalid_scope(self) -> None:
+        state = self._build_state(enabled_scopes=set())
+
+        proc_ok, outputs_ok, _ = self._run_resolve_scopes(
+            state=state,
+            event_name="workflow_dispatch",
+            input_scope="opensim",
+        )
+        self.assertEqual(proc_ok.returncode, 0, msg=proc_ok.stderr)
+        self.assertEqual(outputs_ok["has_scopes"], "true")
+        self.assertEqual(json.loads(outputs_ok["scopes"]), ["opensim"])
+
+        proc_bad, _, _ = self._run_resolve_scopes(
+            state=state,
+            event_name="workflow_dispatch",
+            input_scope="unknown-scope",
+        )
+        self.assertNotEqual(proc_bad.returncode, 0)
+        self.assertIn("::error::Invalid promotion scope 'unknown-scope'.", proc_bad.stdout)
 
 
 if __name__ == "__main__":

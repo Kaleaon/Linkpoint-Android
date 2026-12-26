@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.chat.TypingPeerTracker
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.MuteEntry
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteType
@@ -9,7 +10,12 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.WireWriter
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -18,6 +24,9 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LocalTypingIndicatorsTest {
@@ -291,5 +300,142 @@ class LocalTypingIndicatorsTest {
             "Local typer must expire after 20 seconds when STOP_TYPING is lost",
             session.localTypingPeers.value.isEmpty(),
         )
+    }
+
+    @Test
+    fun enterSimulatorClearsLocalTypingPeersWithoutClearingImTypingPeers() = runBlocking {
+        FakeSim("West", 1000, 1001).use { west ->
+            FakeSim("East", 1001, 1001).use { east ->
+                val sc = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+                val session = createTestViewerSession(http = noHttp, scope = sc)
+                try {
+                    val login = LoginResult(
+                        agentId = west.agent.toString(),
+                        sessionId = UUID.randomUUID().toString(),
+                        secureSessionId = "",
+                        circuitCode = 99,
+                        simIp = "127.0.0.1",
+                        simPort = west.socket.localPort,
+                        seedCapability = "",
+                        firstName = "Test",
+                        lastName = "Resident",
+                        regionX = 256000,
+                        regionY = 256256,
+                        message = "",
+                        buddies = emptyList(),
+                        inventoryRootId = null,
+                        mfaHash = null,
+                        raw = emptyMap(),
+                    )
+                    session.connect(login)
+                    val _ = session.region.awaitStateValue(what = "West region") { it?.takeIf { r -> r.name == "West" } }
+
+                    val imPeerId = UUID.randomUUID()
+                    val localPeerId = UUID.randomUUID()
+                    session.noteTypingPeer(imPeerId, typing = true)
+                    session.dispatchMessageForTest(
+                        chatFromSimulatorPacket(
+                            fromName = "Aria Vance",
+                            sourceId = localPeerId,
+                            chatType = ChatType.START_TYPING,
+                            message = "",
+                        ),
+                    )
+                    assertEquals(setOf(imPeerId), session.typingPeers.value)
+                    assertEquals(mapOf(localPeerId to "Aria Vance"), session.localTypingPeers.value)
+
+                    session.enterSimulator(
+                        ip = "127.0.0.1",
+                        port = east.socket.localPort,
+                        seedCapability = "",
+                        startCapabilities = false,
+                    )
+
+                    assertTrue(
+                        "enterSimulator must clear stale nearby localTypingPeers on teleport/region crossing",
+                        session.localTypingPeers.value.isEmpty(),
+                    )
+                    assertEquals(
+                        "enterSimulator must preserve grid-wide 1-to-1 IM typingPeers",
+                        setOf(imPeerId),
+                        session.typingPeers.value,
+                    )
+                } finally {
+                    session.logout()
+                    sc.cancel()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun refreshedLocalTypingStartSurvivesOlderExpiryTimerAndConcurrentRefresh() = runTest {
+        val selfId = UUID.randomUUID()
+        val peerId = UUID.randomUUID()
+        val session = createTestViewerSession(http = noHttp, scope = backgroundScope, clock = { testScheduler.currentTime })
+        setSelfId(session, selfId)
+
+        // Start typing at t = 0 (deadline = 20_000).
+        session.noteLocalTypingPeer(peerId, "Aria Vance", typing = true)
+        assertEquals(mapOf(peerId to "Aria Vance"), session.localTypingPeers.value)
+
+        // Refresh at t = 15_000 (new deadline = 35_000).
+        advanceTimeBy(15_000L)
+        runCurrent()
+        session.noteLocalTypingPeer(peerId, "Aria Vance", typing = true)
+
+        // When the original 20_000 timer fires, the refreshed typer must remain active.
+        advanceTimeBy(5_000L)
+        runCurrent()
+        assertEquals(
+            "Older expiry timer must not drop a refreshed local typer",
+            mapOf(peerId to "Aria Vance"),
+            session.localTypingPeers.value,
+        )
+
+        // Typer remains active up to 1 ms before the refreshed deadline, then expires cleanly.
+        advanceTimeBy(TypingPeerTracker.TYPING_PEER_TIMEOUT_MS - 5_000L - 1L)
+        runCurrent()
+        assertEquals(mapOf(peerId to "Aria Vance"), session.localTypingPeers.value)
+
+        advanceTimeBy(1L)
+        runCurrent()
+        assertTrue(session.localTypingPeers.value.isEmpty())
+
+        // Verify localTypingLock serializes expiry and concurrent refresh across real threads.
+        val now = AtomicLong(1_000L)
+        val threadedScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val threadedSession = createTestViewerSession(http = noHttp, scope = threadedScope, clock = { now.get() })
+        setSelfId(threadedSession, selfId)
+        try {
+            val refreshStarted = CountDownLatch(1)
+            val refreshDone = CountDownLatch(1)
+            threadedSession.noteLocalTypingPeer(peerId, "Aria Vance", typing = true)
+
+            // Hold localTypingLock while advancing clock past the original deadline and spawning a refresh;
+            // the refresh must wait until the lock is released and then leave the peer active.
+            val refreshThread = Thread {
+                refreshStarted.countDown()
+                threadedSession.noteLocalTypingPeer(peerId, "Aria Vance", typing = true)
+                refreshDone.countDown()
+            }
+            synchronized(threadedSession.localTypingLock) {
+                now.set(1_000L + TypingPeerTracker.TYPING_PEER_TIMEOUT_MS)
+                refreshThread.start()
+                assertTrue(refreshStarted.await(5, TimeUnit.SECONDS))
+                val expired = threadedSession.localTypingPeerTracker.expireDue(now.get())
+                if (expired.isNotEmpty()) {
+                    threadedSession._localTypingPeers.value = threadedSession._localTypingPeers.value - expired
+                }
+            }
+            assertTrue(refreshDone.await(5, TimeUnit.SECONDS))
+            assertEquals(
+                "Concurrent refresh serialized by localTypingLock must survive expiry",
+                mapOf(peerId to "Aria Vance"),
+                threadedSession.localTypingPeers.value,
+            )
+        } finally {
+            threadedScope.cancel()
+        }
     }
 }
