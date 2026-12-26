@@ -758,7 +758,7 @@
     <string name="offline_outbox_status_failed">실패</string>
     <string name="offline_outbox_status_pending">대기 중</string>
     <string name="offline_outbox_status_syncing">동기화 중…</string>
-    <string name="offline_outbox_sync_error_build_conflict">원격 인월드 편집 내용과 이 빌드가 충돌했습니다.</string>
+    <string name="offline_outbox_sync_error_build_conflict">원격 인월드 편집 내용과 이 빌드가 충돌했습니다. 항목을 편집하거나 수동으로 조정하세요.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">업로드 요금이 승인된 L$ 한도를 초과합니다. 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">업로드 수수료(L$%1$d)가 승인된 L$ 한도를 초과합니다. 대기 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">대기 중인 .pfs 빌드 파일을 읽을 수 없습니다.</string>

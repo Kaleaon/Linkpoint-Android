@@ -139,14 +139,14 @@ fun effectiveResponsiveMaxWidth(
 @Composable
 fun ResponsiveScreenContainer(
     modifier: Modifier = Modifier,
-    maxWidth: Dp = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH,
+    widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
+    maxWidth: Dp = widthPolicy.defaultMaxWidth,
     respectLookMeasure: Boolean = true,
     fillMaxHeight: Boolean = true,
     contentPadding: PaddingValues? = null,
     recessed: Boolean = false,
     highlighted: Boolean = false,
     contentModifier: Modifier = Modifier,
-    widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -176,6 +176,42 @@ fun ResponsiveScreenContainer(
                 .fillMaxWidth()
                 .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
                 .padding(resolvedContentPadding)
+                .then(contentModifier),
+            content = content,
+        )
+    }
+}
+
+/**
+ * Centers top-level chrome (status banners, hub tabs, and filter strips) inside
+ * [effectiveResponsiveMaxWidth] on wide viewports while preserving full-bleed surface backgrounds
+ * on the outer container when needed and leaving compact/phone widths unchanged.
+ */
+@Composable
+fun ResponsiveReadingChromeContainer(
+    modifier: Modifier = Modifier,
+    widthPolicy: PanelContentWidthPolicy = PanelContentWidthPolicy.READING,
+    maxWidth: Dp = widthPolicy.defaultMaxWidth,
+    respectLookMeasure: Boolean = true,
+    contentModifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val effectiveMaxWidth = effectiveResponsiveMaxWidth(
+        maxWidth = maxWidth,
+        lookMeasure = look.measure,
+        respectLookMeasure = respectLookMeasure,
+        widthPolicy = widthPolicy,
+    )
+
+    Box(
+        modifier = modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+                .fillMaxWidth()
                 .then(contentModifier),
             content = content,
         )

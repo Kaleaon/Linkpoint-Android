@@ -61,15 +61,19 @@ class WaterInteractiveMaterialsTest {
     }
 
     @Test
-    fun underwaterMatAddsAnalyticSnellWindowAndMeniscusWithZeroSamplers() {
+    fun underwaterMatAddsWavePerturbedSnellWindowRefractionAndMeniscusWithinFl1Budget() {
         val src = mat("underwater.mat")
         assertTrue("uSnellStrength declared", src.contains("{ type : float,  name : uSnellStrength, default : 0.0 }"))
         assertTrue("uMeniscusFactor declared", src.contains("{ type : float,  name : uMeniscusFactor, default : 0.0 }"))
         assertTrue("uSkyZenithColor declared", src.contains("{ type : float3, name : uSkyZenithColor }"))
+        assertTrue("uUseNormalMap declared", src.contains("{ type : float,  name : uUseNormalMap, default : 0.0 }"))
+        assertTrue("uUseRefraction declared", src.contains("{ type : float,  name : uUseRefraction, default : 0.0 }"))
         assertTrue("Snell window smoothstep present", src.contains("float snellWindow = smoothstep(0.58, 0.74, upCos);"))
+        assertTrue("Snell window uses perturbed downward normal", src.contains("float upCos = clamp(dot(-viewDir, -downwardNormal), 0.0, 1.0);"))
         assertTrue("Beer-Lambert RGB absorption present", src.contains("vec3 fogD = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
         assertTrue("Snell depthTrans uses RGB fogD", src.contains("vec3 depthTrans = exp(-e0 * kd * 0.12) * fogD;"))
-        assertFalse("underwater.mat remains texture-free", src.contains("texture(") || src.contains("textureLod("))
+        val samplerCount = Regex("\\{\\s*type\\s*:\\s*sampler").findAll(src).count()
+        assertEquals("underwater.mat uses exactly 3 samplers (<= 9 FL1 limit)", 3, samplerCount)
     }
 
     @Test
@@ -158,8 +162,8 @@ class WaterInteractiveMaterialsTest {
         }
 
         assertEquals(
-            "Expected all 22 non-terrain lit/subsurface materials to include pbr_water_fog.glsl",
-            22,
+            "Expected all 25 non-terrain lit/subsurface materials to include pbr_water_fog.glsl",
+            25,
             litOrSubsurfaceMaterials.size,
         )
         assertEquals(
@@ -207,8 +211,9 @@ class WaterInteractiveMaterialsTest {
                 samplerCount <= 9,
             )
             assertTrue(
-                "${file.name} must inherit Beer-Lambert RGB transmittance",
-                expanded.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"),
+                "${file.name} must inherit Beer-Lambert RGB transmittance and baseColor tint",
+                expanded.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));") &&
+                    expanded.contains("material.baseColor.rgb *= spectralTint;"),
             )
             assertFalse("${file.name} must omit uAmblitLightDir after include expansion", expanded.contains("uAmblitLightDir"))
             assertFalse("${file.name} must omit getWorldNormalVector() after include expansion", expanded.contains("getWorldNormalVector()"))

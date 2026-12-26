@@ -908,7 +908,7 @@
     <string name="offline_outbox_status_failed">فشل</string>
     <string name="offline_outbox_status_pending">قيد الانتظار</string>
     <string name="offline_outbox_status_syncing">جارٍ المزامنة…</string>
-    <string name="offline_outbox_sync_error_build_conflict">تعارضت التعديلات البعيدة داخل العالم مع هذا البناء.</string>
+    <string name="offline_outbox_sync_error_build_conflict">تعارضت التعديلات البعيدة داخل العالم مع هذا البناء. عدّل العنصر أو سوِّ التعارض يدويًا.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">تتجاوز رسوم الرفع الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (⁦L$%1$d⁩) الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">تعذرت قراءة ملف البناء ‎.pfs المؤجل.</string>
@@ -1546,7 +1546,7 @@
     </plurals>
     <string name="shell_bug_report_upload_test_blocked">تم تعطيل تحميل تقارير الأخطاء عن بُعد في بيئة الاختبار.</string>
     <string name="shell_bug_report_viewer">العارض: %1$s %2$s (%3$s)</string>
-    <string name="shell_bug_report_what_were_you_doing_optional">ماذا كنت تفعل؟</string>
+    <string name="shell_bug_report_what_were_you_doing_optional">ماذا كنت تفعل؟ (اختياري)</string>
     <string name="shell_cancel_action">إلغاء</string>
     <string name="shell_chrome_audio_off">الصوت متوقف</string>
     <string name="shell_chrome_audio_on">الصوت يعمل</string>

@@ -388,6 +388,89 @@ class UiInteractionAudioAuditTest {
     }
 
     @Test
+    fun scannerRequiresActualAudioInvocationRatherThanAnEnumOrDispatcherReference() {
+        val sample = """
+            fun GestureSample() {
+                Modifier.pointerInput(Unit) {
+                    detectTapGestures { log(UiInteractionSound.BUTTON_TAP) }
+                }
+                Modifier.onKeyEvent { event ->
+                    val callback = LocalUiAudioFeedback.current
+                    doKey(event)
+                    true
+                }
+                Modifier.pointerInput(Unit) {
+                    detectTapGestures { latestPerformUiAudio(UiInteractionSound.BUTTON_TAP) }
+                }
+                Modifier.onKeyEvent {
+                    currentPerformUiAudio.invoke(UiInteractionSound.BUTTON_TAP)
+                    true
+                }
+                Modifier.pointerInput(Unit) {
+                    detectTapGestures { view.playSoundEffect(SoundEffectConstants.CLICK) }
+                }
+            }
+        """.trimIndent()
+
+        assertEquals(
+            listOf(
+                UiInteractionAudioScanner.SILENT_TAP_GESTURE_VIOLATION,
+                UiInteractionAudioScanner.SILENT_KEY_EVENT_VIOLATION,
+            ),
+            UiInteractionAudioScanner.scanSource("GestureSample.kt", sample).map { it.modifierName },
+        )
+    }
+
+    @Test
+    fun scannerOnlyHonorsRealScopedLineCommentsNotStringOrBlockCommentMarkers() {
+        val gestures = """
+            fun GestureSample() {
+                Modifier.pointerInput(Unit) {
+                    val quoted = "// ui-audio-quiet: merely a string"
+                    detectTapGestures {}
+                    /* // ui-audio-quiet: a nested block comment */
+                    detectTapGestures {}
+                    detectTapGestures { show("// ui-audio-quiet: same line string") }
+                    // ui-audio-quiet: deliberately consumes a tap
+                    detectTapGestures {}
+                    detectTapGestures {} // ui-audio-quiet: deliberately consumes this tap
+                    detectTapGestures {}
+                }
+            }
+        """.trimIndent()
+        val violations = UiInteractionAudioScanner.scanSource("GestureSample.kt", gestures)
+        assertEquals(listOf(4, 6, 7, 11), violations.map { it.lineNumber })
+        assertTrue(violations.all { it.modifierName == UiInteractionAudioScanner.SILENT_TAP_GESTURE_VIOLATION })
+
+        val primitive = """
+            fun PrimitiveSample() {
+                val quoted = "// ui-audio-primitive: merely a string"
+                Button(onClick = {}) {}
+                /* // ui-audio-primitive: block comment */
+                Button(onClick = {}) {}
+                // ui-audio-primitive: genuine wrapper
+                Button(onClick = {}) {}
+                Button(onClick = {}) {} // ui-audio-primitive: genuine wrapper
+                Button(onClick = {}) {}
+            }
+        """.trimIndent()
+        assertEquals(
+            listOf(3, 5, 9),
+            UiInteractionAudioScanner.scanSource("components/LinkpointUiAudio.kt", primitive).map { it.lineNumber },
+        )
+        assertEquals(
+            listOf(3, 5, 9),
+            UiInteractionAudioScanner.scanWearSource("WearUiAudio.kt", primitive).map { it.lineNumber },
+        )
+        for (nested in listOf("nested/WearUiAudio.kt", "ui/WearUiAudio.kt")) {
+            assertEquals(
+                listOf(3, 5, 7, 8, 9),
+                UiInteractionAudioScanner.scanWearSource(nested, primitive).map { it.lineNumber },
+            )
+        }
+    }
+
+    @Test
     fun scannerEnforcesWearComposeRulesAndNarrowWearPrimitiveMarkers() {
         val wearScreen =
             """

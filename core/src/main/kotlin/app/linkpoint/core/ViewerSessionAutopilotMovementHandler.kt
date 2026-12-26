@@ -641,11 +641,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 // Logout clears only transient online face and BoM bindings (and transient
                 // session-only entries when no persistent studio store is attached), never deleting
                 // persisted StudioLocalAssetStore files on disk.
-                val _ = if (studioLocalAssets != null) {
-                    clearLocalTextureBindings()
-                } else {
-                    clearLocalTextures()
-                }
+                clearSessionLocalPreviewAssets()
                 rlvaSharedEffectsChannel?.close()
                 rlvaSharedEffectsChannel = null
                 val drainedSessionJobs = drainSessionJobs()
@@ -693,8 +689,11 @@ internal class ViewerSessionAutopilotMovementHandler(
                 resetSharedSessionState(uploadCancelReason = null)
                 hoverPreferencesJob?.cancel()
                 hoverPreferencesJob = null
-                agentLanguageJob?.cancel()
-                agentLanguageJob = null
+                synchronized(agentLanguageLock) {
+                    agentLanguagePending = null
+                    agentLanguageJob?.cancel()
+                    agentLanguageJob = null
+                }
                 clearLocalHoverHeightOverride()
                 _authoritativeSelfHoverHeight.value = null
                 _isSeated.value = false
@@ -2206,6 +2205,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                     lookAtPrivacy = _lookAtPrivacyPolicy.value,
                 )
                 val snapshot = currentAgentCameraSnapshot()
+                agentUpdateCoordinator.recordSent(snapshot)
                 root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
                 buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
                 if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
@@ -2214,7 +2214,6 @@ internal class ViewerSessionAutopilotMovementHandler(
                         child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
                     }
                 }
-                agentUpdateCoordinator.recordSent(snapshot)
             }
         }
     }

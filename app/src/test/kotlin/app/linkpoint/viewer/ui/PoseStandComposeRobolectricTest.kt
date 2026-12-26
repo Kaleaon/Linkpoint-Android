@@ -489,7 +489,8 @@ class PoseStandComposeRobolectricTest {
 
     private fun captureNodeBitmap(rootView: View, tag: String): Bitmap {
         composeRule.waitForIdle()
-        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        // Status dot lives inside the merged toggle node; look in the unmerged tree.
+        val bounds = composeRule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         val fullBitmap = createBitmap(
             width = rootView.width.coerceAtLeast(1),
             height = rootView.height.coerceAtLeast(1),
