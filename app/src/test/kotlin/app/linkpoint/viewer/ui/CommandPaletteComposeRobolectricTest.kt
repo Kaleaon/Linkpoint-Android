@@ -68,6 +68,7 @@ import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
@@ -1538,5 +1539,65 @@ class CommandPaletteComposeRobolectricTest {
             listOf(UiInteractionSound.TOGGLE_OFF),
             capturedSounds,
         )
+    }
+
+    @Test
+    fun swissGridCategoryRowRendersHairlineTabsInsideSelectableGroup() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = LayoutPacks.SWISS,
+            ) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = killed,
+                    pendingApprovals = pending,
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                    onStartRoutine = { QuickRoutineStartResult.Started },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val allTab = composeRule.onNodeWithTag("command_palette_category_all")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .fetchSemanticsNode()
+        var parent = allTab.parent
+        var hasSelectableGroup = false
+        while (parent != null) {
+            if (SemanticsProperties.SelectableGroup in parent.config) {
+                hasSelectableGroup = true
+                break
+            }
+            parent = parent.parent
+        }
+        assertTrue("Swiss Grid category tabs must be nested inside a selectableGroup()", hasSelectableGroup)
+
+        val _ = composeRule.onNodeWithTag("command_palette_category_navigation")
+            .assertIsDisplayed()
+            .assertIsNotSelected()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("command_palette_category_navigation").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("command_palette_category_all").assertIsNotSelected()
     }
 }

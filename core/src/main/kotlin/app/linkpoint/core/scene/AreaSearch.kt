@@ -1,11 +1,22 @@
 package app.linkpoint.core.scene
 
 import app.linkpoint.core.model.InventoryPermissions
+import app.linkpoint.core.model.LandScriptObjectEntry
 import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import java.util.UUID
 import kotlin.math.atan2
 import kotlin.math.sqrt
+
+/** Sort ordering for Firestorm-style Area Search results including cached parcel budget metrics. */
+enum class AreaSearchSortMode {
+    DISTANCE,
+    NAME,
+    LAND_IMPACT,
+    SCRIPT_KB,
+    TEXTURE_VRAM,
+    COMBINED,
+}
 
 /** Filter criteria for Firestorm-style in-region **Area Search**. */
 data class AreaSearchQuery(
@@ -38,7 +49,15 @@ data class AreaSearchQuery(
     val onlyForSale: Boolean = false,
     val minSalePrice: Int? = null,
     val maxSalePrice: Int? = null,
+    val sortMode: AreaSearchSortMode? = null,
+    val minLandImpact: Int? = null,
+    val minScriptMemoryKb: Long? = null,
+    val minTextureVramKb: Long? = null,
 ) {
+    /** Effective sort mode, falling back to [sortByDistance] when [sortMode] is unset. */
+    val effectiveSortMode: AreaSearchSortMode
+        get() = sortMode ?: if (sortByDistance) AreaSearchSortMode.DISTANCE else AreaSearchSortMode.NAME
+
     /** Number of active structured filter-sheet criteria (used for the Filter button badge). */
     fun activeStructuredFilterCount(): Int {
         var count = 0
@@ -64,7 +83,10 @@ data class AreaSearchQuery(
         if (onlyForSale) count++
         if (minSalePrice != null) count++
         if (maxSalePrice != null) count++
-        if (!sortByDistance) count++
+        if (minLandImpact != null) count++
+        if (minScriptMemoryKb != null) count++
+        if (minTextureVramKb != null) count++
+        if (effectiveSortMode != AreaSearchSortMode.DISTANCE) count++
         return count
     }
 }
@@ -96,6 +118,9 @@ data class AreaSearchItem(
     val ownerId: UUID? = null,
     val bearingDegrees: Float = 0f,
     val altitudeDeltaMeters: Float = 0f,
+    val scriptMemoryKb: Long? = null,
+    val scriptUrls: Int? = null,
+    val estimatedTextureVramBytes: Long? = null,
 )
 
 /** Active 3D in-world beacon target (rendered as a translucent vertical beam in `WorldRenderer`). */
@@ -131,6 +156,8 @@ object AreaSearchEngine {
         inspectLookup: (Long, UUID?) -> ObjectInspectInfo? = { _, _ -> null },
         groupNameLookup: (UUID) -> String? = { null },
         selfId: UUID? = null,
+        landResourcesLookup: (UUID) -> LandScriptObjectEntry? = { null },
+        residentTextureBytesLookup: ((UUID) -> Long?)? = null,
     ): List<AreaSearchItem> {
         if (query.minDistanceMeters.isNaN() ||
             query.maxDistanceMeters.isNaN() ||
@@ -284,6 +311,24 @@ object AreaSearchEngine {
 
             val primCount = if (isAv) 0 else scene.linksetMembers(obj).size.coerceAtLeast(1)
             val landImpact = if (!isAv) obj.costData?.landImpact else null
+            val scriptEntry = if (!isAv) obj.fullId?.let(landResourcesLookup) else null
+            val scriptMemoryKb = scriptEntry?.memoryKb
+            val scriptUrls = scriptEntry?.urls
+            val estimatedTextureVramBytes = if (!isAv && residentTextureBytesLookup != null) {
+                ParcelBudgetAggregator.estimateLinksetTextureVram(scene, obj, residentTextureBytesLookup).residentBytes
+            } else {
+                null
+            }
+            if (query.minLandImpact != null && (landImpact == null || landImpact < query.minLandImpact)) {
+                return@forEachObject
+            }
+            if (query.minScriptMemoryKb != null && (scriptMemoryKb == null || scriptMemoryKb < query.minScriptMemoryKb)) {
+                return@forEachObject
+            }
+            if (query.minTextureVramKb != null) {
+                val vramKb = estimatedTextureVramBytes?.let { app.linkpoint.core.model.ScriptResourceSummary.bytesToKb(it) }
+                if (vramKb == null || vramKb < query.minTextureVramKb) return@forEachObject
+            }
             val bearingDegrees = if (dx == 0f && dy == 0f) {
                 0f
             } else {
@@ -317,13 +362,45 @@ object AreaSearchEngine {
                 ownerId = ownerId,
                 bearingDegrees = bearingDegrees,
                 altitudeDeltaMeters = dz,
+                scriptMemoryKb = scriptMemoryKb,
+                scriptUrls = scriptUrls,
+                estimatedTextureVramBytes = estimatedTextureVramBytes,
             )
         }
 
-        if (query.sortByDistance) {
-            out.sortBy { it.distanceMeters }
-        } else {
-            out.sortBy { it.name.lowercase() }
+        when (query.effectiveSortMode) {
+            AreaSearchSortMode.DISTANCE -> out.sortBy { it.distanceMeters }
+
+            AreaSearchSortMode.NAME -> out.sortBy { it.name.lowercase() }
+
+            AreaSearchSortMode.LAND_IMPACT -> out.sortWith(
+                compareByDescending<AreaSearchItem> { it.landImpact != null }
+                    .thenByDescending { it.landImpact ?: it.primCount }
+                    .thenBy { it.distanceMeters },
+            )
+
+            AreaSearchSortMode.SCRIPT_KB -> out.sortWith(
+                compareByDescending<AreaSearchItem> { it.scriptMemoryKb != null }
+                    .thenByDescending { it.scriptMemoryKb ?: -1L }
+                    .thenBy { it.distanceMeters },
+            )
+
+            AreaSearchSortMode.TEXTURE_VRAM -> out.sortWith(
+                compareByDescending<AreaSearchItem> { it.estimatedTextureVramBytes != null }
+                    .thenByDescending { it.estimatedTextureVramBytes ?: -1L }
+                    .thenBy { it.distanceMeters },
+            )
+
+            AreaSearchSortMode.COMBINED -> out.sortWith(
+                compareByDescending<AreaSearchItem> {
+                    ParcelBudgetAggregator.computeCombinedScore(
+                        landImpact = it.landImpact,
+                        primCount = it.primCount,
+                        scriptMemoryKb = it.scriptMemoryKb,
+                        textureVramBytes = it.estimatedTextureVramBytes ?: 0L,
+                    )
+                }.thenBy { it.distanceMeters },
+            )
         }
         return out
     }
