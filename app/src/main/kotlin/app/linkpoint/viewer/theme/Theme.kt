@@ -1827,7 +1827,8 @@ fun LinkpointTheme(
             highContrast = effectiveHighContrast,
         )
     }
-    val effectiveCrtEffectsEnabled = !effectiveHighContrast && if (uiEffectsState != null) {
+    val reducedMotion = rememberReducedMotionEnabled()
+    val effectiveCrtEffectsEnabled = !effectiveHighContrast && !reducedMotion && if (uiEffectsState != null) {
         crtEffectsEnabled && uiEffectsState.crtEffectsEnabled
     } else {
         crtEffectsEnabled
@@ -1843,7 +1844,6 @@ fun LinkpointTheme(
         effectiveGlassEffectsEnabled
     }
     val backdropBlurController = remember { BackdropBlurController() }
-    val reducedMotion = rememberReducedMotionEnabled()
     val effectivePowerSuspended = uiEffectsState?.powerOrThermalSuspended ?: false
     val expressiveAllowed = if (uiEffectsState != null) {
         uiEffectsState.decorativeAnimationsEnabled && !effectivePowerSuspended && !reducedMotion
