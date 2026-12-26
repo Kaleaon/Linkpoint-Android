@@ -596,7 +596,7 @@ fun RegionDebugConsoleSheet(
                 transcriptContent(
                     Modifier
                         .fillMaxWidth()
-                        .height(clampedMin),
+                        .height(maxOf(clampedMin, 72.dp)),
                 )
             } else {
                 BoxWithConstraints(
