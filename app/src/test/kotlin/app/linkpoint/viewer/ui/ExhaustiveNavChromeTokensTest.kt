@@ -58,6 +58,7 @@ class ExhaustiveNavChromeTokensTest {
             val look = LookResolver.resolve(pack, cs, extra)
             assertEquals(LookResolver.worldChatChromeFor(pack.navChrome), look.worldChatChrome)
             assertEquals(LookResolver.radarChromeProfileFor(pack.navChrome), look.radarChrome)
+            assertEquals(LookResolver.radialHudStyleFor(pack.navChrome), look.radialHudStyle)
         }
     }
 

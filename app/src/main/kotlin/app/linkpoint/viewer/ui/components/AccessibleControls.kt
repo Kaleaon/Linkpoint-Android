@@ -5,7 +5,6 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
@@ -160,6 +159,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.MAX_SUBTLE_CONTAINER_TINT_ALPHA
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.BackHandlerWithSoftKey
 import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
@@ -1940,9 +1940,7 @@ fun Modifier.linkpointDpadCapture(
         }
     }
 
-    BackHandler(enabled = captured) {
-        exitCapture(true)
-    }
+    BackHandlerWithSoftKey(enabled = captured, softKeyRightSound = null, onBack = exitCaptureWithAudio)
 
     return this
         .drawWithContent {
@@ -2696,7 +2694,7 @@ fun ThemedRadioRow(
                         onClick()
                     },
                 )
-                .padding(horizontal = 6.dp, vertical = rowVerticalPadding),
+                .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -3348,7 +3346,7 @@ fun ThemedLabeledSlider(
                                     text = formattedValue,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
                                     color = if (enabled) cs.primary else cs.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                                 )
                             }
                         }
@@ -3820,12 +3818,7 @@ private fun SliderNumericValueChip(
         val resetActionLabel = stringResource(R.string.shell_slider_reset_default_action, label)
         val chipShape = MaterialTheme.shapes.medium
         val chipInteractionSource = remember { MutableInteractionSource() }
-        val resolvedChipColors = resolveThemedClickableSurfaceColors(
-            enabled = enabled,
-            color = cs.surfaceContainerHigh,
-            contentColor = cs.onSurface,
-            border = chipBorder,
-        )
+        val resolvedChipColors = rememberSliderNumericValueChipColors(enabled, cs, chipBorder)
         ThemedSurface(
             role = ThemedSurfaceRole.BADGE,
             shape = chipShape,
@@ -3877,7 +3870,7 @@ private fun SliderNumericValueChip(
                         }
                     }
                     .then(valueChipTestTag?.let { Modifier.testTag(it) } ?: Modifier)
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             ) {
                 Text(
                     text = chipDisplayText,
@@ -3913,7 +3906,7 @@ private fun SliderNumericValueChip(
         ) {
             Box(
                 contentAlignment = Alignment.Center,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             ) {
                 Text(
                     text = chipDisplayText,
@@ -4176,7 +4169,7 @@ fun ThemedEntityActionButton(
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
             )
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
         }
         Text(
             text = actionLabel,

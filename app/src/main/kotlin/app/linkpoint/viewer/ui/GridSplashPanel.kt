@@ -14,7 +14,6 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -1013,7 +1012,7 @@ internal fun SlurlWebView(
         }
     }
 
-    BackHandler(enabled = controller.canGoBack) {
+    BackHandlerWithSoftKey(enabled = controller.canGoBack) {
         controller.goBack()
     }
 

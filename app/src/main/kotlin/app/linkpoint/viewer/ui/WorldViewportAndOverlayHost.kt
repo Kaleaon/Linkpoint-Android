@@ -341,6 +341,9 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
                 val extraHudPadBottom = hudOverlayLayout.overlayExtraBottomInsetDp.dp +
                     LocalWorldHudExtraBottomClearance.current
+                val measuredTaskbarToggleWidthDp = with(density) { desktopCameraHudTaskbarWidthPx.toDp() }.let { measured ->
+                    if (measured > 0.dp) measured else Dp.Unspecified
+                }
                 val chatBarMaxWidth = computeChatBarMaxWidthDp(
                     viewportWidthDp = maxWidth,
                     viewportHeightDp = maxHeight,
@@ -353,6 +356,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         Dp.Unspecified
                     },
                     desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
+                    measuredTaskbarToggleWidthDp = measuredTaskbarToggleWidthDp,
                 )
                 val chatBarFontScale = currentEffectiveFontScale()
                 val chatBarLook = LocalLinkpointLook.current

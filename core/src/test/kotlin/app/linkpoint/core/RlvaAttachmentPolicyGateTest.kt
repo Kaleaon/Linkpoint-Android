@@ -2084,6 +2084,10 @@ class RlvaAttachmentPolicyGateTest {
             SessionNoticeReason.RlvaDetachRestricted,
             (unknownPtAdd as AttachmentRlvaGate.Decision.Blocked).typedReason,
         )
+        // The explicit 0x80 additive form asserts a non-displacing stack and is allowed.
+        assertTrue(
+            gate.canAttachInventoryItem(unknownWornItemId, unknownWornItemId, attachmentPt = 0x80, add = true).isAllowed,
+        )
     }
 
     @Test
@@ -2138,6 +2142,8 @@ class RlvaAttachmentPolicyGateTest {
         val _ = rlva.processCommand(relayId, "Relay", "@remattach=n")
         assertFalse(gate.canAttachWorldObject(localId = 201L, attachmentPt = 6, add = true).isAllowed)
         assertFalse(gate.canAttachWorldObject(localId = 201L, attachmentPt = 0, add = true).isAllowed)
+        // The explicit 0x80 additive form asserts a non-displacing stack and is allowed.
+        assertTrue(gate.canAttachWorldObject(localId = 201L, attachmentPt = 0x80, add = true).isAllowed)
     }
 
     @Test

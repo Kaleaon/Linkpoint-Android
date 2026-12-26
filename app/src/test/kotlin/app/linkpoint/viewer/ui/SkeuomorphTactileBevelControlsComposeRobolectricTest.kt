@@ -52,12 +52,16 @@ import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.components.Bevel3DFrameElement
 import app.linkpoint.viewer.ui.components.RoundedTactileBevelElement
 import app.linkpoint.viewer.ui.components.THEMED_TAB_ROW_INDICATOR_TAG
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedStackedTrack
+import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -93,6 +97,54 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
                 val mod = info.modifier
                 if (mod is RoundedTactileBevelElement) {
                     out += mod
+                }
+            }
+        }
+        walk(node)
+        if (out.isEmpty()) {
+            node.parent?.let(::walk)
+        }
+        return out
+    }
+
+    private fun collectBevelElementsBetween(
+        descendantTag: String,
+        ancestorTag: String,
+    ): Pair<List<RoundedTactileBevelElement>, List<Bevel3DFrameElement>> {
+        val ancestorLayout = composeRule
+            .onNodeWithTag(ancestorTag, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+        val descendantLayout = composeRule
+            .onNodeWithTag(descendantTag, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .layoutInfo
+        val rounded = mutableListOf<RoundedTactileBevelElement>()
+        val sharp = mutableListOf<Bevel3DFrameElement>()
+        var current: LayoutInfo? = descendantLayout
+        while (current != null) {
+            current.getModifierInfo().forEach { info ->
+                info.modifier.foldIn(Unit) { _, element ->
+                    when (element) {
+                        is RoundedTactileBevelElement -> rounded += element
+                        is Bevel3DFrameElement -> sharp += element
+                    }
+                }
+            }
+            if (current == ancestorLayout) break
+            current = current.parentInfo
+        }
+        return rounded to sharp
+    }
+
+    private fun collectSharpBevels(node: SemanticsNode): List<Bevel3DFrameElement> {
+        val out = mutableListOf<Bevel3DFrameElement>()
+        fun walk(current: SemanticsNode) {
+            current.layoutInfo.getModifierInfo().forEach { info ->
+                info.modifier.foldIn(Unit) { _, element ->
+                    if (element is Bevel3DFrameElement) {
+                        out += element
+                    }
                 }
             }
         }
@@ -318,11 +370,14 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
 
     @Test
     fun tabRowAndTabRenderRecessedContainerAndRaisedSunkenPressedTabsUnderSkeuomorph() {
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        var useLight by mutableStateOf(true)
         var selectedTab by mutableIntStateOf(0)
         var selectedScrollableTab by mutableIntStateOf(0)
 
         composeRule.setContent {
-            LinkpointTheme(palette = lightPalette(), layout = LayoutPacks.SKEUOMORPH) {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = pack) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemedTabRow(
                         selectedTabIndex = selectedTab,
@@ -363,11 +418,33 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
             }
         }
 
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                pack = LayoutPacks.SKEUOMORPH
+                useLight = light
+            }
+            composeRule.waitForIdle()
+            for (tag in listOf("skeuo_tab_row", "skeuo_scrollable_tab_row")) {
+                val rowBevels = collectRoundedBevels(composeRule.onNodeWithTag(tag).fetchSemanticsNode())
+                assertTrue("$tag must render RoundedTactileBevelElement (light=$light)", rowBevels.isNotEmpty())
+                assertTrue(
+                    "$tag must render a flat zero-radius recessed bevel with bottom edge preserved (light=$light), got: $rowBevels",
+                    rowBevels.all {
+                        it.cornerRadius == 0.dp &&
+                            it.bottomCornerRadius == 0.dp &&
+                            !it.raised &&
+                            !it.drawRim &&
+                            !it.omitBottomEdgeWhenFlat
+                    },
+                )
+            }
+        }
+
+        composeRule.runOnUiThread {
+            pack = LayoutPacks.SKEUOMORPH
+            useLight = true
+        }
         composeRule.waitForIdle()
-        val rowBevels = collectRoundedBevels(composeRule.onNodeWithTag("skeuo_tab_row").fetchSemanticsNode())
-        assertTrue("ThemedTabRow must render recessed RoundedTactileBevelElement", rowBevels.any { !it.raised })
-        val scrollableRowBevels = collectRoundedBevels(composeRule.onNodeWithTag("skeuo_scrollable_tab_row").fetchSemanticsNode())
-        assertTrue("Scrollable ThemedTabRow must render recessed RoundedTactileBevelElement", scrollableRowBevels.any { !it.raised })
 
         composeRule.onNode(
             hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("skeuo_tab_row")),
@@ -415,6 +492,26 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
         assertEquals("Releasing tab selects it", 1, selectedTab)
         assertTrue("Newly selected tab must be sunken", collectRoundedBevels(tab1Node.fetchSemanticsNode()).any { !it.raised })
         assertTrue("Previously selected tab must return to raised", collectRoundedBevels(tab0Node.fetchSemanticsNode()).any { it.raised })
+
+        for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnUiThread {
+                pack = retroPack
+                useLight = true
+            }
+            composeRule.waitForIdle()
+            for (tag in listOf("skeuo_tab_row", "skeuo_scrollable_tab_row")) {
+                val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+                val mods = node.layoutInfo.getModifierInfo().map { it.modifier }
+                assertTrue(
+                    "${retroPack.key} $tag must attach Bevel3DFrameElement",
+                    mods.any { it is Bevel3DFrameElement },
+                )
+                assertTrue(
+                    "${retroPack.key} $tag must install zero RoundedTactileBevelElement",
+                    collectRoundedBevels(node).isEmpty(),
+                )
+            }
+        }
     }
 
     @Test
@@ -814,6 +911,353 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
             if (host.audioSettings.value.masterMuted != initialMuted) {
                 host.toggleMasterMute()
             }
+        }
+    }
+
+    @Test
+    fun clickableSurfaceAndClickableThemedSurfaceDepressOnPressAndDimWhenDisabledUnderSkeuomorph() {
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        var useLight by mutableStateOf(true)
+        var surfaceClicks by mutableIntStateOf(0)
+        var cardClicks by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = pack) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ThemedClickableSurface(
+                        onClick = { cardClicks += 1 },
+                        modifier = Modifier.testTag("skeuo_clickable_surface_enabled"),
+                    ) {
+                        Text(
+                            text = "Clickable Card",
+                            modifier = Modifier.testTag("skeuo_clickable_surface_enabled_label"),
+                        )
+                    }
+                    ThemedClickableSurface(
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("skeuo_clickable_surface_disabled"),
+                    ) {
+                        Text(
+                            text = "Disabled Card",
+                            modifier = Modifier.testTag("skeuo_clickable_surface_disabled_label"),
+                        )
+                    }
+                    ThemedSurface(
+                        onClick = { surfaceClicks += 1 },
+                        modifier = Modifier.testTag("skeuo_themed_surface_clickable_enabled"),
+                    ) {
+                        Text(
+                            text = "Clickable Surface",
+                            modifier = Modifier.testTag("skeuo_themed_surface_clickable_enabled_label"),
+                        )
+                    }
+                    ThemedSurface(
+                        onClick = {},
+                        enabled = false,
+                        modifier = Modifier.testTag("skeuo_themed_surface_clickable_disabled"),
+                    ) {
+                        Text(
+                            text = "Disabled Surface",
+                            modifier = Modifier.testTag("skeuo_themed_surface_clickable_disabled_label"),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                pack = LayoutPacks.SKEUOMORPH
+                useLight = light
+                cardClicks = 0
+                surfaceClicks = 0
+            }
+            composeRule.waitForIdle()
+
+            // ThemedClickableSurface: idle raised + enabled, press depressed, cancel restores raised, release triggers click and restores raised.
+            val (idleCardRounded, idleCardSharp) = collectBevelElementsBetween(
+                descendantTag = "skeuo_clickable_surface_enabled_label",
+                ancestorTag = "skeuo_clickable_surface_enabled",
+            )
+            assertEquals("Idle ThemedClickableSurface must attach one RoundedTactileBevelElement (light=$light)", 1, idleCardRounded.size)
+            assertTrue("Idle ThemedClickableSurface must be raised (light=$light)", idleCardRounded.single().raised)
+            assertTrue("Enabled ThemedClickableSurface must have enabled = true (light=$light)", idleCardRounded.single().enabled)
+            assertTrue("Skeuomorph ThemedClickableSurface must attach zero Bevel3DFrameElements (light=$light)", idleCardSharp.isEmpty())
+
+            val cardNode = composeRule.onNodeWithTag("skeuo_clickable_surface_enabled")
+            val _ = cardNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            val (pressedCardRounded, _) = collectBevelElementsBetween(
+                descendantTag = "skeuo_clickable_surface_enabled_label",
+                ancestorTag = "skeuo_clickable_surface_enabled",
+            )
+            assertFalse("Pressed ThemedClickableSurface must depress (raised = false) (light=$light)", pressedCardRounded.single().raised)
+
+            val _ = cardNode.performTouchInput { cancel() }
+            composeRule.waitForIdle()
+            val (cancelledCardRounded, _) = collectBevelElementsBetween(
+                descendantTag = "skeuo_clickable_surface_enabled_label",
+                ancestorTag = "skeuo_clickable_surface_enabled",
+            )
+            assertTrue("Cancelled ThemedClickableSurface must restore raised = true (light=$light)", cancelledCardRounded.single().raised)
+            assertEquals("Cancelled touch must not fire click (light=$light)", 0, cardClicks)
+
+            val _ = cardNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            assertFalse(
+                "Re-pressed ThemedClickableSurface must depress (light=$light)",
+                collectBevelElementsBetween(
+                    "skeuo_clickable_surface_enabled_label",
+                    "skeuo_clickable_surface_enabled",
+                ).first.single().raised,
+            )
+            val _ = cardNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("Released touch must fire click (light=$light)", 1, cardClicks)
+            assertTrue(
+                "Released ThemedClickableSurface must restore raised = true (light=$light)",
+                collectBevelElementsBetween(
+                    "skeuo_clickable_surface_enabled_label",
+                    "skeuo_clickable_surface_enabled",
+                ).first.single().raised,
+            )
+
+            // Disabled ThemedClickableSurface keeps rounded bevel with enabled = false.
+            val (disabledCardRounded, disabledCardSharp) = collectBevelElementsBetween(
+                descendantTag = "skeuo_clickable_surface_disabled_label",
+                ancestorTag = "skeuo_clickable_surface_disabled",
+            )
+            assertEquals("Disabled ThemedClickableSurface must attach one RoundedTactileBevelElement (light=$light)", 1, disabledCardRounded.size)
+            assertFalse("Disabled ThemedClickableSurface must forward enabled = false (light=$light)", disabledCardRounded.single().enabled)
+            assertTrue("Disabled ThemedClickableSurface must stay raised (light=$light)", disabledCardRounded.single().raised)
+            assertTrue("Disabled Skeuomorph ThemedClickableSurface must attach zero Bevel3DFrameElements (light=$light)", disabledCardSharp.isEmpty())
+
+            // Clickable ThemedSurface overload delegates press depression and disabled dimming.
+            val (idleSurfaceRounded, _) = collectBevelElementsBetween(
+                descendantTag = "skeuo_themed_surface_clickable_enabled_label",
+                ancestorTag = "skeuo_themed_surface_clickable_enabled",
+            )
+            assertTrue("Idle clickable ThemedSurface must be raised (light=$light)", idleSurfaceRounded.single().raised)
+            assertTrue("Enabled clickable ThemedSurface must have enabled = true (light=$light)", idleSurfaceRounded.single().enabled)
+
+            val surfaceNode = composeRule.onNodeWithTag("skeuo_themed_surface_clickable_enabled")
+            val _ = surfaceNode.performTouchInput { down(center) }
+            composeRule.waitForIdle()
+            assertFalse(
+                "Pressed clickable ThemedSurface must depress (light=$light)",
+                collectBevelElementsBetween(
+                    "skeuo_themed_surface_clickable_enabled_label",
+                    "skeuo_themed_surface_clickable_enabled",
+                ).first.single().raised,
+            )
+            val _ = surfaceNode.performTouchInput { up() }
+            composeRule.waitForIdle()
+            assertEquals("Released clickable ThemedSurface must fire click (light=$light)", 1, surfaceClicks)
+            assertTrue(
+                "Released clickable ThemedSurface must restore raised = true (light=$light)",
+                collectBevelElementsBetween(
+                    "skeuo_themed_surface_clickable_enabled_label",
+                    "skeuo_themed_surface_clickable_enabled",
+                ).first.single().raised,
+            )
+
+            val (disabledSurfaceRounded, _) = collectBevelElementsBetween(
+                descendantTag = "skeuo_themed_surface_clickable_disabled_label",
+                ancestorTag = "skeuo_themed_surface_clickable_disabled",
+            )
+            assertEquals("Disabled clickable ThemedSurface must attach one RoundedTactileBevelElement (light=$light)", 1, disabledSurfaceRounded.size)
+            assertFalse("Disabled clickable ThemedSurface must forward enabled = false (light=$light)", disabledSurfaceRounded.single().enabled)
+        }
+
+        // WIN95 and WINAMP preserve Bevel3DFrameElement and attach zero RoundedTactileBevelElements.
+        for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnUiThread {
+                pack = retroPack
+                useLight = true
+            }
+            composeRule.waitForIdle()
+            for ((ancestor, descendant) in listOf(
+                "skeuo_clickable_surface_enabled" to "skeuo_clickable_surface_enabled_label",
+                "skeuo_clickable_surface_disabled" to "skeuo_clickable_surface_disabled_label",
+                "skeuo_themed_surface_clickable_enabled" to "skeuo_themed_surface_clickable_enabled_label",
+            )) {
+                val (rounded, sharp) = collectBevelElementsBetween(descendant, ancestor)
+                assertTrue("${retroPack.key} $ancestor must attach zero RoundedTactileBevelElements", rounded.isEmpty())
+                assertTrue("${retroPack.key} $ancestor must preserve Bevel3DFrameElement", sharp.isNotEmpty())
+            }
+        }
+
+        // DEFAULT pack attaches zero bevel elements.
+        composeRule.runOnUiThread { pack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+        for ((ancestor, descendant) in listOf(
+            "skeuo_clickable_surface_enabled" to "skeuo_clickable_surface_enabled_label",
+            "skeuo_clickable_surface_disabled" to "skeuo_clickable_surface_disabled_label",
+            "skeuo_themed_surface_clickable_enabled" to "skeuo_themed_surface_clickable_enabled_label",
+        )) {
+            val (rounded, sharp) = collectBevelElementsBetween(descendant, ancestor)
+            assertTrue("DEFAULT $ancestor must attach zero RoundedTactileBevelElements", rounded.isEmpty())
+            assertTrue("DEFAULT $ancestor must attach zero Bevel3DFrameElements", sharp.isEmpty())
+        }
+    }
+
+    @Test
+    fun disabledSkeuomorphButtonChipTabAndIconButtonForwardDisabledBevelAndPreserveRetroAndFlatPacks() {
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        var useLight by mutableStateOf(true)
+
+        composeRule.setContent {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = pack) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.PRIMARY,
+                            enabled = false,
+                            modifier = Modifier.testTag("disabled_primary_button"),
+                        ) {
+                            Text("Primary")
+                        }
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.TONAL,
+                            enabled = false,
+                            modifier = Modifier.testTag("disabled_tonal_button"),
+                        ) {
+                            Text("Tonal")
+                        }
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.OUTLINED,
+                            enabled = false,
+                            modifier = Modifier.testTag("disabled_outlined_button"),
+                        ) {
+                            Text("Outlined")
+                        }
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.TEXT,
+                            enabled = false,
+                            modifier = Modifier.testTag("disabled_text_button"),
+                        ) {
+                            Text("Text")
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ThemedChip(
+                            onClick = {},
+                            label = { Text("Disabled Chip") },
+                            selected = false,
+                            enabled = false,
+                            modifier = Modifier.testTag("disabled_chip"),
+                        )
+                        ThemedIconButton(
+                            onClick = {},
+                            enabled = false,
+                            colors = IconButtonDefaults.iconButtonColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            ),
+                            modifier = Modifier.testTag("disabled_icon_button"),
+                        ) {
+                            Icon(Icons.Filled.Menu, contentDescription = "Disabled Menu")
+                        }
+                    }
+                    ThemedTabRow(
+                        selectedTabIndex = 0,
+                        modifier = Modifier.testTag("disabled_tab_row"),
+                    ) {
+                        ThemedTab(
+                            selected = true,
+                            onClick = {},
+                            text = { Text("Active") },
+                            modifier = Modifier.testTag("enabled_tab"),
+                        )
+                        ThemedTab(
+                            selected = false,
+                            onClick = {},
+                            enabled = false,
+                            text = { Text("Disabled Tab") },
+                            modifier = Modifier.testTag("disabled_tab"),
+                        )
+                    }
+                }
+            }
+        }
+
+        val disabledBeveledTags = listOf(
+            "disabled_primary_button",
+            "disabled_tonal_button",
+            "disabled_outlined_button",
+            "disabled_chip",
+            "disabled_icon_button",
+            "disabled_tab",
+        )
+
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                pack = LayoutPacks.SKEUOMORPH
+                useLight = light
+            }
+            composeRule.waitForIdle()
+
+            for (tag in disabledBeveledTags) {
+                val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+                val rounded = collectRoundedBevels(node)
+                val sharp = collectSharpBevels(node)
+                assertEquals(
+                    "Disabled Skeuomorph $tag must attach one RoundedTactileBevelElement (light=$light)",
+                    1,
+                    rounded.size,
+                )
+                assertFalse(
+                    "Disabled Skeuomorph $tag must forward enabled = false (light=$light)",
+                    rounded.single().enabled,
+                )
+                assertTrue(
+                    "Disabled Skeuomorph $tag must attach zero Bevel3DFrameElements (light=$light)",
+                    sharp.isEmpty(),
+                )
+            }
+
+            // Disabled TEXT button must remain un-beveled.
+            val textButtonNode = composeRule.onNodeWithTag("disabled_text_button").fetchSemanticsNode()
+            assertTrue(
+                "Disabled Skeuomorph TEXT button must attach zero RoundedTactileBevelElements (light=$light)",
+                collectRoundedBevels(textButtonNode).isEmpty(),
+            )
+        }
+
+        // WIN95 and WINAMP preserve Bevel3DFrameElement and attach zero RoundedTactileBevelElements.
+        for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnUiThread {
+                pack = retroPack
+                useLight = true
+            }
+            composeRule.waitForIdle()
+            for (tag in disabledBeveledTags) {
+                val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+                assertTrue(
+                    "${retroPack.key} $tag must attach zero RoundedTactileBevelElements",
+                    collectRoundedBevels(node).isEmpty(),
+                )
+                assertTrue(
+                    "${retroPack.key} $tag must preserve Bevel3DFrameElement",
+                    collectSharpBevels(node).isNotEmpty(),
+                )
+            }
+        }
+
+        // DEFAULT pack attaches zero bevel elements.
+        composeRule.runOnUiThread { pack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+        for (tag in disabledBeveledTags + "disabled_text_button") {
+            val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            assertTrue("DEFAULT $tag must attach zero RoundedTactileBevelElements", collectRoundedBevels(node).isEmpty())
+            assertTrue("DEFAULT $tag must attach zero Bevel3DFrameElements", collectSharpBevels(node).isEmpty())
         }
     }
 }

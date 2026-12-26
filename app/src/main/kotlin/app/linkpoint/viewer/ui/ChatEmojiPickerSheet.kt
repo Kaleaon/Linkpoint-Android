@@ -1,12 +1,10 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,7 +15,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -40,7 +37,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.core.chat.EmojiCategory
 import app.linkpoint.core.chat.EmojiDictionary
 import app.linkpoint.core.chat.EmojiEntry
@@ -49,10 +45,12 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 
 private enum class EmojiPickerTab(
@@ -119,13 +117,15 @@ internal fun ChatEmojiPickerSheet(
         title = stringResource(R.string.social_chat_emoji_picker_title),
         closeTestTag = "chat_emoji_picker_close",
         scrollableBody = false,
+        compactMinBodyHeight = 220.dp,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("chat_emoji_picker_sheet"),
     ) {
+        val isCompactHeight = rememberWindowHeightDp() < 480.dp
         ViewportBoundedSheetBody(
-            modifier = Modifier.padding(vertical = density.compactSpacing),
+            modifier = Modifier.padding(vertical = if (isCompactHeight) 0.dp else density.compactSpacing),
             horizontalPadding = density.cardPadding,
-            verticalSpacing = density.listSpacing,
+            verticalSpacing = if (isCompactHeight) density.microSpacing else density.listSpacing,
             header = {
                 // Search input
                 ThemedTextField(
@@ -176,10 +176,9 @@ internal fun ChatEmojiPickerSheet(
 
                 // Category tabs (hidden while actively filtering by search query)
                 if (searchQuery.isBlank()) {
-                    Row(
+                    LinkpointHorizontalScrollStrip(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
                             .testTag("chat_emoji_picker_tabs"),
                         horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
                         verticalAlignment = Alignment.CenterVertically,
@@ -191,6 +190,7 @@ internal fun ChatEmojiPickerSheet(
                                 modifier = Modifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .clip(MaterialTheme.shapes.small)
+                                    .linkpointBringIntoViewOnFocus()
                                     .audioClickable(role = Role.Tab) {
                                         performHaptic(HapticEffect.CHIP_TAP)
                                         selectedTab = tab
@@ -353,8 +353,9 @@ private fun EmojiGridCell(
     ) {
         Text(
             text = entry.glyph,
-            fontSize = 22.sp,
+            style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

@@ -61,6 +61,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
@@ -518,11 +519,18 @@ fun ThemedModalDialog(
         CompositionLocalProvider(LocalDpadCaptureCoordinator provides dpadCaptureCoordinator) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 val dialogView = LocalView.current
+                val imeVisible = rememberImeVisible()
                 val renderSoftKeyBar = showSoftKeyBar &&
                     LocalKeypadMode.current.isKeypadActive &&
-                    !rememberImeVisible()
+                    !imeVisible
                 val keyDispatchModifier = Modifier.onPreviewKeyEvent { keyEvent ->
-                    if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
+                    if (
+                        softKeyRegistry?.dispatchComposeKeyEvent(
+                            keyEvent,
+                            focusedView = dialogView,
+                            isImeVisible = imeVisible,
+                        ) == true
+                    ) {
                         true
                     } else if (
                         isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -994,6 +1002,7 @@ internal fun ThemedDialog(
                     )
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
                     val dialogView = LocalView.current
+                    val imeVisible = rememberImeVisible()
                     val baseModifier = modifier
                         .safeAreaChromePadding()
                         .then(if (resolvedMaxWidth != Dp.Unspecified) Modifier.widthIn(max = resolvedMaxWidth) else Modifier)
@@ -1018,7 +1027,13 @@ internal fun ThemedDialog(
                         )
                         .accessibleOverlayPane(paneTitleText)
                         .onPreviewKeyEvent { keyEvent ->
-                            if (softKeyRegistry?.dispatchComposeKeyEvent(keyEvent, focusedView = dialogView) == true) {
+                            if (
+                                softKeyRegistry?.dispatchComposeKeyEvent(
+                                    keyEvent,
+                                    focusedView = dialogView,
+                                    isImeVisible = imeVisible,
+                                ) == true
+                            ) {
                                 true
                             } else if (
                                 isDpadCaptureExitKey(keyEvent.key, keyEvent.type) &&
@@ -1110,7 +1125,7 @@ internal fun ThemedDialog(
                                             PaddingValues(
                                                 start = dialogPad,
                                                 end = dialogPad,
-                                                top = (dialogPad * 0.5f).coerceAtLeast(6.dp),
+                                                top = (dialogPad * 0.5f).coerceAtLeast(LocalLinkpointDensity.current.compactSpacing),
                                                 bottom = dialogPad,
                                             ),
                                         ),
