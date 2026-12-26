@@ -64,6 +64,7 @@ class GlesEngineTest {
 
             "GlesWorldRenderer.kt" -> listOf(
                 file,
+                File(file.parentFile?.parentFile, "BaseWorldRenderEngine.kt"),
                 File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
@@ -80,6 +81,7 @@ class GlesEngineTest {
 
             "WorldRenderer.kt" -> listOf(
                 file,
+                File(file.parentFile, "BaseWorldRenderEngine.kt"),
                 File(file.parentFile, "WorldRendererPolicies.kt"),
                 File(file.parentFile, "WorldRendererHelpers.kt"),
                 File(file.parentFile, "WorldRendererHudDelegate.kt"),

@@ -612,6 +612,7 @@ class MouselookBehaviorTest {
 
             "WorldRenderer.kt" -> listOf(
                 file,
+                File(file.parentFile, "BaseWorldRenderEngine.kt"),
                 File(file.parentFile, "WorldRendererPolicies.kt"),
                 File(file.parentFile, "WorldRendererHelpers.kt"),
                 File(file.parentFile, "WorldRendererHudDelegate.kt"),
@@ -626,6 +627,7 @@ class MouselookBehaviorTest {
 
             "GlesWorldRenderer.kt" -> listOf(
                 file,
+                File(file.parentFile?.parentFile, "BaseWorldRenderEngine.kt"),
                 File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
                 File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
                 File(file.parentFile, "GlesWorldRendererGeometry.kt"),
