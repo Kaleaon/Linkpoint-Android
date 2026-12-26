@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -1265,17 +1266,13 @@ fun InventoryScreen(
         val unpackProgressState by host.unpackProgress.collectAsStateWithLifecycle()
         val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
         val quickRecentsCutoffSec = uiState.recentWindow.cutoffEpochSec(nowEpochSec, host.session.loginTimestampSec)
-        val quickRecentItems = remember(inv, knownNames, filterState.tab, visible.isGlobalSearch, quickRecentsCutoffSec) {
-            if (filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch) {
-                inv.recentItems(
-                    minCreationDateSec = quickRecentsCutoffSec,
-                    sortOrder = InventorySortOrder.NEWEST_FIRST,
-                    knownNames = knownNames,
-                ).take(INVENTORY_QUICK_RECENTS_LIMIT)
-            } else {
-                emptyList()
-            }
-        }
+        val shouldShowQuickRecents = filterState.tab == InventoryTab.ALL && !visible.isGlobalSearch
+        val quickRecentItems = rememberQuickRecentItems(
+            inv = inv,
+            cutoffSec = quickRecentsCutoffSec,
+            shouldShow = shouldShowQuickRecents,
+            isCrawling = crawlProgress.isCrawling,
+        )
         val hasStatusBanners = remember(
             visible.unloadedFolderCount,
             visible.isRecentView,
@@ -1579,6 +1576,40 @@ fun InventoryScreen(
             onPasteLinkItemToOtherPane = ::linkSingleItemToOtherPane,
         )
     }
+}
+
+@Composable
+internal fun rememberQuickRecentItems(
+    inv: InventoryState,
+    cutoffSec: Int,
+    shouldShow: Boolean,
+    isCrawling: Boolean,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    resolver: suspend (
+        state: InventoryState,
+        minCreationDateSec: Int,
+        limit: Int,
+        isCrawling: Boolean,
+        hasPreviousResult: Boolean,
+        dispatcher: CoroutineDispatcher,
+    ) -> List<InventoryItem> = InventoryActionLogic::resolveQuickRecentItemsOffMainThread,
+): List<InventoryItem> {
+    var asyncQuickRecentItems by remember { mutableStateOf<List<InventoryItem>?>(null) }
+    LaunchedEffect(inv, cutoffSec, shouldShow) {
+        if (!shouldShow) {
+            asyncQuickRecentItems = null
+            return@LaunchedEffect
+        }
+        asyncQuickRecentItems = resolver(
+            inv,
+            cutoffSec,
+            INVENTORY_QUICK_RECENTS_LIMIT,
+            isCrawling,
+            asyncQuickRecentItems != null,
+            dispatcher,
+        )
+    }
+    return if (shouldShow) asyncQuickRecentItems.orEmpty() else emptyList()
 }
 
 internal fun classicInventoryLeadingHeaderItemCount(

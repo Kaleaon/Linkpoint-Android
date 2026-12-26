@@ -1582,20 +1582,36 @@ class SharedTextureCacheCoordinator<T : Any>(
     }
 
     fun destroy() {
+        teardown(destroyBackendResources = true)
+    }
+
+    /**
+     * Detaches the [TextureFetcher] completion listener and clears CPU-side queues and tracking
+     * maps after a graphics context loss, without invoking backend GPU deletion callbacks.
+     */
+    fun resetAfterContextLoss() {
+        teardown(destroyBackendResources = false)
+    }
+
+    private fun teardown(destroyBackendResources: Boolean) {
         destroyed = true
         fetcher.removeCompletionListener(fetcherCompletionListener)
         clearReadyEvents()
         clearFailedEvents()
         loadQueue.clear()
         queuedHints.clear()
-        for (t in textures.values) backend.destroyOnTeardown(t)
+        if (destroyBackendResources) {
+            for (t in textures.values) backend.destroyOnTeardown(t)
+        }
         textures.clear()
         assetBytes.clear()
         residentBytesById.clear()
         residentFullKeys.clear()
         residentFullIds.clear()
         lru.clear()
-        for (t in mediaTextures.values) backend.destroyOnTeardown(t)
+        if (destroyBackendResources) {
+            for (t in mediaTextures.values) backend.destroyOnTeardown(t)
+        }
         mediaTextures.clear()
         residentMediaKeys.clear()
         mediaSizes.clear()

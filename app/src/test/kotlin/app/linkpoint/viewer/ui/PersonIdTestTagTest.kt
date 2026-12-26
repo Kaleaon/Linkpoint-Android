@@ -209,6 +209,24 @@ class PersonIdTestTagTest {
     }
 
     @Test
+    fun nilStringContactHasNoAgentIdentity() {
+        assertNull(contactIdentityUuid("00000000-0000-0000-0000-000000000000"))
+        assertNull(contactIdentityUuid(""))
+        assertNull(contactIdentityUuid("  "))
+        // A legacy non-UUID key is a local identity only, never an agent.
+        assertNull(contactIdentityUuid("legacy-key"))
+    }
+
+    @Test
+    fun realContactIdStringKeepsAgentIdentity() {
+        assertEquals(
+            UUID.fromString("123e4567-e89b-12d3-a456-426614174000"),
+            contactIdentityUuid("123e4567-e89b-12d3-a456-426614174000"),
+        )
+        assertEquals(UUID(0L, 1L), contactIdentityUuid("00000000-0000-0000-0000-000000000001"))
+    }
+
+    @Test
     fun partiallyZeroUuidIsNotNil() {
         assertEquals(
             "group_roster_block_00000000-0000-0000-0000-000000000001",

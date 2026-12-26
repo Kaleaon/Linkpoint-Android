@@ -2723,6 +2723,8 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
     macroStripActive: Boolean = false,
     voiceCaptionsActive: Boolean = liveCaptionHeightPx > 0,
     hopItineraryActive: Boolean = false,
+    desktopCameraHudEditEligible: Boolean = false,
+    voiceCaptionsSupported: Boolean = true,
 ): WorldHudSlotLayout.Hud2dActiveLayoutSolution {
     val activeOrientation = Hud2dLayoutOrientation.fromViewport(
         viewportWidthDp = viewportWidthDp.value,
@@ -2770,13 +2772,37 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
 
             Hud2dClusterId.CHAT_BAR -> (chatBarVisible && activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT && !camControlsExpanded) || hud2dEditLayoutMode
 
-            Hud2dClusterId.DESKTOP_CAMERA_HUD -> desktopCameraHudActive
+            Hud2dClusterId.DESKTOP_CAMERA_HUD -> isSecondary2dClusterActiveForLayout(
+                clusterId = clusterId,
+                liveActive = desktopCameraHudActive,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                activeToolPresentationMode = activeTool.presentationMode,
+                desktopCameraHudEditEligible = desktopCameraHudEditEligible,
+            )
 
-            Hud2dClusterId.MACRO_STRIP -> macroStripActive
+            Hud2dClusterId.MACRO_STRIP -> isSecondary2dClusterActiveForLayout(
+                clusterId = clusterId,
+                liveActive = macroStripActive,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                activeToolPresentationMode = activeTool.presentationMode,
+                imeVisible = imeVisible,
+            )
 
-            Hud2dClusterId.VOICE_CAPTIONS -> voiceCaptionsActive
+            Hud2dClusterId.VOICE_CAPTIONS -> isSecondary2dClusterActiveForLayout(
+                clusterId = clusterId,
+                liveActive = voiceCaptionsActive,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                activeToolPresentationMode = activeTool.presentationMode,
+                camControlsExpanded = camControlsExpanded,
+                voiceCaptionsSupported = voiceCaptionsSupported,
+            )
 
-            Hud2dClusterId.HOP_ITINERARY -> hopItineraryActive
+            Hud2dClusterId.HOP_ITINERARY -> isSecondary2dClusterActiveForLayout(
+                clusterId = clusterId,
+                liveActive = hopItineraryActive,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                activeToolPresentationMode = activeTool.presentationMode,
+            )
         }
         if (!isClusterActive) continue
         val measured = hud2dClusterSizesDp[clusterId]
@@ -2860,6 +2886,27 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
     )
 }
 
+internal fun isSecondary2dClusterActiveForLayout(
+    clusterId: Hud2dClusterId,
+    liveActive: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    activeToolPresentationMode: WorldToolPresentationMode,
+    imeVisible: Boolean = false,
+    camControlsExpanded: Boolean = false,
+    desktopCameraHudEditEligible: Boolean = false,
+    voiceCaptionsSupported: Boolean = true,
+): Boolean {
+    val allowSecondaryEditPlaceholders = hud2dEditLayoutMode &&
+        activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
+    return when (clusterId) {
+        Hud2dClusterId.DESKTOP_CAMERA_HUD -> liveActive || (allowSecondaryEditPlaceholders && desktopCameraHudEditEligible)
+        Hud2dClusterId.MACRO_STRIP -> liveActive || (allowSecondaryEditPlaceholders && !imeVisible)
+        Hud2dClusterId.VOICE_CAPTIONS -> liveActive || (allowSecondaryEditPlaceholders && voiceCaptionsSupported && !camControlsExpanded)
+        Hud2dClusterId.HOP_ITINERARY -> liveActive || allowSecondaryEditPlaceholders
+        else -> liveActive
+    }
+}
+
 internal fun WorldScreenState.solveActive2dClusterPlacements(
     viewportWidthDp: Dp,
     viewportHeightDp: Dp,
@@ -2887,6 +2934,8 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     macroStripActive: Boolean = false,
     voiceCaptionsActive: Boolean = liveCaptionHeightPx > 0,
     hopItineraryActive: Boolean = false,
+    desktopCameraHudEditEligible: Boolean = false,
+    voiceCaptionsSupported: Boolean = true,
 ): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> = solveActive2dClusterLayout(
     viewportWidthDp = viewportWidthDp,
     viewportHeightDp = viewportHeightDp,
@@ -2914,6 +2963,8 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     macroStripActive = macroStripActive,
     voiceCaptionsActive = voiceCaptionsActive,
     hopItineraryActive = hopItineraryActive,
+    desktopCameraHudEditEligible = desktopCameraHudEditEligible,
+    voiceCaptionsSupported = voiceCaptionsSupported,
 ).placements
 
 @Composable

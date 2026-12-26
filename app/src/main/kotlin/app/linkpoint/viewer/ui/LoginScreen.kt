@@ -4836,6 +4836,7 @@ internal fun LoginCardShell(
                         containerColor = look.cardSurface,
                         colorScheme = cs,
                         cutSize = resolveLoginCardShellChamferSize(layout),
+                        highContrast = look.highContrast,
                     )
                 }
 

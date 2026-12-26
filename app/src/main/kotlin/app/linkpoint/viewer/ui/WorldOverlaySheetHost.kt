@@ -633,47 +633,18 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 hud2dEditLayoutMode = hud2dEditLayoutMode,
                 activeToolPresentationMode = activeTool.presentationMode,
             )
+            val showLiveCaptionsPlaceholder = !showLiveCaptionsOverlay && shouldShowLiveCaptionsPlaceholder(
+                supported = liveCaptionState.supported,
+                zenMode = zenMode,
+                camControlsExpanded = camControlsExpanded,
+                hud2dEditLayoutMode = hud2dEditLayoutMode,
+                activeToolPresentationMode = activeTool.presentationMode,
+                isOneHandedActive = isOneHandedActive,
+            )
             val showChatBarContent = chatBarVisible &&
                 activeTool.presentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT &&
                 !camControlsExpanded
-            if (showLiveCaptionsOverlay) {
-                DisposableEffect(Unit) {
-                    onDispose {
-                        liveCaptionHeightPxState.intValue = 0
-                        liveCaptionOffsetPxState.intValue = 0
-                    }
-                }
-                val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
-                val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
-                val positionedSpeakerIds = remember(
-                    projectedLabelsForCaptions,
-                    radarBlipsForCaptions,
-                    effectiveShowVoiceCaptionBubbles,
-                    effectiveShowEdgeVoiceCaptionPills,
-                ) {
-                    if (!effectiveShowVoiceCaptionBubbles && !effectiveShowEdgeVoiceCaptionPills) {
-                        emptySet()
-                    } else {
-                        val ids = LinkedHashSet<UUID>()
-                        if (effectiveShowVoiceCaptionBubbles) {
-                            for (label in projectedLabelsForCaptions) {
-                                if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
-                                    val id = label.avatarFullId ?: continue
-                                    val _ = ids.add(id)
-                                }
-                            }
-                        }
-                        if (effectiveShowEdgeVoiceCaptionPills) {
-                            for (blip in radarBlipsForCaptions) {
-                                if (blip.kind == SoundRadarBlipKind.VOICE && !blip.captionText.isNullOrBlank()) {
-                                    val id = blip.sourceId ?: continue
-                                    val _ = ids.add(id)
-                                }
-                            }
-                        }
-                        ids
-                    }
-                }
+            if (showLiveCaptionsOverlay || showLiveCaptionsPlaceholder) {
                 WorldHud2dClusterSlot(
                     boxScope = boxScope,
                     metrics = metrics,
@@ -685,15 +656,56 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         bottom = chatBarMinHeight + 12.dp + extraHudPadBottom,
                     ),
                 ) {
-                    VoiceLiveCaptionOverlay(
-                        host = host,
-                        scale = hudOverlayLayout.voiceCaptionsScale,
-                        positionedSpeakerIds = positionedSpeakerIds,
-                        onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
-                        recessed = hudEditLayoutMode,
-                        modifier = Modifier
-                            .onSizeChanged { liveCaptionHeightPxState.intValue = it.height },
-                    )
+                    if (showLiveCaptionsOverlay) {
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                liveCaptionHeightPxState.intValue = 0
+                                liveCaptionOffsetPxState.intValue = 0
+                            }
+                        }
+                        val projectedLabelsForCaptions by renderer.projectedWorldLabels.collectAsStateWithLifecycle()
+                        val radarBlipsForCaptions by host.soundController.radarBlips.collectAsStateWithLifecycle()
+                        val positionedSpeakerIds = remember(
+                            projectedLabelsForCaptions,
+                            radarBlipsForCaptions,
+                            effectiveShowVoiceCaptionBubbles,
+                            effectiveShowEdgeVoiceCaptionPills,
+                        ) {
+                            if (!effectiveShowVoiceCaptionBubbles && !effectiveShowEdgeVoiceCaptionPills) {
+                                emptySet()
+                            } else {
+                                val ids = LinkedHashSet<UUID>()
+                                if (effectiveShowVoiceCaptionBubbles) {
+                                    for (label in projectedLabelsForCaptions) {
+                                        if (label.kind == ProjectedWorldLabelKind.VOICE_CAPTION_BUBBLE) {
+                                            val id = label.avatarFullId ?: continue
+                                            val _ = ids.add(id)
+                                        }
+                                    }
+                                }
+                                if (effectiveShowEdgeVoiceCaptionPills) {
+                                    for (blip in radarBlipsForCaptions) {
+                                        if (blip.kind == SoundRadarBlipKind.VOICE && !blip.captionText.isNullOrBlank()) {
+                                            val id = blip.sourceId ?: continue
+                                            val _ = ids.add(id)
+                                        }
+                                    }
+                                }
+                                ids
+                            }
+                        }
+                        VoiceLiveCaptionOverlay(
+                            host = host,
+                            scale = hudOverlayLayout.voiceCaptionsScale,
+                            positionedSpeakerIds = positionedSpeakerIds,
+                            onOffsetYPxChanged = { liveCaptionOffsetPxState.intValue = it },
+                            recessed = hudEditLayoutMode,
+                            modifier = Modifier
+                                .onSizeChanged { liveCaptionHeightPxState.intValue = it.height },
+                        )
+                    } else {
+                        Hud2dClusterPlaceholder(clusterId = Hud2dClusterId.VOICE_CAPTIONS)
+                    }
                 }
             }
             if (showChatBarContent || (!zenMode && hud2dEditLayoutMode)) {
@@ -2109,6 +2121,20 @@ internal fun shouldShowLiveCaptionsOverlay(
     enabled &&
     (voiceConnected || hasTranscript) &&
     !zenMode &&
+    !camControlsExpanded &&
+    activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
+
+internal fun shouldShowLiveCaptionsPlaceholder(
+    supported: Boolean,
+    zenMode: Boolean,
+    camControlsExpanded: Boolean,
+    hud2dEditLayoutMode: Boolean,
+    activeToolPresentationMode: WorldToolPresentationMode,
+    isOneHandedActive: Boolean = false,
+): Boolean = hud2dEditLayoutMode &&
+    supported &&
+    !zenMode &&
+    !isOneHandedActive &&
     !camControlsExpanded &&
     activeToolPresentationMode != WorldToolPresentationMode.DOCKED_VIEWPORT
 
