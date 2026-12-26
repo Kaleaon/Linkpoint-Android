@@ -108,7 +108,6 @@ class BoxUnpackCoordinatorTest {
         val removeFolderCalls = mutableListOf<UUID>()
         val copyCalls = mutableListOf<Triple<Long, UUID, UUID>>()
         val takeCalls = mutableListOf<Long>()
-        val discardCalls = mutableListOf<Long>()
         val wearCalls = mutableListOf<UUID>()
         val tryOnCalls = mutableListOf<Pair<UUID, String>>()
         val fetchHistory = mutableListOf<Pair<UUID, Boolean>>()
@@ -124,6 +123,8 @@ class BoxUnpackCoordinatorTest {
         var onRemoveFolder: suspend (UUID) -> Unit = {}
         var onFetchFolder: suspend (UUID, Int) -> Unit = { _, _ -> }
         var onTakeObject: (Long) -> Unit = {}
+        var regionHandle = 100L
+        var sessionUuid = UUID.randomUUID()
         var onWearFolder: suspend (UUID) -> OutfitActionResult = { OutfitActionResult.Success(itemCount = 2) }
         var onTryOnFolder: suspend (UUID, String) -> OutfitActionResult = { _, _ -> OutfitActionResult.Success(itemCount = 2) }
 
@@ -174,13 +175,19 @@ class BoxUnpackCoordinatorTest {
             onFetchFolder(folderId, fetchCalls)
         }
 
-        override fun takeObject(localId: Long) {
-            takeCalls += localId
-            onTakeObject(localId)
+        override fun sceneContext(): BoxUnpackSceneContext? = if (connected && selfUuid != null) {
+            BoxUnpackSceneContext(selfUuid, sessionUuid, regionHandle)
+        } else {
+            null
         }
 
-        override fun discardTemporaryCopy(localId: Long) {
-            discardCalls += localId
+        override fun takeObjectIfCurrent(localId: Long, fullId: UUID, context: BoxUnpackSceneContext): Boolean {
+            if (sceneContext() != context) return false
+            val current = sceneObjects.firstOrNull { it.localId == localId } ?: return false
+            if (current.fullId != fullId) return false
+            takeCalls += localId
+            onTakeObject(localId)
+            return true
         }
 
         override suspend fun wearFolderOutfitItemsResult(folderId: UUID): OutfitActionResult {
@@ -2521,7 +2528,7 @@ class BoxUnpackCoordinatorTest {
     }
 
     @Test
-    fun copyableBoxStillInInventoryDiscardsTemporaryCopyAndPreservesOriginalSourceBoxId() = runTest {
+    fun copyableBoxStillInInventorySafelyTakesTemporaryCopyAndPreservesOriginalSourceBoxId() = runTest {
         val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
         val boxItem = sampleBoxItem("Copyable Outfit Box", ownerMask = InventoryItem.PERM_COPY)
         val _ = gateway.addFolderItem(boxItem.parentId, boxItem.id)
@@ -2549,14 +2556,13 @@ class BoxUnpackCoordinatorTest {
         coordinator.unpackBoxItem(boxItem, alsoTryOn = false)
         advanceUntilIdle()
 
-        assertEquals("Copyable box must discard temporary in-world copy", listOf(910L), gateway.discardCalls)
-        assertTrue("Copyable box must not call takeObject and duplicate into Objects", gateway.takeCalls.isEmpty())
+        assertEquals("Return the known temporary box rather than delete it using a cached original", listOf(910L), gateway.takeCalls)
         assertTrue("Original copyable box must remain in its folder", boxItem.id in gateway.folderItemIds(boxItem.parentId))
         val done = coordinator.unpackProgress.value as? UnpackProgressState.Done
         assertNotNull("Expected Done state", done)
         assertEquals(boxItem.id, done!!.sourceBoxItemId)
         assertEquals(
-            UiText.PluralResource(R.plurals.unpack_copied_into_folder, 2, 2, "Copyable Outfit Box"),
+            UiText.PluralResource(R.plurals.unpack_copied_and_returned, 2, 2, "Copyable Outfit Box"),
             done.summary,
         )
     }
@@ -2592,12 +2598,11 @@ class BoxUnpackCoordinatorTest {
         coordinator.unpackBoxItem(boxItem, alsoTryOn = false)
         advanceUntilIdle()
 
-        assertTrue("Must never discard temporary copy when original is no longer verified in inventory", gateway.discardCalls.isEmpty())
         assertEquals("Must fall back to takeObject when original presence is uncertain", listOf(911L), gateway.takeCalls)
     }
 
     @Test
-    fun linkToNoCopyItemAndUnresolvedLinkNeverDiscardTemporaryCopy() = runTest {
+    fun linkToNoCopyItemAndUnresolvedLinkReturnVerifiedTemporaryCopy() = runTest {
         val noCopyTarget = sampleBoxItem("Linked No-Copy Box", ownerMask = InventoryItem.PERM_TRANSFER)
         val linkToNoCopy = InventoryItem(
             id = UUID.randomUUID(),
@@ -2652,13 +2657,12 @@ class BoxUnpackCoordinatorTest {
             coordinator.unpackBoxItem(candidate)
             advanceUntilIdle()
 
-            assertTrue("Must never call discardTemporaryCopy for ${candidate.name}", gateway.discardCalls.isEmpty())
             assertEquals("Must call takeObject for ${candidate.name}", listOf(localId), gateway.takeCalls)
         }
     }
 
     @Test
-    fun copyableBoxCancelledAfterRezDiscardsTemporaryCopyWithoutTouchingOriginal() = runTest {
+    fun copyableBoxCancelledAfterRezSafelyReturnsTemporaryCopyWithoutTouchingOriginal() = runTest {
         val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
         val boxItem = sampleBoxItem("Cancelled Copyable Box", ownerMask = InventoryItem.PERM_COPY)
         val _ = gateway.addFolderItem(boxItem.parentId, boxItem.id)
@@ -2684,13 +2688,12 @@ class BoxUnpackCoordinatorTest {
         coordinator.reset()
         advanceUntilIdle()
 
-        assertEquals("Cancelling copyable unpack after rez must discard temporary prim", listOf(930L), gateway.discardCalls)
-        assertTrue("Cancelling copyable unpack must not duplicate via takeObject", gateway.takeCalls.isEmpty())
+        assertEquals("Cancelling may return only the verified temporary box", listOf(930L), gateway.takeCalls)
         assertTrue("Original copyable item must remain in inventory", boxItem.id in gateway.folderItemIds(boxItem.parentId))
     }
 
     @Test
-    fun copyableBoxUnconfirmedPartialUnpackCallsNeitherDiscardNorTake() = runTest {
+    fun copyableBoxUnconfirmedPartialUnpackDoesNotTake() = runTest {
         val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
         val boxItem = sampleBoxItem("Partial Copyable Box", ownerMask = InventoryItem.PERM_COPY)
         val _ = gateway.addFolderItem(boxItem.parentId, boxItem.id)
@@ -2718,9 +2721,49 @@ class BoxUnpackCoordinatorTest {
         coordinator.unpackBoxItem(boxItem)
         advanceUntilIdle()
 
-        assertTrue("Unconfirmed partial unpack must never discard temporary copy", gateway.discardCalls.isEmpty())
         assertTrue("Unconfirmed partial unpack must never take box", gateway.takeCalls.isEmpty())
         assertTrue(coordinator.unpackProgress.value is UnpackProgressState.Unconfirmed)
+    }
+
+    @Test
+    fun cleanupNeverTakesRecycledLocalIdOrObjectFromChangedSessionOrRegion() = runTest {
+        val mutations: List<(FakeBoxUnpackGateway, SimObject) -> Unit> = listOf(
+            { gateway, obj ->
+                gateway.sceneObjects.clear()
+                gateway.sceneObjects += obj.copy(fullId = UUID.randomUUID())
+            },
+            { gateway, _ -> gateway.regionHandle++ },
+            { gateway, _ -> gateway.sessionUuid = UUID.randomUUID() },
+        )
+        for (mutate in mutations) {
+            val gateway = FakeBoxUnpackGateway(selfUuid = selfId, receivedFolder = receivedFolderId)
+            val boxItem = sampleBoxItem("Private Box", ownerMask = InventoryItem.PERM_COPY)
+            val _ = gateway.addFolderItem(boxItem.parentId, boxItem.id)
+            val objFullId = UUID.randomUUID()
+            val original = SimObject(
+                localId = 935L,
+                fullId = objFullId,
+                ownerId = selfId,
+                position = Vec3(128f, 128f, 30f),
+            )
+            gateway.onRez = {
+                gateway.sceneObjects += original
+                original.position
+            }
+            gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 2))
+            gateway.onCreateFolder = { _, _ -> destFolderId }
+            gateway.onFetchFolder = { folderId, _ ->
+                mutate(gateway, original)
+                repeat(2) { val _ = gateway.addFolderItem(folderId) }
+            }
+            val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+            coordinator.unpackBoxItem(boxItem)
+            advanceUntilIdle()
+
+            assertTrue("Contents can be confirmed without a cleanup request", coordinator.unpackProgress.value is UnpackProgressState.Done)
+            assertTrue("Never take a recycled local ID or changed region/session's object", gateway.takeCalls.isEmpty())
+            assertTrue(boxItem.id in gateway.folderItemIds(boxItem.parentId))
+        }
     }
 
     @Test
@@ -2790,7 +2833,6 @@ class BoxUnpackCoordinatorTest {
         coordinator.unpackBoxItem(noCopyBox)
         advanceUntilIdle()
 
-        assertTrue("No-copy box must never call discardTemporaryCopy", gateway.discardCalls.isEmpty())
         assertEquals("No-copy box must be reclaimed via takeObject", listOf(940L), gateway.takeCalls)
         val done = coordinator.unpackProgress.value as? UnpackProgressState.Done
         assertNotNull("Expected Done state", done)
@@ -2841,7 +2883,6 @@ class BoxUnpackCoordinatorTest {
         coordinator.unpackBoxItem(noCopyBox)
         advanceUntilIdle()
 
-        assertTrue("No-copy box must never call discardTemporaryCopy", gateway.discardCalls.isEmpty())
         assertEquals(listOf(941L), gateway.takeCalls)
         assertTrue(
             "Must force-refresh Objects folder when live delivery does not arrive",
@@ -2886,7 +2927,6 @@ class BoxUnpackCoordinatorTest {
         coordinator.unpackBoxItem(noCopyBox)
         advanceUntilIdle()
 
-        assertTrue("No-copy box must never call discardTemporaryCopy", gateway.discardCalls.isEmpty())
         assertEquals(listOf(942L), gateway.takeCalls)
         val done = coordinator.unpackProgress.value as? UnpackProgressState.Done
         assertNotNull("Unpack must still complete when returned-ID wait times out", done)

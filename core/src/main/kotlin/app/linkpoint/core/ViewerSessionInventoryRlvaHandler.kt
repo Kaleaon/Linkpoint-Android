@@ -2841,6 +2841,57 @@ internal class ViewerSessionInventoryRlvaHandler(
         }
     }
 
+    /** Client-side identity fence for automated unpack cleanup; never sends a delete. */
+    fun takeObjectIfCurrent(
+        localId: Long,
+        expectedFullId: UUID,
+        expectedAgentId: UUID,
+        expectedSessionId: UUID,
+        expectedRegionHandle: Long,
+    ): Boolean {
+        with(session) {
+            val expectedCircuit = circuit ?: return false
+
+            fun matchesCurrentObject(): Boolean {
+                if (_state.value != ConnectionState.CONNECTED || circuit !== expectedCircuit ||
+                    expectedCircuit.isClosed || agentIdBacking != expectedAgentId ||
+                    sessionIdBacking != expectedSessionId || _region.value?.handle != expectedRegionHandle ||
+                    expectedRegionHandle == 0L || expectedFullId == Messages.NULL_UUID
+                ) {
+                    return false
+                }
+                val obj = scene.get(localId) ?: return false
+                if (obj.fullId != expectedFullId || obj.parentId != 0L || obj.isAvatar || scene.attachmentRoot(obj) != null) return false
+                val owner = obj.ownerId ?: objectProperties.value[expectedFullId]?.ownerId
+                return owner == expectedAgentId
+            }
+            if (!matchesCurrentObject()) return false
+            val objFolder = _inventory.value.personalSystemFolderId(6) ?: Messages.NULL_UUID
+            // The server's Objects destination must be established for an automated return.
+            if (objFolder == Messages.NULL_UUID) return false
+            val txId = UUID.randomUUID()
+            val message = Messages.deRezObject(
+                agentId = expectedAgentId,
+                sessionId = expectedSessionId,
+                localIds = listOf(localId),
+                destination = Messages.DEST_TAKE_TO_INVENTORY,
+                destFolderId = objFolder,
+                groupId = _activeGroupId.value ?: Messages.NULL_UUID,
+                transactionId = txId,
+            )
+            // Revalidate immediately before dispatch and use the captured circuit, never a replacement.
+            if (!matchesCurrentObject()) return false
+            pendingDeRezFolders[txId] = PendingDeRez(destFolderId = objFolder, destFolderType = 6)
+            markInventoryFolderStale(objFolder)
+            if (!matchesCurrentObject()) {
+                val _ = pendingDeRezFolders.remove(txId)
+                return false
+            }
+            expectedCircuit.send(message)
+            return true
+        }
+    }
+
     /** Take a copy of an in-world object into inventory (DeRezObject Low 291, destination 1). */
     fun takeCopyObject(localId: Long) {
         with(session) {
