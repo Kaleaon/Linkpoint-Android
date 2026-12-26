@@ -1,17 +1,22 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -21,7 +26,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
@@ -41,6 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -278,5 +286,107 @@ class RegionDebugConsoleComposeRobolectricTest {
 
         composeRule.onNodeWithTag("region_debug_console_sheet").assertIsDisplayed()
         composeRule.onNodeWithText("OpenSim Grid · SimConsole").assertIsDisplayed()
+    }
+
+    @Test
+    fun compactLandscapeAndOpenImeRendersWithoutCrashAndSwitchesToUnifiedScroll() {
+        RuntimeEnvironment.setQualifiers("w640dp-h360dp-land")
+        val sentCommands = mutableListOf<String>()
+        val entries = (1L..12L).map { idx ->
+            RegionDebugConsoleEntry(
+                id = idx,
+                kind = if (idx % 2L == 1L) RegionDebugConsoleEntryKind.COMMAND else RegionDebugConsoleEntryKind.RESPONSE,
+                text = "entry_$idx output line",
+                timestampMs = 1_700_000_000_000L + idx * 1_000L,
+                regionName = "Compact Sandbox",
+            )
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                // Simulate 640x360dp landscape with ~180dp IME open leaving 180dp for sheet height.
+                Box(modifier = Modifier.size(width = 640.dp, height = 180.dp)) {
+                    RegionDebugConsoleSheet(
+                        state = RegionDebugConsoleState(
+                            entries = entries,
+                            commandHistory = listOf("help", "get region_info"),
+                            regionName = "Compact Sandbox",
+                        ),
+                        regionName = "Compact Sandbox",
+                        isConnected = true,
+                        canManageEstate = true,
+                        capability = RegionDebugConsoleCapability.SIM_CONSOLE_ASYNC,
+                        onSendCommand = { sentCommands += it },
+                        onClear = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("region_debug_console_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("region_debug_console_transcript").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("region_debug_console_entry_1").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("region_debug_console_input").performScrollTo().performTextInput("help")
+        val _ = composeRule.onNodeWithTag("region_debug_console_send_button")
+            .performScrollTo()
+            .assertIsEnabled()
+            .performClick()
+        assertEquals(listOf("help"), sentCommands)
+    }
+
+    @Test
+    fun narrow320dpAt2xFontScaleUsesTwoRowFooterWithUsableInputWidth() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp-port")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    RegionDebugConsoleSheet(
+                        state = RegionDebugConsoleState(
+                            entries = emptyList(),
+                            commandHistory = listOf("help"),
+                            regionName = "Compact Sandbox",
+                        ),
+                        regionName = "Compact Sandbox",
+                        isConnected = true,
+                        canManageEstate = true,
+                        capability = RegionDebugConsoleCapability.SIM_CONSOLE_ASYNC,
+                        onSendCommand = {},
+                        onClear = {},
+                        onDismiss = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val inputBounds = composeRule.onNodeWithTag("region_debug_console_input")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val sendBounds = composeRule.onNodeWithTag("region_debug_console_send_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("region_debug_console_history_prev")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("region_debug_console_history_next")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        assertTrue(
+            "Command input width (${inputBounds.width}) should remain wide (>= 200dp) in two-row compact footer",
+            inputBounds.width >= 200.dp,
+        )
+        assertTrue(
+            "Send button ($sendBounds) should sit on the second footer row below command input ($inputBounds)",
+            sendBounds.top >= inputBounds.bottom - 2.dp,
+        )
     }
 }
