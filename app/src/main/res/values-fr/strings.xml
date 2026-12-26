@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Réinitialiser l\'ancrage de surface et replacer le sujet</string>
     <string name="ar_inspector_action_reset_view">Réinitialiser la vue</string>
     <string name="ar_inspector_action_reset_view_cd">Réinitialiser la vue de la caméra orbitale 3D</string>
+    <string name="ar_inspector_action_retry_camera">Activer la caméra</string>
+    <string name="ar_inspector_action_retry_camera_cd">Demander l\'autorisation de la caméra pour activer le mode AR</string>
     <string name="ar_inspector_close_cd">Fermer l\'inspecteur spatial</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impact au sol %4$d</string>
@@ -3063,6 +3065,10 @@
     <string name="world_hud_loupe_toggle">Loupe 4x</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Supprimer la macro HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">Supprimer</string>
+    <string name="world_hud_macro_delete_confirm_body">Supprimer la macro HUD \"%1$s\" ? Vous devrez l\'enregistrer à nouveau si vous souhaitez la restaurer.</string>
+    <string name="world_hud_macro_delete_confirm_title">Supprimer la macro HUD ?</string>
+    <string name="world_hud_macro_deleted_status">Macro HUD supprimée : %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">HUD cible : %1$s</string>
     <string name="world_hud_macro_move_down_cd">Descendre la macro</string>
     <string name="world_hud_macro_move_up_cd">Monter la macro</string>

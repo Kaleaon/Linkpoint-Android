@@ -20,6 +20,7 @@
 material {
     name : terrain_low,
     shadingModel : lit,
+    quality : low,
     blending : opaque,
     postLightingBlending : transparent,
     variantFilter : [ skinning, stereo, motionVectors, fog ],

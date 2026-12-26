@@ -101,6 +101,7 @@
     <string name="dest_grid_console_empty_all_severities_off">すべての重要度フィルターがオフになっています。レベルを有効にするか、フィルターを解除してバッファ済みログを表示してください。</string>
     <string name="dest_grid_console_empty_filter_no_match">現在の重要度フィルターと検索条件に一致するバッファ済みログがありません。</string>
     <string name="dest_grid_console_empty_query_no_match">\"%1$s\" に一致するバッファ済みログがありません。</string>
+    <string name="dest_grid_console_empty_title">テレメトリログがありません</string>
     <string name="dest_grid_console_errors_count">ERRORS: %1$dの</string>
     <string name="dest_grid_console_errors_empty">エラーのテレメトリーエントリが記録されていない。</string>
     <string name="dest_grid_console_export_create_failed">MediaStore がダウンロードに %1$s を作成できませんでした。</string>
@@ -108,6 +109,7 @@
     <string name="dest_grid_console_export_unknown_error">不明なエラー</string>
     <string name="dest_grid_console_filter_label">フィルタ テレメトリー ログ</string>
     <string name="dest_grid_console_info_count">情報: %1$d</string>
+    <string name="dest_grid_console_no_match_title">一致するログがありません</string>
     <string name="dest_grid_console_pause">一時停止</string>
     <string name="dest_grid_console_resume">再開</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -1643,7 +1645,7 @@
     <string name="shell_login_mode_offline">オフライン</string>
     <string name="shell_login_need_help_logging_in">ログインヘルプが必要ですか?</string>
     <string name="shell_login_offline_build_studio">オフラインビルドスタジオ</string>
-    <string name="shell_login_orbital_cockpit_link">オリジナル・コクピットリンク</string>
+    <string name="shell_login_orbital_cockpit_link">オービタル・コックピットリンク</string>
     <string name="shell_login_overlay_controls">操作とキー割り当て</string>
     <string name="shell_login_overlay_developer_settings">開発者向け設定</string>
     <string name="shell_login_overlay_diagnostics">診断とバグ報告</string>

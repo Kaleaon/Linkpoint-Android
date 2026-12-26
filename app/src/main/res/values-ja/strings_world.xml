@@ -731,11 +731,16 @@
     <string name="roleplay_export_ic_log_cd">ICチャットログをエクスポート</string>
     <string name="roleplay_ooc_placeholder">OOCメッセージ…</string>
     <string name="roleplay_persona_active_badge">使用中</string>
+    <string name="roleplay_persona_ao_picker_title">AOセットを選択</string>
     <string name="roleplay_persona_ao_section">AOセット</string>
     <string name="roleplay_persona_cancel_action">キャンセル</string>
     <string name="roleplay_persona_chip_ao">AOセット: %1$s</string>
     <string name="roleplay_persona_chip_outfit">衣装: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">%1$s の選択を解除</string>
+    <string name="roleplay_persona_confirm_delete_active_message">使用中のペルソナ「%1$s」を完全に削除しますか？アクティブなペルソナは解除されます。</string>
+    <string name="roleplay_persona_confirm_delete_message">ペルソナ「%1$s」を完全に削除しますか？</string>
+    <string name="roleplay_persona_confirm_delete_title">ペルソナを削除しますか？</string>
     <string name="roleplay_persona_delete_cd">ペルソナ %1$s を削除</string>
     <string name="roleplay_persona_edit_cd">ペルソナ %1$s を編集</string>
     <string name="roleplay_persona_empty_summary">ペルソナを作成すると、衣装・AOセット・タイトラーコマンド・チャット範囲をワンタップで切り替えられます。</string>
@@ -747,7 +752,10 @@
     <string name="roleplay_persona_new_action">新規</string>
     <string name="roleplay_persona_none_option">なし</string>
     <string name="roleplay_persona_ooc_style_section">OOC括弧スタイル</string>
+    <string name="roleplay_persona_outfit_picker_title">衣装フォルダを選択</string>
     <string name="roleplay_persona_outfit_section">衣装フォルダ</string>
+    <string name="roleplay_persona_picker_empty_search">一致する項目が見つかりません。</string>
+    <string name="roleplay_persona_picker_search_hint">名前で検索…</string>
     <string name="roleplay_persona_pill_cd">アクティブなペルソナ: %1$s。ペルソナスタジオを開く</string>
     <string name="roleplay_persona_range_section">デフォルトのチャット範囲</string>
     <string name="roleplay_persona_save_action">ペルソナを保存</string>
@@ -2416,6 +2424,7 @@
     <string name="world_command_palette_category_routines">ルーティン</string>
     <string name="world_command_palette_category_settings">設定</string>
     <string name="world_command_palette_category_social">ソーシャル</string>
+    <string name="world_command_palette_chip_cd">コマンドパレットを開く</string>
     <string name="world_command_palette_chip_label">コマンド</string>
     <string name="world_command_palette_clear_cd">検索をクリア</string>
     <string name="world_command_palette_confirm_title">確認が必要: %1$s</string>

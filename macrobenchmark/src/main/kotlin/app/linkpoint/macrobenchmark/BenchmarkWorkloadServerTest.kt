@@ -2,6 +2,8 @@ package app.linkpoint.macrobenchmark
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.linkpoint.core.benchmark.CanonicalWorkloads
+import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.env.Env
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.net.Incoming
@@ -28,6 +30,7 @@ import app.linkpoint.core.scene.VisualParams
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -50,6 +53,145 @@ import java.util.UUID
  */
 @RunWith(AndroidJUnit4::class)
 class BenchmarkWorkloadServerTest {
+
+    @Test
+    fun teleportRouteDiagnosticsCountRealRequestsWithoutExposingNamesOrHandles() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.TELEPORT_CHURN).start().use { server ->
+            val login = httpGet(server.loginUrl)
+            assertEquals(200, login.first)
+            val udpPort = extractSimPort(String(login.second, Charsets.UTF_8))
+            val address = InetAddress.getByName("127.0.0.1")
+            val privateMarker = "private-unknown-region-marker"
+            DatagramSocket().use { socket ->
+                fun sendMap(seq: Int, name: String) {
+                    val packet = Messages.mapNameRequest(server.agentId, server.sessionId, name)
+                    sendUdpPacket(socket, address, udpPort, seq, packet.id, packet.body)
+                }
+                fun sendLocation(seq: Int, handle: Long) {
+                    val packet = Messages.teleportLocationRequest(server.agentId, server.sessionId, handle, 128f, 128f, 25f)
+                    sendUdpPacket(socket, address, udpPort, seq, packet.id, packet.body)
+                }
+                sendMap(1, server.regions[1].name)
+                sendMap(2, "Bench teleport-churn")
+                sendMap(3, privateMarker)
+                sendLocation(4, server.regions[1].regionHandle)
+                sendLocation(5, 1L)
+                val expected = mapOf(
+                    "mapNameReceived" to 3,
+                    "mapNameExact" to 1,
+                    "mapNamePartial" to 1,
+                    "mapNameMiss" to 1,
+                    "locationReceived" to 2,
+                    "locationKnown" to 1,
+                    "locationUnknownFallback" to 1,
+                )
+                val deadline = System.nanoTime() + 3_000_000_000L
+                while (server.teleportRouteDiagnostics() != expected && System.nanoTime() < deadline) {
+                    Thread.sleep(10L)
+                }
+                assertEquals(expected, server.teleportRouteDiagnostics())
+                assertFalse(server.teleportRouteDiagnostics().toString().contains(privateMarker))
+                assertEquals(0, server.completedTeleportCount)
+                assertEquals(0, server.textureHits)
+                assertEquals(0, server.meshHits)
+            }
+        }
+    }
+
+    @Test
+    fun separateWorkloadServersDoNotAliasPersistentAssetCacheKeys() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.SPARSE_BASELINE, textureDimension = 128).start().use { first ->
+            BenchmarkWorkloadServer(workload = BenchmarkWorkload.SPARSE_BASELINE, textureDimension = 128).start().use { second ->
+                fun ids(server: BenchmarkWorkloadServer): Set<UUID> = server.regions.flatMap { region ->
+                    region.primTextureIds + region.terrainTextureIds + region.staticMeshAssetIds +
+                        region.riggedMeshAssetIds + region.pbrMaterialIds + region.legacyMaterialIds +
+                        listOfNotNull(region.sculptTextureId)
+                }.toSet()
+                assertEquals(ids(first).size, ids(second).size)
+                assertTrue(ids(first).intersect(ids(second)).isEmpty())
+                assertFalse(FaceAppearance.NULL_ID in ids(first))
+                assertFalse(FaceAppearance.NULL_ID in ids(second))
+                assertEquals(first.agentId, second.agentId)
+                assertEquals(first.sessionId, second.sessionId)
+                assertEquals(first.regions.map { it.name to it.regionHandle }, second.regions.map { it.name to it.regionHandle })
+                val a = first.regions.first()
+                val b = second.regions.first()
+                val firstMesh = httpGet("${first.baseUrl}/mesh?mesh_id=${a.staticMeshAssetIds.first()}")
+                assertEquals(200, firstMesh.first)
+                val cacheDir = kotlin.io.path.createTempDirectory("benchmark-mesh-cache").toFile()
+                try {
+                    val disk = DiskByteCache(cacheDir, 4L * 1024L * 1024L)
+                    // The actual MeshSliceDownloader legacy disk key is mesh_<uuid>.
+                    disk.put("mesh_${a.staticMeshAssetIds.first()}", firstMesh.second)
+                    assertTrue(firstMesh.second.contentEquals(disk.get("mesh_${a.staticMeshAssetIds.first()}")))
+                    assertNull(disk.get("mesh_${b.staticMeshAssetIds.first()}"))
+                } finally {
+                    val _ = cacheDir.deleteRecursively()
+                }
+                val secondMesh = httpGet("${second.baseUrl}/mesh?mesh_id=${b.staticMeshAssetIds.first()}")
+                assertEquals(200, secondMesh.first)
+                assertTrue(firstMesh.second.contentEquals(secondMesh.second))
+                val firstTexture = httpGet("${first.baseUrl}/tex?texture_id=${a.primTextureIds.first()}")
+                val secondTexture = httpGet("${second.baseUrl}/tex?texture_id=${b.primTextureIds.first()}")
+                assertEquals(200, firstTexture.first)
+                assertEquals(200, secondTexture.first)
+                assertTrue(firstTexture.second.contentEquals(secondTexture.second))
+                assertEquals(404, httpGet("${second.baseUrl}/mesh?mesh_id=${a.staticMeshAssetIds.first()}").first)
+                assertEquals(404, httpGet("${second.baseUrl}/tex?texture_id=${a.primTextureIds.first()}").first)
+                assertEquals(1, second.meshHits)
+                assertEquals(1, second.textureHits)
+                assertEquals(2, second.notFoundResponseCount)
+            }
+        }
+    }
+
+    @Test
+    fun notFoundDiagnosticsClassifyMissesWithoutChangingStatusOrExposingRequestData() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.DENSE_PBR).start().use { server ->
+            val textureId = server.regions.first().primTextureIds.first()
+            val missingId = UUID.fromString("ffffffff-ffff-4fff-8fff-ffffffffffff")
+            val unknownPath = "/private-path-marker"
+            val requests = listOf(
+                "/tex?texture_id=$missingId",
+                "/tex?texture_id=$missingId",
+                "/tex",
+                "/tex?texture_id=invalid-value-marker",
+                "/mesh?mesh_id=$textureId",
+                "/asset?material_id=$missingId",
+                "/asset?texture_id=${FaceAppearance.NULL_ID}",
+                "/asset?mesh_id=$missingId",
+                "/asset?sound_id=$missingId",
+                "$unknownPath?token=private-query-marker",
+            )
+            requests.forEach { path -> assertEquals(404, httpGet(server.baseUrl + path).first) }
+            assertEquals(requests.size, server.notFoundResponseCount)
+            assertEquals(1, server.pbrMaterialNotFoundCount)
+            assertEquals(0, server.environmentTextureHits)
+            assertEquals(
+                mapOf(
+                    "tex:outside-fixture" to 2,
+                    "tex:missing-id" to 1,
+                    "tex:invalid-id" to 1,
+                    "mesh:fixture-texture" to 1,
+                    "asset-material:outside-fixture" to 1,
+                    "asset-texture:zero-id" to 1,
+                    "asset-mesh:outside-fixture" to 1,
+                    "asset-unrecognized:missing-id" to 1,
+                    "unhandled-route:not-applicable" to 1,
+                ),
+                server.httpNotFoundDiagnostics(),
+            )
+            val summary = server.diagnosticSummary()
+            assertTrue(summary.contains("http404Categories="))
+            listOf(
+                missingId.toString(),
+                textureId.toString(),
+                unknownPath,
+                "invalid-value-marker",
+                "private-query-marker",
+            ).forEach { raw -> assertFalse("Diagnostic must not contain request data", summary.contains(raw)) }
+        }
+    }
 
     @Test
     fun densePbrCrowdedAvatarsAndTeleportChurnServeViewerAssetAndRenderMaterials() {
@@ -375,6 +517,51 @@ class BenchmarkWorkloadServerTest {
             assertEquals(512, img512.width)
             assertEquals(512, img512.height)
             assertTrue("Expected at least 2 texture hits", server.textureHits >= 2)
+        }
+    }
+
+    @Test
+    fun defaultEnvironmentTexturesDecodeAndNeverSatisfyRegionWorkloadCounters() {
+        BenchmarkWorkloadServer(workload = BenchmarkWorkload.TELEPORT_CHURN).start().use { server ->
+            val ids = listOf(
+                Env.DEFAULT_CLOUD_NOISE,
+                Env.DEFAULT_BLOOM,
+                Env.DEFAULT_MOON,
+                Env.DEFAULT_RAINBOW,
+                Env.DEFAULT_HALO,
+                Env.DEFAULT_WATER_NORMAL,
+            )
+            for (id in ids) {
+                val texture = httpGet("${server.baseUrl}/tex?texture_id=$id")
+                val viewerAsset = httpGet("${server.baseUrl}/asset?texture_id=$id")
+                assertEquals(200, texture.first)
+                assertEquals(200, viewerAsset.first)
+                assertTrue(texture.second.contentEquals(viewerAsset.second))
+                val decoded = J2kDecoder.decode(texture.second)
+                assertEquals(BenchmarkEnvironmentTextures.DIMENSION, decoded.width)
+                assertEquals(BenchmarkEnvironmentTextures.DIMENSION, decoded.height)
+            }
+            assertEquals(12, server.environmentTextureHits)
+            assertEquals(0, server.textureHits)
+            assertEquals(0, server.distinctTextureRegionsCount)
+            assertTrue(server.regions.all { server.textureFetchCountForRegion(it.index) == 0 })
+            assertEquals(0, server.notFoundResponseCount)
+            val unknown = UUID.fromString("11111111-2222-3333-4444-555555555556")
+            assertEquals(404, httpGet("${server.baseUrl}/tex?texture_id=$unknown").first)
+            assertEquals(404, httpGet("${server.baseUrl}/asset?texture_id=$unknown").first)
+            assertEquals(2, server.notFoundResponseCount)
+            assertEquals(
+                mapOf("tex:outside-fixture" to 1, "asset-texture:outside-fixture" to 1),
+                server.httpNotFoundDiagnostics(),
+            )
+            assertEquals(0, server.pbrMaterialNotFoundCount)
+            assertEquals(12, server.environmentTextureHits)
+            assertEquals(0, server.textureHits)
+            val prim = server.regions.first().primTextureIds.first()
+            assertEquals(200, httpGet("${server.baseUrl}/tex?texture_id=$prim").first)
+            assertEquals(1, server.textureHits)
+            assertEquals(1, server.textureFetchCountForRegion(0))
+            assertEquals(12, server.environmentTextureHits)
         }
     }
 

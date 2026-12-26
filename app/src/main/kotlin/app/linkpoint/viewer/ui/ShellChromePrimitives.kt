@@ -2702,6 +2702,7 @@ internal fun DecoratedScrollableShellRail(
     baseWidth: Dp? = null,
     packGeometry: LpPackGeometry? = null,
     shape: Shape = RectangleShape,
+    cornerRadius: Dp? = null,
     border: BorderStroke? = null,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
@@ -2733,6 +2734,7 @@ internal fun DecoratedScrollableShellRail(
         color = color,
         contentColor = contentColor,
         shape = shape,
+        cornerRadius = cornerRadius,
         border = border,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
@@ -3178,6 +3180,120 @@ internal fun AdaptiveM3NavigationRail(
 }
 
 /**
+ * Shared vertical rail item container stacking an optional [leadingChrome] slot, [icon], [label],
+ * and optional [trailingChrome] slot in a centered [Column] for both normal and compressed rail
+ * states so narrow-rail labels always retain the full inner rail width.
+ */
+@Composable
+internal fun ShellVerticalRailItemColumn(
+    isCompressed: Boolean,
+    icon: @Composable () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingChrome: (@Composable () -> Unit)? = null,
+    trailingChrome: (@Composable () -> Unit)? = null,
+    uncompressedVerticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
+    compressedVerticalSpacing: Dp = 0.dp,
+    verticalArrangement: Arrangement.Vertical = if (isCompressed) {
+        if (compressedVerticalSpacing > 0.dp) {
+            Arrangement.spacedBy(compressedVerticalSpacing, Alignment.CenterVertically)
+        } else {
+            Arrangement.Center
+        }
+    } else if (uncompressedVerticalSpacing > 0.dp) {
+        Arrangement.spacedBy(uncompressedVerticalSpacing, Alignment.CenterVertically)
+    } else {
+        Arrangement.Center
+    },
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = verticalArrangement,
+    ) {
+        leadingChrome?.invoke()
+        icon()
+        label()
+        trailingChrome?.invoke()
+    }
+}
+
+/**
+ * Shared vertical rail item content stacking an optional [leadingChrome] slot, a badged
+ * [ShellBadgedTabIcon], a centered `labelSmall` [Text] label, and an optional [trailingChrome]
+ * slot in a vertical [Column] across both normal and compressed rail states.
+ */
+@Composable
+internal fun ShellVerticalRailItemContent(
+    destination: NavDestination,
+    badgeCount: Int,
+    active: Boolean,
+    isCompressed: Boolean,
+    iconTint: Color,
+    labelText: String,
+    modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier.testTag("nav_tab_icon_${destination.testTagKey}"),
+    labelModifier: Modifier = Modifier.testTag("nav_tab_label_${destination.testTagKey}"),
+    iconSize: Dp = if (isCompressed) 18.dp else 20.dp,
+    activeTabContainerColor: Color = Color.Unspecified,
+    labelColor: Color = Color.Unspecified,
+    labelStyle: TextStyle = MaterialTheme.typography.labelSmall,
+    labelFontWeight: FontWeight? = null,
+    labelMaxLines: Int = 2,
+    labelSoftWrap: Boolean = true,
+    labelOverflow: TextOverflow = TextOverflow.Ellipsis,
+    leadingChrome: (@Composable () -> Unit)? = null,
+    trailingChrome: (@Composable () -> Unit)? = null,
+    uncompressedVerticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
+    compressedVerticalSpacing: Dp = 0.dp,
+    verticalArrangement: Arrangement.Vertical = if (isCompressed) {
+        if (compressedVerticalSpacing > 0.dp) {
+            Arrangement.spacedBy(compressedVerticalSpacing, Alignment.CenterVertically)
+        } else {
+            Arrangement.Center
+        }
+    } else if (uncompressedVerticalSpacing > 0.dp) {
+        Arrangement.spacedBy(uncompressedVerticalSpacing, Alignment.CenterVertically)
+    } else {
+        Arrangement.Center
+    },
+) {
+    ShellVerticalRailItemColumn(
+        isCompressed = isCompressed,
+        modifier = modifier,
+        leadingChrome = leadingChrome,
+        trailingChrome = trailingChrome,
+        uncompressedVerticalSpacing = uncompressedVerticalSpacing,
+        compressedVerticalSpacing = compressedVerticalSpacing,
+        verticalArrangement = verticalArrangement,
+        icon = {
+            ShellBadgedTabIcon(
+                destination = destination,
+                badgeCount = badgeCount,
+                tint = iconTint,
+                modifier = iconModifier,
+                iconSize = iconSize,
+                active = active,
+                activeTabContainerColor = activeTabContainerColor,
+            )
+        },
+        label = {
+            Text(
+                text = labelText,
+                style = labelStyle,
+                fontWeight = labelFontWeight,
+                color = labelColor,
+                textAlign = TextAlign.Center,
+                softWrap = labelSoftWrap,
+                maxLines = labelMaxLines,
+                overflow = labelOverflow,
+                modifier = labelModifier,
+            )
+        },
+    )
+}
+
+/**
  * Adaptive Material 3 rail item inside [AdaptiveM3NavigationRail].
  * Renders [ThemedNavigationRailItem] when the rail is unconstrained
  * (`compressionPass == 0`), and smoothly switches to a height-solved Material 3 pill item
@@ -3224,6 +3340,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             color = if (selected) indicatorColor else Color.Transparent,
             contentColor = resolvedContentColor,
             modifier = modifier
+                .fillMaxWidth()
                 .railItemModifier(
                     selected = selected,
                     minHeight = itemHeight,
@@ -3233,20 +3350,22 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
                 .widthIn(min = 56.dp)
                 .padding(horizontal = 4.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            ) {
-                icon()
-                ProvideTextStyle(
-                    MaterialTheme.typography.labelSmall.copy(
-                        color = resolvedContentColor,
-                    ),
-                ) {
-                    label()
-                }
-            }
+            ShellVerticalRailItemColumn(
+                isCompressed = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                icon = icon,
+                label = {
+                    ProvideTextStyle(
+                        MaterialTheme.typography.labelSmall.copy(
+                            color = resolvedContentColor,
+                        ),
+                    ) {
+                        label()
+                    }
+                },
+            )
         }
     }
 }
@@ -3608,6 +3727,7 @@ internal fun ShellTitleHeading(
     letterSpacing: TextUnit = TextUnit.Unspecified,
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
+    textAlign: TextAlign? = null,
 ) {
     Text(
         text = text,
@@ -3617,6 +3737,7 @@ internal fun ShellTitleHeading(
         letterSpacing = letterSpacing,
         maxLines = maxLines,
         overflow = overflow,
+        textAlign = textAlign,
         modifier = modifier.semantics { heading() },
     )
 }

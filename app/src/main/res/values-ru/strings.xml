@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Сбросить привязку к поверхности и разместить объект заново</string>
     <string name="ar_inspector_action_reset_view">Сбросить вид</string>
     <string name="ar_inspector_action_reset_view_cd">Сбросить орбитальный вид 3D-камеры</string>
+    <string name="ar_inspector_action_retry_camera">Включить камеру</string>
+    <string name="ar_inspector_action_retry_camera_cd">Запросить разрешение на использование камеры для включения режима AR</string>
     <string name="ar_inspector_close_cd">Закрыть пространственный инспектор</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s м</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s м · Влияние на землю %4$d</string>
@@ -3165,6 +3167,10 @@
     <string name="world_hud_loupe_toggle">Лупа 4x</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Удалить макрос HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">Удалить</string>
+    <string name="world_hud_macro_delete_confirm_body">Удалить макрос HUD «%1$s»? Чтобы восстановить его, потребуется записать его снова.</string>
+    <string name="world_hud_macro_delete_confirm_title">Удалить макрос HUD?</string>
+    <string name="world_hud_macro_deleted_status">Макрос HUD удалён: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">Целевой HUD: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Переместить макрос вниз</string>
     <string name="world_hud_macro_move_up_cd">Переместить макрос вверх</string>

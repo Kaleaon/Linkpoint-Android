@@ -446,6 +446,8 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                         trimEventFlow = host.buildStudioTrimEvent,
                         registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
                         unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
+                        hasRequestedCameraPermission = { host.hasRequestedCameraPermission() },
+                        markCameraPermissionRequested = { host.markCameraPermissionRequested() },
                     )
                 }
                 val inspectedPin = inspectedSpatialPinId?.let { id ->
@@ -700,9 +702,13 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                     } else {
                         trailingDrawerClearance
                     }
+                    val chatBarLayoutOrientation = Hud2dLayoutOrientation.fromViewport(
+                        viewportWidthDp = maxWidth.value,
+                        viewportHeightDp = maxHeight.value,
+                    )
                     Hud2dClusterSlotBox(
                         clusterId = Hud2dClusterId.CHAT_BAR,
-                        editMode = hud2dEditLayoutMode,
+                        editMode = hud2dEditLayoutMode && !overlayMetrics.isConstrained,
                         viewportWidthDp = effectiveChatViewportWidthDp,
                         viewportHeightDp = effectiveChatViewportHeightDp,
                         layoutSettings = hudOverlayLayout,
@@ -729,18 +735,19 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                             resolved2dClusterPlacements[Hud2dClusterId.CHAT_BAR]?.snappedPosition
                         },
                         suspendCustomPositions = isOneHandedActive || overlayMetrics.isConstrained,
+                        layoutOrientation = chatBarLayoutOrientation,
                         onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(Hud2dClusterId.CHAT_BAR, wDp, hDp) },
                         onCommitPosition = { id, pos ->
                             host.setHud2dClusterPosition(
                                 clusterId = id,
                                 position = pos,
-                                orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                orientation = chatBarLayoutOrientation,
                             )
                         },
                         onResetClusterPosition = { id ->
                             host.clearHud2dClusterPosition(
                                 clusterId = id,
-                                orientation = Hud2dLayoutOrientation.fromViewport(maxWidth.value, maxHeight.value),
+                                orientation = chatBarLayoutOrientation,
                             )
                         },
                         onDragGuideChange = { active2dDragGuide = it },

@@ -73,6 +73,7 @@ class ThemedDropdownMenuComposeRobolectricTest {
         "brutalist", // sharp framed BOX (elevatedChrome = false)
         "cyberpunk", // chamfered framed CHAMFER (elevatedChrome = false)
         "stargate", // chamfered framed CHAMFER (elevatedChrome = true)
+        "rule_rail", // Art Deco stepped frame RULE (elevatedChrome = true)
         "liquid_glass", // translucent FROSTED (elevatedChrome = true)
     )
 
@@ -109,7 +110,7 @@ class ThemedDropdownMenuComposeRobolectricTest {
 
             assertEquals("shape mismatch for $packKey", look.panelShape, style.shape)
             assertEquals("containerColor mismatch for $packKey", look.viewportOverlaySurface, style.containerColor)
-            val expectedBorder = if (look.navChrome == NavChrome.STARGATE_COMMAND) {
+            val expectedBorder = if (LookResolver.toolPanelChromeFor(look.navChrome).frameOwnsOuterBorder) {
                 null
             } else {
                 look.panelBorder ?: look.viewportOverlayBorder
@@ -148,6 +149,11 @@ class ThemedDropdownMenuComposeRobolectricTest {
         val stargateStyle = requireNotNull(capturedStyles["stargate"])
         assertNull("Stargate pack should suppress default dropdown border", stargateStyle.border)
         assertTrue("Stargate pack should have non-zero shadow", stargateStyle.shadowElevation > 0.dp)
+
+        // Art Deco pack: elevated chrome with null default border so artDecoSteppedFrame draws without double outlines.
+        val artDecoStyle = requireNotNull(capturedStyles["rule_rail"])
+        assertNull("Art Deco pack should suppress default dropdown border", artDecoStyle.border)
+        assertTrue("Art Deco pack should have non-zero shadow", artDecoStyle.shadowElevation > 0.dp)
 
         // Translucent frosted pack: elevated chrome with alpha < 1f panel surface and border.
         val glassStyle = requireNotNull(capturedStyles["liquid_glass"])
