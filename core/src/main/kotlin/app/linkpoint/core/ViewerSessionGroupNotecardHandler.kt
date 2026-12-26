@@ -731,10 +731,12 @@ internal class ViewerSessionGroupNotecardHandler(
                 )
             }
             val basePt = attachmentPt and 0x7F
+            // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
+            // additive form; it masks the point itself.
             val attachDecision = attachmentRlvaGate.canAttachInventoryItem(
                 itemId = item.id,
                 targetId = targetId,
-                attachmentPt = basePt,
+                attachmentPt = attachmentPt,
                 add = add,
             )
             if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
@@ -1261,10 +1263,12 @@ internal class ViewerSessionGroupNotecardHandler(
             val basePt = attachmentPt and 0x7F
             val worldObj = target.obj
             val targetLocalId = target.localId
+            // Raw attachmentPt (not basePt) so the gate can see the explicit 0x80
+            // additive form; it masks the point itself.
             val attachDecision = attachmentRlvaGate.canAttachWorldObject(
                 localId = targetLocalId,
                 worldObj = worldObj,
-                attachmentPt = basePt,
+                attachmentPt = attachmentPt,
                 add = add,
             )
             if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
@@ -1539,18 +1543,11 @@ internal class ViewerSessionGroupNotecardHandler(
     fun expandAttachmentItemIds(itemIds: Set<UUID>): Set<UUID> {
         with(session) {
             if (itemIds.isEmpty()) return emptySet()
-            val out = LinkedHashSet<UUID>(itemIds)
-            val cofId = currentOutfitFolderId() ?: return out
-            for (entry in _inventory.value.items[cofId].orEmpty()) {
-                if (entry.id in itemIds) {
-                    if (entry.assetType == AT_LINK && entry.assetId != null) {
-                        out += entry.assetId
-                    }
-                } else if (entry.assetType == AT_LINK && entry.assetId in itemIds) {
-                    out += entry.id
-                }
+            val cofId = currentOutfitFolderId() ?: return LinkedHashSet(itemIds)
+            val cofLinks = _inventory.value.items[cofId].orEmpty().map { entry ->
+                entry.id to entry.assetId.takeIf { entry.assetType == AT_LINK }
             }
-            return out
+            return expandAttachmentItemIdsWithCofLinks(itemIds, cofLinks)
         }
     }
 
@@ -1607,29 +1604,51 @@ internal class ViewerSessionGroupNotecardHandler(
                     _rlvaVisionSphere.value = rlva.visionSphereState()
                 }
             }
-            if (outcome.cofRemovalItemIds.isNotEmpty() && canMutateCofFromSimulatorLifecycle()) {
-                val cofId = currentOutfitFolderId()
-                if (cofId != null) {
-                    val inv = _inventory.value
-                    val cofLoaded = cofId in inv.loaded
-                    val visited = HashSet<UUID>()
-                    val cofIdsToRemove = LinkedHashSet<UUID>()
-                    for (itemId in outcome.cofRemovalItemIds) {
-                        if (itemId in visited) continue
-                        val expanded = expandAttachmentItemIds(setOf(itemId))
-                        visited.addAll(expanded)
-                        val alreadyRemovedOptimistically = expanded.any {
-                            attachmentStateReconciler.consumeOptimisticCofRemoval(it)
-                        }
-                        if (!alreadyRemovedOptimistically && (!cofLoaded || expanded.any { isItemLinkedInCof(cofId, it) })) {
-                            cofIdsToRemove.addAll(expanded)
-                        }
-                    }
-                    if (cofIdsToRemove.isNotEmpty()) {
-                        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-                            val _ = cofCoordinator.removeLinksMatching(cofId, cofIdsToRemove)
-                        }
-                    }
+            flushDeferredCofRemovals(outcome.cofRemovalItemIds)
+        }
+    }
+
+    fun flushDeferredCofRemovals(additionalItemIds: Set<UUID> = emptySet()) {
+        with(session) {
+            if (additionalItemIds.isNotEmpty()) {
+                attachmentStateReconciler.enqueueDeferredCofRemovals(additionalItemIds)
+            }
+            if (!attachmentStateReconciler.hasPendingDeferredCofRemovals()) return
+            if (!canMutateCofFromSimulatorLifecycle()) return
+            val cofId = currentOutfitFolderId() ?: return
+            val candidateItemIds = attachmentStateReconciler.drainDeferredCofRemovals()
+            if (candidateItemIds.isEmpty()) return
+
+            val inv = _inventory.value
+            val cofLoaded = cofId in inv.loaded
+            val selfLocalId = agentIdBacking?.let { scene.findByFullId(it)?.localId }
+            val wornIds = attachmentStateReconciler.snapshotAttachedItemIds()
+            val visited = HashSet<UUID>()
+            val cofIdsToRemove = LinkedHashSet<UUID>()
+            for (itemId in candidateItemIds) {
+                if (itemId in visited) continue
+                val expanded = expandAttachmentItemIds(setOf(itemId))
+                visited.addAll(expanded)
+                val stillWorn = expanded.any { id ->
+                    id in wornIds ||
+                        (
+                            selfLocalId != null &&
+                                scene.findByAttachItemId(id, ownerLocalId = selfLocalId)?.let { obj ->
+                                    !obj.isTemporaryOnRez && obj.parentId == selfLocalId && obj.attachmentPoint > 0
+                                } == true
+                            )
+                }
+                if (stillWorn) continue
+                val alreadyRemovedOptimistically = expanded.any {
+                    attachmentStateReconciler.consumeOptimisticCofRemoval(it)
+                }
+                if (!alreadyRemovedOptimistically && (!cofLoaded || expanded.any { isItemLinkedInCof(cofId, it) })) {
+                    cofIdsToRemove.addAll(expanded)
+                }
+            }
+            if (cofIdsToRemove.isNotEmpty()) {
+                appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
+                    val _ = cofCoordinator.removeLinksMatching(cofId, cofIdsToRemove)
                 }
             }
         }
@@ -1781,6 +1800,9 @@ internal class ViewerSessionGroupNotecardHandler(
                 expandIds = ::expandAttachmentItemIds,
             )
             applyTransitionReconcileOutcome(transitionOutcome)
+            if (!transitionOutcome.completed) {
+                flushDeferredCofRemovals()
+            }
         }
     }
 

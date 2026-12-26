@@ -24,6 +24,7 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.layout.LpRect
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -50,9 +51,9 @@ import java.util.TimeZone
  * Shared specification for the `1440x900` desktop floater chrome-family Roborazzi matrix and its
  * completeness guardrail in [CatalogVisualSnapshotCompletenessTest].
  *
- * Covers the 12 representative layout packs spanning every `LookResolver.resolveFloaterChrome`
- * branch not already covered by `polished` (`ResponsiveLayoutsVisualSnapshotTest`) and
- * `mac_aqua` (`MacAquaVisualSnapshotTest`).
+ * Covers all 19 canonical layout packs not already covered by `polished`
+ * (`ResponsiveLayoutsVisualSnapshotTest`) and `mac_aqua` (`MacAquaVisualSnapshotTest`), giving
+ * all 21 packs in [CanonicalLayoutPacks.ALL] committed `1440x900` desktop floater golden PNGs.
  */
 object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
     override val suiteClassName: String = "DesktopFloaterChromeMatrixVisualSnapshotTest"
@@ -71,6 +72,12 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "skeuomorph",
         "m3_expressive",
         "rule_rail",
+        "terminal",
+        "pipboy",
+        "metro",
+        "orbital",
+        "compact",
+        "psp_xmb",
     )
 
     override val expectedSnapshotFileNames: List<String> = REPRESENTATIVE_PACK_KEYS.map(::snapshotFileName)
@@ -84,8 +91,8 @@ object DesktopFloaterChromeMatrixVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
 /**
  * Parameterized `1440x900` Roborazzi visual snapshot and layout-invariant matrix covering
- * [DesktopWorkspaceShell] + [DesktopFloatersHost] across all 13 uncovered
- * `LookResolver.resolveFloaterChrome` visual branches.
+ * [DesktopWorkspaceShell] + [DesktopFloatersHost] across all 19 canonical layout packs not
+ * covered by `polished` or `mac_aqua`.
  *
  * Renders a deterministic multi-floater workspace containing:
  * - Active focused floater (`chat`),
@@ -157,9 +164,14 @@ class DesktopFloaterChromeMatrixVisualSnapshotTest {
             LayoutPacks.byKey(key)
         }
         assertEquals(
-            "Expected 13 representative desktop floater chrome packs",
-            13,
+            "Expected 19 canonical desktop floater chrome packs (21 canonical packs minus polished and mac_aqua)",
+            19,
             packs.size,
+        )
+        assertEquals(
+            "All 21 CanonicalLayoutPacks must be covered by DesktopFloaterChromeMatrixVisualSnapshotSpec plus polished and mac_aqua",
+            CanonicalLayoutPacks.CANONICAL_KEYS,
+            (DesktopFloaterChromeMatrixVisualSnapshotSpec.REPRESENTATIVE_PACK_KEYS + listOf("polished", "mac_aqua")).toSet(),
         )
 
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()

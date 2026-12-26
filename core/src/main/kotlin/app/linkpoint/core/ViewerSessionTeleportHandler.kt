@@ -1073,292 +1073,303 @@ internal class ViewerSessionTeleportHandler(
                 selfId = selfId,
                 expandIds = ::expandAttachmentItemIds,
             )
-            var releasedRlvaOnRegionChange = false
-            val (survivingFollowCamIds, survivingPromptObjectIds) = synchronized(sitStateLock) {
-                val survivingObjectIds = collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
-                // Release RLVa restrictions from objects that do not travel with the local avatar
-                // (including unstreamed or culled world objects) before wiping the old region,
-                // preserving worn attachments and (on region crossings) the seated linkset.
-                releasedRlvaOnRegionChange = rlva.retainObjects(survivingObjectIds)
-                val keepPromptIds = if (previous != null) survivingObjectIds else emptySet()
-                val keepFollowCamIds = if (isRegionCrossing) survivingObjectIds else emptySet()
-                scene.clear()
-                _selfAnimationSources.value = emptyList()
-                _selfActiveAnimations.value = emptySet()
-                localOneShotAnimationCoordinator.reset()
-                advanceSimulatorAnimationEpoch()
-                resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
-                keepFollowCamIds to keepPromptIds
-            }
-            resetAppearanceEditingDirty()
-            if (releasedRlvaOnRegionChange) {
-                _rlvaRestrictions.value = rlva.activeRestrictions()
-                _rlvaVisionSphere.value = rlva.visionSphereState()
-            }
-            resetObjectMetadataState(clearKnownNames = false)
-            requestedObjectProps.clear()
-            clearTaskInventoryCaches()
-            heightmap.clear()
-            _terrainVersion.value = heightmap.version
-            clearParcelOverlayState()
-            _nearby.value = emptyList()
-            clearLocalTypingPeers()
-            coarse = null
-            radarPresenceTracker.reset()
-            lastFetchedMediaVersion.clear()
-            mediaFetchJobs.values.forEach { it.cancel() }
-            mediaFetchJobs.clear()
-            mediaFetchCooldownUntil.clear()
-            _waterPrims.value = emptyMap()
-            waterPrimTracker.clear()
-            _parcel.value = null
-            _parcelOverlay.value = ParcelOverlayGrid.EMPTY
-            _parcelMedia.value = null
-            _estateCovenant.value = null
-            _estateAccess.value = EstateAccessState()
-            _estateSettings.value = EstateSettingsState()
-            _telehubState.value = TelehubState()
-            pathfindingHandler.reset()
-            clearLandStatState()
-            _parcelAllowsFly.value = true
-            _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
-            if (isRegionCrossing) {
-                retainFollowCamObjects(survivingFollowCamIds)
-            } else {
-                clearScriptControlState()
-                clearFollowCamState()
-            }
-            _cameraConstraintPlane.value = null
-            mediaImpls.clear()
-            clearMediaFrameQueue()
-            clearGroupSessionReadiness()
-            resetInventoryRepository()
-
-            if (initialPosition != null && initialPosition.size >= 3) {
-                _agentPosition.value = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
-            }
-            AgentUpdateCoordinator.lookAtToYaw(initialLookAt)?.let(::applySessionBodyYaw)
-            agentUpdateCoordinator.clearCameraPose()
-            clearLookAtTargets()
-
-            // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
-            val _ = resetAgentPauseState(rescheduleIfBackgrounded = false)
-            val promoted = children.remove("$ip:$port")
-            promoted?.job?.cancel()
-            val fresh = promoted?.circuit ?: createCircuit(scope, ip, port)
-            val done = CompletableDeferred<Unit>()
-            movementDone = done
-            val entryStartedAt = monotonicClock()
-            drainCircuitJobs().forEach { it.cancel() }
-            val previousLastSentAlwaysRun = lastSentAlwaysRun
-            val previousCircuitCode = currentCircuitCode
-            val previousSeedCapabilityConsumed = seedCapabilityConsumed
-            val previousRegionSizeX = activeRegionSizeX
-            val previousRegionSizeY = activeRegionSizeY
-            activeRegionSizeX = RegionInfo.sanitizeSizeMeters(regionSizeX)
-                ?: promoted?.regionSizeX
-                ?: RegionInfo.DEFAULT_SIZE_METERS
-            activeRegionSizeY = RegionInfo.sanitizeSizeMeters(regionSizeY)
-                ?: promoted?.regionSizeY
-                ?: RegionInfo.DEFAULT_SIZE_METERS
-            circuit = fresh
-            currentCircuitCode = code
-            lastRebindStartedAt = 0L
-            seedCapabilityConsumed = false
-            lastSentAlwaysRun = false
-            if (promoted == null) fresh.start()
-            // UNDISPATCHED: the flows do not replay, so we must be subscribed before the first packet can arrive.
-            addCircuitJob(
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    fresh.messages.collect { rx ->
-                        if (
-                            _state.value == ConnectionState.RECONNECTING &&
-                            circuit === fresh &&
-                            fresh.lastReceivedOnCurrentSocketAt != 0L
-                        ) {
-                            _state.value = ConnectionState.CONNECTED
-                            errorRecoveryManager?.clearActiveError()
-                            syncAgentPauseOnConnected()
-                            syncSimulatorAlwaysRun()
-                        }
-                        onMessage(rx)
-                    }
-                },
-            )
-            addCircuitJob(
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    fresh.lost.collect {
-                        if (
-                            it == Msg.UseCircuitCode &&
-                            !(lastTeleportRequest != null && teleportRetriesLeft > 0) &&
-                            _state.value != ConnectionState.RECONNECTING &&
-                            lastRebindStartedAt == 0L
-                        ) {
-                            _notices.tryEmit(
-                                ViewerNotice.Error(
-                                    text = "The simulator did not answer the circuit request",
-                                    typedReason = SessionNoticeReason.CircuitRequestUnanswered,
-                                ),
-                            )
-                        }
-                    }
-                },
-            )
-            addCircuitJob(
-                scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    fresh.pingTimeout.collect { missed ->
-                        if (done.isCompleted && _state.value == ConnectionState.CONNECTED && circuit === fresh) {
-                            errorRecoveryManager?.logTelemetry(
-                                "session",
-                                "PING_TIMEOUT",
-                                "Simulator did not answer $missed consecutive keepalive pings",
-                            )
-                            circuitTimeoutSignal.trySend(fresh)
-                        }
-                    }
-                },
-            )
-            // The region handshake may already have arrived while this simulator was only a neighbour: process it now.
-            promoted?.handshake?.let { onMessage(it, allowMovementRetry = false) }
-            // Snapshot and encode the initial AgentUpdate before sending CompleteAgentMovement so a
-            // fast simulator AgentMovementComplete reply cannot overwrite _agentPosition / bodyYaw
-            // before the arrival position and heading (e.g. from CrossedRegion) are transmitted.
-            val identity = snapshotSessionIdentity() ?: return@withLock
-            val initialSnapshot = currentAgentCameraSnapshot()
-            val initialAgentUpdate = buildAgentUpdate(identity, initialSnapshot, effectiveControlFlags())
-            val entryRootHandle = promoted?.handle ?: _region.value?.handle ?: 0L
-            val initialChildUpdates =
-                if (children.isNotEmpty()) {
-                    children.values.map { child -> child to buildChildAgentUpdate(identity, initialSnapshot, child, entryRootHandle) }
-                } else {
-                    emptyList()
-                }
-            // Send initial child updates before CompleteAgentMovement so a fast simulator
-            // AgentMovementComplete reply cannot trigger a newer child sendAgentUpdate() that
-            // overtakes the arrival initialChildUpdates on neighbor circuits.
-            for ((child, childUpdate) in initialChildUpdates) {
-                child.circuit.send(childUpdate)
-            }
-            if (promoted == null) fresh.send(Messages.useCircuitCode(code, identity.sessionId, identity.agentId))
-            fresh.send(Messages.completeAgentMovement(identity.agentId, identity.sessionId, code))
-            fresh.send(initialAgentUpdate)
-            agentUpdateCoordinator.recordSent(initialSnapshot)
-            syncSimulatorAlwaysRun()
-            val movementRetryDispatcher = currentCoroutineContext()[ContinuationInterceptor] ?: EmptyCoroutineContext
-            val movementRetryJob = if (movementRetryIntervalMs > 0L) {
-                scope.launch(movementRetryDispatcher) {
-                    while (isActive && !done.isCompleted) {
-                        delay(movementRetryIntervalMs)
-                        if (!done.isCompleted && circuit === fresh && !tearingDown) {
-                            val retryIdentity = snapshotSessionIdentity() ?: break
-                            fresh.send(Messages.completeAgentMovement(retryIdentity.agentId, retryIdentity.sessionId, code))
-                        }
-                    }
-                }
-            } else {
-                null
-            }
+            var attachmentTransitionScheduled = false
             try {
-                // If the destination already sent RegionHandshake we have entered it;
-                // a busy region (welcome areas) may take longer than the shortened
-                // arrival budget to finish movement. Extend once to the full
-                // handshake budget instead of timing out and re-sending the teleport
-                // into a region we are already in (which earns blocked_tport).
-                var deadline = monotonicClock() + timeoutMs
-                var extendedForHandshake = false
-                while (true) {
-                    val remaining = deadline - monotonicClock()
-                    try {
-                        withTimeout(remaining.coerceAtLeast(0L)) { done.await() }
-                        break
-                    } catch (e: TimeoutCancellationException) {
-                        if (!extendedForHandshake && lastRegionHandshakeAt >= entryStartedAt) {
-                            extendedForHandshake = true
-                            deadline = monotonicClock() + handshakeTimeoutMs
-                        } else {
-                            throw e
+                var releasedRlvaOnRegionChange = false
+                val (survivingFollowCamIds, survivingPromptObjectIds) = synchronized(sitStateLock) {
+                    val survivingObjectIds = collectSurvivingRegionObjectIds(includeSeatedLinkset = isRegionCrossing)
+                    // Release RLVa restrictions from objects that do not travel with the local avatar
+                    // (including unstreamed or culled world objects) before wiping the old region,
+                    // preserving worn attachments and (on region crossings) the seated linkset.
+                    releasedRlvaOnRegionChange = rlva.retainObjects(survivingObjectIds)
+                    val keepPromptIds = if (previous != null) survivingObjectIds else emptySet()
+                    val keepFollowCamIds = if (isRegionCrossing) survivingObjectIds else emptySet()
+                    scene.clear()
+                    _selfAnimationSources.value = emptyList()
+                    _selfActiveAnimations.value = emptySet()
+                    localOneShotAnimationCoordinator.reset()
+                    advanceSimulatorAnimationEpoch()
+                    resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
+                    keepFollowCamIds to keepPromptIds
+                }
+                resetAppearanceEditingDirty()
+                if (releasedRlvaOnRegionChange) {
+                    _rlvaRestrictions.value = rlva.activeRestrictions()
+                    _rlvaVisionSphere.value = rlva.visionSphereState()
+                }
+                resetObjectMetadataState(clearKnownNames = false)
+                requestedObjectProps.clear()
+                clearTaskInventoryCaches()
+                heightmap.clear()
+                _terrainVersion.value = heightmap.version
+                clearParcelOverlayState()
+                _nearby.value = emptyList()
+                clearLocalTypingPeers()
+                coarse = null
+                radarPresenceTracker.reset()
+                lastFetchedMediaVersion.clear()
+                mediaFetchJobs.values.forEach { it.cancel() }
+                mediaFetchJobs.clear()
+                mediaFetchCooldownUntil.clear()
+                _waterPrims.value = emptyMap()
+                waterPrimTracker.clear()
+                _parcel.value = null
+                _parcelOverlay.value = ParcelOverlayGrid.EMPTY
+                _parcelMedia.value = null
+                _estateCovenant.value = null
+                _estateAccess.value = EstateAccessState()
+                _estateSettings.value = EstateSettingsState()
+                _telehubState.value = TelehubState()
+                pathfindingHandler.reset()
+                clearLandStatState()
+                _parcelAllowsFly.value = true
+                _mediaPlayback.value = MediaPlayback() // the old parcel's stream must not follow us
+                if (isRegionCrossing) {
+                    retainFollowCamObjects(survivingFollowCamIds)
+                } else {
+                    clearScriptControlState()
+                    clearFollowCamState()
+                }
+                _cameraConstraintPlane.value = null
+                mediaImpls.clear()
+                clearMediaFrameQueue()
+                clearGroupSessionReadiness()
+                resetInventoryRepository()
+
+                if (initialPosition != null && initialPosition.size >= 3) {
+                    _agentPosition.value = Vec3(initialPosition[0], initialPosition[1], initialPosition[2])
+                }
+                AgentUpdateCoordinator.lookAtToYaw(initialLookAt)?.let(::applySessionBodyYaw)
+                agentUpdateCoordinator.clearCameraPose()
+                clearLookAtTargets()
+
+                // A neighbour we already hold a circuit to is promoted: it has seen UseCircuitCode, so only the movement completes.
+                val _ = resetAgentPauseState(rescheduleIfBackgrounded = false)
+                val promoted = children.remove("$ip:$port")
+                promoted?.job?.cancel()
+                val fresh = promoted?.circuit ?: createCircuit(scope, ip, port)
+                val done = CompletableDeferred<Unit>()
+                movementDone = done
+                val entryStartedAt = monotonicClock()
+                drainCircuitJobs().forEach { it.cancel() }
+                val previousLastSentAlwaysRun = lastSentAlwaysRun
+                val previousCircuitCode = currentCircuitCode
+                val previousSeedCapabilityConsumed = seedCapabilityConsumed
+                val previousRegionSizeX = activeRegionSizeX
+                val previousRegionSizeY = activeRegionSizeY
+                activeRegionSizeX = RegionInfo.sanitizeSizeMeters(regionSizeX)
+                    ?: promoted?.regionSizeX
+                    ?: RegionInfo.DEFAULT_SIZE_METERS
+                activeRegionSizeY = RegionInfo.sanitizeSizeMeters(regionSizeY)
+                    ?: promoted?.regionSizeY
+                    ?: RegionInfo.DEFAULT_SIZE_METERS
+                circuit = fresh
+                currentCircuitCode = code
+                lastRebindStartedAt = 0L
+                seedCapabilityConsumed = false
+                lastSentAlwaysRun = false
+                if (promoted == null) fresh.start()
+                // UNDISPATCHED: the flows do not replay, so we must be subscribed before the first packet can arrive.
+                addCircuitJob(
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        fresh.messages.collect { rx ->
+                            if (
+                                _state.value == ConnectionState.RECONNECTING &&
+                                circuit === fresh &&
+                                fresh.lastReceivedOnCurrentSocketAt != 0L
+                            ) {
+                                _state.value = ConnectionState.CONNECTED
+                                errorRecoveryManager?.clearActiveError()
+                                syncAgentPauseOnConnected()
+                                syncSimulatorAlwaysRun()
+                                flushDeferredCofRemovals()
+                            }
+                            onMessage(rx)
+                        }
+                    },
+                )
+                addCircuitJob(
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        fresh.lost.collect {
+                            if (
+                                it == Msg.UseCircuitCode &&
+                                !(lastTeleportRequest != null && teleportRetriesLeft > 0) &&
+                                _state.value != ConnectionState.RECONNECTING &&
+                                lastRebindStartedAt == 0L
+                            ) {
+                                _notices.tryEmit(
+                                    ViewerNotice.Error(
+                                        text = "The simulator did not answer the circuit request",
+                                        typedReason = SessionNoticeReason.CircuitRequestUnanswered,
+                                    ),
+                                )
+                            }
+                        }
+                    },
+                )
+                addCircuitJob(
+                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                        fresh.pingTimeout.collect { missed ->
+                            if (done.isCompleted && _state.value == ConnectionState.CONNECTED && circuit === fresh) {
+                                errorRecoveryManager?.logTelemetry(
+                                    "session",
+                                    "PING_TIMEOUT",
+                                    "Simulator did not answer $missed consecutive keepalive pings",
+                                )
+                                circuitTimeoutSignal.trySend(fresh)
+                            }
+                        }
+                    },
+                )
+                // The region handshake may already have arrived while this simulator was only a neighbour: process it now.
+                promoted?.handshake?.let { onMessage(it, allowMovementRetry = false) }
+                // Snapshot and encode the initial AgentUpdate before sending CompleteAgentMovement so a
+                // fast simulator AgentMovementComplete reply cannot overwrite _agentPosition / bodyYaw
+                // before the arrival position and heading (e.g. from CrossedRegion) are transmitted.
+                val identity = snapshotSessionIdentity() ?: return@withLock
+                val initialSnapshot = currentAgentCameraSnapshot()
+                val initialAgentUpdate = buildAgentUpdate(identity, initialSnapshot, effectiveControlFlags())
+                val entryRootHandle = promoted?.handle ?: _region.value?.handle ?: 0L
+                val initialChildUpdates =
+                    if (children.isNotEmpty()) {
+                        children.values.map { child -> child to buildChildAgentUpdate(identity, initialSnapshot, child, entryRootHandle) }
+                    } else {
+                        emptyList()
+                    }
+                // Send initial child updates before CompleteAgentMovement so a fast simulator
+                // AgentMovementComplete reply cannot trigger a newer child sendAgentUpdate() that
+                // overtakes the arrival initialChildUpdates on neighbor circuits.
+                for ((child, childUpdate) in initialChildUpdates) {
+                    child.circuit.send(childUpdate)
+                }
+                if (promoted == null) fresh.send(Messages.useCircuitCode(code, identity.sessionId, identity.agentId))
+                fresh.send(Messages.completeAgentMovement(identity.agentId, identity.sessionId, code))
+                fresh.send(initialAgentUpdate)
+                agentUpdateCoordinator.recordSent(initialSnapshot)
+                syncSimulatorAlwaysRun()
+                val movementRetryDispatcher = currentCoroutineContext()[ContinuationInterceptor] ?: EmptyCoroutineContext
+                val movementRetryJob = if (movementRetryIntervalMs > 0L) {
+                    scope.launch(movementRetryDispatcher) {
+                        while (isActive && !done.isCompleted) {
+                            delay(movementRetryIntervalMs)
+                            if (!done.isCompleted && circuit === fresh && !tearingDown) {
+                                val retryIdentity = snapshotSessionIdentity() ?: break
+                                fresh.send(Messages.completeAgentMovement(retryIdentity.agentId, retryIdentity.sessionId, code))
+                            }
                         }
                     }
+                } else {
+                    null
                 }
-            } catch (e: TimeoutCancellationException) {
-                fresh.close()
-                drainCircuitJobs().forEach { it.cancel() }
-                if (movementDone === done) movementDone = null
-                // Go back to listening to the old simulator, if there was one.
-                activeRegionSizeX = previousRegionSizeX
-                activeRegionSizeY = previousRegionSizeY
-                restorePreviousCircuit(
-                    previous = previous,
-                    previousLastSentAlwaysRun = previousLastSentAlwaysRun,
-                    previousCircuitCode = previousCircuitCode,
-                    previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
-                )
-                throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
-            } catch (ce: CancellationException) {
-                withContext(NonCancellable) {
-                    drainCircuitJobs().forEach { it.cancel() }
+                try {
+                    // If the destination already sent RegionHandshake we have entered it;
+                    // a busy region (welcome areas) may take longer than the shortened
+                    // arrival budget to finish movement. Extend once to the full
+                    // handshake budget instead of timing out and re-sending the teleport
+                    // into a region we are already in (which earns blocked_tport).
+                    var deadline = monotonicClock() + timeoutMs
+                    var extendedForHandshake = false
+                    while (true) {
+                        val remaining = deadline - monotonicClock()
+                        try {
+                            withTimeout(remaining.coerceAtLeast(0L)) { done.await() }
+                            break
+                        } catch (e: TimeoutCancellationException) {
+                            if (!extendedForHandshake && lastRegionHandshakeAt >= entryStartedAt) {
+                                extendedForHandshake = true
+                                deadline = monotonicClock() + handshakeTimeoutMs
+                            } else {
+                                throw e
+                            }
+                        }
+                    }
+                } catch (e: TimeoutCancellationException) {
                     fresh.close()
+                    drainCircuitJobs().forEach { it.cancel() }
                     if (movementDone === done) movementDone = null
-                    val shouldRestorePrevious = restorePreviousOnCancel &&
-                        previous != null &&
+                    // Go back to listening to the old simulator, if there was one.
+                    activeRegionSizeX = previousRegionSizeX
+                    activeRegionSizeY = previousRegionSizeY
+                    val _ = attachmentStateReconciler.abortRegionTransition(attachmentTransitionEpoch)
+                    restorePreviousCircuit(
+                        previous = previous,
+                        previousLastSentAlwaysRun = previousLastSentAlwaysRun,
+                        previousCircuitCode = previousCircuitCode,
+                        previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
+                    )
+                    throw java.io.IOException("The simulator did not complete the handshake in ${timeoutMs / 1000.0} seconds".replace(".0 ", " "))
+                } catch (ce: CancellationException) {
+                    withContext(NonCancellable) {
+                        drainCircuitJobs().forEach { it.cancel() }
+                        fresh.close()
+                        if (movementDone === done) movementDone = null
+                        val _ = attachmentStateReconciler.abortRegionTransition(attachmentTransitionEpoch)
+                        val shouldRestorePrevious = restorePreviousOnCancel &&
+                            previous != null &&
+                            !tearingDown &&
+                            _state.value != ConnectionState.DISCONNECTED &&
+                            _state.value != ConnectionState.LOGGING_OUT
+                        if (shouldRestorePrevious) {
+                            activeRegionSizeX = previousRegionSizeX
+                            activeRegionSizeY = previousRegionSizeY
+                            restorePreviousCircuit(
+                                previous = previous,
+                                previousLastSentAlwaysRun = previousLastSentAlwaysRun,
+                                previousCircuitCode = previousCircuitCode,
+                                previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
+                            )
+                        } else {
+                            previous?.close(sendCloseCircuit = true)
+                            if (circuit === fresh) circuit = null
+                        }
+                    }
+                    throw ce
+                } finally {
+                    movementRetryJob?.cancel()
+                }
+                withContext(NonCancellable) {
+                    previous?.close(sendCloseCircuit = true)
+                    if (previous != null) {
+                        pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
+                    }
+                    teleportAskedAt = 0
+                    arrivedAt = monotonicClock()
+                    attachmentTransitionScheduled = true
+                    scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
+                    val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
+                    // Ensure arrival child updates queued above transmit before tearing down departed child circuits.
+                    val stalledChildren = mutableSetOf<Circuit>()
+                    for ((child, _) in initialChildUpdates) {
+                        if (!child.circuit.awaitSendQueueDrain(childCircuitFlushTimeoutMs)) {
+                            stalledChildren += child.circuit
+                        }
+                    }
+                    // The grid announces the new neighbours (including the region we just left) once we are in.
+                    closeChildren(skipCloseCircuitFor = stalledChildren)
+                    processPendingChildren()
+                    if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
+                        requestMuteListFromServer()
+                    }
+                    if (_state.value == ConnectionState.CONNECTED && !wornWearablesStore.isSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
+                        circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
+                    }
+                    _capabilities.value = emptyMap()
+                    _capabilitiesSettled.value = false
+                    _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
+                    val canStartCaps = startCapabilities &&
                         !tearingDown &&
                         _state.value != ConnectionState.DISCONNECTED &&
                         _state.value != ConnectionState.LOGGING_OUT
-                    if (shouldRestorePrevious) {
-                        activeRegionSizeX = previousRegionSizeX
-                        activeRegionSizeY = previousRegionSizeY
-                        restorePreviousCircuit(
-                            previous = previous,
-                            previousLastSentAlwaysRun = previousLastSentAlwaysRun,
-                            previousCircuitCode = previousCircuitCode,
-                            previousSeedCapabilityConsumed = previousSeedCapabilityConsumed,
-                        )
-                    } else {
-                        previous?.close(sendCloseCircuit = true)
-                        if (circuit === fresh) circuit = null
+                    if (canStartCaps) {
+                        startCaps(seedCapability)
                     }
                 }
-                throw ce
+                currentCoroutineContext().ensureActive()
             } finally {
-                movementRetryJob?.cancel()
-            }
-            withContext(NonCancellable) {
-                previous?.close(sendCloseCircuit = true)
-                if (previous != null) {
-                    pruneDepartedRegionScriptPrompts(survivingPromptObjectIds)
-                }
-                teleportAskedAt = 0
-                arrivedAt = monotonicClock()
-                scheduleRegionTransitionAttachmentReconcile(attachmentTransitionEpoch)
-                val _ = resetAgentPauseState(rescheduleIfBackgrounded = true)
-                // Ensure arrival child updates queued above transmit before tearing down departed child circuits.
-                val stalledChildren = mutableSetOf<Circuit>()
-                for ((child, _) in initialChildUpdates) {
-                    if (!child.circuit.awaitSendQueueDrain(childCircuitFlushTimeoutMs)) {
-                        stalledChildren += child.circuit
-                    }
-                }
-                // The grid announces the new neighbours (including the region we just left) once we are in.
-                closeChildren(skipCloseCircuitFor = stalledChildren)
-                processPendingChildren()
-                if (_state.value == ConnectionState.CONNECTED && !muteListSyncedFromServer) {
-                    requestMuteListFromServer()
-                }
-                if (_state.value == ConnectionState.CONNECTED && !wornWearablesStore.isSyncedFromServer && wearablesRequestSent.compareAndSet(false, true)) {
-                    circuit?.send(Messages.agentWearablesRequest(agentId, sessionId))
-                }
-                _capabilities.value = emptyMap()
-                _capabilitiesSettled.value = false
-                _gridCapabilityProfile.value = capabilitySeparator.clearActiveCapabilities()
-                val canStartCaps = startCapabilities &&
-                    !tearingDown &&
-                    _state.value != ConnectionState.DISCONNECTED &&
-                    _state.value != ConnectionState.LOGGING_OUT
-                if (canStartCaps) {
-                    startCaps(seedCapability)
+                if (!attachmentTransitionScheduled) {
+                    val _ = attachmentStateReconciler.abortRegionTransition(attachmentTransitionEpoch)
                 }
             }
-            currentCoroutineContext().ensureActive()
         }
     }
 
@@ -1480,6 +1491,7 @@ internal class ViewerSessionTeleportHandler(
                                 errorRecoveryManager?.clearActiveError()
                                 syncAgentPauseOnConnected()
                                 syncSimulatorAlwaysRun()
+                                flushDeferredCofRemovals()
                             }
                             onMessage(rx)
                         }
@@ -1556,6 +1568,7 @@ internal class ViewerSessionTeleportHandler(
                         }
                         if (done) break
                     }
+                    flushDeferredCofRemovals()
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Exception) {

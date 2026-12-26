@@ -141,6 +141,7 @@ fun ProjectedWorldLabelOverlay(
     val arcPillFormat = stringResource(R.string.world_xray_pill_arc)
     val arcPillJellyDollFormat = stringResource(R.string.world_xray_pill_arc_jellydoll)
     val nameplateDistanceTypingFormat = stringResource(R.string.world_nameplate_distance_typing)
+    val budgetOverlayStrings = rememberParcelBudgetOverlayStrings()
 
     val nameplateTitleStyle = remember(typography) {
         typography.labelLarge.copy(
@@ -813,17 +814,15 @@ fun ProjectedWorldLabelOverlay(
                     if (!objectBudgetXRayEnabled) continue
                     val severity = label.budgetSeverity ?: ParcelBudgetSeverity.LOW
                     val metricText = label.budgetMetricLabel ?: label.secondaryText ?: continue
-                    val badgeText = "$metricText · ${severity.shortLabel}"
-                    val titleLayout = if (label.text.isNotEmpty()) {
+                    val badgeText = budgetOverlayStrings.formatBadgeText(metricText, severity)
+                    val titleLayout = budgetOverlayStrings.resolveTitle(label.text).takeIf { it.isNotEmpty() }?.let { titleText ->
                         textMeasurer.measure(
-                            text = AnnotatedString(label.text),
+                            text = AnnotatedString(titleText),
                             style = nameplateSubStyle,
                             overflow = TextOverflow.Ellipsis,
                             maxLines = 1,
                             constraints = Constraints(maxWidth = maxTextWidthPx),
                         )
-                    } else {
-                        null
                     }
                     val badgeLayout = textMeasurer.measure(
                         text = AnnotatedString(badgeText),
@@ -1048,13 +1047,12 @@ fun ProjectedWorldLabelOverlay(
                         }
 
                         is InteractiveOverlayTarget.ObjectBudget -> {
-                            val unnamedLabel = stringResource(R.string.world_parcel_budget_unnamed_object)
-                            val displayName = target.displayName.ifBlank { unnamedLabel }
+                            val displayName = target.displayName.ifBlank { budgetOverlayStrings.unnamedObjectLabel }
                             val budgetCd = stringResource(
                                 R.string.world_parcel_budget_badge_cd,
                                 displayName,
                                 target.metricText,
-                                target.severity.shortLabel,
+                                stringResource(target.severity.labelRes()),
                             )
                             Box(
                                 modifier = Modifier

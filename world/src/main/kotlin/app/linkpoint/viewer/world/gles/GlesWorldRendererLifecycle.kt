@@ -98,6 +98,10 @@ internal fun GlesWorldRenderer.syncAppliedRenderScaleStats(
 }
 
 internal fun GlesWorldRenderer.dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
+    if (isViewportHoverSuppressed()) {
+        clearViewportHover()
+        return
+    }
     viewportPicker.dispatchViewportHover(
         hoverX = hoverX,
         hoverY = hoverY,
@@ -107,11 +111,19 @@ internal fun GlesWorldRenderer.dispatchViewportHover(sv: WorldSurfaceView, hover
         resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
         postToMainThread = { action -> sv.post(action) },
         onHoverTarget = { target ->
+            if (isViewportHoverSuppressed()) {
+                _hoveredWorldTarget.value = null
+                if (attachedSurface === sv) {
+                    sv.clearMouseHoverState(notifyExit = false)
+                }
+                return@dispatchViewportHover
+            }
             _hoveredWorldTarget.value = target
             if (attachedSurface === sv) {
                 sv.applyHoverPointerIcon(target?.isInteractive == true)
             }
         },
+        isHoverSuppressed = { isViewportHoverSuppressed() },
     )
 }
 
@@ -1159,6 +1171,55 @@ internal fun GlesWorldRenderer.drainPendingGpuCacheFlush() {
     while (true) {
         val id = pendingTextureEvictions.poll() ?: break
         val _ = textures?.evictTexture(id)
+    }
+    val evictAllLocalMeshes = pendingLocalMeshEviction.getAndSet(false)
+    val evictedMeshIds = if (pendingMeshEvictions.isEmpty()) {
+        emptySet()
+    } else {
+        HashSet<UUID>().apply {
+            while (true) {
+                val id = pendingMeshEvictions.poll() ?: break
+                val _ = add(id)
+            }
+        }
+    }
+    if (evictAllLocalMeshes || evictedMeshIds.isNotEmpty()) {
+        val evictedStrings = if (evictedMeshIds.isEmpty()) {
+            emptySet()
+        } else {
+            evictedMeshIds.mapTo(HashSet(evictedMeshIds.size)) { it.toString() }
+        }
+        fun matchesEvictedMesh(assetId: UUID): Boolean = (evictAllLocalMeshes && app.linkpoint.core.scene.LocalMeshRegistry.isLocalMeshId(assetId)) || assetId in evictedMeshIds
+        fun matchesEvictedMeshString(assetIdStr: String?): Boolean {
+            if (assetIdStr == null) return false
+            if (assetIdStr in evictedStrings) return true
+            if (!evictAllLocalMeshes) return false
+            val parsed = runCatching { UUID.fromString(assetIdStr) }.getOrNull() ?: return false
+            return app.linkpoint.core.scene.LocalMeshRegistry.isLocalMeshId(parsed)
+        }
+        var anyDrawnRemoved = false
+        val it = drawn.entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            val d = entry.value
+            if (matchesEvictedMeshString(d.meshAssetId)) {
+                ownedDrawnGeometryTracker.onRemove(d)
+                d.destroy()
+                it.remove()
+                dynamicDrawnIndex.remove(entry.key)
+                readyAttachmentsVersion++
+                anyDrawnRemoved = true
+            }
+        }
+        val evictedStatic = meshCache.evictMatching { matchesEvictedMesh(it.assetId) }
+        val evictedRigged = riggedMeshCache.evictMatching { matchesEvictedMesh(it.assetId) }
+        if (anyDrawnRemoved || evictedStatic > 0 || evictedRigged > 0) {
+            val activeBuffers = collectActiveMeshBuffers()
+            val _ = meshCache.sweepPending(activeBuffers) { it.destroy() }
+            val _ = riggedMeshCache.sweepPending(activeBuffers) { it.destroy() }
+            retainedDrawCache.invalidate()
+            forceSync = true
+        }
     }
     val request = pendingGpuCacheFlush.consume() ?: return
     if (request.flushTextures) {

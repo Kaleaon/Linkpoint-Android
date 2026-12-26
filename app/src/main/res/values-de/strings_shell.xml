@@ -788,7 +788,7 @@
     <string name="offline_outbox_status_failed">Fehlgeschlagen</string>
     <string name="offline_outbox_status_pending">Ausstehend</string>
     <string name="offline_outbox_status_syncing">Synchronisierung…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Änderungen in-world stehen im Konflikt zu diesem Bau.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Externe Änderungen in der Welt stehen im Konflikt mit diesem Bau. Bearbeiten Sie das Element oder gleichen Sie es manuell ab.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Upload-Gebühren übersteigen dein genehmigtes L$-Limit. Bearbeite den Eintrag zum Freigeben.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Die Upload-Gebühren (L$%1$d) überschreiten Ihr genehmigtes L$-Limit. Bearbeiten Sie den Eintrag zur Freigabe.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Die vorgemerkte .pfs-Datei konnte nicht gelesen werden.</string>
@@ -1061,7 +1061,7 @@
     </plurals>
     <string name="shell_biometric_launch_failed">Biometrische Eingabeaufforderung kann nicht gestartet werden.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
-    <string name="shell_bug_report_a_sanitized_crash_report_is">Ein bereinigter Crash-Report ist fertig und sendet ihn an den Reporting-Endpunkt, GitHub-Probleme, Downloads oder Details.</string>
+    <string name="shell_bug_report_a_sanitized_crash_report_is">Ein bereinigter Absturzbericht ist bereit. Senden Sie ihn an den Berichts-Endpunkt, GitHub Issues, Downloads oder prüfen Sie die Details.</string>
     <string name="shell_bug_report_all_count">Alle (%1$d)</string>
     <string name="shell_bug_report_attach_scene_summary">Enthält alle Regionsobjekte, Anhänge, Flächen, aktiven Renderfilter, Shader und Mesh-Anomalien.</string>
     <string name="shell_bug_report_attach_scene_title">Vollständigen 3D-Szenenbericht anhängen</string>
@@ -1200,7 +1200,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · Cache %2$d KB</string>
     <string name="shell_bug_report_mobile_shaders_title">Mobile Filament-Shader (.filamat)</string>
     <string name="shell_bug_report_no_3d_assets_matched_the">Keine 3D-Assets passten zum aktiven Filter (%1$s).</string>
-    <string name="shell_bug_report_no_bug_reports_captured_yet">Jeder Absturz, ANR, Shader-Fehler oder Netzwerkausfall wird hier automatisch angezeigt.</string>
+    <string name="shell_bug_report_no_bug_reports_captured_yet">Noch keine Fehlerberichte erfasst. Jeder Absturz, ANR, Shader-Fehler oder Netzwerkausfall erscheint hier automatisch.</string>
     <string name="shell_bug_report_no_region">Keine Region</string>
     <string name="shell_bug_report_none_loaded">keine geladen</string>
     <string name="shell_bug_report_not_now">Nicht jetzt</string>
@@ -1464,6 +1464,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Fenster &amp; Bereiche wechseln</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Fenster &amp; Bereiche rückwärts wechseln</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnose &amp; Statistiken</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Menüleiste fokussieren</string>
     <string name="shell_desktop_shortcut_friends">Freunde</string>
     <string name="shell_desktop_shortcut_group_build_mode">Baumodus</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Desktop-Menü</string>
@@ -1917,12 +1918,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Nicht verfügbar</string>
     <string name="shell_rail_scroll_down">Navigationsleiste nach unten scrollen</string>
     <string name="shell_rail_scroll_up">Navigationsleiste nach oben scrollen</string>
-    <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
-    <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
+    <string name="shell_reconnecting_action_unavailable">Verbindung zum Simulator wird wiederhergestellt. Bitte warten Sie, bis die Verbindung besteht.</string>
+    <string name="shell_reconnecting_simulator_notice">Verbindung zum Simulator wird wiederhergestellt. Simulator-Aktionen pausieren, bis die Verbindung besteht.</string>
     <string name="shell_redo_action">Wiederholen</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Kontomenü (%1$s)</string>
-    <string name="shell_root_an_external_link_requested_an">Ein externer Link verlangte eine In-World-Teleportierung in diese Region und koordinierte sie.</string>
+    <string name="shell_root_an_external_link_requested_an">Ein externer Link hat einen In-World-Teleport zu dieser Region und diesen Koordinaten angefordert. Bestätigen Sie, um jetzt zu teleportieren.</string>
     <string name="shell_root_auto_reply">Auto-Antwort</string>
     <string name="shell_root_by">von %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Unteres Cockpit einklappen</string>

@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.media.CastMediaSource
 import app.linkpoint.viewer.media.CastRouteState
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertTrue
@@ -81,6 +82,49 @@ class CastControlsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("test_strip_play_pause").assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("test_strip_stop").assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("test_strip_disconnect").assertIsDisplayed().performClick()
+        assertTrue(toggleCount == 1)
+        assertTrue(stopCount == 1)
+        assertTrue(disconnectCount == 1)
+    }
+
+    @Test
+    fun activeCastRouteStripRendersInMetroLayoutPackWithAllControlsClickable() {
+        var toggleCount = 0
+        var stopCount = 0
+        var disconnectCount = 0
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.METRO,
+            ) {
+                ActiveCastRouteStrip(
+                    castState = CastRouteState(
+                        isPlayServicesAvailable = true,
+                        isCastAvailable = true,
+                        isConnected = true,
+                        deviceName = "Living Room TV",
+                        activeSource = CastMediaSource.PARCEL_VIDEO,
+                        activeMediaTitle = "Live Concert Stream",
+                        activeMediaSubtitle = "Main Stage",
+                        isRemotePlaying = true,
+                        remoteVolume = 0.65f,
+                    ),
+                    onTogglePlayPause = { toggleCount++ },
+                    onStop = { stopCount++ },
+                    onVolumeChange = {},
+                    onDisconnect = { disconnectCount++ },
+                    testTagPrefix = "metro_strip",
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("metro_strip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("metro_strip_volume").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("metro_strip_play_pause").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("metro_strip_stop").assertIsDisplayed().performClick()
+        val _ = composeRule.onNodeWithTag("metro_strip_disconnect").assertIsDisplayed().performClick()
         assertTrue(toggleCount == 1)
         assertTrue(stopCount == 1)
         assertTrue(disconnectCount == 1)

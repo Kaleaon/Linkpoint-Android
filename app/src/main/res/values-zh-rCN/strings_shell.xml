@@ -758,7 +758,7 @@
     <string name="offline_outbox_status_failed">失败</string>
     <string name="offline_outbox_status_pending">待处理</string>
     <string name="offline_outbox_status_syncing">正在同步…</string>
-    <string name="offline_outbox_sync_error_build_conflict">远程世界内修改与此建筑冲突。</string>
+    <string name="offline_outbox_sync_error_build_conflict">世界内的远程编辑与此建筑发生冲突。请编辑该项目或手动协调。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">上传费用超过已批准的 L$ 上限。请编辑条目以批准。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">上传费用（L$%1$d）超出你批准的 L$ 上限。请编辑队列项以批准。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">无法读取队列中的 .pfs 建筑文件。</string>
@@ -1266,7 +1266,7 @@
     </plurals>
     <string name="shell_bug_report_upload_test_blocked">测试环境中已禁用远程错误报告上传。</string>
     <string name="shell_bug_report_viewer">查看器：%1$s %2$s (%3$s)</string>
-    <string name="shell_bug_report_what_were_you_doing_optional">你刚才在干嘛?</string>
+    <string name="shell_bug_report_what_were_you_doing_optional">您当时正在做什么？（可选）</string>
     <string name="shell_cancel_action">取消</string>
     <string name="shell_chrome_audio_off">音频关</string>
     <string name="shell_chrome_audio_on">音频开</string>
@@ -1408,6 +1408,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">聚焦菜单栏</string>
     <string name="shell_desktop_shortcut_friends">好友</string>
     <string name="shell_desktop_shortcut_group_build_mode">建造模式</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">桌面菜单</string>

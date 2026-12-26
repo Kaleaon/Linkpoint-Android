@@ -142,8 +142,7 @@ object NotificationCodec {
         encodeDefaults = true
     }
 
-    fun encode(state: PersistedNotifications): String =
-        json.encodeToString(state.copy(items = state.items.take(MAX_HISTORY).map(::sanitised)))
+    fun encode(state: PersistedNotifications): String = json.encodeToString(state.copy(items = state.items.take(MAX_HISTORY).map(::sanitised)))
 
     fun decode(raw: String): PersistedNotifications? = if (raw.isBlank()) {
         null

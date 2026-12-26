@@ -98,6 +98,9 @@ class WorldSurfaceView @JvmOverloads constructor(
     /** Supplies whether an active drag/pinch gesture should suppress mouse hover raycasts. */
     var isPointerGestureActiveProvider: (() -> Boolean)? = null
 
+    /** Supplies whether uncaptured mouse hover and scroll events should be suppressed (overlay, PiP, inactive, or 2D HUD edit). */
+    var isViewportPointerSuppressedProvider: (() -> Boolean)? = null
+
     /** Invoked with relative `(dx, dy)` mouse deltas while hardware pointer capture is active. */
     var onCapturedPointerDelta: ((dx: Float, dy: Float) -> Unit)? = null
 
@@ -121,6 +124,13 @@ class WorldSurfaceView @JvmOverloads constructor(
     private val mouseHoverThrottle = MouseHoverThrottle()
     private val capturedPointerProcessor = CapturedPointerEventProcessor()
     private var appliedPointerIconType: Int = PointerIcon.TYPE_ARROW
+
+    /** Currently applied system pointer icon type (`PointerIcon.TYPE_ARROW` or `PointerIcon.TYPE_HAND`). */
+    val currentPointerIconType: Int
+        get() = appliedPointerIconType
+
+    @Volatile
+    private var viewportPointerSuppressed: Boolean = false
 
     @Volatile
     private var isPointerCaptured: Boolean = false
@@ -273,11 +283,35 @@ class WorldSurfaceView @JvmOverloads constructor(
         }
     }
 
+    /** True when uncaptured viewport mouse hover and scroll events are currently suppressed. */
+    fun isViewportPointerSuppressed(): Boolean = viewportPointerSuppressed || isViewportPointerSuppressedProvider?.invoke() == true
+
+    /**
+     * Suppress or re-enable uncaptured mouse hover and scroll routing on this viewport view.
+     * Enabling suppression clears any stale hover throttle and resets the cursor icon on the main thread.
+     */
+    fun setViewportPointerSuppressed(suppressed: Boolean) {
+        viewportPointerSuppressed = suppressed
+        if (suppressed) {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                clearMouseHoverState()
+            } else {
+                val _ = post {
+                    if (viewportPointerSuppressed) {
+                        clearMouseHoverState()
+                    }
+                }
+            }
+        }
+    }
+
     /** Clear any active mouse hover throttle, tooltip, and reset cursor icon to default arrow. */
-    fun clearMouseHoverState() {
+    fun clearMouseHoverState(notifyExit: Boolean = true) {
         mouseHoverThrottle.reset()
         applyHoverPointerIcon(interactive = false)
-        onMouseHoverExit?.invoke()
+        if (notifyExit) {
+            onMouseHoverExit?.invoke()
+        }
     }
 
     override fun onPointerCaptureChange(hasCapture: Boolean) {
@@ -322,6 +356,7 @@ class WorldSurfaceView @JvmOverloads constructor(
         viewHeight: Int,
         captured: Boolean = isPointerCaptured,
         pointerGestureActive: Boolean = isPointerGestureActiveProvider?.invoke() == true,
+        pointerSuppressed: Boolean = isViewportPointerSuppressed(),
     ): Boolean = when (actionMasked) {
         MotionEvent.ACTION_HOVER_EXIT -> {
             clearMouseHoverState()
@@ -331,6 +366,9 @@ class WorldSurfaceView @JvmOverloads constructor(
         MotionEvent.ACTION_HOVER_ENTER, MotionEvent.ACTION_HOVER_MOVE -> {
             if (captured || pointerGestureActive) {
                 mouseHoverThrottle.reset()
+                false
+            } else if (pointerSuppressed) {
+                clearMouseHoverState()
                 false
             } else if (viewWidth <= 0 || viewHeight <= 0) {
                 false
@@ -365,6 +403,7 @@ class WorldSurfaceView @JvmOverloads constructor(
                 actionMasked = event.actionMasked,
                 vscroll = event.getAxisValue(MotionEvent.AXIS_VSCROLL),
                 onMouseScroll = onMouseScroll,
+                suppressed = isViewportPointerSuppressed(),
             )
         ) {
             return true
@@ -698,7 +737,9 @@ fun dispatchViewportMouseScroll(
     actionMasked: Int,
     vscroll: Float,
     onMouseScroll: ((Float) -> Boolean)?,
+    suppressed: Boolean = false,
 ): Boolean {
+    if (suppressed) return false
     val isMouse = (source and InputDevice.SOURCE_MOUSE) == InputDevice.SOURCE_MOUSE ||
         (source and InputDevice.SOURCE_MOUSE_RELATIVE) == InputDevice.SOURCE_MOUSE_RELATIVE
     if (!isMouse || actionMasked != MotionEvent.ACTION_SCROLL) return false

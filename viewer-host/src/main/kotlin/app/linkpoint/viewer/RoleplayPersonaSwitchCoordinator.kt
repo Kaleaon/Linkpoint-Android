@@ -4,8 +4,11 @@ import app.linkpoint.core.chat.OocBracketStyle
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.data.PersonaChatRange
 import app.linkpoint.viewer.data.RoleplayPersona
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.FormattedOutfitActionOutcome
 import app.linkpoint.viewer.ui.LocalChatRange
+import app.linkpoint.viewer.ui.UiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -28,6 +31,45 @@ fun LocalChatRange.toPersonaChatRange(): PersonaChatRange = when (this) {
     LocalChatRange.WHISPER -> PersonaChatRange.WHISPER
 }
 
+/** Typed failure reasons emitted during a [RoleplayPersona] switch for localized formatting. */
+sealed interface PersonaSwitchFailure {
+    data class AoSetNotFound(val label: String) : PersonaSwitchFailure
+    data object TitlerZeroChannel : PersonaSwitchFailure
+    data object TitlerNotConnected : PersonaSwitchFailure
+    data class TitlerCommandFailed(val detail: String? = null) : PersonaSwitchFailure
+    data object OutfitNotConnected : PersonaSwitchFailure
+    data class OutfitEquipFailed(val detail: String? = null) : PersonaSwitchFailure
+
+    fun toUiText(): UiText = when (this) {
+        is AoSetNotFound -> UiText.StringResource(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_AO_NOT_FOUND),
+            label,
+        )
+
+        TitlerZeroChannel -> UiText.StringResource(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_TITLER_ZERO_CHANNEL),
+        )
+
+        TitlerNotConnected -> UiText.StringResource(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_TITLER_NOT_CONNECTED),
+        )
+
+        is TitlerCommandFailed -> detail?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
+            ?: UiText.StringResource(
+                ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_TITLER_FAILED),
+            )
+
+        OutfitNotConnected -> UiText.StringResource(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_OUTFIT_NOT_CONNECTED),
+        )
+
+        is OutfitEquipFailed -> detail?.takeIf { it.isNotBlank() }?.let(UiText::DynamicString)
+            ?: UiText.StringResource(
+                ViewerHostBridge.stringRes(ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_ERROR_OUTFIT_FAILED),
+            )
+    }
+}
+
 /** Structured outcome of switching into a [RoleplayPersona], including any partial failures. */
 data class PersonaSwitchOutcome(
     val persona: RoleplayPersona,
@@ -35,7 +77,7 @@ data class PersonaSwitchOutcome(
     val aoSelected: Boolean,
     val titlerSent: Boolean,
     val outfitEquipped: Boolean,
-    val failures: List<String>,
+    val failures: List<PersonaSwitchFailure>,
 ) {
     val hasPartialFailures: Boolean
         get() = failures.isNotEmpty()
@@ -77,7 +119,7 @@ class RoleplayPersonaSwitchCoordinator(
     fun launchSwitch(persona: RoleplayPersona): Job {
         val nextJob = scope.launch(start = CoroutineStart.LAZY) {
             try {
-                val failures = ArrayList<String>()
+                val failures = ArrayList<PersonaSwitchFailure>()
                 var aoSelected = false
                 var titlerSent = false
                 var outfitEquipped = false
@@ -91,7 +133,7 @@ class RoleplayPersonaSwitchCoordinator(
                         aoSelected = true
                     } else {
                         val label = persona.aoSetName ?: targetAoSetId
-                        val _ = failures.add("AO set \"$label\" not found")
+                        val _ = failures.add(PersonaSwitchFailure.AoSetNotFound(label))
                     }
                 }
 
@@ -99,16 +141,20 @@ class RoleplayPersonaSwitchCoordinator(
                 val titlerCommand = persona.titlerCommand?.trim()?.takeIf { it.isNotEmpty() }
                 if (titlerChannel != null && titlerCommand != null) {
                     if (titlerChannel == 0) {
-                        val _ = failures.add("Titler command must use a non-zero channel")
+                        val _ = failures.add(PersonaSwitchFailure.TitlerZeroChannel)
                     } else if (!isConnected()) {
-                        val _ = failures.add("Not connected to send titler command")
+                        val _ = failures.add(PersonaSwitchFailure.TitlerNotConnected)
                     } else {
                         runCatching {
                             sendTitlerCommand(titlerChannel, titlerCommand)
                             titlerSent = true
                         }.onFailure { err ->
                             if (err is CancellationException) throw err
-                            val _ = failures.add(err.message?.takeIf { it.isNotBlank() } ?: "Titler command failed")
+                            val _ = failures.add(
+                                PersonaSwitchFailure.TitlerCommandFailed(
+                                    detail = err.message?.takeIf { it.isNotBlank() },
+                                ),
+                            )
                         }
                     }
                 }
@@ -117,7 +163,7 @@ class RoleplayPersonaSwitchCoordinator(
                 if (outfitFolderId != null) {
                     coroutineContext.ensureActive()
                     if (!isConnected()) {
-                        val _ = failures.add("Not connected to wear outfit")
+                        val _ = failures.add(PersonaSwitchFailure.OutfitNotConnected)
                     } else {
                         val result = wearOutfitFolder(outfitFolderId, true)
                         coroutineContext.ensureActive()
@@ -125,8 +171,11 @@ class RoleplayPersonaSwitchCoordinator(
                             outfitEquipped = true
                         } else {
                             val formatted = formatOutfitOutcome(result)
-                            val msg = formatted.message.takeIf { it.isNotBlank() } ?: "Failed to wear outfit"
-                            val _ = failures.add(msg)
+                            val _ = failures.add(
+                                PersonaSwitchFailure.OutfitEquipFailed(
+                                    detail = formatted.message.takeIf { it.isNotBlank() },
+                                ),
+                            )
                         }
                     }
                 }

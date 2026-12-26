@@ -818,7 +818,7 @@
     <string name="offline_outbox_status_failed">Error</string>
     <string name="offline_outbox_status_pending">Pendiente</string>
     <string name="offline_outbox_status_syncing">Sincronizando…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Los cambios remotos en el mundo entran en conflicto con esta construcción.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Los cambios remotos en el mundo entraron en conflicto con esta construcción. Edita el elemento o concílialo manualmente.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Las tarifas superan tu límite L$ aprobado. Edita el elemento para aprobar.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Las tarifas de subida (L$%1$d) superan tu límite de L$ aprobado. Edita el elemento en cola para aprobarlo.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">No se pudo leer el archivo .pfs en cola.</string>
@@ -1378,7 +1378,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     </plurals>
     <string name="shell_bug_report_upload_test_blocked">Carga remota de informes de errores desactivada en el entorno de prueba.</string>
     <string name="shell_bug_report_viewer">Visor: %1$s %2$s (%3$s)</string>
-    <string name="shell_bug_report_what_were_you_doing_optional">¿Qué estabas haciendo?</string>
+    <string name="shell_bug_report_what_were_you_doing_optional">¿Qué estabas haciendo? (opcional)</string>
     <string name="shell_cancel_action">Cancelar</string>
     <string name="shell_chrome_audio_off">Audio desactivado</string>
     <string name="shell_chrome_audio_on">Audio activado</string>
@@ -1520,6 +1520,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cambiar ventanas y paneles</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cambiar ventanas y paneles (inverso)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnósticos y estadísticas</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Enfocar barra de menús</string>
     <string name="shell_desktop_shortcut_friends">Amigos</string>
     <string name="shell_desktop_shortcut_group_build_mode">Modo de construcción</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Menú de escritorio</string>
@@ -1872,7 +1873,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_more_a_compact_single_region_opensim">Una caja de arena compacta y única de la lista OpenSim con terreno, objetos, chat local y un inventario de arranque. Los nombres de los residentes y las identidades de inventario se guardan en este dispositivo. Después de comenzar, seleccione Región Local de On-device en la pantalla de inicio. Alojamiento público-internet, scripts y física no están disponibles en esta primera carrera.</string>
     <string name="shell_more_access">Acceso</string>
     <string name="shell_more_add_link">Agregar enlace</string>
-    <string name="shell_more_add_this_login_url_as">Agregue esta URL de inicio de sesión como una cuadrícula personalizada en el Linkpoint que visita, a continuación, utilice el código de invitación como contraseña. Cualquier persona con el código compartido puede elegir un nombre de residente.</string>
+    <string name="shell_more_add_this_login_url_as">Agrega esta URL de inicio de sesión como una cuadrícula personalizada en el Linkpoint visitante y usa el código de invitación como contraseña. Cualquier persona con el código compartido puede elegir un nombre de residente. Usa solo Wi-Fi de confianza; el tráfico no está cifrado.</string>
     <string name="shell_more_add_to_block_list">Añadir a la lista de bloques</string>
     <string name="shell_more_block">Bloque</string>
     <string name="shell_more_block_copy_uuid_cd">Copiar UUID %1$s</string>
@@ -1990,7 +1991,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_redo_action">Rehacer</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Menú de cuenta (%1$s)</string>
-    <string name="shell_root_an_external_link_requested_an">Un enlace externo solicitó un teletransporte en el mundo a esta región y coordenadas.</string>
+    <string name="shell_root_an_external_link_requested_an">Un enlace externo solicitó un teletransporte en el mundo a esta región y coordenadas. Confirma para teletransportarte ahora.</string>
     <string name="shell_root_auto_reply">Respuesta automática</string>
     <string name="shell_root_by">por %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Contraer cabina inferior</string>

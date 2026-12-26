@@ -179,6 +179,55 @@ class ResponsiveModifierOrderContractTest {
     }
 
     @Test
+    fun responsiveScreenContainerPolicyDefaultsResolveWideGridToUnspecified() {
+        val pressMeasure = LayoutPacks.PRESS.look.measure
+        assertEquals(DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH, PanelContentWidthPolicy.READING.defaultMaxWidth)
+        assertEquals(Dp.Unspecified, PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth)
+        assertEquals(Dp.Unspecified, PanelContentWidthPolicy.FULL_WORKSPACE.defaultMaxWidth)
+
+        assertEquals(
+            520.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.READING.defaultMaxWidth,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.READING,
+            ),
+        )
+        assertEquals(
+            760.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.READING.defaultMaxWidth,
+                lookMeasure = null,
+                widthPolicy = PanelContentWidthPolicy.READING,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
+                lookMeasure = null,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.FULL_WORKSPACE.defaultMaxWidth,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+            ),
+        )
+    }
+
+    @Test
     fun placesPanelWidthPolicyAppliesFullWorkspaceAndWideGridOnlyOnWideViewports() {
         assertEquals(
             PanelContentWidthPolicy.FULL_WORKSPACE,
@@ -484,6 +533,112 @@ class ResponsiveModifierOrderContractTest {
             safePaneWidthDp = 840.dp,
         )
         assertEquals(720.dp, foldableStudioWidePane.maxWidth)
+    }
+
+    @Test
+    fun resolveThemedDialogMaxWidthPreservesPhoneMarginAndFullTabletWidthBudget() {
+        // 360dp phone keeps 92% width margin (331.2dp) instead of overflowing to 460dp.
+        val phoneStandard = resolveThemedDialogMaxWidth(
+            windowWidthDp = 360.dp,
+            dialogMaxWidth = 460.dp,
+            widthFraction = 0.92f,
+        )
+        assertEquals(331.2f, phoneStandard.value, 0.01f)
+
+        // 840dp and 1280dp tablets render STANDARD at full 460dp without 8% shrinkage.
+        assertEquals(
+            460.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 840.dp,
+                dialogMaxWidth = 460.dp,
+                widthFraction = 0.92f,
+            ),
+        )
+        assertEquals(
+            460.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 1280.dp,
+                dialogMaxWidth = 460.dp,
+                widthFraction = 0.92f,
+            ),
+        )
+
+        // CREATIVE_STUDIO: 600dp keeps 92% margin (552dp), 840dp uses full 720dp, 1280dp uses full 860dp.
+        val smallTabletStudio = resolveThemedDialogMaxWidth(
+            windowWidthDp = 600.dp,
+            dialogMaxWidth = 720.dp,
+            widthFraction = 0.92f,
+        )
+        assertEquals(552.0f, smallTabletStudio.value, 0.01f)
+        assertEquals(
+            720.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 840.dp,
+                dialogMaxWidth = 720.dp,
+                widthFraction = 0.92f,
+            ),
+        )
+        assertEquals(
+            860.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 1280.dp,
+                dialogMaxWidth = 860.dp,
+                widthFraction = 0.92f,
+            ),
+        )
+
+        // Custom wide editor (LslScriptEditorDialog: maxWidth = 920dp, widthFraction = 0.96f) uses full 920dp on 1280dp.
+        assertEquals(
+            920.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 1280.dp,
+                dialogMaxWidth = 920.dp,
+                widthFraction = 0.96f,
+            ),
+        )
+
+        // Separating foldable safePaneWidthDp is used as available width instead of full windowWidthDp.
+        val foldableNarrowPane = resolveThemedDialogMaxWidth(
+            windowWidthDp = 840.dp,
+            dialogMaxWidth = 352.dp,
+            widthFraction = 0.92f,
+            safePaneWidthDp = 352.dp,
+        )
+        assertEquals(323.84f, foldableNarrowPane.value, 0.01f)
+
+        val foldableBookPane = resolveThemedDialogMaxWidth(
+            windowWidthDp = 1280.dp,
+            dialogMaxWidth = 504.dp,
+            widthFraction = 0.92f,
+            safePaneWidthDp = 504.dp,
+        )
+        assertEquals(463.68f, foldableBookPane.value, 0.01f)
+
+        assertEquals(
+            720.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = 1280.dp,
+                dialogMaxWidth = 720.dp,
+                widthFraction = 0.92f,
+                safePaneWidthDp = 840.dp,
+            ),
+        )
+
+        // Unspecified dialogMaxWidth falls back to fractional available width; invalid available width keeps dialogMaxWidth.
+        val unspecifiedCap = resolveThemedDialogMaxWidth(
+            windowWidthDp = 1000.dp,
+            dialogMaxWidth = Dp.Unspecified,
+            widthFraction = 0.92f,
+        )
+        assertEquals(920.0f, unspecifiedCap.value, 0.01f)
+        assertEquals(
+            460.dp,
+            resolveThemedDialogMaxWidth(
+                windowWidthDp = Dp.Unspecified,
+                dialogMaxWidth = 460.dp,
+                widthFraction = 0.92f,
+            ),
+        )
     }
 
     @Test

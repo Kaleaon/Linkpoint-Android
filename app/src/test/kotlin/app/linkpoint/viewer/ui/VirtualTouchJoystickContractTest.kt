@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import app.linkpoint.viewer.data.JoystickHorizontalMode
@@ -112,6 +113,41 @@ class VirtualTouchJoystickContractTest {
                 size = IntSize.Zero,
             ),
         )
+    }
+
+    @Test
+    fun captureShapeUsesChamferedButtonShapeOnlyUnderCyberpunkAndCircleForSiblings() {
+        val palette = Palettes.ALL.first()
+
+        val cyberpunkLook = LookResolver.resolve(
+            LayoutPacks.CYBERPUNK,
+            buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK),
+            buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK),
+        )
+        assertEquals(
+            "Cyberpunk joystick capture shape must match chamfered look.buttonShape",
+            cyberpunkLook.buttonShape,
+            resolveJoystickCaptureShape(cyberpunkLook),
+        )
+
+        for (siblingPack in listOf(
+            LayoutPacks.STARGATE,
+            LayoutPacks.PIP_BOY,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+        )) {
+            val siblingLook = LookResolver.resolve(
+                siblingPack,
+                buildLinkpointColorScheme(palette, siblingPack),
+                buildLinkpointExtraColors(palette, siblingPack),
+            )
+            assertEquals(
+                "${siblingPack.key} joystick capture shape must remain CircleShape",
+                CircleShape,
+                resolveJoystickCaptureShape(siblingLook),
+            )
+        }
     }
 
     @Test
