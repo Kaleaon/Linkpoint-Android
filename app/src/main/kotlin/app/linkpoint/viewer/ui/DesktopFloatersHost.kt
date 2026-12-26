@@ -452,7 +452,7 @@ internal fun DesktopFloatersHost(
                     }
                     .testTag("desktop_world_base_layer"),
             ) {
-                worldViewport(true, false, toggleZen) {
+                worldViewport(true, layoutState.zen, toggleZen) {
                     host.floatLayoutPanel("chat")
                 }
             }
