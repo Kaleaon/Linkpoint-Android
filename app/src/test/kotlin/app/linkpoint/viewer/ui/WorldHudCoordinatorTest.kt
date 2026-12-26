@@ -2757,6 +2757,198 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun shouldShowHudMacroStripDecouplesLiveContentFromEditModePlaceholder() {
+        // Live macro strip stays hidden when toggled off or when no macros/record mode exist,
+        // even during 2D layout editing.
+        assertFalse(
+            shouldShowHudMacroStrip(
+                zenMode = false,
+                anyOverlayOpen = false,
+                hudLoupeActive = false,
+                hudMacroStripVisible = false,
+                hasMacros = true,
+                recordModeEnabled = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStrip(
+                zenMode = false,
+                anyOverlayOpen = false,
+                hudLoupeActive = false,
+                hudMacroStripVisible = true,
+                hasMacros = false,
+                recordModeEnabled = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+
+        // Placeholder mounts in edit mode when suppression guards allow it.
+        assertTrue(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = false,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = true,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = true,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.LEFT_THUMB,
+            ),
+        )
+        assertFalse(
+            shouldShowHudMacroStripPlaceholder(
+                zenMode = false,
+                imeVisible = false,
+                hud2dEditLayoutMode = true,
+                effectiveOneHandedMode = OneHandedHudMode.OFF,
+                activeToolPresentationMode = WorldToolPresentationMode.DOCKED_VIEWPORT,
+            ),
+        )
+    }
+
+    @Test
+    fun isSecondary2dClusterActiveForLayoutRespectsEditModeEligibilityAndSuppression() {
+        // Inactive secondary clusters stay active during edit mode when eligible.
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                desktopCameraHudEditEligible = true,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.DESKTOP_CAMERA_HUD,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                desktopCameraHudEditEligible = false,
+            ),
+        )
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.MACRO_STRIP,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                imeVisible = false,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.MACRO_STRIP,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                imeVisible = true,
+            ),
+        )
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                voiceCaptionsSupported = true,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                voiceCaptionsSupported = false,
+            ),
+        )
+        assertFalse(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.VOICE_CAPTIONS,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                camControlsExpanded = true,
+                voiceCaptionsSupported = true,
+            ),
+        )
+        assertTrue(
+            isSecondary2dClusterActiveForLayout(
+                clusterId = Hud2dClusterId.HOP_ITINERARY,
+                liveActive = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+            ),
+        )
+
+        // DOCKED_VIEWPORT suppresses all secondary placeholders in edit mode.
+        for (clusterId in listOf(
+            Hud2dClusterId.DESKTOP_CAMERA_HUD,
+            Hud2dClusterId.MACRO_STRIP,
+            Hud2dClusterId.VOICE_CAPTIONS,
+            Hud2dClusterId.HOP_ITINERARY,
+        )) {
+            assertFalse(
+                "Expected $clusterId placeholder suppressed under DOCKED_VIEWPORT",
+                isSecondary2dClusterActiveForLayout(
+                    clusterId = clusterId,
+                    liveActive = false,
+                    hud2dEditLayoutMode = true,
+                    activeToolPresentationMode = WorldToolPresentationMode.DOCKED_VIEWPORT,
+                    desktopCameraHudEditEligible = true,
+                    voiceCaptionsSupported = true,
+                ),
+            )
+            assertFalse(
+                "Expected $clusterId inactive outside edit mode",
+                isSecondary2dClusterActiveForLayout(
+                    clusterId = clusterId,
+                    liveActive = false,
+                    hud2dEditLayoutMode = false,
+                    activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                    desktopCameraHudEditEligible = true,
+                    voiceCaptionsSupported = true,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun resolveDockedBottomCenterBandBottomPaddingElevatesMacroStripAcrossCompactLandscapeAndTrailingDrawer() {
         val hudBottomClearance = 78.dp
 
@@ -4623,6 +4815,96 @@ class WorldHudCoordinatorTest {
             TopCenterBannerKind.CAPTURE_STATUS,
             WorldHudBannerQueue.selectHighestPriority(captureStatusVisible = true),
         )
+    }
+
+    @Test
+    fun solveTopSlotsModelsSingleRowScaledHeightAcrossPhoneViewportsAndScales() {
+        val phoneViewports = listOf(
+            360f to 800f,
+            390f to 844f,
+            430f to 932f,
+        )
+        val scales = listOf(1.0f, 1.25f, 1.40f)
+
+        for ((width, height) in phoneViewports) {
+            for (scale in scales) {
+                assertTrue(
+                    "Phone ${width.toInt()}x${height.toInt()}dp @ ${scale}x must use single-row top essentials",
+                    shouldUseSingleRowTopEssentials(
+                        viewportWidthDp = width.dp,
+                        viewportHeightDp = height.dp,
+                        isTabletViewport = false,
+                        topEssentialsScale = scale,
+                    ),
+                )
+                val expectedChipHeight = computeScaledTouchTargetDp(scale = scale).value
+                val solved = WorldHudSlotLayout.solveTopSlots(
+                    viewportWidthDp = width,
+                    viewportHeightDp = height,
+                    mcpKillSwitchVisible = true,
+                    bannerActive = true,
+                    layoutSettings = HudOverlayLayoutSettings.DEFAULT.copy(topEssentialsScale = scale),
+                    densityProfile = DensityProfile.STANDARD,
+                )
+                val topStart = requireNotNull(solved.topStartBounds)
+                val solvedHudTopClearanceDp = requireNotNull(solved.bannerBounds).top
+                assertEquals(
+                    "Phone ${width.toInt()}x${height.toInt()}dp @ ${scale}x topStartBounds.height must equal single-row scaled height",
+                    expectedChipHeight,
+                    topStart.height,
+                    0.01f,
+                )
+                assertTrue(
+                    "Phone ${width.toInt()}x${height.toInt()}dp @ ${scale}x hudTopClearance (${solvedHudTopClearanceDp}dp) must stay <= 83.2dp",
+                    solvedHudTopClearanceDp <= 83.2f + 0.01f,
+                )
+                assertFalse(
+                    "Phone ${width.toInt()}x${height.toInt()}dp @ ${scale}x topStart must not overlap topEnd",
+                    topStart.overlaps(solved.topEndBounds),
+                )
+            }
+        }
+
+        // Wide tablet at 1.0x scale remains eligible for multi-row flow layout; at 1.40x scale it uses single-row.
+        assertFalse(
+            shouldUseSingleRowTopEssentials(
+                viewportWidthDp = 1280.dp,
+                viewportHeightDp = 800.dp,
+                isTabletViewport = true,
+                topEssentialsScale = 1.0f,
+            ),
+        )
+        assertTrue(
+            shouldUseSingleRowTopEssentials(
+                viewportWidthDp = 1280.dp,
+                viewportHeightDp = 800.dp,
+                isTabletViewport = true,
+                topEssentialsScale = 1.40f,
+            ),
+        )
+
+        // Direct computeTopStartBarSizeDp verification for crowded single-row vs wrapping tablet.
+        val crowdedChips = listOf(84f, 84f, 92f, 96f, 108f, 112f)
+        val (singleRowW, singleRowH) = computeTopStartBarSizeDp(
+            availableWidthDp = 220f,
+            chipWidthsDp = crowdedChips,
+            chipHeightDp = 67.2f,
+            spacingDp = 8.4f,
+            isTabletViewport = false,
+            singleRow = true,
+        )
+        assertEquals(220f, singleRowW, 0.01f)
+        assertEquals(67.2f, singleRowH, 0.01f)
+
+        val (_, wrappedH) = computeTopStartBarSizeDp(
+            availableWidthDp = 220f,
+            chipWidthsDp = crowdedChips,
+            chipHeightDp = 48f,
+            spacingDp = 6f,
+            isTabletViewport = true,
+            singleRow = false,
+        )
+        assertTrue("Multi-row tablet flow calculation should wrap beyond 48dp (actual=$wrappedH)", wrappedH > 48f)
     }
 
     @Test

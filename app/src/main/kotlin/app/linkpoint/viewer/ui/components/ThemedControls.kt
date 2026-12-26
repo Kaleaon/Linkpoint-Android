@@ -3504,6 +3504,7 @@ internal fun resolveThemedSurfaceStyle(
     shadowElevation: Dp? = null,
     allowSurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
 ): ThemedSurfaceStyle {
     val resolvedShape = shape ?: when (role) {
         ThemedSurfaceRole.CARD -> look.cardShape
@@ -3511,13 +3512,15 @@ internal fun resolveThemedSurfaceStyle(
         ThemedSurfaceRole.BADGE -> look.badgeShape
         ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.panelShape
     }
-    val resolvedContainer = containerColor ?: when (role) {
-        ThemedSurfaceRole.CARD -> look.cardSurface
-        ThemedSurfaceRole.TILE -> look.tileSurface
-        ThemedSurfaceRole.BADGE -> look.sectionSurface
-        ThemedSurfaceRole.PANEL -> look.panelSurface
-        ThemedSurfaceRole.VIEWPORT_OVERLAY -> look.viewportOverlaySurface
-    }
+    val resolvedContainer = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = colorScheme,
+        role = role,
+        containerColor = containerColor,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+    )
+    val usesDefaultCardSurface = role == ThemedSurfaceRole.CARD &&
+        (containerColor == null || resolvedContainer != containerColor)
     val contrastBg = when {
         resolvedContainer == Color.Transparent -> colorScheme.surface
         resolvedContainer.alpha < 1f -> resolvedContainer.compositeOver(colorScheme.surface)
@@ -3529,7 +3532,7 @@ internal fun resolveThemedSurfaceStyle(
         ColorContrast.bestOnGlossedColor(
             base = contrastBg,
             highlight = glossHighlight,
-            preferred = if (containerColor == null && role == ThemedSurfaceRole.CARD) {
+            preferred = if (usesDefaultCardSurface) {
                 look.cardContentColor
             } else {
                 colorScheme.onSurface
@@ -3537,7 +3540,7 @@ internal fun resolveThemedSurfaceStyle(
             alternate = colorScheme.onBackground,
             minRatio = ColorContrast.WCAG_AA_TEXT,
         )
-    } else if (containerColor == null && role == ThemedSurfaceRole.CARD) {
+    } else if (usesDefaultCardSurface) {
         look.cardContentColor
     } else {
         ColorContrast.ensureMinContrast(
@@ -3584,7 +3587,7 @@ internal fun resolveThemedSurfaceStyle(
         }
     }
     val resolvedBorder = effectiveBorder ?: if (useDefaultBorder) defaultBorder else null
-    val resolvedTonalElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+    val resolvedTonalElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
         tonalElevation ?: elevation ?: when (role) {
@@ -3603,7 +3606,7 @@ internal fun resolveThemedSurfaceStyle(
             ThemedSurfaceRole.BADGE -> 0.dp
         }
     }
-    val resolvedShadowElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+    val resolvedShadowElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
         shadowElevation ?: elevation ?: when (role) {
@@ -3645,7 +3648,7 @@ internal fun resolveThemedSurfaceTonalElevation(
     useShaderBackdrop: Boolean = false,
 ): Dp = when {
     useShaderBackdrop -> 0.dp
-    look.shadowPolicy == ShadowPolicy.NONE -> 0.dp
+    look.overlayShadowPolicy == ShadowPolicy.NONE -> 0.dp
     else -> tonalElevation ?: styleElevation
 }
 
@@ -3656,7 +3659,7 @@ internal fun resolveThemedSurfaceShadowElevation(
     useShaderBackdrop: Boolean = false,
 ): Dp = when {
     useShaderBackdrop -> 0.dp
-    look.shadowPolicy == ShadowPolicy.NONE -> 0.dp
+    look.overlayShadowPolicy == ShadowPolicy.NONE -> 0.dp
     else -> shadowElevation ?: styleElevation
 }
 
@@ -3881,12 +3884,18 @@ internal fun FrostedSurfaceContentTheme(
     val needsColorSchemeOverride =
         frostedSpec.onSurface != colorScheme.onSurface ||
             frostedSpec.onSurfaceVariant != colorScheme.onSurfaceVariant ||
-            frostedSpec.primary != colorScheme.primary
+            frostedSpec.primary != colorScheme.primary ||
+            frostedSpec.secondary != colorScheme.secondary ||
+            frostedSpec.tertiary != colorScheme.tertiary ||
+            frostedSpec.error != colorScheme.error
     val needsLookOverride = calibratedLook != look
 
     if (needsColorSchemeOverride) {
         val calibratedColorScheme = colorScheme.copy(
             primary = frostedSpec.primary,
+            secondary = frostedSpec.secondary,
+            tertiary = frostedSpec.tertiary,
+            error = frostedSpec.error,
             onSurface = frostedSpec.onSurface,
             onSurfaceVariant = frostedSpec.onSurfaceVariant,
         )
@@ -4025,6 +4034,7 @@ fun ThemedSurface(
     allowSurfaceTreatment: Boolean = true,
     bevelRaised: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
     enabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
@@ -4051,6 +4061,7 @@ fun ThemedSurface(
         allowSurfaceTreatment = effectiveSurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
     )
     val cornerGeometry = resolveThemedSurfaceCornerGeometry(
         shape = style.shape,
@@ -4224,6 +4235,7 @@ fun ThemedSurface(
     interactionSource: MutableInteractionSource? = null,
     playInteractionSound: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     ThemedClickableSurface(
@@ -4243,6 +4255,7 @@ fun ThemedSurface(
         interactionSource = interactionSource,
         playInteractionSound = playInteractionSound,
         allowRuleBorderRouting = allowRuleBorderRouting,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         content = content,
     )
 }
@@ -4479,6 +4492,7 @@ fun ThemedCard(
     contentPadding: PaddingValues? = null,
     playInteractionSound: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -4488,7 +4502,13 @@ fun ThemedCard(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
     val resolvedShape = shape ?: look.cardShape
-    val resolvedContainer = containerColor ?: look.cardSurface
+    val resolvedContainer = resolveThemedSurfaceContainerColor(
+        look = look,
+        colorScheme = cs,
+        role = ThemedSurfaceRole.CARD,
+        containerColor = containerColor,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+    )
     val resolvedContentPadding = resolveThemedCardContentPadding(look, contentPadding, resolvedContainer)
     val surfacePolicy = resolveThemedCardSurfacePolicy(
         look = look,
@@ -4502,6 +4522,7 @@ fun ThemedCard(
         shadowElevation = shadowElevation,
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
     )
     val becomesFrostedHost = look.surfaceTreatment == SurfaceTreatment.FROSTED &&
         surfacePolicy.useShaderBackdrop &&
@@ -4955,7 +4976,11 @@ fun ThemedFilledTonalIconButton(
     } else {
         resolveThemedFilledTonalIconButtonColors(look, cs, stateTokens)
     }
-    val bevelPolarity = rememberRetroBevelPolarity(look, resolvedInteractionSource)
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = resolvedInteractionSource,
+        selectedOrChecked = active,
+    )
     val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
     val useFrostedGlass = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
     val baseContainer = if (enabled) resolvedColors.containerColor else resolvedColors.disabledContainerColor
@@ -5281,6 +5306,7 @@ internal fun Modifier.themedDropdownSurfaceTreatment(
         cornerRadii = asymmetricCornerRadii,
         includePipBoyBrackets = style.showCrtBrackets,
         includeCyberpunkCornerTicks = true,
+        highContrast = look.highContrast,
     )
     return this.then(decorated)
 }
@@ -5654,16 +5680,24 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
             dpadCaptureCoordinator = dpadCaptureCoordinator,
             onDismiss = handleDismissRequest,
         ) {
-            Column(
-                modifier = Modifier.popupOverlayPreviewKeyEvent(
-                    softKeyRegistry = softKeyRegistry,
-                    focusedView = popupView,
-                    dpadCaptureCoordinator = dpadCaptureCoordinator,
-                    canDismiss = true,
-                    onDismiss = handleDismissRequest,
-                ),
+            FrostedBackdropScope(
+                active = surfacePolicy.useShaderBackdrop && look.surfaceTreatment == SurfaceTreatment.FROSTED,
+                containerTint = containerColor,
+                rawContentColor = cs.onSurface,
+                glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             ) {
-                content()
+                Column(
+                    modifier = Modifier.popupOverlayPreviewKeyEvent(
+                        softKeyRegistry = softKeyRegistry,
+                        focusedView = popupView,
+                        dpadCaptureCoordinator = dpadCaptureCoordinator,
+                        canDismiss = true,
+                        onDismiss = handleDismissRequest,
+                    ),
+                ) {
+                    content()
+                }
             }
         }
     }
@@ -5775,6 +5809,7 @@ fun ThemedClickableSurface(
     playInteractionSound: Boolean = true,
     applySurfaceTreatment: Boolean = true,
     allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -5801,6 +5836,7 @@ fun ThemedClickableSurface(
         allowSurfaceTreatment = applySurfaceTreatment,
         allowRuleBorderRouting = allowRuleBorderRouting,
         inFrostedHost = inFrostedHost,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
     )
     val ruleStyle = resolveThemedSurfaceRuleStyle(
         look = look,

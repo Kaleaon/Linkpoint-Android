@@ -308,6 +308,15 @@ class UiSemanticTokenGuardrailTest {
     )
     private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
     private val fixedHeightModifierRegex = Regex("""\.height\s*\(\s*(?!IntrinsicSize\.)[^)]+\)""")
+    private val hairlineFixedHeightModifierRegex = Regex("""^\.height\s*\(\s*[0-4](?:\.0+)?\.dp\s*\)$""")
+    private val spacerFixedHeightLineRegex = Regex("""\bSpacer\s*\([^)]*\.height\s*\(""")
+    private val fixedSizeTextContainerHeaderRegex = Regex(
+        """\b(?:Box|ThemedSurface|Surface|ThemedClickableSurface)\s*\(""",
+    )
+    private val literalFixedSizeModifierRegex = Regex(
+        """\.size\s*\(\s*(?:(?:width\s*=\s*)?\d+(?:\.\d+)?\.dp(?:\s*,\s*height\s*=\s*\d+(?:\.\d+)?\.dp)?)\s*\)""",
+    )
+    private val composableTextCallRegex = Regex("""\bText\s*\(""")
     private val rawFontScaleReadRegex = Regex("""\.\s*fontScale\b""")
 
     /**
@@ -5098,9 +5107,88 @@ class UiSemanticTokenGuardrailTest {
         val reportedStartLines = mutableSetOf<Int>()
 
         generateSequence(fixedHeightModifierRegex.find(code)) { it.next() }.forEach { match ->
+            if (hairlineFixedHeightModifierRegex.matches(match.value.trim())) return@forEach
             val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
             val startTrimmed = lines[startLineIdx].trim()
             if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (spacerFixedHeightLineRegex.find(startTrimmed) != null) return@forEach
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    private fun findMatchingDelimiter(
+        source: String,
+        openIndex: Int,
+        openChar: Char,
+        closeChar: Char,
+    ): Int {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var idx = openIndex
+        while (idx < source.length) {
+            val ch = source[idx]
+            if (inString) {
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    inString = false
+                }
+            } else {
+                when (ch) {
+                    '"' -> inString = true
+
+                    openChar -> depth++
+
+                    closeChar -> {
+                        depth--
+                        if (depth == 0) return idx
+                    }
+                }
+            }
+            idx++
+        }
+        return -1
+    }
+
+    private fun findFixedSizeTextContainerViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(fixedSizeTextContainerHeaderRegex.find(code)) { it.next() }.forEach { match ->
+            val openParen = match.range.last
+            val closeParen = findMatchingDelimiter(code, openParen, '(', ')')
+            if (closeParen < 0) return@forEach
+            val args = code.subSequence(openParen, closeParen + 1)
+            if (literalFixedSizeModifierRegex.find(args) == null) return@forEach
+            var braceIdx = closeParen + 1
+            while (braceIdx < code.length && code[braceIdx].isWhitespace()) {
+                braceIdx++
+            }
+            if (braceIdx >= code.length || code[braceIdx] != '{') return@forEach
+            val closeBrace = findMatchingDelimiter(code, braceIdx, '{', '}')
+            if (closeBrace < 0) return@forEach
+            val body = code.subSequence(braceIdx + 1, closeBrace)
+            if (composableTextCallRegex.find(body) == null) return@forEach
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val startTrimmed = lines[startLineIdx].trim()
             if (reportedStartLines.add(startLineIdx)) {
                 violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
             }
@@ -5114,6 +5202,7 @@ class UiSemanticTokenGuardrailTest {
         val targetPaths = listOf(
             "DesktopChrome.kt",
             "components/DesktopChromeControls.kt",
+            "ShellChromePrimitives.kt",
         )
         val violations = targetPaths.flatMap { relPath ->
             val file = File(uiDir, relPath)
@@ -5121,8 +5210,8 @@ class UiSemanticTokenGuardrailTest {
             findFixedHeightModifierViolations(relPath, readSourceLines(file))
         }
         assertTrue(
-            "Found fixed `.height(...)` modifier(s) in desktop chrome sources " +
-                "(use `.heightIn(min = ...)` with vertical padding so bars and text controls expand cleanly at 1.5x–2.0x font scale):\n" +
+            "Found fixed `.height(...)` modifier(s) in desktop/shell chrome sources " +
+                "(use `.heightIn(min = ...)` or `.fillMaxHeight()` inside `IntrinsicSize.Min` rows so bars, gutters, and text controls expand cleanly at 1.5x–2.0x font scale):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -5135,6 +5224,8 @@ class UiSemanticTokenGuardrailTest {
             "Modifier.height(DESKTOP_MENU_BAR_HEIGHT)",
             "Modifier.heightIn(min = DESKTOP_MENU_BAR_HEIGHT)",
             "Modifier.height(IntrinsicSize.Min)",
+            "Spacer(Modifier.height(3.dp))",
+            "Modifier.height(3.dp)",
             "// Modifier.height(26.dp)",
             "/* Modifier.height(40.dp) */",
         )
@@ -5144,6 +5235,53 @@ class UiSemanticTokenGuardrailTest {
             listOf(
                 "SampleDesktopChrome.kt:1: Modifier.height(32.dp)",
                 "SampleDesktopChrome.kt:2: Modifier.height(DESKTOP_MENU_BAR_HEIGHT)",
+            ),
+            violations,
+        )
+
+        val shellSample = listOf(
+            "Box(modifier = Modifier.height(48.dp).width(gutterWidth))",
+            "Box(modifier = Modifier.fillMaxHeight().width(gutterWidth))",
+        )
+        val shellViolations = findFixedHeightModifierViolations("ShellChromePrimitives.kt", shellSample)
+        assertEquals(
+            "Expected ShellChromePrimitives fixed 48.dp height regression to be caught, got: $shellViolations",
+            listOf("ShellChromePrimitives.kt:1: Box(modifier = Modifier.height(48.dp).width(gutterWidth))"),
+            shellViolations,
+        )
+    }
+
+    @Test
+    fun uiTextContainersDoNotUseFixedSquareSize() {
+        val uiDir = resolveUiDir()
+        val violations = listUiKotlinFiles(uiDir).flatMap { (relPath, file) ->
+            findFixedSizeTextContainerViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found fixed `.size(...)` container(s) wrapping `Text(...)` under app/src/main/kotlin/app/linkpoint/viewer/ui/ " +
+                "(use `ThemedInitialsBadge` or `Modifier.defaultMinSize(minWidth = scaledAvatarSize(...), minHeight = scaledAvatarSize(...))` " +
+                "so badges and pin counts stay unclipped at 1.5x–2.0x font scale):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun fixedSizeTextContainerGuardrailRejectsFixedSizeWrappingTextAndAllowsAdaptiveOrIconOnly() {
+        val sampleLines = listOf(
+            "Box(modifier = Modifier.size(40.dp)) { Text(\"AB\") }",
+            "ThemedSurface(modifier = Modifier.size(48.dp)) { Box { Text(\"CD\") } }",
+            "Box(modifier = Modifier.size(20.dp)) { Icon(imageVector = icon, contentDescription = null) }",
+            "Box(modifier = Modifier.defaultMinSize(minWidth = scaledAvatarSize(40.dp), minHeight = scaledAvatarSize(40.dp))) { Text(\"EF\") }",
+            "ThemedInitialsBadge(text = \"GH\", baseSize = 40.dp, containerColor = bg, contentColor = fg)",
+            "// Box(modifier = Modifier.size(20.dp)) { Text(\"IJ\") }",
+        )
+        val violations = findFixedSizeTextContainerViolations("SampleBadgeScreen.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 2 fixed-size text container violations, got: $violations",
+            listOf(
+                "SampleBadgeScreen.kt:1: Box(modifier = Modifier.size(40.dp)) { Text(\"AB\") }",
+                "SampleBadgeScreen.kt:2: ThemedSurface(modifier = Modifier.size(48.dp)) { Box { Text(\"CD\") } }",
             ),
             violations,
         )
@@ -6517,5 +6655,382 @@ class UiSemanticTokenGuardrailTest {
             ),
             violations,
         )
+    }
+
+    private val screenConfigDimensionsRegex = Regex(
+        """\bLocalConfiguration\.current\.screen(?:Width|Height)Dp\b""",
+    )
+    private val fixedChunkedTwoGridRegex = Regex(
+        """\.chunked\s*\(\s*2\s*\)""",
+    )
+    private val adHocMaxWidthBreakpointRegex = Regex(
+        """\bmaxWidth\s*(?:>=|<=|<|>)\s*(\d+(?:\.\d+)?)\.dp\b""",
+    )
+    private val fixedWidthDpModifierRegex = Regex(
+        """\.width\s*\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""",
+    )
+    private val fixedHeightDpModifierRegex = Regex(
+        """\.height\s*\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""",
+    )
+
+    /**
+     * Ratcheted per-file ceiling allowlist for legacy ad-hoc `maxWidth <op> <N>.dp` breakpoint
+     * checks under `viewer/ui/` (excluding `WindowPosture.kt` and `0.dp` zero-bounds guards).
+     *
+     * Do NOT add new files or increase ceilings here; route new breakpoints through shared
+     * font-scale-aware helpers in `WindowPosture.kt` and remove entries once migrated to 0.
+     */
+    private val legacyAdHocMaxWidthBreakpointAllowlist = mapOf(
+        "AssetUploadPreviewCards.kt" to 1,
+        "BuildStudioFeaturesTab.kt" to 1,
+        "ChatRichContent.kt" to 2,
+        "ClassicAppShells.kt" to 1,
+        "ControllerMappingDiagram.kt" to 1,
+        "DestinationScreens.kt" to 1,
+        "LoginScreen.kt" to 2,
+        "MapScreen.kt" to 2,
+        "MeshUploadDialog.kt" to 1,
+        "MeshUploadStudioCard.kt" to 3,
+        "PlanetScreen.kt" to 1,
+        "WorldOverlaySheetHost.kt" to 1,
+        "WorldViewportAndOverlayHost.kt" to 1,
+        "components/AdaptiveActionBarPrimitives.kt" to 1,
+    )
+
+    /**
+     * Ratcheted per-file ceiling allowlist for legacy fixed `.width(>= 100.dp)` container
+     * modifiers under `viewer/ui/`. Use `.widthIn(...)` or proportional sizing for new UI
+     * containers and remove entries once migrated to 0.
+     */
+    private val legacyFixedWidthContainerAllowlist = mapOf(
+        "ChangeThumbnailSheet.kt" to 2,
+        "WorldTouchCockpit.kt" to 1,
+    )
+
+    /**
+     * Ratcheted per-file ceiling allowlist for legacy fixed `.height(>= 40.dp)` container
+     * modifiers under `viewer/ui/`. Use `.heightIn(min = ...)` or `.defaultMinSize(minHeight = ...)`
+     * so text-bearing containers expand cleanly at 1.5x–2.0x font scale, and remove entries once
+     * migrated to 0.
+     */
+    private val legacyFixedHeightContainerAllowlist = mapOf(
+        "AdaptiveNonWorldSplitHost.kt" to 1,
+        "AssetUploadPreviewCards.kt" to 1,
+        "BugReportUi.kt" to 2,
+        "DestinationsGuidePane.kt" to 1,
+        "HudOverlayLayoutControls.kt" to 1,
+        "InventoryShoppingToolsUi.kt" to 1,
+        "OfflineBuildStudioScreen.kt" to 1,
+        "ShellChromePrimitives.kt" to 1,
+        "components/StatePrimitives.kt" to 1,
+        "poser/PoseCaptureDialog.kt" to 3,
+    )
+
+    private fun computeLineStartOffsets(lines: List<String>): IntArray {
+        val offsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            offsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        return offsets
+    }
+
+    private fun findScreenConfigDimensionReads(lines: List<String>): List<Pair<Int, String>> {
+        if (lines.isEmpty()) return emptyList()
+        val code = stripCommentsPreservingOffsets(lines.joinToString("\n"))
+        val lineStartOffsets = computeLineStartOffsets(lines)
+        val hits = mutableListOf<Pair<Int, String>>()
+        generateSequence(screenConfigDimensionsRegex.find(code)) { it.next() }.forEach { match ->
+            val lineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val trimmed = lines[lineIdx].trim()
+            if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+                hits += (lineIdx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    private fun findFixedChunkedTwoGrids(lines: List<String>): List<Pair<Int, String>> {
+        if (lines.isEmpty()) return emptyList()
+        val code = stripCommentsPreservingOffsets(lines.joinToString("\n"))
+        val lineStartOffsets = computeLineStartOffsets(lines)
+        val hits = mutableListOf<Pair<Int, String>>()
+        generateSequence(fixedChunkedTwoGridRegex.find(code)) { it.next() }.forEach { match ->
+            val lineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val trimmed = lines[lineIdx].trim()
+            if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+                hits += (lineIdx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    private fun findAdHocMaxWidthBreakpoints(
+        relPath: String,
+        lines: List<String>,
+    ): List<Pair<Int, String>> {
+        if (relPath == "WindowPosture.kt" || lines.isEmpty()) return emptyList()
+        val code = stripCommentsPreservingOffsets(lines.joinToString("\n"))
+        val lineStartOffsets = computeLineStartOffsets(lines)
+        val hits = mutableListOf<Pair<Int, String>>()
+        generateSequence(adHocMaxWidthBreakpointRegex.find(code)) { it.next() }.forEach { match ->
+            val threshold = match.groupValues[1].toDoubleOrNull() ?: return@forEach
+            if (threshold == 0.0) return@forEach
+            val lineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val trimmed = lines[lineIdx].trim()
+            if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+                hits += (lineIdx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    private fun findFixedWidthContainerModifiers(lines: List<String>): List<Pair<Int, String>> {
+        if (lines.isEmpty()) return emptyList()
+        val code = stripCommentsPreservingOffsets(lines.joinToString("\n"))
+        val lineStartOffsets = computeLineStartOffsets(lines)
+        val hits = mutableListOf<Pair<Int, String>>()
+        generateSequence(fixedWidthDpModifierRegex.find(code)) { it.next() }.forEach { match ->
+            val widthDp = match.groupValues[1].toDoubleOrNull() ?: return@forEach
+            if (widthDp < 100.0) return@forEach
+            val lineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val trimmed = lines[lineIdx].trim()
+            if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+                hits += (lineIdx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    private fun findFixedHeightContainerModifiers(lines: List<String>): List<Pair<Int, String>> {
+        if (lines.isEmpty()) return emptyList()
+        val code = stripCommentsPreservingOffsets(lines.joinToString("\n"))
+        val lineStartOffsets = computeLineStartOffsets(lines)
+        val hits = mutableListOf<Pair<Int, String>>()
+        generateSequence(fixedHeightDpModifierRegex.find(code)) { it.next() }.forEach { match ->
+            val heightDp = match.groupValues[1].toDoubleOrNull() ?: return@forEach
+            if (heightDp < 40.0) return@forEach
+            val lineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val trimmed = lines[lineIdx].trim()
+            if (!trimmed.startsWith("//") && !trimmed.startsWith("*")) {
+                hits += (lineIdx + 1) to trimmed
+            }
+        }
+        return hits
+    }
+
+    private fun evaluateRatchetedAllowlist(
+        observedHitsByFile: Map<String, List<Pair<Int, String>>>,
+        allowlist: Map<String, Int>,
+        allowlistName: String,
+        label: String,
+    ): List<String> {
+        val violations = mutableListOf<String>()
+        for ((relPath, hits) in observedHitsByFile) {
+            if (hits.isEmpty()) continue
+            val ceiling = allowlist[relPath]
+            if (ceiling == null) {
+                for ((lineNo, trimmed) in hits) {
+                    violations += "$relPath:$lineNo ($label): $trimmed"
+                }
+            } else if (hits.size > ceiling) {
+                violations += "$relPath: $label count grew from ceiling $ceiling to ${hits.size}"
+            }
+        }
+        for ((relPath, ceiling) in allowlist) {
+            val actual = observedHitsByFile[relPath]?.size ?: 0
+            if (actual == 0) {
+                violations += "$relPath: stale $allowlistName entry " +
+                    "(0 remaining $label sites; remove from allowlist, ceiling was $ceiling)"
+            }
+        }
+        return violations
+    }
+
+    @Test
+    fun noUiFileReadsLocalConfigurationScreenDimensions() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val hits = findScreenConfigDimensionReads(readSourceLines(file))
+            for ((lineNo, trimmed) in hits) {
+                violations += "$relPath:$lineNo: $trimmed"
+            }
+        }
+        assertTrue(
+            "Found direct LocalConfiguration.current.screenWidthDp/screenHeightDp read(s) under viewer/ui/. " +
+                "Use currentLinkpointWindowClass(), LocalWindowInfo.current.containerSize, or BoxWithConstraints instead:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun noUiFileUsesUnguardedFixedChunkedTwoGrid() {
+        val uiDir = resolveUiDir()
+        val violations = mutableListOf<String>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val hits = findFixedChunkedTwoGrids(readSourceLines(file))
+            for ((lineNo, trimmed) in hits) {
+                violations += "$relPath:$lineNo: $trimmed"
+            }
+        }
+        assertTrue(
+            "Found fixed `.chunked(2)` grid(s) under viewer/ui/. " +
+                "Use AdaptiveTwoColumnGrid so narrow phones and 1.5x–2.0x text scales collapse cleanly to 1 column:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun adHocMaxWidthBreakpointsStayWithinRatchetedLegacyCeilings() {
+        val uiDir = resolveUiDir()
+        val observed = mutableMapOf<String, List<Pair<Int, String>>>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val hits = findAdHocMaxWidthBreakpoints(relPath, readSourceLines(file))
+            if (hits.isNotEmpty()) {
+                observed[relPath] = hits
+            }
+        }
+        val violations = evaluateRatchetedAllowlist(
+            observedHitsByFile = observed,
+            allowlist = legacyAdHocMaxWidthBreakpointAllowlist,
+            allowlistName = "legacyAdHocMaxWidthBreakpointAllowlist",
+            label = "ad-hoc maxWidth breakpoint",
+        )
+        assertTrue(
+            "Ad-hoc `maxWidth` breakpoint guardrail violations under viewer/ui/ " +
+                "(use shared font-scale-aware helpers in WindowPosture.kt instead of literal maxWidth dp checks):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun fixedWidthContainersStayWithinRatchetedLegacyCeilings() {
+        val uiDir = resolveUiDir()
+        val observed = mutableMapOf<String, List<Pair<Int, String>>>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val hits = findFixedWidthContainerModifiers(readSourceLines(file))
+            if (hits.isNotEmpty()) {
+                observed[relPath] = hits
+            }
+        }
+        val violations = evaluateRatchetedAllowlist(
+            observedHitsByFile = observed,
+            allowlist = legacyFixedWidthContainerAllowlist,
+            allowlistName = "legacyFixedWidthContainerAllowlist",
+            label = "fixed .width(>=100.dp) container",
+        )
+        assertTrue(
+            "Fixed `.width(>= 100.dp)` container guardrail violations under viewer/ui/ " +
+                "(use `.widthIn(...)` or proportional layout weights so text scales cleanly):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun fixedHeightContainersStayWithinRatchetedLegacyCeilings() {
+        val uiDir = resolveUiDir()
+        val observed = mutableMapOf<String, List<Pair<Int, String>>>()
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val hits = findFixedHeightContainerModifiers(readSourceLines(file))
+            if (hits.isNotEmpty()) {
+                observed[relPath] = hits
+            }
+        }
+        val violations = evaluateRatchetedAllowlist(
+            observedHitsByFile = observed,
+            allowlist = legacyFixedHeightContainerAllowlist,
+            allowlistName = "legacyFixedHeightContainerAllowlist",
+            label = "fixed .height(>=40.dp) container",
+        )
+        assertTrue(
+            "Fixed `.height(>= 40.dp)` container guardrail violations under viewer/ui/ " +
+                "(use `.heightIn(min = ...)` or `.defaultMinSize(minHeight = ...)` so text expands cleanly):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun responsiveLayoutGuardrailsRejectViolationsAndAcceptCommentsAndAdaptiveHelpers() {
+        val screenConfigSample = listOf(
+            "val w = LocalConfiguration.current.screenWidthDp",
+            "val h = LocalConfiguration.current.screenHeightDp",
+            "val windowClass = currentLinkpointWindowClass()",
+            "// LocalConfiguration.current.screenWidthDp",
+            "/* LocalConfiguration.current.screenHeightDp */",
+        )
+        assertEquals(
+            listOf(
+                1 to "val w = LocalConfiguration.current.screenWidthDp",
+                2 to "val h = LocalConfiguration.current.screenHeightDp",
+            ),
+            findScreenConfigDimensionReads(screenConfigSample),
+        )
+
+        val chunkedSample = listOf(
+            "for (pair in items.chunked(2)) {",
+            "AdaptiveTwoColumnGrid(items = items) { item, mod -> }",
+            "items.chunked(columns)",
+            "// items.chunked(2)",
+            "/* items.chunked(2) */",
+        )
+        assertEquals(
+            listOf(1 to "for (pair in items.chunked(2)) {"),
+            findFixedChunkedTwoGrids(chunkedSample),
+        )
+
+        val maxWidthSample = listOf(
+            "if (maxWidth >= 360.dp) {",
+            "if (maxWidth > 0.dp) {",
+            "if (rememberShouldUseExpandedInlineRow(maxWidth)) {",
+            "// if (maxWidth < 680.dp)",
+            "/* maxWidth < 400.dp */",
+        )
+        assertEquals(
+            listOf(1 to "if (maxWidth >= 360.dp) {"),
+            findAdHocMaxWidthBreakpoints("SampleScreen.kt", maxWidthSample),
+        )
+        assertEquals(
+            emptyList<Pair<Int, String>>(),
+            findAdHocMaxWidthBreakpoints("WindowPosture.kt", maxWidthSample),
+        )
+
+        val fixedSizeSample = listOf(
+            "Modifier.width(136.dp)",
+            "Modifier.width(48.dp)",
+            "Modifier.widthIn(min = 136.dp, max = 240.dp)",
+            "Modifier.height(48.dp)",
+            "Modifier.height(24.dp)",
+            "Modifier.heightIn(min = 48.dp)",
+            "// Modifier.width(180.dp).height(64.dp)",
+        )
+        assertEquals(
+            listOf(1 to "Modifier.width(136.dp)"),
+            findFixedWidthContainerModifiers(fixedSizeSample),
+        )
+        assertEquals(
+            listOf(4 to "Modifier.height(48.dp)"),
+            findFixedHeightContainerModifiers(fixedSizeSample),
+        )
+
+        val ratchetViolations = evaluateRatchetedAllowlist(
+            observedHitsByFile = mapOf(
+                "NewScreen.kt" to listOf(10 to "Modifier.width(140.dp)"),
+                "OverCeiling.kt" to listOf(1 to "Modifier.width(120.dp)", 2 to "Modifier.width(160.dp)"),
+            ),
+            allowlist = mapOf(
+                "OverCeiling.kt" to 1,
+                "StaleEntry.kt" to 1,
+            ),
+            allowlistName = "sampleAllowlist",
+            label = "fixed width",
+        )
+        assertEquals(3, ratchetViolations.size)
     }
 }

@@ -95,7 +95,7 @@ fun VisualLensHost(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val transitionAudio = rememberModalTransitionAudioController(lifecycleKey = target)
-    val ocrEngine = remember { MlKitVisualLensOcrEngine() }
+    val ocrEngine = remember { MlKitVisualLensOcrEngine(context = context.applicationContext) }
     val scanner = remember(ocrEngine, scannerOverride) {
         scannerOverride ?: VisualLensScanner(
             ocrEngine = ocrEngine,
