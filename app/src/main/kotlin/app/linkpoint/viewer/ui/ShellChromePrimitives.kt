@@ -1624,6 +1624,13 @@ internal data class ShellChromeState(
     val onLogout: () -> Unit,
     val selectedDestination: NavDestination,
     val onSelectDestination: (NavDestination) -> Unit,
+    val onOpenSettings: () -> Unit = {
+        host.openSettingsRequested.value = true
+        onSelectDestination(NavDestination.MORE)
+    },
+    val visibleAllDestinations: List<NavDestination> = NavDestination.ALL_ITEMS,
+    val visibleCompactDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    val visibleCompactPivotDestinations: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
     val dockedDestination: NavDestination? = null,
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
@@ -3786,12 +3793,21 @@ internal fun MetroCompactPivotTab(
     }
 }
 
+/**
+ * Computes Metro secondary overflow destinations by subtracting the active [visiblePivotDestinations]
+ * from [NavDestination.ALL_ITEMS] so any destination absent from the pivot remains reachable.
+ */
+internal fun resolveMetroOverflowDestinations(
+    visiblePivotDestinations: List<NavDestination> = NavDestination.COMPACT_PIVOT_ITEMS,
+): List<NavDestination> = NavDestination.ALL_ITEMS.filterNot { it in visiblePivotDestinations }
+
 @Composable
 internal fun metroOverflowMenuActions(
     state: ShellChromeState,
     includeHeaderActions: Boolean,
+    visiblePivotDestinations: List<NavDestination> = state.visibleCompactPivotDestinations,
 ): List<OverflowMenuAction> {
-    val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
+    val secondaryDestinations = resolveMetroOverflowDestinations(visiblePivotDestinations)
     val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
     val profileLabel = stringResource(R.string.shell_root_my_profile)
     val appearanceLabel = stringResource(R.string.shell_root_theme_and_layout)

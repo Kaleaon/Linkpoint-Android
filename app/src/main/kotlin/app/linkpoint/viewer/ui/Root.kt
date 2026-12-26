@@ -1801,6 +1801,14 @@ internal fun Main(
                             onLogout = host::logout,
                             selectedDestination = destination,
                             onSelectDestination = handleSelectDestination,
+                            onOpenSettings = {
+                                if (destination == NavDestination.WORLD) {
+                                    openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
+                                } else {
+                                    host.openSettingsRequested.value = true
+                                    destination = NavDestination.MORE
+                                }
+                            },
                             dockedDestination = if (isSplitCockpitOpen) splitPaneTab.toDockedNavDestination() else null,
                             layout = LocalLinkpointLayout.current,
                             look = LocalLinkpointLook.current,
@@ -2487,6 +2495,7 @@ internal fun RootDestinationBody(
     onExpandSplitCockpit: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
+    visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -2656,6 +2665,8 @@ internal fun RootDestinationBody(
                     host = host,
                     returnDestination = returnDestination,
                     onReturnToDestination = onReturnToDestination,
+                    visibleNavDestinations = visibleNavDestinations,
+                    onSelectNavDestination = onSelectDestination,
                 )
             }
         }
@@ -2913,6 +2924,7 @@ internal fun HeaderActionIcons(
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     host: ViewerHost? = null,
     snack: SnackbarHostState? = null,
     isUltraCompactWidth: Boolean = false,
@@ -2985,6 +2997,7 @@ internal fun HeaderActionIcons(
             false
         }
     val rootContext = LocalContext.current
+    val effectiveOnOpenSettings = onOpenSettings ?: host?.let { activeHost -> { activeHost.openSettingsRequested.value = true } }
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
         // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
@@ -3313,6 +3326,9 @@ internal fun HeaderActionIcons(
                                 playInteractionSound = false,
                             ),
                         )
+                    }
+                    if (effectiveOnOpenSettings != null) {
+                        add(buildHeaderOverflowSettingsAction(effectiveOnOpenSettings))
                     }
                     add(
                         OverflowMenuAction(
@@ -3690,6 +3706,15 @@ internal fun HeaderActionIcons(
                     }
                 }
 
+                if (effectiveOnOpenSettings != null) {
+                    AccountHubSettingsRecoveryCard(
+                        onClick = {
+                            showAccountHub = false
+                            effectiveOnOpenSettings()
+                        },
+                    )
+                }
+
                 ThemedHorizontalDivider()
 
                 // Separated safe Log Out footer (never accidentally tapped next to Theme)
@@ -3889,6 +3914,7 @@ internal fun HeaderActionIcons(
         onOpenMyProfile = state.onOpenMyProfile,
         onOpenAppearance = state.onOpenAppearance,
         onLogout = state.onLogout,
+        onOpenSettings = state.onOpenSettings,
         host = state.host,
         snack = state.snack,
         isUltraCompactWidth = state.isUltraCompactWidth,
@@ -4568,8 +4594,8 @@ private fun PolishedGlassShell(
                             ) {
                                 val activeDockTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                                 AdaptiveCompactNavBar(
-                                    items = NavDestination.COMPACT_ITEMS,
-                                    selectedItem = state.selectedDestination.compactSelection(),
+                                    items = state.visibleCompactDestinations,
+                                    selectedItem = state.selectedDestination.compactSelection(state.visibleCompactDestinations),
                                     // guardrail-allow-literal-content-padding: linkpoint-design 4px floating pill dock bar inset
                                     contentPadding = PaddingValues(
                                         horizontal = 4.dp,
@@ -4585,7 +4611,7 @@ private fun PolishedGlassShell(
                                     overflowChevronInset = 8.dp,
                                     overflowChevronTint = chromeFg,
                                 ) { dest, itemModifier, isScrollable ->
-                                    val active = state.selectedDestination.compactSelection() == dest
+                                    val active = state.selectedDestination.compactSelection(state.visibleCompactDestinations) == dest
                                     val badgeCount = state.badgeCount(dest)
                                     val pillBg = if (active) activeDockTabColors.container else Color.Transparent
                                     val pillFg = if (active) activeDockTabColors.content else chromeSecondaryFg
@@ -4793,7 +4819,7 @@ private fun TerminalWireframeShell(
                     val terminalTabHorizontalPadding = 2.dp
                     val terminalTabLabelStyle = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.2.sp)
                     val terminalNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
-                        items = NavDestination.COMPACT_ITEMS,
+                        items = state.visibleCompactDestinations,
                         labelStyle = terminalTabLabelStyle,
                         casing = ShellTabLabelCasing.UPPERCASE,
                         barHorizontalPadding = terminalBarHorizontalPadding,
@@ -4802,8 +4828,8 @@ private fun TerminalWireframeShell(
                         activePrefix = ">",
                     )
                     AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
+                        items = state.visibleCompactDestinations,
+                        selectedItem = state.selectedDestination.compactSelection(state.visibleCompactDestinations),
                         contentPadding = PaddingValues(
                             horizontal = terminalBarHorizontalPadding,
                             vertical = (spacingUnit * 0.4f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing),
@@ -4812,7 +4838,7 @@ private fun TerminalWireframeShell(
                         scrollHorizontalArrangement = Arrangement.spacedBy(terminalInterTabSpacing),
                         forceScroll = terminalNeedsOverflowScroll,
                     ) { dest, itemModifier, isScrollable ->
-                        val active = state.selectedDestination.compactSelection() == dest
+                        val active = state.selectedDestination.compactSelection(state.visibleCompactDestinations) == dest
                         val badgeCount = state.badgeCount(dest)
                         val tabFg = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant
                         Column(
@@ -5128,7 +5154,7 @@ private fun LcarsSplitFrameShell(
                                     barHorizontalPadding = barHorizontalPadding,
                                 )
                                 val lcarsNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
-                                    items = NavDestination.COMPACT_ITEMS,
+                                    items = state.visibleCompactDestinations,
                                     labelStyle = lcarsTabLabelStyle,
                                     casing = ShellTabLabelCasing.UPPERCASE,
                                     barHorizontalPadding = barHorizontalPadding,
@@ -5138,8 +5164,8 @@ private fun LcarsSplitFrameShell(
                                 )
                                 val barContent: @Composable (Modifier) -> Unit = { navBarModifier ->
                                     AdaptiveCompactNavBar(
-                                        items = NavDestination.COMPACT_ITEMS,
-                                        selectedItem = state.selectedDestination.compactSelection(),
+                                        items = state.visibleCompactDestinations,
+                                        selectedItem = state.selectedDestination.compactSelection(state.visibleCompactDestinations),
                                         modifier = navBarModifier,
                                         // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                                         contentPadding = PaddingValues(
@@ -5152,9 +5178,9 @@ private fun LcarsSplitFrameShell(
                                         forceScroll = lcarsNeedsOverflowScroll,
                                         availableWidthDp = effectiveNavBarWidth,
                                     ) { dest, itemModifier, isScrollable ->
-                                        val active = state.selectedDestination.compactSelection() == dest
+                                        val active = state.selectedDestination.compactSelection(state.visibleCompactDestinations) == dest
                                         val badgeCount = state.badgeCount(dest)
-                                        val blockIndex = NavDestination.COMPACT_ITEMS.indexOf(dest).coerceAtLeast(0)
+                                        val blockIndex = state.visibleCompactDestinations.indexOf(dest).coerceAtLeast(0)
                                         val blockColors = lcarsColors.primaryBlockFor(blockIndex, active)
                                         val pillBg = blockColors.background
                                         val preferredPillFg = blockColors.foreground
@@ -6140,8 +6166,8 @@ private fun MetroPivotShell(
                         // Zune/WP7 horizontal panorama pivot strip (5 canonical compactPivotSections, 0dp accent rule)
                         val pivotStrip: @Composable () -> Unit = {
                             AdaptiveCompactNavBar(
-                                items = NavDestination.COMPACT_PIVOT_ITEMS,
-                                selectedItem = state.selectedDestination.takeIf { it in NavDestination.COMPACT_PIVOT_ITEMS },
+                                items = state.visibleCompactPivotDestinations,
+                                selectedItem = state.selectedDestination.takeIf { it in state.visibleCompactPivotDestinations },
                                 modifier = if (bookLeadingPaneWidthDp != null) {
                                     Modifier.widthIn(max = bookLeadingPaneWidthDp)
                                 } else {
@@ -6189,8 +6215,8 @@ private fun MetroPivotShell(
                         modifier = Modifier.testTag("shell_metro_appbar"),
                     ) {
                         AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
+                            items = state.visibleCompactDestinations,
+                            selectedItem = state.selectedDestination.compactSelection(state.visibleCompactDestinations),
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
                                 vertical = 2.dp,
@@ -6198,7 +6224,7 @@ private fun MetroPivotShell(
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.3f).coerceIn(2.dp, 4.dp)),
                         ) { dest, itemModifier, isScrollable ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                            val active = state.selectedDestination.compactSelection(state.visibleCompactDestinations) == dest
                             val badgeCount = state.badgeCount(dest)
                             val fg = if (active) cs.primary else lp.mutedTabOnBackground
                             Column(
@@ -6256,6 +6282,7 @@ private fun MetroPivotShell(
                     val overflowActions = metroOverflowMenuActions(
                         state = state,
                         includeHeaderActions = compactWorldMode,
+                        visiblePivotDestinations = state.visibleCompactPivotDestinations,
                     )
                     ShellBottomBarContainer(
                         minHeight = compactAppBarMinHeight,
@@ -6634,8 +6661,8 @@ private fun RuleAndRailShell(
                         minRatio = ColorContrast.WCAG_AA_TEXT,
                     )
                     AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
+                        items = state.visibleCompactDestinations,
+                        selectedItem = state.selectedDestination.compactSelection(state.visibleCompactDestinations),
                         contentPadding = PaddingValues(
                             start = barHorizontalPadding,
                             top = LocalLinkpointDensity.current.microSpacing,
@@ -6644,7 +6671,7 @@ private fun RuleAndRailShell(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                     ) { dest, itemModifier, isScrollable ->
-                        val active = state.selectedDestination.compactSelection() == dest
+                        val active = state.selectedDestination.compactSelection(state.visibleCompactDestinations) == dest
                         val badgeCount = state.badgeCount(dest)
                         Column(
                             modifier =
@@ -6904,13 +6931,13 @@ private fun PressEditorialShell(
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                     AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
+                        items = state.visibleCompactDestinations,
+                        selectedItem = state.selectedDestination.compactSelection(state.visibleCompactDestinations),
                         contentPadding = PaddingValues(horizontal = (spacingUnit * 0.25f).coerceIn(0.dp, LocalLinkpointDensity.current.microSpacing)),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
                     ) { dest, itemModifier, isScrollable ->
-                        val active = state.selectedDestination.compactSelection() == dest
+                        val active = state.selectedDestination.compactSelection(state.visibleCompactDestinations) == dest
                         val badgeCount = state.badgeCount(dest)
                         Column(
                             modifier =
@@ -7532,8 +7559,8 @@ private fun OrbitalHudShell(
                 containerModifier = Modifier.testTag("shell_orbital_dock"),
             ) {
                 AdaptiveCompactNavBar(
-                    items = NavDestination.COMPACT_ITEMS,
-                    selectedItem = state.selectedDestination.compactSelection(),
+                    items = state.visibleCompactDestinations,
+                    selectedItem = state.selectedDestination.compactSelection(state.visibleCompactDestinations),
                     // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                     contentPadding = PaddingValues(
                         horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -7546,7 +7573,7 @@ private fun OrbitalHudShell(
                     overflowFadeColor = cs.surfaceContainerHigh,
                     overflowChevronInset = 8.dp,
                 ) { dest, itemModifier, isScrollable ->
-                    val active = state.selectedDestination.compactSelection() == dest
+                    val active = state.selectedDestination.compactSelection(state.visibleCompactDestinations) == dest
                     val badgeCount = state.badgeCount(dest)
                     Column(
                         modifier =
@@ -7992,8 +8019,8 @@ private fun CompactDockShell(
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth)
                     AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
+                        items = state.visibleCompactDestinations,
+                        selectedItem = state.selectedDestination.compactSelection(state.visibleCompactDestinations),
                         overflowFadeColor = cs.surfaceContainerLow,
                         surfaceTreatment = SurfaceTreatment.STANDARD,
                         contentPadding = PaddingValues(
@@ -8003,7 +8030,7 @@ private fun CompactDockShell(
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                     ) { dest, itemModifier, isScrollable ->
-                        val active = state.selectedDestination.compactSelection() == dest
+                        val active = state.selectedDestination.compactSelection(state.visibleCompactDestinations) == dest
                         val badgeCount = state.badgeCount(dest)
                         Column(
                             modifier =

@@ -1367,7 +1367,7 @@ internal fun DesktopTaskbar(
                             val startSelected = if (state.isWide) {
                                 state.isDestinationActive(NavDestination.MORE)
                             } else {
-                                state.selectedDestination.compactSelection() == NavDestination.MORE
+                                state.selectedDestination.compactSelection(state.visibleCompactDestinations) == NavDestination.MORE
                             }
                             val startInteractionSource = remember { MutableInteractionSource() }
                             Row(

@@ -475,6 +475,8 @@ fun MoreScreen(
     host: ViewerHost,
     returnDestination: NavDestination? = null,
     onReturnToDestination: (NavDestination) -> Unit = {},
+    visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    onSelectNavDestination: (NavDestination) -> Unit = {},
 ) {
     var backStack by rememberSaveable(
         stateSaver = listSaver<List<String>, String>(save = { it }, restore = { it }),
@@ -688,9 +690,10 @@ fun MoreScreen(
                 }
 
                 MoreSection.entries.forEachIndexed { sectionIndex, section ->
-                    val sectionItems = MoreScreen.entries.filter { it.section == section }
+                    val sectionItems = resolveMoreSectionScreens(section, visibleNavDestinations)
+                    val hiddenPrimaryItems = resolveHiddenPrimaryDestinationsForSection(section, visibleNavDestinations)
                     val hasPendingOutbox = section == MoreSection.SYSTEM_AND_ACCOUNT && pendingOutbox.isNotEmpty()
-                    val visibleItemCount = sectionItems.size + if (hasPendingOutbox) 1 else 0
+                    val visibleItemCount = sectionItems.size + hiddenPrimaryItems.size + if (hasPendingOutbox) 1 else 0
                     val sectionExpanded = section !in collapsedSections
                     item(key = "section_${section.name}") {
                         Column(
@@ -727,6 +730,9 @@ fun MoreScreen(
                                         )
                                     }
                                     if (sectionExpanded) {
+                                        hiddenPrimaryItems.forEach { dest ->
+                                            add(buildHiddenPrimaryMetroTileModel(dest) { onSelectNavDestination(dest) })
+                                        }
                                         sectionItems.forEach { m ->
                                             add(
                                                 buildMetroMoreTileModel(
@@ -776,23 +782,16 @@ fun MoreScreen(
                                         )
                                     }
                                     if (sectionExpanded) {
+                                        hiddenPrimaryItems.forEach { dest ->
+                                            add(buildHiddenPrimaryHubTileModel(dest, layout) { onSelectNavDestination(dest) })
+                                        }
                                         sectionItems.forEach { m ->
-                                            val (badgeCount, badgeTag) = when (m) {
-                                                MoreScreen.NOTICES -> unreadNotifications to "more_item_notices_badge"
-                                                MoreScreen.GROUPS -> unreadGroupNotices to "more_item_groups_badge"
-                                                else -> 0 to null
-                                            }
                                             add(
-                                                MoreHubTileModel(
-                                                    testTag = "more_item_${m.name.lowercase()}",
-                                                    title = SettingsThemeStyle.formatTitle(
-                                                        stringResource(m.shortTitleRes),
-                                                        layout,
-                                                    ),
-                                                    subtitle = stringResource(m.subtitleRes),
-                                                    icon = m.icon,
-                                                    badgeCount = badgeCount,
-                                                    badgeTag = badgeTag,
+                                                buildMoreHubTileModel(
+                                                    screen = m,
+                                                    layout = layout,
+                                                    unreadNotifications = unreadNotifications,
+                                                    unreadGroupNotices = unreadGroupNotices,
                                                     onClick = { openItem(m) },
                                                 ),
                                             )
@@ -930,7 +929,7 @@ fun MoreScreen(
     }
 }
 
-private data class MoreHubTileModel(
+internal data class MoreHubTileModel(
     val testTag: String,
     val title: String,
     val subtitle: String,

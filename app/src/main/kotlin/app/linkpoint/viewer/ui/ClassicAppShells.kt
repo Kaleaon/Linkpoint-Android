@@ -393,8 +393,8 @@ internal fun WinampClassicShell(
                         modifier = Modifier.testTag("shell_winamp_dock"),
                     ) {
                         AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
+                            items = state.visibleCompactDestinations,
+                            selectedItem = state.selectedDestination.compactSelection(state.visibleCompactDestinations),
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.4f).coerceIn(LocalLinkpointDensity.current.microSpacing, LocalLinkpointDensity.current.compactSpacing),
                                 vertical = 1.dp,
@@ -404,7 +404,7 @@ internal fun WinampClassicShell(
                         ) { dest, itemModifier, isScrollable ->
                             WinampTransportTabButton(
                                 destination = dest,
-                                active = state.selectedDestination.compactSelection() == dest,
+                                active = state.selectedDestination.compactSelection(state.visibleCompactDestinations) == dest,
                                 badgeCount = state.badgeCount(dest),
                                 onClick = { state.onSelectDestination(dest) },
                                 isScrollable = isScrollable,
@@ -793,14 +793,15 @@ internal fun Win95ClassicShell(
                             containerModifier = Modifier.bevel3DFrame(raised = true, thickness = 2.dp),
                             modifier = Modifier.testTag("shell_win95_taskbar"),
                         ) {
+                            val compactItems = state.visibleCompactDestinations
                             val taskbarItems =
-                                (if (state.isWide) NavDestination.ALL_ITEMS else NavDestination.COMPACT_ITEMS)
+                                (if (state.isWide) state.visibleAllDestinations else compactItems)
                                     .filterNot { it == NavDestination.MORE }
                             val selectedTaskbarItem =
                                 if (state.isWide) {
                                     state.selectedDestination
                                 } else {
-                                    state.selectedDestination.compactSelection()
+                                    state.selectedDestination.compactSelection(compactItems)
                                 }
                             AdaptiveCompactNavBar(
                                 items = taskbarItems,
@@ -819,7 +820,7 @@ internal fun Win95ClassicShell(
                                         if (state.isWide) {
                                             state.isDestinationActive(NavDestination.MORE)
                                         } else {
-                                            state.selectedDestination.compactSelection() == NavDestination.MORE
+                                            state.selectedDestination.compactSelection(compactItems) == NavDestination.MORE
                                         }
                                     val startInteractionSource = remember { MutableInteractionSource() }
                                     Row(
@@ -861,7 +862,7 @@ internal fun Win95ClassicShell(
                                     if (state.isWide) {
                                         state.isDestinationActive(dest)
                                     } else {
-                                        state.selectedDestination.compactSelection() == dest
+                                        state.selectedDestination.compactSelection(compactItems) == dest
                                     }
                                 val tabModifier = itemModifier
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -1542,10 +1543,11 @@ internal fun FrutigerAeroShell(
                             )
                             .testTag("shell_frutiger_aero_dock"),
                     ) {
-                        val compactTaskbarItems = NavDestination.COMPACT_ITEMS.filterNot { it == NavDestination.MORE }
+                        val compactItems = state.visibleCompactDestinations
+                        val compactTaskbarItems = compactItems.filterNot { it == NavDestination.MORE }
                         AdaptiveCompactNavBar(
                             items = compactTaskbarItems,
-                            selectedItem = state.selectedDestination.compactSelection(),
+                            selectedItem = state.selectedDestination.compactSelection(compactItems),
                             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -1556,14 +1558,14 @@ internal fun FrutigerAeroShell(
                             verticalAlignment = Alignment.CenterVertically,
                             leadingContent = {
                                 FrutigerAeroStartOrb(
-                                    selected = state.selectedDestination.compactSelection() == NavDestination.MORE,
+                                    selected = state.selectedDestination.compactSelection(compactItems) == NavDestination.MORE,
                                     glassEnabled = glassEnabled,
                                     rimWidth = chromeRuleWidth,
                                     onClick = { state.onSelectDestination(NavDestination.MORE) },
                                 )
                             },
                         ) { dest, itemModifier, isScrollable ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                            val active = state.selectedDestination.compactSelection(compactItems) == dest
                             Column(
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -1867,8 +1869,8 @@ internal fun PspXmbShell(
                                             horizontalAlignment = Alignment.CenterHorizontally,
                                         ) {
                                             AdaptiveCompactNavBar(
-                                                items = NavDestination.COMPACT_PIVOT_ITEMS,
-                                                selectedItem = state.selectedDestination.takeIf { it in NavDestination.COMPACT_PIVOT_ITEMS },
+                                                items = state.visibleCompactPivotDestinations,
+                                                selectedItem = state.selectedDestination.takeIf { it in state.visibleCompactPivotDestinations },
                                                 contentPadding = PaddingValues(
                                                     horizontal = (spacingUnit * 0.25f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing),
                                                     vertical = 0.dp,
@@ -1937,7 +1939,7 @@ internal fun PspXmbShell(
                                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing, Alignment.CenterHorizontally),
                                                 verticalAlignment = Alignment.CenterVertically,
                                             ) {
-                                                NavDestination.COMPACT_PIVOT_ITEMS.forEach { dest ->
+                                                state.visibleCompactPivotDestinations.forEach { dest ->
                                                     val active = state.isDestinationActive(dest)
                                                     Box(
                                                         modifier = Modifier
@@ -1989,8 +1991,8 @@ internal fun PspXmbShell(
                     ) {
                         ThemedHorizontalDivider(thickness = chromeRuleWidth, color = chromeColors.accentForeground.copy(alpha = 0.30f))
                         AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
+                            items = state.visibleCompactDestinations,
+                            selectedItem = state.selectedDestination.compactSelection(state.visibleCompactDestinations),
                             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -2000,7 +2002,7 @@ internal fun PspXmbShell(
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
                             verticalAlignment = Alignment.CenterVertically,
                         ) { dest, itemModifier, isScrollable ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                            val active = state.selectedDestination.compactSelection(state.visibleCompactDestinations) == dest
                             Column(
                                 modifier = itemModifier
                                     .minimumInteractiveComponentSize()
@@ -2268,8 +2270,8 @@ internal fun MacAquaShell(
                             containerModifier = Modifier.testTag("shell_mac_aqua_dock"),
                         ) {
                             AdaptiveCompactNavBar(
-                                items = NavDestination.COMPACT_ITEMS,
-                                selectedItem = state.selectedDestination.compactSelection(),
+                                items = state.visibleCompactDestinations,
+                                selectedItem = state.selectedDestination.compactSelection(state.visibleCompactDestinations),
                                 overflowFadeColor = cs.surfaceContainerHigh,
                                 // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                                 contentPadding = PaddingValues(
@@ -2279,7 +2281,7 @@ internal fun MacAquaShell(
                                 horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                                 scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
                             ) { dest, itemModifier, isScrollable ->
-                                val active = state.selectedDestination.compactSelection() == dest
+                                val active = state.selectedDestination.compactSelection(state.visibleCompactDestinations) == dest
                                 Column(
                                     modifier = itemModifier
                                         .defaultMinSize(minHeight = 52.dp)

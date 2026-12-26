@@ -1350,14 +1350,14 @@ class LookTokenAndControlContractTest {
             Regex("""NavDestination\.ALL_ITEMS\.forEach""").findAll(canonical).count(),
         )
         assertEquals(
-            "CanonicalPackShells must iterate NavDestination.COMPACT_ITEMS across both compact bottom bars",
+            "CanonicalPackShells must iterate state.visibleCompactDestinations across both compact bottom bars",
             2,
-            Regex("""NavDestination\.COMPACT_ITEMS\.forEach""").findAll(canonical).count(),
+            Regex("""state\.visibleCompactDestinations\.forEach""").findAll(canonical).count(),
         )
         assertEquals(
-            "All 4 compact bottom bars must highlight More via compactSelection()",
+            "All 4 compact bottom bars must highlight displaced destinations via compactSelection(state.visibleCompactDestinations)",
             4,
-            Regex("""state\.selectedDestination\.compactSelection\(\)\s*==\s*dest""").findAll(canonical).count(),
+            Regex("""state\.selectedDestination\.compactSelection\(state\.visibleCompactDestinations\)\s*==\s*dest""").findAll(canonical).count(),
         )
         assertEquals(
             "All 8 canonical shell nav loops must invoke state.onSelectDestination(dest)",

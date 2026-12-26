@@ -69,9 +69,9 @@ class NavigationAndSplitCockpitTest {
     @Test
     fun navDestination_compactSelectionProjectsSecondaryDestinationsToMore() {
         NavDestination.COMPACT_ITEMS.forEach { primary ->
-            assertEquals(primary, primary.compactSelection())
+            assertEquals(primary, primary.compactSelection(NavDestination.COMPACT_ITEMS))
         }
-        assertEquals(NavDestination.FRIENDS, NavDestination.RADAR.compactSelection())
+        assertEquals(NavDestination.FRIENDS, NavDestination.RADAR.compactSelection(NavDestination.COMPACT_ITEMS))
         assertNull(NavDestination.RADAR.toCompatMoreSubscreen())
         assertNull(NavDestination.INVENTORY.toCompatMoreSubscreen())
         listOf(
@@ -81,7 +81,7 @@ class NavigationAndSplitCockpitTest {
             NavDestination.TRANSACTIONS,
             NavDestination.MUTE_LIST,
         ).forEach { secondary ->
-            assertEquals(NavDestination.MORE, secondary.compactSelection())
+            assertEquals(NavDestination.MORE, secondary.compactSelection(NavDestination.COMPACT_ITEMS))
             assertEquals("MORE", secondary.toTelemetryTabName())
             assertTrue(secondary.toCompatMoreSubscreen() != null)
         }
@@ -171,7 +171,10 @@ class NavigationAndSplitCockpitTest {
         listOf("Root.kt", "DesignPackShells.kt", "ClassicAppShells.kt").forEach { fileName ->
             val src = uiSource(fileName)
             assertTrue("$fileName must iterate NavDestination.ALL_ITEMS", src.contains("NavDestination.ALL_ITEMS"))
-            assertTrue("$fileName must project compact bars with NavDestination.COMPACT_ITEMS", src.contains("NavDestination.COMPACT_ITEMS"))
+            assertTrue(
+                "$fileName must project compact bars with visibleCompactDestinations or NavDestination.COMPACT_ITEMS",
+                src.contains("visibleCompactDestinations") || src.contains("NavDestination.COMPACT_ITEMS"),
+            )
             assertTrue(
                 "$fileName must enable verticalScroll or ScrollableShellRail on wide rails",
                 src.contains("verticalScroll(rememberScrollState())") || src.contains("ScrollableShellRail("),
