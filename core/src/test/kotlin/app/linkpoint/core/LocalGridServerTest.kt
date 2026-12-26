@@ -6657,6 +6657,11 @@ class LocalGridServerTest {
             session.connect(login)
             assertEquals(ConnectionState.CONNECTED, session.state.value)
 
+            val _ = session.scene.awaitSceneValue(what = "own avatar in scene before teleport") { it.findByFullId(agentId) }
+            val _ = session.agentPosition.awaitStateValue(what = "initial spawn position") { pos ->
+                pos?.takeIf { hypot(it.x - LocalGridServer.SPAWN_X, it.y - LocalGridServer.SPAWN_Y) <= 0.5f }
+            }
+
             // Teleport directly into the rotated child wall center at world (130, 131, terrain + 1).
             val childWorldPos = Vec3(rootPrim.x, rootPrim.y, rootPrim.z) + rootRot.rotate(Vec3(childPrim.x, childPrim.y, childPrim.z))
             val childWorldRot = (rootRot * childRot).normalized()
@@ -6677,13 +6682,10 @@ class LocalGridServerTest {
                 childWorldPos.y,
                 terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
             )
-            val landed = session.scene.awaitSceneValue(what = "avatar landed clear of rotated child wall") { scene ->
-                val me = scene.findByFullId(agentId) ?: return@awaitSceneValue null
-                if (hypot(me.position.x - LocalGridServer.SPAWN_X, me.position.y - LocalGridServer.SPAWN_Y) > 0.5f) {
-                    me.position
-                } else {
-                    null
-                }
+            // TeleportLocal reliably reports the simulator's resolved landing. The preceding
+            // scene ObjectUpdate is unreliable, and a stationary avatar need not emit it again.
+            val landed = session.agentPosition.awaitStateValue(what = "avatar landed clear of rotated child wall") { pos ->
+                pos?.takeIf { hypot(it.x - LocalGridServer.SPAWN_X, it.y - LocalGridServer.SPAWN_Y) > 0.5f }
             }
             assertFalse(
                 "Teleport landing must not intersect the rotated linkset child OBB",
