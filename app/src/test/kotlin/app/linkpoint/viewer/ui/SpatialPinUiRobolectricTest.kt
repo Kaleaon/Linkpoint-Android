@@ -19,6 +19,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.SharedSpatialPinEntry
 import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.SpatialPinCategory
@@ -145,6 +147,271 @@ class SpatialPinUiRobolectricTest {
         assertEquals(
             0,
             composeRule.onAllNodesWithTag("world_spatial_pin_badge_${UUID(0L, 0L)}").fetchSemanticsNodes().size,
+        )
+    }
+
+    @Test
+    fun projectedWorldLabelOverlayDoesNotRecomposeAcross30PositionUpdatesWithZeroPins() {
+        val metrics = ProjectedWorldLabelCompositionMetrics()
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 1L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "Bob Resident",
+                    secondaryText = "5m",
+                    screenX = 120f,
+                    screenY = 180f,
+                    distanceMeters = 5f,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalProjectedWorldLabelCompositionMetrics provides metrics) {
+                    Box(Modifier.size(412.dp, 844.dp)) {
+                        ProjectedWorldLabelOverlay(
+                            labelsFlow = labelsFlow,
+                            visible = true,
+                            allowAvatarNames = true,
+                            showSpatialPins = true,
+                            onSelectSpatialPin = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialOverlayCompositions = metrics.overlayCompositions
+        val initialHitTargetCompositions = metrics.hitTargetScopeCompositions
+
+        repeat(30) { frame ->
+            labelsFlow.value = listOf(
+                ProjectedWorldLabel(
+                    localId = 1L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "Bob Resident",
+                    secondaryText = "5m",
+                    screenX = 120f + (frame + 1) * 4f,
+                    screenY = 180f + (frame + 1) * 3f,
+                    distanceMeters = 5f,
+                ),
+            )
+            composeRule.waitForIdle()
+        }
+
+        val overlayRecompositions = metrics.overlayCompositions - initialOverlayCompositions
+        val hitTargetRecompositions = metrics.hitTargetScopeCompositions - initialHitTargetCompositions
+        assertEquals(
+            "Zero-pin overlay should not recompose on 30 Hz camera movement",
+            0,
+            overlayRecompositions,
+        )
+        assertEquals(
+            "Zero-pin overlay should stay on draw-only Canvas path without entering hit-target scope",
+            0,
+            metrics.hitTargetScopeCompositions,
+        )
+        assertEquals(0, hitTargetRecompositions)
+    }
+
+    @Test
+    fun projectedWorldLabelOverlayMovesActiveSpatialPinInLayoutPhaseWithoutRecomposing() {
+        val pinId = UUID.fromString("bbbbbbbb-1111-2222-3333-cccccccccccc")
+        var selectedPinId: UUID? = null
+        val metrics = ProjectedWorldLabelCompositionMetrics()
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 0L,
+                    kind = ProjectedWorldLabelKind.SPATIAL_PIN,
+                    text = "Sunset Photo Spot",
+                    secondaryText = "18m",
+                    screenX = 100f,
+                    screenY = 200f,
+                    distanceMeters = 18f,
+                    pinId = pinId,
+                    pinCategory = SpatialPinCategory.PHOTO_SPOT,
+                    pinColorArgb = SpatialPinColor.CYAN.argb,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalProjectedWorldLabelCompositionMetrics provides metrics) {
+                    Box(Modifier.size(412.dp, 844.dp)) {
+                        ProjectedWorldLabelOverlay(
+                            labelsFlow = labelsFlow,
+                            visible = true,
+                            allowAvatarNames = true,
+                            showSpatialPins = true,
+                            onSelectSpatialPin = { selectedPinId = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("world_spatial_pin_badge_$pinId").getUnclippedBoundsInRoot()
+        val initialOverlayCompositions = metrics.overlayCompositions
+        val initialHitTargetCompositions = metrics.hitTargetScopeCompositions
+
+        repeat(30) { frame ->
+            labelsFlow.value = listOf(
+                ProjectedWorldLabel(
+                    localId = 0L,
+                    kind = ProjectedWorldLabelKind.SPATIAL_PIN,
+                    text = "Sunset Photo Spot",
+                    secondaryText = "18m",
+                    screenX = 100f + (frame + 1) * 5f,
+                    screenY = 200f + (frame + 1) * 4f,
+                    distanceMeters = 18f,
+                    pinId = pinId,
+                    pinCategory = SpatialPinCategory.PHOTO_SPOT,
+                    pinColorArgb = SpatialPinColor.CYAN.argb,
+                ),
+            )
+            composeRule.waitForIdle()
+        }
+
+        val overlayRecompositions = metrics.overlayCompositions - initialOverlayCompositions
+        val hitTargetRecompositions = metrics.hitTargetScopeCompositions - initialHitTargetCompositions
+        assertEquals(
+            "Active spatial-pin overlay should not recompose when only screenX/screenY change",
+            0,
+            overlayRecompositions,
+        )
+        assertEquals(
+            "Active spatial-pin hit-target scope should not recompose when only screenX/screenY change",
+            0,
+            hitTargetRecompositions,
+        )
+
+        val movedBadge = composeRule.onNodeWithTag("world_spatial_pin_badge_$pinId")
+        val movedBounds = movedBadge.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Spatial pin touch target should move right during layout phase (before=${initialBounds.left}, after=${movedBounds.left})",
+            movedBounds.left > initialBounds.left,
+        )
+        assertTrue(
+            "Spatial pin touch target should move down during layout phase (before=${initialBounds.top}, after=${movedBounds.top})",
+            movedBounds.top > initialBounds.top,
+        )
+        movedBadge.performClick()
+        assertEquals(pinId, selectedPinId)
+    }
+
+    @Test
+    fun projectedWorldLabelOverlayMovesActiveXRayBadgeInLayoutPhaseWithoutRecomposing() {
+        val avatarId = UUID.fromString("dddddddd-1111-2222-3333-eeeeeeeeeeee")
+        var selectedAvatar: ProjectedWorldLabel? = null
+        val metrics = ProjectedWorldLabelCompositionMetrics()
+        val labelsFlow = MutableStateFlow(
+            listOf(
+                ProjectedWorldLabel(
+                    localId = 42L,
+                    kind = ProjectedWorldLabelKind.AVATAR_NAMEPLATE,
+                    text = "Heavy Guest",
+                    secondaryText = "8.2m",
+                    screenX = 110f,
+                    screenY = 160f,
+                    distanceMeters = 8.2f,
+                    avatarFullId = avatarId,
+                    arcScore = 142_000,
+                    complexitySeverity = AvatarComplexitySeverity.OVER_LIMIT,
+                    isJellyDoll = false,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalProjectedWorldLabelCompositionMetrics provides metrics) {
+                    Box(Modifier.size(412.dp, 844.dp)) {
+                        ProjectedWorldLabelOverlay(
+                            labelsFlow = labelsFlow,
+                            visible = true,
+                            allowAvatarNames = true,
+                            complexityXRayEnabled = true,
+                            onSelectXRayAvatar = { selectedAvatar = it },
+                            showSpatialPins = false,
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val initialBounds = composeRule.onNodeWithTag("world_xray_arc_badge_$avatarId").getUnclippedBoundsInRoot()
+        val initialOverlayCompositions = metrics.overlayCompositions
+        val initialHitTargetCompositions = metrics.hitTargetScopeCompositions
+
+        var latestLabel = labelsFlow.value.first()
+        repeat(30) { frame ->
+            latestLabel = latestLabel.copy(
+                screenX = 110f + (frame + 1) * 5f,
+                screenY = 160f + (frame + 1) * 4f,
+            )
+            labelsFlow.value = listOf(latestLabel)
+            composeRule.waitForIdle()
+        }
+
+        val overlayRecompositions = metrics.overlayCompositions - initialOverlayCompositions
+        val hitTargetRecompositions = metrics.hitTargetScopeCompositions - initialHitTargetCompositions
+        assertEquals(
+            "X-Ray overlay should not recompose when only screenX/screenY change",
+            0,
+            overlayRecompositions,
+        )
+        assertEquals(
+            "X-Ray hit-target scope should not recompose when only screenX/screenY change",
+            0,
+            hitTargetRecompositions,
+        )
+
+        val movedBadge = composeRule.onNodeWithTag("world_xray_arc_badge_$avatarId")
+        val movedBounds = movedBadge.getUnclippedBoundsInRoot()
+        assertTrue(
+            "X-Ray touch target should move right during layout phase (before=${initialBounds.left}, after=${movedBounds.left})",
+            movedBounds.left > initialBounds.left,
+        )
+        assertTrue(
+            "X-Ray touch target should move down during layout phase (before=${initialBounds.top}, after=${movedBounds.top})",
+            movedBounds.top > initialBounds.top,
+        )
+        movedBadge.performClick()
+        assertEquals(latestLabel, selectedAvatar)
+    }
+
+    @Test
+    fun shouldShowProjectedSpatialPinsRequiresInactivePrivacyShieldAndNonEmptyRegionPins() {
+        assertFalse(
+            shouldShowProjectedSpatialPins(
+                privacyShieldActive = false,
+                hasActiveRegionSpatialPins = false,
+            ),
+        )
+        assertFalse(
+            shouldShowProjectedSpatialPins(
+                privacyShieldActive = true,
+                hasActiveRegionSpatialPins = true,
+            ),
+        )
+        assertFalse(
+            shouldShowProjectedSpatialPins(
+                privacyShieldActive = true,
+                hasActiveRegionSpatialPins = false,
+            ),
+        )
+        assertTrue(
+            shouldShowProjectedSpatialPins(
+                privacyShieldActive = false,
+                hasActiveRegionSpatialPins = true,
+            ),
         )
     }
 

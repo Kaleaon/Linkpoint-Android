@@ -12,6 +12,7 @@ import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterFog
+import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WaterTransitionEvaluator
 import app.linkpoint.core.env.WeatherFrame
@@ -626,6 +627,7 @@ class GlesEnvironmentPasses(
     private var waterNormalFlipY = false
     private var waterFresnel = floatArrayOf(0.4f, 0.25f)
     private var waterWaveDirs = floatArrayOf(1.0f, 0.3f, 0.4f, 0.75f)
+    private var waterRoughness = WaterGlint.glintRoughness(Env.DEFAULT_WATER.blurMultiplier).toFloat()
 
     // ---- Terrain ----
     private var terrainCompTex = 0
@@ -1352,6 +1354,7 @@ class GlesEnvironmentPasses(
         waterWaveDirs[3] = w.wave2Direction[1].toFloat()
         waterScaleAbove = w.scaleAbove.toFloat()
         waterScaleBelow = w.scaleBelow.toFloat()
+        waterRoughness = WaterGlint.glintRoughness(w.blurMultiplier).toFloat()
         waterRawFogDensity = w.fogDensity.toFloat()
         waterFogModifier = w.fogMod
         hasEnvironmentWaterFog = true
@@ -2254,6 +2257,8 @@ class GlesEnvironmentPasses(
         refractColorTexId: Int = 0,
         refractDepthTexId: Int = 0,
         planarReflectionTexId: Int = 0,
+        planarReflectionMatrix: FloatArray? = null,
+        planarReflectionMaxLod: Float = 0f,
         regionDisplacers: List<WaterPrimRender.DisplacerCutGeometry> = emptyList(),
         counters: GlesFrameCounters? = null,
     ) {
@@ -2445,6 +2450,20 @@ class GlesEnvironmentPasses(
             val uViewMatLoc = program.uniform("uViewMatrix")
             if (uViewMatLoc >= 0) {
                 GLES20.glUniformMatrix4fv(uViewMatLoc, 1, false, viewMatrix ?: terrainIdentity, 0)
+            }
+            val uPlanarReflMatLoc = program.uniform("uPlanarReflectionMatrix")
+            if (uPlanarReflMatLoc >= 0) {
+                GLES20.glUniformMatrix4fv(uPlanarReflMatLoc, 1, false, planarReflectionMatrix ?: viewProj, 0)
+            }
+            val uPlanarReflParamsLoc = program.uniform("uPlanarReflectionParams")
+            if (uPlanarReflParamsLoc >= 0) {
+                GLES20.glUniform4f(
+                    uPlanarReflParamsLoc,
+                    waterRoughness,
+                    if (usePlanarRefl) planarReflectionMaxLod.coerceAtLeast(0f) else 0f,
+                    WaterMaterialDriver.DEFAULT_SHORE_FOAM_DEPTH_METERS,
+                    WaterMaterialDriver.DEFAULT_SHORE_FOAM_STRENGTH,
+                )
             }
             if (uWaterPassFlagsLoc >= 0) {
                 GLES20.glUniform4f(
