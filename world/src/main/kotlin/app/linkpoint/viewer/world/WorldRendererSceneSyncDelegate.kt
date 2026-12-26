@@ -75,6 +75,7 @@ internal class WorldRendererSceneSyncDelegate(
     private val occlusionViewProj = FloatArray(16)
     private var occlusionViewProjValid = false
     private val occlusionPbrAlphaResolver: (SimObject, Int) -> AlphaMode? = ::resolvePbrAlphaModeNoFetch
+    internal val meshRequestTracker = WorldMeshRequestTracker()
 
     private fun buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? {
         if (!SoftwareOcclusionPolicy.isEnabled(host.deviceTier, filter)) return null
@@ -1065,6 +1066,7 @@ internal class WorldRendererSceneSyncDelegate(
                 }
             }
             sceneAddBatch.clear()
+            meshRequestTracker.beginSync()
             for (c in budgetedCandidates) {
                 if (drawnCount >= maxObjects) break
                 val o = c.obj
@@ -1075,6 +1077,9 @@ internal class WorldRendererSceneSyncDelegate(
                     MeshLod.selectLodName(dist, effectiveRadius, effectiveLodFactor, currentLod = currentMeshLod)
                 } else {
                     null
+                }
+                if (meshLod != null && o.sculpt?.kind == SculptKind.MESH) {
+                    meshRequestTracker.markVisible(o.localId, o.sculpt!!.assetId, meshLod, meshes)
                 }
                 val ownerKey = c.ownerAvatar?.localId ?: 0L
                 val animeshRoot = session.scene.animeshRoot(o)
@@ -1521,6 +1526,7 @@ internal class WorldRendererSceneSyncDelegate(
                     }
                 }
             }
+            meshRequestTracker.cancelUnseen(meshes)
             sceneAddBatch.flush { entities -> scene.addEntities(entities) }
             val (instancedBatches, staticSingletons) =
                 StaticInstancingPolicy.partitionBatches(
@@ -2187,9 +2193,10 @@ internal class WorldRendererSceneSyncDelegate(
                 meshCache[key]?.let { return it }
                 val sharedKey = SharedGeometryKey.Mesh(s.assetId, lod, mask, planarKey)
                 val up = uploadFromSharedOrEnqueue(sharedKey, distSq, o.localId, enqueueOnMiss) {
-                    val highPriority = distance < AVATAR_SKIN_DISTANCE
-                    meshes.request(s.assetId, preferredLod = lod, highPriority = highPriority)
-                    val decoded = meshes.peekNonBlocking(s.assetId, lod, highPriority = highPriority)
+                    val priority = WorldMeshRequestTracker.priorityForWorldMesh(distance, meshRadius(o))
+                    meshRequestTracker.recordRequested(o.localId, s.assetId, lod, meshes)
+                    val _ = meshes.request(s.assetId, preferredLod = lod, priority = priority, ownerId = o.localId)
+                    val decoded = meshes.peekNonBlocking(s.assetId, lod, priority = priority, ownerId = o.localId)
                         ?: return@uploadFromSharedOrEnqueue null
                     GeometryBuildSpec.Mesh(
                         rawFaces = decoded.faces,
