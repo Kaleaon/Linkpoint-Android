@@ -35,13 +35,11 @@ import app.linkpoint.core.util.XmlSupport
 import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
-import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.StringReader
 import java.util.Locale
 import java.util.UUID
-import java.util.zip.GZIPOutputStream
 import kotlin.io.encoding.Base64
 import kotlin.math.roundToInt
 
@@ -278,8 +276,23 @@ object LocalGridOarCodec {
         output: OutputStream,
         assets: Map<UUID, OarArchiveAsset> = emptyMap(),
     ): OarExportResult {
-        val tar = OpenSimTarArchive.TarWriter()
         val nonEmptyAssets = assets.values.filter { it.data.isNotEmpty() }
+        val bytesWritten = OpenSimTarArchive.writeGzip(output) { tar ->
+            writeOarTar(tar, regionName, prims, nonEmptyAssets)
+        }
+        return OarExportResult(
+            primCount = prims.size,
+            bytesWritten = bytesWritten,
+            assetCount = nonEmptyAssets.size,
+        )
+    }
+
+    private fun writeOarTar(
+        tar: OpenSimTarArchive.TarWriter,
+        regionName: String,
+        prims: List<LocalScenePrim>,
+        nonEmptyAssets: List<OarArchiveAsset>,
+    ) {
         val archiveXml = buildString {
             append("""<?xml version="1.0" encoding="utf-8"?>""")
             append("""<archive major_version="0" minor_version="8">""")
@@ -318,18 +331,6 @@ object LocalGridOarCodec {
             val assetPath = "assets/${asset.assetId}_$suffix"
             tar.add(assetPath, asset.data)
         }
-
-        val tarBytes = tar.finish()
-        val gzipBytes = ByteArrayOutputStream()
-        GZIPOutputStream(gzipBytes).use { gz -> gz.write(tarBytes) }
-        val payload = gzipBytes.toByteArray()
-        output.write(payload)
-        output.flush()
-        return OarExportResult(
-            primCount = prims.size,
-            bytesWritten = payload.size.toLong(),
-            assetCount = nonEmptyAssets.size,
-        )
     }
 
     fun importOar(
