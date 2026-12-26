@@ -1766,6 +1766,7 @@ internal fun ImComposeResidentSheet(
     }
 
     val disconnectedAddMessage = stringResource(R.string.chat_im_compose_disconnected_add_friend)
+    val disconnectedSearchMessage = stringResource(R.string.shell_reconnecting_action_unavailable)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
@@ -1850,40 +1851,7 @@ internal fun ImComposeResidentSheet(
             )
         }
 
-        if (rows.isEmpty()) {
-            val emptyText = when (selectedTab) {
-                ImComposeTab.FRIENDS -> stringResource(
-                    if (trimmedQuery.isEmpty()) {
-                        R.string.chat_im_compose_empty_friends
-                    } else {
-                        R.string.chat_im_compose_empty_friends_filtered
-                    },
-                )
-
-                ImComposeTab.NEARBY -> stringResource(
-                    if (trimmedQuery.isEmpty()) {
-                        R.string.chat_im_compose_empty_nearby
-                    } else {
-                        R.string.chat_im_compose_empty_nearby_filtered
-                    },
-                )
-
-                ImComposeTab.SEARCH -> when {
-                    trimmedQuery.length < 2 -> stringResource(R.string.chat_im_compose_empty_search_prompt)
-                    gridSearch.searching -> stringResource(R.string.chat_im_compose_searching)
-                    else -> stringResource(R.string.chat_im_compose_empty_search_no_results)
-                }
-            }
-            Text(
-                text = emptyText,
-                style = MaterialTheme.typography.bodyMedium,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = density.cardPadding)
-                    .testTag("im_compose_empty_state"),
-            )
-        } else {
+        val renderResidentList: @Composable (List<ImComposeResidentItem>) -> Unit = { visibleRows ->
             LazyColumn(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1895,8 +1863,8 @@ internal fun ImComposeResidentSheet(
                     .testTag("im_compose_resident_list"),
                 verticalArrangement = Arrangement.spacedBy(listSpacing),
             ) {
-                items(rows.indices.toList(), key = { idx -> rows[idx].agentId }) { index ->
-                    val item = rows[index]
+                items(visibleRows.indices.toList(), key = { idx -> visibleRows[idx].agentId }) { index ->
+                    val item = visibleRows[index]
                     val relationship = resolvePeopleSearchRelationship(
                         agentId = item.agentId,
                         selfId = selfId,
@@ -1959,6 +1927,58 @@ internal fun ImComposeResidentSheet(
                     )
                 }
             }
+        }
+
+        if (selectedTab == ImComposeTab.SEARCH && fallbackUuid == null && trimmedQuery.length >= 2) {
+            ImComposeSearchAsyncResults(
+                gridSearch = gridSearch,
+                rows = rows,
+                onRetry = {
+                    statusMessage = null
+                    val _ = runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedSearchMessage,
+                        onDisconnected = {
+                            statusMessage = it
+                            statusIsError = true
+                        },
+                    ) {
+                        host.session.searchPeople(trimmedQuery)
+                    }
+                },
+                loadedContent = renderResidentList,
+            )
+        } else if (rows.isEmpty()) {
+            val emptyText = when (selectedTab) {
+                ImComposeTab.FRIENDS -> stringResource(
+                    if (trimmedQuery.isEmpty()) {
+                        R.string.chat_im_compose_empty_friends
+                    } else {
+                        R.string.chat_im_compose_empty_friends_filtered
+                    },
+                )
+
+                ImComposeTab.NEARBY -> stringResource(
+                    if (trimmedQuery.isEmpty()) {
+                        R.string.chat_im_compose_empty_nearby
+                    } else {
+                        R.string.chat_im_compose_empty_nearby_filtered
+                    },
+                )
+
+                ImComposeTab.SEARCH -> stringResource(R.string.chat_im_compose_empty_search_prompt)
+            }
+            Text(
+                text = emptyText,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = density.cardPadding)
+                    .testTag("im_compose_empty_state"),
+            )
+        } else {
+            renderResidentList(rows)
         }
     }
 }
@@ -2217,29 +2237,6 @@ private fun ImComposeResidentCard(
             }
         }
     }
-}
-
-/**
- * Excludes [excludedIds] (e.g. current conference participants or the active 1:1 IM peer)
- * from a list of resident picker suggestions while preserving source ordering.
- */
-internal fun filterResidentSuggestionsExcluding(
-    suggestions: List<ResidentSuggestion>,
-    excludedIds: Set<UUID>,
-): List<ResidentSuggestion> {
-    if (excludedIds.isEmpty()) return suggestions
-    return suggestions.filterNot { it.agentId in excludedIds }
-}
-
-/**
- * Computes a 1-2 character uppercase monogram for a resident name (e.g. `"Elena Vance"` -> `"EV"`).
- */
-internal fun residentMonogramInitials(name: String): String {
-    val parts = name.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
-    if (parts.isEmpty()) return "?"
-    val first = parts.first().first().uppercaseChar()
-    val second = parts.getOrNull(1)?.first()?.uppercaseChar()
-    return if (second != null) "$first$second" else "$first"
 }
 
 /**
