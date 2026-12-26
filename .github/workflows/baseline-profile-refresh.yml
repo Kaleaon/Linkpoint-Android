@@ -104,6 +104,7 @@ jobs:
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
             -Pandroid.testInstrumentationRunnerArguments.class=app.linkpoint.macrobenchmark.BaselineProfileGenerator \
+            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \

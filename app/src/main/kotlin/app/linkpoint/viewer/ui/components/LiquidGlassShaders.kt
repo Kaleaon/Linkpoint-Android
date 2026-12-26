@@ -4041,7 +4041,7 @@ fun Modifier.themedLiquidGlass(
     isLightOverride = isLightOverride,
 )
 
-private data class ThemedLiquidGlassElement(
+internal data class ThemedLiquidGlassElement(
     val cornerRadius: Dp,
     val alpha: Float,
     val refractionStrength: Float,
@@ -4101,7 +4101,7 @@ private data class ThemedLiquidGlassElement(
     }
 }
 
-private class ThemedLiquidGlassNode(
+internal class ThemedLiquidGlassNode(
     private var cornerRadius: Dp,
     private var alpha: Float,
     private var refractionStrength: Float,
