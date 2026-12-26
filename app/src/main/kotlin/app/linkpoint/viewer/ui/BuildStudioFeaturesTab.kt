@@ -369,7 +369,6 @@ internal fun BuildStudioFeaturesTab(
     val animeshEnabledMsg = stringResource(R.string.world_build_studio_features_animesh_enabled)
     val animeshDisabledMsg = stringResource(R.string.world_build_studio_features_animesh_disabled)
     val pathfindingUpdatedMsg = stringResource(R.string.world_build_studio_features_pathfinding_updated)
-    val pathfindingUpdateFailedMsg = stringResource(R.string.settings_estate_pathfinding_linkset_update_failed)
     val pathfindingContext = LocalContext.current
     val pathfindingScope = rememberCoroutineScope()
 
@@ -598,13 +597,7 @@ internal fun BuildStudioFeaturesTab(
 
     fun commitPathfindingUseType(nextType: PathfindingLinksetUseType) {
         val fullId = selectedObject.fullId ?: return
-        val currentlyEditable = isConnected &&
-            canModify &&
-            isRootObject &&
-            hasPathfindingCaps &&
-            pathfindingCanModifyNavMesh &&
-            !pathfindingSaving
-        if (!currentlyEditable) return
+        if (!canEditPathfinding || pathfindingSaving) return
         pathfindingSaving = true
         val _ = pathfindingScope.launch {
             try {
@@ -613,9 +606,8 @@ internal fun BuildStudioFeaturesTab(
                     useType = nextType,
                     walkability = fetchedPathfinding?.walkability,
                     onError = { msg ->
-                        val resolved = msg.takeIf { it.isNotBlank() }
-                            ?: host?.session?.pathfindingState?.value?.lastErrorReason?.formatLocalized(pathfindingContext)
-                            ?: pathfindingUpdateFailedMsg
+                        val reason = host?.session?.pathfindingState?.value?.lastErrorReason
+                        val resolved = resolveBuildStudioPathfindingErrorMessage(msg, reason, pathfindingContext)
                         reportFeedback(resolved, isError = true)
                     },
                 )
