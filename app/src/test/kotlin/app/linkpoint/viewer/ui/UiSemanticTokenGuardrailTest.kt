@@ -308,6 +308,15 @@ class UiSemanticTokenGuardrailTest {
     )
     private val inlineFontSizeExemptionRegex = Regex("""//\s*guardrail-allow-hardcoded-font-size:\s*\S+""")
     private val fixedHeightModifierRegex = Regex("""\.height\s*\(\s*(?!IntrinsicSize\.)[^)]+\)""")
+    private val hairlineFixedHeightModifierRegex = Regex("""^\.height\s*\(\s*[0-4](?:\.0+)?\.dp\s*\)$""")
+    private val spacerFixedHeightLineRegex = Regex("""\bSpacer\s*\([^)]*\.height\s*\(""")
+    private val fixedSizeTextContainerHeaderRegex = Regex(
+        """\b(?:Box|ThemedSurface|Surface|ThemedClickableSurface)\s*\(""",
+    )
+    private val literalFixedSizeModifierRegex = Regex(
+        """\.size\s*\(\s*(?:(?:width\s*=\s*)?\d+(?:\.\d+)?\.dp(?:\s*,\s*height\s*=\s*\d+(?:\.\d+)?\.dp)?)\s*\)""",
+    )
+    private val composableTextCallRegex = Regex("""\bText\s*\(""")
     private val rawFontScaleReadRegex = Regex("""\.\s*fontScale\b""")
 
     /**
@@ -5098,9 +5107,88 @@ class UiSemanticTokenGuardrailTest {
         val reportedStartLines = mutableSetOf<Int>()
 
         generateSequence(fixedHeightModifierRegex.find(code)) { it.next() }.forEach { match ->
+            if (hairlineFixedHeightModifierRegex.matches(match.value.trim())) return@forEach
             val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
             val startTrimmed = lines[startLineIdx].trim()
             if (startTrimmed.startsWith("//") || startTrimmed.startsWith("*")) return@forEach
+            if (spacerFixedHeightLineRegex.find(startTrimmed) != null) return@forEach
+            if (reportedStartLines.add(startLineIdx)) {
+                violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
+            }
+        }
+        return violations
+    }
+
+    private fun findMatchingDelimiter(
+        source: String,
+        openIndex: Int,
+        openChar: Char,
+        closeChar: Char,
+    ): Int {
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var idx = openIndex
+        while (idx < source.length) {
+            val ch = source[idx]
+            if (inString) {
+                if (escaped) {
+                    escaped = false
+                } else if (ch == '\\') {
+                    escaped = true
+                } else if (ch == '"') {
+                    inString = false
+                }
+            } else {
+                when (ch) {
+                    '"' -> inString = true
+
+                    openChar -> depth++
+
+                    closeChar -> {
+                        depth--
+                        if (depth == 0) return idx
+                    }
+                }
+            }
+            idx++
+        }
+        return -1
+    }
+
+    private fun findFixedSizeTextContainerViolations(
+        relPath: String,
+        lines: List<String>,
+    ): List<String> {
+        if (lines.isEmpty()) return emptyList()
+        val joined = lines.joinToString("\n")
+        val code = stripCommentsPreservingOffsets(joined)
+        val lineStartOffsets = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStartOffsets[i] = offset
+            offset += lines[i].length + 1
+        }
+        val violations = mutableListOf<String>()
+        val reportedStartLines = mutableSetOf<Int>()
+
+        generateSequence(fixedSizeTextContainerHeaderRegex.find(code)) { it.next() }.forEach { match ->
+            val openParen = match.range.last
+            val closeParen = findMatchingDelimiter(code, openParen, '(', ')')
+            if (closeParen < 0) return@forEach
+            val args = code.subSequence(openParen, closeParen + 1)
+            if (literalFixedSizeModifierRegex.find(args) == null) return@forEach
+            var braceIdx = closeParen + 1
+            while (braceIdx < code.length && code[braceIdx].isWhitespace()) {
+                braceIdx++
+            }
+            if (braceIdx >= code.length || code[braceIdx] != '{') return@forEach
+            val closeBrace = findMatchingDelimiter(code, braceIdx, '{', '}')
+            if (closeBrace < 0) return@forEach
+            val body = code.subSequence(braceIdx + 1, closeBrace)
+            if (composableTextCallRegex.find(body) == null) return@forEach
+            val startLineIdx = lineIndexForOffset(lineStartOffsets, match.range.first)
+            val startTrimmed = lines[startLineIdx].trim()
             if (reportedStartLines.add(startLineIdx)) {
                 violations += "$relPath:${startLineIdx + 1}: $startTrimmed"
             }
@@ -5114,6 +5202,7 @@ class UiSemanticTokenGuardrailTest {
         val targetPaths = listOf(
             "DesktopChrome.kt",
             "components/DesktopChromeControls.kt",
+            "ShellChromePrimitives.kt",
         )
         val violations = targetPaths.flatMap { relPath ->
             val file = File(uiDir, relPath)
@@ -5121,8 +5210,8 @@ class UiSemanticTokenGuardrailTest {
             findFixedHeightModifierViolations(relPath, readSourceLines(file))
         }
         assertTrue(
-            "Found fixed `.height(...)` modifier(s) in desktop chrome sources " +
-                "(use `.heightIn(min = ...)` with vertical padding so bars and text controls expand cleanly at 1.5x–2.0x font scale):\n" +
+            "Found fixed `.height(...)` modifier(s) in desktop/shell chrome sources " +
+                "(use `.heightIn(min = ...)` or `.fillMaxHeight()` inside `IntrinsicSize.Min` rows so bars, gutters, and text controls expand cleanly at 1.5x–2.0x font scale):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -5135,6 +5224,8 @@ class UiSemanticTokenGuardrailTest {
             "Modifier.height(DESKTOP_MENU_BAR_HEIGHT)",
             "Modifier.heightIn(min = DESKTOP_MENU_BAR_HEIGHT)",
             "Modifier.height(IntrinsicSize.Min)",
+            "Spacer(Modifier.height(3.dp))",
+            "Modifier.height(3.dp)",
             "// Modifier.height(26.dp)",
             "/* Modifier.height(40.dp) */",
         )
@@ -5144,6 +5235,53 @@ class UiSemanticTokenGuardrailTest {
             listOf(
                 "SampleDesktopChrome.kt:1: Modifier.height(32.dp)",
                 "SampleDesktopChrome.kt:2: Modifier.height(DESKTOP_MENU_BAR_HEIGHT)",
+            ),
+            violations,
+        )
+
+        val shellSample = listOf(
+            "Box(modifier = Modifier.height(48.dp).width(gutterWidth))",
+            "Box(modifier = Modifier.fillMaxHeight().width(gutterWidth))",
+        )
+        val shellViolations = findFixedHeightModifierViolations("ShellChromePrimitives.kt", shellSample)
+        assertEquals(
+            "Expected ShellChromePrimitives fixed 48.dp height regression to be caught, got: $shellViolations",
+            listOf("ShellChromePrimitives.kt:1: Box(modifier = Modifier.height(48.dp).width(gutterWidth))"),
+            shellViolations,
+        )
+    }
+
+    @Test
+    fun uiTextContainersDoNotUseFixedSquareSize() {
+        val uiDir = resolveUiDir()
+        val violations = listUiKotlinFiles(uiDir).flatMap { (relPath, file) ->
+            findFixedSizeTextContainerViolations(relPath, readSourceLines(file))
+        }
+        assertTrue(
+            "Found fixed `.size(...)` container(s) wrapping `Text(...)` under app/src/main/kotlin/app/linkpoint/viewer/ui/ " +
+                "(use `ThemedInitialsBadge` or `Modifier.defaultMinSize(minWidth = scaledAvatarSize(...), minHeight = scaledAvatarSize(...))` " +
+                "so badges and pin counts stay unclipped at 1.5x–2.0x font scale):\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun fixedSizeTextContainerGuardrailRejectsFixedSizeWrappingTextAndAllowsAdaptiveOrIconOnly() {
+        val sampleLines = listOf(
+            "Box(modifier = Modifier.size(40.dp)) { Text(\"AB\") }",
+            "ThemedSurface(modifier = Modifier.size(48.dp)) { Box { Text(\"CD\") } }",
+            "Box(modifier = Modifier.size(20.dp)) { Icon(imageVector = icon, contentDescription = null) }",
+            "Box(modifier = Modifier.defaultMinSize(minWidth = scaledAvatarSize(40.dp), minHeight = scaledAvatarSize(40.dp))) { Text(\"EF\") }",
+            "ThemedInitialsBadge(text = \"GH\", baseSize = 40.dp, containerColor = bg, contentColor = fg)",
+            "// Box(modifier = Modifier.size(20.dp)) { Text(\"IJ\") }",
+        )
+        val violations = findFixedSizeTextContainerViolations("SampleBadgeScreen.kt", sampleLines)
+        assertEquals(
+            "Expected exactly 2 fixed-size text container violations, got: $violations",
+            listOf(
+                "SampleBadgeScreen.kt:1: Box(modifier = Modifier.size(40.dp)) { Text(\"AB\") }",
+                "SampleBadgeScreen.kt:2: ThemedSurface(modifier = Modifier.size(48.dp)) { Box { Text(\"CD\") } }",
             ),
             violations,
         )
