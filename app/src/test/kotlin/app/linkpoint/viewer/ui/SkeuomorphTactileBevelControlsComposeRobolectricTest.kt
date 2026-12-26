@@ -318,11 +318,14 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
 
     @Test
     fun tabRowAndTabRenderRecessedContainerAndRaisedSunkenPressedTabsUnderSkeuomorph() {
+        var pack by mutableStateOf<LayoutPack>(LayoutPacks.SKEUOMORPH)
+        var useLight by mutableStateOf(true)
         var selectedTab by mutableIntStateOf(0)
         var selectedScrollableTab by mutableIntStateOf(0)
 
         composeRule.setContent {
-            LinkpointTheme(palette = lightPalette(), layout = LayoutPacks.SKEUOMORPH) {
+            val palette = if (useLight) lightPalette() else darkPalette()
+            LinkpointTheme(palette = palette, layout = pack) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     ThemedTabRow(
                         selectedTabIndex = selectedTab,
@@ -363,11 +366,33 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
             }
         }
 
+        for (light in listOf(true, false)) {
+            composeRule.runOnUiThread {
+                pack = LayoutPacks.SKEUOMORPH
+                useLight = light
+            }
+            composeRule.waitForIdle()
+            for (tag in listOf("skeuo_tab_row", "skeuo_scrollable_tab_row")) {
+                val rowBevels = collectRoundedBevels(composeRule.onNodeWithTag(tag).fetchSemanticsNode())
+                assertTrue("$tag must render RoundedTactileBevelElement (light=$light)", rowBevels.isNotEmpty())
+                assertTrue(
+                    "$tag must render a flat zero-radius recessed bevel with bottom edge preserved (light=$light), got: $rowBevels",
+                    rowBevels.all {
+                        it.cornerRadius == 0.dp &&
+                            it.bottomCornerRadius == 0.dp &&
+                            !it.raised &&
+                            !it.drawRim &&
+                            !it.omitBottomEdgeWhenFlat
+                    },
+                )
+            }
+        }
+
+        composeRule.runOnUiThread {
+            pack = LayoutPacks.SKEUOMORPH
+            useLight = true
+        }
         composeRule.waitForIdle()
-        val rowBevels = collectRoundedBevels(composeRule.onNodeWithTag("skeuo_tab_row").fetchSemanticsNode())
-        assertTrue("ThemedTabRow must render recessed RoundedTactileBevelElement", rowBevels.any { !it.raised })
-        val scrollableRowBevels = collectRoundedBevels(composeRule.onNodeWithTag("skeuo_scrollable_tab_row").fetchSemanticsNode())
-        assertTrue("Scrollable ThemedTabRow must render recessed RoundedTactileBevelElement", scrollableRowBevels.any { !it.raised })
 
         composeRule.onNode(
             hasTestTag(THEMED_TAB_ROW_INDICATOR_TAG) and hasAnyAncestor(hasTestTag("skeuo_tab_row")),
@@ -415,6 +440,26 @@ class SkeuomorphTactileBevelControlsComposeRobolectricTest {
         assertEquals("Releasing tab selects it", 1, selectedTab)
         assertTrue("Newly selected tab must be sunken", collectRoundedBevels(tab1Node.fetchSemanticsNode()).any { !it.raised })
         assertTrue("Previously selected tab must return to raised", collectRoundedBevels(tab0Node.fetchSemanticsNode()).any { it.raised })
+
+        for (retroPack in listOf(LayoutPacks.WIN95, LayoutPacks.WINAMP)) {
+            composeRule.runOnUiThread {
+                pack = retroPack
+                useLight = true
+            }
+            composeRule.waitForIdle()
+            for (tag in listOf("skeuo_tab_row", "skeuo_scrollable_tab_row")) {
+                val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+                val mods = node.layoutInfo.getModifierInfo().map { it.modifier }
+                assertTrue(
+                    "${retroPack.key} $tag must attach Bevel3DFrameElement",
+                    mods.any { it is Bevel3DFrameElement },
+                )
+                assertTrue(
+                    "${retroPack.key} $tag must install zero RoundedTactileBevelElement",
+                    collectRoundedBevels(node).isEmpty(),
+                )
+            }
+        }
     }
 
     @Test
