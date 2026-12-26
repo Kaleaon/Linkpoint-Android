@@ -1071,6 +1071,7 @@ class GlesWorldRenderer(
         projectorShadowSceneMotionDirty = true
     }
     private var isBuildingDrawItems: Boolean = false
+    private var isRebuildingObjectDrawItems: Boolean = false
     private var textureDestroyEpoch: Long = 0L
 
     @Volatile private var hasPendingDrawTextures: Boolean = true
@@ -1827,54 +1828,58 @@ class GlesWorldRenderer(
                 replacementFlipY = replacementFlipY,
                 replacementIsSrgb = replacementIsSrgb,
             )
-            if (isBuildingDrawItems &&
-                rebindOrClearDrawItemsTexture(
-                    items = scratchDrawItems,
-                    oldGlId = oldGlId,
-                    replacementGlId = replacementGlId,
-                    whiteTextureId = texCache.whiteTextureId,
-                    replacementFlipY = replacementFlipY,
-                    replacementIsSrgb = replacementIsSrgb,
-                ) &&
-                replacementGlId?.takeIf { it != 0 } == null
-            ) {
+            val scrubbedDrawItems =
+                isBuildingDrawItems &&
+                    rebindOrClearDrawItemsTexture(
+                        items = scratchDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = replacementGlId,
+                        whiteTextureId = texCache.whiteTextureId,
+                        replacementFlipY = replacementFlipY,
+                        replacementIsSrgb = replacementIsSrgb,
+                    )
+            val scrubbedObjectItems =
+                isRebuildingObjectDrawItems &&
+                    rebindOrClearDrawItemsTexture(
+                        items = scratchObjectDrawItems,
+                        oldGlId = oldGlId,
+                        replacementGlId = replacementGlId,
+                        whiteTextureId = texCache.whiteTextureId,
+                        replacementFlipY = replacementFlipY,
+                        replacementIsSrgb = replacementIsSrgb,
+                    )
+            if ((scrubbedDrawItems || scrubbedObjectItems) && replacementGlId?.takeIf { it != 0 } == null) {
                 retainedDrawCache.invalidate()
             }
         }
-        legacyBumpCache.onBeforeDestroyTexture = { oldGlId ->
-            if (isBuildingDrawItems) {
-                val _ =
+        val onAuxiliaryTextureBeforeDestroy: (Int) -> Unit = { oldGlId ->
+            retainedDrawCache.onBeforeDestroyTexture(
+                oldGlId = oldGlId,
+                replacementGlId = null,
+                whiteTextureId = texCache.whiteTextureId,
+            )
+            val scrubbedDrawItems =
+                isBuildingDrawItems &&
                     rebindOrClearDrawItemsTexture(
                         items = scratchDrawItems,
                         oldGlId = oldGlId,
                         replacementGlId = null,
                         whiteTextureId = texCache.whiteTextureId,
                     )
-            } else {
-                retainedDrawCache.onBeforeDestroyTexture(
-                    oldGlId = oldGlId,
-                    replacementGlId = null,
-                    whiteTextureId = texCache.whiteTextureId,
-                )
-            }
-        }
-        splitSpecularGpuCache.onBeforeDestroyTexture = { oldGlId ->
-            if (isBuildingDrawItems) {
-                val _ =
+            val scrubbedObjectItems =
+                isRebuildingObjectDrawItems &&
                     rebindOrClearDrawItemsTexture(
-                        items = scratchDrawItems,
+                        items = scratchObjectDrawItems,
                         oldGlId = oldGlId,
                         replacementGlId = null,
                         whiteTextureId = texCache.whiteTextureId,
                     )
-            } else {
-                retainedDrawCache.onBeforeDestroyTexture(
-                    oldGlId = oldGlId,
-                    replacementGlId = null,
-                    whiteTextureId = texCache.whiteTextureId,
-                )
+            if (scrubbedDrawItems || scrubbedObjectItems) {
+                retainedDrawCache.invalidate()
             }
         }
+        legacyBumpCache.onBeforeDestroyTexture = onAuxiliaryTextureBeforeDestroy
+        splitSpecularGpuCache.onBeforeDestroyTexture = onAuxiliaryTextureBeforeDestroy
         val hud =
             GlesHudPass(
                 session = session,
@@ -6674,48 +6679,21 @@ class GlesWorldRenderer(
         val highlightTransparent = renderDebugFilter.highlightTransparent
 
         var extraAttachments: ArrayList<Long>? = null
-        for (localId in affectedIds) {
-            val d = drawn[localId]
-            val o = session.scene.get(localId)
-            if (d == null || o == null) {
-                pendingTextureIndex.clearObject(localId)
-                commit(localId, emptyList())
-                continue
-            }
-            val prevAvatarPhase = if (o.isAvatar) avatarRevealCoordinator.snapshotFor(localId).phase else null
-            scratchObjectDrawItems.clear()
-            val _ = buildDrawItemsForObject(
-                tex = tex,
-                localId = localId,
-                d = d,
-                o = o,
-                fogEye = fogEye,
-                budget = budget,
-                tierPolicy = tierPolicy,
-                discardBoost = discardBoost,
-                maxDim = maxDim,
-                highlightTransparent = highlightTransparent,
-                outItems = scratchObjectDrawItems,
-            )
-            if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
-            commit(localId, scratchObjectDrawItems)
-            if (prevAvatarPhase == AvatarLoadPhase.LOADING &&
-                avatarRevealCoordinator.snapshotFor(localId).phase != AvatarLoadPhase.LOADING
-            ) {
-                val list = extraAttachments ?: ArrayList<Long>().also { extraAttachments = it }
-                collectOwnedRiggedAttachments(localId, list)
-            }
-        }
-        extraAttachments?.let { attachments ->
-            for (i in attachments.indices) {
-                val attId = attachments[i]
-                if (attId in affectedIds) continue
-                val d = drawn[attId] ?: continue
-                val o = session.scene.get(attId) ?: continue
+        isRebuildingObjectDrawItems = true
+        try {
+            for (localId in affectedIds) {
+                val d = drawn[localId]
+                val o = session.scene.get(localId)
+                if (d == null || o == null) {
+                    pendingTextureIndex.clearObject(localId)
+                    commit(localId, emptyList())
+                    continue
+                }
+                val prevAvatarPhase = if (o.isAvatar) avatarRevealCoordinator.snapshotFor(localId).phase else null
                 scratchObjectDrawItems.clear()
                 val _ = buildDrawItemsForObject(
                     tex = tex,
-                    localId = attId,
+                    localId = localId,
                     d = d,
                     o = o,
                     fogEye = fogEye,
@@ -6727,8 +6705,41 @@ class GlesWorldRenderer(
                     outItems = scratchObjectDrawItems,
                 )
                 if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
-                commit(attId, scratchObjectDrawItems)
+                commit(localId, scratchObjectDrawItems)
+                if (prevAvatarPhase == AvatarLoadPhase.LOADING &&
+                    avatarRevealCoordinator.snapshotFor(localId).phase != AvatarLoadPhase.LOADING
+                ) {
+                    val list = extraAttachments ?: ArrayList<Long>().also { extraAttachments = it }
+                    collectOwnedRiggedAttachments(localId, list)
+                }
             }
+            extraAttachments?.let { attachments ->
+                for (i in attachments.indices) {
+                    val attId = attachments[i]
+                    if (attId in affectedIds) continue
+                    val d = drawn[attId] ?: continue
+                    val o = session.scene.get(attId) ?: continue
+                    scratchObjectDrawItems.clear()
+                    val _ = buildDrawItemsForObject(
+                        tex = tex,
+                        localId = attId,
+                        d = d,
+                        o = o,
+                        fogEye = fogEye,
+                        budget = budget,
+                        tierPolicy = tierPolicy,
+                        discardBoost = discardBoost,
+                        maxDim = maxDim,
+                        highlightTransparent = highlightTransparent,
+                        outItems = scratchObjectDrawItems,
+                    )
+                    if (abortWhenCacheDirty && retainedDrawCache.isDirty) return
+                    commit(attId, scratchObjectDrawItems)
+                }
+            }
+        } finally {
+            isRebuildingObjectDrawItems = false
+            scratchObjectDrawItems.clear()
         }
     }
 
