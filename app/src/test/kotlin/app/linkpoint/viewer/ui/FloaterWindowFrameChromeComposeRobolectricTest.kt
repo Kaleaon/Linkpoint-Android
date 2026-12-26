@@ -3248,6 +3248,71 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun terminalBarPalettesOmitRedundantHorizontalDividerWhileStandardHeadersKeepIt() {
+        val terminalPaletteKeys = listOf("ink", "pipboy_green", "pipboy_amber", "vaporwave", "vaulttec")
+        var currentPaletteKey by mutableStateOf(terminalPaletteKeys.first())
+        var capturedChrome: ResolvedFloaterChrome? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(currentPaletteKey),
+                layout = LayoutPacks.COMPACT,
+            ) {
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = true,
+                    isShaded = false,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "terminal_divider_check",
+                        title = "Console",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = true,
+                        shaded = false,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = {},
+                        onRectChange = {},
+                        onToggleShade = {},
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Terminal body", modifier = Modifier.testTag("terminal_divider_body"))
+                    }
+                }
+            }
+        }
+
+        for (paletteKey in terminalPaletteKeys) {
+            composeRule.runOnIdle {
+                currentPaletteKey = paletteKey
+            }
+            composeRule.waitForIdle()
+
+            val chrome = requireNotNull(capturedChrome)
+            assertEquals(
+                "$paletteKey must resolve TERMINAL_BAR headerStyle",
+                DesktopHeaderStyle.TERMINAL_BAR,
+                chrome.headerStyle,
+            )
+            val _ = composeRule.onNodeWithTag("floater_titlebar_terminal_divider_check").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_body_terminal_divider_check").assertIsDisplayed()
+            composeRule.onNodeWithTag("floater_header_divider_terminal_divider_check").assertDoesNotExist()
+        }
+
+        composeRule.runOnIdle {
+            currentPaletteKey = "material_design_dark"
+        }
+        composeRule.waitForIdle()
+
+        val standardChrome = requireNotNull(capturedChrome)
+        assertEquals(DesktopHeaderStyle.STANDARD, standardChrome.headerStyle)
+        val _ = composeRule.onNodeWithTag("floater_header_divider_terminal_divider_check").assertIsDisplayed()
+    }
+
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
         generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
             .flatMap { it.declaredFields.asSequence() }
