@@ -2716,6 +2716,10 @@
     <string name="transactions_receipt_copy">Beleg kopieren</string>
     <string name="transactions_receipt_counterparty">Gegenpartei: %1$s</string>
     <string name="transactions_receipt_details">Einzelheiten: %1$s</string>
+    <string name="transactions_receipt_label_balance_after">Kontostand danach</string>
+    <string name="transactions_receipt_label_details">Einzelheiten</string>
+    <string name="transactions_receipt_label_status">Zustand</string>
+    <string name="transactions_receipt_label_timestamp">Zeitstempel</string>
     <string name="transactions_receipt_status">Zustand: %1$s</string>
     <string name="transactions_receipt_timestamp">Zeitstempel: %1$s</string>
     <string name="transactions_receipt_title">Transaktionsbeleg</string>

@@ -2265,7 +2265,12 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Seduto su \"%1$s\"</string>
     <string name="split_detail_object_sit_failed">Impossibile sedersi su \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Impossibile prendere \"%1$s\"</string>
+    <string name="split_detail_object_take_requested_notice">Richiesta inviata per prendere \"%1$s\" nell\'inventario</string>
     <string name="split_detail_object_taken_notice">\"%1$s\" spostato nell’inventario</string>
+    <string name="split_detail_object_task_inventory_empty">Nessun contenuto in questo oggetto.</string>
+    <string name="split_detail_object_task_inventory_loading">Caricamento contenuto dell\'oggetto…</string>
+    <string name="split_detail_object_task_inventory_refresh">Aggiorna</string>
+    <string name="split_detail_object_task_inventory_title">Inventario oggetto</string>
     <string name="split_detail_object_touch_failed">Impossibile toccare \"%1$s\"</string>
     <string name="split_detail_object_touched_notice">\"%1$s\" toccato</string>
     <string name="split_detail_object_unmute_failed">Impossibile riattivare \"%1$s\"</string>
