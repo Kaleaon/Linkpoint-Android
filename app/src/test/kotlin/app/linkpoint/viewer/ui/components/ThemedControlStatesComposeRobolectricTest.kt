@@ -2,7 +2,9 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.HoverInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,20 +34,24 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -61,6 +67,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -83,6 +90,8 @@ import app.linkpoint.viewer.theme.SliderTrackStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.ChangeThumbnailActionRow
 import app.linkpoint.viewer.ui.ReplaceAffectedRow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -1843,5 +1852,328 @@ class ThemedControlStatesComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, fixedSelected)
         assertEquals(1, scrollableSelected)
+    }
+
+    private data class CapturedInteractiveOverlayDraw(
+        val shape: Shape?,
+        val drawBorder: Boolean?,
+    )
+
+    private fun collectModifierInfosForTag(tag: String): List<androidx.compose.ui.layout.ModifierInfo> {
+        val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+        return node.layoutInfo.getModifierInfo()
+    }
+
+    private fun collectPointerHoverIcons(tag: String): List<PointerIcon> = collectModifierInfosForTag(tag).mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "PointerHoverIconModifierElement") return@mapNotNull null
+        val iconField = mod.javaClass.declaredFields.firstOrNull { it.name == "icon" } ?: return@mapNotNull null
+        iconField.isAccessible = true
+        iconField.get(mod) as? PointerIcon
+    }
+
+    private fun hasHoverableElement(tag: String): Boolean = collectModifierInfosForTag(tag).any { it.modifier.javaClass.simpleName == "HoverableElement" }
+
+    private fun collectInteractiveOverlayDraws(tag: String): List<CapturedInteractiveOverlayDraw> = collectModifierInfosForTag(tag).mapNotNull { info ->
+        val mod = info.modifier
+        if (mod.javaClass.simpleName != "DrawWithContentElement") return@mapNotNull null
+        val onDrawField = mod.javaClass.declaredFields.firstOrNull { it.name == "onDraw" } ?: return@mapNotNull null
+        onDrawField.isAccessible = true
+        val lambda = onDrawField.get(mod) ?: return@mapNotNull null
+        var capturedShape: Shape? = null
+        var capturedDrawBorder: Boolean? = null
+        var hasVisuals = false
+        lambda.javaClass.declaredFields.forEach { field ->
+            field.isAccessible = true
+            val value = field.get(lambda)
+            when {
+                value is Shape -> capturedShape = value
+
+                value is Boolean && (field.name.contains("drawBorder") || field.type == java.lang.Boolean.TYPE) ->
+                    capturedDrawBorder = value
+
+                value?.javaClass?.simpleName == "InteractiveStateVisuals" -> hasVisuals = true
+            }
+        }
+        if (hasVisuals) {
+            CapturedInteractiveOverlayDraw(shape = capturedShape, drawBorder = capturedDrawBorder)
+        } else {
+            null
+        }
+    }
+
+    @Test
+    fun pressHairlineChipAndBorderlessTabsSuppressBoxHoverBordersAndAlignOverlayShape() {
+        val tabPacks = listOf(
+            LayoutPacks.PRESS,
+            LayoutPacks.SWISS,
+            LayoutPacks.BRUTALIST,
+            LayoutPacks.RULE_RAIL,
+            LayoutPacks.PSP_XMB,
+            LayoutPacks.METRO,
+            LayoutPacks.WIN95,
+            LayoutPacks.SKEUOMORPH,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.TERMINAL,
+        )
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        val enabledChipInteraction = MutableInteractionSource()
+        val disabledChipInteraction = MutableInteractionSource()
+        val enabledTabInteraction = MutableInteractionSource()
+        val disabledTabInteraction = MutableInteractionSource()
+        lateinit var scope: CoroutineScope
+
+        composeRule.setContent {
+            scope = rememberCoroutineScope()
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    ThemedChip(
+                        onClick = {},
+                        selected = true,
+                        enabled = true,
+                        interactionSource = enabledChipInteraction,
+                        label = { Text("Press Hairline Chip") },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("press_hairline_chip_enabled"),
+                    )
+                    ThemedChip(
+                        onClick = {},
+                        selected = true,
+                        enabled = false,
+                        interactionSource = disabledChipInteraction,
+                        label = { Text("Press Disabled Chip") },
+                        playInteractionSound = false,
+                        modifier = Modifier.testTag("press_hairline_chip_disabled"),
+                    )
+                    ThemedTabRow(selectedTabIndex = 0) {
+                        ThemedTab(
+                            selected = true,
+                            onClick = {},
+                            enabled = true,
+                            text = { Text("Enabled Tab") },
+                            interactionSource = enabledTabInteraction,
+                            modifier = Modifier.testTag("interactive_tab_enabled"),
+                        )
+                        ThemedTab(
+                            selected = false,
+                            onClick = {},
+                            enabled = false,
+                            text = { Text("Disabled Tab") },
+                            interactionSource = disabledTabInteraction,
+                            modifier = Modifier.testTag("interactive_tab_disabled"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Press hairline chip (!chipsEnabled): RectangleShape overlay, drawBorder=false, PointerIcon.Hand.
+        assertEquals(
+            "Enabled Press hairline chip must attach PointerIcon.Hand",
+            listOf(PointerIcon.Hand),
+            collectPointerHoverIcons("press_hairline_chip_enabled"),
+        )
+        assertTrue(
+            "Disabled Press hairline chip must not attach a pointer hover icon",
+            collectPointerHoverIcons("press_hairline_chip_disabled").isEmpty(),
+        )
+        assertTrue(
+            "Resting Press hairline chip must not attach interactive overlay draw",
+            collectInteractiveOverlayDraws("press_hairline_chip_enabled").isEmpty(),
+        )
+
+        val chipHover = HoverInteraction.Enter()
+        val disabledChipHover = HoverInteraction.Enter()
+        scope.launch {
+            enabledChipInteraction.emit(chipHover)
+            disabledChipInteraction.emit(disabledChipHover)
+        }
+        composeRule.waitForIdle()
+
+        val hoveredChipDraws = collectInteractiveOverlayDraws("press_hairline_chip_enabled")
+        assertEquals("Hovered Press hairline chip must attach one interactive overlay", 1, hoveredChipDraws.size)
+        assertEquals("Hovered Press hairline chip overlay must use RectangleShape", RectangleShape, hoveredChipDraws.single().shape)
+        assertEquals("Hovered Press hairline chip must disable 4-sided box border", false, hoveredChipDraws.single().drawBorder)
+        assertTrue(
+            "Disabled Press hairline chip must stay inert on hover",
+            collectInteractiveOverlayDraws("press_hairline_chip_disabled").isEmpty(),
+        )
+
+        val chipPress = PressInteraction.Press(Offset.Zero)
+        scope.launch { enabledChipInteraction.emit(chipPress) }
+        composeRule.waitForIdle()
+        val pressedChipDraws = collectInteractiveOverlayDraws("press_hairline_chip_enabled")
+        assertEquals("Pressed Press hairline chip must attach one interactive overlay", 1, pressedChipDraws.size)
+        assertEquals("Pressed Press hairline chip overlay must use RectangleShape", RectangleShape, pressedChipDraws.single().shape)
+        assertEquals("Pressed Press hairline chip must disable 4-sided box border", false, pressedChipDraws.single().drawBorder)
+
+        scope.launch {
+            enabledChipInteraction.emit(PressInteraction.Release(chipPress))
+            enabledChipInteraction.emit(HoverInteraction.Exit(chipHover))
+            disabledChipInteraction.emit(HoverInteraction.Exit(disabledChipHover))
+        }
+        composeRule.waitForIdle()
+
+        // 2. ThemedTab across borderless (TEXT/PIVOT), bevel, and boxed FILL packs.
+        for (pack in tabPacks) {
+            activePack = pack
+            composeRule.waitForIdle()
+
+            assertEquals(
+                "${pack.key} enabled ThemedTab must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                collectPointerHoverIcons("interactive_tab_enabled"),
+            )
+            assertTrue(
+                "${pack.key} disabled ThemedTab must not attach pointer hover icon",
+                collectPointerHoverIcons("interactive_tab_disabled").isEmpty(),
+            )
+
+            val tabHover = HoverInteraction.Enter()
+            val disabledTabHover = HoverInteraction.Enter()
+            scope.launch {
+                enabledTabInteraction.emit(tabHover)
+                disabledTabInteraction.emit(disabledTabHover)
+            }
+            composeRule.waitForIdle()
+
+            val expectedDrawBorder = pack == LayoutPacks.M3_EXPRESSIVE || pack == LayoutPacks.TERMINAL
+            val tabDraws = collectInteractiveOverlayDraws("interactive_tab_enabled")
+            assertEquals("${pack.key} hovered ThemedTab must attach one interactive overlay", 1, tabDraws.size)
+            assertEquals(
+                "${pack.key} hovered ThemedTab drawBorder mismatch",
+                expectedDrawBorder,
+                tabDraws.single().drawBorder,
+            )
+            assertTrue(
+                "${pack.key} disabled ThemedTab must stay inert on hover",
+                collectInteractiveOverlayDraws("interactive_tab_disabled").isEmpty(),
+            )
+
+            scope.launch {
+                enabledTabInteraction.emit(HoverInteraction.Exit(tabHover))
+                disabledTabInteraction.emit(HoverInteraction.Exit(disabledTabHover))
+            }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun themedSegmentedSelectorWiresHoverOverlayAndPointerIconWithBorderlessTabPolicy() {
+        val selectorPacks = listOf(
+            LayoutPacks.PRESS,
+            LayoutPacks.METRO,
+            LayoutPacks.WIN95,
+            LayoutPacks.SKEUOMORPH,
+            LayoutPacks.M3_EXPRESSIVE,
+            LayoutPacks.TERMINAL,
+        )
+        var activePack by mutableStateOf(LayoutPacks.PRESS)
+        var selectedOption by mutableStateOf("friends")
+        var capturedLook by mutableStateOf<ResolvedLook?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                capturedLook = LocalLinkpointLook.current
+                Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                    ThemedSegmentedSelector(
+                        options = listOf(
+                            ThemedSegmentedOption(
+                                value = "friends",
+                                label = "Friends",
+                                enabled = true,
+                                testTag = "seg_opt_enabled",
+                            ),
+                            ThemedSegmentedOption(
+                                value = "groups",
+                                label = "Groups",
+                                enabled = false,
+                                testTag = "seg_opt_disabled",
+                            ),
+                        ),
+                        selectedValue = selectedOption,
+                        onSelect = { selectedOption = it },
+                    )
+                }
+            }
+        }
+
+        for (pack in selectorPacks) {
+            activePack = pack
+            composeRule.waitForIdle()
+
+            val look = requireNotNull(capturedLook)
+            val expectedDrawBorder = pack == LayoutPacks.M3_EXPRESSIVE || pack == LayoutPacks.TERMINAL
+
+            assertTrue(
+                "${pack.key} enabled segment must attach HoverableElement",
+                hasHoverableElement("seg_opt_enabled"),
+            )
+            assertEquals(
+                "${pack.key} enabled segment must attach PointerIcon.Hand",
+                listOf(PointerIcon.Hand),
+                collectPointerHoverIcons("seg_opt_enabled"),
+            )
+            assertFalse(
+                "${pack.key} disabled segment must not attach HoverableElement",
+                hasHoverableElement("seg_opt_disabled"),
+            )
+            assertTrue(
+                "${pack.key} disabled segment must not attach pointer hover icon",
+                collectPointerHoverIcons("seg_opt_disabled").isEmpty(),
+            )
+            assertTrue(
+                "${pack.key} resting enabled segment must not attach interactive overlay draw",
+                collectInteractiveOverlayDraws("seg_opt_enabled").isEmpty(),
+            )
+
+            val _ = composeRule.onNodeWithTag("seg_opt_enabled").performMouseInput {
+                enter(center)
+            }
+            composeRule.waitForIdle()
+
+            val hoveredDraws = collectInteractiveOverlayDraws("seg_opt_enabled")
+            assertEquals("${pack.key} hovered segment must attach one interactive overlay", 1, hoveredDraws.size)
+            assertEquals(
+                "${pack.key} hovered segment overlay shape must match segShape",
+                look.segShape,
+                hoveredDraws.single().shape,
+            )
+            assertEquals(
+                "${pack.key} hovered segment drawBorder mismatch",
+                expectedDrawBorder,
+                hoveredDraws.single().drawBorder,
+            )
+
+            val _ = composeRule.onNodeWithTag("seg_opt_enabled").performMouseInput {
+                exit()
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "${pack.key} segment must clear interactive overlay after pointer exit",
+                collectInteractiveOverlayDraws("seg_opt_enabled").isEmpty(),
+            )
+
+            val _ = composeRule.onNodeWithTag("seg_opt_disabled").performMouseInput {
+                enter(center)
+            }
+            composeRule.waitForIdle()
+            assertTrue(
+                "${pack.key} disabled segment must remain visually inert on hover",
+                collectInteractiveOverlayDraws("seg_opt_disabled").isEmpty(),
+            )
+            val _ = composeRule.onNodeWithTag("seg_opt_disabled").performMouseInput {
+                exit()
+            }
+            composeRule.waitForIdle()
+        }
     }
 }

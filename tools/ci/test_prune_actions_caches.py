@@ -16,9 +16,12 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from prune_actions_caches import (
     BYTES_PER_MIB,
+    CANONICAL_SETUP_GRADLE_JOB,
+    CANONICAL_SETUP_GRADLE_JOBS,
     MAIN_REF,
     SETUP_GRADLE_SUBCACHE_PREFIXES,
     _extract_ccache_v2_scope,
+    _extract_v3_config_cache_scope,
     main,
     select_caches_to_delete,
 )
@@ -109,17 +112,21 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(reasons[7], "legacy-gradle-build-cache-scope")
 
     def test_prunes_legacy_zombie_and_superseded_gradle_home_and_subcaches(self) -> None:
+        self.assertEqual(CANONICAL_SETUP_GRADLE_JOBS, ("app-checks",))
+        self.assertEqual(CANONICAL_SETUP_GRADLE_JOB, "app-checks")
         caches = [
-            # Canonical app-build gradle-home-v2: keep newest (12), delete older (11).
-            _cache(11, "gradle-home-v2|Linux-X64|app-build-aaaa1111", created_at="2026-12-21T12:00:00Z"),
-            _cache(12, "gradle-home-v2|Linux-X64|app-build-bbbb2222", created_at="2026-12-22T02:00:00Z"),
-            # Legacy pre-PR #2513 zombies and retired non-canonical writers.
+            # Canonical app-checks gradle-home-v2: keep newest (12), delete older (11).
+            _cache(11, "gradle-home-v2|Linux-X64|app-checks-aaaa1111", created_at="2026-12-21T12:00:00Z"),
+            _cache(12, "gradle-home-v2|Linux-X64|app-checks-bbbb2222", created_at="2026-12-22T02:00:00Z"),
+            # Legacy pre-PR #2513 zombies and retired non-canonical writers (including app-compile-debug & app-build).
             _cache(13, "gradle-home-v2|Linux-X64|app-test-and-lint-cccc3333", created_at="2026-12-22T01:55:00Z"),
             _cache(14, "gradle-home-v2|Linux-X64|app-lint-debug-dddd4444", created_at="2026-12-22T01:55:00Z"),
             _cache(15, "gradle-home-v2|Linux-X64|app-macrobenchmark-eeee5555", created_at="2026-12-22T01:55:00Z"),
             _cache(16, "gradle-home-v2|Linux-X64|core-and-mockgrid-ffff6666", created_at="2026-12-22T01:55:00Z"),
             _cache(17, "gradle-home-v2|Linux-X64|wear-test-and-lint-00007777", created_at="2026-12-22T01:55:00Z"),
             _cache(18, "gradle-home-v2|Linux-X64|opensim-live-gate-11118888", created_at="2026-12-22T01:55:00Z"),
+            _cache(19, "gradle-home-v2|Linux-X64|app-compile-debug-22229999", created_at="2026-12-22T01:50:00Z"),
+            _cache(20, "gradle-home-v2|Linux-X64|app-build-3333aaaa", created_at="2026-12-22T02:05:00Z"),
             # setup-gradle sub-caches older than 60m save window (01:00:00Z) -> delete.
             _cache(21, "gradle-dependencies-v2-old", created_at="2026-12-21T10:00:00Z", last_accessed_at="2026-12-21T10:30:00Z"),
             _cache(22, "gradle-transforms-v2-old", created_at="2026-12-21T10:00:00Z", last_accessed_at="2026-12-21T10:30:00Z"),
@@ -134,97 +141,38 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches, save_window_minutes=60)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {11, 13, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 28})
+        self.assertEqual(deleted_ids, {11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[11], "superseded-gradle-home-v2:app-checks")
+        self.assertEqual(reasons[19], "non-canonical-gradle-home-v2")
+        self.assertEqual(reasons[20], "non-canonical-gradle-home-v2")
         self.assertNotIn(12, deleted_ids)
         self.assertNotIn(26, deleted_ids)
         self.assertNotIn(27, deleted_ids)
 
-    def test_dual_canonical_anchors_prune_older_app_checks_after_green_app_build(self) -> None:
+    def test_single_canonical_app_checks_anchor_prunes_retired_app_compile_debug_and_app_build_homes(self) -> None:
         now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
         caches = [
-            # Older app-checks anchor written first in the same green main run -> prune.
-            _cache(10, "gradle-home-v2|Linux-X64|app-checks-aaaa1111", created_at="2026-12-23T01:30:00Z"),
-            # Newer app-build anchor written after app-checks succeeds -> retain as single anchor.
-            _cache(11, "gradle-home-v2|Linux-X64|app-build-bbbb2222", created_at="2026-12-23T02:00:00Z"),
-            # Sub-caches written by app-checks (inside 60m save window of 02:00:00Z) and app-build -> retain.
-            _cache(20, "gradle-transforms-v2-app-checks", created_at="2026-12-23T01:29:00Z", last_accessed_at="2026-12-23T01:55:00Z"),
-            _cache(21, "gradle-transforms-v2-app-build", created_at="2026-12-23T01:59:00Z", last_accessed_at="2026-12-23T01:59:00Z"),
-            # Stale sub-cache older than 01:00:00Z save window -> prune.
-            _cache(22, "gradle-transforms-v2-stale", created_at="2026-12-21T10:00:00Z", last_accessed_at="2026-12-21T10:30:00Z"),
-        ]
-
-        candidates = select_caches_to_delete(caches, save_window_minutes=60, now=now)
-        deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {10, 22})
-        reasons = {c.cache_id: c.reason for c in candidates}
-        self.assertEqual(reasons[10], "superseded-gradle-home-v2:app-checks")
-        self.assertEqual(reasons[22], "superseded-setup-gradle-subcache")
-
-    def test_dual_canonical_anchors_retain_app_checks_anchor_and_subcaches_when_app_build_skipped(self) -> None:
-        now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
-        caches = [
-            # Previous green app-build anchor from earlier run -> prune.
-            _cache(10, "gradle-home-v2|Linux-X64|app-build-old1111", created_at="2026-12-22T02:00:00Z"),
-            # Newer app-checks anchor from main run where app-checks failed and app-build skipped -> retain.
-            _cache(11, "gradle-home-v2|Linux-X64|app-checks-new2222", created_at="2026-12-23T02:00:00Z"),
-            # Sub-caches written or reused by app-checks within its save window -> retain.
-            _cache(20, "gradle-transforms-v2-app-checks-fresh", created_at="2026-12-23T01:58:00Z", last_accessed_at="2026-12-23T01:58:00Z"),
-            _cache(21, "gradle-dependencies-v2-reused", created_at="2026-12-20T10:00:00Z", last_accessed_at="2026-12-23T01:45:00Z"),
-            # Old unaccessed sub-cache from previous run -> prune.
-            _cache(22, "gradle-transforms-v2-stale", created_at="2026-12-22T01:59:00Z", last_accessed_at="2026-12-22T01:59:00Z"),
-        ]
-
-        candidates = select_caches_to_delete(caches, save_window_minutes=60, now=now)
-        deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {10, 22})
-        reasons = {c.cache_id: c.reason for c in candidates}
-        self.assertEqual(reasons[10], "superseded-gradle-home-v2:app-build")
-        self.assertEqual(reasons[22], "superseded-setup-gradle-subcache")
-
-    def test_canonical_anchors_prune_older_app_compile_debug_and_app_checks_after_green_app_build(self) -> None:
-        now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
-        caches = [
-            # Older app-compile-debug anchor written first in the same green main run -> prune.
+            # Retired app-compile-debug and app-build homes -> prune as non-canonical.
             _cache(9, "gradle-home-v2|Linux-X64|app-compile-debug-0000aaaa", created_at="2026-12-23T01:15:00Z"),
-            # Older app-checks anchor written after app-compile-debug -> prune.
-            _cache(10, "gradle-home-v2|Linux-X64|app-checks-aaaa1111", created_at="2026-12-23T01:30:00Z"),
-            # Newer app-build anchor written after app-checks succeeds -> retain as single anchor.
             _cache(11, "gradle-home-v2|Linux-X64|app-build-bbbb2222", created_at="2026-12-23T02:00:00Z"),
-            # Sub-caches written across the sequential run (inside 60m save window of 02:00:00Z) -> retain.
-            _cache(19, "gradle-dependencies-v2-compile-debug", created_at="2026-12-23T01:14:00Z", last_accessed_at="2026-12-23T01:55:00Z"),
+            # Previous and latest canonical app-checks anchors -> keep newest (10), prune older (8).
+            _cache(8, "gradle-home-v2|Linux-X64|app-checks-old0000", created_at="2026-12-22T01:30:00Z"),
+            _cache(10, "gradle-home-v2|Linux-X64|app-checks-aaaa1111", created_at="2026-12-23T01:30:00Z"),
+            # Sub-caches written or reused by app-checks (inside 60m save window of 01:30:00Z) -> retain.
             _cache(20, "gradle-transforms-v2-app-checks", created_at="2026-12-23T01:29:00Z", last_accessed_at="2026-12-23T01:55:00Z"),
-            _cache(21, "gradle-transforms-v2-app-build", created_at="2026-12-23T01:59:00Z", last_accessed_at="2026-12-23T01:59:00Z"),
-            # Stale sub-cache older than 01:00:00Z save window -> prune.
+            _cache(21, "gradle-dependencies-v2-reused", created_at="2026-12-20T10:00:00Z", last_accessed_at="2026-12-23T01:25:00Z"),
+            # Stale sub-cache older than 00:30:00Z save window -> prune.
             _cache(22, "gradle-transforms-v2-stale", created_at="2026-12-21T10:00:00Z", last_accessed_at="2026-12-21T10:30:00Z"),
         ]
 
         candidates = select_caches_to_delete(caches, save_window_minutes=60, now=now)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {9, 10, 22})
+        self.assertEqual(deleted_ids, {8, 9, 11, 22})
         reasons = {c.cache_id: c.reason for c in candidates}
-        self.assertEqual(reasons[9], "superseded-gradle-home-v2:app-compile-debug")
-        self.assertEqual(reasons[10], "superseded-gradle-home-v2:app-checks")
-        self.assertEqual(reasons[22], "superseded-setup-gradle-subcache")
-
-    def test_canonical_anchors_retain_app_compile_debug_anchor_and_subcaches_when_downstream_skipped(self) -> None:
-        now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
-        caches = [
-            # Previous green app-build anchor from earlier run -> prune.
-            _cache(10, "gradle-home-v2|Linux-X64|app-build-old1111", created_at="2026-12-22T02:00:00Z"),
-            # Newer app-compile-debug anchor from main run where warm-up failed and downstream jobs skipped -> retain.
-            _cache(11, "gradle-home-v2|Linux-X64|app-compile-debug-new2222", created_at="2026-12-23T02:00:00Z"),
-            # Sub-caches written or reused by app-compile-debug within its save window -> retain.
-            _cache(20, "gradle-transforms-v2-compile-debug-fresh", created_at="2026-12-23T01:58:00Z", last_accessed_at="2026-12-23T01:58:00Z"),
-            _cache(21, "gradle-dependencies-v2-reused", created_at="2026-12-20T10:00:00Z", last_accessed_at="2026-12-23T01:45:00Z"),
-            # Old unaccessed sub-cache from previous run -> prune.
-            _cache(22, "gradle-transforms-v2-stale", created_at="2026-12-22T01:59:00Z", last_accessed_at="2026-12-22T01:59:00Z"),
-        ]
-
-        candidates = select_caches_to_delete(caches, save_window_minutes=60, now=now)
-        deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {10, 22})
-        reasons = {c.cache_id: c.reason for c in candidates}
-        self.assertEqual(reasons[10], "superseded-gradle-home-v2:app-build")
+        self.assertEqual(reasons[8], "superseded-gradle-home-v2:app-checks")
+        self.assertEqual(reasons[9], "non-canonical-gradle-home-v2")
+        self.assertEqual(reasons[11], "non-canonical-gradle-home-v2")
         self.assertEqual(reasons[22], "superseded-setup-gradle-subcache")
 
     def test_prunes_refresh_opensim_baseline_orphan_subcaches_and_preserves_canonical(self) -> None:
@@ -233,8 +181,8 @@ class PruneActionsCachesTest(unittest.TestCase):
         mib = BYTES_PER_MIB
 
         base_caches = [
-            # Canonical app-build anchor at 01:06:09Z (save window: 00:06:09Z..02:06:09Z).
-            _cache(1, "gradle-home-v2|Linux-X64|app-build-canonical", created_at="2026-12-23T01:06:09Z"),
+            # Canonical app-checks anchor at 01:06:09Z (save window: 00:06:09Z..02:06:09Z).
+            _cache(1, "gradle-home-v2|Linux-X64|app-checks-canonical", created_at="2026-12-23T01:06:09Z"),
             # Active canonical sub-caches (mix of reused and freshly created in save window).
             _cache(10, "gradle-dependencies-v2-canonical", created_at="2026-12-22T10:00:00Z", last_accessed_at="2026-12-23T11:00:00Z"),
             _cache(11, "gradle-transforms-v2-canonical", created_at="2026-12-23T01:06:00Z", last_accessed_at="2026-12-23T11:00:00Z"),
@@ -274,7 +222,7 @@ class PruneActionsCachesTest(unittest.TestCase):
         now = datetime(2026, 12, 22, 12, 0, 0, tzinfo=timezone.utc)
         caches = [
             # Canonical anchor at 02:00:00Z (save window: 01:00:00Z..03:00:00Z).
-            _cache(1, "gradle-home-v2|Linux-X64|app-build-canonical", created_at="2026-12-22T02:00:00Z"),
+            _cache(1, "gradle-home-v2|Linux-X64|app-checks-canonical", created_at="2026-12-22T02:00:00Z"),
             # Older-accessed duplicate created before save window -> delete (10), keep newest activity (11).
             _cache(10, "gradle-dependencies-v2-older-reused", created_at="2026-12-20T10:00:00Z", last_accessed_at="2026-12-22T01:20:00Z"),
             _cache(11, "gradle-dependencies-v2-newer-canonical", created_at="2026-12-22T01:55:00Z", last_accessed_at="2026-12-22T02:30:00Z"),
@@ -294,7 +242,7 @@ class PruneActionsCachesTest(unittest.TestCase):
         now = datetime(2026, 12, 23, 12, 0, 0, tzinfo=timezone.utc)
         caches = [
             # Previous canonical anchor at 01:06:09Z (save window: 00:06:09Z..02:06:09Z).
-            _cache(1, "gradle-home-v2|Linux-X64|app-build-prev", created_at="2026-12-23T01:06:09Z"),
+            _cache(1, "gradle-home-v2|Linux-X64|app-checks-prev", created_at="2026-12-23T01:06:09Z"),
             # Existing canonical reused sub-cache must remain protected while new app-build is in flight.
             _cache(10, "gradle-dependencies-v2-prev-canonical", created_at="2026-12-22T10:00:00Z", last_accessed_at="2026-12-23T01:05:00Z"),
             # In-flight app-build sub-cache written 15m before now (within 60m safety buffer) -> preserve.
@@ -451,6 +399,76 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(reasons[207], "pr-gradle-config-cache-v3:app-lint-debug")
         self.assertEqual(reasons[208], "pr-gradle-config-cache-v3:app-lint-debug")
         self.assertEqual(reasons[209], "pr-gradle-config-cache-v3:app-lint-debug")
+
+    def test_extract_v3_config_cache_scope_handles_unsuffixed_and_legacy_suffixed_keys(self) -> None:
+        digest = "05e45e6dec1234567890abcdef1234567890abcdef1234567890abcdef123456"
+        numeric_digest = "0" * 64
+        sha = "c47bd9d647e0f3c4d902c5f76307ff51debacd31"
+        self.assertEqual(
+            _extract_v3_config_cache_scope(f"gradle-config-cache-v3-Linux-app-checks-{digest}"),
+            "app-checks",
+        )
+        self.assertEqual(
+            _extract_v3_config_cache_scope(f"gradle-config-cache-v3-Linux-app-checks-{digest}-{sha}-1"),
+            "app-checks",
+        )
+        self.assertEqual(
+            _extract_v3_config_cache_scope(f"gradle-config-cache-v3-Linux-app-unit-tests-shard-0-of-3-{digest}"),
+            "app-unit-tests-shard-0-of-3",
+        )
+        self.assertEqual(
+            _extract_v3_config_cache_scope(f"gradle-config-cache-v3-Linux-app-unit-tests-shard-0-of-3-{numeric_digest}"),
+            "app-unit-tests-shard-0-of-3",
+        )
+        self.assertEqual(
+            _extract_v3_config_cache_scope(f"gradle-config-cache-v3-Linux-app-unit-tests-shard-0-of-3-{digest}-{sha}-2"),
+            "app-unit-tests-shard-0-of-3",
+        )
+        self.assertEqual(
+            _extract_v3_config_cache_scope(
+                f"gradle-config-cache-v3-Linux-core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false-{digest}"
+            ),
+            "core-and-mockgrid-spotless-true-core-true-mockgrid-true-oar-false",
+        )
+        self.assertEqual(
+            _extract_v3_config_cache_scope(f"gradle-config-cache-v3-Linux-benchmarks-{digest}"),
+            "benchmarks",
+        )
+        for malformed in (
+            "gradle-config-cache-v2-Linux-app-checks-hash1",
+            "gradle-config-cache-v3-Linux-onlyscope",
+            "gradle-config-cache-v3-Linux-app-checks-",
+            "gradle-config-cache-v3-Linux--hash1",
+        ):
+            with self.subTest(key=malformed):
+                self.assertIsNone(_extract_v3_config_cache_scope(malformed))
+
+    def test_prunes_legacy_suffixed_v3_config_caches_when_unsuffixed_key_supersedes_and_prunes_unsuffixed_pr_refs(self) -> None:
+        digest1 = "05e45e6dec1234567890abcdef1234567890abcdef1234567890abcdef123456"
+        digest2 = "99e45e6dec1234567890abcdef1234567890abcdef1234567890abcdef999999"
+        sha = "c47bd9d647e0f3c4d902c5f76307ff51debacd31"
+        caches = [
+            # Rollout: legacy suffixed v3 entry superseded by newer unsuffixed v3 entry for app-checks.
+            _cache(210, f"gradle-config-cache-v3-Linux-app-checks-{digest1}-{sha}-1", created_at="2026-12-21T00:00:00Z"),
+            _cache(211, f"gradle-config-cache-v3-Linux-app-checks-{digest1}", created_at="2026-12-22T00:00:00Z"),
+            # Two unsuffixed v3 entries for the same shard scope (build script hash changed): keep newer (213), prune older (212).
+            _cache(212, f"gradle-config-cache-v3-Linux-app-unit-tests-shard-0-of-3-{digest1}", created_at="2026-12-21T00:00:00Z"),
+            _cache(213, f"gradle-config-cache-v3-Linux-app-unit-tests-shard-0-of-3-{digest2}", created_at="2026-12-22T00:00:00Z"),
+            # Unsuffixed v3 entry on a PR merge ref -> delete unconditionally (214).
+            _cache(
+                214,
+                f"gradle-config-cache-v3-Linux-app-lint-debug-{digest1}",
+                ref="refs/pull/42/merge",
+                created_at="2026-12-22T01:00:00Z",
+            ),
+        ]
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {210, 212, 214})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[210], "superseded-gradle-config-cache-v3:app-checks")
+        self.assertEqual(reasons[212], "superseded-gradle-config-cache-v3:app-unit-tests-shard-0-of-3")
+        self.assertEqual(reasons[214], "pr-gradle-config-cache-v3:app-lint-debug")
 
     def test_retires_all_v2_instrumentation_and_baseline_scopes_on_main(self) -> None:
         caches = [
@@ -707,7 +725,7 @@ class PruneActionsCachesTest(unittest.TestCase):
                 "pages": [
                     {
                         "actions_caches": [
-                            _cache(1, "gradle-home-v2|Linux-X64|app-build-new", created_at="2026-12-22T02:00:00Z"),
+                            _cache(1, "gradle-home-v2|Linux-X64|app-checks-new", created_at="2026-12-22T02:00:00Z"),
                             _cache(2, "gradle-home-v2|Linux-X64|app-test-and-lint-zombie", created_at="2026-12-21T02:00:00Z"),
                             _cache(3, "opensim-dist-0.9.3.0-r04ca1d9-e224f9bb", ref=MAIN_REF),
                             _cache(4, "opensim-dist-0.9.3.0-r04ca1d9-e224f9bb", ref="refs/pull/99/merge"),
