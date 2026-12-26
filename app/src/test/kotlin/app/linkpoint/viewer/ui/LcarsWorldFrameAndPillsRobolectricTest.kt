@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -35,6 +36,8 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -2082,6 +2085,176 @@ class LcarsWorldFrameAndPillsRobolectricTest {
         assertTabLabelUnclipped(
             app.getString(NavDestination.INVENTORY.compactShortLabelRes).uppercase(),
             "440dp collapsed LCARS World @ 1.0x",
+        )
+    }
+
+    private fun verifyBookPostureLcarsTopHeaderClamped(
+        viewportWidthInt: Int,
+        viewportHeightInt: Int,
+        hingeWidthDp: Float = 16f,
+        startCutoutDp: Float = 24f,
+    ) {
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-port")
+        val host = testHost()
+        runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        val lcarsLayout = LayoutPacks.ALL.first { it.navChrome == NavChrome.LCARS_SPLIT_FRAME }
+        val hingeLeftDp = viewportWidthInt * 0.5f - hingeWidthDp * 0.5f
+        val hingeRightDp = viewportWidthInt * 0.5f + hingeWidthDp * 0.5f
+        var selected by mutableStateOf(NavDestination.WORLD)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+        lateinit var hostView: View
+
+        fun assertInsideLeadingPane(
+            label: String,
+            bounds: DpRect,
+            dir: LayoutDirection,
+            expectedStartInsetDp: Float = 0f,
+            toleranceDp: Float = 1.5f,
+        ) {
+            if (dir == LayoutDirection.Ltr) {
+                assertTrue(
+                    "$label ($bounds) must respect LTR start inset >= $expectedStartInsetDp and stay clear of hinge ($hingeLeftDp)",
+                    bounds.left.value >= expectedStartInsetDp - toleranceDp &&
+                        bounds.right.value <= hingeLeftDp + toleranceDp,
+                )
+            } else {
+                val maxRight = viewportWidthInt.toFloat() - expectedStartInsetDp
+                assertTrue(
+                    "$label ($bounds) must stay clear of hinge ($hingeRightDp) and respect RTL start inset <= $maxRight",
+                    bounds.left.value >= hingeRightDp - toleranceDp &&
+                        bounds.right.value <= maxRight + toleranceDp,
+                )
+            }
+        }
+
+        try {
+            composeRule.setContent {
+                hostView = LocalView.current
+                val density = LocalDensity.current.density
+                val bookPosture = WindowPostureState(
+                    kind = DevicePostureKind.BOOK,
+                    isSeparating = true,
+                    occlusionType = FoldingFeature.OcclusionType.FULL,
+                    foldState = FoldingFeature.State.HALF_OPENED,
+                    hingeBoundsPx = HingeBoundsPx(
+                        left = (hingeLeftDp * density).toInt(),
+                        top = 0,
+                        right = (hingeRightDp * density).toInt(),
+                        bottom = (viewportHeightInt * density).toInt(),
+                    ),
+                )
+                val isWide = shouldUseWideNavChrome(
+                    availWidthDp = viewportWidthInt.toFloat(),
+                    posture = bookPosture,
+                )
+                assertFalse("${viewportWidthInt}dp BOOK posture must keep compact nav mode", isWide)
+                CompositionLocalProvider(
+                    LocalWindowPosture provides bookPosture,
+                    LocalLayoutDirection provides layoutDirection,
+                ) {
+                    LinkpointTheme(palette = Palettes.ALL.first(), layout = lcarsLayout) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.LCARS_SPLIT_FRAME,
+                            state = makeState(
+                                isWide = isWide,
+                                selected = selected,
+                                onSelect = { selected = it },
+                                viewportWidthDp = viewportWidthInt.dp,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().testTag("lcars_test_viewport"))
+                        }
+                    }
+                }
+            }
+
+            val density = composeRule.density.density
+            for (dir in listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)) {
+                for (cutoutDp in listOf(0f, startCutoutDp)) {
+                    composeRule.runOnUiThread {
+                        layoutDirection = dir
+                        val cutoutPx = (cutoutDp * density).toInt()
+                        val cutoutInsets = if (dir == LayoutDirection.Ltr) {
+                            Insets.of(cutoutPx, 0, 0, 0)
+                        } else {
+                            Insets.of(0, 0, cutoutPx, 0)
+                        }
+                        val insets = WindowInsetsCompat.Builder()
+                            .setInsets(WindowInsetsCompat.Type.displayCutout(), cutoutInsets)
+                            .build()
+                        val _ = ViewCompat.dispatchApplyWindowInsets(hostView, insets)
+                    }
+
+                    for (dest in listOf(NavDestination.WORLD, NavDestination.CHAT)) {
+                        composeRule.runOnUiThread { selected = dest }
+                        composeRule.waitForIdle()
+
+                        val headerTag = if (dest == NavDestination.WORLD) {
+                            "shell_lcars_world_header"
+                        } else {
+                            "shell_lcars_elbow_header"
+                        }
+                        val labelPrefix = "${viewportWidthInt}x$viewportHeightInt BOOK $dir cutout=${cutoutDp}dp $dest"
+                        composeRule.onNodeWithTag("shell_lcars_rail").assertDoesNotExist()
+                        val headerBounds = composeRule.onNodeWithTag(headerTag, useUnmergedTree = true)
+                            .getUnclippedBoundsInRoot()
+                        assertInsideLeadingPane(
+                            label = "$labelPrefix $headerTag",
+                            bounds = headerBounds,
+                            dir = dir,
+                            expectedStartInsetDp = cutoutDp,
+                        )
+                        val titleBounds = composeRule.onNodeWithTag("shell_header_title_slot", useUnmergedTree = true)
+                            .getUnclippedBoundsInRoot()
+                        assertInsideLeadingPane(
+                            label = "$labelPrefix shell_header_title_slot",
+                            bounds = titleBounds,
+                            dir = dir,
+                            expectedStartInsetDp = cutoutDp,
+                        )
+                        composeRule.onNodeWithTag("topbar_balance_pill").assertDoesNotExist()
+                        val overflowBounds = composeRule.onNodeWithTag("topbar_more_actions_button", useUnmergedTree = true)
+                            .getUnclippedBoundsInRoot()
+                        assertInsideLeadingPane(
+                            label = "$labelPrefix topbar_more_actions_button",
+                            bounds = overflowBounds,
+                            dir = dir,
+                            expectedStartInsetDp = cutoutDp,
+                        )
+                    }
+
+                    runBlocking { host.errorRecoveryManager.setOnlineStatus(false) }
+                    composeRule.waitForIdle()
+                    val bannerBounds = composeRule.onNodeWithTag("error_recovery_banner", useUnmergedTree = true)
+                        .getUnclippedBoundsInRoot()
+                    assertInsideLeadingPane(
+                        label = "${viewportWidthInt}x$viewportHeightInt BOOK $dir cutout=${cutoutDp}dp error_recovery_banner",
+                        bounds = bannerBounds,
+                        dir = dir,
+                        expectedStartInsetDp = cutoutDp,
+                    )
+                    runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+                    composeRule.waitForIdle()
+                }
+            }
+        } finally {
+            runBlocking { host.errorRecoveryManager.setOnlineStatus(true) }
+        }
+    }
+
+    @Test
+    fun bookPosture673x841_clampsLcarsTopHeaderToLeadingPane_worldAndNonWorld_ltrAndRtl_withStartCutout() {
+        verifyBookPostureLcarsTopHeaderClamped(
+            viewportWidthInt = 673,
+            viewportHeightInt = 841,
+        )
+    }
+
+    @Test
+    fun bookPosture720x800_clampsLcarsTopHeaderToLeadingPane_worldAndNonWorld_ltrAndRtl_withStartCutout() {
+        verifyBookPostureLcarsTopHeaderClamped(
+            viewportWidthInt = 720,
+            viewportHeightInt = 800,
         )
     }
 }
