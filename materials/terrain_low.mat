@@ -108,6 +108,8 @@ material {
         { type : mat4,   name : uProjLightSpaceMatrix1, precision : high },
         { type : sampler2d, name : uProjShadowMap, precision : high },
         { type : sampler2d, name : uProjMap },
+        { type : float4, name : uProjUvRect0 },
+        { type : float4, name : uProjUvRect1 },
         { type : float,  name : uUseProjector1 },
         { type : float3, name : uProjOrigin1 },
         { type : float3, name : uProjAxis1 },
