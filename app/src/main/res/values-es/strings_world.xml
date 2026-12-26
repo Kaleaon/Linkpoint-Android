@@ -5073,6 +5073,8 @@
     <string name="world_terrain_sculpt_close_cd">Cerrar esculpido de terreno</string>
     <string name="world_terrain_sculpt_elevation_unknown">Cota Z —</string>
     <string name="world_terrain_sculpt_elevation_z">Cota %1$s m</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">Aplicar toque</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">Muestrear Z central</string>
     <string name="world_terrain_sculpt_mode_camera">Cámara</string>
     <string name="world_terrain_sculpt_mode_sculpt">Esculpir</string>
     <string name="world_terrain_sculpt_open_3d_button">Esculpir en vista 3D</string>
