@@ -325,7 +325,7 @@ class LocalGridServer(
 
     @Volatile private var sceneColliders: List<LocalSimPhysics.PrimCollider> = SCENE_COLLIDERS
     private val sceneRevisionCounter = AtomicLong(0L)
-    private val activeHttpSockets = ConcurrentHashMap.newKeySet<Socket>()
+    private val activeHttpSockets = LocalGridHttpSocketRegistry()
     private val sequence = AtomicInteger()
     private val httpWorkerIds = AtomicInteger()
 
@@ -987,8 +987,11 @@ class LocalGridServer(
         while (running) {
             try {
                 val client = http?.accept() ?: return
+                if (!activeHttpSockets.registerIfRunning(client) { running }) {
+                    client.close()
+                    return
+                }
                 lastActivityAtMs = clock()
-                activeHttpSockets.add(client)
                 try {
                     workers.execute {
                         try {
@@ -1001,25 +1004,28 @@ class LocalGridServer(
                                 }
                             }
                         } finally {
-                            activeHttpSockets.remove(client)
+                            activeHttpSockets.unregister(client)
                         }
                     }
                 } catch (_: RejectedExecutionException) {
-                    activeHttpSockets.remove(client)
-                    client.use { rejected ->
-                        if (running && rejected !is SSLSocket) {
-                            try {
-                                rejected.soTimeout = 1_000
-                                writeHttp(
-                                    rejected,
-                                    503,
-                                    "text/plain",
-                                    "Local region is busy. Please retry.".toByteArray(Charsets.UTF_8),
-                                )
-                            } catch (_: java.io.IOException) {
-                                // Ignore write failures on overloaded or closed sockets.
+                    try {
+                        client.use { rejected ->
+                            if (running && rejected !is SSLSocket) {
+                                try {
+                                    rejected.soTimeout = 1_000
+                                    writeHttp(
+                                        rejected,
+                                        503,
+                                        "text/plain",
+                                        "Local region is busy. Please retry.".toByteArray(Charsets.UTF_8),
+                                    )
+                                } catch (_: java.io.IOException) {
+                                    // Ignore write failures on overloaded or closed sockets.
+                                }
                             }
                         }
+                    } finally {
+                        activeHttpSockets.unregister(client)
                     }
                 }
             } catch (_: SocketException) {
@@ -3010,12 +3016,13 @@ class LocalGridServer(
             acceptThread = null
             udpReader = udpThread
             udpThread = null
-            openSockets = activeHttpSockets.toList()
-            activeHttpSockets.clear()
             try {
                 httpSocket?.close()
             } catch (_: java.io.IOException) { }
             udpSocket?.close()
+            // running is already false. Registration and the drain share the registry lock:
+            // every accepted socket is either in this snapshot or rejected and closed by acceptHttp.
+            openSockets = activeHttpSockets.drain()
             for (socket in openSockets) {
                 try {
                     socket.close()
@@ -3037,13 +3044,6 @@ class LocalGridServer(
             }
             if (udpReader != null && udpReader !== current) {
                 udpReader.join(2_000)
-            }
-            // Close any HTTP client socket accepted just as httpSocket was closing.
-            for (socket in activeHttpSockets.toList()) {
-                activeHttpSockets.remove(socket)
-                try {
-                    socket.close()
-                } catch (_: java.io.IOException) { }
             }
             val _ = scheduler?.awaitTermination(2, TimeUnit.SECONDS)
             val _ = workers.awaitTermination(2, TimeUnit.SECONDS)
