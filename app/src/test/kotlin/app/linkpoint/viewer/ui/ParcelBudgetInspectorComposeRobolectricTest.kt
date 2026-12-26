@@ -274,7 +274,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "de")
+    @Config(qualifiers = "+de")
     fun germanLocaleRendersLocalizedSeverityLabelsUnitsDecimalCommaAndUnnamedObjectFallback() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val unnamedRow = ParcelBudgetObjectRow(
@@ -412,7 +412,7 @@ class ParcelBudgetInspectorComposeRobolectricTest {
     }
 
     @Test
-    @Config(qualifiers = "de")
+    @Config(qualifiers = "+de")
     fun projectedWorldLabelOverlayLocalizesUnnamedObjectAndSeverityInContentDescription() {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val label = ProjectedWorldLabel(
