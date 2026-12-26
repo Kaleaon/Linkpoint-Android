@@ -1340,6 +1340,49 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             ],
         )
 
+    def test_macrobenchmark_single_artifact_scope_promotes_and_flips_only_emulator_macro_ratchets(self) -> None:
+        self._write_candidate(
+            "macrobenchmark",
+            "macrobenchmark_baseline_candidate.json",
+            _build_valid_macrobenchmark_candidate(physical=False),
+        )
+        original_pss = (self.root / "tools/ci/pss_soak_baseline.json").read_text(encoding="utf-8")
+        original_thermal = (self.root / "tools/ci/thermal_stability_baseline.json").read_text(encoding="utf-8")
+        original_physical = (self.root / "tools/ci/macrobenchmark_baseline_physical.json").read_text(encoding="utf-8")
+        original_profile = (self.root / "app/src/main/baseline-prof.txt").read_text(encoding="utf-8")
+
+        validated, ratchets, summary = promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="macrobenchmark",
+            artifacts_dir=self.artifacts_dir,
+        )
+
+        self.assertEqual([v.artifact_key for v in validated], ["macrobenchmark"])
+        self.assertIn("macrobenchmark", summary)
+        guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-1}"', guardrails)
+        self.assertIn('PSS_SOAK_STRICT="${PSS_SOAK_STRICT:-0}"', guardrails)
+        self.assertIn('THERMAL_STABILITY_STRICT="${THERMAL_STABILITY_STRICT:-0}"', guardrails)
+        self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertIn('STRICT_BASELINE_PROFILE="${STRICT_BASELINE_PROFILE:-0}"', guardrails)
+
+        ratchet_config = json.loads(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+        )
+        self.assertTrue(ratchet_config["emulatorMacrobenchmarkFailOnNew"])
+        self.assertFalse(ratchet_config["physicalMacrobenchmarkFailOnNew"])
+        self.assertEqual(
+            ratchets,
+            [
+                "check_repo_guardrails.sh: EMULATOR_MACROBENCHMARK_STRICT=1",
+                "device_baseline_ratchet.json: emulatorMacrobenchmarkFailOnNew=true (--fail-on-new)",
+            ],
+        )
+        self.assertEqual((self.root / "tools/ci/pss_soak_baseline.json").read_text(encoding="utf-8"), original_pss)
+        self.assertEqual((self.root / "tools/ci/thermal_stability_baseline.json").read_text(encoding="utf-8"), original_thermal)
+        self.assertEqual((self.root / "tools/ci/macrobenchmark_baseline_physical.json").read_text(encoding="utf-8"), original_physical)
+        self.assertEqual((self.root / "app/src/main/baseline-prof.txt").read_text(encoding="utf-8"), original_profile)
+
     def test_emulator_macrobenchmark_dry_run_validates_without_other_artifacts(self) -> None:
         self._write_candidate(
             "macrobenchmark",
@@ -1545,7 +1588,9 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
     def test_promotion_workflow_requires_verified_run_identity_and_digest(self) -> None:
         workflow = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(encoding="utf-8")
         for requirement in (
+            '- available',
             '- jvm',
+            '- macrobenchmark',
             '- emulator-macrobenchmark',
             '- pss-soak',
             '- thermal-stability',
@@ -1577,8 +1622,8 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             'SCOPES+=("opensim-live-latency")',
             'has_verified_candidate "opensim-workload-baseline-refresh.yml" "opensim-workload-baseline-candidate-"',
             'SCOPES+=("opensim-workload")',
-            'jvm|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical|opensim-live-latency|opensim-workload|opensim|all)',
-            'if [ "${SCOPE}" = "emulator-macrobenchmark" ]',
+            'jvm|macrobenchmark|emulator-macrobenchmark|pss-soak|thermal-stability|emulator|profile|emulator-and-profile|physical-macrobenchmark|physical-instrumentation|physical|opensim-live-latency|opensim-workload|opensim|all)',
+            'if [ "${SCOPE}" = "macrobenchmark" ] || [ "${SCOPE}" = "emulator-macrobenchmark" ]',
             'if [ "${SCOPE}" = "pss-soak" ]',
             'if [ "${SCOPE}" = "thermal-stability" ]',
             'if [ "${SCOPE}" = "physical-macrobenchmark" ] || [ "${SCOPE}" = "physical-instrumentation" ] || [ "${SCOPE}" = "physical" ] || [ "${SCOPE}" = "all" ]',
@@ -2021,17 +2066,54 @@ class ResolveScopesWorkflowBehaviorTest(unittest.TestCase):
         for rejected in ("emulator-macrobenchmark", "pss-soak", "thermal-stability", "profile"):
             self.assertIn(f"::notice::Skipping scheduled '{rejected}' promotion", proc.stdout)
 
+    def test_workflow_dispatch_available_mode_promotes_ready_scopes_independently(self) -> None:
+        ready_scopes = {"emulator-macrobenchmark", "profile"}
+        state = self._build_state(enabled_scopes=ready_scopes)
+
+        proc, outputs, _ = self._run_resolve_scopes(
+            state=state,
+            event_name="workflow_dispatch",
+            input_scope="available",
+        )
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "true")
+        self.assertEqual(
+            json.loads(outputs["scopes"]),
+            ["emulator-macrobenchmark", "profile"],
+        )
+        for skipped in ("jvm", "pss-soak", "thermal-stability", "physical-macrobenchmark"):
+            self.assertIn(f"::notice::Skipping available '{skipped}' promotion", proc.stdout)
+
+    def test_workflow_dispatch_available_mode_zero_verified_artifacts(self) -> None:
+        state = self._build_state(enabled_scopes=set())
+
+        proc, outputs, summary = self._run_resolve_scopes(
+            state=state,
+            event_name="workflow_dispatch",
+            input_scope="available",
+        )
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertEqual(outputs["has_scopes"], "false")
+        self.assertEqual(json.loads(outputs["scopes"]), [])
+        self.assertIn(
+            "No verified candidate artifacts found on main for available promotion.",
+            summary,
+        )
+
     def test_workflow_dispatch_accepts_valid_scope_and_rejects_invalid_scope(self) -> None:
         state = self._build_state(enabled_scopes=set())
 
-        proc_ok, outputs_ok, _ = self._run_resolve_scopes(
-            state=state,
-            event_name="workflow_dispatch",
-            input_scope="opensim",
-        )
-        self.assertEqual(proc_ok.returncode, 0, msg=proc_ok.stderr)
-        self.assertEqual(outputs_ok["has_scopes"], "true")
-        self.assertEqual(json.loads(outputs_ok["scopes"]), ["opensim"])
+        for valid_scope in ("opensim", "macrobenchmark"):
+            proc_ok, outputs_ok, _ = self._run_resolve_scopes(
+                state=state,
+                event_name="workflow_dispatch",
+                input_scope=valid_scope,
+            )
+            self.assertEqual(proc_ok.returncode, 0, msg=proc_ok.stderr)
+            self.assertEqual(outputs_ok["has_scopes"], "true")
+            self.assertEqual(json.loads(outputs_ok["scopes"]), [valid_scope])
 
         proc_bad, _, _ = self._run_resolve_scopes(
             state=state,
