@@ -98,6 +98,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chat.ChatTranslationController
 import app.linkpoint.viewer.chat.MessageTranslationState
+import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -1947,6 +1948,7 @@ fun WorldChatBar(
             exit = overlayExit,
         ) {
             val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
+            val chatFontSize by host.chatFontSize.collectAsStateWithLifecycle()
             NearbyChatOverlayStrip(
                 toasts = activeToasts,
                 translationStates = translationStates,
@@ -1956,6 +1958,7 @@ fun WorldChatBar(
                     performHaptic(HapticEffect.CHIP_TAP)
                     openMiniFeed()
                 },
+                chatFontSize = chatFontSize,
             )
         }
 
@@ -1966,6 +1969,7 @@ fun WorldChatBar(
             exit = overlayExit,
         ) {
             val translationStates by host.chatTranslationController.messageStates.collectAsStateWithLifecycle()
+            val chatFontSize by host.chatFontSize.collectAsStateWithLifecycle()
             WorldChatMiniFeed(
                 lines = recentLocalLines,
                 translationStates = translationStates,
@@ -1980,6 +1984,7 @@ fun WorldChatBar(
                     focusManager.clearFocus()
                     host.handleViewerUri(uri, sourceLabel = sender)
                 },
+                chatFontSize = chatFontSize,
             )
         }
 
@@ -3322,6 +3327,7 @@ internal fun NearbyChatOverlayStrip(
     shape: Shape,
     onTapToast: () -> Unit,
     modifier: Modifier = Modifier,
+    chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
 ) {
     val cs = MaterialTheme.colorScheme
     val pack = LocalLinkpointLayout.current
@@ -3556,7 +3562,7 @@ internal fun NearbyChatOverlayStrip(
                     ) {
                         Text(
                             text = formattedLine,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.scaledBy(chatFontSize),
                             color = toastColors.body,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
@@ -3577,6 +3583,7 @@ private fun WorldChatMiniFeed(
     shape: Shape,
     onOpenFullChat: () -> Unit,
     onLinkClick: (uri: String, sender: String) -> Unit,
+    chatFontSize: ChatFontSize = ChatFontSize.MEDIUM,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -3754,7 +3761,7 @@ private fun WorldChatMiniFeed(
                                         rawText = displayBody,
                                         onLinkClick = { uri -> onLinkClick(uri, sender) },
                                         modifier = Modifier.fillMaxWidth(),
-                                        style = MaterialTheme.typography.bodySmall,
+                                        style = MaterialTheme.typography.bodySmall.scaledBy(chatFontSize),
                                         color = contentCs.onSurface,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,

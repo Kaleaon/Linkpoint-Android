@@ -886,7 +886,19 @@
     <string name="settings_chat_behavior_subtitle_bubbles">Overhead bubbles</string>
     <string name="settings_chat_behavior_subtitle_default">Typing &amp; bubbles off</string>
     <string name="settings_chat_behavior_subtitle_dictation">Auto-send dictation</string>
+    <string name="settings_chat_behavior_subtitle_font_size">%1$s text</string>
+    <string name="settings_chat_behavior_subtitle_timestamps">Timestamps</string>
+    <string name="settings_chat_behavior_subtitle_timestamps_seconds">Timestamps (seconds)</string>
     <string name="settings_chat_behavior_subtitle_typing">Typing indicators</string>
+    <string name="settings_chat_display_preview_label">Live preview</string>
+    <string name="settings_chat_display_preview_message">Welcome to Linden Village! Meet by the fountain.</string>
+    <string name="settings_chat_display_preview_sender" translatable="false">Aria Vance</string>
+    <string name="settings_chat_display_section_title">Chat Display</string>
+    <string name="settings_chat_font_size_huge">Huge</string>
+    <string name="settings_chat_font_size_label">Chat font size</string>
+    <string name="settings_chat_font_size_large">Large</string>
+    <string name="settings_chat_font_size_medium">Medium</string>
+    <string name="settings_chat_font_size_small">Small</string>
     <string name="settings_chat_play_typing_animation_summary_off">Off — avatar keeps its current pose while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_summary_on">Enabled — play avatar typing animation while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_title">Play typing animation</string>
@@ -2640,6 +2652,10 @@
     <string name="settings_settings_theme_style_tagline_metal_jewel">Deep jewel tones paired with gold, silver, bronze &amp; platinum</string>
     <string name="settings_settings_theme_style_tagline_terminal_neon">High-contrast telemetry, phosphor &amp; neon dark themes</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
+    <string name="settings_show_chat_timestamp_seconds_summary">Include seconds in message times for script debugging</string>
+    <string name="settings_show_chat_timestamp_seconds_title">Show seconds in timestamps</string>
+    <string name="settings_show_chat_timestamps_summary">Display message times in nearby, IM, group, and conference chat</string>
+    <string name="settings_show_chat_timestamps_title">Show chat timestamps</string>
     <string name="settings_show_huds_in_mouselook_summary">Keep worn HUD attachments visible and interactive during first-person Mouselook unless blocked by RLVa.</string>
     <string name="settings_show_huds_in_mouselook_title">Show HUDs in mouselook</string>
     <string name="settings_sound_3d_ambient">3D object &amp; ambient sounds</string>

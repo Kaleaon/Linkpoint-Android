@@ -307,6 +307,7 @@ import app.linkpoint.viewer.data.CachedFavoriteLandmark
 import app.linkpoint.viewer.data.CachedNotecardIndexEntry
 import app.linkpoint.viewer.data.CachedOutfitMetadata
 import app.linkpoint.viewer.data.CameraBookmarkCodec
+import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.ChatHistoryHydrator
 import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
@@ -370,11 +371,14 @@ import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
+import app.linkpoint.viewer.data.chatFontSize
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
 import app.linkpoint.viewer.data.navigationLayoutSettings
 import app.linkpoint.viewer.data.saveBuildGridSettings
 import app.linkpoint.viewer.data.saveDefaultCreationPermissions
+import app.linkpoint.viewer.data.showChatTimestampSeconds
+import app.linkpoint.viewer.data.showChatTimestamps
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffAdvertiser
 import app.linkpoint.viewer.handoff.AndroidNsdHandoffDiscoverer
@@ -3546,6 +3550,15 @@ class ViewerHost(
 
     /** Whether speaking scripted in-world objects also display overhead chat bubbles. */
     val showObjectChatBubbles = MutableStateFlow(prefs.showObjectChatBubbles)
+
+    /** Independent chat text size preset for transcripts and floating chat overlays. */
+    val chatFontSize = MutableStateFlow(prefs.chatFontSize)
+
+    /** Whether chat transcripts display message timestamps (default on). */
+    val showChatTimestamps = MutableStateFlow(prefs.showChatTimestamps)
+
+    /** Whether chat timestamps include seconds when timestamps are visible (default off). */
+    val showChatTimestampSeconds = MutableStateFlow(prefs.showChatTimestampSeconds)
 
     init {
         WorldPicker.configureForTier(deviceTier)
@@ -12234,12 +12247,11 @@ class ViewerHost(
         )
     }
 
-    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession =
-        liveBuildStudioSwatchRegistry.bind(
-            activeDirectReplySessionScope().takeIf {
-                session.state.value == ConnectionState.CONNECTED && session.selfId != null
-            },
-        )
+    internal fun liveBuildStudioSwatches(): BuildStudioMaterialSwatchSession = liveBuildStudioSwatchRegistry.bind(
+        activeDirectReplySessionScope().takeIf {
+            session.state.value == ConnectionState.CONNECTED && session.selfId != null
+        },
+    )
 
     /** Enqueues a 1:1 IM into [outboundChatQueue] while reconnecting. */
     fun enqueuePrivateIm(
@@ -13086,6 +13098,21 @@ class ViewerHost(
     fun setShowObjectChatBubbles(enabled: Boolean) {
         prefs.showObjectChatBubbles = enabled
         showObjectChatBubbles.value = enabled
+    }
+
+    fun setChatFontSize(size: ChatFontSize) {
+        prefs.chatFontSize = size
+        chatFontSize.value = size
+    }
+
+    fun setShowChatTimestamps(enabled: Boolean) {
+        prefs.showChatTimestamps = enabled
+        showChatTimestamps.value = enabled
+    }
+
+    fun setShowChatTimestampSeconds(enabled: Boolean) {
+        prefs.showChatTimestampSeconds = enabled
+        showChatTimestampSeconds.value = enabled
     }
 
     fun setShowPropertyLines(enabled: Boolean) {

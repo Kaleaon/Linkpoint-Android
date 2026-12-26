@@ -14,9 +14,12 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.chatFontSize
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.data.navigationLayoutSettings
+import app.linkpoint.viewer.data.showChatTimestampSeconds
+import app.linkpoint.viewer.data.showChatTimestamps
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.locale.AppLocaleController
@@ -132,6 +135,9 @@ class ViewerHostSettingsBackupController(
         host.chatBubbleOpacity.value = prefs.chatBubbleOpacity
         host.chatBubbleFadeSeconds.value = prefs.chatBubbleFadeSeconds
         host.showObjectChatBubbles.value = prefs.showObjectChatBubbles
+        host.chatFontSize.value = prefs.chatFontSize
+        host.showChatTimestamps.value = prefs.showChatTimestamps
+        host.showChatTimestampSeconds.value = prefs.showChatTimestampSeconds
         host.showPropertyLines.value = prefs.showPropertyLines
         host.showLandOwners.value = prefs.showLandOwners
         host.banLineMode.value = prefs.banLineMode

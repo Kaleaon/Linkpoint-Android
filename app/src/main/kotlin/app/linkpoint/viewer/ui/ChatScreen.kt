@@ -998,12 +998,16 @@ private fun LocalChat(
             onSearchOlderLogs = { onSearchOlderLogs(searchState.query) },
         )
         val localResidentFallback = stringResource(R.string.notif_fallback_resident)
+        val localChatDisplay = rememberChatDisplayPrefs(host)
         TranscriptList(
             messages = transcriptMessages,
             emptyMessage = stringResource(R.string.social_chat_transcript_empty),
             clipboardLabel = stringResource(R.string.chat_link_clipboard_message_label),
             rowTestTagPrefix = "chat_message_row_",
             modifier = Modifier.weight(1f),
+            chatFontSize = localChatDisplay.chatFontSize,
+            showChatTimestamps = localChatDisplay.showChatTimestamps,
+            showChatTimestampSeconds = localChatDisplay.showChatTimestampSeconds,
             listState = listState,
             initialAtBottom = persistedList.initialAtBottom,
             searchQuery = if (searchState.isOpen) searchState.query else "",
@@ -2358,12 +2362,16 @@ private fun Messages(
                         { handoff("im_${sid ?: id}", imSearchState.query) }
                     },
                 )
+                val imChatDisplay = rememberChatDisplayPrefs(host)
                 TranscriptList(
                     messages = transcriptMessages,
                     emptyMessage = stringResource(R.string.social_chat_transcript_empty),
                     clipboardLabel = stringResource(R.string.chat_link_clipboard_message_label),
                     rowTestTagPrefix = "chat_message_row_",
                     modifier = Modifier.weight(1f),
+                    chatFontSize = imChatDisplay.chatFontSize,
+                    showChatTimestamps = imChatDisplay.showChatTimestamps,
+                    showChatTimestampSeconds = imChatDisplay.showChatTimestampSeconds,
                     conversationKey = id,
                     listState = imListState,
                     initialAtBottom = persistedImList.initialAtBottom,

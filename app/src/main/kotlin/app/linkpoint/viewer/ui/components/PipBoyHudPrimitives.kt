@@ -905,7 +905,7 @@ internal fun PipBoyBracketedLabel(
  */
 @Composable
 internal fun PipBoyTerminalLogRow(
-    formattedTime: String,
+    formattedTime: String?,
     highlightedSender: AnnotatedString,
     senderColor: Color,
     isOutgoing: Boolean,
@@ -1023,20 +1023,22 @@ internal fun PipBoyTerminalLogRow(
                         )
                         .testTag(actionsRowTestTag),
                 ) {
-                    Text(
-                        text = "[$formattedTime]",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = look.monoFontFamily,
-                        ),
-                        color = if (isHistorical) {
-                            contrastTokens.timestampHistoricalColor
-                        } else {
-                            contrastTokens.timestampLiveColor
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        softWrap = false,
-                    )
+                    if (!formattedTime.isNullOrEmpty()) {
+                        Text(
+                            text = "[$formattedTime]",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = look.monoFontFamily,
+                            ),
+                            color = if (isHistorical) {
+                                contrastTokens.timestampHistoricalColor
+                            } else {
+                                contrastTokens.timestampLiveColor
+                            },
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            softWrap = false,
+                        )
+                    }
                     Text(
                         text = highlightedSender,
                         style = MaterialTheme.typography.titleSmall.copy(
