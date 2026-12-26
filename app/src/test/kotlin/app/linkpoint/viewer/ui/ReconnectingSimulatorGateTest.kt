@@ -553,7 +553,13 @@ class ReconnectingSimulatorGateTest {
 
     @Test
     fun peopleScreensGateFriendsAndRadarMutatingControls() {
-        val people = readAppSource("app/linkpoint/viewer/ui/PeopleScreens.kt")
+        val people = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { readAppSource("app/linkpoint/viewer/ui/$it") }
 
         assertTrue(
             "PeopleScreens must collect host.session.state",

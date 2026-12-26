@@ -67,11 +67,20 @@ data class RlvaTrustPolicy(
 ) {
     fun isCategoryAllowed(category: RlvaCommandCategory): Boolean = category in allowedCategories
 
+    fun isCategoryAllowed(category: RlvaCommandCategory, ownerAuthorized: Boolean): Boolean = if (ownerAuthorized) {
+        category in allowedCategories
+    } else {
+        allowNonOwnerSafeCategories &&
+            category in allowedCategories &&
+            category in FURNITURE_SAFE_CATEGORIES
+    }
+
     fun withCategoryAllowed(category: RlvaCommandCategory, allowed: Boolean): RlvaTrustPolicy {
         val next = if (allowed) allowedCategories + category else allowedCategories - category
         return copy(
             preset = RlvaTrustPreset.CUSTOM,
             allowedCategories = next,
+            allowNonOwnerSafeCategories = false,
         )
     }
 
@@ -348,6 +357,7 @@ class RlvaEngine(
         rawMessage: String,
         ownerId: UUID = NULL_UUID,
         timestampMs: Long = System.currentTimeMillis(),
+        ownerAuthorized: Boolean = true,
     ): List<RlvaEffect> {
         if (!enabled || !isRlvaCommand(rawMessage)) return emptyList()
         if (objectName.isNotBlank()) objectNames[objectId] = objectName
@@ -369,9 +379,9 @@ class RlvaEngine(
             val behaviour = (if (colonIdx >= 0) lhs.substring(0, colonIdx) else lhs).lowercase()
             val option = if (colonIdx >= 0) lhs.substring(colonIdx + 1).trim() else ""
             val category = classifyCommand(behaviour)
-            val exempt = isPolicyExemptCommand(behaviour, param)
+            val exempt = isPolicyExemptCommand(behaviour, param, ownerAuthorized = ownerAuthorized)
 
-            if (!exempt && !policy.isCategoryAllowed(category)) {
+            if (!exempt && !policy.isCategoryAllowed(category, ownerAuthorized = ownerAuthorized)) {
                 appendAuditEntry(
                     RlvaAuditEntry(
                         timestampMs = timestampMs,
@@ -1466,13 +1476,21 @@ class RlvaEngine(
         /**
          * True if a command token is always allowed regardless of category policy:
          * - `@clear` (releases locks)
-         * - `@version`, `@versionnew`, `@versionnum`, `@getstatus`, `@getstatusall` (read-only protocol probes)
+         * - `@version`, `@versionnew`, `@versionnum`, `@getstatus` (read-only protocol probes)
+         * - `@getstatusall` (only for authorized owners so non-owners cannot inspect cross-object locks)
          * - `=y` / `=rem` (releases an active restriction so disabling a category cannot trap locks)
          */
-        internal fun isPolicyExemptCommand(behaviour: String, param: String): Boolean {
+        internal fun isPolicyExemptCommand(
+            behaviour: String,
+            param: String,
+            ownerAuthorized: Boolean = true,
+        ): Boolean {
             val b = behaviour.trim().lowercase()
-            if (b == "clear" || b == "version" || b == "versionnew" || b == "versionnum" || b == "getstatus" || b == "getstatusall") {
+            if (b == "clear" || b == "version" || b == "versionnew" || b == "versionnum" || b == "getstatus") {
                 return true
+            }
+            if (b == "getstatusall") {
+                return ownerAuthorized
             }
             val p = param.trim().lowercase()
             return p == "y" || p == "rem"
