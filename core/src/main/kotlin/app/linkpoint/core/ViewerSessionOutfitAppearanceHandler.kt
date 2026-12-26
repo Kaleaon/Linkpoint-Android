@@ -46,6 +46,8 @@ import java.util.concurrent.atomic.AtomicInteger
 internal class ViewerSessionOutfitAppearanceHandler(
     private val session: ViewerSession,
 ) {
+    private class LegacyBakeSupersededException : java.io.IOException("Legacy appearance bake superseded; retry with current appearance inputs.")
+
     /** Rename an inventory/outfit folder and return a typed [OutfitActionResult] without throwing when disconnected. */
     suspend fun renameInventoryFolderResult(folderId: UUID, newName: String): OutfitActionResult {
         with(session) {
@@ -210,73 +212,7 @@ internal class ViewerSessionOutfitAppearanceHandler(
         }
     }
 
-    private fun buildAppearanceTextureEntry(): TextureEntry {
-        with(session) {
-            var te = scene.avatarAppearance(selfId)?.textures ?: TextureEntry(
-                FaceAppearance(AvatarTextureSlots.IMG_DEFAULT_AVATAR, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                emptyMap(),
-            )
-            for ((bakeIdx, cachedTexId) in lastBakedTextures) {
-                val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: continue
-                if (cachedTexId == Messages.NULL_UUID ||
-                    AvatarTextureSlots.isUnsetTexture(cachedTexId) ||
-                    LocalTextureRegistry.isLocalTextureId(cachedTexId)
-                ) {
-                    continue
-                }
-                val currentTexId = if (slot in te.explicitFaces) te.face(slot).textureId else null
-                if (currentTexId != cachedTexId) {
-                    te = te.withFace(slot, FaceAppearance(cachedTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f))
-                }
-            }
-            return LocalTextureRegistry.sanitizeAvatarTextureEntry(te)
-        }
-    }
-
-    fun sendAgentSetAppearance(visualParams: ByteArray? = null) {
-        with(session) {
-            val c = circuit ?: return
-            val appearance = scene.avatarAppearance(selfId)
-            val existingParams = appearance?.persistedVisualParams
-            val params = when {
-                visualParams != null && visualParams.isNotEmpty() -> visualParams
-                existingParams != null && existingParams.isNotEmpty() -> existingParams
-                else -> VisualParams.defaultParams()
-            }
-            val size = selfAvatarBoundingSize(params)
-            val existingTe = appearance?.textures
-            val hasSyntheticExistingTe = existingTe != null && LocalTextureRegistry.containsSyntheticUuid(existingTe)
-            val hasNewCachedBake = lastBakedTextures.any { (bakeIdx, cachedTexId) ->
-                val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: return@any false
-                cachedTexId != Messages.NULL_UUID &&
-                    !AvatarTextureSlots.isUnsetTexture(cachedTexId) &&
-                    !LocalTextureRegistry.isLocalTextureId(cachedTexId) &&
-                    (existingTe == null || slot !in existingTe.explicitFaces || existingTe.face(slot).textureId != cachedTexId)
-            }
-            val teBytes = if (!hasSyntheticExistingTe && !hasNewCachedBake && appearance?.textureEntryBytes?.isNotEmpty() == true) {
-                appearance.textureEntryBytes
-            } else {
-                buildAppearanceTextureEntry().serialize()
-            }
-            val wearableData = lastBakeCacheHashes.entries
-                .sortedBy { it.key }
-                .filterNot { (_, cacheId) -> LocalTextureRegistry.isLocalTextureId(cacheId) }
-                .map { (bakedIndex, cacheId) -> bakedIndex to cacheId }
-            val serial = appearanceSerial.getAndIncrement()
-            c.send(
-                Messages.agentSetAppearance(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    serialNum = serial,
-                    size = size,
-                    visualParams = params,
-                    textureEntry = teBytes,
-                    wearableData = wearableData,
-                    hoverZ = activeAvatarHoverZ(appearance),
-                ),
-            )
-        }
-    }
+    fun sendAgentSetAppearance(visualParams: ByteArray? = null) = session.sendLegacyAgentSetAppearance(visualParams)
 
     /** Clear any completed or failed appearance sync status back to [AppearanceSyncState.Idle]. */
     fun clearAppearanceSyncStatus() {
@@ -347,7 +283,13 @@ internal class ViewerSessionOutfitAppearanceHandler(
                             previousBake.cancel()
                             previousBake.join()
                         }
-                        currentCoroutineContext().ensureActive()
+                        // A coordinator cancellation or superseding bake can detach the old
+                        // job reference before its cancellable pipeline finishes cleanup.
+                        // Drain that ownership too; do not hold the legacy mutex during the
+                        // explicit save, which may itself launch and await a fresh bake.
+                        legacyBakeMutex.withLock {
+                            currentCoroutineContext().ensureActive()
+                        }
                         block(markTerminalState)
                     }
                 } finally {
@@ -619,8 +561,30 @@ internal class ViewerSessionOutfitAppearanceHandler(
         with(session) {
             val c = circuit ?: return
             if (_state.value != ConnectionState.CONNECTED) return
+            val bakeAgent = agentId
+            val bakeSession = sessionId
+            val bakeRegionGeneration = appearanceBakeCoordinator.currentRegionGeneration()
+            val bakeContext = currentCoroutineContext()
             val wearablesSnapshot = HashMap(wornWearables.value)
-            val appearance = scene.avatarAppearance(selfId)
+            val appearance = scene.avatarAppearance(bakeAgent)
+            val authoritativeGeneration = appearance?.authoritativeBakeGeneration ?: 0L
+
+            fun sameRegion(): Boolean = circuit === c && agentIdBacking == bakeAgent && sessionIdBacking == bakeSession &&
+                _state.value == ConnectionState.CONNECTED
+
+            fun requirePublication(publish: () -> Unit = {}) {
+                bakeContext.ensureActive()
+                val accepted = appearanceBakeCoordinator.withCurrentRegionGeneration(bakeRegionGeneration) {
+                    sameRegion() && scene.withAuthoritativeBakeGeneration(bakeAgent, authoritativeGeneration) {
+                        bakeContext.ensureActive()
+                        publish()
+                    }
+                }
+                if (!accepted) {
+                    bakeContext.ensureActive()
+                    throw LegacyBakeSupersededException()
+                }
+            }
             val existingParams = appearance?.persistedVisualParams
             var params = when {
                 visualParamsOverride != null && visualParamsOverride.isNotEmpty() -> visualParamsOverride.copyOf()
@@ -716,22 +680,24 @@ internal class ViewerSessionOutfitAppearanceHandler(
                 }
 
                 if (updatedParams) {
-                    val myId = selfId
-                    if (myId != null) {
-                        scene.commitPersistedVisualParams(
-                            avatarId = myId,
+                    val committed = appearanceBakeCoordinator.withCurrentRegionGeneration(bakeRegionGeneration) {
+                        sameRegion() && scene.commitPersistedVisualParams(
+                            avatarId = bakeAgent,
                             persistedVisualParams = params,
                             previewVisualParams = resolveSelfPreviewVisualParams(
-                                avatarId = myId,
+                                avatarId = bakeAgent,
                                 incoming = params,
                             ),
                             // params derives from the appearance snapshot taken at bake
                             // start; if an authoritative AvatarAppearance landed while
                             // wearables were fetching, its clean-slot bytes are newer
                             // than this snapshot and must not be rolled back.
-                            expectedAppearanceVersion = appearance?.appearanceVersion ?: -1,
-                            expectedCofVersion = appearance?.cofVersion ?: -1,
+                            expectedAuthoritativeBakeGeneration = authoritativeGeneration,
                         )
+                    }
+                    if (!committed) {
+                        bakeContext.ensureActive()
+                        throw LegacyBakeSupersededException()
                     }
                 }
             }
@@ -740,8 +706,10 @@ internal class ViewerSessionOutfitAppearanceHandler(
             val serial = cachedTextureSerial.getAndIncrement()
             val wait = CompletableDeferred<Incoming.AgentCachedTextureResponse>()
             cachedTextureWaits[serial] = wait
-            c.send(Messages.agentCachedTexture(agentId, sessionId, serial, hashes))
             val cachedResponse = try {
+                requirePublication {
+                    c.send(Messages.agentCachedTexture(bakeAgent, bakeSession, serial, hashes))
+                }
                 withTimeoutOrNull(LEGACY_CACHE_WAIT_MS) { wait.await() }
             } finally {
                 cachedTextureWaits.remove(serial, wait)
@@ -1016,74 +984,74 @@ internal class ViewerSessionOutfitAppearanceHandler(
             }
 
             // Stage 4: commit resolvedBaked, lastBakedTextures, and lastBakeCacheHashes in deterministic hashes order.
-            currentCoroutineContext().ensureActive()
-            val resolvedBaked = LinkedHashMap<Int, UUID>()
             val failedLayers = ArrayList<BakedTextureLayer>()
-            val existingTe = appearance?.textures
+            requirePublication {
+                val resolvedBaked = LinkedHashMap<Int, UUID>()
+                val existingTe = appearance?.textures
 
-            fun preservePriorBaked(layer: BakedTextureLayer) {
-                val priorValidId = lastBakedTextures[layer.bakeIndex]
-                    ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
-                    ?: existingTe
-                        ?.takeIf { layer.textureEntrySlot in it.explicitFaces }
-                        ?.face(layer.textureEntrySlot)
-                        ?.textureId
+                fun preservePriorBaked(layer: BakedTextureLayer) {
+                    val priorValidId = lastBakedTextures[layer.bakeIndex]
                         ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
-                if (priorValidId != null) {
-                    resolvedBaked[layer.bakeIndex] = priorValidId
+                        ?: existingTe
+                            ?.takeIf { layer.textureEntrySlot in it.explicitFaces }
+                            ?.face(layer.textureEntrySlot)
+                            ?.textureId
+                            ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
+                    if (priorValidId != null) {
+                        resolvedBaked[layer.bakeIndex] = priorValidId
+                    }
                 }
-            }
 
-            fun recordLayerFailure(layer: BakedTextureLayer) {
-                failedLayers += layer
-                preservePriorBaked(layer)
-            }
-
-            for ((bakeIdx, hashId) in hashes) {
-                val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
-                val preResolved = preResolvedByIndex[bakeIdx]
-                if (preResolved != null) {
-                    resolvedBaked[bakeIdx] = preResolved
-                    lastBakedTextures[bakeIdx] = preResolved
-                    lastBakeCacheHashes[bakeIdx] = hashId
-                    continue
+                fun recordLayerFailure(layer: BakedTextureLayer) {
+                    failedLayers += layer
+                    preservePriorBaked(layer)
                 }
-                val outcome = bakedOutcomesByIndex[bakeIdx] ?: continue
-                if (outcome.emptyBom) {
-                    resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
-                    lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
-                    lastBakeCacheHashes[bakeIdx] = hashId
-                } else if (outcome.clearToDefault) {
-                    lastBakedTextures.remove(bakeIdx)
-                    lastBakeCacheHashes.remove(bakeIdx)
-                } else if (outcome.uploadedId != null) {
-                    resolvedBaked[bakeIdx] = outcome.uploadedId
-                    lastBakedTextures[bakeIdx] = outcome.uploadedId
-                    lastBakeCacheHashes[bakeIdx] = hashId
-                } else {
-                    recordLayerFailure(layer)
-                }
-            }
 
-            currentCoroutineContext().ensureActive()
-            val teBytes = AvatarLayerCompositor.buildBakedTextureEntry(resolvedBaked, hasSkirt).serialize()
-            val avatarSize = VisualParams.computeAvatarSize(params)
-            val appSerial = appearanceSerial.getAndIncrement()
-            val wearableData = hashes.mapNotNull { (bakeIdx, _) ->
-                lastBakeCacheHashes[bakeIdx]?.let { bakeIdx to it }
+                for ((bakeIdx, hashId) in hashes) {
+                    val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
+                    val preResolved = preResolvedByIndex[bakeIdx]
+                    if (preResolved != null) {
+                        resolvedBaked[bakeIdx] = preResolved
+                        lastBakedTextures[bakeIdx] = preResolved
+                        lastBakeCacheHashes[bakeIdx] = hashId
+                        continue
+                    }
+                    val outcome = bakedOutcomesByIndex[bakeIdx] ?: continue
+                    if (outcome.emptyBom) {
+                        resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
+                        lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
+                        lastBakeCacheHashes[bakeIdx] = hashId
+                    } else if (outcome.clearToDefault) {
+                        lastBakedTextures.remove(bakeIdx)
+                        lastBakeCacheHashes.remove(bakeIdx)
+                    } else if (outcome.uploadedId != null) {
+                        resolvedBaked[bakeIdx] = outcome.uploadedId
+                        lastBakedTextures[bakeIdx] = outcome.uploadedId
+                        lastBakeCacheHashes[bakeIdx] = hashId
+                    } else {
+                        recordLayerFailure(layer)
+                    }
+                }
+
+                val teBytes = AvatarLayerCompositor.buildBakedTextureEntry(resolvedBaked, hasSkirt).serialize()
+                val avatarSize = VisualParams.computeAvatarSize(params)
+                val appSerial = appearanceSerial.getAndIncrement()
+                val wearableData = hashes.mapNotNull { (bakeIdx, _) ->
+                    lastBakeCacheHashes[bakeIdx]?.let { bakeIdx to it }
+                }
+                c.send(
+                    Messages.agentSetAppearance(
+                        agentId = bakeAgent,
+                        sessionId = bakeSession,
+                        serialNum = appSerial,
+                        size = avatarSize,
+                        visualParams = params,
+                        textureEntry = teBytes,
+                        wearableData = wearableData,
+                        hoverZ = activeAvatarHoverZ(appearance),
+                    ),
+                )
             }
-            circuit?.send(
-                Messages.agentSetAppearance(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    serialNum = appSerial,
-                    size = avatarSize,
-                    visualParams = params,
-                    textureEntry = teBytes,
-                    wearableData = wearableData,
-                    hoverZ = activeAvatarHoverZ(appearance),
-                ),
-            )
             if (failedLayers.isNotEmpty()) {
                 val layerNames = failedLayers.joinToString(", ") { it.name.lowercase() }
                 throw java.io.IOException("Failed to bake/upload texture(s) for $layerNames.")
