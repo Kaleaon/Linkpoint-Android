@@ -145,6 +145,14 @@ class UiLocalizationCoverageTest {
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
 
+    private fun resolveViewerHostFile(relativePath: String): File {
+        val candidates = listOf(
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
+        )
+        return candidates.firstOrNull { it.exists() } ?: File("viewer-host/$relativePath")
+    }
+
     private fun readUtf8(file: File): String = Files.readString(file.toPath())
 
     private val exemptExactTokens = setOf(
@@ -3174,15 +3182,22 @@ class UiLocalizationCoverageTest {
         val scanRoots = listOf(
             "viewer/ui" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui"),
             "viewer/data" to resolveAppFile("src/main/kotlin/app/linkpoint/viewer/data"),
+            "viewer-host/viewer" to resolveViewerHostFile("src/main/kotlin/app/linkpoint/viewer"),
         )
         val forbiddenPatterns = listOf(
             "String.CASE_INSENSITIVE_ORDER" to Regex("""\bString\.CASE_INSENSITIVE_ORDER\b"""),
             "compareCaseInsensitive" to Regex("""\bcompareCaseInsensitive\b"""),
             "lowercase_in_sorter" to Regex(
-                """\b(?:sortedBy|sortedByDescending|thenBy|thenByDescending|compareBy|compareByDescending)\b[^{;\n]*\{[^{}]{0,240}\.lowercase\s*\(""",
+                """\b(?:sortedBy|sortedByDescending|sortBy|sortByDescending|thenBy|thenByDescending|compareBy|compareByDescending)\b[^{;\n]*\{[^{}]{0,240}\.lowercase\s*\(""",
             ),
             "lowercase_before_compareTo" to Regex("""\.lowercase\s*\([^)]*\)\s*\.compareTo\s*\("""),
             "lowercase_inside_compareTo" to Regex("""\.compareTo\s*\([^)]*\.lowercase\s*\("""),
+            "lowerName_in_sorter" to Regex(
+                """\b(?:sortedBy|sortedByDescending|sortBy|sortByDescending|thenBy|thenByDescending|compareBy|compareByDescending)\b[^{;\n]*\{[^{}]{0,240}\blowerName\b""",
+            ),
+            "raw_name_orEmpty_in_sorter" to Regex(
+                """\b(?:sortedBy|sortedByDescending|sortBy|sortByDescending|thenBy|thenByDescending|compareBy|compareByDescending)\b[^{;\n]*\{[^{}]{0,240}\.name\.orEmpty\s*\(""",
+            ),
         )
         val violations = mutableListOf<String>()
 
@@ -3212,7 +3227,7 @@ class UiLocalizationCoverageTest {
         }
 
         assertTrue(
-            "Found raw UTF-16 / lowercase list sorters in viewer/ui or viewer/data. " +
+            "Found raw UTF-16 / lowercase list sorters in viewer/ui, viewer/data, or viewer-host/viewer. " +
                 "Use LocaleFormatters / LocaleCollation (Collator.SECONDARY) instead. " +
                 "Violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),

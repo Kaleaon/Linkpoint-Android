@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.NearbyAvatar
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /** Lightweight resident row displayed in the Pocket Mode commuter deck's Nearby Residents card. */
@@ -238,21 +240,29 @@ internal fun formatPocketDeckNearbyEntries(
     nearby: List<NearbyAvatar>,
     redacted: Boolean = false,
     limit: Int = 3,
-): List<PocketDeckNearbyEntry> = nearby
-    .sortedWith(compareBy<NearbyAvatar> { it.distance ?: Double.MAX_VALUE }.thenBy { it.name.orEmpty() })
-    .take(limit)
-    .mapIndexed { index, avatar ->
-        val name = if (redacted) {
-            "Resident ${index + 1}"
-        } else {
-            avatar.name?.takeIf { it.isNotBlank() } ?: "—"
-        }
-        PocketDeckNearbyEntry(
-            id = avatar.id.toString(),
-            displayName = name,
-            distanceMeters = avatar.distance?.takeIf { it.isFinite() && it >= 0.0 }?.roundToInt(),
+    locale: Locale = Locale.getDefault(),
+): List<PocketDeckNearbyEntry> {
+    val nameComparator = LocaleCollation.nullableBlankLastComparator(locale)
+    return nearby
+        .sortedWith(
+            compareBy<NearbyAvatar> { it.distance ?: Double.MAX_VALUE }
+                .thenBy(nameComparator) { it.name }
+                .thenBy { it.id.toString() },
         )
-    }
+        .take(limit)
+        .mapIndexed { index, avatar ->
+            val name = if (redacted) {
+                "Resident ${index + 1}"
+            } else {
+                avatar.name?.takeIf { it.isNotBlank() } ?: "—"
+            }
+            PocketDeckNearbyEntry(
+                id = avatar.id.toString(),
+                displayName = name,
+                distanceMeters = avatar.distance?.takeIf { it.isFinite() && it >= 0.0 }?.roundToInt(),
+            )
+        }
+}
 
 @Composable
 internal fun PocketModeCommuterDeckContent(
