@@ -407,6 +407,105 @@ class MaterialYouDynamicColorTest {
     }
 
     @Test
+    fun dynamicExtraColorsWithHighContrastMeetWcagContrastAgainstHighContrastSurfaces() {
+        for (testCase in syntheticCases) {
+            for (layout in LayoutPacks.ALL) {
+                val scheme = buildLinkpointColorScheme(
+                    dynamicScheme = testCase.scheme,
+                    isLight = testCase.isLight,
+                    layout = layout,
+                    highContrast = true,
+                )
+                val extra = buildLinkpointExtraColors(
+                    dynamicScheme = testCase.scheme,
+                    isLight = testCase.isLight,
+                    layout = layout,
+                    scheme = scheme,
+                    highContrast = true,
+                )
+                val extraWithDefaultScheme = buildLinkpointExtraColors(
+                    dynamicScheme = testCase.scheme,
+                    isLight = testCase.isLight,
+                    layout = layout,
+                    highContrast = true,
+                )
+                val label = "${testCase.name} × ${layout.key} (highContrast)"
+
+                assertEquals("$label default scheme ok", extra.ok, extraWithDefaultScheme.ok)
+                assertEquals("$label default scheme warn", extra.warn, extraWithDefaultScheme.warn)
+                assertEquals("$label default scheme info", extra.info, extraWithDefaultScheme.info)
+                assertEquals("$label default scheme badge", extra.badge, extraWithDefaultScheme.badge)
+                assertEquals("$label default scheme onBadge", extra.onBadge, extraWithDefaultScheme.onBadge)
+                assertEquals("$label default scheme trackOutline", extra.trackOutline, extraWithDefaultScheme.trackOutline)
+                assertEquals(
+                    "$label default scheme mutedTabOnBackground",
+                    extra.mutedTabOnBackground,
+                    extraWithDefaultScheme.mutedTabOnBackground,
+                )
+                assertEquals(
+                    "$label default scheme mutedOnSurface",
+                    extra.mutedOnSurface,
+                    extraWithDefaultScheme.mutedOnSurface,
+                )
+
+                val textSurfaces = listOf(
+                    scheme.background,
+                    scheme.surface,
+                    scheme.surfaceContainer,
+                    scheme.surfaceContainerHigh,
+                    scheme.surfaceContainerHighest,
+                    scheme.surfaceBright,
+                    scheme.surfaceDim,
+                )
+                val panelSurfaces = listOf(scheme.background, scheme.surface, scheme.surfaceContainerHigh)
+
+                for (bg in textSurfaces) {
+                    assertContrast("$label ok", extra.ok, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertContrast("$label warn", extra.warn, bg, ColorContrast.WCAG_AA_TEXT)
+                    assertContrast("$label info", extra.info, bg, ColorContrast.WCAG_AA_TEXT)
+                }
+
+                assertContrast("$label onBadge/badge", extra.onBadge, extra.badge, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onOk/ok", extra.onOk, extra.ok, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onWarn/warn", extra.onWarn, extra.warn, ColorContrast.WCAG_AA_TEXT)
+                assertContrast("$label onInfo/info", extra.onInfo, extra.info, ColorContrast.WCAG_AA_TEXT)
+                assertContrast(
+                    "$label onOverlayScrim/overlayScrim",
+                    extra.onOverlayScrim,
+                    extra.overlayScrim,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertContrast(
+                    "$label mutedTabOnBackground/bg",
+                    extra.mutedTabOnBackground,
+                    scheme.background,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+                assertContrast(
+                    "$label mutedOnSurface/surface",
+                    extra.mutedOnSurface,
+                    scheme.surface,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
+
+                for (bg in panelSurfaces) {
+                    assertContrast("$label badge", extra.badge, bg, ColorContrast.WCAG_AA_CHROME)
+                    assertContrast("$label trackOutline", extra.trackOutline, bg, 3.15)
+                }
+
+                assertTrue(
+                    "$label status triad (ok/warn/error) must stay distinct",
+                    ColorContrast.isStatusTriadDistinct(
+                        ok = extra.ok,
+                        warn = extra.warn,
+                        error = scheme.error,
+                    ),
+                )
+            }
+        }
+    }
+
+    @Test
     fun materialYouResolvesToDynamicFamilyWithoutAlteringCanonicalPalettes() {
         assertEquals(PaletteFamily.DYNAMIC, Palettes.MATERIAL_YOU.family())
         assertEquals(PaletteFamily.DYNAMIC, Palettes.byKey(Palettes.MATERIAL_YOU_KEY).family())
