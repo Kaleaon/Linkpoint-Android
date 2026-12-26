@@ -446,15 +446,20 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     } finally {
                         val swapStartNs = System.nanoTime()
-                        val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
-                        WorldFrameTrace.swapAndSubmit {
-                            try {
+                        val submissionRecorded = if (useNativeCompletionCallback) {
+                            gpuCompletionTracker.recordSubmission(swapStartNs)
+                        } else {
+                            false
+                        }
+                        var endFrameSucceeded = false
+                        try {
+                            WorldFrameTrace.swapAndSubmit {
                                 renderer.endFrame()
-                            } catch (t: Throwable) {
-                                if (recordedSubmission) {
-                                    val _ = gpuCompletionTracker.discardLatestSubmission()
-                                }
-                                throw t
+                            }
+                            endFrameSucceeded = true
+                        } finally {
+                            if (submissionRecorded && !endFrameSucceeded) {
+                                val _ = gpuCompletionTracker.rollbackLastSubmission(swapStartNs)
                             }
                         }
                         val submitEndNs = System.nanoTime()
@@ -462,20 +467,28 @@ internal class WorldRendererFrameLoopDelegate(
                     }
                 }
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
+                val externalSubmitEndNs = System.nanoTime()
                 val externalDrainedGpuCount = if (useNativeCompletionCallback) {
                     gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
-                        nowNanos = System.nanoTime(),
+                        nowNanos = externalSubmitEndNs,
                         outDurationsNanos = drainedGpuDurationsScratch,
                     )
                 } else {
                     0
                 }
-                val externalMeasuredGpuNanos = resolveFilamentMeasuredGpuDurationNanos(
+                val externalFreshGpuNanos = resolveFilamentMeasuredGpuDurationNanos(
                     useNativeCompletionCallback = useNativeCompletionCallback,
                     drainedGpuCount = externalDrainedGpuCount,
                     drainedGpuDurationsScratch = drainedGpuDurationsScratch,
                     swapPhaseNanos = frameSwapPhaseNs,
                 )
+                val externalPacingGpuNanos = if (externalDrainedGpuCount > 0) {
+                    externalFreshGpuNanos
+                } else if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.latestGpuExecutionNanos(externalSubmitEndNs)
+                } else {
+                    externalFreshGpuNanos
+                }
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
@@ -497,8 +510,9 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = renderer.hasGpuFallenBehind(),
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
-                    gpuExecutionNanos = externalMeasuredGpuNanos,
+                    gpuExecutionNanos = externalPacingGpuNanos,
                     swapWaitNanos = frameSwapPhaseNs,
+                    freshGpuExecutionNanos = externalFreshGpuNanos,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
@@ -2266,35 +2280,48 @@ internal class WorldRendererFrameLoopDelegate(
                         }
                     } finally {
                         val swapStartNs = System.nanoTime()
-                        val recordedSubmission = useNativeCompletionCallback && gpuCompletionTracker.recordSubmission(swapStartNs)
-                        WorldFrameTrace.swapAndSubmit {
-                            try {
+                        val submissionRecorded = if (useNativeCompletionCallback) {
+                            gpuCompletionTracker.recordSubmission(swapStartNs)
+                        } else {
+                            false
+                        }
+                        var endFrameSucceeded = false
+                        try {
+                            WorldFrameTrace.swapAndSubmit {
                                 renderer.endFrame()
-                            } catch (t: Throwable) {
-                                if (recordedSubmission) {
-                                    val _ = gpuCompletionTracker.discardLatestSubmission()
-                                }
-                                throw t
+                            }
+                            endFrameSucceeded = true
+                        } finally {
+                            if (submissionRecorded && !endFrameSucceeded) {
+                                val _ = gpuCompletionTracker.rollbackLastSubmission(swapStartNs)
                             }
                         }
                         frameSwapPhaseNs = (System.nanoTime() - swapStartNs).coerceAtLeast(0L)
                     }
                 }
                 drainDeferredTrimReclaimSkipFrameIfNeeded()
+                val submitEndNs = System.nanoTime()
                 val drainedGpuCount = if (useNativeCompletionCallback) {
                     gpuCompletionTracker.drainCompletedGpuExecutionsNanos(
-                        nowNanos = System.nanoTime(),
+                        nowNanos = submitEndNs,
                         outDurationsNanos = drainedGpuDurationsScratch,
                     )
                 } else {
                     0
                 }
-                val measuredGpuDurationNanos = resolveFilamentMeasuredGpuDurationNanos(
+                val freshTelemetryGpuDurationNanos = resolveFilamentMeasuredGpuDurationNanos(
                     useNativeCompletionCallback = useNativeCompletionCallback,
                     drainedGpuCount = drainedGpuCount,
                     drainedGpuDurationsScratch = drainedGpuDurationsScratch,
                     swapPhaseNanos = frameSwapPhaseNs,
                 )
+                val pacingGpuDurationNanos = if (drainedGpuCount > 0) {
+                    freshTelemetryGpuDurationNanos
+                } else if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.latestGpuExecutionNanos(submitEndNs)
+                } else {
+                    freshTelemetryGpuDurationNanos
+                }
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
@@ -2329,8 +2356,9 @@ internal class WorldRendererFrameLoopDelegate(
                     explicitGpuFallenBehind = gpuFallenBehindNow,
                     targetFps = decision.targetFps,
                     displayRefreshHz = decision.displayRefreshHz,
-                    gpuExecutionNanos = measuredGpuDurationNanos,
+                    gpuExecutionNanos = pacingGpuDurationNanos,
                     swapWaitNanos = frameSwapPhaseNs,
+                    freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
