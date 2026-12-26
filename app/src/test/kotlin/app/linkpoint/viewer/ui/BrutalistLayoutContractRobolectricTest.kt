@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.testTag
@@ -57,6 +58,7 @@ import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
@@ -1924,6 +1926,195 @@ class BrutalistLayoutContractRobolectricTest {
         assertTrue(
             "Liquid Glass Account Hub sheet presence dot must preserve 1.5.dp border, got $lgSheetWidths",
             1.5.dp in lgSheetWidths,
+        )
+    }
+
+    private fun collectSubtreeLayoutInfos(rootLayoutInfo: LayoutInfo): List<LayoutInfo> {
+        val nodes = mutableListOf<LayoutInfo>()
+        val queue = ArrayDeque<LayoutInfo>()
+        queue.add(rootLayoutInfo)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            nodes.add(current)
+            val childrenMethod = runCatching { current.javaClass.getMethod("getChildren\$ui_release") }.getOrNull()
+                ?: runCatching { current.javaClass.getMethod("getChildren") }.getOrNull()
+            val children = childrenMethod?.let { runCatching { it.invoke(current) as? List<*> }.getOrNull() }.orEmpty()
+            for (child in children) {
+                if (child is LayoutInfo) {
+                    queue.add(child)
+                }
+            }
+        }
+        return nodes
+    }
+
+    private fun readFieldValue(target: Any, fieldName: String): Any? {
+        val field = generateSequence<Class<*>>(target.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField(fieldName) }.getOrNull() }
+            .firstOrNull()
+            ?: return null
+        field.isAccessible = true
+        return field.get(target)
+    }
+
+    private fun extractSubtreeBorderShapes(rootLayoutInfo: LayoutInfo): List<Shape> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
+        layoutInfo.getModifierInfo().mapNotNull { info ->
+            val modifier = info.modifier
+            if (!modifier.javaClass.name.contains("BorderModifier")) return@mapNotNull null
+            readFieldValue(modifier, "shape") as? Shape
+        }
+    }
+
+    private fun extractSubtreeBorderAlphas(rootLayoutInfo: LayoutInfo): List<Float> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
+        layoutInfo.getModifierInfo().mapNotNull { info ->
+            val modifier = info.modifier
+            if (!modifier.javaClass.name.contains("BorderModifier")) return@mapNotNull null
+            val brush = readFieldValue(modifier, "brush") as? SolidColor ?: return@mapNotNull null
+            brush.value.alpha
+        }
+    }
+
+    private fun extractSubtreeNonTransparentBackgroundAlphas(rootLayoutInfo: LayoutInfo): List<Float> = collectSubtreeLayoutInfos(rootLayoutInfo).flatMap { layoutInfo ->
+        layoutInfo.getModifierInfo().mapNotNull { info ->
+            val modifier = info.modifier
+            if (!modifier.javaClass.name.contains("Background")) return@mapNotNull null
+            val rawColor = readFieldValue(modifier, "color") ?: return@mapNotNull null
+            val color = when (rawColor) {
+                is Color -> rawColor
+                is Long -> Color(rawColor.toULong())
+                else -> null
+            } ?: return@mapNotNull null
+            if (color == Color.Transparent || color == Color.Unspecified) null else color.alpha
+        }
+    }
+
+    @Test
+    fun terrainSculptStudio_honorsBrutalistSharpShapesOpaqueFillsBordersAndBlockSliders() {
+        var activePack by mutableStateOf(brutalistPack)
+        var showBlocked by mutableStateOf(false)
+        var observedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    TerrainSculptTopStatusPill(
+                        elevationMeters = 24.5f,
+                        lockedHeightMeters = null,
+                        stylusPressure = 0.6f,
+                        strengthFraction = 0.5f,
+                        canTerraform = !showBlocked,
+                        regionBlocksTerraform = showBlocked,
+                        isConnected = true,
+                        undoFeedback = "Undo sent",
+                        onUndo = {},
+                        onClose = {},
+                    )
+                    TerrainSculptDockedPanel(
+                        action = TerraformAction.RAISE,
+                        brushSize = 1,
+                        radiusMeters = 4.0f,
+                        strengthFraction = 0.5f,
+                        cameraMode = false,
+                        sampleMode = false,
+                        lockedHeightMeters = null,
+                        canTerraform = !showBlocked,
+                        regionBlocksTerraform = showBlocked,
+                        onSelectAction = {},
+                        onSelectBrushSize = {},
+                        onRadiusChange = {},
+                        onStrengthChange = {},
+                        onCameraModeChange = {},
+                        onToggleSampleMode = {},
+                        onClearLockedHeight = {},
+                        onHaptic = {},
+                    )
+                }
+            }
+        }
+
+        val brutalistLook = requireNotNull(observedLook)
+        assertEquals(SliderThumbStyle.BRUTALIST_BLOCK, brutalistLook.controlProfile.sliderThumbStyle)
+        assertEquals(RectangleShape, brutalistLook.panelShape)
+        assertEquals(RectangleShape, brutalistLook.badgeShape)
+        assertEquals(RectangleShape, brutalistLook.buttonShape)
+        assertEquals(RectangleShape, brutalistLook.cardShape)
+        assertEquals(RectangleShape, brutalistLook.segShape)
+        assertEquals(RectangleShape, brutalistLook.statusDotShape)
+
+        val topPillInfo = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container", useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo
+        val dockedPanelInfo = composeRule.onNodeWithTag("terrain_sculpt_docked_panel", useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo
+
+        val topShapes = extractSubtreeBorderShapes(topPillInfo)
+        val dockedShapes = extractSubtreeBorderShapes(dockedPanelInfo)
+        assertTrue("Expected Brutalist top pill border shapes to be non-empty", topShapes.isNotEmpty())
+        assertTrue(
+            "Brutalist top pill must use RectangleShape everywhere, got $topShapes",
+            topShapes.all { it == RectangleShape },
+        )
+        assertTrue("Expected Brutalist docked panel border shapes to be non-empty", dockedShapes.isNotEmpty())
+        assertTrue(
+            "Brutalist docked panel must use RectangleShape everywhere, got $dockedShapes",
+            dockedShapes.all { it == RectangleShape },
+        )
+
+        val topBorderWidths = extractSubtreeBorderWidthsDp(topPillInfo)
+        val dockedBorderWidths = extractSubtreeBorderWidthsDp(dockedPanelInfo)
+        assertTrue("Expected Brutalist top pill borders to be 1.dp, got $topBorderWidths", topBorderWidths.isNotEmpty() && topBorderWidths.all { it == 1.dp })
+        assertTrue("Expected Brutalist docked panel borders to be 1.dp, got $dockedBorderWidths", dockedBorderWidths.isNotEmpty() && dockedBorderWidths.all { it == 1.dp })
+
+        val topBorderAlphas = extractSubtreeBorderAlphas(topPillInfo)
+        val dockedBorderAlphas = extractSubtreeBorderAlphas(dockedPanelInfo)
+        assertTrue("Expected opaque 1.0f Brutalist top pill borders, got $topBorderAlphas", topBorderAlphas.isNotEmpty() && topBorderAlphas.all { it >= 0.999f })
+        assertTrue("Expected opaque 1.0f Brutalist docked panel borders, got $dockedBorderAlphas", dockedBorderAlphas.isNotEmpty() && dockedBorderAlphas.all { it >= 0.999f })
+
+        val topBgAlphas = extractSubtreeNonTransparentBackgroundAlphas(topPillInfo)
+        val dockedBgAlphas = extractSubtreeNonTransparentBackgroundAlphas(dockedPanelInfo)
+        assertTrue("Expected opaque 1.0f Brutalist top pill fills, got $topBgAlphas", topBgAlphas.isNotEmpty() && topBgAlphas.all { it >= 0.999f })
+        assertTrue("Expected opaque 1.0f Brutalist docked panel fills, got $dockedBgAlphas", dockedBgAlphas.isNotEmpty() && dockedBgAlphas.all { it >= 0.999f })
+
+        // Verify both sliders render through ThemedSlider/SkinSlider with Brutalist block thumb border (1.dp RectangleShape)
+        for (sliderTag in listOf("terrain_sculpt_radius_slider", "terrain_sculpt_strength_slider")) {
+            val sliderInfo = composeRule.onNodeWithTag(sliderTag, useUnmergedTree = true).fetchSemanticsNode().layoutInfo
+            val sliderShapes = extractSubtreeBorderShapes(sliderInfo)
+            val sliderWidths = extractSubtreeBorderWidthsDp(sliderInfo)
+            assertTrue(
+                "Brutalist $sliderTag must render ThemedSlider/SkinSlider block thumb with RectangleShape border, got $sliderShapes",
+                sliderShapes.isNotEmpty() && sliderShapes.all { it == RectangleShape },
+            )
+            assertTrue(
+                "Brutalist $sliderTag thumb border must be 1.dp, got $sliderWidths",
+                sliderWidths.isNotEmpty() && sliderWidths.all { it == 1.dp },
+            )
+        }
+
+        // Verify blocked parcel/region state also stays sharp and opaque in Brutalist mode
+        showBlocked = true
+        composeRule.waitForIdle()
+        val blockedPillInfo = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container", useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo
+        val blockedShapes = extractSubtreeBorderShapes(blockedPillInfo)
+        val blockedBgAlphas = extractSubtreeNonTransparentBackgroundAlphas(blockedPillInfo)
+        val blockedBorderAlphas = extractSubtreeBorderAlphas(blockedPillInfo)
+        assertTrue("Blocked Brutalist pill must use RectangleShape, got $blockedShapes", blockedShapes.isNotEmpty() && blockedShapes.all { it == RectangleShape })
+        assertTrue("Blocked Brutalist pill must use 1.0f opaque fills, got $blockedBgAlphas", blockedBgAlphas.isNotEmpty() && blockedBgAlphas.all { it >= 0.999f })
+        assertTrue("Blocked Brutalist pill must use 1.0f opaque borders, got $blockedBorderAlphas", blockedBorderAlphas.isNotEmpty() && blockedBorderAlphas.all { it >= 0.999f })
+
+        // Switching to Liquid Glass adapts borders and shapes away from Brutalist 1.dp/RectangleShape
+        showBlocked = false
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        val lgTopInfo = composeRule.onNodeWithTag("terrain_sculpt_top_pill_container", useUnmergedTree = true)
+            .fetchSemanticsNode().layoutInfo
+        val lgTopWidths = extractSubtreeBorderWidthsDp(lgTopInfo)
+        assertTrue(
+            "Liquid Glass top pill must adapt to look.hudOverlayBorderWidth (1.5.dp), got $lgTopWidths",
+            1.5.dp in lgTopWidths,
         )
     }
 }
