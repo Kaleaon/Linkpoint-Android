@@ -27,12 +27,14 @@ class OpenSimTarArchiveTest {
         val longName = "$longPrefix/item_payload.xml"
         val payload = "hello tar".toByteArray(Charsets.UTF_8)
 
-        val writer = OpenSimTarArchive.TarWriter()
+        val buffer = ByteArrayOutputStream()
+        val writer = OpenSimTarArchive.TarWriter(buffer)
         writer.addDirectory("inventory/Wardrobe/")
         writer.add("empty.txt", ByteArray(0))
         writer.add("archive.xml", payload)
         writer.add(longName, payload)
-        val tarBytes = writer.finish()
+        writer.finish()
+        val tarBytes = buffer.toByteArray()
 
         // Verify raw header modes and typeFlags directly
         // Entry 0: directory header at offset 0 (no payload blocks)
@@ -74,9 +76,11 @@ class OpenSimTarArchiveTest {
     @Test
     fun `forEachGzipEntry strictEof true throws EOFException on truncated header payload and skip`() {
         val payload = "0123456789abcdef".toByteArray(Charsets.UTF_8)
-        val writer = OpenSimTarArchive.TarWriter()
+        val buffer = ByteArrayOutputStream()
+        val writer = OpenSimTarArchive.TarWriter(buffer)
         writer.add("dir/file.txt", payload)
-        val fullTar = writer.finish()
+        writer.finish()
+        val fullTar = buffer.toByteArray()
 
         // Truncated header (17 bytes)
         assertThrows(EOFException::class.java) {
@@ -107,9 +111,11 @@ class OpenSimTarArchiveTest {
 
     @Test
     fun `strict reader requires complete end marker validates gzip footer and bounds record padding`() {
-        val writer = OpenSimTarArchive.TarWriter()
+        val buffer = ByteArrayOutputStream()
+        val writer = OpenSimTarArchive.TarWriter(buffer)
         writer.add("file.txt", "payload".toByteArray())
-        val complete = writer.finish()
+        writer.finish()
+        val complete = buffer.toByteArray()
         val entries = complete.copyOf(complete.size - 1024)
         for (padding in listOf(512, 1024, 4096)) {
             val names = ArrayList<String>()
@@ -140,10 +146,12 @@ class OpenSimTarArchiveTest {
     @Test
     fun `forEachGzipEntry strictEof false silently breaks on truncated header and truncated skip`() {
         val payload = "0123456789abcdef".toByteArray(Charsets.UTF_8)
-        val writer = OpenSimTarArchive.TarWriter()
+        val buffer = ByteArrayOutputStream()
+        val writer = OpenSimTarArchive.TarWriter(buffer)
         writer.add("first.txt", payload)
         writer.add("second.txt", payload)
-        val fullTar = writer.finish()
+        writer.finish()
+        val fullTar = buffer.toByteArray()
 
         // Truncated second header (after first entry header + 512 payload block + 17 bytes of second header)
         val seenHeaderTrunc = ArrayList<String>()
@@ -164,11 +172,13 @@ class OpenSimTarArchiveTest {
 
     @Test
     fun `forEachGzipEntry invokes custom limit and malformed path factories`() {
-        val writer = OpenSimTarArchive.TarWriter()
+        val buffer = ByteArrayOutputStream()
+        val writer = OpenSimTarArchive.TarWriter(buffer)
         writer.add("a.txt", ByteArray(64))
         writer.add("b.txt", ByteArray(64))
         writer.add("c.txt", ByteArray(64))
-        val archive = gzip(writer.finish())
+        writer.finish()
+        val archive = gzip(buffer.toByteArray())
 
         val entriesEx = assertThrows(TestLimitException::class.java) {
             readEntries(archive, maxEntries = 2, strictEof = true) { it.skip() }

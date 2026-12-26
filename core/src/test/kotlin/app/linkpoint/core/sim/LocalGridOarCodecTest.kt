@@ -25,6 +25,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -33,8 +34,10 @@ import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.file.Files
 import java.util.Locale
+import java.util.Random
 import java.util.UUID
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -44,6 +47,126 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 class LocalGridOarCodecTest {
+
+    @Test
+    fun exportOarStreamsBoundedChunksAndPreservesArchiveAndCallerOwnership() {
+        val texId = UUID.fromString("11111111-2222-4333-8444-555555555551")
+        val meshId = UUID.fromString("11111111-2222-4333-8444-555555555552")
+        val random = Random(71)
+        val texture = ByteArray(1024 * 1024).also { random.nextBytes(it) }
+        val mesh = ByteArray(513).also { random.nextBytes(it) }
+        val output = object : OutputStream() {
+            val payload = ByteArrayOutputStream()
+            var maxWrite = 0
+            var flushCount = 0
+            var closed = false
+            override fun write(value: Int) {
+                maxWrite = maxOf(maxWrite, 1)
+                payload.write(value)
+            }
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                maxWrite = maxOf(maxWrite, length)
+                payload.write(bytes, offset, length)
+            }
+            override fun flush() {
+                flushCount++
+            }
+            override fun close() {
+                closed = true
+            }
+        }
+        val result = LocalGridOarCodec.exportOar(
+            regionName = "Streaming & region",
+            prims = listOf(LocalScenePrim(1L, "Streaming box", 128f, 128f, 25f, 2f, 2f, 2f)),
+            output = output,
+            assets = linkedMapOf(
+                texId to OarArchiveAsset(texId, LocalGridOarCodec.ASSET_TYPE_TEXTURE, "texture.jp2", "assets/${texId}_texture.jp2", texture),
+                meshId to OarArchiveAsset(meshId, LocalGridOarCodec.ASSET_TYPE_MESH, "mesh.llmesh", "assets/${meshId}_mesh.llmesh", mesh),
+            ),
+        )
+        val bytes = output.payload.toByteArray()
+        assertTrue("Export must not issue a full archive-sized write; got ${output.maxWrite}", output.maxWrite <= 8192)
+        assertEquals(bytes.size.toLong(), result.bytesWritten)
+        assertEquals(1, result.primCount)
+        assertEquals(2, result.assetCount)
+        assertEquals(1, output.flushCount)
+        assertTrue("Caller must retain stream ownership", !output.closed)
+        assertArrayEquals(texture, readTarEntryBytes(bytes, "assets/${texId}_texture.jp2"))
+        assertArrayEquals(mesh, readTarEntryBytes(bytes, "assets/${meshId}_mesh.llmesh"))
+        val imported = LocalGridOarCodec.importOar(ByteArrayInputStream(bytes))
+        assertEquals("Streaming & region", imported.regionName)
+        assertEquals("Streaming box", imported.prims.single().name)
+        assertArrayEquals(texture, imported.assets[texId]?.data)
+        assertArrayEquals(mesh, imported.assets[meshId]?.data)
+        // Verify the compressed archive has a complete footer and both TAR end records.
+        val tar = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }
+        assertTrue(tar.takeLast(1024).all { it.toInt() == 0 })
+    }
+
+    @Test
+    fun exportOarPropagatesWriteFailureWithoutFinishingOrClosingCaller() {
+        val failure = IOException("synthetic output write failure")
+        val output = object : OutputStream() {
+            var written = 0
+            var attemptsAfterFailure = 0
+            var failed = false
+            var flushCount = 0
+            var closed = false
+            override fun write(value: Int) {
+                write(byteArrayOf(value.toByte()), 0, 1)
+            }
+            override fun write(bytes: ByteArray, offset: Int, length: Int) {
+                if (failed) attemptsAfterFailure++
+                if (written + length > 32) {
+                    failed = true
+                    throw failure
+                }
+                written += length
+            }
+            override fun flush() {
+                flushCount++
+            }
+            override fun close() {
+                closed = true
+            }
+        }
+        val assetId = UUID.randomUUID()
+        val data = ByteArray(1024 * 1024).also { Random(91).nextBytes(it) }
+        val assets = mapOf(assetId to OarArchiveAsset(assetId, LocalGridOarCodec.ASSET_TYPE_TEXTURE, "texture.jp2", "assets/${assetId}_texture.jp2", data))
+        val thrown = assertThrows(IOException::class.java) {
+            val _ = LocalGridOarCodec.exportOar("Write failure", emptyList(), output, assets)
+        }
+        assertSame(failure, thrown)
+        assertEquals(0, output.attemptsAfterFailure)
+        assertEquals(0, output.flushCount)
+        assertTrue(!output.closed)
+    }
+
+    @Test
+    fun exportOarFlushFailureLeavesCompleteArchiveAndCallerOpen() {
+        val failure = IOException("synthetic output flush failure")
+        val output = object : ByteArrayOutputStream() {
+            var flushCount = 0
+            var closed = false
+            override fun flush() {
+                flushCount++
+                throw failure
+            }
+            override fun close() {
+                closed = true
+            }
+        }
+        val thrown = assertThrows(IOException::class.java) {
+            val _ = LocalGridOarCodec.exportOar("Flush failure", emptyList(), output)
+        }
+        assertSame(failure, thrown)
+        assertEquals(1, output.flushCount)
+        assertTrue(!output.closed)
+        val bytes = output.toByteArray()
+        val tar = GZIPInputStream(ByteArrayInputStream(bytes)).use { it.readBytes() }
+        assertTrue(tar.takeLast(1024).all { it.toInt() == 0 })
+        assertEquals("Flush failure", LocalGridOarCodec.importOar(ByteArrayInputStream(bytes)).regionName)
+    }
 
     @Test
     fun exportAndImportOarUseAsciiOctalTarHeadersUnderNonEnglishLocales() {

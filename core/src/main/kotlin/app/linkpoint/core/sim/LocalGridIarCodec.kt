@@ -4,12 +4,10 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.util.XmlSupport
-import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
 import java.util.UUID
-import java.util.zip.GZIPOutputStream
 
 /** Folder entry parsed from an OpenSim `.iar` inventory archive. */
 data class IarArchiveFolder(
@@ -359,8 +357,17 @@ object LocalGridIarCodec {
         assets: List<IarArchiveAsset> = emptyList(),
         creatorName: String = "Linkpoint Resident",
         output: OutputStream,
-    ): Long {
-        val tar = OpenSimTarArchive.TarWriter()
+    ): Long = OpenSimTarArchive.writeGzip(output) { tar ->
+        writeIarTar(tar, folders, items, assets, creatorName)
+    }
+
+    private fun writeIarTar(
+        tar: OpenSimTarArchive.TarWriter,
+        folders: List<IarArchiveFolder>,
+        items: List<IarArchiveItem>,
+        assets: List<IarArchiveAsset>,
+        creatorName: String,
+    ) {
         val archiveXml = buildString {
             append("""<?xml version="1.0" encoding="utf-8"?>""")
             append("""<archive major_version="0" minor_version="3">""")
@@ -421,14 +428,6 @@ object LocalGridIarCodec {
             val assetPath = "assets/${asset.assetId}_$ext"
             tar.add(assetPath, asset.data)
         }
-
-        val tarBytes = tar.finish()
-        val gzipBytes = ByteArrayOutputStream()
-        GZIPOutputStream(gzipBytes).use { gz -> gz.write(tarBytes) }
-        val payload = gzipBytes.toByteArray()
-        output.write(payload)
-        output.flush()
-        return payload.size.toLong()
     }
 
     /**

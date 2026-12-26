@@ -1,12 +1,14 @@
 package app.linkpoint.core.sim
 
-import java.io.ByteArrayOutputStream
+import java.io.BufferedOutputStream
 import java.io.EOFException
 import java.io.IOException
 import java.io.InputStream
+import java.io.OutputStream
 import java.util.Locale
 import java.util.UUID
 import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
 
 /**
  * `:core`-internal POSIX ustar TAR streaming reader, writer, bounded decompression stream,
@@ -292,8 +294,51 @@ internal object OpenSimTarArchive {
         }
     }
 
-    internal class TarWriter {
-        private val out = ByteArrayOutputStream()
+    /** Stream a complete TAR through gzip, retaining caller ownership and exact compressed count. */
+    internal fun writeGzip(output: OutputStream, writeEntries: (TarWriter) -> Unit): Long {
+        val counted = CountingOutputStream(output)
+        // Buffer even the constructor's 10-byte gzip header so caller I/O can only fail after
+        // the deflater is available for deterministic release. Both buffers are fixed-size.
+        val buffered = BufferedOutputStream(counted, EXPORT_BUFFER_BYTES)
+        val gzip = ExportGzipStream(buffered)
+        try {
+            val tar = TarWriter(gzip)
+            writeEntries(tar)
+            tar.finish()
+            gzip.finish()
+            buffered.flush()
+        } finally {
+            // Do not close gzip: close() would try to finish a partial archive after failure.
+            gzip.release()
+        }
+        output.flush()
+        return counted.bytesWritten
+    }
+
+    private const val EXPORT_BUFFER_BYTES = 8192
+
+    private class CountingOutputStream(private val output: OutputStream) : OutputStream() {
+        var bytesWritten = 0L
+            private set
+
+        override fun write(value: Int) {
+            output.write(value)
+            bytesWritten += 1L
+        }
+
+        override fun write(bytes: ByteArray, offset: Int, length: Int) {
+            output.write(bytes, offset, length)
+            bytesWritten += length.toLong()
+        }
+    }
+
+    private class ExportGzipStream(output: OutputStream) : GZIPOutputStream(output, EXPORT_BUFFER_BYTES) {
+        fun release() {
+            def.end()
+        }
+    }
+
+    internal class TarWriter(private val out: OutputStream) {
 
         fun addDirectory(name: String) {
             writeEntry(name = name, data = ByteArray(0), typeFlag = "5")
@@ -335,9 +380,8 @@ internal object OpenSimTarArchive {
             }
         }
 
-        fun finish(): ByteArray {
+        fun finish() {
             out.write(ByteArray(1024))
-            return out.toByteArray()
         }
     }
 }
