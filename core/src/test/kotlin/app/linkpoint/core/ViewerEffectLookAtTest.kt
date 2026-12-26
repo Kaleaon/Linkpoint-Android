@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -334,10 +335,11 @@ class ViewerEffectLookAtTest {
                     )
                     assertEquals(ConnectionState.CONNECTED, session.state.value)
 
-                    // connect() starts the AgentUpdate loop asynchronously. Drain its initial
-                    // cycle before measuring camera-driven sends, otherwise the startup heartbeat
-                    // can race the stationary-frame window despite the 60-second idle interval.
-                    session.onBackgroundHeartbeatAndFlush()
+                    // Observe the naturally scheduled initial AgentUpdate cycle without requesting
+                    // another heartbeat. A flush can enqueue a wake after the startup loop has
+                    // already observed its generation, causing another independent idle send.
+                    val initialCycle = session.agentUpdateCompletedCycles.awaitFirst(what = "initial AgentUpdate cycle") { it > 0L }
+                    assertEquals(60_000L, session.agentUpdateDelayMs())
 
                     val eye = Vec3(100f, 100f, 30f)
                     val pitchedTarget = Vec3(101f, 100f, 31f)
@@ -373,6 +375,7 @@ class ViewerEffectLookAtTest {
                         }
                     }
                     assertEquals(0f, decodeCameraCenterAndAtAxis(movedPacket).second.z, 1e-3f)
+                    assertEquals("Idle loop must not run during camera-driven measurements", initialCycle, session.agentUpdateCompletedCycles.first())
                     val stationaryUpdates = sim.agentUpdates.count { body ->
                         val (center, _) = decodeCameraCenterAndAtAxis(body)
                         abs(center.x - eye.x) < 0.05f
