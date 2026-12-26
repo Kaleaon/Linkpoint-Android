@@ -23,7 +23,7 @@
     "sha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
     "ref": "stitch/fix-jvm-benchmark-noise-p05-tail-gating-jm0-47a48c85-4fa7-47b4-874c-8c3d8a62f1a3",
     "timestampUtc": "2026-12-23T14:07:03Z",
-    "benchmarksSha256": "6f3e29cf5a05dc856ba2b53add8fb4149a4078b71a0144ab06a2cb22f2810464"
+    "benchmarksSha256": "a853be519092673156794822d4387a0c8238271ccdacd006b24d35dd5b722dd1"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -406,6 +406,16 @@
       "p05": 0.918036,
       "p95": 3.411221
     },
+    "ChatTailScanDeltaBenchmarkTest::group_4000_tail_scan": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "group_4000_tail_scan",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 4.104264,
+      "p05": 2.615403,
+      "p95": 5.376594
+    },
     "ChatTailScanDeltaBenchmarkTest::local1000_legacy": {
       "suite": "ChatTailScanDeltaBenchmarkTest",
       "metric": "local1000_legacy",
@@ -425,6 +435,16 @@
       "median": 0.237697,
       "p05": 0.162695,
       "p95": 0.507175
+    },
+    "ChatTailScanDeltaBenchmarkTest::local_1000_tail_scan": {
+      "suite": "ChatTailScanDeltaBenchmarkTest",
+      "metric": "local_1000_tail_scan",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.812869,
+      "p05": 0.559002,
+      "p95": 0.954288
     },
     "CinematicLookBenchmarkTest::preset_json_roundtrip_24_presets_x20": {
       "suite": "CinematicLookBenchmarkTest",

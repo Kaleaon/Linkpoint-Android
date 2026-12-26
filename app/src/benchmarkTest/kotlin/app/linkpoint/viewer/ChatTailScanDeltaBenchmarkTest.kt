@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -119,7 +120,11 @@ class ChatTailScanDeltaBenchmarkTest {
 
     @Test
     fun microbenchmarkBeforeVsAfterLocal1000AndGroup4000() {
+        val blackhole = BenchmarkBlackhole()
+        val initialBlackholeState = blackhole.flush()
+
         val warmupIterations = 15
+        val isolatedSamples = 40
         val samples = 50
         val expectedLocalSum = 1_000L * 1_001L / 2L
         val expectedGroupSum = 4_000L * 4_001L / 2L
@@ -137,6 +142,17 @@ class ChatTailScanDeltaBenchmarkTest {
             val (_, warmSum, warmLastId) = tailLocalRun(localEntriesInput)
             assertEquals(expectedLocalSum, warmSum)
             assertEquals(1_000L, warmLastId)
+            blackhole.consume(warmSum)
+            blackhole.consume(warmLastId)
+        }
+        val isolatedTailLocalSamplesNanos = LongArray(isolatedSamples)
+        repeat(isolatedSamples) { idx ->
+            val (tailNs, sum, tailLastId) = tailLocalRun(localEntriesInput)
+            assertEquals(expectedLocalSum, sum)
+            assertEquals(1_000L, tailLastId)
+            isolatedTailLocalSamplesNanos[idx] = tailNs
+            blackhole.consume(sum)
+            blackhole.consume(tailLastId)
         }
         val tailLocalSamples = LongArray(samples)
         var tailLocalSum = 0L
@@ -146,11 +162,21 @@ class ChatTailScanDeltaBenchmarkTest {
             assertEquals(1_000L, tailLastId)
             tailLocalSum = sum
             tailLocalSamples[idx] = tailNs
+            blackhole.consume(sum)
+            blackhole.consume(tailLastId)
         }
 
         repeat(warmupIterations) {
             val (_, warmSum) = tailGroupRun(groupIds, groupEntriesInput)
             assertEquals(expectedGroupSum, warmSum)
+            blackhole.consume(warmSum)
+        }
+        val isolatedTailGroupSamplesNanos = LongArray(isolatedSamples)
+        repeat(isolatedSamples) { idx ->
+            val (tailNs, sum) = tailGroupRun(groupIds, groupEntriesInput)
+            assertEquals(expectedGroupSum, sum)
+            isolatedTailGroupSamplesNanos[idx] = tailNs
+            blackhole.consume(sum)
         }
         val tailGroupSamples = LongArray(samples)
         var tailGroupSum = 0L
@@ -159,6 +185,7 @@ class ChatTailScanDeltaBenchmarkTest {
             assertEquals(expectedGroupSum, sum)
             tailGroupSum = sum
             tailGroupSamples[idx] = tailNs
+            blackhole.consume(sum)
         }
 
         // Measure legacy full-scan paths separately after tail-scan loops complete.
@@ -166,6 +193,8 @@ class ChatTailScanDeltaBenchmarkTest {
             val (_, warmSum, warmLastId) = legacyLocalRun(localEntriesInput)
             assertEquals(expectedLocalSum, warmSum)
             assertEquals(1_000L, warmLastId)
+            blackhole.consume(warmSum)
+            blackhole.consume(warmLastId)
         }
         val legacyLocalSamples = LongArray(samples)
         repeat(samples) { idx ->
@@ -173,19 +202,39 @@ class ChatTailScanDeltaBenchmarkTest {
             assertEquals(tailLocalSum, legacySum)
             assertEquals(1_000L, legacyLastId)
             legacyLocalSamples[idx] = legacyNs
+            blackhole.consume(legacySum)
+            blackhole.consume(legacyLastId)
         }
 
         repeat(warmupIterations) {
             val (_, warmSum) = legacyGroupRun(groupIds, groupEntriesInput)
             assertEquals(expectedGroupSum, warmSum)
+            blackhole.consume(warmSum)
         }
         val legacyGroupSamples = LongArray(samples)
         repeat(samples) { idx ->
             val (legacyNs, legacySum) = legacyGroupRun(groupIds, groupEntriesInput)
             assertEquals(tailGroupSum, legacySum)
             legacyGroupSamples[idx] = legacyNs
+            blackhole.consume(legacySum)
         }
 
+        val flushedBlackhole = blackhole.flush()
+        assertTrue("Expected blackhole to consume tail-scan results", blackhole.consumedCount > 0L)
+        assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
+
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "local_1000_tail_scan",
+            samplesNanos = isolatedTailLocalSamplesNanos,
+            unit = "ms",
+        )
+        BenchmarkReporter.recordNanos(
+            suite = "ChatTailScanDeltaBenchmarkTest",
+            metric = "group_4000_tail_scan",
+            samplesNanos = isolatedTailGroupSamplesNanos,
+            unit = "ms",
+        )
         BenchmarkReporter.recordNanos(
             suite = "ChatTailScanDeltaBenchmarkTest",
             metric = "local1000_legacy",
