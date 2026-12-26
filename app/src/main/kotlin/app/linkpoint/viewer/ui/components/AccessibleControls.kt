@@ -3134,6 +3134,12 @@ fun ThemedExpandableRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+            .themedEnabledState(enabled)
+            .themedInteractiveState(
+                interactionSource = resolvedInteractionSource,
+                enabled = enabled,
+                shape = rowShape,
+            )
             .linkpointFocusRingIndicator(resolvedInteractionSource, shape = rowShape)
             .semantics(mergeDescendants = true) {
                 if (!contentDescription.isNullOrBlank()) {

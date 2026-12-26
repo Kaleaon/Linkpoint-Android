@@ -803,6 +803,12 @@ internal fun ToolPanelCloseButton(
             Box(
                 modifier = Modifier
                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .themedInteractiveState(
+                        interactionSource = interactionSource,
+                        enabled = closeEnabled,
+                        shape = RectangleShape,
+                        drawBorder = false,
+                    )
                     .linkpointFocusRingIndicator(interactionSource, shape = RectangleShape)
                     .audioClickable(
                         interactionSource = interactionSource,
