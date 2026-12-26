@@ -2168,6 +2168,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Deshacer</string>
     <string name="shell_update_available_body">Usted está en v%1$s. Las nuevas descargas de construcción de las versiones de GitHub del proyecto e instala sobre éste: sus ajustes se mantienen.</string>
     <string name="shell_update_available_title">Actualización disponible</string>
+    <string name="shell_update_cancel_download">Cancelar descarga</string>
     <string name="shell_update_check_for_updates">Comprobación de actualizaciones</string>
     <string name="shell_update_checking">Comprobando actualizaciones…</string>
     <string name="shell_update_dismiss">Sueldo</string>
@@ -2209,7 +2210,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Configuración abierta</string>
     <string name="shell_update_permission_body">La actualización se descarga, pero Android necesita su OK antes de que Linkpoint pueda instalarlo. Abra Ajustes, encienda \"Permitir de esta fuente\" para Linkpoint, luego vuelva aquí y toque Install.</string>
     <string name="shell_update_permission_title">Permitir Linkpoint para instalar actualizaciones</string>
-    <string name="shell_update_please_wait">Por favor, espere.</string>
     <string name="shell_update_ready_body">La actualización terminó de descargarse y pasó la verificación. Toca Instalar para abrir el instalador de Android.</string>
     <string name="shell_update_ready_title">Actualización lista</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s está listo para instalar.</string>

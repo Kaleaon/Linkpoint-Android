@@ -4074,6 +4074,7 @@ internal fun ShellHeaderRow(
     state: ShellChromeState,
     modifier: Modifier = Modifier,
     titleText: String = state.title,
+    titleSemanticText: String? = null,
     subtitleText: String = state.subtitle,
     titleStyle: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleMedium,
     titleColor: Color = Color.Unspecified,
@@ -4136,6 +4137,7 @@ internal fun ShellHeaderRow(
                 fontWeight = titleFontWeight,
                 letterSpacing = titleLetterSpacing,
                 textAlign = titleTextAlign,
+                semanticText = titleSemanticText,
             )
             if (!compactHeight && subtitleText.isNotBlank()) {
                 Text(
@@ -5013,33 +5015,57 @@ private fun LcarsSplitFrameShell(
         val containerWidth = if (maxWidth != Dp.Infinity && maxWidth > 0.dp) maxWidth else fallbackWindowWidth
         val containerHeight = if (maxHeight != Dp.Infinity && maxHeight > 0.dp) maxHeight else fallbackWindowHeight
         val lcarsViewportWidth = state.viewportWidthDp?.takeIf { it > 0.dp } ?: containerWidth
+        val frameHorizontalPadding = if (isWorldMode) {
+            lcars.worldHeaderHorizontalPadding
+        } else {
+            lcars.headerHorizontalPadding
+        }
         val spineWidth = rememberAdaptiveRailWidth(
             resolvePackRailBaseWidthForViewport(
                 packGeometry = packGeometry,
                 viewportWidthDp = lcarsViewportWidth,
                 preferSlimWorldRail = isWorldMode,
             ),
+            maxWidth = if (isWorldMode) {
+                resolveLcarsWorldMaxRailWidth(
+                    lcarsViewportWidth = lcarsViewportWidth,
+                    railGap = panelGap,
+                    frameHorizontalPadding = frameHorizontalPadding,
+                )
+            } else {
+                SHELL_ADAPTIVE_RAIL_MAX_WIDTH
+            },
         )
         val navShape = look.navIndicatorShape
         val spacingUnit = layout.spacingUnit
         val listSpacing = look.listSpacing
-        val lcarsColors = remember(cs) { resolveLcarsChromeColors(cs) }
+        val lcarsColors = remember(cs, look.highContrast) {
+            resolveLcarsChromeColors(cs, highContrast = look.highContrast)
+        }
         val compactPolicy = rememberShellCompactHeightPolicy(state)
         val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
-        val frameHorizontalPadding = if (isWorldMode) {
-            lcars.worldHeaderHorizontalPadding
-        } else {
-            lcars.headerHorizontalPadding
-        }
-        val worldTopBarHeight = packGeometry.toolbarHeightDp.dp + if (compactPolicy.isCompactHeight) {
-            0.dp
-        } else {
-            panelGap / 2
-        }
-        val worldBottomBarHeight = maxOf(
-            dockBarHeight,
-            SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + (LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING * 2),
+        val effectiveFontScale = currentEffectiveFontScale()
+        val titleSmallLineHeightSp = MaterialTheme.typography.titleSmall.lineHeight
+            .takeIf { it.isSp }
+            ?.value
+            ?: LCARS_WORLD_TOP_BAR_DEFAULT_LINE_HEIGHT_SP
+        val labelSmallLineHeightSp = MaterialTheme.typography.labelSmall.lineHeight
+            .takeIf { it.isSp }
+            ?.value
+            ?: LCARS_WORLD_BOTTOM_BAR_DEFAULT_LINE_HEIGHT_SP
+        val worldTopBarHeight = resolveLcarsWorldTopBarHeight(
+            toolbarHeight = packGeometry.toolbarHeightDp.dp,
+            panelGap = panelGap,
+            isCompactHeight = compactPolicy.isCompactHeight,
+            effectiveFontScale = effectiveFontScale,
+            titleSmallLineHeightSp = titleSmallLineHeightSp,
+        )
+        val worldBottomBarHeight = resolveLcarsWorldBottomBarHeight(
+            dockBarHeight = dockBarHeight,
+            tabVerticalPadding = LocalLinkpointDensity.current.microSpacing,
+            effectiveFontScale = effectiveFontScale,
+            labelSmallLineHeightSp = labelSmallLineHeightSp,
         )
         val worldChromePolicy = resolveLcarsWorldChromePolicy(
             isWorldMode = isWorldMode,
@@ -5147,7 +5173,7 @@ private fun LcarsSplitFrameShell(
                                                 container = pillBg,
                                                 preferred = preferredPillFg,
                                                 alternate = cs.scrim,
-                                                minRatio = ColorContrast.WCAG_AA_TEXT,
+                                                minRatio = look.textFloor,
                                             )
                                         Column(
                                             modifier =
@@ -5482,7 +5508,7 @@ private fun LcarsSplitFrameShell(
                                         container = cs.primary,
                                         preferred = cs.onPrimary,
                                         alternate = cs.scrim,
-                                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                                        minRatio = look.textFloor,
                                     )
                                     ShellCompactRailHeaderSection(
                                         state = state,
@@ -5812,161 +5838,6 @@ private fun LcarsSplitFrameShell(
             }
         }
     }
-}
-
-@Immutable
-internal data class LcarsRailBlockColors(
-    val background: Color,
-    val foreground: Color,
-    val codeColor: Color,
-    val badgeBackground: Color = foreground,
-    val badgeForeground: Color = background,
-    val borderColor: Color = Color.Unspecified,
-)
-
-@Immutable
-internal data class LcarsChromeColors(
-    val activePrimaryBlock: LcarsRailBlockColors,
-    val inactivePrimaryBlocks: List<LcarsRailBlockColors>,
-    val activeSubViewBlock: LcarsRailBlockColors,
-    val inactiveSubViewBlock: LcarsRailBlockColors,
-    val lowerSpineBackground: Color,
-    val lowerSpineForeground: Color,
-) {
-    fun primaryBlockFor(index: Int, active: Boolean): LcarsRailBlockColors = if (active) {
-        activePrimaryBlock
-    } else {
-        inactivePrimaryBlocks[index.mod(inactivePrimaryBlocks.size)]
-    }
-
-    fun subViewBlockFor(active: Boolean): LcarsRailBlockColors = if (active) activeSubViewBlock else inactiveSubViewBlock
-}
-
-internal fun resolveLcarsChromeColors(colorScheme: ColorScheme): LcarsChromeColors {
-    val activePrimaryBg = colorScheme.onBackground.copy(alpha = 1f)
-    val activePrimaryFg = ColorContrast.ensureMinContrast(
-        colorScheme.background,
-        activePrimaryBg,
-        ColorContrast.WCAG_AA_TEXT,
-    )
-    val activePrimaryBlock = LcarsRailBlockColors(
-        background = activePrimaryBg,
-        foreground = activePrimaryFg,
-        codeColor = resolveDimmedLcarsForeground(activePrimaryFg, activePrimaryBg, alpha = 0.8f),
-    )
-
-    val railBackdrop = colorScheme.background.copy(alpha = 1f)
-    val primaryBackdrops = listOf(
-        railBackdrop,
-        colorScheme.surface.copy(alpha = 1f),
-    )
-    val inactivePrimaryPairs = listOf(
-        colorScheme.primary to colorScheme.onPrimary,
-        colorScheme.secondary to colorScheme.onSecondary,
-        colorScheme.tertiary to colorScheme.onTertiary,
-        colorScheme.primaryContainer to colorScheme.onPrimaryContainer,
-        colorScheme.secondary to colorScheme.onSecondary,
-        colorScheme.tertiary to colorScheme.onTertiary,
-    )
-    val inactivePrimaryBlocks = inactivePrimaryPairs.map { (rawBg, rawFg) ->
-        val bg = ColorContrast.ensureMinContrastAgainstAll(
-            fg = rawBg.copy(alpha = 1f),
-            backgrounds = primaryBackdrops,
-            minRatio = ColorContrast.WCAG_AA_CHROME,
-        )
-        val fg = ColorContrast.bestOnColor(
-            container = bg,
-            preferred = rawFg,
-            alternate = colorScheme.scrim,
-            minRatio = ColorContrast.WCAG_AA_TEXT,
-        )
-        LcarsRailBlockColors(
-            background = bg,
-            foreground = fg,
-            codeColor = resolveDimmedLcarsForeground(fg, bg, alpha = 0.8f),
-        )
-    }
-
-    val inactiveSubBg = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
-    val inactiveSubBorderColor = ColorContrast.resolveInteractiveBorderColor(
-        borderColor = colorScheme.outline.copy(alpha = 1f),
-        backgrounds = listOf(railBackdrop),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-        clampOpaque = true,
-    )
-
-    val activeSubBg = ColorContrast.ensureMinContrastAgainstAll(
-        fg = colorScheme.primaryContainer.copy(alpha = 1f),
-        backgrounds = listOf(railBackdrop, inactiveSubBg),
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
-    val activeSubFg = ColorContrast.bestOnColor(
-        container = activeSubBg,
-        preferred = colorScheme.onPrimaryContainer,
-        alternate = colorScheme.scrim,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-    val activeSubBadgeBg = colorScheme.primary.copy(alpha = 1f)
-    val activeSubBadgeFg = ColorContrast.bestOnColor(
-        container = activeSubBadgeBg,
-        preferred = colorScheme.onPrimary,
-        alternate = colorScheme.scrim,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-    val activeSubViewBlock = LcarsRailBlockColors(
-        background = activeSubBg,
-        foreground = activeSubFg,
-        codeColor = resolveDimmedLcarsForeground(activeSubFg, activeSubBg, alpha = 0.75f),
-        badgeBackground = activeSubBadgeBg,
-        badgeForeground = activeSubBadgeFg,
-    )
-
-    val inactiveSubFg = ColorContrast.ensureMinContrast(
-        colorScheme.onSurfaceVariant,
-        inactiveSubBg,
-        ColorContrast.WCAG_AA_TEXT,
-    )
-    val inactiveSubBadgeBg = activeSubBg
-    val inactiveSubBadgeFg = ColorContrast.bestOnColor(
-        container = inactiveSubBadgeBg,
-        preferred = colorScheme.onPrimaryContainer,
-        alternate = colorScheme.scrim,
-        minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-    val inactiveSubViewBlock = LcarsRailBlockColors(
-        background = inactiveSubBg,
-        foreground = inactiveSubFg,
-        codeColor = resolveDimmedLcarsForeground(inactiveSubFg, inactiveSubBg, alpha = 0.75f),
-        badgeBackground = inactiveSubBadgeBg,
-        badgeForeground = inactiveSubBadgeFg,
-        borderColor = inactiveSubBorderColor,
-    )
-
-    val lowerSpineBackground = ColorContrast.blend(a = colorScheme.background, b = colorScheme.tertiary, fraction = 0.72f)
-    val lowerSpineForeground = ColorContrast.ensureMinContrast(
-        colorScheme.onTertiary,
-        lowerSpineBackground,
-        ColorContrast.WCAG_AA_TEXT,
-    )
-
-    return LcarsChromeColors(
-        activePrimaryBlock = activePrimaryBlock,
-        inactivePrimaryBlocks = inactivePrimaryBlocks,
-        activeSubViewBlock = activeSubViewBlock,
-        inactiveSubViewBlock = inactiveSubViewBlock,
-        lowerSpineBackground = lowerSpineBackground,
-        lowerSpineForeground = lowerSpineForeground,
-    )
-}
-
-private fun resolveDimmedLcarsForeground(
-    foreground: Color,
-    background: Color,
-    alpha: Float,
-): Color {
-    val opaqueBg = background.copy(alpha = 1f)
-    val dimmed = ColorContrast.compositeOver(foreground.copy(alpha = alpha), opaqueBg)
-    return ColorContrast.ensureMinContrast(dimmed, opaqueBg, ColorContrast.WCAG_AA_TEXT)
 }
 
 /**
@@ -6635,6 +6506,21 @@ private fun RuleAndRailShell(
                         alternate = cs.onSurface,
                         minRatio = ColorContrast.WCAG_AA_TEXT,
                     )
+                    val ruleRailTabLabelStyle = MaterialTheme.typography.labelSmall
+                    val ruleRailTabHorizontalPadding = 2.dp
+                    val ruleRailAvailableWidthDp =
+                        state.viewportWidthDp?.takeIf { it > 0.dp }
+                            ?: LocalCompactNavBarAvailableWidth.current
+                            ?: rememberCompactNavBarAvailableWidthDp()
+                    val ruleRailNeedsOverflowScroll = rememberCompactNavBarNeedsOverflowScroll(
+                        items = state.navLayout.compactItems,
+                        labelStyle = ruleRailTabLabelStyle,
+                        casing = ShellTabLabelCasing.UPPERCASE,
+                        barHorizontalPadding = barHorizontalPadding,
+                        interTabSpacing = 0.dp,
+                        tabHorizontalPadding = ruleRailTabHorizontalPadding,
+                        availableWidthDp = ruleRailAvailableWidthDp,
+                    )
                     AdaptiveCompactNavBar(
                         items = state.navLayout.compactItems,
                         selectedItem = state.navLayout.compactSelectionFor(state.selectedDestination),
@@ -6645,6 +6531,9 @@ private fun RuleAndRailShell(
                         ),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 8.dp)),
+                        forceScroll = ruleRailNeedsOverflowScroll,
+                        availableWidthDp = ruleRailAvailableWidthDp,
+                        overflowFadeColor = cs.surfaceContainerLow,
                     ) { dest, itemModifier, isScrollable ->
                         val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
                         val badgeCount = state.badgeCount(dest)
@@ -6671,7 +6560,7 @@ private fun RuleAndRailShell(
                             Column(
                                 modifier = Modifier.padding(
                                     vertical = LocalLinkpointDensity.current.microSpacing,
-                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
+                                    horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else ruleRailTabHorizontalPadding,
                                 ),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -6685,7 +6574,7 @@ private fun RuleAndRailShell(
                                 )
                                 Text(
                                     text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                    style = MaterialTheme.typography.labelSmall,
+                                    style = ruleRailTabLabelStyle,
                                     color = if (active) activeCompactTabContentColor else cs.onSurfaceVariant,
                                     maxLines = 1,
                                     softWrap = false,

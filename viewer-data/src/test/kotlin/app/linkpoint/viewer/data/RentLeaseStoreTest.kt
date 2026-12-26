@@ -144,4 +144,57 @@ class RentLeaseStoreTest {
         assertEquals(0L, isolatedStore.sharedLegacyBytesOnDisk())
         assertEquals(agniBytes, isolatedStore.totalBytesOnDisk())
     }
+
+    @Test
+    fun loadAllPersistedReadsAcrossCanonicalGridsAndLegacyDirectories() {
+        val isolatedRoot = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME)
+        val _ = isolatedRoot.deleteRecursively()
+        val isolatedStore = RentLeaseStore(isolatedRoot)
+
+        assertTrue(isolatedStore.loadAllPersisted().isEmpty())
+
+        val leaseLegacy = RentLeaseRecord(
+            id = "lease-legacy",
+            rentBoxName = "Legacy Box",
+            gridScope = "",
+            expiryTimeUtcMs = 1_800_100_000_000L,
+        )
+        val leaseAgni = RentLeaseRecord(
+            id = "lease-agni",
+            rentBoxName = "Agni Loft",
+            gridScope = "secondlife_agni",
+            expiryTimeUtcMs = 1_800_200_000_000L,
+        )
+        val leaseOsgrid = RentLeaseRecord(
+            id = "lease-osgrid",
+            rentBoxName = "OSGrid Skybox",
+            gridScope = "osgrid_org",
+            expiryTimeUtcMs = 1_800_300_000_000L,
+        )
+
+        val agniAccount = "secondlife_agni_${AccountKey.of("secondlife_agni", "alice.resident")}"
+        val osgridAccount = "osgrid_org_${AccountKey.of("osgrid_org", "bob.resident")}"
+        val legacyAccount = "legacy_flat_account"
+
+        val _ = isolatedStore.upsert(osgridAccount, leaseOsgrid)
+        val _ = isolatedStore.upsert(agniAccount, leaseAgni)
+        val _ = isolatedStore.upsert(legacyAccount, leaseLegacy)
+
+        assertEquals(
+            listOf(leaseLegacy, leaseAgni, leaseOsgrid),
+            isolatedStore.loadAllPersisted(),
+        )
+
+        isolatedStore.clearGrid("osgrid_org")
+        assertEquals(
+            listOf(leaseLegacy, leaseAgni),
+            isolatedStore.loadAllPersisted(),
+        )
+
+        isolatedStore.clear(legacyAccount)
+        assertEquals(
+            listOf(leaseAgni),
+            isolatedStore.loadAllPersisted(),
+        )
+    }
 }

@@ -2024,6 +2024,7 @@
     <string name="shell_undo_action">ユダ</string>
     <string name="shell_update_available_body">v%1$s にインストールします。新しいビルドは、プロジェクトの GitHub リリースからダウンロードし、このバージョンにインストールします。設定は保存されます。</string>
     <string name="shell_update_available_title">更新可能</string>
+    <string name="shell_update_cancel_download">ダウンロードをキャンセル</string>
     <string name="shell_update_check_for_updates">アップデートをチェックする</string>
     <string name="shell_update_checking">アップデートの確認…</string>
     <string name="shell_update_dismiss">免責事項</string>
@@ -2059,7 +2060,6 @@
     <string name="shell_update_open_settings">設定を開く</string>
     <string name="shell_update_permission_body">アップデートはダウンロードされますが、Android は Linkpoint をインストールする前に OK が必要です。 [設定] を開き、Linkpoint の \"このソースから許可\" をオンにして、ここで戻ってインストールをタップします。</string>
     <string name="shell_update_permission_title">Linkpoint が更新プログラムをインストールできるようにする</string>
-    <string name="shell_update_please_wait">お待ちください</string>
     <string name="shell_update_ready_body">アップデートのダウンロードと検証が完了しました。「インストール」をタップして Android インストーラーを開いてください。</string>
     <string name="shell_update_ready_title">アップデートの準備完了</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s は、インストールする準備が整っています。</string>

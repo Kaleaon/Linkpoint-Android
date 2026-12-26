@@ -117,6 +117,8 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -3708,7 +3710,16 @@ internal fun ShellTitleHeading(
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
     textAlign: TextAlign? = null,
+    semanticText: String? = null,
 ) {
+    val headingModifier = if (semanticText != null) {
+        modifier.clearAndSetSemantics {
+            heading()
+            this.text = AnnotatedString(semanticText)
+        }
+    } else {
+        modifier.semantics { heading() }
+    }
     Text(
         text = text,
         style = style,
@@ -3718,7 +3729,7 @@ internal fun ShellTitleHeading(
         maxLines = maxLines,
         overflow = overflow,
         textAlign = textAlign,
-        modifier = modifier.semantics { heading() },
+        modifier = headingModifier,
     )
 }
 

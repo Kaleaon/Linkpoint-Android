@@ -3243,6 +3243,7 @@ internal class ViewerSessionShapeAppearanceHandler(
             if (m.offline != 0 || m.fromGroup || m.dialog != ImDialog.MESSAGE_FROM_AGENT) return
             if (_state.value != ConnectionState.CONNECTED) return
             val from = m.fromAgentId
+            if (!RlvaImGate.canSendIm(rlva, from, m.fromName)) return
             val isFriend = _friends.value.any { it.id == from }
             val isVipFriend = isFriend && from in _vipFriendIds.value
             val decision = presenceAutoReplyPolicy.evaluateReply(
