@@ -3145,7 +3145,7 @@ internal fun LayoutWireframePreview(
                 val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)
                 for (i in 0..2) {
                     drawRoundRect(
-                        color = if (i == 0) accent else surface.copy(alpha = 0.85f),
+                        color = if (i == 0) accent else surface,
                         topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
                         size = Size(segW, 3.5f),
                         cornerRadius = CornerRadius(2.5f, 2.5f),

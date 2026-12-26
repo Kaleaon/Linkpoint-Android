@@ -570,7 +570,9 @@ internal fun PersonaStudioSheet(
                     ResponsiveLazyColumn(
                         modifier = listModifier.testTag("persona_studio_list"),
                         contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
-                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(
+                            if (columnCount == 1) look.cardStackSpacing else look.densityTokens.listSpacing,
+                        ),
                     ) {
                         if (columnCount == 1) {
                             items(items = personas, key = { it.id }) { persona ->
@@ -650,23 +652,20 @@ private fun PersonaCard(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val density = LocalLinkpointDensity.current
     val rangeLabel = stringResource(persona.defaultChatRange.toLocalChatRange().shortLabelRes)
 
     ThemedCard(
         border = if (isActive) {
             look.borderStroke(cs.primary, width = look.emphasisBorderWidth(borderWidth.coerceAtLeast(1.5.dp)))
         } else {
-            look.borderStroke(cs.outlineVariant, width = borderWidth)
+            null
         },
         modifier = modifier
             .fillMaxWidth()
             .testTag("persona_card_${persona.id}"),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.listSpacing),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         ) {
             Row(

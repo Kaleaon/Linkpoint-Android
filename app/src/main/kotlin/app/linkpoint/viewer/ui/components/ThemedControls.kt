@@ -1979,9 +1979,10 @@ fun ThemedChip(
             modifier = modifier.themedInteractiveState(
                 interactionSource = resolvedInteractionSource,
                 enabled = enabled,
-                shape = resolvedShape,
+                shape = hairlineTokens.shape,
                 pointerIcon = PointerIcon.Hand,
                 stateTokens = stateTokens,
+                drawBorder = false,
             ),
             selected = selected,
             enabled = enabled,
@@ -2905,7 +2906,11 @@ fun ThemedTab(
                     shape = look.navIndicatorShape,
                     pointerIcon = PointerIcon.Hand,
                     stateTokens = stateTokens,
-                    drawBorder = !isRetroBevel && !isSkeuomorphBevel,
+                    drawBorder = shouldDrawInteractiveBorderForTabStyle(
+                        segStyle = look.look.seg,
+                        isRetroBevel = isRetroBevel,
+                        isSkeuomorphBevel = isSkeuomorphBevel,
+                    ),
                 )
                 .linkpointFocusRingIndicator(resolvedInteractionSource, shape = look.navIndicatorShape)
                 .retroBevelChrome(
@@ -3443,29 +3448,77 @@ internal fun resolveThemedCardContentPadding(
     }
 }
 
+internal fun calibrateFrostedControlLook(
+    look: ResolvedLook,
+    frostedSpec: FrostedSurfaceTreatmentSpec,
+    colorScheme: ColorScheme,
+): ResolvedLook {
+    val calibratedControlTrackOn = frostedSpec.primary
+    val calibratedControlThumbOn = ColorContrast.bestOnColor(
+        container = calibratedControlTrackOn,
+        preferred = colorScheme.onPrimary,
+        alternate = colorScheme.background,
+        minRatio = ColorContrast.WCAG_AA_TEXT,
+    )
+    val calibratedControlBorder = ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.outline,
+        backgrounds = frostedSpec.compositeEnvelope,
+        minRatio = ColorContrast.WCAG_AA_CHROME,
+    )
+    return if (
+        calibratedControlTrackOn != look.controlTrackOn ||
+        calibratedControlThumbOn != look.controlThumbOn ||
+        calibratedControlBorder != look.controlBorder
+    ) {
+        look.copy(
+            controlTrackOn = calibratedControlTrackOn,
+            controlThumbOn = calibratedControlThumbOn,
+            controlBorder = calibratedControlBorder,
+        )
+    } else {
+        look
+    }
+}
+
 @Composable
 internal fun FrostedSurfaceContentTheme(
     frostedSpec: FrostedSurfaceTreatmentSpec?,
     colorScheme: ColorScheme,
     content: @Composable () -> Unit,
 ) {
-    if (
-        frostedSpec != null &&
-        (
-            frostedSpec.onSurface != colorScheme.onSurface ||
-                frostedSpec.onSurfaceVariant != colorScheme.onSurfaceVariant ||
-                frostedSpec.primary != colorScheme.primary
-            )
-    ) {
+    if (frostedSpec == null) {
+        content()
+        return
+    }
+    val look = LocalLinkpointLook.current
+    val calibratedLook = calibrateFrostedControlLook(
+        look = look,
+        frostedSpec = frostedSpec,
+        colorScheme = colorScheme,
+    )
+    val needsColorSchemeOverride =
+        frostedSpec.onSurface != colorScheme.onSurface ||
+            frostedSpec.onSurfaceVariant != colorScheme.onSurfaceVariant ||
+            frostedSpec.primary != colorScheme.primary
+    val needsLookOverride = calibratedLook != look
+
+    if (needsColorSchemeOverride) {
         val calibratedColorScheme = colorScheme.copy(
             primary = frostedSpec.primary,
             onSurface = frostedSpec.onSurface,
             onSurfaceVariant = frostedSpec.onSurfaceVariant,
         )
         MaterialTheme(colorScheme = calibratedColorScheme) {
-            CompositionLocalProvider(LocalLinkpointColorScheme provides calibratedColorScheme) {
+            CompositionLocalProvider(
+                LocalLinkpointColorScheme provides calibratedColorScheme,
+                LocalLinkpointLook provides calibratedLook,
+            ) {
                 content()
             }
+        }
+    } else if (needsLookOverride) {
+        CompositionLocalProvider(LocalLinkpointLook provides calibratedLook) {
+            content()
         }
     } else {
         content()

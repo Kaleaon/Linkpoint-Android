@@ -2033,6 +2033,15 @@
     <string name="world_build_studio_max_select_distance_label">Max select distance (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Enter a value between 1 and 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Range: 1 to 256 m from avatar</string>
+    <string name="world_build_studio_measure_avatar_height_cd">Standing avatar clearance height</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">Low clearance: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">Avatar</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">Measure</string>
+    <string name="world_build_studio_measure_pin_a_hint">Point A pinned — tap Point B</string>
+    <string name="world_build_studio_measure_reset">Reset</string>
+    <string name="world_build_studio_measure_swap">Swap</string>
     <string name="world_build_studio_media_active_title">Active Media · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Active Media · Auto size</string>
     <string name="world_build_studio_media_align_uv">Align UV</string>
