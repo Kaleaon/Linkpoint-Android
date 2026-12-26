@@ -35,7 +35,6 @@ import kotlin.io.encoding.Base64
 
 class AssetUploadMeshFaceBindingTest {
 
-    // Quote tests provide already encoded textures; the production resource builder requires real J2C.
     private fun j2cTexture(seed: Byte): ByteArray = J2kEncoder.encode(
         width = 4,
         height = 4,
@@ -60,9 +59,10 @@ class AssetUploadMeshFaceBindingTest {
         binBuf.putShort(0)
         val binBytes = binBuf.array()
         val dataUri = "data:application/octet-stream;base64,${Base64.Default.encode(binBytes)}"
-
-        val firstTexture = Base64.Default.encode(j2cTexture(1))
-        val secondTexture = Base64.Default.encode(j2cTexture(2))
+        val j2cTex0 = j2cTexture(0x40)
+        val j2cTex1 = j2cTexture(0x7F)
+        val tex0Uri = "data:image/x-j2c;base64,${Base64.Default.encode(j2cTex0)}"
+        val tex1Uri = "data:image/x-j2c;base64,${Base64.Default.encode(j2cTex1)}"
 
         return """{
           "asset": {"version": "2.0"},
@@ -76,8 +76,8 @@ class AssetUploadMeshFaceBindingTest {
             {"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}
           ],
           "images": [
-            {"uri": "data:image/j2c;base64,$firstTexture"},
-            {"uri": "data:image/j2c;base64,$secondTexture"}
+            {"uri": "$tex0Uri"},
+            {"uri": "$tex1Uri"}
           ],
           "textures": [
             {"source": 1}
@@ -241,8 +241,8 @@ class AssetUploadMeshFaceBindingTest {
             assertTrue("Expected asset_resources map in step-1 quote request", resources != null)
             val textures = resources!!["texture_list"].asLlsdList()!!
             assertEquals(2, textures.size)
-            assertArrayEquals(j2cTexture(1), textures[0] as ByteArray)
-            assertArrayEquals(j2cTexture(2), textures[1] as ByteArray)
+            assertArrayEquals(j2cTexture(0x40), textures[0] as ByteArray)
+            assertArrayEquals(j2cTexture(0x7F), textures[1] as ByteArray)
             val faceList = resources["instance_list"].asLlsdList()!!.first().asLlsdMap()!!["face_list"].asLlsdList()!!
             assertEquals(2, faceList.size)
 
