@@ -108,7 +108,6 @@
   },
   "tracked_live_regression_budgets": {
     "app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioMaterialSwatchTray.kt": 20,
-    "app/src/main/kotlin/app/linkpoint/viewer/ui/CastControls.kt": 5,
     "app/src/main/kotlin/app/linkpoint/viewer/ui/ChatEmojiPickerSheet.kt": 3,
     "app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt": 3,
     "app/src/main/kotlin/app/linkpoint/viewer/ui/EstatePathfindingTab.kt": 8,
