@@ -2114,7 +2114,7 @@ internal fun executeDesktopMenuAction(
             }
         }
 
-        DesktopMenuAction.ToggleWorldMap -> onSelectDestination(NavDestination.MAP)
+        DesktopMenuAction.ToggleWorldMap -> if (isDesktopFloatersMode) onToggleFloater("map") else onSelectDestination(NavDestination.MAP)
 
         DesktopMenuAction.ToggleMiniMap -> {
             val nextVisible = !host.miniMapState.value.visible
