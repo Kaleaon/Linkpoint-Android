@@ -14,6 +14,7 @@ import app.linkpoint.viewer.data.SettingsBackupDocument
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.SettingsImportResult
 import app.linkpoint.viewer.data.SettingsRollbackSnapshot
+import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.musicBeatHapticsEnabled
 import app.linkpoint.viewer.data.musicBeatHapticsIntensity
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -63,6 +64,7 @@ class ViewerHostSettingsBackupController(
         host.glassEffectsEnabled.value = prefs.glassEffectsEnabled
         host.largeTypeEnabled.value = prefs.largeTypeEnabled
         host.compactDensityEnabled.value = prefs.compactDensityEnabled
+        host.compactGroupsSlot.value = prefs.compactGroupsSlot
         host.desktopFloatersEnabled.value = prefs.desktopFloatersEnabled
         host.reduceMotionEnabled.value = prefs.reduceMotionEnabled
         host.showFavoritesBar.value = prefs.showFavoritesBar

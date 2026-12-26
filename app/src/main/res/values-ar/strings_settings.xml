@@ -995,6 +995,11 @@
     <string name="settings_compact_density_summary_off">التباعد الافتراضي للتخطيط — فعّله للحصول على هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات</string>
     <string name="settings_compact_density_summary_on">مفعّل — هوامش وتباعد قوائم أكثر إحكامًا في جميع التخطيطات مع الحفاظ على أهداف لمس بحجم 48dp</string>
     <string name="settings_compact_density_title">وضع الكثافة المدمجة</string>
+    <string name="settings_compact_groups_pin_summary_off">الاحتفاظ بالشريط السفلي المضغوط الافتراضي المكون من 6 عناصر.</string>
+    <string name="settings_compact_groups_pin_summary_on">تحل المجموعات محل %1$s في الشريط السفلي المضغوط المكون من 6 عناصر.</string>
+    <string name="settings_compact_groups_pin_title">تثبيت المجموعات في الشريط السفلي المضغوط</string>
+    <string name="settings_compact_groups_slot_label">الخانة التي تستبدلها المجموعات في الشريط المضغوط</string>
+    <string name="settings_compact_groups_slot_replace">استبدال %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">هناك اتصال مسقط يبقى مُسجلاً حتى تُوقع مُجدداً</string>
     <string name="settings_connection_auto_reconnect_summary_on">نشط، إذا تَسْقطُ الإتّصالَ أَو تَتغيّرُ الشبكاتَ، Linkpoint يَعُودُ في موقعِكَ الأخيرِ تلقائياً</string>
     <string name="settings_connection_auto_reconnect_title">إعادة الاتصال التلقائي بعد تغيير الشبكة</string>

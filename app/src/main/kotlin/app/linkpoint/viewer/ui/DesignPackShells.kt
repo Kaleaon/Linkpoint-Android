@@ -466,8 +466,8 @@ internal fun PipBoyConsoleShell(
                                         else -> 0
                                     }
                                     if (step != 0) {
-                                        val compact = currentDestination.compactSelection()
-                                        val target = stepCompactDestination(compact, step)
+                                        val compact = currentDestination.compactSelection(state.compactItems)
+                                        val target = stepCompactDestination(compact, step, state.compactItems)
                                         if (target != compact) {
                                             currentOnSelect(target)
                                         }
@@ -508,8 +508,8 @@ internal fun PipBoyConsoleShell(
                                                 }
                                                 if (step != 0) {
                                                     handledSwipe = true
-                                                    val currentCompact = currentDestination.compactSelection()
-                                                    val target = stepCompactDestination(currentCompact, step)
+                                                    val currentCompact = currentDestination.compactSelection(state.compactItems)
+                                                    val target = stepCompactDestination(currentCompact, step, state.compactItems)
                                                     if (target != currentCompact) {
                                                         currentOnSelect(target)
                                                     }
@@ -521,8 +521,8 @@ internal fun PipBoyConsoleShell(
                             ),
                     ) {
                         AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
+                            items = state.compactItems,
+                            selectedItem = state.compactSelectedDestination(),
                             overflowFadeColor = cs.surface,
                             modifier = Modifier.drawBehind {
                                 val stroke = chromeRuleWidth.toPx()
@@ -540,7 +540,7 @@ internal fun PipBoyConsoleShell(
                             verticalAlignment = Alignment.Top,
                             minScrollItemWidth = 56.dp,
                         ) { dest, itemModifier, isScrollable ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                            val active = state.compactSelectedDestination() == dest
                             Box(
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -718,7 +718,7 @@ internal fun stepCompactDestination(
     items: List<NavDestination> = NavDestination.COMPACT_ITEMS,
 ): NavDestination {
     if (items.isEmpty() || step == 0) return current
-    val compactCurrent = current.compactSelection()
+    val compactCurrent = current.compactSelection(items)
     val currentIndex = items.indexOf(compactCurrent)
     if (currentIndex < 0) return items.first()
     val targetIndex = (currentIndex + step).coerceIn(0, items.lastIndex)
@@ -1107,7 +1107,7 @@ private fun PipBoyLinkGaugeCell(
 }
 
 /**
- * Exhaustive 7-sector SGC chevron mapping for all 12 [NavDestination] entries in [StargateCommandShell].
+ * Exhaustive 7-sector SGC chevron mapping for all 13 [NavDestination] entries in [StargateCommandShell].
  */
 internal enum class StargateChevronSector(
     val chevronIndex: Int,
@@ -1130,7 +1130,7 @@ internal enum class StargateChevronSector(
 
         fun forDestination(destination: NavDestination): StargateChevronSector = when (destination) {
             NavDestination.CHAT -> COMMS
-            NavDestination.FRIENDS, NavDestination.RADAR -> CONTACTS
+            NavDestination.FRIENDS, NavDestination.RADAR, NavDestination.GROUPS -> CONTACTS
             NavDestination.MAP, NavDestination.PARCEL -> CARTOGRAPHY
             NavDestination.WORLD -> GATE_ROOM
             NavDestination.INVENTORY, NavDestination.OUTFITS -> ARMORY
@@ -1505,8 +1505,8 @@ internal fun StargateCommandShell(
                 ) {
                     ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                     AdaptiveCompactNavBar(
-                        items = NavDestination.COMPACT_ITEMS,
-                        selectedItem = state.selectedDestination.compactSelection(),
+                        items = state.compactItems,
+                        selectedItem = state.compactSelectedDestination(),
                         // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -1515,7 +1515,7 @@ internal fun StargateCommandShell(
                         horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                         scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                     ) { dest, itemModifier, isScrollable ->
-                        val active = state.selectedDestination.compactSelection() == dest
+                        val active = state.compactSelectedDestination() == dest
                         val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                         val dockTabChromeColors = resolveStargateTabChromeColors(
                             colorScheme = cs,
@@ -2197,8 +2197,8 @@ internal fun LiquidGlassShell(
                         refractionStrength = 1.1f,
                     ) {
                         AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
+                            items = state.compactItems,
+                            selectedItem = state.compactSelectedDestination(),
                             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
                                 horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp),
@@ -2212,7 +2212,7 @@ internal fun LiquidGlassShell(
                             overflowChevronInset = LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET,
                             overflowChevronTint = look.liquidGlassForeground,
                         ) { dest, itemModifier, isScrollable ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                            val active = state.compactSelectedDestination() == dest
                             Column(
                                 modifier = itemModifier
                                     .defaultMinSize(minHeight = 48.dp)
@@ -2502,8 +2502,8 @@ internal fun M3ExpressiveShell(
                         modifier = Modifier.testTag("shell_m3_expressive_dock"),
                     ) {
                         AdaptiveCompactNavBar(
-                            items = NavDestination.COMPACT_ITEMS,
-                            selectedItem = state.selectedDestination.compactSelection(),
+                            items = state.compactItems,
+                            selectedItem = state.compactSelectedDestination(),
                             forceScroll = true,
                             // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                             contentPadding = PaddingValues(
@@ -2513,7 +2513,7 @@ internal fun M3ExpressiveShell(
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.6f).coerceIn(4.dp, 8.dp)),
                             minScrollItemWidth = 64.dp,
                         ) { dest, itemModifier, _ ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                            val active = state.compactSelectedDestination() == dest
                             Column(
                                 modifier = itemModifier
                                     .defaultMinSize(minWidth = 64.dp, minHeight = 52.dp)
@@ -2565,8 +2565,8 @@ internal fun M3ExpressiveShell(
                             .heightIn(min = dockBarHeight)
                             .testTag("shell_m3_expressive_dock"),
                     ) {
-                        NavDestination.COMPACT_ITEMS.forEach { dest ->
-                            val active = state.selectedDestination.compactSelection() == dest
+                        state.compactItems.forEach { dest ->
+                            val active = state.compactSelectedDestination() == dest
                             val interactionSource = remember { MutableInteractionSource() }
                             ThemedNavigationBarItem(
                                 selected = active,

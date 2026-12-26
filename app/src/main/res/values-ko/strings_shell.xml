@@ -2131,6 +2131,7 @@
     <string name="tab_chat">채팅</string>
     <string name="tab_chat_compact">채팅</string>
     <string name="tab_friends">친구</string>
+    <string name="tab_groups">그룹</string>
     <string name="tab_inventory">인벤토리</string>
     <string name="tab_inventory_rail">보관함</string>
     <string name="tab_map">지도</string>

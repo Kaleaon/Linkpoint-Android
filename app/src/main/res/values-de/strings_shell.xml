@@ -2206,6 +2206,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Freunde</string>
+    <string name="tab_groups">Gruppen</string>
     <string name="tab_inventory">Inventar</string>
     <string name="tab_inventory_rail">Inv.</string>
     <string name="tab_map">Karte</string>

@@ -2131,6 +2131,7 @@
     <string name="tab_chat">チャット</string>
     <string name="tab_chat_compact">チャット</string>
     <string name="tab_friends">フレンド</string>
+    <string name="tab_groups">グループ</string>
     <string name="tab_inventory">インベントリ</string>
     <string name="tab_inventory_rail">所持品</string>
     <string name="tab_map">マップ</string>

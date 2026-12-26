@@ -923,6 +923,11 @@
     <string name="settings_compact_density_summary_off">Espacement par défaut de la mise en page — activer pour des marges et listes plus compactes sur toutes les mises en page</string>
     <string name="settings_compact_density_summary_on">Activé — marges et espacements de listes plus compacts sur toutes les mises en page tout en gardant des cibles tactiles de 48dp</string>
     <string name="settings_compact_density_title">Mode densité compacte</string>
+    <string name="settings_compact_groups_pin_summary_off">Conserver la barre inférieure compacte par défaut à 6 éléments.</string>
+    <string name="settings_compact_groups_pin_summary_on">Groupes remplace %1$s dans la barre inférieure compacte à 6 éléments.</string>
+    <string name="settings_compact_groups_pin_title">Épingler Groupes dans la barre inférieure compacte</string>
+    <string name="settings_compact_groups_slot_label">Emplacement de la barre compacte à remplacer par Groupes</string>
+    <string name="settings_compact_groups_slot_replace">Remplacer %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Désactivé — une connexion interrompue reste déconnectée jusqu\'à ce que vous vous reconnectiez</string>
     <string name="settings_connection_auto_reconnect_summary_on">Actif — si la connexion est perdue ou si vous changez de réseau, Linkpoint vous reconnecte automatiquement à votre dernier emplacement</string>
     <string name="settings_connection_auto_reconnect_title">Reconnecter automatiquement après le changement de réseau</string>

@@ -1624,6 +1624,7 @@ internal data class ShellChromeState(
     val onLogout: () -> Unit,
     val selectedDestination: NavDestination,
     val onSelectDestination: (NavDestination) -> Unit,
+    val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
     val dockedDestination: NavDestination? = null,
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
@@ -1643,6 +1644,7 @@ internal data class ShellChromeState(
 
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
+    fun compactSelectedDestination(): NavDestination = selectedDestination.compactSelection(compactItems)
 }
 
 /**
@@ -1656,6 +1658,7 @@ internal fun resolveShellDestinationBadges(
 ): Map<NavDestination, Int> = mapOf(
     NavDestination.CHAT to chatUnread.totalCount.coerceAtLeast(0),
     NavDestination.FRIENDS to (unreadNotices.coerceAtLeast(0) + pendingOffersCount.coerceAtLeast(0)),
+    NavDestination.GROUPS to unreadNotices.coerceAtLeast(0),
 )
 
 /**

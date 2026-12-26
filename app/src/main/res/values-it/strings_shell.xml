@@ -2281,6 +2281,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="tab_chat">Chat</string>
     <string name="tab_chat_compact">Chat</string>
     <string name="tab_friends">Amici</string>
+    <string name="tab_groups">Gruppi</string>
     <string name="tab_inventory">Inventario</string>
     <string name="tab_inventory_rail">Inv</string>
     <string name="tab_map">Mappa</string>

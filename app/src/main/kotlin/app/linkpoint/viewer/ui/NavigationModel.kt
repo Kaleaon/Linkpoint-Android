@@ -12,11 +12,12 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 
 /**
- * Canonical 12-destination navigation model aligned with `NAV_ALL` in linkpoint-design.
+ * Canonical 13-destination navigation model aligned with `NAV_ALL` in linkpoint-design.
  *
- * - Wide navigation rails, LCARS spines, and scrollable top pivots render all 12 [ALL_ITEMS].
- * - Compact phone bottom bars (`< 720.dp`) render the 6-item [COMPACT_ITEMS] projection so
- *   touch targets remain `>= 48.dp` without label truncation.
+ * - Wide navigation rails, LCARS spines, and scrollable top pivots render all 13 [ALL_ITEMS].
+ * - Compact phone bottom bars (`< 720.dp`) render the 6-item [COMPACT_ITEMS] projection by default
+ *   (or an opt-in 6-item swap with [GROUPS] via [resolveCompactItems]) so touch targets remain
+ *   `>= 48.dp` without label truncation.
  */
 enum class NavDestination(
     val label: String,
@@ -52,6 +53,14 @@ enum class NavDestination(
         icon = LinkpointIcons.Nav.Radar,
         isCompactPrimary = false,
         testTagKey = "radar",
+    ),
+    GROUPS(
+        label = "Groups",
+        labelRes = R.string.tab_groups,
+        railLabelRes = R.string.tab_groups,
+        icon = LinkpointIcons.Avatar.NearbyGroup,
+        isCompactPrimary = false,
+        testTagKey = "groups",
     ),
     MAP(
         label = "Map",
@@ -131,7 +140,7 @@ enum class NavDestination(
     /** Maps this destination to the canonical 5-bucket telemetry tab name for [ViewerHost.activeAppTab]. */
     fun toTelemetryTabName(): String = when (this) {
         CHAT -> "CHAT"
-        FRIENDS, RADAR -> "PEOPLE"
+        FRIENDS, RADAR, GROUPS -> "PEOPLE"
         MAP -> "MAP"
         WORLD -> "WORLD"
         INVENTORY, OUTFITS, OBJECTS, PARCEL, TRANSACTIONS, MUTE_LIST, MORE -> "MORE"
@@ -139,6 +148,7 @@ enum class NavDestination(
 
     /** Maps wide-rail secondary destinations to their `MoreScreen` telemetry identifier. */
     fun toCompatMoreSubscreen(): String? = when (this) {
+        GROUPS -> "GROUPS"
         OUTFITS -> "OUTFITS"
         OBJECTS -> "AREA_SEARCH"
         PARCEL -> "PARCEL"
@@ -147,19 +157,42 @@ enum class NavDestination(
         else -> null
     }
 
-    /** Projects wide-only destinations to their compact 6-item bottom bar tab ([FRIENDS] for [RADAR], [MORE] otherwise). */
-    fun compactSelection(): NavDestination = when {
-        isCompactPrimary -> this
-        this == RADAR -> FRIENDS
+    /**
+     * Projects wide-only destinations to their active compact 6-item bottom bar tab
+     * ([FRIENDS] for [RADAR] when [FRIENDS] is present in [compactItems], [MORE] otherwise).
+     */
+    fun compactSelection(compactItems: List<NavDestination> = COMPACT_ITEMS): NavDestination = when {
+        this in compactItems -> this
+        this == RADAR && FRIENDS in compactItems -> FRIENDS
         else -> MORE
     }
 
     companion object {
-        /** All 12 canonical primary destinations for wide rails, LCARS spines, and pivots. */
+        /** All 13 canonical primary destinations for wide rails, LCARS spines, and pivots. */
         val ALL_ITEMS: List<NavDestination> = entries
 
-        /** 6-item compact projection for phone bottom bars (`< 720.dp`). */
+        /** 6-item default compact projection for phone bottom bars (`< 720.dp`). */
         val COMPACT_ITEMS: List<NavDestination> = entries.filter { it.isCompactPrimary }
+
+        /** Compact bottom-bar slots that [GROUPS] may replace when opted in via Settings. */
+        val COMPACT_SWAPPABLE_SLOTS: List<NavDestination> = listOf(
+            FRIENDS,
+            MAP,
+            INVENTORY,
+            CHAT,
+        )
+
+        /** Default compact slot swapped when a user enables pinning [GROUPS] to the compact bar. */
+        val DEFAULT_GROUPS_SWAP_SLOT: NavDestination = MAP
+
+        /**
+         * Resolves the 6-item compact bottom-bar destination list for an optional [groupsReplacedSlot].
+         * When [groupsReplacedSlot] is null or not in [COMPACT_SWAPPABLE_SLOTS], returns [COMPACT_ITEMS].
+         */
+        fun resolveCompactItems(groupsReplacedSlot: NavDestination?): List<NavDestination> {
+            val target = groupsReplacedSlot?.takeIf { it in COMPACT_SWAPPABLE_SLOTS } ?: return COMPACT_ITEMS
+            return COMPACT_ITEMS.map { if (it == target) GROUPS else it }
+        }
 
         /** 5-item canonical compact pivot projection (`compactPivotSections` in navigation-taxonomy.v1.json). */
         val COMPACT_PIVOT_ITEMS: List<NavDestination> = listOf(
@@ -170,11 +203,12 @@ enum class NavDestination(
             INVENTORY,
         )
 
-        /** Resolves both canonical 12-destination names and legacy telemetry / MCP route names. */
+        /** Resolves both canonical 13-destination names and legacy telemetry / MCP route names. */
         fun fromRouteName(raw: String): NavDestination? {
             val normalized = raw.trim().uppercase()
             return when (normalized) {
                 "PEOPLE", "FRIENDS" -> FRIENDS
+                "GROUPS" -> GROUPS
                 "BLOCKED", "MUTED", "MUTE_LIST" -> MUTE_LIST
                 "AREA_SEARCH", "OBJECTS" -> OBJECTS
                 "L$", "WALLET", "TRANSACTIONS" -> TRANSACTIONS
@@ -183,6 +217,26 @@ enum class NavDestination(
         }
     }
 }
+
+/**
+ * Destination-keyed LCARS spine code labels covering every [NavDestination] entry so LCARS
+ * wide rails never rely on positional indices.
+ */
+internal val LCARS_DESTINATION_CODES: Map<NavDestination, String> = mapOf(
+    NavDestination.CHAT to "01-CHT",
+    NavDestination.FRIENDS to "02-FRN",
+    NavDestination.RADAR to "03-RDR",
+    NavDestination.GROUPS to "04-GRP",
+    NavDestination.MAP to "05-MAP",
+    NavDestination.WORLD to "06-WRL",
+    NavDestination.INVENTORY to "07-INV",
+    NavDestination.OUTFITS to "08-OTF",
+    NavDestination.OBJECTS to "09-OBJ",
+    NavDestination.PARCEL to "10-PRC",
+    NavDestination.TRANSACTIONS to "11-L$",
+    NavDestination.MUTE_LIST to "12-MUT",
+    NavDestination.MORE to "13-SYS",
+)
 
 /**
  * Pure navigation decision for incoming IM and Group Chat deep links.

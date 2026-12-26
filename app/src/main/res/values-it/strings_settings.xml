@@ -923,6 +923,11 @@
     <string name="settings_compact_density_summary_off">Spaziatura predefinita del layout — attiva per margini e spaziature degli elenchi più compatti in tutti i layout</string>
     <string name="settings_compact_density_summary_on">Attivato — margini e spaziature degli elenchi più compatti in tutti i layout mantenendo aree di tocco di 48dp</string>
     <string name="settings_compact_density_title">Modalità densità compatta</string>
+    <string name="settings_compact_groups_pin_summary_off">Mantieni la barra inferiore compatta predefinita a 6 elementi.</string>
+    <string name="settings_compact_groups_pin_summary_on">Gruppi sostituisce %1$s nella barra inferiore compatta a 6 elementi.</string>
+    <string name="settings_compact_groups_pin_title">Fissa Gruppi nella barra inferiore compatta</string>
+    <string name="settings_compact_groups_slot_label">Slot della barra compatta da sostituire con Gruppi</string>
+    <string name="settings_compact_groups_slot_replace">Sostituisci %1$s</string>
     <string name="settings_connection_auto_reconnect_summary_off">Spento — una connessione interrotta resta disconnessa finché non accedi di nuovo</string>
     <string name="settings_connection_auto_reconnect_summary_on">Attivo — se la connessione cade o cambi rete, Linkpoint si riconnette automaticamente all\'ultima posizione</string>
     <string name="settings_connection_auto_reconnect_title">Riconnessione automatica al cambio rete</string>

@@ -875,6 +875,11 @@
     <string name="settings_compact_density_summary_off">レイアウト標準の余白 — オンにするとすべてのレイアウトで余白とリスト間隔を狭めます</string>
     <string name="settings_compact_density_summary_on">有効 — 48dpのタップ領域を維持したまま、すべてのレイアウトで余白とリスト間隔を狭めます</string>
     <string name="settings_compact_density_title">コンパクト密度モード</string>
+    <string name="settings_compact_groups_pin_summary_off">既定の6項目のコンパクト下部バーを維持します。</string>
+    <string name="settings_compact_groups_pin_summary_on">6項目のコンパクト下部バーで「%1$s」をグループに置き換えます。</string>
+    <string name="settings_compact_groups_pin_title">コンパクト下部バーにグループを固定</string>
+    <string name="settings_compact_groups_slot_label">グループに置き換えるコンパクトバー枠</string>
+    <string name="settings_compact_groups_slot_replace">%1$sを置換</string>
     <string name="settings_connection_auto_reconnect_summary_off">オフ — ドロップされた接続は、再びサインインするまでログアウトされます。</string>
     <string name="settings_connection_auto_reconnect_summary_on">アクティブ — 接続がドロップするか、ネットワークを切り替える場合は、Linkpoint は、最後の場所に自動的にログをオンします。</string>
     <string name="settings_connection_auto_reconnect_title">ネットワーク変更後の自動再接続</string>
