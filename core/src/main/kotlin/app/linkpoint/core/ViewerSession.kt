@@ -5073,7 +5073,7 @@ class ViewerSession(
      * when a local include folder is configured.
      */
     @Volatile
-    var lslLocalIncludeReader: (suspend (String) -> String?)? = null
+    var lslLocalIncludeReader: (suspend (folderUri: String, includeName: String) -> String?)? = null
 
     suspend fun preprocessLslScript(
         source: String,
