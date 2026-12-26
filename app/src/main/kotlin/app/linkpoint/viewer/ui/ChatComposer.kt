@@ -81,6 +81,8 @@ internal fun Composer(
     val lifecycleOwner = LocalLifecycleOwner.current
     val performHaptic = rememberHapticPerformer()
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
+    val recentEmojiShortcodes by host.recentEmojiShortcodes.collectAsStateWithLifecycle()
+    var emojiPickerOpen by rememberSaveable(dictationKey) { mutableStateOf(false) }
     val autoReplace = rememberChatAutoReplaceController(
         host = host,
         text = text,
@@ -226,6 +228,7 @@ internal fun Composer(
             containerColor = composerContainerColor,
             chamferSize = barChrome.chamferSize,
             includePipBoyBrackets = isPipBoy,
+            includeCyberpunkCornerTicks = true,
         )
         .testTag("chat_composer_bar")
     ThemedSurface(
@@ -241,7 +244,7 @@ internal fun Composer(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             ThemedHorizontalDivider(
-                color = barChrome.stargateTacticalColors?.divider ?: Color.Unspecified,
+                color = barChrome.dividerColor ?: Color.Unspecified,
             )
             Column(
                 modifier = Modifier
@@ -278,6 +281,7 @@ internal fun Composer(
                     stringResource(R.string.world_world_chat_bar_dictate_start)
                 }
                 val historyRecallLabel = stringResource(R.string.social_chat_history_prev_cd)
+                val emojiPickerLabel = stringResource(R.string.social_chat_emoji_picker_cd)
                 val replyTranslateLabel = stringResource(R.string.social_chat_reply_translate_toggle_cd)
                 val roleplayToggleLabel = stringResource(R.string.roleplay_strip_toggle_cd)
                 val composerSecondaryActions = buildList {
@@ -292,6 +296,16 @@ internal fun Composer(
                             ),
                         )
                     }
+                    add(
+                        AdaptiveActionItem(
+                            label = emojiPickerLabel,
+                            icon = LinkpointIcons.Comms.EmojiGesture,
+                            selected = emojiPickerOpen,
+                            iconTint = if (emojiPickerOpen) cs.primary else cs.onSurfaceVariant,
+                            onClick = { emojiPickerOpen = !emojiPickerOpen },
+                            testTag = "chat_composer_emoji_toggle",
+                        ),
+                    )
                     if (speechRecognitionAvailable) {
                         add(
                             AdaptiveActionItem(
@@ -423,5 +437,12 @@ internal fun Composer(
                 )
             }
         }
+    }
+    if (emojiPickerOpen) {
+        ChatEmojiPickerSheet(
+            recentShortcodes = recentEmojiShortcodes,
+            onSelectEmoji = composerAssist.onInsertEmoji,
+            onDismiss = { emojiPickerOpen = false },
+        )
     }
 }

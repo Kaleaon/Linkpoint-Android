@@ -464,6 +464,7 @@ internal fun NonWorldSplitHost(
             colorScheme = cs,
             accentColor = cs.primary,
             surfaceBackground = look.panelSurface,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -523,6 +524,7 @@ internal fun NonWorldSplitHost(
                 colorScheme = cs,
                 cutSize = 5.dp,
                 showTopEdgeTicks = false,
+                highContrast = look.highContrast,
             )
 
             else -> Modifier
@@ -593,6 +595,7 @@ internal fun NonWorldSplitHost(
                 colorScheme = cs,
                 cutSize = 5.dp,
                 showTopEdgeTicks = false,
+                highContrast = look.highContrast,
             )
 
             else -> Modifier
@@ -663,6 +666,7 @@ internal fun NonWorldSplitHost(
             colorScheme = cs,
             cutSize = 4.dp,
             showTopEdgeTicks = false,
+            highContrast = look.highContrast,
         )
 
         else -> Modifier
@@ -1297,6 +1301,7 @@ internal fun PersistentRadarMapPane(
                             .fillMaxWidth(),
                     ) {
                         val contentPadding = if (compactChrome) 6.dp else 8.dp
+                        val useScrollableHorizontalMap = maxHeight.value < PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP
                         if (shouldStackPersistentBothHorizontally(
                                 availableWidthDp = maxWidth.value,
                                 availableHeightDp = maxHeight.value,
@@ -1327,6 +1332,13 @@ internal fun PersistentRadarMapPane(
                                         .weight(1f)
                                         .fillMaxHeight()
                                         .testTag("persistent_pane_map_section")
+                                        .then(
+                                            if (useScrollableHorizontalMap) {
+                                                Modifier.verticalScroll(rememberScrollState())
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                         .padding(contentPadding),
                                     contentAlignment = Alignment.TopCenter,
                                 ) {

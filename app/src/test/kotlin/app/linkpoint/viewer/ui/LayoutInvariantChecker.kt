@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -18,6 +19,18 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import java.util.Locale
+import kotlin.math.abs
+
+/**
+ * Interaction density mode for [LayoutInvariantChecker] minimum interactive target sizing.
+ *
+ * - [TOUCH]: Standard mobile/tablet touch-first 48dp minimum interactive target (default).
+ * - [DESKTOP_POINTER]: Compact desktop mouse/keyboard pointer density with a 32dp minimum target.
+ */
+enum class LayoutInteractionMode(val minTargetDp: Float) {
+    TOUCH(48.0f),
+    DESKTOP_POINTER(32.0f),
+}
 
 /**
  * Independent layout invariant rules enforced by [LayoutInvariantChecker].
@@ -78,6 +91,8 @@ object LayoutInvariantChecker {
 
     private const val SPLIT_PRIMARY_PANE_TAG = "non_world_split_primary_pane"
     private const val SPLIT_SECONDARY_PANE_TAG = "non_world_split_secondary_pane"
+    private const val WORLD_SPLIT_PRIMARY_PANE_TAG = "world_split_primary_pane"
+    private const val WORLD_SPLIT_SECONDARY_PANE_TAG = "world_split_secondary_pane"
 
     private val OVERLAY_OPT_OUT_SUBSTRINGS = listOf(
         "allow_overlap",
@@ -129,6 +144,7 @@ object LayoutInvariantChecker {
         val pxPerDp: Float,
         val primaryControlTags: Set<String>,
         val activeHorizontalBoundsDp: FloatRangeDp,
+        val activeVerticalBoundsDp: FloatRangeDp,
         val horizontalScrollViewportDp: FloatRangeDp?,
         val verticalScrollViewportDp: FloatRangeDp?,
         val inHorizontalScroll: Boolean,
@@ -136,6 +152,8 @@ object LayoutInvariantChecker {
         val inPannableViewport: Boolean,
         val inOverlayOptOut: Boolean,
         val hasSatisfiedClickableAncestor: Boolean,
+        val minTouchTargetDp: Float = MIN_TOUCH_TARGET_DP,
+        val isPopupRoot: Boolean = false,
         val inCriticalControl: Boolean = false,
         val checkMidWordWrap: Boolean = false,
     )
@@ -180,6 +198,7 @@ object LayoutInvariantChecker {
         fontScale: Float = 1.0f,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
         layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+        interactionMode: LayoutInteractionMode = LayoutInteractionMode.TOUCH,
         checkMidWordWrap: Boolean = viewportWidthDp < 360f || fontScale >= 1.5f,
     ): List<LayoutInvariantViolation> {
         val violations = mutableListOf<LayoutInvariantViolation>()
@@ -227,16 +246,30 @@ object LayoutInvariantChecker {
                 detail = "surface root has zero bounds (${formatDp(rootWidthDp)}x${formatDp(rootHeightDp)}dp)",
             )
         }
+        val isPopupRoot = targetRootNode.config.contains(SemanticsProperties.IsPopup)
         val rootLeftDp = targetRootNode.positionInRoot.x / pxPerDp
         val rootRightDp = rootLeftDp + rootWidthDp
-        if (rootLeftDp < -OVERFLOW_TOLERANCE_DP || rootRightDp > viewportWidthDp + OVERFLOW_TOLERANCE_DP) {
-            addViolation(
-                rule = LayoutInvariantRule.HORIZONTAL_OVERFLOW,
-                nodeDescriptor = rootDescriptor,
-                detail = "surface root horizontally overflows viewport " +
-                    "(unclipped=[${formatDp(rootLeftDp)}..${formatDp(rootRightDp)}]dp, " +
-                    "viewportWidthDp=$viewportWidthDp)",
-            )
+        val rootHorizontalBoundsDp = if (isPopupRoot && rootWidthDp > 0f) {
+            if (rootWidthDp > viewportWidthDp + OVERFLOW_TOLERANCE_DP) {
+                addViolation(
+                    rule = LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                    nodeDescriptor = rootDescriptor,
+                    detail = "popup surface root wider than viewport " +
+                        "(width=${formatDp(rootWidthDp)}dp, viewportWidthDp=$viewportWidthDp)",
+                )
+            }
+            FloatRangeDp(rootLeftDp, rootRightDp)
+        } else {
+            if (rootLeftDp < -OVERFLOW_TOLERANCE_DP || rootRightDp > viewportWidthDp + OVERFLOW_TOLERANCE_DP) {
+                addViolation(
+                    rule = LayoutInvariantRule.HORIZONTAL_OVERFLOW,
+                    nodeDescriptor = rootDescriptor,
+                    detail = "surface root horizontally overflows viewport " +
+                        "(unclipped=[${formatDp(rootLeftDp)}..${formatDp(rootRightDp)}]dp, " +
+                        "viewportWidthDp=$viewportWidthDp)",
+                )
+            }
+            FloatRangeDp(0f, viewportWidthDp)
         }
 
         val rootScope = TraversalScope(
@@ -248,7 +281,8 @@ object LayoutInvariantChecker {
             viewportHeightDp = viewportHeightDp,
             pxPerDp = pxPerDp,
             primaryControlTags = emptySet(),
-            activeHorizontalBoundsDp = FloatRangeDp(0f, viewportWidthDp),
+            activeHorizontalBoundsDp = rootHorizontalBoundsDp,
+            activeVerticalBoundsDp = FloatRangeDp(0f, viewportHeightDp),
             horizontalScrollViewportDp = null,
             verticalScrollViewportDp = null,
             inHorizontalScroll = false,
@@ -256,6 +290,8 @@ object LayoutInvariantChecker {
             inPannableViewport = false,
             inOverlayOptOut = false,
             hasSatisfiedClickableAncestor = false,
+            minTouchTargetDp = interactionMode.minTargetDp,
+            isPopupRoot = isPopupRoot,
             checkMidWordWrap = checkMidWordWrap,
         )
 
@@ -392,27 +428,58 @@ object LayoutInvariantChecker {
             }
         }
 
-        val usesSplit = config.useSplitHost && entry.splitDestination != null
+        val isWorldSplitHost = config.useSplitHost && entry.id == "world"
+        val isNonWorldSplitHost = config.useSplitHost && entry.splitDestination != null
+        val usesSplit = isNonWorldSplitHost || isWorldSplitHost
+        val primaryPaneTag = if (isWorldSplitHost) WORLD_SPLIT_PRIMARY_PANE_TAG else SPLIT_PRIMARY_PANE_TAG
+        val secondaryPaneTag = if (isWorldSplitHost) WORLD_SPLIT_SECONDARY_PANE_TAG else SPLIT_SECONDARY_PANE_TAG
+        val flatSplitMode = if (usesSplit && config.postureKind == DevicePostureKind.FLAT) {
+            resolveNonWorldSplitMode(
+                availWidthDp = config.viewportWidthDp,
+                posture = WindowPostureState.FLAT,
+                availHeightDp = config.viewportHeightDp,
+            )
+        } else {
+            SplitCockpitMode.NONE
+        }
         if (usesSplit && config.postureKind == DevicePostureKind.BOOK) {
             verifyBookHingeInvariants(
                 composeRule = composeRule,
                 viewportWidthDp = config.viewportWidthDp,
                 useShellChrome = config.useShellChrome,
+                primaryPaneTag = primaryPaneTag,
+                secondaryPaneTag = secondaryPaneTag,
                 addViolation = ::addViolation,
             )
         } else if (usesSplit && config.postureKind == DevicePostureKind.TABLETOP) {
-            verifyTabletopHingeInvariants(
+            if (!isWorldSplitHost || config.sidePaneVisible) {
+                verifyTabletopHingeInvariants(
+                    composeRule = composeRule,
+                    viewportHeightDp = config.viewportHeightDp,
+                    sidePaneVisible = config.sidePaneVisible,
+                    useShellChrome = config.useShellChrome,
+                    primaryPaneTag = primaryPaneTag,
+                    secondaryPaneTag = secondaryPaneTag,
+                    expectToggleBar = !isWorldSplitHost,
+                    addViolation = ::addViolation,
+                )
+            }
+        } else if (flatSplitMode == SplitCockpitMode.WIDE_HORIZONTAL) {
+            verifyWideSplitInvariants(
                 composeRule = composeRule,
-                viewportHeightDp = config.viewportHeightDp,
-                sidePaneVisible = config.sidePaneVisible,
-                useShellChrome = config.useShellChrome,
+                viewportWidthDp = config.viewportWidthDp,
+                primaryPaneTag = primaryPaneTag,
+                secondaryPaneTag = secondaryPaneTag,
                 addViolation = ::addViolation,
             )
-        } else if (usesSplit &&
-            config.viewportWidthDp >= WIDE_SPLIT_MIN_WIDTH_DP &&
-            config.viewportHeightDp >= COMPACT_HEIGHT_MIN_DP
-        ) {
-            verifyWideSplitInvariants(composeRule, config.viewportWidthDp, ::addViolation)
+        } else if (flatSplitMode == SplitCockpitMode.PORTRAIT_STACKED) {
+            verifyPortraitStackedSplitInvariants(
+                composeRule = composeRule,
+                viewportHeightDp = config.viewportHeightDp,
+                primaryPaneTag = primaryPaneTag,
+                secondaryPaneTag = secondaryPaneTag,
+                addViolation = ::addViolation,
+            )
         } else if (config.postureKind == DevicePostureKind.FLAT &&
             config.viewportHeightDp < COMPACT_HEIGHT_MIN_DP
         ) {
@@ -445,6 +512,7 @@ object LayoutInvariantChecker {
             pxPerDp = pxPerDp,
             primaryControlTags = entry.primaryControlTags.toSet(),
             activeHorizontalBoundsDp = FloatRangeDp(0f, config.viewportWidthDp),
+            activeVerticalBoundsDp = FloatRangeDp(0f, config.viewportHeightDp),
             horizontalScrollViewportDp = null,
             verticalScrollViewportDp = null,
             inHorizontalScroll = false,
@@ -553,6 +621,7 @@ object LayoutInvariantChecker {
             pxPerDp = pxPerDp,
             primaryControlTags = primaryControlTags.toSet(),
             activeHorizontalBoundsDp = FloatRangeDp(0f, config.viewportWidthDp),
+            activeVerticalBoundsDp = FloatRangeDp(0f, config.viewportHeightDp),
             horizontalScrollViewportDp = null,
             verticalScrollViewportDp = null,
             inHorizontalScroll = false,
@@ -594,6 +663,8 @@ object LayoutInvariantChecker {
             siblingIndex = siblingIndex,
             pxPerDp = scope.pxPerDp,
             primaryControlTags = scope.primaryControlTags,
+            minTouchTargetDp = scope.minTouchTargetDp,
+            applyRootTransformScale = scope.isPopupRoot,
         )
         val isPrimaryVerticalScrollContainer = nodeHasVerticalScrollAxis &&
             nodeHasCollectionInfo &&
@@ -632,15 +703,27 @@ object LayoutInvariantChecker {
             }
         }
 
-        // Propagate narrowed horizontal bounds for split-pane containers.
+        // Propagate narrowed horizontal and vertical bounds for split-pane containers.
+        val isSplitPane = nodeTag == SPLIT_PRIMARY_PANE_TAG ||
+            nodeTag == SPLIT_SECONDARY_PANE_TAG ||
+            nodeTag == WORLD_SPLIT_PRIMARY_PANE_TAG ||
+            nodeTag == WORLD_SPLIT_SECONDARY_PANE_TAG
         var childHorizontalBounds = currentScope.activeHorizontalBoundsDp
-        if ((nodeTag == SPLIT_PRIMARY_PANE_TAG || nodeTag == SPLIT_SECONDARY_PANE_TAG) &&
-            metrics.widthDp > 0f
-        ) {
-            val paneRange = FloatRangeDp(metrics.unclippedLeftDp, metrics.unclippedRightDp)
-            val narrowed = childHorizontalBounds.intersect(paneRange)
-            if (narrowed.span > 0f) {
-                childHorizontalBounds = narrowed
+        var childVerticalBounds = currentScope.activeVerticalBoundsDp
+        if (isSplitPane) {
+            if (metrics.widthDp > 0f) {
+                val paneRange = FloatRangeDp(metrics.unclippedLeftDp, metrics.unclippedRightDp)
+                val narrowed = childHorizontalBounds.intersect(paneRange)
+                if (narrowed.span > 0f) {
+                    childHorizontalBounds = narrowed
+                }
+            }
+            if (metrics.heightDp > 0f) {
+                val paneVerticalRange = FloatRangeDp(metrics.unclippedTopDp, metrics.unclippedBottomDp)
+                val narrowedVertical = childVerticalBounds.intersect(paneVerticalRange)
+                if (narrowedVertical.span > 0f) {
+                    childVerticalBounds = narrowedVertical
+                }
             }
         }
 
@@ -660,6 +743,7 @@ object LayoutInvariantChecker {
 
         val childScope = currentScope.copy(
             activeHorizontalBoundsDp = childHorizontalBounds,
+            activeVerticalBoundsDp = childVerticalBounds,
             horizontalScrollViewportDp = childHScrollViewport,
             verticalScrollViewportDp = childVScrollViewport,
             hasSatisfiedClickableAncestor = currentScope.hasSatisfiedClickableAncestor ||
@@ -853,10 +937,11 @@ object LayoutInvariantChecker {
         val scrollViewport = scope.verticalScrollViewportDp
         if (scrollViewport == null) {
             if (scope.inVerticalScroll) return
+            val vBounds = scope.activeVerticalBoundsDp
             val clippedTopDp = (metrics.visibleTopDp - metrics.unclippedTopDp).coerceAtLeast(0f)
             val clippedBottomDp = (metrics.unclippedBottomDp - metrics.visibleBottomDp).coerceAtLeast(0f)
-            if (metrics.unclippedTopDp < -OVERFLOW_TOLERANCE_DP ||
-                metrics.unclippedBottomDp > scope.viewportHeightDp + OVERFLOW_TOLERANCE_DP ||
+            if (metrics.unclippedTopDp < vBounds.start - OVERFLOW_TOLERANCE_DP ||
+                metrics.unclippedBottomDp > vBounds.end + OVERFLOW_TOLERANCE_DP ||
                 clippedTopDp > VERTICAL_CLIP_TOLERANCE_DP ||
                 clippedBottomDp > VERTICAL_CLIP_TOLERANCE_DP
             ) {
@@ -867,6 +952,7 @@ object LayoutInvariantChecker {
                     detail = "vertical clipping on non-scrollable ${metrics.descriptor} " +
                         "(unclipped=[${formatDp(metrics.unclippedTopDp)}..${formatDp(metrics.unclippedBottomDp)}]dp, " +
                         "visible=[${formatDp(metrics.visibleTopDp)}..${formatDp(metrics.visibleBottomDp)}]dp, " +
+                        "container=[${formatDp(vBounds.start)}..${formatDp(vBounds.end)}]dp, " +
                         "viewportHeight=${scope.viewportHeightDp.toInt()}dp)",
                 )
             }
@@ -898,7 +984,8 @@ object LayoutInvariantChecker {
     }
 
     /**
-     * Rule: Minimum 48dp touch target on interactive controls without a qualifying clickable ancestor.
+     * Rule: Minimum interactive target size on interactive controls without a qualifying clickable
+     * ancestor (48dp in [LayoutInteractionMode.TOUCH], 32dp in [LayoutInteractionMode.DESKTOP_POINTER]).
      */
     private fun checkMinTouchTargetRule(
         metrics: NodeMetrics,
@@ -909,13 +996,15 @@ object LayoutInvariantChecker {
             !scope.hasSatisfiedClickableAncestor &&
             !metrics.meetsMinTouchTarget
         ) {
+            val minDp = scope.minTouchTargetDp
+            val minDpLabel = if (minDp == minDp.toInt().toFloat()) "${minDp.toInt()}" else formatDp(minDp)
             violations += makeViolation(
                 scope = scope,
                 rule = LayoutInvariantRule.MIN_TOUCH_TARGET,
                 nodeDescriptor = metrics.descriptor,
-                detail = "interactive node smaller than 48dp on ${metrics.descriptor} " +
+                detail = "interactive node smaller than ${minDpLabel}dp on ${metrics.descriptor} " +
                     "(touchSize=${formatDp(metrics.effectiveTouchWidthDp)}x" +
-                    "${formatDp(metrics.effectiveTouchHeightDp)}dp, min=48x48dp)",
+                    "${formatDp(metrics.effectiveTouchHeightDp)}dp, min=${minDpLabel}x${minDpLabel}dp)",
             )
         }
     }
@@ -984,6 +1073,8 @@ object LayoutInvariantChecker {
             siblingIndex = siblingIndex,
             pxPerDp = scope.pxPerDp,
             primaryControlTags = scope.primaryControlTags,
+            minTouchTargetDp = scope.minTouchTargetDp,
+            applyRootTransformScale = scope.isPopupRoot,
         )
         if (!m.isVisible || m.isOverlayOptOutNode) return
         val cfg = node.config
@@ -1226,6 +1317,8 @@ object LayoutInvariantChecker {
         siblingIndex: Int,
         pxPerDp: Float,
         primaryControlTags: Set<String>,
+        minTouchTargetDp: Float = MIN_TOUCH_TARGET_DP,
+        applyRootTransformScale: Boolean = false,
     ): NodeMetrics {
         val nodeConfig = node.config
         val nodeTag = nodeConfig.getOrNull(SemanticsProperties.TestTag)
@@ -1249,8 +1342,8 @@ object LayoutInvariantChecker {
         val isInteractive = (isClickable || isInteractiveRole) &&
             !isInlineTextLink &&
             !nodeConfig.contains(SemanticsProperties.Disabled)
-        val meetsMinTouchTarget = effectiveTouchWidthDp >= MIN_TOUCH_TARGET_DP - TOUCH_TARGET_TOLERANCE_DP &&
-            effectiveTouchHeightDp >= MIN_TOUCH_TARGET_DP - TOUCH_TARGET_TOLERANCE_DP
+        val meetsMinTouchTarget = effectiveTouchWidthDp >= minTouchTargetDp - TOUCH_TARGET_TOLERANCE_DP &&
+            effectiveTouchHeightDp >= minTouchTargetDp - TOUCH_TARGET_TOLERANCE_DP
 
         val textEntries = nodeConfig.getOrNull(SemanticsProperties.Text)
         val hasNonBlankText = textEntries?.any { it.text.isNotBlank() } == true
@@ -1261,10 +1354,24 @@ object LayoutInvariantChecker {
             textEntries != null ||
             hasEditableText
 
+        var rootScaleX = 1f
+        var rootScaleY = 1f
+        if (applyRootTransformScale) {
+            val coords = node.layoutInfo.coordinates
+            if (coords.isAttached) {
+                val origin = coords.localToRoot(Offset.Zero)
+                val unitX = coords.localToRoot(Offset(100f, 0f))
+                val unitY = coords.localToRoot(Offset(0f, 100f))
+                val measuredScaleX = abs(unitX.x - origin.x) / 100f
+                val measuredScaleY = abs(unitY.y - origin.y) / 100f
+                if (measuredScaleX > 0f) rootScaleX = measuredScaleX
+                if (measuredScaleY > 0f) rootScaleY = measuredScaleY
+            }
+        }
         val unclippedLeftDp = node.positionInRoot.x / pxPerDp
         val unclippedTopDp = node.positionInRoot.y / pxPerDp
-        val unclippedRightDp = unclippedLeftDp + widthDp
-        val unclippedBottomDp = unclippedTopDp + heightDp
+        val unclippedRightDp = unclippedLeftDp + widthDp * rootScaleX
+        val unclippedBottomDp = unclippedTopDp + heightDp * rootScaleY
 
         val visibleBounds = node.boundsInRoot
         val visibleLeftDp = visibleBounds.left / pxPerDp
@@ -1382,23 +1489,86 @@ object LayoutInvariantChecker {
     private fun formatDp(value: Float): String = String.format(Locale.US, "%.1f", value)
 
     private val SHELL_CHROME_HINGE_TAGS = listOf(
+        // BOTTOM_DOCK (Polished Glass)
         "shell_polished_rail",
         "shell_polished_dock",
+        // BOTTOM_TERMINAL (Terminal)
         "shell_terminal_rail",
+        "shell_terminal_bar",
+        // LCARS_SPLIT_FRAME (LCARS)
         "shell_lcars_rail",
+        "shell_lcars_bar",
+        "shell_lcars_elbow_header",
+        // TOP_PIVOT (Metro)
         "shell_metro_rail",
+        "shell_metro_pivot",
+        "shell_metro_appbar",
+        // LEFT_RAIL (Rule Rail)
         "shell_rule_rail_rail",
+        "shell_rule_rail_bar",
+        // BOTTOM_EDITORIAL (Press)
         "shell_press_rail",
+        "shell_press_bar",
+        // ORBITAL_HUD (Orbital)
         "shell_orbital_rail",
         "shell_orbital_canopy",
         "shell_orbital_dock",
+        // COMPACT_DOCK (Compact)
         "shell_compact_rail",
+        "shell_compact_topbar",
+        "shell_compact_bar",
+        // PIP_BOY (Pip-Boy)
+        "shell_pipboy_rail",
+        "shell_pipboy_bottom_dock",
+        "shell_pipboy_telemetry_bar",
+        // STARGATE_COMMAND (Stargate)
+        "shell_stargate_rail",
+        "shell_stargate_dock",
+        // LIQUID_GLASS (Liquid Glass)
+        "shell_liquid_glass_rail",
+        "shell_liquid_glass_topbar",
+        "shell_liquid_glass_dock",
+        // M3_EXPRESSIVE (Material 3 Expressive)
+        "shell_m3_expressive_rail",
+        "shell_m3_expressive_top_bar",
+        "shell_m3_expressive_dock",
+        // WINAMP_CLASSIC (Winamp)
+        "shell_winamp_rail",
+        "shell_winamp_top_bar",
+        "shell_winamp_dock",
+        // WIN95_CLASSIC (Win95)
+        "shell_win95_compact_rail",
+        "shell_win95_taskbar",
+        // FRUTIGER_AERO (Frutiger Aero)
+        "shell_frutiger_aero_rail",
+        "shell_frutiger_aero_topbar",
+        "shell_frutiger_aero_dock",
+        // PSP_XMB (PSP XMB)
+        "shell_psp_xmb_rail",
+        "shell_psp_xmb_crossbar",
+        // MAC_AQUA (Mac Aqua)
+        "shell_mac_aqua_rail",
+        "shell_mac_aqua_dock",
+        // SWISS_GRID (Swiss Grid)
+        "shell_swiss_rail",
+        "shell_swiss_bar",
+        // BRUTALIST (Brutalist)
+        "shell_brutalist_rail",
+        "shell_brutalist_bar",
+        // SKEUOMORPH (Skeuomorph)
+        "shell_skeuomorph_rail",
+        "shell_skeuomorph_dock",
+        // CYBERPUNK (Cyberpunk)
+        "shell_cyberpunk_rail",
+        "shell_cyberpunk_bar",
     )
 
     private fun verifyBookHingeInvariants(
         composeRule: ComposeContentTestRule,
         viewportWidthDp: Float,
         useShellChrome: Boolean,
+        primaryPaneTag: String,
+        secondaryPaneTag: String,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
         val hingeNodes = composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true).fetchSemanticsNodes()
@@ -1410,14 +1580,32 @@ object LayoutInvariantChecker {
             )
             return
         }
+        val primaryNodes = composeRule.onAllNodesWithTag(primaryPaneTag, useUnmergedTree = true).fetchSemanticsNodes()
+        if (primaryNodes.isEmpty()) {
+            addViolation(
+                LayoutInvariantRule.STRUCTURAL,
+                "tag='$primaryPaneTag'",
+                "BOOK posture missing '$primaryPaneTag'",
+            )
+            return
+        }
+        val secondaryNodes = composeRule.onAllNodesWithTag(secondaryPaneTag, useUnmergedTree = true).fetchSemanticsNodes()
+        if (secondaryNodes.isEmpty()) {
+            addViolation(
+                LayoutInvariantRule.STRUCTURAL,
+                "tag='$secondaryPaneTag'",
+                "BOOK posture missing '$secondaryPaneTag'",
+            )
+            return
+        }
         val primaryBounds = composeRule
-            .onNodeWithTag(SPLIT_PRIMARY_PANE_TAG, useUnmergedTree = true)
+            .onNodeWithTag(primaryPaneTag, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         val hingeBounds = composeRule
             .onNodeWithTag("posture_hinge_spacer", useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         val secondaryBounds = composeRule
-            .onNodeWithTag(SPLIT_SECONDARY_PANE_TAG, useUnmergedTree = true)
+            .onNodeWithTag(secondaryPaneTag, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
 
         if (hingeBounds.width.value < COMPACT_MIN_CREASE_GAP_DP - 1f) {
@@ -1432,7 +1620,7 @@ object LayoutInvariantChecker {
         if (primaryIntersectsHinge) {
             addViolation(
                 LayoutInvariantRule.HORIZONTAL_OVERFLOW,
-                "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                "tag='$primaryPaneTag'",
                 "BOOK primary pane intersects hinge (primary=$primaryBounds, hinge=$hingeBounds)",
             )
         }
@@ -1441,7 +1629,7 @@ object LayoutInvariantChecker {
         if (secondaryIntersectsHinge) {
             addViolation(
                 LayoutInvariantRule.HORIZONTAL_OVERFLOW,
-                "tag='$SPLIT_SECONDARY_PANE_TAG'",
+                "tag='$secondaryPaneTag'",
                 "BOOK secondary pane intersects hinge (secondary=$secondaryBounds, hinge=$hingeBounds)",
             )
         }
@@ -1450,7 +1638,7 @@ object LayoutInvariantChecker {
         ) {
             addViolation(
                 LayoutInvariantRule.HORIZONTAL_OVERFLOW,
-                "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                "tag='$primaryPaneTag'",
                 "BOOK primary pane overflows viewport (primary=$primaryBounds, viewportWidthDp=$viewportWidthDp)",
             )
         }
@@ -1459,7 +1647,7 @@ object LayoutInvariantChecker {
         ) {
             addViolation(
                 LayoutInvariantRule.HORIZONTAL_OVERFLOW,
-                "tag='$SPLIT_SECONDARY_PANE_TAG'",
+                "tag='$secondaryPaneTag'",
                 "BOOK secondary pane overflows viewport (secondary=$secondaryBounds, viewportWidthDp=$viewportWidthDp)",
             )
         }
@@ -1471,8 +1659,12 @@ object LayoutInvariantChecker {
                     .onAllNodesWithTag(tag, useUnmergedTree = true)
                     .onFirst()
                     .getUnclippedBoundsInRoot()
-                val chromeIntersectsHinge = minOf(chromeBounds.right.value, hingeBounds.right.value) -
-                    maxOf(chromeBounds.left.value, hingeBounds.left.value) > OVERFLOW_TOLERANCE_DP
+                val horizontalOverlap = minOf(chromeBounds.right.value, hingeBounds.right.value) -
+                    maxOf(chromeBounds.left.value, hingeBounds.left.value)
+                val verticalOverlap = minOf(chromeBounds.bottom.value, hingeBounds.bottom.value) -
+                    maxOf(chromeBounds.top.value, hingeBounds.top.value)
+                val chromeIntersectsHinge = horizontalOverlap > OVERFLOW_TOLERANCE_DP &&
+                    verticalOverlap > OVERFLOW_TOLERANCE_DP
                 if (chromeIntersectsHinge) {
                     addViolation(
                         LayoutInvariantRule.HORIZONTAL_OVERFLOW,
@@ -1498,51 +1690,70 @@ object LayoutInvariantChecker {
         viewportHeightDp: Float,
         sidePaneVisible: Boolean,
         useShellChrome: Boolean,
+        primaryPaneTag: String,
+        secondaryPaneTag: String,
+        expectToggleBar: Boolean,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
+        val primaryNodes = composeRule
+            .onAllNodesWithTag(primaryPaneTag, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+        if (primaryNodes.isEmpty()) {
+            addViolation(
+                LayoutInvariantRule.STRUCTURAL,
+                "tag='$primaryPaneTag'",
+                "TABLETOP posture missing '$primaryPaneTag'",
+            )
+            return
+        }
         val primaryBounds = composeRule
-            .onNodeWithTag(SPLIT_PRIMARY_PANE_TAG, useUnmergedTree = true)
+            .onNodeWithTag(primaryPaneTag, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         if (primaryBounds.height.value <= 0f) {
             addViolation(
                 LayoutInvariantRule.COLLAPSED_NODE,
-                "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                "tag='$primaryPaneTag'",
                 "TABLETOP primary pane has zero height ($primaryBounds)",
             )
         }
 
-        val toggleNodes = composeRule
-            .onAllNodesWithTag("non_world_side_pane_toggle", useUnmergedTree = true)
-            .fetchSemanticsNodes()
-        if (toggleNodes.isEmpty()) {
-            addViolation(
-                LayoutInvariantRule.STRUCTURAL,
-                "tag='non_world_side_pane_toggle'",
-                "TABLETOP posture missing 'non_world_side_pane_toggle'",
-            )
-            return
-        }
-        val toggleBounds = composeRule
-            .onNodeWithTag("non_world_side_pane_toggle", useUnmergedTree = true)
-            .getUnclippedBoundsInRoot()
-        if (toggleBounds.height.value < 48f - 1f) {
-            addViolation(
-                LayoutInvariantRule.MIN_TOUCH_TARGET,
-                "tag='non_world_side_pane_toggle'",
-                "TABLETOP toggle bar shorter than 48dp minimum ($toggleBounds)",
-            )
-        }
-        if (toggleBounds.bottom.value > viewportHeightDp + OVERFLOW_TOLERANCE_DP) {
-            addViolation(
-                LayoutInvariantRule.VERTICAL_CLIPPING,
-                "tag='non_world_side_pane_toggle'",
-                "TABLETOP toggle bar overflows viewport (toggle=$toggleBounds, viewportHeightDp=$viewportHeightDp)",
-            )
+        val toggleBounds = if (expectToggleBar) {
+            val toggleNodes = composeRule
+                .onAllNodesWithTag("non_world_side_pane_toggle", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+            if (toggleNodes.isEmpty()) {
+                addViolation(
+                    LayoutInvariantRule.STRUCTURAL,
+                    "tag='non_world_side_pane_toggle'",
+                    "TABLETOP posture missing 'non_world_side_pane_toggle'",
+                )
+                return
+            }
+            val bounds = composeRule
+                .onNodeWithTag("non_world_side_pane_toggle", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            if (bounds.height.value < 48f - 1f) {
+                addViolation(
+                    LayoutInvariantRule.MIN_TOUCH_TARGET,
+                    "tag='non_world_side_pane_toggle'",
+                    "TABLETOP toggle bar shorter than 48dp minimum ($bounds)",
+                )
+            }
+            if (bounds.bottom.value > viewportHeightDp + OVERFLOW_TOLERANCE_DP) {
+                addViolation(
+                    LayoutInvariantRule.VERTICAL_CLIPPING,
+                    "tag='non_world_side_pane_toggle'",
+                    "TABLETOP toggle bar overflows viewport (toggle=$bounds, viewportHeightDp=$viewportHeightDp)",
+                )
+            }
+            bounds
+        } else {
+            null
         }
 
         val hingeNodes = composeRule.onAllNodesWithTag("posture_hinge_spacer", useUnmergedTree = true).fetchSemanticsNodes()
         val secondaryNodes = composeRule
-            .onAllNodesWithTag(SPLIT_SECONDARY_PANE_TAG, useUnmergedTree = true)
+            .onAllNodesWithTag(secondaryPaneTag, useUnmergedTree = true)
             .fetchSemanticsNodes()
 
         fun verifyTabletopShellChrome(hingeTopDp: Float, hingeBottomDp: Float) {
@@ -1587,14 +1798,14 @@ object LayoutInvariantChecker {
             if (secondaryNodes.isNotEmpty()) {
                 addViolation(
                     LayoutInvariantRule.STRUCTURAL,
-                    "tag='$SPLIT_SECONDARY_PANE_TAG'",
-                    "collapsed TABLETOP posture unexpectedly rendered '$SPLIT_SECONDARY_PANE_TAG'",
+                    "tag='$secondaryPaneTag'",
+                    "collapsed TABLETOP posture unexpectedly rendered '$secondaryPaneTag'",
                 )
             }
-            if (primaryBounds.bottom.value > toggleBounds.top.value + OVERFLOW_TOLERANCE_DP) {
+            if (toggleBounds != null && primaryBounds.bottom.value > toggleBounds.top.value + OVERFLOW_TOLERANCE_DP) {
                 addViolation(
                     LayoutInvariantRule.SIBLING_OVERLAP,
-                    "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                    "tag='$primaryPaneTag'",
                     "collapsed TABLETOP primary pane overlaps toggle bar (primary=$primaryBounds, toggle=$toggleBounds)",
                 )
             }
@@ -1633,11 +1844,11 @@ object LayoutInvariantChecker {
         if (primaryBounds.bottom.value > hingeBounds.top.value + OVERFLOW_TOLERANCE_DP) {
             addViolation(
                 LayoutInvariantRule.VERTICAL_CLIPPING,
-                "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                "tag='$primaryPaneTag'",
                 "TABLETOP primary pane intersects hinge (primary=$primaryBounds, hinge=$hingeBounds)",
             )
         }
-        if (toggleBounds.top.value < hingeBounds.bottom.value - OVERFLOW_TOLERANCE_DP) {
+        if (toggleBounds != null && toggleBounds.top.value < hingeBounds.bottom.value - OVERFLOW_TOLERANCE_DP) {
             addViolation(
                 LayoutInvariantRule.VERTICAL_CLIPPING,
                 "tag='non_world_side_pane_toggle'",
@@ -1648,30 +1859,33 @@ object LayoutInvariantChecker {
         if (secondaryNodes.isEmpty()) {
             addViolation(
                 LayoutInvariantRule.STRUCTURAL,
-                "tag='$SPLIT_SECONDARY_PANE_TAG'",
-                "expanded TABLETOP posture missing '$SPLIT_SECONDARY_PANE_TAG'",
+                "tag='$secondaryPaneTag'",
+                "expanded TABLETOP posture missing '$secondaryPaneTag'",
             )
             return
         }
         val secondaryBounds = composeRule
-            .onNodeWithTag(SPLIT_SECONDARY_PANE_TAG, useUnmergedTree = true)
+            .onNodeWithTag(secondaryPaneTag, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         if (secondaryBounds.height.value <= 0f) {
             addViolation(
                 LayoutInvariantRule.COLLAPSED_NODE,
-                "tag='$SPLIT_SECONDARY_PANE_TAG'",
+                "tag='$secondaryPaneTag'",
                 "TABLETOP secondary pane has zero height ($secondaryBounds)",
             )
         }
         if (secondaryBounds.top.value < hingeBounds.bottom.value - OVERFLOW_TOLERANCE_DP) {
             addViolation(
                 LayoutInvariantRule.VERTICAL_CLIPPING,
-                "tag='$SPLIT_SECONDARY_PANE_TAG'",
+                "tag='$secondaryPaneTag'",
                 "TABLETOP secondary pane intersects hinge (secondary=$secondaryBounds, hinge=$hingeBounds)",
             )
         }
-        if (toggleBounds.top.value < secondaryBounds.top.value - OVERFLOW_TOLERANCE_DP ||
-            toggleBounds.bottom.value > secondaryBounds.bottom.value + OVERFLOW_TOLERANCE_DP
+        if (toggleBounds != null &&
+            (
+                toggleBounds.top.value < secondaryBounds.top.value - OVERFLOW_TOLERANCE_DP ||
+                    toggleBounds.bottom.value > secondaryBounds.bottom.value + OVERFLOW_TOLERANCE_DP
+                )
         ) {
             addViolation(
                 LayoutInvariantRule.VERTICAL_CLIPPING,
@@ -1682,7 +1896,7 @@ object LayoutInvariantChecker {
         if (secondaryBounds.bottom.value > viewportHeightDp + OVERFLOW_TOLERANCE_DP) {
             addViolation(
                 LayoutInvariantRule.VERTICAL_CLIPPING,
-                "tag='$SPLIT_SECONDARY_PANE_TAG'",
+                "tag='$secondaryPaneTag'",
                 "TABLETOP secondary pane overflows viewport (secondary=$secondaryBounds, viewportHeightDp=$viewportHeightDp)",
             )
         }
@@ -1691,19 +1905,39 @@ object LayoutInvariantChecker {
     private fun verifyWideSplitInvariants(
         composeRule: ComposeContentTestRule,
         viewportWidthDp: Float,
+        primaryPaneTag: String,
+        secondaryPaneTag: String,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
+        val primaryNodes = composeRule.onAllNodesWithTag(primaryPaneTag, useUnmergedTree = true).fetchSemanticsNodes()
+        if (primaryNodes.isEmpty()) {
+            addViolation(
+                LayoutInvariantRule.STRUCTURAL,
+                "tag='$primaryPaneTag'",
+                "wide split missing '$primaryPaneTag'",
+            )
+            return
+        }
+        val secondaryNodes = composeRule.onAllNodesWithTag(secondaryPaneTag, useUnmergedTree = true).fetchSemanticsNodes()
+        if (secondaryNodes.isEmpty()) {
+            addViolation(
+                LayoutInvariantRule.STRUCTURAL,
+                "tag='$secondaryPaneTag'",
+                "wide split missing '$secondaryPaneTag'",
+            )
+            return
+        }
         val primaryBounds = composeRule
-            .onNodeWithTag(SPLIT_PRIMARY_PANE_TAG, useUnmergedTree = true)
+            .onNodeWithTag(primaryPaneTag, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
         val secondaryBounds = composeRule
-            .onNodeWithTag(SPLIT_SECONDARY_PANE_TAG, useUnmergedTree = true)
+            .onNodeWithTag(secondaryPaneTag, useUnmergedTree = true)
             .getUnclippedBoundsInRoot()
 
         if (primaryBounds.width.value <= 0f || secondaryBounds.width.value <= 0f) {
             addViolation(
                 LayoutInvariantRule.COLLAPSED_NODE,
-                "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                "tag='$primaryPaneTag'",
                 "wide split panes have zero width (primary=$primaryBounds, secondary=$secondaryBounds)",
             )
         }
@@ -1712,7 +1946,7 @@ object LayoutInvariantChecker {
         if (horizontalOverlapDp > 2.5f) {
             addViolation(
                 LayoutInvariantRule.SIBLING_OVERLAP,
-                "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                "tag='$primaryPaneTag'",
                 "wide split panes overlap (primary=$primaryBounds, secondary=$secondaryBounds)",
             )
         }
@@ -1721,7 +1955,7 @@ object LayoutInvariantChecker {
         ) {
             addViolation(
                 LayoutInvariantRule.HORIZONTAL_OVERFLOW,
-                "tag='$SPLIT_PRIMARY_PANE_TAG'",
+                "tag='$primaryPaneTag'",
                 "wide split primary pane overflows viewport (primary=$primaryBounds, viewportWidthDp=$viewportWidthDp)",
             )
         }
@@ -1730,8 +1964,76 @@ object LayoutInvariantChecker {
         ) {
             addViolation(
                 LayoutInvariantRule.HORIZONTAL_OVERFLOW,
-                "tag='$SPLIT_SECONDARY_PANE_TAG'",
+                "tag='$secondaryPaneTag'",
                 "wide split secondary pane overflows viewport (secondary=$secondaryBounds, viewportWidthDp=$viewportWidthDp)",
+            )
+        }
+    }
+
+    private fun verifyPortraitStackedSplitInvariants(
+        composeRule: ComposeContentTestRule,
+        viewportHeightDp: Float,
+        primaryPaneTag: String,
+        secondaryPaneTag: String,
+        addViolation: (LayoutInvariantRule, String, String) -> Unit,
+    ) {
+        val primaryNodes = composeRule.onAllNodesWithTag(primaryPaneTag, useUnmergedTree = true).fetchSemanticsNodes()
+        if (primaryNodes.isEmpty()) {
+            addViolation(
+                LayoutInvariantRule.STRUCTURAL,
+                "tag='$primaryPaneTag'",
+                "PORTRAIT_STACKED split missing '$primaryPaneTag'",
+            )
+            return
+        }
+        val secondaryNodes = composeRule.onAllNodesWithTag(secondaryPaneTag, useUnmergedTree = true).fetchSemanticsNodes()
+        if (secondaryNodes.isEmpty()) {
+            addViolation(
+                LayoutInvariantRule.STRUCTURAL,
+                "tag='$secondaryPaneTag'",
+                "PORTRAIT_STACKED split missing '$secondaryPaneTag'",
+            )
+            return
+        }
+        val primaryBounds = composeRule
+            .onNodeWithTag(primaryPaneTag, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val secondaryBounds = composeRule
+            .onNodeWithTag(secondaryPaneTag, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        if (primaryBounds.height.value <= 0f || secondaryBounds.height.value <= 0f) {
+            addViolation(
+                LayoutInvariantRule.COLLAPSED_NODE,
+                "tag='$primaryPaneTag'",
+                "PORTRAIT_STACKED split panes have zero height (primary=$primaryBounds, secondary=$secondaryBounds)",
+            )
+        }
+        val verticalOverlapDp = minOf(primaryBounds.bottom.value, secondaryBounds.bottom.value) -
+            maxOf(primaryBounds.top.value, secondaryBounds.top.value)
+        if (verticalOverlapDp > 2.5f) {
+            addViolation(
+                LayoutInvariantRule.SIBLING_OVERLAP,
+                "tag='$primaryPaneTag'",
+                "PORTRAIT_STACKED split panes overlap vertically (primary=$primaryBounds, secondary=$secondaryBounds)",
+            )
+        }
+        if (primaryBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
+            primaryBounds.bottom.value > viewportHeightDp + OVERFLOW_TOLERANCE_DP
+        ) {
+            addViolation(
+                LayoutInvariantRule.VERTICAL_CLIPPING,
+                "tag='$primaryPaneTag'",
+                "PORTRAIT_STACKED primary pane overflows viewport (primary=$primaryBounds, viewportHeightDp=$viewportHeightDp)",
+            )
+        }
+        if (secondaryBounds.top.value < -OVERFLOW_TOLERANCE_DP ||
+            secondaryBounds.bottom.value > viewportHeightDp + OVERFLOW_TOLERANCE_DP
+        ) {
+            addViolation(
+                LayoutInvariantRule.VERTICAL_CLIPPING,
+                "tag='$secondaryPaneTag'",
+                "PORTRAIT_STACKED secondary pane overflows viewport (secondary=$secondaryBounds, viewportHeightDp=$viewportHeightDp)",
             )
         }
     }
