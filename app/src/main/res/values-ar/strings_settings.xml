@@ -816,9 +816,11 @@
     <string name="settings_cache_shared_offline_outbox_label">قائمة انتظار الصادر دون اتصال</string>
     <string name="settings_cache_shared_offline_studio_project_label">مشروع الاستوديو دون اتصال</string>
     <string name="settings_cache_shared_outfit_lookbook_label">مصغرات كتاب الأزياء</string>
+    <string name="settings_cache_shared_performance_deck_label">لوحة الأداء</string>
     <string name="settings_cache_shared_rent_leases_label">عقود الإيجار</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">فهرس سجل السفر</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">صور سجل السفر المصغرة</string>
+    <string name="settings_cache_shared_spatial_pins_label">الدبابيس المكانية</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s مشتركة عبر جميع الشبكات</string>
     <string name="settings_cache_shared_storage_title">تخزين التطبيق المشترك</string>
     <string name="settings_cache_shared_studio_build_sync_label">بيانات مزامنة استوديو البناء</string>
@@ -1892,6 +1894,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">تحويل قراءات وتعيينات list[index] إلى استدعاءات قوائم LSL قياسية.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">القوائم الكسولة</string>
     <string name="settings_lsl_preproc_local_folder_not_set">غير محدد (الحل من المخزون فقط)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">تم إبطال الوصول إلى هذا المجلد. اختر المجلد مرة أخرى أو قم بمسحه.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">تعذّر الاحتفاظ بالوصول إلى المجلد المحدد. تم الإبقاء على إعداد المجلد السابق.</string>
     <string name="settings_lsl_preproc_local_folder_title">مجلد #include المحلي</string>
     <string name="settings_lsl_preproc_optimizer_summary">إزالة المتغيرات العامة والدوال غير المستخدمة قبل الرفع.</string>
     <string name="settings_lsl_preproc_optimizer_title">محسّن الشيفرة غير المستخدمة</string>
