@@ -1763,9 +1763,13 @@
     <string name="social_voice_call_decline">Refuser</string>
     <string name="social_voice_call_silence">Silencieux</string>
     <string name="social_voice_captions_clear_action">Effacer</string>
+    <string name="social_voice_captions_clear_confirm_message">Effacer la transcription actuelle des sous-titres vocaux ? Vous pouvez annuler cette action immédiatement si nécessaire.</string>
+    <string name="social_voice_captions_clear_confirm_title">Effacer la transcription ?</string>
+    <string name="social_voice_captions_cleared">Transcription effacée</string>
     <string name="social_voice_captions_copied">Transcription copiée</string>
     <string name="social_voice_captions_copy_action">Copier la transcription</string>
     <string name="social_voice_captions_copy_cd">Copier la transcription vocale</string>
+    <string name="social_voice_captions_copy_failed">Impossible de copier la transcription</string>
     <string name="social_voice_captions_display_bilingual">Bilingue</string>
     <string name="social_voice_captions_display_translated_only">Traduit uniquement</string>
     <string name="social_voice_captions_error_audio_interrupted">Flux audio des sous-titres vocaux interrompu.</string>
