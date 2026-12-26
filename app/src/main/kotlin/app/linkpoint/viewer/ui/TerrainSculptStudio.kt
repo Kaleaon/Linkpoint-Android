@@ -6,6 +6,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -116,158 +117,206 @@ internal fun TerrainSculptTopStatusPill(
         verticalArrangement = Arrangement.spacedBy(4.dp),
         modifier = modifier.testTag("terrain_sculpt_top_pill_container"),
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
-            shape = CircleShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("terrain_sculpt_top_pill"),
-        ) {
+        val titleRow: @Composable (Modifier) -> Unit = { titleModifier ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densitySpacing.compactSpacing),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = titleModifier,
             ) {
+                Icon(
+                    imageVector = if (blockedText != null) LinkpointIcons.System.Locked else LinkpointIcons.World.BuildTools,
+                    contentDescription = null,
+                    tint = if (blockedText != null) cs.error else cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    text = stringResource(R.string.world_terrain_sculpt_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        val statusOrTelemetryPill: @Composable (Modifier) -> Unit = { pillModifier ->
+            if (blockedText != null) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.weight(1f, fill = false),
+                    modifier = pillModifier
+                        .clip(CircleShape)
+                        .background(cs.errorContainer.copy(alpha = 0.72f))
+                        .border(1.dp, cs.error.copy(alpha = 0.6f), CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .linkpointPoliteStatus(mergeDescendants = true)
+                        .testTag("terrain_sculpt_blocked_status"),
                 ) {
-                    Icon(
-                        imageVector = if (blockedText != null) LinkpointIcons.System.Locked else LinkpointIcons.World.BuildTools,
-                        contentDescription = null,
-                        tint = if (blockedText != null) cs.error else cs.primary,
-                        modifier = Modifier.size(18.dp),
-                    )
                     Text(
-                        text = stringResource(R.string.world_terrain_sculpt_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = cs.onSurface,
+                        text = blockedText,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = cs.onErrorContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-
-                if (blockedText != null) {
+            } else {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = pillModifier
+                        .clip(CircleShape)
+                        .background(cs.surfaceContainerLowest.copy(alpha = 0.7f))
+                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                        .testTag("terrain_sculpt_telemetry_pill"),
+                ) {
+                    Text(
+                        text = elevationLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (lockedHeightMeters != null) lp.warn else cs.primary,
+                        maxLines = 1,
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .height(12.dp)
+                            .background(cs.outlineVariant),
+                    )
+                    StylusPressureBars(
+                        fraction = pressureFraction,
+                        active = stylusPressure != null,
+                    )
+                }
+            }
+        }
+        val actionControls: @Composable () -> Unit = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val undoEnabled = canTerraform && isConnected
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (undoEnabled) {
+                                cs.surfaceContainerHigh.copy(alpha = 0.85f)
+                            } else {
+                                cs.surfaceContainerLow.copy(alpha = 0.5f)
+                            },
+                        )
+                        .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), CircleShape)
+                        .clickable(
+                            enabled = undoEnabled,
+                            role = Role.Button,
+                            onClick = onUndo,
+                        )
+                        .padding(horizontal = 10.dp)
+                        .semantics { contentDescription = undoCd }
+                        .testTag("terrain_sculpt_undo_button"),
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(cs.errorContainer.copy(alpha = 0.72f))
-                            .border(1.dp, cs.error.copy(alpha = 0.6f), CircleShape)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .linkpointPoliteStatus(mergeDescendants = true)
-                            .testTag("terrain_sculpt_blocked_status"),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        Text(
-                            text = blockedText,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onErrorContainer,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Undo,
+                            contentDescription = null,
+                            tint = if (undoEnabled) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(16.dp),
                         )
+                        Text(
+                            text = stringResource(R.string.world_terrain_sculpt_undo),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (undoEnabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                }
+
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(CircleShape)
+                        .clickable(
+                            role = Role.Button,
+                            onClick = onClose,
+                        )
+                        .semantics { contentDescription = closeCd }
+                        .testTag("terrain_sculpt_close_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Close,
+                        contentDescription = null,
+                        tint = cs.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+        }
+
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val compactTwoRow = rememberShouldUseCompactHeaderLayout(
+                containerWidth = maxWidth,
+                minExpandedWidth = 400.dp,
+            )
+            ThemedSurface(
+                role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                shape = if (compactTwoRow) MaterialTheme.shapes.large else CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("terrain_sculpt_top_pill"),
+            ) {
+                if (compactTwoRow) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(densitySpacing.microSpacing),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = densitySpacing.itemSpacing,
+                                vertical = densitySpacing.compactSpacing,
+                            ),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(densitySpacing.compactSpacing),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            titleRow(Modifier.weight(1f))
+                            actionControls()
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            statusOrTelemetryPill(
+                                if (blockedText != null) Modifier.fillMaxWidth() else Modifier,
+                            )
+                        }
                     }
                 } else {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(densitySpacing.compactSpacing),
                         modifier = Modifier
-                            .clip(CircleShape)
-                            .background(cs.surfaceContainerLowest.copy(alpha = 0.7f))
-                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.6f), CircleShape)
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                            .testTag("terrain_sculpt_telemetry_pill"),
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
-                        Text(
-                            text = elevationLabel,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (lockedHeightMeters != null) lp.warn else cs.primary,
-                            maxLines = 1,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(1.dp)
-                                .height(12.dp)
-                                .background(cs.outlineVariant),
-                        )
-                        StylusPressureBars(
-                            fraction = pressureFraction,
-                            active = stylusPressure != null,
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    val undoEnabled = canTerraform && isConnected
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (undoEnabled) {
-                                    cs.surfaceContainerHigh.copy(alpha = 0.85f)
-                                } else {
-                                    cs.surfaceContainerLow.copy(alpha = 0.5f)
-                                },
-                            )
-                            .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), CircleShape)
-                            .clickable(
-                                enabled = undoEnabled,
-                                role = Role.Button,
-                                onClick = onUndo,
-                            )
-                            .padding(horizontal = 10.dp)
-                            .semantics { contentDescription = undoCd }
-                            .testTag("terrain_sculpt_undo_button"),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Undo,
-                                contentDescription = null,
-                                tint = if (undoEnabled) cs.primary else cs.onSurfaceVariant.copy(alpha = 0.5f),
-                                modifier = Modifier.size(16.dp),
-                            )
-                            Text(
-                                text = stringResource(R.string.world_terrain_sculpt_undo),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (undoEnabled) cs.onSurface else cs.onSurfaceVariant.copy(alpha = 0.5f),
-                            )
+                        titleRow(Modifier.weight(1f, fill = false))
+                        if (blockedText != null) {
+                            statusOrTelemetryPill(Modifier.weight(1f))
+                        } else {
+                            statusOrTelemetryPill(Modifier)
+                            Spacer(Modifier.weight(1f))
                         }
-                    }
-
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .clip(CircleShape)
-                            .clickable(
-                                role = Role.Button,
-                                onClick = onClose,
-                            )
-                            .semantics { contentDescription = closeCd }
-                            .testTag("terrain_sculpt_close_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Close,
-                            contentDescription = null,
-                            tint = cs.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
+                        actionControls()
                     }
                 }
             }
@@ -450,7 +499,8 @@ internal fun TerrainSculptDockedPanel(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+                .horizontalScroll(rememberScrollState())
+                .testTag("terrain_sculpt_utility_row"),
         ) {
             // Segmented Toggle: Sculpt | Camera
             Row(
@@ -636,12 +686,16 @@ private fun TerrainCompactSliderCard(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             Text(
                 text = valueText,
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = cs.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         Slider(

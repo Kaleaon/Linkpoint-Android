@@ -3,15 +3,16 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -61,6 +62,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -71,7 +74,9 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.clampHeightBoundsToViewport
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.Locale
@@ -204,12 +209,6 @@ fun RegionDebugConsoleSheet(
         onDismiss = { copiedFeedback = false },
     )
 
-    LaunchedEffect(state.entries.size) {
-        if (state.entries.isNotEmpty()) {
-            listState.animateScrollToItem(state.entries.lastIndex)
-        }
-    }
-
     val copyToClipboard: (String) -> Unit = { payload ->
         if (onCopyText != null) {
             onCopyText(payload)
@@ -246,6 +245,7 @@ fun RegionDebugConsoleSheet(
         onClose = onDismiss,
         closeTestTag = "region_debug_console_close_button",
         scrollableBody = false,
+        compactBodyHeaderReserve = 56.dp,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = modifier.testTag("region_debug_console_sheet"),
         headerActions = {
@@ -280,15 +280,9 @@ fun RegionDebugConsoleSheet(
         },
         footer = {
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                val hasHistory = canSubmit && state.commandHistory.isNotEmpty()
-                val stateTokens = rememberThemedControlStateTokens()
+            val hasHistory = canSubmit && state.commandHistory.isNotEmpty()
+            val stateTokens = rememberThemedControlStateTokens()
+            val historyPrevButton: @Composable () -> Unit = {
                 ThemedIconButton(
                     onClick = {
                         if (state.commandHistory.isNotEmpty()) {
@@ -308,6 +302,8 @@ fun RegionDebugConsoleSheet(
                         tint = if (hasHistory) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
+            }
+            val historyNextButton: @Composable () -> Unit = {
                 ThemedIconButton(
                     onClick = {
                         if (state.commandHistory.isNotEmpty()) {
@@ -331,6 +327,8 @@ fun RegionDebugConsoleSheet(
                         tint = if (hasHistory) cs.onSurfaceVariant else stateTokens.iconButtonDisabledContentColor,
                     )
                 }
+            }
+            val commandField: @Composable (Modifier) -> Unit = { fieldModifier ->
                 ThemedTextField(
                     value = commandInput,
                     onValueChange = { commandInput = it },
@@ -354,11 +352,12 @@ fun RegionDebugConsoleSheet(
                         onSend = { submitCommand() },
                     ),
                     accessibilityLabel = stringResource(R.string.region_debug_console_input_cd),
-                    modifier = Modifier
-                        .weight(1f)
+                    modifier = fieldModifier
                         .heightIn(min = 48.dp)
                         .testTag("region_debug_console_input"),
                 )
+            }
+            val sendButton: @Composable () -> Unit = {
                 ThemedButton(
                     onClick = submitCommand,
                     enabled = canSubmit && commandInput.isNotBlank(),
@@ -370,12 +369,59 @@ fun RegionDebugConsoleSheet(
                     Text(stringResource(R.string.region_debug_console_send))
                 }
             }
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+            ) {
+                val useCompactTwoRowFooter = rememberShouldUseCompactHeaderLayout(
+                    containerWidth = maxWidth,
+                    minExpandedWidth = 380.dp,
+                    collapseFontScale = 1.3f,
+                )
+                if (useCompactTwoRowFooter) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                    ) {
+                        commandField(Modifier.fillMaxWidth())
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            historyPrevButton()
+                            historyNextButton()
+                            Spacer(modifier = Modifier.weight(1f))
+                            sendButton()
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        historyPrevButton()
+                        historyNextButton()
+                        commandField(Modifier.weight(1f))
+                        sendButton()
+                    }
+                }
+            }
         },
     ) {
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val windowHeight = rememberWindowHeightDp()
+        LaunchedEffect(state.entries.size, unifiedScroll) {
+            if (!unifiedScroll && state.entries.isNotEmpty()) {
+                listState.animateScrollToItem(state.entries.lastIndex)
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = true),
+                .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = true)),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             if (unavailableReason != null) {
@@ -435,109 +481,131 @@ fun RegionDebugConsoleSheet(
                 )
             }
 
-            ThemedSurface(
-                containerColor = cs.surfaceContainerLowest,
-                borderColor = cs.outlineVariant,
-                shape = MaterialTheme.shapes.medium,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = true)
-                    .heightIn(min = 220.dp)
-                    .testTag("region_debug_console_transcript"),
-            ) {
-                SelectionContainer {
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(density.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                    ) {
-                        if (state.entries.isEmpty()) {
-                            item(key = "region_debug_console_empty") {
+            val transcriptContent: @Composable (Modifier) -> Unit = { surfaceModifier ->
+                ThemedSurface(
+                    containerColor = cs.surfaceContainerLowest,
+                    borderColor = cs.outlineVariant,
+                    shape = MaterialTheme.shapes.medium,
+                    modifier = surfaceModifier.testTag("region_debug_console_transcript"),
+                ) {
+                    SelectionContainer {
+                        CompactChromeAdaptiveList(
+                            items = state.entries,
+                            state = listState,
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(density.cardPadding),
+                            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                            key = { it.id },
+                            emptyContent = {
                                 Text(
                                     text = stringResource(R.string.region_debug_console_empty_hint),
                                     style = monoStyle,
                                     color = cs.onSurfaceVariant,
                                     modifier = Modifier.testTag("region_debug_console_empty_state"),
                                 )
+                            },
+                        ) { entry ->
+                            val ts = remember(entry.timestampMs, activeLocaleTags) {
+                                formatRegionDebugConsoleTimestamp(entry.timestampMs)
                             }
-                        } else {
-                            items(state.entries, key = { it.id }) { entry ->
-                                val ts = remember(entry.timestampMs, activeLocaleTags) {
-                                    formatRegionDebugConsoleTimestamp(entry.timestampMs)
+                            when (entry.kind) {
+                                RegionDebugConsoleEntryKind.COMMAND -> {
+                                    val promptLine = buildAnnotatedString {
+                                        withStyle(SpanStyle(color = cs.onSurfaceVariant)) {
+                                            append(ts)
+                                        }
+                                        append(" ")
+                                        withStyle(SpanStyle(color = cs.primary, fontWeight = FontWeight.Medium)) {
+                                            append(">")
+                                        }
+                                        append(" ")
+                                        withStyle(SpanStyle(color = cs.onSurface)) {
+                                            append(entry.text)
+                                        }
+                                    }
+                                    Text(
+                                        text = promptLine,
+                                        style = monoStyle,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = density.microSpacing)
+                                            .testTag("region_debug_console_entry_${entry.id}"),
+                                    )
                                 }
-                                when (entry.kind) {
-                                    RegionDebugConsoleEntryKind.COMMAND -> {
-                                        val promptLine = buildAnnotatedString {
-                                            withStyle(SpanStyle(color = cs.onSurfaceVariant)) {
-                                                append(ts)
-                                            }
-                                            append(" ")
-                                            withStyle(SpanStyle(color = cs.primary, fontWeight = FontWeight.Medium)) {
-                                                append(">")
-                                            }
-                                            append(" ")
-                                            withStyle(SpanStyle(color = cs.onSurface)) {
-                                                append(entry.text)
-                                            }
-                                        }
-                                        Text(
-                                            text = promptLine,
-                                            style = monoStyle,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(top = density.microSpacing)
-                                                .testTag("region_debug_console_entry_${entry.id}"),
-                                        )
-                                    }
 
-                                    RegionDebugConsoleEntryKind.RESPONSE -> {
-                                        Text(
-                                            text = entry.text,
-                                            style = monoStyle,
-                                            color = cs.onSurface,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("region_debug_console_entry_${entry.id}"),
-                                        )
-                                    }
+                                RegionDebugConsoleEntryKind.RESPONSE -> {
+                                    Text(
+                                        text = entry.text,
+                                        style = monoStyle,
+                                        color = cs.onSurface,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("region_debug_console_entry_${entry.id}"),
+                                    )
+                                }
 
-                                    RegionDebugConsoleEntryKind.ERROR -> {
-                                        Text(
-                                            text = entry.text,
-                                            style = monoStyle,
-                                            color = cs.error,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("region_debug_console_entry_${entry.id}"),
-                                        )
-                                    }
+                                RegionDebugConsoleEntryKind.ERROR -> {
+                                    Text(
+                                        text = entry.text,
+                                        style = monoStyle,
+                                        color = cs.error,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("region_debug_console_entry_${entry.id}"),
+                                    )
+                                }
 
-                                    RegionDebugConsoleEntryKind.REGION_DIVIDER -> {
-                                        Column(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(vertical = density.compactSpacing)
-                                                .testTag("region_debug_console_entry_${entry.id}"),
-                                            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                                        ) {
-                                            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-                                            Text(
-                                                text = stringResource(
-                                                    R.string.region_debug_console_region_divider,
-                                                    entry.text,
-                                                ),
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontFamily = look.monoFontFamily,
-                                                ),
-                                                color = cs.onSurfaceVariant,
-                                            )
-                                        }
+                                RegionDebugConsoleEntryKind.REGION_DIVIDER -> {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = density.compactSpacing)
+                                            .testTag("region_debug_console_entry_${entry.id}"),
+                                        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+                                    ) {
+                                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+                                        Text(
+                                            text = stringResource(
+                                                R.string.region_debug_console_region_divider,
+                                                entry.text,
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = look.monoFontFamily,
+                                            ),
+                                            color = cs.onSurfaceVariant,
+                                        )
                                     }
                                 }
                             }
                         }
                     }
+                }
+            }
+
+            if (unifiedScroll) {
+                val clampedMin = clampHeightBoundsToViewport(
+                    availableMaxHeight = windowHeight,
+                    minHeight = 120.dp,
+                ).first
+                transcriptContent(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = clampedMin),
+                )
+            } else {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = true),
+                ) {
+                    transcriptContent(
+                        Modifier
+                            .fillMaxWidth()
+                            .viewportBoundedHeightIn(
+                                availableMaxHeight = maxHeight,
+                                minHeight = 220.dp,
+                            ),
+                    )
                 }
             }
         }
