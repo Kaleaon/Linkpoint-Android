@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -531,7 +532,7 @@ class ShellErgonomicsAndA11yContractTest {
     @Test
     fun shellChromePrimitives_enforcesThemeTokensSemanticsAndScrollability() {
         val primitivesSrc = uiFile("ShellChromePrimitives.kt")
-        val stringsShellXml = File(repoRoot(), "app/src/main/res/values/strings_shell.xml").readText()
+        val stringsShellXml = resolveAppLocaleCatalogFile("src/main/res/values/strings_shell.xml").readText()
 
         val requiredPrimitivesTokens =
             listOf(
@@ -1258,6 +1259,47 @@ class ShellErgonomicsAndA11yContractTest {
         assertTrue(
             "Guarded synthetic label contrast must be >= ${ColorContrast.WCAG_AA_TEXT}",
             ColorContrast.contrastRatio(guarded, syntheticBg) >= ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+
+    @Test
+    fun everyShellRenderingCompactRailHeader_wiresMergedHeaderChromeBudget() {
+        val shellFiles = listOf(
+            "Root.kt",
+            "ClassicAppShells.kt",
+            "CanonicalPackShells.kt",
+            "DesignPackShells.kt",
+        )
+        val shellDeclRegex = Regex("""(?:private|internal)\s+fun\s+(\w+Shell)\s*\(""")
+        val auditedShells = mutableListOf<String>()
+        val missingBudgets = mutableListOf<String>()
+
+        for (fileName in shellFiles) {
+            val src = uiFile(fileName)
+            var match = shellDeclRegex.find(src)
+            while (match != null) {
+                val shellName = match.groupValues[1]
+                val body = sliceFunction(src, match.value)
+                if ("ShellCompactRailHeaderSection(" in body) {
+                    auditedShells += "$fileName:$shellName"
+                    val hasBaseHeader = "baseHeaderHeight =" in body
+                    val hasMinHeader = "minHeaderHeight =" in body
+                    if (!hasBaseHeader || !hasMinHeader) {
+                        missingBudgets += "$fileName:$shellName (baseHeaderHeight=$hasBaseHeader, minHeaderHeight=$hasMinHeader)"
+                    }
+                }
+                match = match.next()
+            }
+        }
+
+        assertTrue(
+            "Expected at least 20 shells rendering ShellCompactRailHeaderSection, found ${auditedShells.size}: $auditedShells",
+            auditedShells.size >= 20,
+        )
+        assertTrue(
+            "Every shell rendering ShellCompactRailHeaderSection must wire baseHeaderHeight and minHeaderHeight:\n" +
+                missingBudgets.joinToString("\n"),
+            missingBudgets.isEmpty(),
         )
     }
 }

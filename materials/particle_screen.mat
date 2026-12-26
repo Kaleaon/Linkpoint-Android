@@ -8,6 +8,8 @@ material {
     depthWrite : false,
     variantFilter : [ shadowReceiver, skinning, vsm, stereo, motionVectors ],
     parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
         { type : float,     name : uUseTexture },
         { type : sampler2d, name : uTexture },
         { type : sampler2d, name : uSceneDepthMap },
@@ -52,6 +54,15 @@ fragment {
             highp float fragViewZ = linearizeSceneDepth(viewportCoord.z);
             float fadeDist = max(materialParams.uSoftFadeDistance, 0.05);
             c.a *= smoothstep(0.0, fadeDist, max(sceneViewZ - fragViewZ, 0.0));
+        }
+        // Screen particles suppress fog color addition and only attenuate by fog transmittance.
+        vec3 fragPos = getWorldPosition();
+        if (fragPos.z > materialParams.uWaterHeight) {
+//!include pbr_aerial_fog.glsl
+            c.rgb *= (1.0 - fogFactor);
+        } else {
+//!include pbr_water_fog.glsl
+            c.rgb *= D;
         }
         // Clamp exposed screen RGB to [0, 1] so hardware screen blending (src + dst * (1 - src))
         // never produces negative (1 - src) factors in floating-point HDR targets.

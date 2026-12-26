@@ -172,26 +172,6 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToLong
 
-/** Second Life local chat transmission range modes (`ChatFromViewer` type byte). */
-enum class LocalChatRange(
-    val chatType: Int,
-    val shortLabel: String,
-    val placeholder: String,
-    @param:StringRes val shortLabelRes: Int,
-    @param:StringRes val placeholderRes: Int,
-) {
-    SAY(chatType = 1, shortLabel = "Say", placeholder = "Say in local chat…", shortLabelRes = R.string.enum_local_chat_range_say_short_label, placeholderRes = R.string.enum_local_chat_range_say_placeholder),
-    SHOUT(chatType = 2, shortLabel = "Shout", placeholder = "Shout in local chat…", shortLabelRes = R.string.enum_local_chat_range_shout_short_label, placeholderRes = R.string.enum_local_chat_range_shout_placeholder),
-    WHISPER(chatType = 0, shortLabel = "Whisper", placeholder = "Whisper in local chat…", shortLabelRes = R.string.enum_local_chat_range_whisper_short_label, placeholderRes = R.string.enum_local_chat_range_whisper_placeholder),
-    ;
-
-    fun next(): LocalChatRange = when (this) {
-        SAY -> SHOUT
-        SHOUT -> WHISPER
-        WHISPER -> SAY
-    }
-}
-
 /**
  * Parses a raw 3D local chat bar string into a simulator-ready message, chat type, and channel.
  * Standard SL `/<int> <text>` sends `<text>` on `<int>` (positive or negative channels).
@@ -2024,7 +2004,10 @@ fun WorldChatBar(
                     .linkpointPoliteStatus(listeningLabel),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointDensity.current.listSpacing,
+                        vertical = LocalLinkpointDensity.current.microSpacing,
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
@@ -2360,7 +2343,10 @@ fun WorldChatBar(
                     Row(
                         modifier = rowModifier
                             .defaultMinSize(minHeight = resolvedTargetSize)
-                            .padding(horizontal = if (isCompact) 0.dp else 4.dp, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                            .padding(
+                                horizontal = if (isCompact) 0.dp else 4.dp,
+                                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                            ),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                     ) {
@@ -2391,6 +2377,7 @@ fun WorldChatBar(
                         Box(
                             modifier = Modifier
                                 .weight(1f)
+                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET)
                                 .retroInputWell(LocalLinkpointLook.current, testTag = "world_chat_input_well")
                                 .linkpointFocusRing(interactionSource = chatInputInteractionSource),
                             contentAlignment = Alignment.CenterStart,
@@ -2709,7 +2696,7 @@ fun WorldChatBar(
                                             host.setLocalChatRange(range.next())
                                         }
                                         .semantics { contentDescription = rangeChannelCd }
-                                        .padding(vertical = 4.dp)
+                                        .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                                         .testTag("world_chat_range_toggle"),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -2819,7 +2806,10 @@ fun WorldChatBar(
                                         fontWeight = FontWeight.SemiBold,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 5.dp),
+                                        modifier = Modifier.padding(
+                                            horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                            vertical = 5.dp,
+                                        ),
                                     )
                                 }
                             }
@@ -3593,7 +3583,10 @@ private fun WorldChatMiniFeed(
                     text = stringResource(R.string.world_world_chat_bar_no_nearby_chat_yet),
                     style = MaterialTheme.typography.bodySmall,
                     color = cs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                    modifier = Modifier.padding(
+                        horizontal = LocalLinkpointDensity.current.screenPadding,
+                        vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                    ),
                 )
             } else {
                 Box(Modifier.fillMaxWidth()) {
@@ -3602,7 +3595,10 @@ private fun WorldChatMiniFeed(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 144.dp)
-                            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                            .padding(
+                                horizontal = LocalLinkpointDensity.current.screenPadding,
+                                vertical = LocalLinkpointDensity.current.compactSpacing,
+                            ),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
                         items(lines, key = { it.id }) { entry ->
@@ -3676,7 +3672,10 @@ private fun WorldChatMiniFeed(
                         testTag = "world_chat_jump_to_bottom_pill",
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                            .padding(
+                                end = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                bottom = LocalLinkpointDensity.current.menuItemVerticalPadding,
+                            ),
                     )
                 }
             }

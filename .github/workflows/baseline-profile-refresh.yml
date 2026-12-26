@@ -73,7 +73,6 @@ jobs:
         with:
           scope: baseline-profile-refresh
           key-version: v3
-          key-suffix: ${{ github.sha }}-${{ github.run_attempt }}
           path: |
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors

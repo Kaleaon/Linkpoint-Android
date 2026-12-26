@@ -229,6 +229,7 @@ internal fun WorldWornHudSheet(
         sheetState = hudSheetState,
         playTransitionSound = true,
         delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("world_worn_hud_sheet"),
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
     ) {

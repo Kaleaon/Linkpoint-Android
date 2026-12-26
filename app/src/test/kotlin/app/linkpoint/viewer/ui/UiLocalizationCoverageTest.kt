@@ -60,6 +60,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.isExplicitSlimExport
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.locale.AppLanguages
+import app.linkpoint.viewer.resolveLocaleCatalogFile
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.CanonicalPalettes
 import app.linkpoint.viewer.theme.CornerProfile
@@ -138,18 +139,13 @@ class UiLocalizationCoverageTest {
             File("app/$relativePath"),
             File("../world/$relativePath"),
             File("world/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
 
     private fun readUtf8(file: File): String = Files.readString(file.toPath())
-
-    private fun resolveLocaleCatalogFile(resDir: File, localeDirName: String, catalogFileName: String): File {
-        val candidate = File(File(resDir, localeDirName), catalogFileName)
-        if (candidate.isFile || !isExplicitSlimExport(resDir)) return candidate
-        val merged = File(File(resDir, localeDirName), "strings.xml")
-        return if (merged.isFile) merged else candidate
-    }
 
     private val exemptExactTokens = setOf(
         "L$", "L$%s", "FPS", "HUD", "GLES", "PBR", "UUID", "SLURL", "MCP", "AO", "RLVa",
@@ -857,7 +853,6 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
@@ -3538,7 +3533,6 @@ class UiLocalizationCoverageTest {
             "viewer/ui/GroupDetailItems.kt" to setOf("locale_root"),
             "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
             "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
-            "viewer/ui/InfoScreens.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
             "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),

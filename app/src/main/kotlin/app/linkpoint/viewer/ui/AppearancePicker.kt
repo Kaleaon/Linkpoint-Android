@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
@@ -405,12 +406,13 @@ fun AppearanceBottomSheet(
                 readOutcome.fold(
                     onSuccess = { raw ->
                         val validation = host.importCustomThemeJson(raw)
-                        if (validation.valid && validation.theme != null) {
-                            draftTheme = validation.theme
+                        val importedTheme = validation.theme
+                        if (validation.valid && importedTheme != null) {
+                            draftTheme = importedTheme
                             persistedRevision++
                             errorMessage = null
                             validationErrors = emptyList()
-                            statusMessage = context.getString(R.string.theme_studio_status_imported, validation.theme.name)
+                            statusMessage = context.getString(R.string.theme_studio_status_imported, importedTheme.name)
                         } else {
                             statusMessage = null
                             errorMessage = null
@@ -445,6 +447,7 @@ fun AppearanceBottomSheet(
         onDismissRequest = requestDismiss,
         sheetState = sheetState,
         paneTitleText = sheetTitle,
+        compactHeightScrollAdaptive = false,
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         canDismiss = !isDirty,
         onDismissBlocked = { showUnsavedChangesDialog = true },
@@ -1307,6 +1310,7 @@ internal fun LiveDesignPreviewCard(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
+    val highContrast = LocalHighContrastEnabled.current
     val previewTypography = remember(activeLayout.key, largeTypeEnabled) {
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
@@ -1317,6 +1321,7 @@ internal fun LiveDesignPreviewCard(
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
@@ -1614,7 +1619,7 @@ internal fun LiveDesignPreviewCard(
                                                                 crtPausedByPowerPolicy ->
                                                                     R.string.settings_appearance_badge_crt_paused
 
-                                                                crtEffectsEnabled ->
+                                                                effectiveCrtEnabled ->
                                                                     R.string.settings_appearance_badge_crt_on
 
                                                                 else -> R.string.settings_appearance_badge_crt_off
@@ -1622,7 +1627,7 @@ internal fun LiveDesignPreviewCard(
                                                         ),
                                                         accent = when {
                                                             crtPausedByPowerPolicy -> lp.warn
-                                                            crtEffectsEnabled -> lp.ok
+                                                            effectiveCrtEnabled -> lp.ok
                                                             else -> cs.onSurfaceVariant
                                                         },
                                                     )
@@ -1708,7 +1713,7 @@ internal fun LiveDesignPreviewCard(
                                     }
                                 }
                             }
-                            if (isPipBoy && crtEffectsEnabled) {
+                            if (isPipBoy && effectiveCrtEnabled) {
                                 CrtScanlineOverlay(
                                     enabled = true,
                                     modifier = Modifier.matchParentSize(),
@@ -3100,23 +3105,23 @@ internal fun LayoutWireframePreview(
 
             NavChrome.SKEUOMORPH -> {
                 // Tactile rounded top header + rounded content surface + filled segmented bottom dock
-                drawRoundRect(
-                    color = muted.copy(alpha = 0.7f),
-                    topLeft = Offset(3f, 2.5f),
-                    size = Size(w - 6f, 5f),
-                    cornerRadius = CornerRadius(4f, 4f),
+                val skeuoChromeBars = listOf(
+                    Triple(muted.copy(alpha = 0.7f), Offset(3f, 2.5f), Size(w - 6f, 5f)),
+                    Triple(muted.copy(alpha = 0.55f), Offset(3f, h - 7.5f), Size(w - 6f, 5.5f)),
                 )
+                for ((barColor, topLeft, barSize) in skeuoChromeBars) {
+                    drawRoundRect(
+                        color = barColor,
+                        topLeft = topLeft,
+                        size = barSize,
+                        cornerRadius = CornerRadius(4f, 4f),
+                    )
+                }
                 drawRoundRect(
                     color = surface,
                     topLeft = Offset(3f, 9.5f),
                     size = Size(w - 6f, (h - 19f).coerceAtLeast(0f)),
                     cornerRadius = CornerRadius(5f, 5f),
-                )
-                drawRoundRect(
-                    color = muted.copy(alpha = 0.55f),
-                    topLeft = Offset(3f, h - 7.5f),
-                    size = Size(w - 6f, 5.5f),
-                    cornerRadius = CornerRadius(4f, 4f),
                 )
                 val segGap = 1.5f
                 val segW = ((w - 9f - segGap * 2f) / 3f).coerceAtLeast(0f)

@@ -1683,15 +1683,27 @@ internal fun resolveRadialPieSliceColors(
     ),
 ): RadialPieSliceColors {
     val surfaceTreatment = look.surfaceTreatment
-    val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
-    val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+    // Callers may pass pre-resolved high-contrast tokens without repeating the
+    // flag; the tokens carry it so contrast floors cannot silently drop.
+    val effectiveHighContrast = highContrast || stateTokens.highContrast
+    val textFloor = if (effectiveHighContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+    val chromeFloor = if (effectiveHighContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
     if (surfaceTreatment == SurfaceTreatment.GLOSS) {
         val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extra)
-        val activeFill = resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled)
-        val inactiveFill = resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled)
-        val disabledFill = resolveFrutigerAeroGlossBase(
-            stateTokens.hudDisabledContainerColor,
-            glassEnabled,
+        val activeFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled),
+            effectiveHighContrast,
+        )
+        val inactiveFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled),
+            effectiveHighContrast,
+        )
+        val disabledFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(
+                stateTokens.hudDisabledContainerColor,
+                glassEnabled,
+            ),
+            effectiveHighContrast,
         )
         return RadialPieSliceColors(
             activeFill = activeFill,
@@ -1714,7 +1726,17 @@ internal fun resolveRadialPieSliceColors(
             ),
             disabledFill = disabledFill,
             disabledStroke = stateTokens.hudDisabledBorderColor,
-            disabledText = stateTokens.hudDisabledContentColor,
+            disabledText = if (effectiveHighContrast) {
+                ColorContrast.bestOnGlossedColor(
+                    base = disabledFill,
+                    highlight = aeroColors.highlight,
+                    preferred = stateTokens.hudDisabledContentColor,
+                    alternate = colorScheme.onSurface,
+                    minRatio = textFloor,
+                )
+            } else {
+                stateTokens.hudDisabledContentColor
+            },
         )
     }
     if (isPipBoyRadialPieLook(look)) {
@@ -1727,11 +1749,11 @@ internal fun resolveRadialPieSliceColors(
         val activeFill = colorScheme.primaryContainer
         val sliceBackdrops = listOf(
             inactiveFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(inactiveFill, Color.Black),
-            ColorContrast.compositeOver(inactiveFill, Color.White),
+            ColorContrast.compositeOver(inactiveFill, ColorContrast.BLACK),
+            ColorContrast.compositeOver(inactiveFill, ColorContrast.WHITE),
             activeFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(activeFill, Color.Black),
-            ColorContrast.compositeOver(activeFill, Color.White),
+            ColorContrast.compositeOver(activeFill, ColorContrast.BLACK),
+            ColorContrast.compositeOver(activeFill, ColorContrast.WHITE),
         )
         val activeStroke = ColorContrast.ensureMinContrastAgainstAll(
             fg = pipBoyTokens.outgoingLiveRowBorder,
@@ -1828,4 +1850,28 @@ internal fun resolveRadialPieSliceColors(
         disabledStroke = stateTokens.hudDisabledBorderColor,
         disabledText = stateTokens.hudDisabledContentColor,
     )
+}
+
+/**
+ * In high contrast, a mid-luminance gloss fill cannot reach a 7:1 text ratio
+ * with any foreground (black needs fill luminance >= 0.30, white <= 0.10).
+ * Shift the fill away from whichever endpoint (black/white) already contrasts
+ * better, by the smallest blend that makes 7:1 reachable. No-op otherwise.
+ */
+private fun highContrastGlossFill(fill: Color, highContrast: Boolean): Color {
+    if (!highContrast) return fill
+    val opaque = fill.copy(alpha = 1f)
+    val whiteRatio = ColorContrast.contrastRatio(ColorContrast.WHITE, opaque)
+    val blackRatio = ColorContrast.contrastRatio(ColorContrast.BLACK, opaque)
+    if (maxOf(whiteRatio, blackRatio) >= 7.0) return fill
+    val endpoint = if (whiteRatio >= blackRatio) ColorContrast.WHITE else ColorContrast.BLACK
+    val away = if (endpoint == ColorContrast.WHITE) ColorContrast.BLACK else ColorContrast.WHITE
+    var lo = 0f
+    var hi = 1f
+    repeat(24) {
+        val mid = (lo + hi) / 2f
+        val candidate = ColorContrast.blend(opaque, away, mid)
+        if (ColorContrast.contrastRatio(endpoint, candidate) >= 7.0) hi = mid else lo = mid
+    }
+    return ColorContrast.blend(opaque, away, hi).copy(alpha = fill.alpha)
 }

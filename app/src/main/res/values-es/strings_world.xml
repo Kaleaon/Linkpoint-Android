@@ -470,7 +470,7 @@
     <string name="hud_layout_padding_top_label">Relleno superior</string>
     <string name="hud_layout_panel_subtitle">Escala %1$d%% · Relleno H %2$d%% · Sup %3$d%% · Inf %4$d%%</string>
     <string name="hud_layout_panel_summary">Cambia el tamaño global de los HUD puestos y ajusta el relleno de los bordes de la vista para que las superposiciones no queden cubiertas por muescas, biseles curvos ni controles inferiores.</string>
-    <string name="hud_layout_preview_cd">Vista previa del diseño de superposición HUD (%1$s, %2$d/6 visibles) con escala %3$d%% y relleno horizontal %4$d%%, superior %5$d%% e inferior %6$d%%</string>
+    <string name="hud_layout_preview_cd">Vista previa del diseño de superposición HUD (%1$s, %2$d/%7$d visibles) con escala %3$d%% y relleno horizontal %4$d%%, superior %5$d%% e inferior %6$d%%</string>
     <string name="hud_layout_reset_button">Restablecer todas las escalas, rellenos y posiciones</string>
     <string name="hud_layout_reset_undo">Escalas, rellenos y posiciones verticales y horizontales del HUD restablecidos a valores predeterminados</string>
     <string name="hud_layout_section_title">Superposiciones HUD y relleno</string>
@@ -2580,6 +2580,7 @@
     <string name="world_command_palette_category_routines">Rutinas</string>
     <string name="world_command_palette_category_settings">Ajustes</string>
     <string name="world_command_palette_category_social">Social</string>
+    <string name="world_command_palette_chip_cd">Abrir paleta de comandos</string>
     <string name="world_command_palette_chip_label">Comandos</string>
     <string name="world_command_palette_clear_cd">Borrar búsqueda</string>
     <string name="world_command_palette_confirm_title">Confirmación requerida: %1$s</string>

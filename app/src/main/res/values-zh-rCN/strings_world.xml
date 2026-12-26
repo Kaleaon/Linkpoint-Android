@@ -468,7 +468,7 @@
     <string name="hud_layout_padding_top_label">顶部边距</string>
     <string name="hud_layout_panel_subtitle">缩放 %1$d%% · 边距 水平 %2$d%% · 顶部 %3$d%% · 底部 %4$d%%</string>
     <string name="hud_layout_panel_summary">全局调整已穿戴 HUD 的大小，并设置视口边缘内边距，避免叠加层被刘海、曲面边框和底部控件遮挡。</string>
-    <string name="hud_layout_preview_cd">%1$s HUD 叠加层布局预览（可见 %2$d/6），缩放 %3$d%%，水平边距 %4$d%%，顶部边距 %5$d%%，底部边距 %6$d%%</string>
+    <string name="hud_layout_preview_cd">%1$s HUD 叠加层布局预览（可见 %2$d/%7$d），缩放 %3$d%%，水平边距 %4$d%%，顶部边距 %5$d%%，底部边距 %6$d%%</string>
     <string name="hud_layout_reset_button">重置所有缩放、边距和位置</string>
     <string name="hud_layout_reset_undo">已将所有 HUD 缩放、边距以及竖屏和横屏位置重置为默认值</string>
     <string name="hud_layout_section_title">HUD 叠加层与边距</string>
@@ -756,7 +756,7 @@
     <string name="roleplay_persona_switch_done">已切换至角色 %1$s</string>
     <string name="roleplay_persona_switch_partial">已切换至 %1$s，但有警告：%2$s</string>
     <string name="roleplay_persona_titler_channel_label">称号器频道</string>
-    <string name="roleplay_persona_titler_command_hint">例如 title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">例如 title 船长莉拉</string>
     <string name="roleplay_persona_titler_command_label">称号器命令</string>
     <string name="roleplay_strip_toggle_cd">切换角色扮演工具栏</string>
     <string name="sketchpad_brush_size_label">画笔大小</string>
@@ -2384,6 +2384,7 @@
     <string name="world_command_palette_category_routines">快捷流程</string>
     <string name="world_command_palette_category_settings">设置</string>
     <string name="world_command_palette_category_social">社交</string>
+    <string name="world_command_palette_chip_cd">打开命令面板</string>
     <string name="world_command_palette_chip_label">命令</string>
     <string name="world_command_palette_clear_cd">清除搜索</string>
     <string name="world_command_palette_confirm_title">需要确认：%1$s</string>
