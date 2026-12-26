@@ -997,6 +997,9 @@ class WorldRenderer(
             monoRefractionTargetValid = false
             leftRefractionTargetValid = false
             rightRefractionTargetValid = false
+            sceneDepthTargetValid = false
+            sceneDepthLastPose = null
+            sceneDepthFramesSinceRedraw = 0
         }
         refractionPass.setGuardBandEnabled(enabled)
         sceneDepthPass.setGuardBandEnabled(enabled)
@@ -1202,6 +1205,10 @@ class WorldRenderer(
     internal var monoRefractionLastPose: CameraPose? = null
     internal var monoRefractionFramesSinceRedraw: Int = 0
     internal var monoRefractionLastWaterBoundsCount: Int = -1
+    internal var sceneDepthTargetValid: Boolean = false
+    internal var sceneDepthWasActive: Boolean = false
+    internal var sceneDepthLastPose: CameraPose? = null
+    internal var sceneDepthFramesSinceRedraw: Int = 0
     internal var leftRefractionTargetValid: Boolean = false
     internal var leftRefractionWasActive: Boolean = false
     internal var leftRefractionLastPose: CameraPose? = null
