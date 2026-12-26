@@ -1089,7 +1089,7 @@ private fun SkinSwitchIndicatorContent(
                     .size(width = 42.dp, height = 22.dp)
                     .clip(resolved.controlTrackShape)
                     .background(trackBg)
-                    .border(1.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
+                    .border(resolved.controlBorderWidth, if (checked) resolved.controlTrackOn else resolved.controlBorder, resolved.controlTrackShape)
                     .padding(2.dp)
                     .testTag("skin_switch_compact"),
             ) {
@@ -2442,7 +2442,7 @@ private fun SkinCheckboxIndicatorContent(
                     .size(18.dp)
                     .clip(boxShape)
                     .background(if (checked) resolved.controlTrackOn else Color.Transparent)
-                    .border(1.25.dp, if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
+                    .border(resolved.controlBorderWidth.coerceAtLeast(1.25.dp), if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
                     .testTag("skin_checkbox_compact"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -2984,11 +2984,7 @@ private fun SkinRadioIndicatorContent(
                     .alpha(disabledAlpha)
                     .size(18.dp)
                     .clip(ringShape)
-                    .border(
-                        width = if (selected) 1.75.dp else 1.25.dp,
-                        color = if (selected) resolved.controlTrackOn else resolved.controlBorder,
-                        shape = ringShape,
-                    )
+                    .border(resolved.controlBorderWidth.coerceAtLeast(if (selected) 1.75.dp else 1.25.dp), if (selected) resolved.controlTrackOn else resolved.controlBorder, ringShape)
                     .testTag("skin_radio_compact"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -3409,7 +3405,8 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = resolved.controlThumbShape)
                                     .clip(resolved.controlThumbShape)
                                     .background(resolved.controlTrackOn)
-                                    .border(1.25.dp, resolved.controlThumbOn, resolved.controlThumbShape),
+                                    .border(resolved.controlBorderWidth.coerceAtLeast(1.25.dp), resolved.controlThumbOn, resolved.controlThumbShape)
+                                    .testTag("skin_slider_thumb_compact"),
                             )
                         }
 

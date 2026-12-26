@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -42,6 +43,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -51,6 +53,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CheckboxControlStyle
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -159,6 +162,7 @@ class SkinControlProfileComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag(tag).assertExists()
         }
         val _ = composeRule.onNodeWithTag("skin_slider_thumb_orbital", useUnmergedTree = true).assertExists()
+        val _ = composeRule.onNodeWithTag("skin_slider_thumb_compact", useUnmergedTree = true).assertExists()
 
         // MAC_AQUA uses AQUA_GEL indicators; FRUTIGER_AERO uses AERO_GLOSS; LIQUID_GLASS uses FROSTED_GLASS.
         val aquaGlassTags = listOf(
@@ -1871,6 +1875,157 @@ class SkinControlProfileComposeRobolectricTest {
                 "Expected $thumbTag to move left in RTL as value increases from 0.5f (${centers[1]}) to 1f (${centers[2]})",
                 centers[2] < centers[1],
             )
+        }
+    }
+
+    @Test
+    fun compactDockControlsHonorHighContrastAndCustomControlBorderWidth() {
+        val customBorderPack = LayoutPacks.COMPACT.copy(key = "compact_custom_border", borderWidth = 3.dp)
+        var activePack by mutableStateOf(LayoutPacks.COMPACT)
+        var activeHighContrast by mutableStateOf(false)
+        var activeChecked by mutableStateOf(true)
+        var capturedBorderWidth by mutableStateOf(0.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+                highContrastOverride = activeHighContrast,
+            ) {
+                capturedBorderWidth = LocalLinkpointLook.current.controlBorderWidth
+                Column {
+                    SkinSwitchIndicator(checked = activeChecked, enabled = true)
+                    SkinCheckboxIndicator(checked = activeChecked, enabled = true)
+                    SkinRadioIndicator(selected = activeChecked, enabled = true)
+                    SkinSlider(value = 0.5f, onValueChange = {})
+                }
+            }
+        }
+
+        data class CompactBorderCase(
+            val label: String,
+            val pack: LayoutPack,
+            val highContrast: Boolean,
+            val checked: Boolean,
+            val expectedControlBorderWidth: Dp,
+            val expectedSwitchBorder: Dp,
+            val expectedCheckboxBorder: Dp,
+            val expectedRadioBorder: Dp,
+            val expectedSliderThumbBorder: Dp,
+        )
+
+        val cases = listOf(
+            CompactBorderCase(
+                label = "default-checked",
+                pack = LayoutPacks.COMPACT,
+                highContrast = false,
+                checked = true,
+                expectedControlBorderWidth = 1.dp,
+                expectedSwitchBorder = 1.dp,
+                expectedCheckboxBorder = 1.25.dp,
+                expectedRadioBorder = 1.75.dp,
+                expectedSliderThumbBorder = 1.25.dp,
+            ),
+            CompactBorderCase(
+                label = "default-unchecked",
+                pack = LayoutPacks.COMPACT,
+                highContrast = false,
+                checked = false,
+                expectedControlBorderWidth = 1.dp,
+                expectedSwitchBorder = 1.dp,
+                expectedCheckboxBorder = 1.25.dp,
+                expectedRadioBorder = 1.25.dp,
+                expectedSliderThumbBorder = 1.25.dp,
+            ),
+            CompactBorderCase(
+                label = "high-contrast-checked",
+                pack = LayoutPacks.COMPACT,
+                highContrast = true,
+                checked = true,
+                expectedControlBorderWidth = 2.dp,
+                expectedSwitchBorder = 2.dp,
+                expectedCheckboxBorder = 2.dp,
+                expectedRadioBorder = 2.dp,
+                expectedSliderThumbBorder = 2.dp,
+            ),
+            CompactBorderCase(
+                label = "high-contrast-unchecked",
+                pack = LayoutPacks.COMPACT,
+                highContrast = true,
+                checked = false,
+                expectedControlBorderWidth = 2.dp,
+                expectedSwitchBorder = 2.dp,
+                expectedCheckboxBorder = 2.dp,
+                expectedRadioBorder = 2.dp,
+                expectedSliderThumbBorder = 2.dp,
+            ),
+            CompactBorderCase(
+                label = "custom-3dp-checked",
+                pack = customBorderPack,
+                highContrast = false,
+                checked = true,
+                expectedControlBorderWidth = 3.dp,
+                expectedSwitchBorder = 3.dp,
+                expectedCheckboxBorder = 3.dp,
+                expectedRadioBorder = 3.dp,
+                expectedSliderThumbBorder = 3.dp,
+            ),
+            CompactBorderCase(
+                label = "custom-3dp-unchecked",
+                pack = customBorderPack,
+                highContrast = false,
+                checked = false,
+                expectedControlBorderWidth = 3.dp,
+                expectedSwitchBorder = 3.dp,
+                expectedCheckboxBorder = 3.dp,
+                expectedRadioBorder = 3.dp,
+                expectedSliderThumbBorder = 3.dp,
+            ),
+        )
+
+        for (case in cases) {
+            composeRule.runOnUiThread {
+                activePack = case.pack
+                activeHighContrast = case.highContrast
+                activeChecked = case.checked
+            }
+            composeRule.waitForIdle()
+
+            assertEquals("${case.label}: controlBorderWidth", case.expectedControlBorderWidth, capturedBorderWidth)
+
+            val expectedByTag = listOf(
+                "skin_switch_compact" to case.expectedSwitchBorder,
+                "skin_checkbox_compact" to case.expectedCheckboxBorder,
+                "skin_radio_compact" to case.expectedRadioBorder,
+                "skin_slider_thumb_compact" to case.expectedSliderThumbBorder,
+            )
+            for ((tag, expectedBorder) in expectedByTag) {
+                val node = composeRule.onNodeWithTag(tag, useUnmergedTree = true).assertExists()
+                val bounds = node.getBoundsInRoot()
+                assertTrue("${case.label}: expected positive width for $tag", (bounds.right - bounds.left) > 0.dp)
+                assertTrue("${case.label}: expected positive height for $tag", (bounds.bottom - bounds.top) > 0.dp)
+                val borderWidths = extractNodeBorderWidths(node.fetchSemanticsNode().layoutInfo)
+                assertTrue(
+                    "${case.label}: expected $tag to have border width $expectedBorder, found $borderWidths",
+                    expectedBorder in borderWidths,
+                )
+            }
+        }
+    }
+
+    private fun extractNodeBorderWidths(layoutInfo: LayoutInfo): List<Dp> = layoutInfo.getModifierInfo().mapNotNull { info ->
+        val modifier = info.modifier
+        if (!modifier.javaClass.name.contains("BorderModifier")) return@mapNotNull null
+        val widthField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("width") }.getOrNull() }
+            .firstOrNull()
+        widthField?.let { field ->
+            field.isAccessible = true
+            when (val value = field.get(modifier)) {
+                is Dp -> value
+                is Float -> value.dp
+                else -> null
+            }
         }
     }
 }
