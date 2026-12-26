@@ -74,6 +74,14 @@ internal fun ColumnScope.InventoryContentListSection(
     libraryPath: List<UUID>,
     onPathChange: (List<UUID>) -> Unit,
     onLibraryPathChange: (List<UUID>) -> Unit,
+    onNavigateToLocation: (InventoryNavigationLocation) -> Unit = { target ->
+        host.inventoryNavigation.navigateToLocation(target)
+        when (target.tab) {
+            InventoryTab.LIBRARY -> onLibraryPathChange(target.path)
+            InventoryTab.ALL -> onPathChange(target.path)
+            else -> Unit
+        }
+    },
     filterQuery: String,
     onFilterQueryChange: (String) -> Unit,
     nowEpochSec: Long,
@@ -285,10 +293,9 @@ internal fun ColumnScope.InventoryContentListSection(
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
                                 val targetPath = inv.navigationPathTo(f.id)
-                                host.inventoryNavigation.navigateToLocation(
+                                onNavigateToLocation(
                                     InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
                                 )
-                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
@@ -368,10 +375,9 @@ internal fun ColumnScope.InventoryContentListSection(
                                 }
                             } else if (filterState.tab != InventoryTab.ALL) {
                                 val targetPath = inv.navigationPathTo(f.id)
-                                host.inventoryNavigation.navigateToLocation(
+                                onNavigateToLocation(
                                     InventoryNavigationLocation(tab = InventoryTab.ALL, path = targetPath),
                                 )
-                                onPathChange(targetPath)
                                 clearSearchAndFilters()
                             } else if (visible.isGlobalSearch) {
                                 onPathChange(inv.navigationPathTo(f.id))
