@@ -99,7 +99,7 @@ media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackend.kt 26
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/AppAudioFocusCoordinator.kt 2317
 media-audio/src/main/kotlin/app/linkpoint/viewer/audio/LocalUiSounds.kt 2779
 viewer-data/src/main/kotlin/app/linkpoint/viewer/data/OfflineOutboxStore.kt 2297
-viewer-data/src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt 4859
+viewer-data/src/main/kotlin/app/linkpoint/viewer/data/Prefs.kt 4864
 viewer-host/src/main/kotlin/app/linkpoint/viewer/BackgroundNotificationManager.kt 3586
 viewer-host/src/main/kotlin/app/linkpoint/viewer/McpSessionBridgeImpl.kt 2706
 viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt 21012
