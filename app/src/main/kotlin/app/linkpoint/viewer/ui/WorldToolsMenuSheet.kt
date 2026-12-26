@@ -348,6 +348,13 @@ internal fun WorldToolsMenuSheetContent(
             val gridColumns = resolveWorldToolsGridColumns(maxWidth, fontScale)
             val cameraPhotoChips = listOf(
                 WorldToolChipSpec(
+                    label = stringResource(R.string.world_tools_terrain_sculpt),
+                    icon = LinkpointIcons.World.BuildTools,
+                    selected = activeTool == ActiveWorldTool.TERRAIN_SCULPT,
+                    onClick = { onSelectTool(ActiveWorldTool.TERRAIN_SCULPT) },
+                    modifier = Modifier.testTag("world_terrain_sculpt_chip"),
+                ),
+                WorldToolChipSpec(
                     label = stringResource(R.string.world_tools_photo),
                     icon = Icons.Filled.CameraAlt,
                     selected = false,
