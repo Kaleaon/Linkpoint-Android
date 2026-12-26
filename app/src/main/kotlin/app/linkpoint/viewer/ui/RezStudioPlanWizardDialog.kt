@@ -200,6 +200,7 @@ internal fun RezStudioPlanWizardDialog(
     val sceneRevision by rezSession.scene.structuralRevision.collectAsStateWithLifecycle()
     val activeGroupId by rezSession.activeGroupId.collectAsStateWithLifecycle()
     val groups by rezSession.groups.collectAsStateWithLifecycle()
+    val capabilities by rezSession.capabilities.collectAsStateWithLifecycle()
 
     val resolvedInitialProject = remember(initialProject, initialPlan) {
         initialProject ?: initialPlan?.toPrimforgeProject()
@@ -242,6 +243,7 @@ internal fun RezStudioPlanWizardDialog(
         parcel,
         activeGroupId,
         groups,
+        capabilities,
         rlvaAllowsRez,
         targetParcelBudget,
     ) {
@@ -256,6 +258,9 @@ internal fun RezStudioPlanWizardDialog(
                 project = project,
                 requiredNewPrims = reconcilePreview?.primsToRezCount ?: project.prims.size,
                 targetParcelBudget = targetParcelBudget,
+                hasModifyMaterialParamsCapability = rezSession.hasModifyMaterialParamsCapability,
+                hasRenderMaterialsCapability = rezSession.hasRenderMaterialsCapability,
+                hasObjectMediaCapability = rezSession.hasObjectMediaCapability,
             )
         }
     }
