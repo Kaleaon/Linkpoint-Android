@@ -253,13 +253,32 @@ class WindowFocusMovementComposeRobolectricTest {
         assertFalse(shouldDispatchWorldInput(isWorldResumed = false, isWindowFocused = false))
 
         // Under translucent overlay or multi-resume split-screen focus loss, lifecycle stays RESUMED
-        // so viewport rendering stays active even though world input dispatch is gated off.
+        // or moves to STARTED (paused, still visible) so viewport rendering stays active even though
+        // world input dispatch is gated off.
         assertTrue(
             "3D viewport must continue rendering while RESUMED even when window focus is lost",
             PictureInPicturePolicy.shouldRenderWorldViewport(
                 isActive = true,
                 isResumed = true,
                 isStarted = true,
+                isInPictureInPictureMode = false,
+            ),
+        )
+        assertTrue(
+            "3D viewport must continue rendering while STARTED (paused, still visible) outside PiP",
+            PictureInPicturePolicy.shouldRenderWorldViewport(
+                isActive = true,
+                isResumed = false,
+                isStarted = true,
+                isInPictureInPictureMode = false,
+            ),
+        )
+        assertFalse(
+            "3D viewport must stop rendering once the activity reaches STOPPED",
+            PictureInPicturePolicy.shouldRenderWorldViewport(
+                isActive = true,
+                isResumed = false,
+                isStarted = false,
                 isInPictureInPictureMode = false,
             ),
         )

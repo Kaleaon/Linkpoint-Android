@@ -7,3 +7,7 @@
         { type : float,  name : uWaterFogDensity },
         { type : float,  name : uWaterFogKS },
         { type : float,  name : uWaterHeight },
+        // Tier-gated procedural underwater caustics (0 extra samplers, skipped when strength <= 0.001).
+        { type : float,  name : uUnderwaterCausticsStrength, default : 0.0 },
+        { type : float,  name : uUnderwaterCausticsTime, default : 0.0 },
+        { type : float3, name : uUnderwaterCausticsColor },

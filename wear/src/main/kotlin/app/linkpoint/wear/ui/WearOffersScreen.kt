@@ -1,5 +1,6 @@
 package app.linkpoint.wear.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -23,7 +24,6 @@ import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.material3.AlertDialog
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
-import androidx.wear.compose.material3.CompactButton
 import androidx.wear.compose.material3.ListHeader
 import androidx.wear.compose.material3.Text
 import androidx.wear.compose.material3.TitleCard
@@ -171,7 +171,7 @@ internal fun WearOffersScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    CompactButton(
+                    WearAudioCompactButton(
                         onClick = {
                             if (offer.requiresAcceptConfirmation) {
                                 pendingConfirmOfferId = offer.id
@@ -200,7 +200,7 @@ internal fun WearOffersScreen(
                             .weight(1f)
                             .testTag("${WearCompanionTestTags.OFFER_ACCEPT_PREFIX}${offer.id}"),
                     )
-                    CompactButton(
+                    WearAudioCompactButton(
                         onClick = {
                             onRespondToOffer(
                                 WearCommand.RespondToOffer(
@@ -230,7 +230,7 @@ internal fun WearOffersScreen(
         }
 
         item {
-            CompactButton(
+            WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 label = {
@@ -248,6 +248,9 @@ internal fun WearOffersScreen(
     }
 
     val offer = confirmOffer
+    BackHandler(enabled = offer != null) {
+        pendingConfirmOfferId = null
+    }
     AlertDialog(
         visible = offer != null,
         onDismissRequest = { pendingConfirmOfferId = null },
@@ -288,7 +291,7 @@ internal fun WearOffersScreen(
     ) {
         if (offer != null) {
             item {
-                CompactButton(
+                WearAudioCompactButton(
                     onClick = {
                         pendingConfirmOfferId = null
                         onRespondToOffer(
@@ -316,7 +319,7 @@ internal fun WearOffersScreen(
                 )
             }
             item {
-                CompactButton(
+                WearAudioCompactButton(
                     onClick = { pendingConfirmOfferId = null },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {

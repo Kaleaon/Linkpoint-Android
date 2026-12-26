@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -45,6 +46,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -97,9 +99,20 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.resolveThemedCardContentPadding
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 import java.util.UUID
+
+/**
+ * Parses a string-stored identity id, treating the nil UUID as no identity.
+ * A bare [UUID.fromString] null check lets the nil UUID through: as a contact-set
+ * member it sits invisibly in the selected set (no friend row can deselect it)
+ * and is saved back on every edit, and as a paused-thread id it can resolve to
+ * a nil-id friend/group name. Partial-zero UUIDs are real ids and are kept.
+ */
+internal fun storedIdentityUuid(raw: String): UUID? = runCatching { UUID.fromString(raw.trim()) }.getOrNull()
+    ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
 
 /**
  * Pure-JVM contrast-safe color resolver for a [ContactSet] ARGB swatch on [surface].
@@ -810,12 +823,25 @@ internal fun ContactSetsManagerContent(
                         modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.cardPadding),
                     )
                 } else {
+                    val look = LocalLinkpointLook.current
+                    val layoutDirection = LocalLayoutDirection.current
+                    val rowHorizontalPadding = if (
+                        resolveThemedCardContentPadding(look, null).calculateStartPadding(layoutDirection) == 0.dp
+                    ) {
+                        0.dp
+                    } else {
+                        look.densityTokens.controlHorizontalPadding
+                    }
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .weight(1f, fill = false)
-                            .heightIn(max = 360.dp),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                            .adaptiveSheetListHeight(
+                                columnScope = this,
+                                phoneMaxHeight = 360.dp,
+                                useWeightOnBottomSheet = true,
+                            )
+                            .testTag("contact_sets_manager_list"),
+                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
                     ) {
                         items(sets, key = { it.id }) { set ->
                             val swatch = Color(set.colorArgb)
@@ -826,6 +852,7 @@ internal fun ContactSetsManagerContent(
                                 contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem owns its internal row padding
                             ) {
                                 SafeListItem(
+                                    horizontalPadding = rowHorizontalPadding,
                                     leadingContent = {
                                         Box(
                                             modifier = Modifier
@@ -1073,7 +1100,7 @@ internal fun ContactSetsManagerContent(
                 val targetSet = sets.firstOrNull { it.id == currentMode.set.id } ?: currentMode.set
                 var selectedIds by remember(targetSet.id) {
                     mutableStateOf(
-                        targetSet.memberIds.mapNotNull { runCatching { UUID.fromString(it) }.getOrNull() }.toSet(),
+                        targetSet.memberIds.mapNotNull(::storedIdentityUuid).toSet(),
                     )
                 }
                 Row(
@@ -1148,7 +1175,7 @@ internal fun ContactSetsManagerContent(
                                     ) { next ->
                                         selectedIds = if (next) selectedIds + friend.id else selectedIds - friend.id
                                     }
-                                    .testTag("contact_set_member_toggle_${friend.id}"),
+                                    .testTagForPersonId("contact_set_member_toggle", friend.id),
                             )
                         }
                     }
@@ -1735,59 +1762,68 @@ internal fun TeleportRallyDetailContent(
             }
         }
 
-        if (rally.hostRegionName.isNotBlank()) {
-            Text(
-                text = stringResource(R.string.social_rally_sheet_region_label, rally.hostRegionName),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-        if (rally.inviteMessage.isNotBlank()) {
-            Text(
-                text = stringResource(R.string.social_rally_sheet_message_label, rally.inviteMessage),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(spacing),
-            verticalArrangement = Arrangement.spacedBy(spacing),
-        ) {
-            ThemedHudChip(
-                label = stringResource(R.string.social_rally_action_resend),
-                icon = LinkpointIcons.Action.Refresh,
-                enabled = isConnected && pendingIds.isNotEmpty(),
-                onClick = onResendPending,
-                modifier = Modifier.testTag("teleport_rally_sheet_resend_btn"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.social_rally_action_conference),
-                icon = LinkpointIcons.Avatar.NearbyGroup,
-                enabled = canConference,
-                onClick = onStartConference,
-                modifier = Modifier.testTag("teleport_rally_sheet_conference_btn"),
-            )
-            ThemedHudChip(
-                label = stringResource(R.string.social_rally_action_dismiss),
-                icon = LinkpointIcons.Action.Close,
-                onClick = onDismissRally,
-                modifier = Modifier.testTag("teleport_rally_sheet_dismiss_btn"),
-            )
-        }
-
-        ThemedHorizontalDivider()
-
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .weight(1f, fill = false)
-                .heightIn(min = 72.dp, max = 360.dp)
+                .adaptiveSheetListHeight(
+                    columnScope = this,
+                    phoneMaxHeight = 360.dp,
+                    phoneMinHeight = 72.dp,
+                    useWeightOnBottomSheet = true,
+                )
                 .testTag("teleport_rally_member_list"),
             verticalArrangement = Arrangement.spacedBy(spacing),
         ) {
+            if (rally.hostRegionName.isNotBlank()) {
+                item(key = "rally_region_label") {
+                    Text(
+                        text = stringResource(R.string.social_rally_sheet_region_label, rally.hostRegionName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                }
+            }
+            if (rally.inviteMessage.isNotBlank()) {
+                item(key = "rally_invite_message") {
+                    Text(
+                        text = stringResource(R.string.social_rally_sheet_message_label, rally.inviteMessage),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            item(key = "rally_action_bar") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(spacing),
+                    verticalArrangement = Arrangement.spacedBy(spacing),
+                ) {
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_rally_action_resend),
+                        icon = LinkpointIcons.Action.Refresh,
+                        enabled = isConnected && pendingIds.isNotEmpty(),
+                        onClick = onResendPending,
+                        modifier = Modifier.testTag("teleport_rally_sheet_resend_btn"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_rally_action_conference),
+                        icon = LinkpointIcons.Avatar.NearbyGroup,
+                        enabled = canConference,
+                        onClick = onStartConference,
+                        modifier = Modifier.testTag("teleport_rally_sheet_conference_btn"),
+                    )
+                    ThemedHudChip(
+                        label = stringResource(R.string.social_rally_action_dismiss),
+                        icon = LinkpointIcons.Action.Close,
+                        onClick = onDismissRally,
+                        modifier = Modifier.testTag("teleport_rally_sheet_dismiss_btn"),
+                    )
+                }
+            }
+            item(key = "rally_header_divider") {
+                ThemedHorizontalDivider()
+            }
             groupedSections.forEach { (status, members) ->
                 item(key = "header_${status.name}") {
                     Text(
@@ -1805,7 +1841,7 @@ internal fun TeleportRallyDetailContent(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(vertical = 4.dp)
-                            .testTag("teleport_rally_member_${member.agentId}"),
+                            .testTagForPersonId("teleport_rally_member", member.agentId),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(spacing),
                     ) {

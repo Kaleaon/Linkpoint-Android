@@ -211,6 +211,42 @@
     <string name="bom_layer_sketch_bom">绘制 BoM</string>
     <string name="bom_layer_sketch_channel_action">在 %1$s 上绘制</string>
     <string name="bom_layer_sketch_channel_subtitle">%1$s 实时客户端 BoM 预览 · %2$d×%3$d 像素（上限 %4$d 像素）</string>
+    <string name="crowd_diet_active_badge">已启用</string>
+    <plurals name="crowd_diet_active_summary">
+        <item quantity="other">目标：%1$s / %2$s ARC · %3$d 件已卸下物品可恢复</item>
+    </plurals>
+    <plurals name="crowd_diet_active_summary_no_arc">
+        <item quantity="other">%1$d 件已卸下物品可恢复</item>
+    </plurals>
+    <string name="crowd_diet_banner_restore_action">恢复装扮</string>
+    <plurals name="crowd_diet_banner_summary">
+        <item quantity="other">已卸下 %1$d 件 · 节省 %2$s ARC</item>
+    </plurals>
+    <string name="crowd_diet_banner_title">人群减负已启用</string>
+    <string name="crowd_diet_card_description">前往拥挤场所前卸下较重的非 HUD 穿戴物品，随时可恢复。</string>
+    <string name="crowd_diet_card_title">人群减负</string>
+    <string name="crowd_diet_notice_already_light">当前已符合所选人群减负目标。</string>
+    <string name="crowd_diet_notice_not_connected">使用人群减负前请先连接到 Second Life。</string>
+    <string name="crowd_diet_notice_restored">已从人群减负恢复装扮。</string>
+    <string name="crowd_diet_notice_rlva_blocked_restore">RLVa 阻止了恢复：%1$s</string>
+    <string name="crowd_diet_notice_rlva_blocked_shed">RLVa 保持了锁定槽位的穿戴：%1$s</string>
+    <string name="crowd_diet_notice_try_on_active">启用人群减负前，请先保留或撤销当前的试穿演示。</string>
+    <string name="crowd_diet_preset_arc">低于 80k ARC</string>
+    <string name="crowd_diet_preset_scripts">精简高负载脚本</string>
+    <plurals name="crowd_diet_preview_arc_summary">
+        <item quantity="other">将卸下 %1$d 件物品 · 目标：%2$s / %3$s ARC</item>
+    </plurals>
+    <string name="crowd_diet_preview_on_target">目标：%1$s / %2$s ARC · 已在预算内</string>
+    <plurals name="crowd_diet_preview_scripts_summary">
+        <item quantity="other">将卸下 %1$d 件含脚本物品 · 预计节省 %2$s KB</item>
+    </plurals>
+    <string name="crowd_diet_restore_button">恢复装扮（%1$d）</string>
+    <string name="crowd_diet_rlva_detach_restricted">RLVa 限制了卸下附件</string>
+    <string name="crowd_diet_row_rlva_locked">RLVa 已锁定</string>
+    <string name="crowd_diet_row_shed">已卸下</string>
+    <string name="crowd_diet_shed_row_metrics">%1$s · 复杂度 %2$s · %3$s KB</string>
+    <string name="crowd_diet_shed_row_metrics_no_point">复杂度 %1$s · %2$s KB</string>
+    <string name="crowd_diet_start_button">开启人群减负</string>
     <string name="enum_ao_slot_crouch">蹲下中</string>
     <string name="enum_ao_slot_crouch_short_label">蹲着</string>
     <string name="enum_ao_slot_crouch_walk">蹲行中</string>
@@ -577,7 +613,17 @@
     <string name="performance_deck_cooldown_label">冷却时间 (最少15秒)</string>
     <string name="performance_deck_cue_label_field">按钮标签</string>
     <string name="performance_deck_cue_message_field">聊天消息</string>
+    <string name="performance_deck_cue_next_dj_label">10分钟后下一位DJ登场</string>
+    <string name="performance_deck_cue_next_dj_message">精彩继续！下一位DJ将在10分钟后接棒打碟！</string>
     <string name="performance_deck_cue_pad_title">主持快捷语面板</string>
+    <string name="performance_deck_cue_requests_label">私聊点歌已开放</string>
+    <string name="performance_deck_cue_requests_message">点歌与寄语已开放 — 随时给我发私聊消息！</string>
+    <string name="performance_deck_cue_tipjar_label">舞台设有打赏罐</string>
+    <string name="performance_deck_cue_tipjar_message">喜欢今天的音乐吗？舞台上设有打赏罐 — 感谢每一份 L$ 支持！</string>
+    <string name="performance_deck_cue_welcome_label">欢迎来到俱乐部！</string>
+    <string name="performance_deck_cue_welcome_message">欢迎来到俱乐部！快来舞池找个位置，尽情享受现场演出！</string>
+    <string name="performance_deck_default_thank_you_template">感谢 {supporter} 打赏的 L$ {amount}！</string>
+    <string name="performance_deck_default_track_template">正在播放：{track} — {station}</string>
     <string name="performance_deck_done">完成</string>
     <string name="performance_deck_edit_cues">编辑</string>
     <string name="performance_deck_end_set_timer">结束演出 · %1$s</string>
@@ -592,12 +638,16 @@
     <string name="performance_deck_linden_amount">金额：L$ %1$s</string>
     <string name="performance_deck_location_hidden">位置已隐藏</string>
     <string name="performance_deck_no_station">无活动电台</string>
+    <string name="performance_deck_notif_active">现场演出进行中</string>
     <string name="performance_deck_notif_summary_desc">在前台通知中显示实时演出状态</string>
     <string name="performance_deck_notif_summary_title">通知状态</string>
+    <string name="performance_deck_notif_tips">现场演出 • %1$s（%2$s）</string>
+    <string name="performance_deck_notif_track">现场演出 • %1$s</string>
     <string name="performance_deck_now_playing_title">正在播放与播报器</string>
     <string name="performance_deck_parcel_readonly_hint">你可以在本地播放收藏的音频流，但推送到地块需要地块管理权限。</string>
     <string name="performance_deck_play_local">本地播放</string>
     <string name="performance_deck_push_to_parcel">推送到地块</string>
+    <string name="performance_deck_resident_fallback">居民</string>
     <string name="performance_deck_rlva_chat_blocked">RLVa 禁止在 0 号频道进行公共聊天。请切换到自定义频道播报。</string>
     <string name="performance_deck_save_cue">保存快捷语</string>
     <string name="performance_deck_save_settings">保存设置</string>
@@ -731,11 +781,16 @@
     <string name="roleplay_export_ic_log_cd">导出 IC 聊天记录</string>
     <string name="roleplay_ooc_placeholder">OOC 消息…</string>
     <string name="roleplay_persona_active_badge">当前</string>
+    <string name="roleplay_persona_ao_picker_title">选择 AO 套装</string>
     <string name="roleplay_persona_ao_section">AO 套装</string>
     <string name="roleplay_persona_cancel_action">取消</string>
     <string name="roleplay_persona_chip_ao">AO 套装：%1$s</string>
     <string name="roleplay_persona_chip_outfit">装扮：%1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">清除%1$s选择</string>
+    <string name="roleplay_persona_confirm_delete_active_message">永久删除当前启用的角色“%1$s”？当前启用的角色将被清除。</string>
+    <string name="roleplay_persona_confirm_delete_message">永久删除角色“%1$s”？</string>
+    <string name="roleplay_persona_confirm_delete_title">删除角色？</string>
     <string name="roleplay_persona_delete_cd">删除角色 %1$s</string>
     <string name="roleplay_persona_edit_cd">编辑角色 %1$s</string>
     <string name="roleplay_persona_empty_summary">创建角色后，只需轻点一次即可切换装扮、AO 套装、称号器命令与聊天范围。</string>
@@ -747,13 +802,22 @@
     <string name="roleplay_persona_new_action">新建</string>
     <string name="roleplay_persona_none_option">无</string>
     <string name="roleplay_persona_ooc_style_section">OOC 括号样式</string>
+    <string name="roleplay_persona_outfit_picker_title">选择装扮文件夹</string>
     <string name="roleplay_persona_outfit_section">装扮文件夹</string>
+    <string name="roleplay_persona_picker_empty_search">未找到匹配项。</string>
+    <string name="roleplay_persona_picker_search_hint">按名称搜索…</string>
     <string name="roleplay_persona_pill_cd">当前角色：%1$s。打开角色工作室</string>
     <string name="roleplay_persona_range_section">默认聊天范围</string>
     <string name="roleplay_persona_save_action">保存角色</string>
     <string name="roleplay_persona_studio_title">角色工作室</string>
     <string name="roleplay_persona_switch_action">切换</string>
     <string name="roleplay_persona_switch_done">已切换至角色 %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">未找到 AO 组合“%1$s”</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">穿戴服装失败</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">未连接，无法穿戴服装</string>
+    <string name="roleplay_persona_switch_error_titler_failed">头衔命令失败</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">未连接，无法发送头衔命令</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">头衔命令必须使用非零频道</string>
     <string name="roleplay_persona_switch_partial">已切换至 %1$s，但有警告：%2$s</string>
     <string name="roleplay_persona_titler_channel_label">称号器频道</string>
     <string name="roleplay_persona_titler_command_hint">例如 title 船长莉拉</string>
@@ -853,6 +917,10 @@
     <string name="teleport_readiness_action_skip_retry">跳过并稍后重试</string>
     <string name="teleport_readiness_badge_busy">区域内 %1$d 人 · 繁忙</string>
     <string name="teleport_readiness_badge_crowded">区域内 %1$d 人 · 拥挤</string>
+    <plurals name="teleport_readiness_crowd_diet_toggle_summary">
+        <item quantity="other">暂时卸下 %1$d 件较重物品（约 %2$s ARC）。一键即可恢复。</item>
+    </plurals>
+    <string name="teleport_readiness_crowd_diet_toggle_title">卸下较重穿戴物（人群减负）</string>
     <string name="teleport_readiness_kicker_busy">繁忙区域提示</string>
     <string name="teleport_readiness_kicker_crowded">拥挤区域警告</string>
     <string name="teleport_readiness_level_busy">繁忙</string>
@@ -874,6 +942,7 @@
     <string name="teleport_recovery_target_label">目标：%1$s</string>
     <string name="teleport_recovery_timed_out_title">传送超时</string>
     <string name="teleport_safe_arrival_banner_body">64 米绘制距离 · 人群替身 · 已暂停粒子</string>
+    <string name="teleport_safe_arrival_banner_body_with_crowd_diet">视距 64 米 · 已关闭粒子 · %1$s</string>
     <string name="teleport_safe_arrival_banner_restore">恢复正常画质</string>
     <string name="teleport_safe_arrival_banner_title">安全抵达已启用</string>
     <string name="teleport_screen_agents_in_region">区域内 %1$d 人</string>
@@ -1046,6 +1115,7 @@
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
     <string name="world_action_backup_object_chip">备份对象</string>
+    <string name="world_action_block_particle_owner">屏蔽粒子所有者</string>
     <string name="world_action_build_chip">建造</string>
     <string name="world_action_buy_linden">购买 %1$d 美元</string>
     <string name="world_action_buy_linden_price">以 L$%1$d 购买</string>
@@ -1059,6 +1129,8 @@
     <string name="world_action_object_blocked">已屏蔽该物体</string>
     <string name="world_action_object_unblocked">已取消屏蔽该物体</string>
     <string name="world_action_owner_fallback">所有者</string>
+    <string name="world_action_particle_owner_blocked">将隐藏来自 %1$s 的粒子</string>
+    <string name="world_action_particle_owner_unblocked">已允许来自 %1$s 的粒子</string>
     <string name="world_action_render_override_always_render">始终渲染</string>
     <string name="world_action_render_override_auto">自动</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1110,9 +1182,10 @@
     <string name="world_action_texture_refresh">刷新纹理</string>
     <string name="world_action_touch_fallback">触摸</string>
     <string name="world_action_touched_object">已触摸物体</string>
+    <string name="world_action_unblock_particle_owner">取消屏蔽粒子所有者</string>
     <string name="world_action_unpack_chip">解包</string>
     <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
-    <string name="world_always_run_off_cd">总是禁用运行 。</string>
+    <string name="world_always_run_off_cd">始终奔跑已禁用。点击以奔跑</string>
     <string name="world_always_run_on_cd">总是启用运行。 磁带可走</string>
     <string name="world_always_run_state_locked">已被 RLVa 锁定</string>
     <string name="world_always_run_state_off">关闭</string>
@@ -1497,6 +1570,7 @@
     <string name="world_build_edit_kind_legacy_material">材质</string>
     <string name="world_build_edit_kind_object_flags">物体标志</string>
     <string name="world_build_edit_kind_object_sale">出售设置</string>
+    <string name="world_build_edit_kind_pbr_material">PBR材质</string>
     <string name="world_build_edit_kind_shape">形状</string>
     <string name="world_build_edit_kind_texture">贴图</string>
     <string name="world_build_edit_kind_transform">变换</string>
@@ -1531,11 +1605,23 @@
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">%1$d 个图元包含无法通过协议同步的悬浮文本，将被忽略。</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="other">%1$d 个图元使用了传统材质，但当前区域未提供 RenderMaterials 能力，传统材质将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="other">%1$d 个图元使用了图元媒体，但当前区域未提供 ObjectMedia 能力，图元媒体将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="other">%1$d 个图元使用了 PBR 材质或覆盖，但当前区域未提供 ModifyMaterialParams 能力，PBR 材质将被忽略。</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="other">%1$d 个图元包含无法通过协议同步的粒子系统，将被忽略。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="other">%1$d 个图元使用无法通过协议同步的雕刻几何体，将被忽略。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="other">%1$d 个图元包含暂存内容（脚本或记事卡），无法在网格同步期间直接上传，将被忽略。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="other">%1$d 个图元包含无法通过协议同步的纹理动画，将被忽略。</item>
@@ -1594,6 +1680,7 @@
     <plurals name="world_build_rez_studio_plan_local_texture_count">
         <item quantity="other">引用了 %1$d 张本地纹理</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">已清除已加载的工作室方案以释放内存。请重新选择 .pfs 文件以继续。</string>
     <string name="world_build_rez_studio_plan_parcel_label">地块：%1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">工作室方案文件为空。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">无效或无法读取的 .pfs 工作室项目归档。</string>
@@ -1642,6 +1729,15 @@
     <string name="world_build_rez_studio_plan_title">在此生成工作室方案</string>
     <string name="world_build_rez_studio_plan_upload_toggle">上传引用的本地纹理</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">生成前将本地纹理提升为网格资产；否则将剥离合成的本地 UUID。</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="other">因有图元仍链接到其他根图元，已跳过 %1$d 个链接集。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="other">无法确认 %1$d 个图元已取消链接。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="other">模拟器未确认 %1$d 个链接集的链接。</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">多选与链接</string>
     <string name="world_build_section_prim_flags">基本体标志</string>
     <string name="world_build_section_prim_type_preset">基本体类型预设</string>
@@ -1730,6 +1826,7 @@
     <string name="world_build_studio_copy_face">复制面</string>
     <string name="world_build_studio_copy_position_cd">复制位置</string>
     <string name="world_build_studio_copy_rotation_cd">复制旋转</string>
+    <string name="world_build_studio_copy_shape">复制形状</string>
     <string name="world_build_studio_copy_size_cd">复制尺寸</string>
     <string name="world_build_studio_copy_to_inventory_failed">无法将 %1$s 复制到物品栏。</string>
     <string name="world_build_studio_copying_and_moving_items">正在复制 %1$s 并移动 %2$s 到库存…</string>
@@ -1753,6 +1850,8 @@
     <string name="world_build_studio_eyedropper_swatch_cd">应用色板 %1$s</string>
     <string name="world_build_studio_f">F%1$s 号机车</string>
     <string name="world_build_studio_face_copied_status">已复制面外观参数</string>
+    <string name="world_build_studio_face_dropper_cancel_cd">取消面采样</string>
+    <string name="world_build_studio_face_dropper_prompt">点击任意表面以采样材质</string>
     <string name="world_build_studio_face_indexed">面 F%1$d</string>
     <string name="world_build_studio_face_pasted_status">已粘贴面参数 — 点击应用以发送</string>
     <string name="world_build_studio_face_selected">F%1$d 脸部图像</string>
@@ -1782,6 +1881,11 @@
     <string name="world_build_studio_features_light_intensity">强度</string>
     <string name="world_build_studio_features_light_radius">半径</string>
     <string name="world_build_studio_features_light_updated">已更新点光源</string>
+    <string name="world_build_studio_features_pathfinding_child_disabled">请选择链接组的根图元以更改寻路类型。</string>
+    <string name="world_build_studio_features_pathfinding_current">当前类型：%1$s</string>
+    <string name="world_build_studio_features_pathfinding_readonly">只读：需要修改权限和导航网格访问权限。</string>
+    <string name="world_build_studio_features_pathfinding_unavailable">此区域不可使用寻路功能。</string>
+    <string name="world_build_studio_features_pathfinding_updated">已保存寻路链接组类型（等待重新烘焙导航网格）。</string>
     <string name="world_build_studio_features_physics_apply">应用物理属性</string>
     <string name="world_build_studio_features_physics_current">当前形状：%1$s</string>
     <string name="world_build_studio_features_physics_density">密度 (kg/m³)</string>
@@ -1833,6 +1937,7 @@
     <string name="world_build_studio_features_section_animesh">动画网格</string>
     <string name="world_build_studio_features_section_flexible">柔性路径</string>
     <string name="world_build_studio_features_section_light">点光源</string>
+    <string name="world_build_studio_features_section_pathfinding">寻路链接组</string>
     <string name="world_build_studio_features_section_physics">物理</string>
     <string name="world_build_studio_features_section_projector">灯光投影仪</string>
     <string name="world_build_studio_features_section_reflection_probe">反射探针</string>
@@ -1931,6 +2036,15 @@
     <string name="world_build_studio_max_select_distance_label">最大选择距离 (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">请输入 1 到 256 之间的数值</string>
     <string name="world_build_studio_max_select_distance_range_hint">范围：距化身 1 至 256 米</string>
+    <string name="world_build_studio_measure_avatar_height_cd">站立虚拟化身净空高度</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">净空不足：%1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">虚拟化身</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">测量</string>
+    <string name="world_build_studio_measure_pin_a_hint">已固定点 A — 点击点 B</string>
+    <string name="world_build_studio_measure_reset">重置</string>
+    <string name="world_build_studio_measure_swap">交换</string>
     <string name="world_build_studio_media_active_title">活动媒体 · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">活动媒体 · 自动尺寸</string>
     <string name="world_build_studio_media_align_uv">对齐 UV</string>
@@ -2010,6 +2124,7 @@
     <string name="world_build_studio_paste_face">粘贴面</string>
     <string name="world_build_studio_paste_position_cd">粘贴位置</string>
     <string name="world_build_studio_paste_rotation_cd">粘贴旋转</string>
+    <string name="world_build_studio_paste_shape">粘贴形状</string>
     <string name="world_build_studio_paste_size_cd">粘贴尺寸</string>
     <string name="world_build_studio_path_cut_begin">路径切割起点</string>
     <string name="world_build_studio_path_cut_end">路径切割终点</string>
@@ -2100,6 +2215,38 @@
     <string name="world_build_studio_position_local_section">位置 (局部)</string>
     <string name="world_build_studio_position_pasted">已粘贴位置</string>
     <string name="world_build_studio_position_reference_section">位置 (参考)</string>
+    <string name="world_build_studio_preflight_collapse_cd">收起权限预检</string>
+    <string name="world_build_studio_preflight_expand_cd">展开权限预检</string>
+    <string name="world_build_studio_preflight_fix_all">修复所有可改项</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="other">将 \"%2$s\" 中 %1$d 个可修改项的下一所有者权限更新为 %3$s？</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">修复可修改项的权限？</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="other">已更新 %2$s 中 %1$d 个项目的下一所有者权限</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">修复</string>
+    <string name="world_build_studio_preflight_fix_item_status">已更新 %1$s 的下一所有者权限</string>
+    <string name="world_build_studio_preflight_item_leak_tag">复制+转让泄漏</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">与预设不符</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">只读</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="other">在 %1$d 个项目中检测到复制+转让泄漏。买家可能同时复制并转售。</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">下一所有者权限：%1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">可复制 / 不可转让</string>
+    <string name="world_build_studio_preflight_preset_full_perm">完全权限</string>
+    <string name="world_build_studio_preflight_preset_label">创作者策略预设</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">可修改 / 可复制 / 不可转让</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">可修改 / 不可复制 / 可转让</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">不可复制 / 可转让</string>
+    <string name="world_build_studio_preflight_status_attention">需要检查</string>
+    <string name="world_build_studio_preflight_status_ready">就绪</string>
+    <string name="world_build_studio_preflight_title">权限预检审计</string>
+    <string name="world_build_studio_preflight_warning_default_name">容器图元仍使用空白或默认名称 \"Object\"。</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">内容中未找到地标。</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">内容中未找到说明记事卡。</string>
+    <string name="world_build_studio_preflight_warning_missing_script">内容中未找到解包脚本。</string>
     <string name="world_build_studio_prev_part">上一个部件</string>
     <string name="world_build_studio_price_l">价格(L$)</string>
     <string name="world_build_studio_prim_number">图元 #%1$d</string>
@@ -2206,7 +2353,11 @@
         <item quantity="other">已选 %1$d 个图元 · 根对象 #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">套装销售</string>
+    <string name="world_build_studio_shape_copied_status">已复制形状参数</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">复制雕塑形状前请输入有效的雕塑贴图 UUID</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">无法从上传的网格对象复制形状参数</string>
     <string name="world_build_studio_shape_mesh_read_only">已上传的网格对象的形状几何体为只读，无法在此修改。</string>
+    <string name="world_build_studio_shape_pasted_status">已粘贴形状参数</string>
     <string name="world_build_studio_shininess">光泽度</string>
     <string name="world_build_studio_shininess_high">高</string>
     <string name="world_build_studio_shininess_low">低</string>
@@ -2266,6 +2417,32 @@
     <string name="world_build_studio_status_updated_sale_settings">已更新出售设置</string>
     <string name="world_build_studio_status_updated_texture">已更新纹理和外观</string>
     <string name="world_build_studio_surface_reflectance">表面反射</string>
+    <string name="world_build_studio_swatch_applied_status">已应用材质色板 %1$s</string>
+    <string name="world_build_studio_swatch_apply_failed">应用材质色板失败</string>
+    <string name="world_build_studio_swatch_channel_blinn_phong">Blinn-Phong 着色</string>
+    <string name="world_build_studio_swatch_channel_diffuse">漫反射</string>
+    <string name="world_build_studio_swatch_channel_pbr">PBR 材质</string>
+    <string name="world_build_studio_swatch_channel_uv_scale">UV / 缩放</string>
+    <string name="world_build_studio_swatch_clear">清除</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="other">%1$d / %2$d 个样本</item>
+    </plurals>
+    <string name="world_build_studio_swatch_default_face_label">面 %1$d</string>
+    <string name="world_build_studio_swatch_delete_cd">删除色板</string>
+    <string name="world_build_studio_swatch_empty_hint">点击“选择面”或“保存”，最多可存储 12 个可复用材质</string>
+    <string name="world_build_studio_swatch_missing_caps_status">区域不支持所需功能：%1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">请至少选择一个要应用的材质通道</string>
+    <string name="world_build_studio_swatch_object_face_label">%1$s（面 %2$d）</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">对象 UUID 不可用</string>
+    <string name="world_build_studio_swatch_pick_face">选择面</string>
+    <string name="world_build_studio_swatch_pin_cd">置顶色板</string>
+    <string name="world_build_studio_swatch_sampled_status">已采样 %1$s</string>
+    <string name="world_build_studio_swatch_save">保存</string>
+    <string name="world_build_studio_swatch_saved_status">已保存色板 %1$s</string>
+    <string name="world_build_studio_swatch_tile_cd">%1$s（%2$s）</string>
+    <string name="world_build_studio_swatch_tray_full_pinned">全部 12 个色板均已置顶；请取消置顶或删除一个以添加更多</string>
+    <string name="world_build_studio_swatch_tray_title">材质色板</string>
+    <string name="world_build_studio_swatch_unpin_cd">取消置顶色板</string>
     <string name="world_build_studio_sync_with_diffuse_uv">同步漫反射 UV</string>
     <string name="world_build_studio_tab_align">对齐</string>
     <string name="world_build_studio_tab_contents">目录</string>
@@ -2384,6 +2561,7 @@
     <string name="world_command_palette_category_routines">快捷流程</string>
     <string name="world_command_palette_category_settings">设置</string>
     <string name="world_command_palette_category_social">社交</string>
+    <string name="world_command_palette_chip_cd">打开命令面板</string>
     <string name="world_command_palette_chip_label">命令</string>
     <string name="world_command_palette_clear_cd">清除搜索</string>
     <string name="world_command_palette_confirm_title">需要确认：%1$s</string>
@@ -2847,6 +3025,7 @@
     <string name="world_inspector_card_ownership">所有权与创建信息</string>
     <string name="world_inspector_card_permissions">权限矩阵</string>
     <string name="world_inspector_card_scripts">脚本引擎与运行状态</string>
+    <string name="world_inspector_copy_uuid_cd">复制对象 UUID %1$s</string>
     <string name="world_inspector_linkset_created_value">创建时间：%1$s</string>
     <string name="world_inspector_linkset_creator_value">创作者：%1$s</string>
     <string name="world_inspector_linkset_empty">链接组中没有子图元</string>
@@ -2871,6 +3050,7 @@
     <plurals name="world_inspector_status_scripts_reset">
         <item quantity="other">已重置 %1$d 个脚本</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">已复制对象 UUID %1$s</string>
     <string name="world_inspector_uuid_label">对象 UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">为防止永久丢失，Second Life 已阻止将不可复制物品“%1$s”恢复到上次位置。请改用“在世界中放置”。</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -2930,6 +3110,7 @@
     <string name="world_lag_meter_hidden_state">延迟监测已隐藏</string>
     <string name="world_lag_meter_network_chip">网络 %1$s</string>
     <string name="world_lag_meter_network_chip_simple">连接 %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">连接：%1$s</string>
     <string name="world_lag_meter_network_summary">延迟 %1$s · 丢包 %2$s</string>
     <string name="world_lag_meter_region_fallback">当前区域</string>
     <string name="world_lag_meter_section_causes">延迟原因</string>
@@ -2943,6 +3124,8 @@
     <string name="world_lag_meter_severity_unknown">未知</string>
     <string name="world_lag_meter_severity_warning">警告</string>
     <string name="world_lag_meter_sim_counts">化身 %1$s · 脚本 %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">主要瓶颈：%1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">区域状态：%1$s</string>
     <string name="world_lag_meter_sim_summary">模拟帧率 %1$s · 时间膨胀 %2$s · 物理 %3$s</string>
     <string name="world_lag_meter_status_healthy">所有系统运行正常。</string>
     <string name="world_lag_meter_status_live_label">实时 (%1$s)</string>
@@ -2961,6 +3144,52 @@
     <string name="world_live_face_paused_low_memory">设备内存不足，已暂停实时面部相机。语音口型同步仍保持启用。</string>
     <string name="world_live_face_paused_privacy">隐私护盾已开启，已暂停实时面部相机。语音口型同步仍保持启用。</string>
     <string name="world_live_face_paused_thermal">设备发热，已暂停实时面部相机。语音口型同步仍保持启用。</string>
+    <string name="world_local_mesh_active_badge">已应用</string>
+    <string name="world_local_mesh_add_action">添加网格</string>
+    <string name="world_local_mesh_added_status">已添加本地网格：%1$s</string>
+    <string name="world_local_mesh_applied_status">已应用本地网格：%1$s</string>
+    <string name="world_local_mesh_apply_action">应用</string>
+    <string name="world_local_mesh_apply_failed">无法将本地网格应用到所选目标。</string>
+    <string name="world_local_mesh_auto_reload_label">自动重载</string>
+    <string name="world_local_mesh_auto_reloaded_status">已自动重载本地网格：%1$s</string>
+    <string name="world_local_mesh_clear_action">清除</string>
+    <string name="world_local_mesh_cleared_status">已清除本地网格覆盖。</string>
+    <string name="world_local_mesh_close_action">关闭</string>
+    <string name="world_local_mesh_empty_body">点击添加网格以免费本地预览 .dae、.gltf 或 .glb 文件。</string>
+    <string name="world_local_mesh_empty_title">尚未加载本地网格</string>
+    <string name="world_local_mesh_entry_hint">在此对象上以 L$0 零成本本地预览 .dae、.gltf 或 .glb 网格。</string>
+    <string name="world_local_mesh_load_failed">无法读取所选网格文件。</string>
+    <string name="world_local_mesh_lod_assigned_status">已指定 %1$s LOD：%2$s</string>
+    <string name="world_local_mesh_lod_high">高</string>
+    <string name="world_local_mesh_lod_low">低</string>
+    <string name="world_local_mesh_lod_lowest">最低</string>
+    <string name="world_local_mesh_lod_med">中</string>
+    <string name="world_local_mesh_open_action">本地网格 (L$0)</string>
+    <string name="world_local_mesh_override_active_hint">此对象当前正在使用本地网格预览（仅您可见）。</string>
+    <string name="world_local_mesh_parse_failed">无法解析所选的 .dae、.gltf 或 .glb 网格。</string>
+    <string name="world_local_mesh_promotion_banner">本地网格已准备好上传：%1$s</string>
+    <string name="world_local_mesh_reload_action">重载</string>
+    <string name="world_local_mesh_reloaded_status">已重载本地网格：%1$s</string>
+    <string name="world_local_mesh_remove_action">移除</string>
+    <string name="world_local_mesh_removed_status">已移除 %1$s</string>
+    <string name="world_local_mesh_restored_status">已恢复 %1$s</string>
+    <string name="world_local_mesh_rez_failed">当前无法生成本地占位体。</string>
+    <string name="world_local_mesh_rez_placeholder_action">生成占位体</string>
+    <string name="world_local_mesh_rezzed_status">已生成本地占位体：%1$s</string>
+    <string name="world_local_mesh_stats_rigged">%1$s 三角面 · 绑骨（%2$s 骨骼）· L$0 本地</string>
+    <string name="world_local_mesh_stats_static">%1$s 三角面 · 静态 · L$0 本地</string>
+    <string name="world_local_mesh_subtitle">以 L$0 零成本在实时图元和绑骨附着物上预览 .dae、.gltf 或 .glb 网格。上传前仅您自己可见。</string>
+    <string name="world_local_mesh_target_caption">目标：%1$s（本地 #%2$s）</string>
+    <string name="world_local_mesh_target_caption_with_point">目标：%1$s（%2$s）</string>
+    <string name="world_local_mesh_target_no_attachments">目标：未找到已穿戴附着物</string>
+    <string name="world_local_mesh_target_no_prim">目标：未选择图元 — 点击生成占位体以创建一个</string>
+    <string name="world_local_mesh_target_selected_prim">已选图元</string>
+    <string name="world_local_mesh_target_worn_attachment">已穿戴附着物</string>
+    <string name="world_local_mesh_title">本地网格管理器 (L$0)</string>
+    <string name="world_local_mesh_undo_action">撤销</string>
+    <string name="world_local_mesh_unnamed_attachment">附着物 #%1$s</string>
+    <string name="world_local_mesh_unnamed_prim">图元 #%1$s</string>
+    <string name="world_local_mesh_upload_action">上传</string>
     <string name="world_lsl_preproc_button">预处理器</string>
     <string name="world_lsl_preproc_chip_lazy_lists">惰性列表</string>
     <string name="world_lsl_preproc_chip_optimizer">优化器</string>
@@ -3411,6 +3640,7 @@
     <string name="world_mouselook_click_to_recapture">点击视口以重新捕获鼠标</string>
     <string name="world_movement_hide_cd">隐藏移动垫</string>
     <string name="world_movement_reveal_cd">显示移动垫</string>
+    <string name="world_nameplate_distance_typing">%1$s · 正在输入…</string>
     <string name="world_nearby_resident">附近居民</string>
     <string name="world_notecard_tp_chip">传送：%1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -3434,6 +3664,7 @@
     <string name="world_object_detail_not_for_sale">不出售</string>
     <string name="world_object_detail_owner">所有者</string>
     <string name="world_object_detail_position">位置</string>
+    <string name="world_object_detail_rotation">旋转</string>
     <string name="world_object_detail_sale">出售</string>
     <string name="world_object_detail_traits">特性</string>
     <string name="world_object_detail_your_perms">你的权限</string>
@@ -3468,6 +3699,8 @@
     <string name="world_one_handed_swap_to_right_cd">将拇指弧切换至右手</string>
     <string name="world_outfit_lookbook_add">添加</string>
     <string name="world_outfit_lookbook_close_cd">关闭装扮图鉴</string>
+    <string name="world_outfit_lookbook_current">当前</string>
+    <string name="world_outfit_lookbook_current_cd">当前装扮，%1$s</string>
     <string name="world_outfit_lookbook_empty_all">暂无已保存的装扮。</string>
     <string name="world_outfit_lookbook_empty_pinned">暂无置顶装扮。点击装扮卡片上的图钉图标即可置顶。</string>
     <string name="world_outfit_lookbook_filter_all">全部 (%1$d)</string>
@@ -3475,6 +3708,7 @@
     <plurals name="world_outfit_lookbook_item_count">
         <item quantity="other">%1$d 项</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">置顶装扮</string>
     <string name="world_outfit_lookbook_remove">脱下</string>
     <string name="world_outfit_lookbook_search_cd">搜索装扮</string>
@@ -3599,6 +3833,54 @@
     <string name="world_oxp_import_subtitle">恢复包含资产和内容的 Firestorm .oxp v2 备份</string>
     <string name="world_oxp_import_title">导入链接组 (.oxp)</string>
     <string name="world_oxp_import_upload_assets_toggle">上传打包资产和内容</string>
+    <string name="world_parcel_budget_action_beacon">信标</string>
+    <string name="world_parcel_budget_action_beacon_clear">清除信标</string>
+    <string name="world_parcel_budget_action_focus">聚焦</string>
+    <string name="world_parcel_budget_action_inspect">查看</string>
+    <string name="world_parcel_budget_action_return">退回</string>
+    <string name="world_parcel_budget_badge_cd">%1$s，%2$s，严重级别 %3$s，点按以在地块预算中查看</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
+    <string name="world_parcel_budget_cap_land_resources_unavailable">此区域不支持 LandResources — 仅显示图元数量和常驻 GPU 显存估算值。</string>
+    <string name="world_parcel_budget_cap_object_cost_unavailable">此区域不支持 GetObjectCost — 仅显示图元数量和常驻 GPU 显存估算值。</string>
+    <string name="world_parcel_budget_empty">此地块上尚未发现已放置的物体。</string>
+    <string name="world_parcel_budget_metric_combined">综合</string>
+    <string name="world_parcel_budget_metric_land_impact">土地影响</string>
+    <string name="world_parcel_budget_metric_script_kb">脚本 KB</string>
+    <string name="world_parcel_budget_metric_texture_vram">纹理显存</string>
+    <string name="world_parcel_budget_offline">请重新连接以查看实时地块物体预算。</string>
+    <string name="world_parcel_budget_open_button">地块预算检查器</string>
+    <string name="world_parcel_budget_refresh">刷新</string>
+    <string name="world_parcel_budget_return_confirm_message">将“%1$s”退回至其所有者的失物招领文件夹吗？</string>
+    <string name="world_parcel_budget_return_confirm_title">退回物体吗？</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="other">土地影响 %1$s · %2$d 个图元</item>
+    </plurals>
+    <string name="world_parcel_budget_row_scripts">脚本 %1$s · URL %2$s</string>
+    <string name="world_parcel_budget_row_vram">显存 %1$s（常驻 GPU 估算）</string>
+    <string name="world_parcel_budget_scan_progress">正在扫描物体开销… %1$d/%2$d</string>
+    <string name="world_parcel_budget_scan_progress_cd">地块物体开销扫描进度</string>
+    <string name="world_parcel_budget_severity_critical">严重</string>
+    <string name="world_parcel_budget_severity_high">高</string>
+    <string name="world_parcel_budget_severity_low">低</string>
+    <string name="world_parcel_budget_severity_medium">中</string>
+    <string name="world_parcel_budget_subtitle_vram_note">显存仅反映去重后的常驻 GPU 纹理（常驻 GPU 估算）。</string>
+    <string name="world_parcel_budget_summary_li">土地影响 %1$s / %2$s</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="other">%1$d 个链接组</item>
+    </plurals>
+    <string name="world_parcel_budget_summary_scripts">脚本 %1$s · %2$s 个 URL</string>
+    <string name="world_parcel_budget_summary_vram">常驻 GPU 估算 %1$s</string>
+    <string name="world_parcel_budget_title">地块预算检查器</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s KB</string>
+    <string name="world_parcel_budget_unit_li">%1$s 土地影响</string>
+    <string name="world_parcel_budget_unit_mb">%1$s MB</string>
+    <string name="world_parcel_budget_unit_prim">%1$s 图元</string>
+    <string name="world_parcel_budget_unnamed_object">未命名物体</string>
+    <string name="world_parcel_budget_xray_chip_cd">预算透视指标 %1$s，点按以切换指标</string>
+    <string name="world_parcel_budget_xray_chip_label">预算：%1$s</string>
+    <string name="world_parcel_budget_xray_off_cd">关闭预算透视</string>
+    <string name="world_parcel_budget_xray_toggle">3D 预算透视</string>
     <string name="world_parcel_flag_allow_all_object_entry">允许物体进入</string>
     <string name="world_parcel_flag_allow_damage">允许伤害（战斗）</string>
     <string name="world_parcel_flag_allow_fly">允许飞行</string>
@@ -3755,6 +4037,13 @@
     <string name="world_phototools_vignette_title">镜头暗角</string>
     <string name="world_phototools_white_balance">白平衡</string>
     <string name="world_phototools_wind_strength">风力</string>
+    <string name="world_physics_legend_convex_hull">凸包</string>
+    <string name="world_physics_legend_none">无</string>
+    <string name="world_physics_legend_prim">基础体</string>
+    <string name="world_physics_opacity_label">物理不透明度</string>
+    <string name="world_physics_range_label">物理范围</string>
+    <string name="world_physics_shapes_summary">加载并显示范围内的精确碰撞体</string>
+    <string name="world_physics_shapes_title">物理形状</string>
     <string name="world_places_action_copy_slurl">复制 SLurl</string>
     <string name="world_places_action_delete">删除</string>
     <string name="world_places_action_edit">编辑</string>
@@ -4232,6 +4521,17 @@
     <string name="world_sound_bookmark_stream">收藏音频流</string>
     <string name="world_sound_bookmarks_empty">暂无收藏的音频流。保存当前地块音频流或自定义链接即可随时播放。</string>
     <string name="world_sound_bookmarks_title">收藏的音频流</string>
+    <string name="world_sound_cast_casting_to">正在投屏到 %1$s</string>
+    <string name="world_sound_cast_connected_cd">投屏已连接</string>
+    <string name="world_sound_cast_default_device">投屏设备</string>
+    <string name="world_sound_cast_disconnect">断开连接</string>
+    <string name="world_sound_cast_open_routes_cd">投屏到设备</string>
+    <string name="world_sound_cast_pause_cd">暂停远程播放</string>
+    <string name="world_sound_cast_play_cd">继续远程播放</string>
+    <string name="world_sound_cast_stop_cd">停止远程播放</string>
+    <string name="world_sound_cast_video_button">投屏视频</string>
+    <string name="world_sound_cast_voice_stays_on_phone">语音保留在手机上</string>
+    <string name="world_sound_cast_volume_label">投屏音量</string>
     <string name="world_sound_clear_sounds">清除声音</string>
     <string name="world_sound_clear_streams">清除流</string>
     <string name="world_sound_close_player">关闭玩家</string>
@@ -4406,6 +4706,36 @@
     </plurals>
     <string name="world_teleport_history_search_cd">搜索最近传送位置</string>
     <string name="world_teleporting_to_destination">正在传送至 %1$s</string>
+    <string name="world_terrain_sculpt_blocked_parcel">地块禁止地形编辑</string>
+    <string name="world_terrain_sculpt_blocked_parcel_detail">此地块对您的账号禁用了地形编辑，笔刷操作已禁用。</string>
+    <string name="world_terrain_sculpt_blocked_region">区域禁止地形编辑</string>
+    <string name="world_terrain_sculpt_blocked_region_detail">此庄园或区域已禁用地形编辑，笔刷操作已禁用。</string>
+    <string name="world_terrain_sculpt_close_cd">关闭地形雕刻</string>
+    <string name="world_terrain_sculpt_elevation_unknown">高度 —</string>
+    <string name="world_terrain_sculpt_elevation_z">高度 %1$s 米</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">应用笔触</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">采样中心高度</string>
+    <string name="world_terrain_sculpt_mode_camera">相机</string>
+    <string name="world_terrain_sculpt_mode_sculpt">雕刻</string>
+    <string name="world_terrain_sculpt_open_3d_button">在 3D 视口中雕刻</string>
+    <string name="world_terrain_sculpt_radius_label">半径</string>
+    <string name="world_terrain_sculpt_radius_value">%1$s 米</string>
+    <string name="world_terrain_sculpt_ring_badge">%1$s · %2$s 米</string>
+    <string name="world_terrain_sculpt_ring_blocked">地形编辑已禁止</string>
+    <string name="world_terrain_sculpt_ring_locked_badge">%1$s · %2$s 米 · 高度 %3$s 米</string>
+    <string name="world_terrain_sculpt_ring_sample_badge">采样高度 · %1$s 米</string>
+    <string name="world_terrain_sculpt_sample_z">采样高度</string>
+    <string name="world_terrain_sculpt_sample_z_locked">高度 %1$s 米 ×</string>
+    <string name="world_terrain_sculpt_sample_z_picking">点击地面…</string>
+    <string name="world_terrain_sculpt_size_large_short">大</string>
+    <string name="world_terrain_sculpt_size_medium_short">中</string>
+    <string name="world_terrain_sculpt_size_small_short">小</string>
+    <string name="world_terrain_sculpt_strength_label">强度</string>
+    <string name="world_terrain_sculpt_strength_value">%1$d%%</string>
+    <string name="world_terrain_sculpt_title">地形雕刻</string>
+    <string name="world_terrain_sculpt_undo">撤销</string>
+    <string name="world_terrain_sculpt_undo_cd">撤销上一次地形笔刷</string>
+    <string name="world_terrain_sculpt_undo_sent">已请求撤销</string>
     <string name="world_theater_mode_cd">在影院模式下将3D世界投射到外部显示器</string>
     <string name="world_theater_mode_chip">影院模式</string>
     <string name="world_tool_dock_collapse">折叠工具面板</string>
@@ -4438,6 +4768,7 @@
     <string name="world_tools_more_diagnostics">诊断</string>
     <string name="world_tools_more_mcp_agent">MCP 探员</string>
     <string name="world_tools_panic_stop">恐慌停止</string>
+    <string name="world_tools_parcel_budget">地块预算</string>
     <string name="world_tools_photo">图片</string>
     <string name="world_tools_pip">画中画</string>
     <string name="world_tools_pip_on">画中画 · 开</string>
@@ -4458,6 +4789,7 @@
     <string name="world_tools_teleport_history_rlva_blocked">离线或受 RLVa 限制时无法传送</string>
     <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_tools_teleports">电信</string>
+    <string name="world_tools_terrain_sculpt">地形雕刻</string>
     <string name="world_tools_world_map">世界地图</string>
     <string name="world_touch_cockpit_disconnected_state">已断开连接</string>
     <string name="world_touch_cockpit_exit">退出影院</string>
@@ -4508,7 +4840,7 @@
     <string name="world_tp_history_teleport_to_cd">传送至 %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">未命名物体</string>
-    <string name="world_upload_convert_z_up_summary">将 Collada Z-Up 坐标旋转至 glTF 2.0 右手 Y-Up 空间</string>
+    <string name="world_upload_convert_z_up_summary">将导出的 .glb 从 Collada Z-Up / X-Up 旋转为 glTF 2.0 Y-Up；上传的 LLMesh 保持 Z-Up</string>
     <string name="world_upload_convert_z_up_title">将 Z-Up / X-Up 转换为 → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">从头到尾持续循环播放</string>
     <string name="world_upload_loop_animation_title">循环动画</string>
@@ -4537,6 +4869,8 @@
     <string name="world_video_error_storage_record">可用存储空间不足，无法录制视频（至少需要 %1$d MB 可用空间）</string>
     <string name="world_video_error_storage_save_replay">可用存储空间不足，无法保存回放（至少需要 %1$d MB 可用空间）</string>
     <string name="world_viewport_3d_cd">3D 世界视口</string>
+    <string name="world_wireframe_mode_summary">绘制网格和基础体的三角形边线</string>
+    <string name="world_wireframe_mode_title">线框模式</string>
     <string name="world_world_action_beacon">灯塔</string>
     <string name="world_world_action_cancel">取消</string>
     <string name="world_world_action_creator_profile">创建者配置</string>

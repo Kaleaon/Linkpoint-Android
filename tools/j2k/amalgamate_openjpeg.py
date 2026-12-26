@@ -1,16 +1,22 @@
 #!/usr/bin/env python3
-"""Deterministically amalgamate vendored OpenJPEG 2.5.x C sources into a single translation unit.
+"""Deterministically amalgamate vendored OpenJPEG 2.5.x C sources into parallel C shards.
 
-Produces four files in the output directory:
-  - openjp2_amalgam.c  (all internal headers + 22 OpenJPEG translation units)
-  - openjpeg.h         (public OpenJPEG header)
-  - opj_config.h       (pinned OpenJPEG version header)
-  - LICENSE            (OpenJPEG BSD-2-Clause license)
+Produces nine files in the output directory:
+  - openjp2_internal.h       (common internal headers + input SHA-256 manifest)
+  - openjp2_amalgam_01.c ..  (5 balanced deterministic C shards covering all 22 OpenJPEG TUs)
+    openjp2_amalgam_05.c
+  - openjpeg.h               (public OpenJPEG header)
+  - opj_config.h             (pinned OpenJPEG version header)
+  - LICENSE                  (OpenJPEG BSD-2-Clause license)
 
 Usage:
   python3 tools/j2k/amalgamate_openjpeg.py \\
     --source-dir /path/to/openjpeg-2.5.3/src/lib/openjp2 \\
     --license /path/to/openjpeg-2.5.3/LICENSE \\
+    --output-dir app/src/main/cpp/third_party/openjpeg
+
+  python3 tools/j2k/amalgamate_openjpeg.py \\
+    --from-amalgam app/src/main/cpp/third_party/openjpeg/openjp2_amalgam.c \\
     --output-dir app/src/main/cpp/third_party/openjpeg
 """
 
@@ -49,6 +55,35 @@ OPENJPEG_C_SOURCES: tuple[str, ...] = (
     "tgt.c",
     "thread.c",
 )
+
+# Deterministic balanced shard assignment across 5 parallel translation units.
+OPENJPEG_SHARDS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("openjp2_amalgam_01.c", ("j2k.c",)),
+    ("openjp2_amalgam_02.c", ("dwt.c", "jp2.c")),
+    ("openjp2_amalgam_03.c", ("ht_dec.c", "t1.c", "mct.c", "mqc.c")),
+    ("openjp2_amalgam_04.c", ("tcd.c", "pi.c", "t2.c", "tgt.c")),
+    (
+        "openjp2_amalgam_05.c",
+        (
+            "bio.c",
+            "cio.c",
+            "event.c",
+            "function_list.c",
+            "image.c",
+            "invert.c",
+            "openjpeg.c",
+            "opj_clock.c",
+            "opj_malloc.c",
+            "sparse_array.c",
+            "thread.c",
+        ),
+    ),
+)
+
+_SHARD_SOURCE_LIST = [src for _, srcs in OPENJPEG_SHARDS for src in srcs]
+assert len(_SHARD_SOURCE_LIST) == len(OPENJPEG_C_SOURCES) and set(_SHARD_SOURCE_LIST) == set(
+    OPENJPEG_C_SOURCES
+), "OPENJPEG_SHARDS must partition OPENJPEG_C_SOURCES exactly"
 
 # Public headers kept as standalone files in the output directory so C/C++ callers
 # (such as app/src/main/cpp/linkpoint_j2k.cpp) can `#include "openjpeg.h"` directly.
@@ -310,7 +345,7 @@ def amalgamate_openjpeg(
         if m:
             header_macros.add(m.group(1))
 
-    body_lines: list[str] = []
+    source_blocks: dict[str, str] = {}
     for c_name in OPENJPEG_C_SOURCES:
         c_text = _read_source_text(resolved_source, c_name, virtual_files)
         checksums[c_name] = _sha256_text(c_text)
@@ -318,24 +353,26 @@ def amalgamate_openjpeg(
         renames = STATIC_SYMBOL_RENAMES.get(c_name, ())
         local_macros: list[str] = []
         seen_local_macros: set[str] = set()
+        # Track file-local headers independently per source so each shard is self-contained.
+        source_inlined_headers = set(inlined_headers)
 
-        body_lines.append(f"\n/* ===== BEGIN SOURCE: {c_name} ===== */\n")
+        block_lines: list[str] = [f"\n/* ===== BEGIN SOURCE: {c_name} ===== */\n"]
         for orig_sym, renamed_sym in renames:
-            body_lines.append(f"#define {orig_sym} {renamed_sym}\n")
+            block_lines.append(f"#define {orig_sym} {renamed_sym}\n")
 
         for line in c_text.splitlines(keepends=True):
             if SKIP_POISON_DEFINE_RE.match(line):
-                body_lines.append("/* [amalgam] OPJ_SKIP_POISON defined at top of file */\n")
+                block_lines.append("/* [amalgam] OPJ_SKIP_POISON defined in openjp2_internal.h */\n")
                 continue
 
             if MALLOC_POISON_PRAGMA_RE.match(line):
-                body_lines.append(
+                block_lines.append(
                     "/* [amalgam] omitted #pragma GCC poison for amalgamated TU */\n"
                 )
                 continue
 
             if PI_UINT32_OVERRIDE_RE.match(line):
-                body_lines.append(
+                block_lines.append(
                     "/* [amalgam] OPJ_UINT32_SEMANTICALLY_BUT_INT32 already set by openjpeg.h */\n"
                 )
                 continue
@@ -343,20 +380,20 @@ def amalgamate_openjpeg(
             inc_match = LOCAL_INCLUDE_RE.match(line)
             if inc_match:
                 inc_name = inc_match.group(2)
-                if inc_name in inlined_headers:
-                    body_lines.append(f"/* [amalgam] already included: {inc_name} */\n")
+                if inc_name in source_inlined_headers:
+                    block_lines.append(f"/* [amalgam] already included: {inc_name} */\n")
                     continue
                 if inc_name in EXTERNAL_PUBLIC_HEADERS or inc_name in OPTIONAL_ABSENT_HEADERS:
-                    body_lines.append(line)
+                    block_lines.append(line)
                     continue
                 lut_lines = _inline_header(
                     inc_name,
                     resolved_source,
                     virtual_files,
-                    inlined_headers,
+                    source_inlined_headers,
                     checksums,
                 )
-                body_lines.extend(lut_lines)
+                block_lines.extend(lut_lines)
                 continue
 
             def_match = DEFINE_RE.match(line)
@@ -366,21 +403,22 @@ def amalgamate_openjpeg(
                     seen_local_macros.add(macro_name)
                     local_macros.append(macro_name)
 
-            body_lines.append(line)
+            block_lines.append(line)
 
-        if body_lines and not body_lines[-1].endswith("\n"):
-            body_lines.append("\n")
+        if block_lines and not block_lines[-1].endswith("\n"):
+            block_lines.append("\n")
 
         for macro_name in reversed(local_macros):
-            body_lines.append(f"#undef {macro_name}\n")
+            block_lines.append(f"#undef {macro_name}\n")
         for orig_sym, _ in reversed(renames):
-            body_lines.append(f"#undef {orig_sym}\n")
+            block_lines.append(f"#undef {orig_sym}\n")
 
-        body_lines.append(f"/* ===== END SOURCE: {c_name} ===== */\n")
+        block_lines.append(f"/* ===== END SOURCE: {c_name} ===== */\n")
+        source_blocks[c_name] = "".join(block_lines)
 
     banner_lines = [
         "/*\n",
-        f" * OpenJPEG {effective_version} deterministic amalgamation for Linkpoint-Android.\n",
+        f" * OpenJPEG {effective_version} deterministic sharded amalgamation for Linkpoint-Android.\n",
         " *\n",
         " * Generated by: tools/j2k/amalgamate_openjpeg.py\n",
         " * License: BSD-2-Clause (see LICENSE in this directory)\n",
@@ -393,6 +431,9 @@ def amalgamate_openjpeg(
         [
             " */\n",
             "\n",
+            "#ifndef OPENJP2_INTERNAL_H_INCLUDED\n",
+            "#define OPENJP2_INTERNAL_H_INCLUDED\n",
+            "\n",
             "/* Prevent #pragma GCC poison from blocking opj_malloc.c / dwt.c / t1.c in this TU. */\n",
             "#ifndef OPJ_SKIP_POISON\n",
             "#define OPJ_SKIP_POISON 1\n",
@@ -401,15 +442,32 @@ def amalgamate_openjpeg(
         ]
     )
 
-    amalgam_text = "".join(banner_lines) + "".join(header_lines) + "".join(body_lines)
+    internal_h_text = (
+        "".join(banner_lines)
+        + "".join(header_lines)
+        + "\n#endif /* OPENJP2_INTERNAL_H_INCLUDED */\n"
+    )
 
     resolved_output.mkdir(parents=True, exist_ok=True)
-    outputs = {
+    outputs: dict[str, str] = {
         "LICENSE": license_text,
         "opj_config.h": opj_config_h_text,
         "openjpeg.h": openjpeg_h_text,
-        "openjp2_amalgam.c": amalgam_text,
+        "openjp2_internal.h": internal_h_text,
     }
+    for shard_name, shard_sources in OPENJPEG_SHARDS:
+        shard_banner = (
+            "/*\n"
+            f" * OpenJPEG {effective_version} deterministic amalgamation shard ({shard_name}).\n"
+            " * Generated by: tools/j2k/amalgamate_openjpeg.py\n"
+            f" * Sources: {', '.join(shard_sources)}\n"
+            " * Full input SHA-256 manifest: see openjp2_internal.h\n"
+            " */\n"
+            "\n"
+            '#include "openjp2_internal.h"\n'
+        )
+        outputs[shard_name] = shard_banner + "".join(source_blocks[src] for src in shard_sources)
+
     output_digests: dict[str, str] = {}
     for filename, content in outputs.items():
         target = resolved_output / filename
@@ -419,17 +477,86 @@ def amalgamate_openjpeg(
     return output_digests
 
 
+def split_existing_openjpeg_amalgam(
+    amalgam_path: Path,
+    output_dir: Path,
+) -> dict[str, str]:
+    """Deterministically split an existing monolithic openjp2_amalgam.c into openjp2_internal.h + shards."""
+    text = _normalize_newlines(amalgam_path.read_text(encoding="utf-8"))
+    header_end_marker = "/* ===== END HEADER: opj_includes.h ===== */\n"
+    header_end_idx = text.find(header_end_marker)
+    if header_end_idx < 0:
+        raise ValueError(f"Could not find '{header_end_marker.strip()}' in {amalgam_path}")
+    header_prefix = text[: header_end_idx + len(header_end_marker)]
+    version_match = re.search(r"OpenJPEG\s+(\d+\.\d+\.\d+)", header_prefix)
+    effective_version = version_match.group(1) if version_match else DEFAULT_VERSION
+
+    # Wrap the extracted banner + opj_includes.h in an include guard.
+    banner_end_idx = header_prefix.find("*/\n")
+    if banner_end_idx < 0:
+        raise ValueError(f"Could not locate top banner comment in {amalgam_path}")
+    banner_part = header_prefix[: banner_end_idx + len("*/\n")]
+    rest_header_part = header_prefix[banner_end_idx + len("*/\n") :]
+    internal_h_text = (
+        banner_part
+        + "\n#ifndef OPENJP2_INTERNAL_H_INCLUDED\n#define OPENJP2_INTERNAL_H_INCLUDED\n"
+        + rest_header_part
+        + "\n#endif /* OPENJP2_INTERNAL_H_INCLUDED */\n"
+    )
+
+    body_text = text[header_end_idx + len(header_end_marker) :]
+    source_blocks: dict[str, str] = {}
+    for c_name in OPENJPEG_C_SOURCES:
+        begin_marker = f"/* ===== BEGIN SOURCE: {c_name} ===== */\n"
+        end_marker = f"/* ===== END SOURCE: {c_name} ===== */\n"
+        start_idx = body_text.find(begin_marker)
+        if start_idx < 0:
+            raise ValueError(f"Missing source block '{c_name}' in {amalgam_path}")
+        end_idx = body_text.find(end_marker, start_idx)
+        if end_idx < 0:
+            raise ValueError(f"Unterminated source block '{c_name}' in {amalgam_path}")
+        source_blocks[c_name] = "\n" + body_text[start_idx : end_idx + len(end_marker)]
+
+    resolved_output = output_dir.resolve()
+    resolved_output.mkdir(parents=True, exist_ok=True)
+    outputs: dict[str, str] = {"openjp2_internal.h": internal_h_text}
+    for shard_name, shard_sources in OPENJPEG_SHARDS:
+        shard_banner = (
+            "/*\n"
+            f" * OpenJPEG {effective_version} deterministic amalgamation shard ({shard_name}).\n"
+            " * Generated by: tools/j2k/amalgamate_openjpeg.py\n"
+            f" * Sources: {', '.join(shard_sources)}\n"
+            " * Full input SHA-256 manifest: see openjp2_internal.h\n"
+            " */\n"
+            "\n"
+            '#include "openjp2_internal.h"\n'
+        )
+        outputs[shard_name] = shard_banner + "".join(source_blocks[src] for src in shard_sources)
+
+    output_digests: dict[str, str] = {}
+    for filename, content in outputs.items():
+        target = resolved_output / filename
+        target.write_text(content, encoding="utf-8", newline="\n")
+        output_digests[filename] = _sha256_text(content)
+    return output_digests
+
+
 def main(argv: list[str] | None = None) -> int:
     repo_root = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(
         prog="amalgamate_openjpeg",
-        description="Deterministically amalgamate OpenJPEG 2.5.x sources into openjp2_amalgam.c.",
+        description="Deterministically amalgamate OpenJPEG 2.5.x sources into parallel C shards.",
     )
-    parser.add_argument(
+    source_group = parser.add_mutually_exclusive_group(required=True)
+    source_group.add_argument(
         "--source-dir",
         type=Path,
-        required=True,
         help="Directory containing upstream OpenJPEG src/lib/openjp2 .c and .h files.",
+    )
+    source_group.add_argument(
+        "--from-amalgam",
+        type=Path,
+        help="Existing monolithic openjp2_amalgam.c to split into openjp2_internal.h and parallel C shards.",
     )
     parser.add_argument(
         "--output-dir",
@@ -451,17 +578,23 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
-        digests = amalgamate_openjpeg(
-            source_dir=args.source_dir,
-            output_dir=args.output_dir,
-            license_path=args.license,
-            version=args.version,
-        )
+        if args.from_amalgam is not None:
+            digests = split_existing_openjpeg_amalgam(
+                amalgam_path=args.from_amalgam,
+                output_dir=args.output_dir,
+            )
+        else:
+            digests = amalgamate_openjpeg(
+                source_dir=args.source_dir,
+                output_dir=args.output_dir,
+                license_path=args.license,
+                version=args.version,
+            )
     except (FileNotFoundError, ValueError, OSError) as exc:
         print(f"amalgamate_openjpeg error: {exc}", file=sys.stderr)
         return 1
 
-    print(f"[amalgamate_openjpeg] Wrote 4 files to {args.output_dir}:")
+    print(f"[amalgamate_openjpeg] Wrote {len(digests)} files to {args.output_dir}:")
     for name in sorted(digests):
         print(f"  {digests[name]}  {name}")
     return 0

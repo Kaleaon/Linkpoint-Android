@@ -160,7 +160,13 @@ class DestructiveActionGuardsTest {
         val worldAo = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt")
         assertTrue(
             "WorldAoDrawer must confirm deleteAoSet",
-            worldAo.contains("deleteAoSet") && worldAo.contains("ConfirmDestructiveDialog("),
+            "deleteAoSet" in worldAo && "ConfirmDestructiveDialog(" in worldAo,
+        )
+
+        val roleplayStudio = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RoleplayStudioUi.kt")
+        assertTrue(
+            "RoleplayStudioUi must confirm deleteRoleplayPersona",
+            "deleteRoleplayPersona" in roleplayStudio && "ConfirmDestructiveDialog(" in roleplayStudio,
         )
 
         val mcp = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/McpControlCenterScreen.kt")
@@ -196,8 +202,8 @@ class DestructiveActionGuardsTest {
 
         val bugReportUi = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
         assertTrue(
-            "BugReportUi clearAll must snapshot and restore via showUndoSnackbar",
-            bugReportUi.contains("snapshotReports()") && bugReportUi.contains("restoreReports(snapshot)") &&
+            "BugReportUi clearAll must stage and restore via showUndoSnackbar",
+            bugReportUi.contains("clearAllForUndoAsync()") && bugReportUi.contains("restoreClearedReportsAsync(handle)") &&
                 bugReportUi.contains("showUndoSnackbar"),
         )
 

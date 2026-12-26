@@ -305,4 +305,18 @@ class PlanetRendererOptimizationTest {
             source.contains("rememberCoroutineScope()") && source.contains("tapPulseJob"),
         )
     }
+
+    @Test
+    fun `PlanetRendererConfig resolveQualityPostOptions keeps screenSpaceRefractionEnabled false on all tiers`() {
+        for (tier in DeviceTier.entries) {
+            val profile = PlanetRendererConfig.resolveQualityPostOptions(
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertFalse(
+                "PlanetRenderer has no refractive materials so screenSpaceRefractionEnabled must be false on $tier",
+                profile.screenSpaceRefractionEnabled,
+            )
+        }
+    }
 }

@@ -7,7 +7,6 @@
 // eliminate front-back self-sorting artifacts while preserving IBL reflections,
 // normal maps, metallic-roughness maps, TE uGlow, spot-light projector,
 // analytic amblit, and underwater fog using premultiplied alpha.
-//!define PBR_LIT_INSTANCED_TINT
 material {
     name : prim_lit_blend_2pass,
     shadingModel : lit,

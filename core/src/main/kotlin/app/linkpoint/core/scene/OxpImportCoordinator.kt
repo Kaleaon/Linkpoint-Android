@@ -150,6 +150,24 @@ interface OxpImportSession : PrimRezSession {
         faceIndices: Collection<Int>,
         material: LegacyMaterial?,
     ): Boolean = false
+    suspend fun commitLegacyFaceMaterialsBatch(
+        entries: List<LegacyMaterialPutEntry>,
+    ): Boolean {
+        if (entries.isEmpty()) return true
+        val grouped = LinkedHashMap<Pair<Long, LegacyMaterial?>, MutableList<Int>>()
+        for (entry in entries) {
+            grouped.getOrPut(entry.localId to entry.material) { ArrayList() } += entry.face
+        }
+        var allCommitted = true
+        for ((key, faces) in grouped) {
+            currentCoroutineContext().ensureActive()
+            val (localId, material) = key
+            if (!commitLegacyFaceMaterials(localId = localId, faceIndices = faces, material = material)) {
+                allCommitted = false
+            }
+        }
+        return allCommitted
+    }
     fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean
     suspend fun flushMaterialUpdates(): Boolean
     fun copyInventoryToTask(localId: Long, item: InventoryItem)
@@ -274,6 +292,10 @@ class ViewerSessionOxpImportAdapter(
         faceIndices = faceIndices,
         material = material,
     )
+
+    override suspend fun commitLegacyFaceMaterialsBatch(
+        entries: List<LegacyMaterialPutEntry>,
+    ): Boolean = session.commitLegacyFaceMaterialsBatch(entries = entries)
 
     override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean = session.queueFaceMaterialApply(objectId, side, assetId)
 
@@ -626,6 +648,69 @@ class OxpImportCoordinator(
             val knownLocalIds = HashSet<Long>()
             session.scene.forEachObject { obj -> val _ = knownLocalIds.add(obj.localId) }
 
+            val pendingLegacyEntries = ArrayList<LegacyMaterialPutEntry>(MAX_LEGACY_MATERIAL_PUT_ENTRIES)
+            val pendingLegacyPrims = LinkedHashSet<Pair<Long, String>>()
+            val warnedLegacyPrimIds = HashSet<Long>()
+
+            var pendingPbrUpdateCount = 0
+            val pendingPbrPrims = LinkedHashSet<Pair<Long, String>>()
+            val warnedPbrPrimIds = HashSet<Long>()
+
+            suspend fun flushPendingLegacyMaterials(): OxpImportOutcome.Interrupted? {
+                if (pendingLegacyEntries.isEmpty()) return null
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    return OxpImportOutcome.Interrupted(
+                        rezzedPrimsCount = rezzedLocalIds.size,
+                        uploadedAssetsCount = uploadedAssetsCount,
+                        restoredItemsCount = restoredItemsCount,
+                        localIds = rezzedLocalIds.toList(),
+                        reason = "Disconnected while applying legacy materials to ${rezzedLocalIds.size} prims",
+                        skippedItemsCount = skippedItemsCount,
+                    )
+                }
+                val batchEntries = pendingLegacyEntries.toList()
+                val batchPrims = pendingLegacyPrims.toList()
+                pendingLegacyEntries.clear()
+                pendingLegacyPrims.clear()
+                val committed = session.commitLegacyFaceMaterialsBatch(batchEntries)
+                if (!committed) {
+                    for ((localId, primName) in batchPrims) {
+                        if (warnedLegacyPrimIds.add(localId)) {
+                            warnings += "Failed to apply legacy materials to prim '$primName'."
+                        }
+                    }
+                }
+                return null
+            }
+
+            suspend fun flushPendingPbrMaterials(): OxpImportOutcome.Interrupted? {
+                if (pendingPbrUpdateCount == 0) return null
+                currentCoroutineContext().ensureActive()
+                if (session.state.value != ConnectionState.CONNECTED) {
+                    return OxpImportOutcome.Interrupted(
+                        rezzedPrimsCount = rezzedLocalIds.size,
+                        uploadedAssetsCount = uploadedAssetsCount,
+                        restoredItemsCount = restoredItemsCount,
+                        localIds = rezzedLocalIds.toList(),
+                        reason = "Disconnected while applying PBR materials to ${rezzedLocalIds.size} prims",
+                        skippedItemsCount = skippedItemsCount,
+                    )
+                }
+                val batchPrims = pendingPbrPrims.toList()
+                pendingPbrUpdateCount = 0
+                pendingPbrPrims.clear()
+                val flushed = session.flushMaterialUpdates()
+                if (!flushed) {
+                    for ((localId, primName) in batchPrims) {
+                        if (warnedPbrPrimIds.add(localId)) {
+                            warnings += "Failed to apply PBR materials to prim '$primName'."
+                        }
+                    }
+                }
+                return null
+            }
+
             for ((index, prim) in archive.linkset.withIndex()) {
                 currentCoroutineContext().ensureActive()
                 if (session.state.value != ConnectionState.CONNECTED) {
@@ -763,20 +848,18 @@ class OxpImportCoordinator(
                     session.updateObjectTextureEntry(assignedLocalId, remapTextureEntry(te, remappedAssetIds))
                     if (supportsLegacyMaterials && archive.legacyMaterials.isNotEmpty()) {
                         val facesByMaterial = resolveLegacyFaceMaterials(prim, te, archive.legacyMaterials, remappedAssetIds)
-                        var legacyCommitFailed = false
                         for ((remappedMat, faces) in facesByMaterial) {
-                            currentCoroutineContext().ensureActive()
-                            val committed = session.commitLegacyFaceMaterials(
-                                localId = assignedLocalId,
-                                faceIndices = faces,
-                                material = remappedMat,
-                            )
-                            if (!committed) {
-                                legacyCommitFailed = true
+                            for (faceIndex in faces) {
+                                pendingLegacyEntries += LegacyMaterialPutEntry(
+                                    localId = assignedLocalId,
+                                    face = faceIndex,
+                                    material = remappedMat,
+                                )
+                                val _ = pendingLegacyPrims.add(assignedLocalId to prim.name)
+                                if (pendingLegacyEntries.size >= MAX_LEGACY_MATERIAL_PUT_ENTRIES) {
+                                    flushPendingLegacyMaterials()?.let { return it }
+                                }
                             }
-                        }
-                        if (legacyCommitFailed) {
-                            warnings += "Failed to apply legacy materials to prim '${prim.name}'."
                         }
                     }
                 }
@@ -784,19 +867,16 @@ class OxpImportCoordinator(
                 // Apply remapped PBR glTF material asset UUIDs per face via ModifyMaterialParams.
                 val rezzedFullId = session.scene.get(assignedLocalId)?.fullId
                 if (rezzedFullId != null && prim.pbrMaterialIds.isNotEmpty()) {
-                    var queuedAny = false
                     for ((faceIndex, origMatId) in prim.pbrMaterialIds.withIndex()) {
                         if (origMatId == Llsd.NIL_UUID) continue
                         val resolvedMatId = remappedAssetIds[origMatId] ?: origMatId
                         if (resolvedMatId == Llsd.NIL_UUID) continue
                         if (session.queueFaceMaterialApply(rezzedFullId, faceIndex, resolvedMatId)) {
-                            queuedAny = true
-                        }
-                    }
-                    if (queuedAny) {
-                        val flushed = session.flushMaterialUpdates()
-                        if (!flushed) {
-                            warnings += "Failed to apply PBR materials to prim '${prim.name}'."
+                            pendingPbrUpdateCount++
+                            val _ = pendingPbrPrims.add(assignedLocalId to prim.name)
+                            if (pendingPbrUpdateCount >= MAX_MATERIAL_UPDATES) {
+                                flushPendingPbrMaterials()?.let { return it }
+                            }
                         }
                     }
                 }
@@ -874,6 +954,10 @@ class OxpImportCoordinator(
                     completedSteps++
                 }
             }
+
+            // Flush remaining batched legacy and PBR material updates before linking and deferred flags.
+            flushPendingLegacyMaterials()?.let { return it }
+            flushPendingPbrMaterials()?.let { return it }
 
             // Phase 4: Re-link multi-prim linkset with root prim first.
             var linked = false
@@ -1277,6 +1361,7 @@ class OxpImportCoordinator(
         // TextureEntry encodes face masks using a 64-bit bitfield.
         private const val OXP_MAX_TEXTURE_FACES = 64
         const val MAX_LINKSET_PRIMS: Int = LinksetRules.MAX_LINKSET_PRIMS
+        const val MAX_LEGACY_MATERIAL_PUT_ENTRIES: Int = 255
     }
 }
 

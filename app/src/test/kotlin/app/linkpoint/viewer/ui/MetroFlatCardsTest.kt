@@ -75,9 +75,11 @@ class MetroFlatCardsTest {
             NotificationStateCase("active-caution", true, true, true, NotificationAlertSeverity.CRITICAL, true),
             NotificationStateCase("active-critical", true, false, false, NotificationAlertSeverity.CRITICAL, true),
             NotificationStateCase("active-warning", true, false, false, NotificationAlertSeverity.WARNING, true),
+            NotificationStateCase("active-success", true, false, false, NotificationAlertSeverity.SUCCESS, true),
             NotificationStateCase("active-info", true, false, false, NotificationAlertSeverity.INFO, true),
             NotificationStateCase("active-unread-neutral", true, true, false, null, true),
             NotificationStateCase("inactive-unread-warning", false, true, false, NotificationAlertSeverity.WARNING, true),
+            NotificationStateCase("inactive-read-success", false, false, false, NotificationAlertSeverity.SUCCESS, false),
             NotificationStateCase("inactive-read-critical", false, false, false, NotificationAlertSeverity.CRITICAL, false),
             NotificationStateCase("inactive-read-neutral", false, false, false, null, false),
             NotificationStateCase("active-read-neutral", true, false, false, null, false),
@@ -97,6 +99,7 @@ class MetroFlatCardsTest {
                     isUnread = case.isUnread,
                     isCautionCard = case.isCaution,
                     alertSeverity = case.severity,
+                    successColor = extra.ok,
                 )
                 assertNull("${palette.key}/${case.label}: Metro notification card must omit 4-sided border", style.border)
                 assertNotEquals(

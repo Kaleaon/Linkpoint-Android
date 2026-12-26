@@ -6,7 +6,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume
 import org.junit.Test
 import java.io.File
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 /**
@@ -30,7 +29,7 @@ class Android10BaselineGuardrailTest {
         error("Repository root (settings.gradle.kts + app/build.gradle.kts) not found above user.dir")
     }
 
-    private fun readUtf8(file: File): String = Files.readString(file.toPath(), StandardCharsets.UTF_8)
+    private fun readUtf8(file: File): String = Files.readString(file.toPath(), Charsets.UTF_8)
 
     private fun parseAppMinSdk(root: File): Int {
         val gradleBuild = readUtf8(File(root, "app/build.gradle.kts"))

@@ -21,7 +21,7 @@ import java.util.UUID
 class ConferenceUiTest {
 
     private fun readAppSource(relPath: String): String {
-        val f = listOf(File(relPath), File("app", relPath)).first { it.exists() }
+        val f = listOf(File(relPath), File("app", relPath), File("../viewer-host", relPath), File("viewer-host", relPath)).first { it.exists() }
         return f.readText()
     }
 

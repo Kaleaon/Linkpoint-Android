@@ -1,12 +1,13 @@
 name: Set up Android GMD API 34 ATD system image
 description: >-
   Prepares user-owned Android SDK system-images and GMD cache directories,
-  caches the verified system-images;android-34;aosp_atd;x86_64 image together
-  with accepted SDK licenses and pre-warmed ~/.android/avd/gradle-managed AVD
-  state keyed on runner OS, AGP version, testedAbi, and system-image revision,
-  runs a post-restore validation gate (package.xml, source.properties,
-  system.img, accepted licenses, and sdkmanager --list_installed recognition),
-  and self-heals via a fresh sdkmanager install on any validation mismatch.
+  restores and saves the verified system-images;android-34;aosp_atd;x86_64
+  image together with accepted SDK licenses keyed on runner OS, testedAbi,
+  and system-image revision, runs a post-restore validation gate (package.xml,
+  source.properties, system.img, accepted licenses, and sdkmanager
+  --list_installed recognition), self-heals via a fresh sdkmanager install
+  on any validation mismatch, and saves the validated cache immediately
+  before downstream test steps run.
 
 inputs:
   image-revision:
@@ -20,7 +21,7 @@ outputs:
     value: ${{ steps.locate-android-gmd.outputs.dir }}
   cache-hit:
     description: 'Whether the validated GMD cache key hit during restore'
-    value: ${{ steps.cache-android-gmd.outputs.cache-hit }}
+    value: ${{ steps.restore-android-gmd.outputs.cache-hit }}
 
 runs:
   using: composite
@@ -33,14 +34,7 @@ runs:
         RUNNER_OS_NAME: ${{ runner.os }}
       run: |
         set -euo pipefail
-        VERSIONS_TOML="${VERSIONS_TOML:-gradle/libs.versions.toml}"
         APP_GRADLE_KTS="${APP_GRADLE_KTS:-app/build.gradle.kts}"
-
-        AGP_VERSION="$(sed -nE 's/^[[:space:]]*agp[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$VERSIONS_TOML" | head -n 1)"
-        if [ -z "$AGP_VERSION" ]; then
-          echo "ERROR: Could not parse agp version from $VERSIONS_TOML." >&2
-          exit 1
-        fi
 
         TESTED_ABI="$(sed -nE 's/^[[:space:]]*testedAbi[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$APP_GRADLE_KTS" | head -n 1)"
         if [ -z "$TESTED_ABI" ]; then
@@ -58,7 +52,7 @@ runs:
         IMAGE_DIR="$SDK_DIR/$IMAGE_SUBPATH"
         GMD_CACHE_DIR="${GMD_CACHE_DIR:-${HOME}/.cache/android-gmd}"
         AVD_DIR="${GMD_AVD_DIR:-${HOME}/.android/avd/gradle-managed}"
-        CACHE_KEY="android-gmd-v4-${RUNNER_OS_TOKEN}-agp-${AGP_VERSION}-api34-aosp-atd-${TESTED_ABI}-${IMAGE_REVISION}"
+        CACHE_KEY="android-gmd-v5-${RUNNER_OS_TOKEN}-api34-aosp-atd-${TESTED_ABI}-${IMAGE_REVISION}"
 
         if command -v sudo >/dev/null 2>&1; then
           sudo mkdir -p \
@@ -90,7 +84,6 @@ runs:
           echo "image_dir=$IMAGE_DIR"
           echo "cache_dir=$GMD_CACHE_DIR"
           echo "avd_dir=$AVD_DIR"
-          echo "agp_version=$AGP_VERSION"
           echo "tested_abi=$TESTED_ABI"
           echo "image_revision=$IMAGE_REVISION"
           echo "cache_key=$CACHE_KEY"
@@ -99,24 +92,24 @@ runs:
     # Never cache $SDK_DIR/system-images/android-34/aosp_atd/x86_64 directly
     # in-place (commit 8003e9d57c proved naive in-place restoration breaks
     # :app:pixel6Api34AtdSetup with MissingValueException). Instead, cache the
-    # verified system image, accepted licenses, and pre-warmed AVD state in
-    # user-owned directories and validate with sdkmanager --list_installed
-    # before accepting a cache hit.
-    - name: Cache validated Android GMD system image, licenses, and AVD state
-      id: cache-android-gmd
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+    # verified system image and accepted licenses in user-owned directories,
+    # validate with sdkmanager --list_installed before accepting a cache hit,
+    # and save immediately after validation so downstream test failures do not
+    # skip caching.
+    - name: Restore validated Android GMD system image and licenses
+      id: restore-android-gmd
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |
           ${{ steps.locate-android-gmd.outputs.cache_dir }}/system-image
           ${{ steps.locate-android-gmd.outputs.cache_dir }}/licenses
-          ${{ steps.locate-android-gmd.outputs.avd_dir }}
         key: ${{ steps.locate-android-gmd.outputs.cache_key }}
 
     - name: Validate or install Android API 34 ATD x86_64 system image
       id: install-android-gmd
       shell: bash
       env:
-        GMD_CACHE_HIT: ${{ steps.cache-android-gmd.outputs.cache-hit }}
+        GMD_CACHE_HIT: ${{ steps.restore-android-gmd.outputs.cache-hit }}
         SDK_DIR: ${{ steps.locate-android-gmd.outputs.dir }}
         IMAGE_DIR: ${{ steps.locate-android-gmd.outputs.image_dir }}
         GMD_CACHE_DIR: ${{ steps.locate-android-gmd.outputs.cache_dir }}
@@ -239,3 +232,20 @@ runs:
         test -s "$IMAGE_DIR/package.xml"
         test -s "$IMAGE_DIR/source.properties"
         test -s "$IMAGE_DIR/system.img"
+        test -s "$GMD_CACHE_DIR/system-image/system.img"
+        test -f "$GMD_CACHE_DIR/licenses/android-sdk-license"
+
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          echo "validated=true" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Save validated Android GMD system image and licenses
+      id: save-android-gmd
+      if: steps.restore-android-gmd.outputs.cache-hit != 'true' && steps.install-android-gmd.outputs.validated == 'true'
+      continue-on-error: true
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ steps.locate-android-gmd.outputs.cache_dir }}/system-image
+          ${{ steps.locate-android-gmd.outputs.cache_dir }}/licenses
+        key: ${{ steps.locate-android-gmd.outputs.cache_key }}

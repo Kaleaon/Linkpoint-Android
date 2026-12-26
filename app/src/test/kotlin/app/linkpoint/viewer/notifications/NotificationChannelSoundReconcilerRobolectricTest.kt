@@ -660,4 +660,119 @@ class NotificationChannelSoundReconcilerRobolectricTest {
             prefs.dndOverrideLostChannelIds(),
         )
     }
+
+    @Test
+    fun updateNotificationsEnsureChannelReconcilesSoundDriftWhenOptedInAndRecordsDndLoss() {
+        val prefs = Prefs(app)
+        val defaultNotifUri = defaultNotificationUri()
+        val notifAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val customPattern = longArrayOf(0L, 130L, 70L, 260L)
+
+        nm.createNotificationChannel(
+            NotificationChannel(
+                UpdateNotifications.channelId(1),
+                "App Updates",
+                NotificationManager.IMPORTANCE_LOW,
+            ).apply {
+                enableVibration(true)
+                vibrationPattern = customPattern
+                lightColor = Color.YELLOW
+                enableLights(true)
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+                setShowBadge(false)
+                setBypassDnd(true)
+                setSound(defaultNotifUri, notifAttrs)
+            },
+        )
+        prefs.appUpdatesToneUri = Prefs.NOTIFICATION_TONE_SILENT
+
+        var callbackRevision: Int? = null
+        UpdateNotifications.ensureChannel(
+            context = app,
+            onRevisionUpdated = { callbackRevision = it },
+            reconcileSoundMismatch = true,
+        )
+
+        assertEquals(2, callbackRevision)
+        assertEquals(2, prefs.appUpdatesChannelRevision)
+        assertEquals(2, app.host.appUpdatesChannelRevision.value)
+        val v2 = nm.getNotificationChannel("app_updates_v2")
+        assertNotNull(v2)
+        assertNull(v2!!.sound)
+        assertEquals(NotificationManager.IMPORTANCE_LOW, v2.importance)
+        assertTrue(v2.shouldVibrate())
+        assertArrayEquals(customPattern, v2.vibrationPattern)
+        assertEquals(Color.YELLOW, v2.lightColor)
+        assertTrue(v2.shouldShowLights())
+        assertEquals(Notification.VISIBILITY_PRIVATE, v2.lockscreenVisibility)
+        assertFalse(v2.canShowBadge())
+        assertTrue(Prefs.APP_UPDATES_TONE_CHANNEL_ID in prefs.dndOverrideLostChannelIds())
+        assertTrue(Prefs.APP_UPDATES_TONE_CHANNEL_ID in app.host.dndOverrideLostChannelIds.value)
+
+        // Idempotent once channel sound matches expected tone.
+        var secondCallbackRevision: Int? = null
+        UpdateNotifications.ensureChannel(
+            context = app,
+            onRevisionUpdated = { secondCallbackRevision = it },
+            reconcileSoundMismatch = true,
+        )
+        assertNull(secondCallbackRevision)
+        assertEquals(2, prefs.appUpdatesChannelRevision)
+        assertNull(nm.getNotificationChannel("app_updates_v3"))
+    }
+
+    @Test
+    fun updateNotificationPostersReconcileSoundDriftWhenRestoreReconcilePending() {
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val shadowNm = Shadows.shadowOf(nm)
+        val prefs = Prefs(app)
+        val defaultNotifUri = defaultNotificationUri()
+        val notifAttrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+
+        nm.createNotificationChannel(
+            NotificationChannel(
+                UpdateNotifications.channelId(1),
+                "App Updates",
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                setSound(defaultNotifUri, notifAttrs)
+            },
+        )
+        prefs.appUpdatesToneUri = Prefs.NOTIFICATION_TONE_SILENT
+        prefs.pendingNotificationChannelRestoreReconcile = true
+
+        val release = ReleaseInfo(
+            tag = "v9.9.10",
+            name = "Restore reconcile release",
+            run = 1000,
+            apk = null,
+        )
+        AndroidUpdateNotificationPoster(app).postReadyToInstall(release)
+
+        val posted = shadowNm.getNotification(UpdateNotifications.NOTIFICATION_ID)
+        assertNotNull(posted)
+        assertEquals("app_updates_v2", posted.channelId)
+        assertEquals(2, prefs.appUpdatesChannelRevision)
+        assertEquals(2, app.host.appUpdatesChannelRevision.value)
+        assertNull(nm.getNotificationChannel("app_updates_v2")?.sound)
+
+        // Refreshing an active notification while restore reconciliation is still pending also
+        // reconciles drift and republishes onto the newly rotated channel.
+        prefs.appUpdatesToneUri = null
+        prefs.pendingNotificationChannelRestoreReconcile = true
+        UpdateNotifications.refreshActiveNotification(app)
+
+        val refreshed = shadowNm.getNotification(UpdateNotifications.NOTIFICATION_ID)
+        assertNotNull(refreshed)
+        assertEquals("app_updates_v3", refreshed.channelId)
+        assertEquals(3, prefs.appUpdatesChannelRevision)
+        assertEquals(3, app.host.appUpdatesChannelRevision.value)
+        assertEquals(defaultNotifUri, nm.getNotificationChannel("app_updates_v3")?.sound)
+    }
 }

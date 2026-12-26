@@ -21,6 +21,7 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.core.scene.AvatarRenderOverride
+import app.linkpoint.core.scene.SpatialPin
 import app.linkpoint.core.scene.StudioBuildSyncManifest
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.HopItinerary
@@ -34,6 +35,7 @@ import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.data.PerformanceDeckConfig
 import app.linkpoint.viewer.data.PersistedGroupSilence
 import app.linkpoint.viewer.data.RentLeaseRecord
 import app.linkpoint.viewer.data.SavedAccountProfile
@@ -1828,6 +1830,144 @@ class GridSelectionAndCacheIsolationRobolectricTest {
             host.selectActiveGrid(Grid.AGNI.key)
             awaitGridCacheIdleBlocking(host)
             host.webViewStorage.backend = originalBackend
+        }
+    }
+
+    @Test
+    fun spatialPinAndPerformanceDeckStoresAccountedPreservedAndClearedOnGridDelete() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalBackend = host.webViewStorage.backend
+        host.webViewStorage.backend = FakeWebViewProfileBackend()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = "<gridinfo><gridname>Pin Deck Test Grid</gridname><login>http://127.0.0.1:${server.address.port}/login</login></gridinfo>"
+                .toByteArray(Charsets.UTF_8)
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val agniScope = "${agniKey}_${AccountKey.of(agniKey, "alice.resident")}"
+        var customKey: String? = null
+        try {
+            val pinsLabel = app.getString(R.string.settings_cache_shared_spatial_pins_label)
+            val deckLabel = app.getString(R.string.settings_cache_shared_performance_deck_label)
+            assertTrue(pinsLabel.isNotBlank())
+            assertTrue(deckLabel.isNotBlank())
+            assertNotEquals(pinsLabel, deckLabel)
+
+            val customGrid = runBlocking {
+                withTimeout(10_000L) {
+                    host.addCustomGrid("http://127.0.0.1:${server.address.port}/", customLabel = "Pin Deck Test Grid")
+                }
+            }
+            awaitGridCacheIdleBlocking(host)
+            val resolvedCustomKey = GridCacheKey.fromGrid(customGrid)
+            customKey = resolvedCustomKey
+            val customScope = "${resolvedCustomKey}_${AccountKey.of(resolvedCustomKey, "bob.resident")}"
+
+            val _ = host.spatialPinStore.upsertPin(
+                accountScope = customScope,
+                pin = SpatialPin(
+                    gridScope = resolvedCustomKey,
+                    regionName = "Custom Plaza",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    title = "Custom Pin",
+                ),
+            )
+            val _ = host.spatialPinStore.upsertPin(
+                accountScope = agniScope,
+                pin = SpatialPin(
+                    gridScope = agniKey,
+                    regionName = "Ahern",
+                    x = 64f,
+                    y = 64f,
+                    z = 25f,
+                    title = "Agni Pin",
+                ),
+            )
+            assertTrue(
+                host.performanceDeckStore.save(
+                    customScope,
+                    PerformanceDeckConfig(announceChannel = 3, autoAnnounceEnabled = true, cooldownSeconds = 30),
+                ),
+            )
+            assertTrue(
+                host.performanceDeckStore.save(
+                    agniScope,
+                    PerformanceDeckConfig(announceChannel = 4, autoAnnounceEnabled = false, cooldownSeconds = 45),
+                ),
+            )
+
+            val expectedPinBytes = host.spatialPinStore.perGridBytesOnDisk()
+            val expectedDeckBytes = host.performanceDeckStore.perGridBytesOnDisk()
+            val customPinBytes = expectedPinBytes[resolvedCustomKey] ?: 0L
+            val agniPinBytes = expectedPinBytes[agniKey] ?: 0L
+            val customDeckBytes = expectedDeckBytes[resolvedCustomKey] ?: 0L
+            val agniDeckBytes = expectedDeckBytes[agniKey] ?: 0L
+            assertTrue(customPinBytes > 0L)
+            assertTrue(agniPinBytes > 0L)
+            assertTrue(customDeckBytes > 0L)
+            assertTrue(agniDeckBytes > 0L)
+
+            val overview = host.caches.overview()
+            assertEquals(
+                customPinBytes + agniPinBytes,
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS],
+            )
+            assertEquals(
+                customDeckBytes + agniDeckBytes,
+                overview.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK],
+            )
+            assertEquals(null, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS])
+            assertEquals(null, overview.sharedExternalContributorBytes[AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK])
+
+            val byGrid = overview.gridEntries.associateBy { it.gridKey }
+            val customSummary = requireNotNull(byGrid[resolvedCustomKey])
+            val agniSummary = requireNotNull(byGrid[agniKey])
+            assertTrue(customSummary.preservedBytes >= customPinBytes + customDeckBytes)
+            assertTrue(agniSummary.preservedBytes >= agniPinBytes + agniDeckBytes)
+
+            // Manual cache clears must preserve both SpatialPinStore and PerformanceDeckStore.
+            host.clearAllCaches()
+            awaitCacheOperationIdleBlocking(host)
+            host.clearAllGridCaches()
+            awaitCacheOperationIdleBlocking(host)
+            assertEquals(1, host.spatialPinStore.loadPins(customScope).size)
+            assertEquals(1, host.spatialPinStore.loadPins(agniScope).size)
+            assertEquals(3, host.performanceDeckStore.load(customScope).announceChannel)
+            assertEquals(4, host.performanceDeckStore.load(agniScope).announceChannel)
+
+            // Deleting the custom grid clears its spatial pins and performance deck config while preserving Agni.
+            host.deleteCustomGrid(customGrid.key)
+            awaitCacheOperationIdleBlocking(host)
+            awaitGridCacheIdleBlocking(host)
+            assertTrue(host.spatialPinStore.loadPins(customScope).isEmpty())
+            assertEquals(PerformanceDeckConfig(), host.performanceDeckStore.load(customScope))
+            assertEquals(null, host.spatialPinStore.perGridBytesOnDisk()[resolvedCustomKey])
+            assertEquals(null, host.performanceDeckStore.perGridBytesOnDisk()[resolvedCustomKey])
+
+            val overviewAfter = host.caches.overview()
+            assertEquals(
+                agniPinBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS],
+            )
+            assertEquals(
+                agniDeckBytes,
+                overviewAfter.externalContributorBytes[AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK],
+            )
+        } finally {
+            server.stop(0)
+            host.webViewStorage.backend = originalBackend
+            customKey?.let {
+                val _ = host.spatialPinStore.clearGrid(it)
+                val _ = host.performanceDeckStore.clearGrid(it)
+            }
+            val _ = host.spatialPinStore.clearGrid(agniKey)
+            val _ = host.performanceDeckStore.clearGrid(agniKey)
         }
     }
 }

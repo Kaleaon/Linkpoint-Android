@@ -626,6 +626,11 @@ class LiveLatencyRecorder(
             return if (roundedMicrosMs > 0.0) roundedMicrosMs else 0.001
         }
 
+        fun nanosToSampleMs(elapsedNanos: Long): Long {
+            if (elapsedNanos <= 0L) return 0L
+            return ceil(elapsedNanos / 1_000_000.0).toLong().coerceAtLeast(1L)
+        }
+
         private fun formatDurationMs(elapsedMs: Double): String = if (elapsedMs == elapsedMs.toLong().toDouble()) {
             "${elapsedMs.toLong()}ms"
         } else {

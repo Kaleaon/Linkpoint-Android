@@ -72,10 +72,9 @@ class WorldObjectSheetLogicTest {
     fun standUpFeedbackChecksBooleanResultAndShowsRlvaBlockedMessage() {
         val actionSheetSrc = readAppSource("app/linkpoint/viewer/ui/WorldActionSheet.kt")
         val standBlockedCountInSheet = Regex("""R\.string\.world_action_stand_blocked_rlva""").findAll(actionSheetSrc).count()
-        assertEquals(
-            "Both WorldActionSheet and ObjectDetailsDialog must show localized 'Stand blocked by RLVa' when standUp() returns false",
-            2,
-            standBlockedCountInSheet,
+        assertTrue(
+            "Both WorldActionSheet and ObjectDetailsDialog must show localized 'Stand blocked by RLVa' when standUp() or seated sitOn() is blocked",
+            standBlockedCountInSheet >= 2,
         )
         assertTrue(
             "WorldActionSheet and ObjectDetailsDialog must pass local sit offset derived from hit",

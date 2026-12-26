@@ -38,6 +38,9 @@ class LslScriptEditorLogicTest {
     fun isDirtyRequiresLoadedSourceWithoutLoadErrorAndTracksEdits() {
         val initial = "default { state_entry() { llSay(0, \"Hi\"); } }"
         val edited = "default { state_entry() { llSay(0, \"Updated\"); } }"
+        val sameLengthEdited = "default { state_entry() { llSay(0, \"Yo\"); } }"
+        val initialFingerprint = LslScriptEditorLogic.sourceFingerprint(initial)
+        val editedFingerprint = LslScriptEditorLogic.sourceFingerprint(edited)
 
         // Not loaded yet
         assertFalse(
@@ -45,7 +48,7 @@ class LslScriptEditorLogicTest {
                 hasLoadedSource = false,
                 loadError = null,
                 source = edited,
-                initialSource = initial,
+                baselineFingerprint = initialFingerprint,
             ),
         )
         // Load failed
@@ -54,7 +57,7 @@ class LslScriptEditorLogicTest {
                 hasLoadedSource = true,
                 loadError = "download failed",
                 source = edited,
-                initialSource = initial,
+                baselineFingerprint = initialFingerprint,
             ),
         )
         // Loaded and unchanged
@@ -63,27 +66,101 @@ class LslScriptEditorLogicTest {
                 hasLoadedSource = true,
                 loadError = null,
                 source = initial,
-                initialSource = initial,
+                baselineFingerprint = initialFingerprint,
             ),
         )
-        // Loaded and edited (also stays dirty after compile failure)
+        // Loaded and edited (different length)
         assertTrue(
             LslScriptEditorLogic.isDirty(
                 hasLoadedSource = true,
                 loadError = null,
                 source = edited,
-                initialSource = initial,
+                baselineFingerprint = initialFingerprint,
             ),
         )
-        // Clean compile updates initialSource = source
+        // Loaded and edited with identical length still detects SHA-256 mismatch
+        assertEquals(initial.length, sameLengthEdited.length)
+        assertTrue(
+            LslScriptEditorLogic.isDirty(
+                hasLoadedSource = true,
+                loadError = null,
+                source = sameLengthEdited,
+                baselineFingerprint = initialFingerprint,
+            ),
+        )
+        // Clean compile updates baselineFingerprint to source fingerprint
         assertFalse(
             LslScriptEditorLogic.isDirty(
                 hasLoadedSource = true,
                 loadError = null,
                 source = edited,
-                initialSource = edited,
+                baselineFingerprint = editedFingerprint,
             ),
         )
+    }
+
+    @Test
+    fun resolveRestoredSourceHandlesInlineRotationAndProcessDeathRecovery() {
+        // Small script stored inline in rememberSaveable survives rotation and process death
+        val inlineRestored = LslScriptEditorLogic.resolveRestoredSource(
+            hasLoadedSource = true,
+            savedInlineSource = "default {}",
+            savedDraftToken = null,
+            sessionDraft = null,
+        )
+        assertEquals("default {}", inlineRestored.source)
+        assertTrue(inlineRestored.hasLoadedSource)
+
+        // Large script offloaded to ViewerHost draft store survives rotation
+        val largeDraft = "x".repeat(LslScriptEditorLogic.INLINE_SAVEABLE_SOURCE_MAX_CHARS + 128)
+        val rotatedRestored = LslScriptEditorLogic.resolveRestoredSource(
+            hasLoadedSource = true,
+            savedInlineSource = "",
+            savedDraftToken = UUID.randomUUID().toString(),
+            sessionDraft = largeDraft,
+        )
+        assertEquals(largeDraft, rotatedRestored.source)
+        assertTrue(rotatedRestored.hasLoadedSource)
+
+        // Process death clears in-memory draft store -> resets hasLoadedSource so editor reloads cleanly
+        val afterProcessDeath = LslScriptEditorLogic.resolveRestoredSource(
+            hasLoadedSource = true,
+            savedInlineSource = "",
+            savedDraftToken = UUID.randomUUID().toString(),
+            sessionDraft = null,
+        )
+        assertEquals("", afterProcessDeath.source)
+        assertFalse(afterProcessDeath.hasLoadedSource)
+        assertTrue(LslScriptEditorLogic.shouldFetchSource(hasLoadedSource = afterProcessDeath.hasLoadedSource, loadAttempt = 0))
+    }
+
+    @Test
+    fun scriptEditorDraftStoreBoundsEntriesBytesAndProtectsActiveDraftOnTrim() {
+        val store = ScriptEditorDraftStore(maxEntries = 2, maxTotalBytes = 400)
+        val id1 = UUID.randomUUID()
+        val id2 = UUID.randomUUID()
+        val id3 = UUID.randomUUID()
+
+        store.put(id1, "a".repeat(80)) // 160 bytes
+        store.put(id2, "b".repeat(80)) // 160 bytes (total 320)
+        assertEquals(2, store.entryCount)
+        assertEquals(320, store.retainedBytes)
+
+        // Adding a 3rd draft evicts least-recently-used (id1)
+        store.put(id3, "c".repeat(80))
+        assertNull(store.get(id1))
+        assertEquals(2, store.entryCount)
+        assertEquals(320, store.retainedBytes)
+
+        // Aggressive trim evicts non-active drafts while preserving protected active draft
+        store.trim(aggressive = true, protectedItemId = id3)
+        assertNull(store.get(id2))
+        assertEquals("c".repeat(80), store.get(id3))
+        assertEquals(1, store.entryCount)
+
+        store.clear()
+        assertEquals(0, store.entryCount)
+        assertEquals(0, store.retainedBytes)
     }
 
     @Test
@@ -329,9 +406,9 @@ class LslScriptEditorLogicTest {
             src.contains("catch (ce: CancellationException)"),
         )
         assertTrue(
-            "LslScriptEditorDialog must persist editor state with rememberSaveable(itemId)",
-            src.contains("var source by rememberSaveable(itemId)") &&
-                src.contains("var initialSource by rememberSaveable(itemId)") &&
+            "LslScriptEditorDialog must persist compact editor state with rememberSaveable(itemId)",
+            src.contains("var savedDraftToken by rememberSaveable(itemId)") &&
+                src.contains("var baselineFingerprint by rememberSaveable(itemId)") &&
                 src.contains("var hasLoadedSource by rememberSaveable(itemId)") &&
                 src.contains("var scriptTarget by rememberSaveable(itemId)") &&
                 src.contains("var running by rememberSaveable(itemId)"),
@@ -400,7 +477,7 @@ class LslScriptEditorLogicTest {
                 hasLoadedSource = true,
                 loadError = null,
                 source = replaced.text,
-                initialSource = initial,
+                baselineFingerprint = LslScriptEditorLogic.sourceFingerprint(initial),
             ),
         )
 

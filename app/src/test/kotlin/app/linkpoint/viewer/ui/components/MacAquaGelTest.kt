@@ -1,6 +1,9 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -10,7 +13,9 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.resolveMacAquaTabGelStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -128,6 +133,7 @@ class MacAquaGelTest {
     @Test
     fun resolveMacAquaButtonGelStyleAttenuatesLightContainersAndDeepensWhenPressedAcrossAllPalettes() {
         val aqua = LayoutPacks.MAC_AQUA
+        assertEquals(64, Palettes.ALL.size)
         var sawLightContainer = false
         var sawDarkContainer = false
 
@@ -147,6 +153,8 @@ class MacAquaGelTest {
                     primary = cs.primary,
                     scrim = cs.scrim,
                     specularHighlight = lp.specularHighlight,
+                    foreground = contentColor,
+                    alternateForeground = cs.onSurface,
                     pressed = false,
                 )
                 val pressed = resolveMacAquaButtonGelStyle(
@@ -154,6 +162,8 @@ class MacAquaGelTest {
                     primary = cs.primary,
                     scrim = cs.scrim,
                     specularHighlight = lp.specularHighlight,
+                    foreground = contentColor,
+                    alternateForeground = cs.onSurface,
                     pressed = true,
                 )
 
@@ -186,11 +196,9 @@ class MacAquaGelTest {
                     )
                 } else {
                     sawDarkContainer = true
-                    assertEquals(
-                        "Non-light $label container (${palette.key}) preserves unpressed specular highlight",
-                        lp.specularHighlight.alpha,
-                        unpressed.highlight.alpha,
-                        alphaTolerance,
+                    assertTrue(
+                        "Non-light $label container (${palette.key}) highlight alpha must not exceed specularHighlight",
+                        unpressed.highlight.alpha <= lp.specularHighlight.alpha + alphaTolerance,
                     )
                     assertEquals(
                         "Non-light $label container (${palette.key}) preserves unpressed gel base",
@@ -199,10 +207,15 @@ class MacAquaGelTest {
                     )
                 }
 
-                // Pressed feedback deepens gel base and softens specular highlight.
+                // Pressed feedback deepens gel base and caps specular highlight to pressed ceiling.
+                val maxPressedAlpha = if (containerLum >= 0.45) {
+                    lp.specularHighlight.alpha * 0.50f * 0.60f
+                } else {
+                    lp.specularHighlight.alpha * 0.60f
+                }
                 assertTrue(
-                    "Pressed $label (${palette.key}) must soften specular highlight alpha",
-                    pressed.highlight.alpha < unpressed.highlight.alpha,
+                    "Pressed $label (${palette.key}) highlight alpha must not exceed pressed ceiling",
+                    pressed.highlight.alpha <= maxPressedAlpha + alphaTolerance,
                 )
                 if (ColorContrast.relativeLuminance(unpressed.base) > 0.001) {
                     assertTrue(
@@ -211,26 +224,36 @@ class MacAquaGelTest {
                     )
                 }
 
-                // WCAG 2.2 AA contrast check against resolved content color (mirroring ThemedButton).
-                val unpressedFg = ColorContrast.bestOnColor(
-                    container = unpressed.base.copy(alpha = 1f),
-                    preferred = contentColor,
-                    alternate = cs.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                // WCAG 2.2 AA contrast check against both base and specularPeakSurface.
+                val unpressedFg = requireNotNull(unpressed.contentColor) {
+                    "Unpressed $label (${palette.key}) must resolve contentColor"
+                }
+                val pressedFg = requireNotNull(pressed.contentColor) {
+                    "Pressed $label (${palette.key}) must resolve contentColor"
+                }
+                assertEquals(
+                    macAquaGelSpecularPeak(unpressed.base, unpressed.highlight),
+                    unpressed.specularPeakSurface,
                 )
-                val pressedFg = ColorContrast.bestOnColor(
-                    container = pressed.base.copy(alpha = 1f),
-                    preferred = contentColor,
-                    alternate = cs.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
-                )
-                assertTrue(
-                    "Unpressed $label (${palette.key}) must meet WCAG 2.2 AA contrast",
-                    ColorContrast.contrastRatio(unpressedFg, unpressed.base) >= ColorContrast.WCAG_AA_TEXT,
+                assertEquals(
+                    macAquaGelSpecularPeak(pressed.base, pressed.highlight),
+                    pressed.specularPeakSurface,
                 )
                 assertTrue(
-                    "Pressed $label (${palette.key}) must meet WCAG 2.2 AA contrast",
-                    ColorContrast.contrastRatio(pressedFg, pressed.base) >= ColorContrast.WCAG_AA_TEXT,
+                    "Unpressed $label (${palette.key}) must meet WCAG 2.2 AA contrast over base",
+                    ColorContrast.contrastRatio(unpressedFg, unpressed.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Unpressed $label (${palette.key}) must meet WCAG 2.2 AA contrast over specularPeakSurface",
+                    ColorContrast.contrastRatio(unpressedFg, unpressed.specularPeakSurface) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Pressed $label (${palette.key}) must meet WCAG 2.2 AA contrast over base",
+                    ColorContrast.contrastRatio(pressedFg, pressed.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Pressed $label (${palette.key}) must meet WCAG 2.2 AA contrast over specularPeakSurface",
+                    ColorContrast.contrastRatio(pressedFg, pressed.specularPeakSurface) >= ColorContrast.WCAG_AA_TEXT,
                 )
 
                 // Reduced glass effects fallback produces a flat fill matching the resolved gel base.
@@ -516,6 +539,7 @@ class MacAquaGelTest {
     @Test
     fun resolveMacAquaButtonGelStyleCoversChipsTabsAndTonalIconButtonsAcrossAllPalettes() {
         val aqua = LayoutPacks.MAC_AQUA
+        assertEquals(64, Palettes.ALL.size)
         var sawLightContainer = false
         var sawDarkContainer = false
 
@@ -538,6 +562,8 @@ class MacAquaGelTest {
                     primary = cs.primary,
                     scrim = cs.scrim,
                     specularHighlight = lp.specularHighlight,
+                    foreground = preferredContent,
+                    alternateForeground = cs.onSurface,
                     pressed = false,
                     cornerRadius = expectedRadius,
                 )
@@ -546,6 +572,8 @@ class MacAquaGelTest {
                     primary = cs.primary,
                     scrim = cs.scrim,
                     specularHighlight = lp.specularHighlight,
+                    foreground = preferredContent,
+                    alternateForeground = cs.onSurface,
                     pressed = true,
                     cornerRadius = expectedRadius,
                 )
@@ -579,11 +607,9 @@ class MacAquaGelTest {
                     )
                 } else {
                     sawDarkContainer = true
-                    assertEquals(
-                        "Non-light $label (${palette.key}) preserves unpressed specular highlight",
-                        lp.specularHighlight.alpha,
-                        unpressed.highlight.alpha,
-                        alphaTolerance,
+                    assertTrue(
+                        "Non-light $label (${palette.key}) highlight alpha must not exceed specularHighlight",
+                        unpressed.highlight.alpha <= lp.specularHighlight.alpha + alphaTolerance,
                     )
                     assertEquals(
                         "Non-light $label (${palette.key}) preserves unpressed gel base",
@@ -592,9 +618,14 @@ class MacAquaGelTest {
                     )
                 }
 
+                val maxPressedAlpha = if (containerLum >= 0.45) {
+                    lp.specularHighlight.alpha * 0.50f * 0.60f
+                } else {
+                    lp.specularHighlight.alpha * 0.60f
+                }
                 assertTrue(
-                    "Pressed $label (${palette.key}) must soften specular highlight alpha",
-                    pressed.highlight.alpha < unpressed.highlight.alpha,
+                    "Pressed $label (${palette.key}) highlight alpha must not exceed pressed ceiling",
+                    pressed.highlight.alpha <= maxPressedAlpha + alphaTolerance,
                 )
                 if (ColorContrast.relativeLuminance(unpressed.base) > 0.001) {
                     assertTrue(
@@ -603,25 +634,35 @@ class MacAquaGelTest {
                     )
                 }
 
-                val unpressedFg = ColorContrast.bestOnColor(
-                    container = unpressed.base.copy(alpha = 1f),
-                    preferred = preferredContent,
-                    alternate = cs.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
+                val unpressedFg = requireNotNull(unpressed.contentColor) {
+                    "Unpressed $label (${palette.key}) must resolve contentColor"
+                }
+                val pressedFg = requireNotNull(pressed.contentColor) {
+                    "Pressed $label (${palette.key}) must resolve contentColor"
+                }
+                assertEquals(
+                    macAquaGelSpecularPeak(unpressed.base, unpressed.highlight),
+                    unpressed.specularPeakSurface,
                 )
-                val pressedFg = ColorContrast.bestOnColor(
-                    container = pressed.base.copy(alpha = 1f),
-                    preferred = preferredContent,
-                    alternate = cs.onSurface,
-                    minRatio = ColorContrast.WCAG_AA_TEXT,
-                )
-                assertTrue(
-                    "Unpressed $label (${palette.key}) must meet WCAG 2.2 AA contrast",
-                    ColorContrast.contrastRatio(unpressedFg, unpressed.base) >= ColorContrast.WCAG_AA_TEXT,
+                assertEquals(
+                    macAquaGelSpecularPeak(pressed.base, pressed.highlight),
+                    pressed.specularPeakSurface,
                 )
                 assertTrue(
-                    "Pressed $label (${palette.key}) must meet WCAG 2.2 AA contrast",
-                    ColorContrast.contrastRatio(pressedFg, pressed.base) >= ColorContrast.WCAG_AA_TEXT,
+                    "Unpressed $label (${palette.key}) must meet WCAG 2.2 AA contrast over base",
+                    ColorContrast.contrastRatio(unpressedFg, unpressed.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Unpressed $label (${palette.key}) must meet WCAG 2.2 AA contrast over specularPeakSurface",
+                    ColorContrast.contrastRatio(unpressedFg, unpressed.specularPeakSurface) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Pressed $label (${palette.key}) must meet WCAG 2.2 AA contrast over base",
+                    ColorContrast.contrastRatio(pressedFg, pressed.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+                )
+                assertTrue(
+                    "Pressed $label (${palette.key}) must meet WCAG 2.2 AA contrast over specularPeakSurface",
+                    ColorContrast.contrastRatio(pressedFg, pressed.specularPeakSurface) >= ColorContrast.WCAG_AA_TEXT,
                 )
 
                 val flatPalette = macAquaGelColorStops(
@@ -638,6 +679,117 @@ class MacAquaGelTest {
 
         assertTrue("Expected at least one light control container in Palettes.ALL", sawLightContainer)
         assertTrue("Expected at least one dark control container in Palettes.ALL", sawDarkContainer)
+    }
+
+    @Test
+    fun resolveMacAquaButtonGelStyleCalibratesCustomLowContrastForeground() {
+        val customAmber = Color(red = 0.88f, green = 0.70f, blue = 0.14f, alpha = 1.0f)
+        val lowContrastPreferred = Color(red = 0.96f, green = 0.96f, blue = 0.96f, alpha = 1.0f)
+        val style = resolveMacAquaButtonGelStyle(
+            containerColor = customAmber,
+            primary = baseRgb,
+            scrim = Color.Black,
+            specularHighlight = highlight,
+            foreground = lowContrastPreferred,
+            alternateForeground = Color.Black,
+            pressed = false,
+            cornerRadius = 10.dp,
+        )
+
+        val resolvedFg = requireNotNull(style.contentColor)
+        assertNotNull(style.specularPeakSurface)
+        assertNotEquals(lowContrastPreferred, resolvedFg)
+        assertTrue(
+            "Calibrated custom foreground must meet WCAG 2.2 AA over base",
+            ColorContrast.contrastRatio(resolvedFg, style.base.copy(alpha = 1f)) >= ColorContrast.WCAG_AA_TEXT,
+        )
+        assertTrue(
+            "Calibrated custom foreground must meet WCAG 2.2 AA over specularPeakSurface",
+            ColorContrast.contrastRatio(resolvedFg, style.specularPeakSurface) >= ColorContrast.WCAG_AA_TEXT,
+        )
+    }
+
+    @Test
+    fun resolveMacAquaControlCornerRadiusPreservesCustomRoundedShapesAndRectangleShape() {
+        val defaultCapsule = RoundedCornerShape(999.dp)
+        val fallback = LayoutPacks.MAC_AQUA.cornerSmall
+
+        assertEquals(
+            999.dp,
+            resolveMacAquaControlCornerRadius(
+                shape = null,
+                defaultShape = defaultCapsule,
+                fallbackCornerRadius = fallback,
+            ),
+        )
+        assertEquals(
+            999.dp,
+            resolveMacAquaControlCornerRadius(
+                shape = defaultCapsule,
+                defaultShape = defaultCapsule,
+                fallbackCornerRadius = fallback,
+            ),
+        )
+        assertEquals(
+            999.dp,
+            resolveMacAquaControlCornerRadius(
+                shape = CircleShape,
+                defaultShape = defaultCapsule,
+                fallbackCornerRadius = fallback,
+            ),
+        )
+        assertEquals(
+            8.dp,
+            resolveMacAquaControlCornerRadius(
+                shape = RoundedCornerShape(8.dp),
+                defaultShape = defaultCapsule,
+                fallbackCornerRadius = fallback,
+            ),
+        )
+        assertEquals(
+            12.dp,
+            resolveMacAquaControlCornerRadius(
+                shape = RoundedCornerShape(12.dp),
+                defaultShape = defaultCapsule,
+                fallbackCornerRadius = fallback,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveMacAquaControlCornerRadius(
+                shape = RectangleShape,
+                defaultShape = defaultCapsule,
+                fallbackCornerRadius = fallback,
+            ),
+        )
+        assertEquals(
+            fallback,
+            resolveMacAquaControlCornerRadius(
+                shape = RoundedCornerShape(topStart = 12.dp, topEnd = 4.dp, bottomEnd = 12.dp, bottomStart = 4.dp),
+                defaultShape = defaultCapsule,
+                fallbackCornerRadius = fallback,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldSuppressThemedFilterChipBorderSuppressesSelectedAquaGelOnly() {
+        assertTrue(
+            shouldSuppressThemedFilterChipBorder(
+                isRetroBevel = false,
+                useFrostedGlass = false,
+                useAeroGloss = false,
+                useAquaSelectedGel = true,
+            ),
+        )
+        assertFalse(
+            shouldSuppressThemedFilterChipBorder(
+                isRetroBevel = false,
+                useFrostedGlass = false,
+                useAeroGloss = false,
+                useAquaSelectedGel = false,
+            ),
+        )
     }
 
     @Test

@@ -388,6 +388,8 @@ class LiveHarnessTest(unittest.TestCase):
 
     def test_opensim_live_workflow_preflights_big_oar_before_toolchain_setup(self):
         wf_path = os.path.join(live.ROOT, ".github", "workflows", "opensim-live.yml")
+        if not os.path.isfile(wf_path) and os.path.isfile(os.path.join(live.ROOT, "SYNC_MANIFEST.json")):
+            self.skipTest(".github/workflows/opensim-live.yml is omitted from split tests-only exports")
         with open(wf_path, encoding="utf-8") as f:
             wf = f.read()
 
@@ -841,7 +843,13 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
         ci_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "ci"))
         if ci_dir not in sys.path:
             sys.path.insert(0, ci_dir)
-        import report_benchmarks
+        has_report_benchmarks = os.path.isfile(os.path.join(ci_dir, "report_benchmarks.py"))
+        is_split_export = os.path.isfile(os.path.join(live.ROOT, "SYNC_MANIFEST.json"))
+        report_benchmarks = None
+        if has_report_benchmarks or not is_split_export:
+            import report_benchmarks as _report_benchmarks
+
+            report_benchmarks = _report_benchmarks
 
         with tempfile.TemporaryDirectory() as tmp:
             report_dir = os.path.join(tmp, "reports")
@@ -895,13 +903,14 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             for idx in range(1, 4):
                 self.assertTrue(os.path.isfile(os.path.join(report_path, f"sample-{idx}.json")))
 
-            records, errors, file_count = report_benchmarks.parse_benchmark_reports([report_path])
-            self.assertEqual(errors, [])
-            self.assertEqual(file_count, 3)
-            self.assertEqual(records["sparse-baseline::loginDurationMs"]["sampleCount"], 3)
-            self.assertEqual(records["sparse-baseline::loginDurationMs"]["median"], 1500.0)
-            self.assertEqual(records["sparse-baseline::heapDeltaMb"]["sampleCount"], 3)
-            self.assertAlmostEqual(records["sparse-baseline::heapDeltaMb"]["median"], 3.6, places=3)
+            if report_benchmarks is not None:
+                records, errors, file_count = report_benchmarks.parse_benchmark_reports([report_path])
+                self.assertEqual(errors, [])
+                self.assertEqual(file_count, 3)
+                self.assertEqual(records["sparse-baseline::loginDurationMs"]["sampleCount"], 3)
+                self.assertEqual(records["sparse-baseline::loginDurationMs"]["median"], 1500.0)
+                self.assertEqual(records["sparse-baseline::heapDeltaMb"]["sampleCount"], 3)
+                self.assertAlmostEqual(records["sparse-baseline::heapDeltaMb"]["median"], 3.6, places=3)
 
             bad_args = live.build_arg_parser().parse_args([
                 "--profile", "sparse-baseline",

@@ -89,7 +89,9 @@ object GroupChatSilenceCodec {
         if (rules.isEmpty()) return ""
         return rules.entries
             .asSequence()
-            .filter { (_, rule) -> rule.isActiveAt(nowMs) }
+            .filter { (id, rule) ->
+                (id.mostSignificantBits != 0L || id.leastSignificantBits != 0L) && rule.isActiveAt(nowMs)
+            }
             .sortedBy { (id, _) -> id.toString() }
             .joinToString(",") { (id, rule) ->
                 val valueToken = when (rule) {
@@ -114,7 +116,9 @@ object GroupChatSilenceCodec {
             if (sep <= 0 || sep >= trimmed.lastIndex) continue
             val idPart = trimmed.substring(0, sep).trim()
             val valuePart = trimmed.substring(sep + 1).trim()
-            val groupId = runCatching { UUID.fromString(idPart) }.getOrNull() ?: continue
+            val groupId = runCatching { UUID.fromString(idPart) }.getOrNull()
+                ?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
+                ?: continue
             val rule = if (valuePart.equals(INDEFINITE_TOKEN, ignoreCase = true)) {
                 PersistedGroupSilence.Indefinite
             } else {

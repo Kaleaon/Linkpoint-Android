@@ -232,12 +232,13 @@ class AnimeshBindPoseTest {
         assertEquals(neckPos.y + customHeadOverride.y, headPos.y, 1e-5f)
         assertEquals(neckPos.z + customHeadOverride.z, headPos.z, 1e-5f)
 
-        // Unoverridden torso offset matches exact unscaled REST_POS_FLAT relative to pelvis.
-        val torsoRest = AvatarRig.JOINTS[AvatarRig.JOINT_INDEX.getValue("mTorso")].pos
+        // Unoverridden torso world offset matches exact unscaled REST_POSITIONS delta through the folded spine chain (mPelvis -> mSpine1 -> mSpine2 -> mTorso).
+        val torsoRestDelta = AvatarRig.REST_POSITIONS[AvatarRig.JOINT_INDEX.getValue("mTorso")] -
+            AvatarRig.REST_POSITIONS[AvatarRig.JOINT_INDEX.getValue("mPelvis")]
         val torsoPos = pose.jointPosition("mTorso")
-        assertEquals(pelvisPos.x + torsoRest.x, torsoPos.x, 1e-5f)
-        assertEquals(pelvisPos.y + torsoRest.y, torsoPos.y, 1e-5f)
-        assertEquals(pelvisPos.z + torsoRest.z, torsoPos.z, 1e-5f)
+        assertEquals(pelvisPos.x + torsoRestDelta.x, torsoPos.x, 1e-5f)
+        assertEquals(pelvisPos.y + torsoRestDelta.y, torsoPos.y, 1e-5f)
+        assertEquals(pelvisPos.z + torsoRestDelta.z, torsoPos.z, 1e-5f)
     }
 
     @Test

@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -36,6 +38,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -46,11 +49,13 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
 import androidx.core.graphics.createBitmap
@@ -66,6 +71,7 @@ import app.linkpoint.core.model.GroupParcelsState
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -76,6 +82,7 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import org.junit.Assert.assertEquals
@@ -214,9 +221,27 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 0.dp,
                 measuredInsets.calculateTopPadding(),
             )
-            val expectedBottomInset = dockBounds.height + 16.dp
             assertEquals(
-                "Bottom LocalShellOverlayInsets must match floating dock height + 16.dp margin (glass=$effectsEnabled)",
+                "Floating dock start margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
+                dockBounds.left.value,
+                1.0f,
+            )
+            assertEquals(
+                "Floating dock end margin must match 12.dp panelGap (glass=$effectsEnabled)",
+                12f,
+                (viewportWidth - dockBounds.right).value,
+                1.0f,
+            )
+            assertEquals(
+                "Floating dock height must match 58.dp dockBarHeightDp contract at default font scale (glass=$effectsEnabled)",
+                58f,
+                dockBounds.height.value,
+                1.5f,
+            )
+            val expectedBottomInset = dockBounds.height + 12.dp
+            assertEquals(
+                "Bottom LocalShellOverlayInsets must match floating dock height + 12.dp panelGap margin (glass=$effectsEnabled)",
                 expectedBottomInset.value,
                 measuredInsets.calculateBottomPadding().value,
                 1.5f,
@@ -527,12 +552,13 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                     badgeBounds.bottom.value <= dockBounds.bottom.value + 0.5f,
             )
 
-            // Verify the rounded badge pill (radius = badgeHeight / 2) clears the 12dp navShape top-right corner arc.
+            // Verify the rounded badge pill (radius = badgeHeight / 2) clears the concentric 999dp tab capsule top-right arc.
+            val tabRadiusDp = tabBounds.height.value / 2f
             val badgeRadiusDp = badgeBounds.height.value / 2f
             val badgeArcCenterX = (badgeBounds.right.value - tabBounds.left.value) - badgeRadiusDp
             val badgeArcCenterY = (badgeBounds.top.value - tabBounds.top.value) + badgeRadiusDp
-            val cornerCenterX = tabBounds.width.value - navRadiusDp
-            val cornerCenterY = navRadiusDp
+            val cornerCenterX = tabBounds.width.value - tabRadiusDp
+            val cornerCenterY = tabRadiusDp
             if (badgeArcCenterX > cornerCenterX - badgeRadiusDp && badgeArcCenterY < cornerCenterY + badgeRadiusDp) {
                 val badgeArcReach = hypot(
                     (badgeArcCenterX - cornerCenterX).coerceAtLeast(0f),
@@ -540,46 +566,163 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 ) + badgeRadiusDp
                 assertTrue(
                     "Badge pill on ${dest.testTagKey} (reach=${"%.2f".format(badgeArcReach)}dp) " +
-                        "must stay within ${navRadiusDp}dp navShape corner arc",
-                    badgeArcReach <= navRadiusDp + 0.5f,
+                        "must stay within ${"%.2f".format(tabRadiusDp)}dp concentric capsule arc",
+                    badgeArcReach <= tabRadiusDp + 0.5f,
                 )
             }
         }
 
-        // Verify first and last 12dp tab indicator corners clear the outer 999dp capsule end caps.
+        // Verify 12dp outer margins, 4dp inner bar padding (32dp total horizontal overhead), and
+        // that first and last concentric 999dp tab capsules clear the outer 999dp dock end caps.
         val firstTab = composeRule
             .onNodeWithTag("nav_tab_${NavDestination.COMPACT_ITEMS.first().testTagKey}")
             .getUnclippedBoundsInRoot()
         val lastTab = composeRule
             .onNodeWithTag("nav_tab_${NavDestination.COMPACT_ITEMS.last().testTagKey}")
             .getUnclippedBoundsInRoot()
+        val outerStartMarginDp = dockBounds.left.value
+        val outerEndMarginDp = viewportWidth.value - dockBounds.right.value
         val startInsetDp = firstTab.left.value - dockBounds.left.value
         val endInsetDp = dockBounds.right.value - lastTab.right.value
         val topInsetDp = firstTab.top.value - dockBounds.top.value
-        assertTrue(
-            "Start horizontal inset ($startInsetDp dp) must be at least 10.dp",
-            startInsetDp >= 9.5f,
+        assertEquals(
+            "Outer start margin must match 12.dp panelGap",
+            12f,
+            outerStartMarginDp,
+            0.75f,
         )
-        assertTrue(
-            "End horizontal inset ($endInsetDp dp) must be at least 10.dp",
-            endInsetDp >= 9.5f,
+        assertEquals(
+            "Outer end margin must match 12.dp panelGap",
+            12f,
+            outerEndMarginDp,
+            0.75f,
         )
+        assertEquals(
+            "Inner start bar padding must match 4.dp",
+            4f,
+            startInsetDp,
+            0.75f,
+        )
+        assertEquals(
+            "Inner end bar padding must match 4.dp",
+            4f,
+            endInsetDp,
+            0.75f,
+        )
+        assertEquals(
+            "Total horizontal dock chrome overhead on 360dp phone must be 32.dp",
+            32f,
+            outerStartMarginDp + outerEndMarginDp + startInsetDp + endInsetDp,
+            1.5f,
+        )
+        val firstTabRadiusDp = firstTab.height.value / 2f
+        val lastTabRadiusDp = lastTab.height.value / 2f
         val firstCornerReach = hypot(
-            dockRadiusDp - (startInsetDp + navRadiusDp),
-            dockRadiusDp - (topInsetDp + navRadiusDp),
-        ) + navRadiusDp
+            dockRadiusDp - (startInsetDp + firstTabRadiusDp),
+            dockRadiusDp - (topInsetDp + firstTabRadiusDp),
+        ) + firstTabRadiusDp
         val lastCornerReach = hypot(
-            dockRadiusDp - (endInsetDp + navRadiusDp),
-            dockRadiusDp - (topInsetDp + navRadiusDp),
-        ) + navRadiusDp
+            dockRadiusDp - (endInsetDp + lastTabRadiusDp),
+            dockRadiusDp - (topInsetDp + lastTabRadiusDp),
+        ) + lastTabRadiusDp
         assertTrue(
-            "First tab 12dp corner reach (${"%.2f".format(firstCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
+            "First tab concentric capsule reach (${"%.2f".format(firstCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
             firstCornerReach <= dockRadiusDp + 0.5f,
         )
         assertTrue(
-            "Last tab 12dp corner reach (${"%.2f".format(lastCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
+            "Last tab concentric capsule reach (${"%.2f".format(lastCornerReach)}dp) must clear outer capsule radius (${"%.2f".format(dockRadiusDp)}dp)",
             lastCornerReach <= dockRadiusDp + 0.5f,
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp", fontScale = 1.0f)
+    fun compactDockAt320dpKeepsBadgesAndTouchTargetsInsideConcentricCapsules() {
+        val viewportWidth = 320.dp
+        val viewportHeight = 533.dp
+        val allBadges = NavDestination.COMPACT_ITEMS.mapIndexed { index, dest ->
+            dest to when (index) {
+                0 -> 1
+                1 -> 12
+                2 -> 99
+                else -> 120
+            }
+        }.toMap()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            viewportWidthDp = viewportWidth,
+                            selected = NavDestination.WORLD,
+                            destinationBadges = allBadges,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_polished_dock").getUnclippedBoundsInRoot()
+        assertEquals(
+            "Outer start margin on 320dp viewport must match 12.dp panelGap",
+            12f,
+            dockBounds.left.value,
+            0.75f,
+        )
+        assertEquals(
+            "Outer end margin on 320dp viewport must match 12.dp panelGap",
+            12f,
+            viewportWidth.value - dockBounds.right.value,
+            0.75f,
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule
+                .onNodeWithTag("nav_tab_${dest.testTagKey}")
+                .getUnclippedBoundsInRoot()
+            val badgeBounds = composeRule
+                .onNodeWithTag("nav_tab_badge_${dest.testTagKey}", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+
+            assertTrue(
+                "320dp tab ${dest.testTagKey} width (${tabBounds.width}) must meet 48.dp touch target",
+                tabBounds.width.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "320dp tab ${dest.testTagKey} height (${tabBounds.height}) must meet 48.dp touch target",
+                tabBounds.height.value >= 48f - 0.5f,
+            )
+            assertTrue(
+                "320dp badge on ${dest.testTagKey} ($badgeBounds) must sit inside its tab bounds ($tabBounds)",
+                badgeBounds.left.value >= tabBounds.left.value - 0.5f &&
+                    badgeBounds.right.value <= tabBounds.right.value + 0.5f &&
+                    badgeBounds.top.value >= tabBounds.top.value - 0.5f &&
+                    badgeBounds.bottom.value <= tabBounds.bottom.value + 0.5f,
+            )
+
+            val tabRadiusDp = tabBounds.height.value / 2f
+            val badgeRadiusDp = badgeBounds.height.value / 2f
+            val badgeArcCenterX = (badgeBounds.right.value - tabBounds.left.value) - badgeRadiusDp
+            val badgeArcCenterY = (badgeBounds.top.value - tabBounds.top.value) + badgeRadiusDp
+            val cornerCenterX = tabBounds.width.value - tabRadiusDp
+            val cornerCenterY = tabRadiusDp
+            if (badgeArcCenterX > cornerCenterX - badgeRadiusDp && badgeArcCenterY < cornerCenterY + badgeRadiusDp) {
+                val badgeArcReach = hypot(
+                    (badgeArcCenterX - cornerCenterX).coerceAtLeast(0f),
+                    (cornerCenterY - badgeArcCenterY).coerceAtLeast(0f),
+                ) + badgeRadiusDp
+                assertTrue(
+                    "320dp badge pill on ${dest.testTagKey} (reach=${"%.2f".format(badgeArcReach)}dp) " +
+                        "must stay within ${"%.2f".format(tabRadiusDp)}dp concentric capsule arc",
+                    badgeArcReach <= tabRadiusDp + 0.5f,
+                )
+            }
+        }
     }
 
     @Test
@@ -2257,6 +2400,362 @@ class PolishedGlassShellOverlayComposeRobolectricTest {
                 "Tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48dp in ${viewportWidthInt}dp BOOK ($layoutDirection)",
                 tabBounds.height.value >= 48f - 0.5f,
             )
+        }
+    }
+
+    @Test
+    fun snackbarClearsNavBarCutoutsAndImeWhenBottomDockHides() {
+        lateinit var hostView: View
+        var isWide by mutableStateOf(true)
+        var isCompactHeight by mutableStateOf(false)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val snack = remember { SnackbarHostState() }
+            LaunchedEffect(snack) {
+                val _ = snack.showSnackbar(
+                    message = "Hidden dock snackbar",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            val boxWidth = when {
+                isWide -> 800.dp
+                isCompactHeight -> 640.dp
+                else -> 411.dp
+            }
+            val boxHeight = when {
+                isWide -> 600.dp
+                isCompactHeight -> 360.dp
+                else -> 700.dp
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                Box(Modifier.size(width = boxWidth, height = boxHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_DOCK,
+                        state = makeState(
+                            isWide = isWide,
+                            isCompactHeight = isCompactHeight,
+                            viewportWidthDp = boxWidth,
+                            snack = snack,
+                        ),
+                    ) {
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+
+        // 1. Wide mode: bottom dock hidden, snackbar must clear nav bar, rail, and end display cutout.
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (24f * density).toInt(),
+                cutoutRight = (20f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+        val wideRailBounds = composeRule.onNodeWithTag("shell_polished_rail").getUnclippedBoundsInRoot()
+        val wideSnackBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Wide-mode snackbar bottom (${wideSnackBounds.bottom}) must clear 48dp nav bar + 12dp margin",
+            wideSnackBounds.bottom.value <= 600f - 48f - 12f + 1.5f,
+        )
+        assertTrue(
+            "Wide-mode snackbar left (${wideSnackBounds.left}) must clear start rail right (${wideRailBounds.right})",
+            wideSnackBounds.left.value >= wideRailBounds.right.value - 1.5f,
+        )
+        assertTrue(
+            "Wide-mode snackbar right (${wideSnackBounds.right}) must clear 20dp end display cutout + 12dp margin",
+            wideSnackBounds.right.value <= 800f - 20f - 12f + 1.5f,
+        )
+
+        // 2. Compact-height landscape mode: bottom dock hidden, snackbar must clear nav bar and end cutout.
+        composeRule.runOnUiThread {
+            isWide = false
+            isCompactHeight = true
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (40f * density).toInt(),
+                cutoutLeft = (24f * density).toInt(),
+                cutoutRight = (20f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+        val compactHeightSnackBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Compact-height snackbar bottom (${compactHeightSnackBounds.bottom}) must clear 40dp nav bar + 12dp margin",
+            compactHeightSnackBounds.bottom.value <= 360f - 40f - 12f + 1.5f,
+        )
+        assertTrue(
+            "Compact-height snackbar right (${compactHeightSnackBounds.right}) must clear 20dp end cutout + 12dp margin",
+            compactHeightSnackBounds.right.value <= 640f - 20f - 12f + 1.5f,
+        )
+
+        // 3. Compact portrait with open IME: bottom dock hidden, snackbar must clear 260dp IME and horizontal cutouts.
+        composeRule.runOnUiThread {
+            isWide = false
+            isCompactHeight = false
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                cutoutLeft = (16f * density).toInt(),
+                cutoutRight = (20f * density).toInt(),
+                imeBottom = (260f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shell_polished_dock").assertDoesNotExist()
+        val imeSnackBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "IME-open snackbar bottom (${imeSnackBounds.bottom}) must clear 260dp IME + 12dp margin",
+            imeSnackBounds.bottom.value <= 700f - 260f - 12f + 1.5f,
+        )
+        assertTrue(
+            "IME-open snackbar left (${imeSnackBounds.left}) must clear 16dp start cutout + 12dp margin",
+            imeSnackBounds.left.value >= 16f + 12f - 1.5f,
+        )
+        assertTrue(
+            "IME-open snackbar right (${imeSnackBounds.right}) must clear 20dp end cutout + 12dp margin",
+            imeSnackBounds.right.value <= 411f - 20f - 12f + 1.5f,
+        )
+    }
+
+    @Test
+    fun snackbarClearsSoftKeyBarInKeypadMode() {
+        lateinit var hostView: View
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val snack = remember { SnackbarHostState() }
+            LaunchedEffect(snack) {
+                val _ = snack.showSnackbar(
+                    message = "Keypad dock snackbar",
+                    duration = SnackbarDuration.Indefinite,
+                )
+            }
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(
+                    LocalKeypadMode provides KeypadModeState(developerOverrideEnabled = true),
+                ) {
+                    Box(Modifier.size(width = 411.dp, height = 700.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(viewportWidthDp = 411.dp, snack = snack),
+                        ) {
+                            Box(Modifier.fillMaxSize())
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnUiThread {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (48f * density).toInt(),
+                imeBottom = 0,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val softKeyBounds = composeRule.onNodeWithTag("soft_key_bar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val snackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "SoftKeyBar must have positive height in keypad mode",
+            softKeyBounds.height > 0.dp,
+        )
+        assertTrue(
+            "Snackbar bottom (${snackbarBounds.bottom}) must clear SoftKeyBar top (${softKeyBounds.top}) in keypad mode",
+            snackbarBounds.bottom <= softKeyBounds.top + 1.dp,
+        )
+    }
+
+    @Test
+    fun shellBottomBarContainerForwardsCustomContentColorAndPreservesDefaultOnSurface() {
+        val customColor = Color(0xFF12AB89)
+        var capturedDefaultContentColor = Color.Unspecified
+        var capturedDefaultOnSurface = Color.Unspecified
+        var capturedCustomContentColor = Color.Unspecified
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides false) {
+                    capturedDefaultOnSurface = MaterialTheme.colorScheme.onSurface
+                    Column {
+                        ShellBottomBarContainer(
+                            minHeight = 56.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            applySystemBarPadding = false,
+                        ) {
+                            capturedDefaultContentColor = LocalContentColor.current
+                            Text("Default")
+                        }
+                        ShellBottomBarContainer(
+                            minHeight = 56.dp,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = customColor,
+                            applySystemBarPadding = false,
+                        ) {
+                            capturedCustomContentColor = LocalContentColor.current
+                            Text("Custom")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "ShellBottomBarContainer must preserve default MaterialTheme.colorScheme.onSurface contentColor",
+            capturedDefaultOnSurface,
+            capturedDefaultContentColor,
+        )
+        assertEquals(
+            "ShellBottomBarContainer must forward explicit contentColor to DecoratedChromeSurface",
+            customColor,
+            capturedCustomContentColor,
+        )
+    }
+
+    @Test
+    fun polishedHeaderAppliesCanonicalLetterSpacingAndCalibratedChromeAcrossLightAndDarkPalettes() {
+        val palettes = listOf(
+            Palettes.ALL.first { it.light },
+            Palettes.ALL.first { !it.light },
+        )
+        var activePalette by mutableStateOf(palettes.first())
+        var glassEnabled by mutableStateOf(true)
+        var isCompactHeight by mutableStateOf(false)
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            val boxWidth = if (isCompactHeight) 640.dp else 411.dp
+            val boxHeight = if (isCompactHeight) 360.dp else 800.dp
+            LinkpointTheme(palette = activePalette, layout = polishedPack) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    Box(Modifier.size(width = boxWidth, height = boxHeight)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.BOTTOM_DOCK,
+                            state = makeState(
+                                isWide = isCompactHeight,
+                                isCompactHeight = isCompactHeight,
+                                viewportWidthDp = boxWidth,
+                                selected = NavDestination.WORLD,
+                            ),
+                        ) {
+                            Box(Modifier.fillMaxSize().background(Color(0xFF00E5FF)))
+                        }
+                    }
+                }
+            }
+        }
+
+        for (palette in palettes) {
+            val scheme = buildLinkpointColorScheme(palette, polishedPack)
+            val extra = buildLinkpointExtraColors(palette, polishedPack)
+            val look = LookResolver.resolve(polishedPack, scheme, extra)
+            val expectedActivePillBg = scheme.opaqueContainerColors(ContainerTone.PRIMARY).container
+
+            for (effectsEnabled in listOf(true, false)) {
+                // 1. Compact portrait mode: header letter spacing (0.2sp) + opaque active dock pill.
+                composeRule.runOnUiThread {
+                    activePalette = palette
+                    glassEnabled = effectsEnabled
+                    isCompactHeight = false
+                }
+                composeRule.waitForIdle()
+
+                val titleNode = composeRule.onNodeWithText("Welcome Island").fetchSemanticsNode()
+                val textLayoutResults = mutableListOf<TextLayoutResult>()
+                val _ = titleNode.config[SemanticsActions.GetTextLayoutResult].action?.invoke(textLayoutResults)
+                assertTrue(
+                    "Expected title TextLayoutResult for ${palette.key} (glass=$effectsEnabled)",
+                    textLayoutResults.isNotEmpty(),
+                )
+                assertEquals(
+                    "Polished header title must apply canonical 0.2sp letter spacing (${palette.key}, glass=$effectsEnabled)",
+                    polishedPack.headerLetterSpacing.sp,
+                    textLayoutResults.first().layoutInput.style.letterSpacing,
+                )
+
+                val activeDockBitmap = captureNodeBitmap(rootView, "nav_tab_${NavDestination.WORLD.testTagKey}")
+                val dockPillSample = Color(
+                    activeDockBitmap.getPixel(
+                        (activeDockBitmap.width * 0.15f).roundToInt().coerceIn(0, activeDockBitmap.width - 1),
+                        (activeDockBitmap.height * 0.5f).roundToInt().coerceIn(0, activeDockBitmap.height - 1),
+                    ),
+                )
+                assertTrue(
+                    "Active dock pill pixel ($dockPillSample) must match opaque primaryContainer " +
+                        "($expectedActivePillBg) for ${palette.key} (glass=$effectsEnabled)",
+                    colorDistance(dockPillSample, expectedActivePillBg) <= 0.08f,
+                )
+
+                // 2. Compact-height landscape merged-rail mode: calibrated divider + opaque active rail pill.
+                composeRule.runOnUiThread {
+                    isCompactHeight = true
+                }
+                composeRule.waitForIdle()
+
+                val dividerNode = composeRule.onNodeWithTag("shell_polished_rail_header_divider")
+                val _ = dividerNode.assertIsDisplayed()
+                if (!effectsEnabled) {
+                    val expectedDivider = resolveLiquidGlassRailDividerColor(
+                        colorScheme = scheme,
+                        look = look,
+                        glassEnabled = false,
+                    )
+                    val dividerBitmap = captureNodeBitmap(rootView, "shell_polished_rail_header_divider")
+                    val dividerSample = Color(
+                        dividerBitmap.getPixel(
+                            dividerBitmap.width / 2,
+                            dividerBitmap.height / 2,
+                        ),
+                    )
+                    assertTrue(
+                        "Merged-rail divider pixel ($dividerSample) must match resolveLiquidGlassRailDividerColor " +
+                            "($expectedDivider) for ${palette.key} when glass is disabled",
+                        colorDistance(dividerSample, expectedDivider) <= 0.08f,
+                    )
+                }
+
+                val activeRailBitmap = captureNodeBitmap(rootView, "nav_tab_${NavDestination.WORLD.testTagKey}")
+                val railPillSample = Color(
+                    activeRailBitmap.getPixel(
+                        (activeRailBitmap.width * 0.15f).roundToInt().coerceIn(0, activeRailBitmap.width - 1),
+                        (activeRailBitmap.height * 0.5f).roundToInt().coerceIn(0, activeRailBitmap.height - 1),
+                    ),
+                )
+                assertTrue(
+                    "Active rail pill pixel ($railPillSample) must match opaque primaryContainer " +
+                        "($expectedActivePillBg) for ${palette.key} (glass=$effectsEnabled)",
+                    colorDistance(railPillSample, expectedActivePillBg) <= 0.08f,
+                )
+            }
         }
     }
 

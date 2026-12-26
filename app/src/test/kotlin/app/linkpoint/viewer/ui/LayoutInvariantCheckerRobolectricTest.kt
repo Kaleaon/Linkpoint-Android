@@ -1,0 +1,244 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.test.isPopup
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class LayoutInvariantCheckerRobolectricTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun touchModeRejects32dpInteractiveControlAndAccepts48dp() {
+        composeRule.setContent {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("touch_48dp_button"),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("touch_32dp_button"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "touch_target_test",
+            surfaceDisplayName = "touch_target_test",
+            configName = "touch_target_test",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+        )
+
+        val minTargetViolations = violations.filter { it.rule == LayoutInvariantRule.MIN_TOUCH_TARGET }
+        assertTrue(
+            "Expected 32dp button to fail default TOUCH mode (48dp), got: $minTargetViolations",
+            minTargetViolations.any { it.nodeDescriptor == "tag='touch_32dp_button'" && it.detail.contains("48x48dp") },
+        )
+        assertTrue(
+            "Expected 48dp button to pass default TOUCH mode, got: $minTargetViolations",
+            minTargetViolations.none { it.nodeDescriptor == "tag='touch_48dp_button'" },
+        )
+    }
+
+    @Test
+    fun desktopPointerModeAccepts32dpInteractiveControlAndRejectsSub32dp() {
+        composeRule.setContent {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("pointer_32dp_button"),
+                )
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clickable(role = Role.Button, onClick = {})
+                        .testTag("pointer_24dp_button"),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "pointer_target_test",
+            surfaceDisplayName = "pointer_target_test",
+            configName = "pointer_target_test",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+            interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
+        )
+
+        val minTargetViolations = violations.filter { it.rule == LayoutInvariantRule.MIN_TOUCH_TARGET }
+        assertTrue(
+            "Expected 32dp button to pass DESKTOP_POINTER mode, got: $minTargetViolations",
+            minTargetViolations.none { it.nodeDescriptor == "tag='pointer_32dp_button'" },
+        )
+        assertTrue(
+            "Expected 24dp button to fail DESKTOP_POINTER mode (32dp), got: $minTargetViolations",
+            minTargetViolations.any { it.nodeDescriptor == "tag='pointer_24dp_button'" && it.detail.contains("32x32dp") },
+        )
+    }
+
+    @Test
+    fun popupRootAllowsClean32dpMenuRowsInDesktopPointerMode() {
+        composeRule.setContent {
+            Popup {
+                Column(
+                    modifier = Modifier
+                        .width(216.dp)
+                        .graphicsLayer(scaleX = 0.987f, scaleY = 0.987f),
+                ) {
+                    repeat(3) { index ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(32.dp)
+                                .clickable(role = Role.Checkbox, onClick = {})
+                                .testTag("popup_menu_item_$index"),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "Menu Item $index",
+                                style = TextStyle(fontSize = 13.sp, lineHeight = 18.sp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val popupRoot = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode()
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "popup_clean_test",
+            surfaceDisplayName = "popup_clean_test",
+            configName = "popup_clean_test",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+            rootNode = popupRoot,
+            interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
+        )
+
+        assertTrue(
+            "Expected zero violations on clean 32dp Popup menu in DESKTOP_POINTER mode, got: $violations",
+            violations.isEmpty(),
+        )
+    }
+
+    @Test
+    fun popupRootStillFlagsHorizontallyClippedChild() {
+        composeRule.setContent {
+            Popup {
+                Box(
+                    modifier = Modifier
+                        .width(160.dp)
+                        .clipToBounds(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .requiredWidth(240.dp)
+                            .height(32.dp)
+                            .clickable(role = Role.Button, onClick = {})
+                            .testTag("clipped_popup_child"),
+                    ) {
+                        Text("Clipped Popup Row")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val popupRoot = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode()
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "popup_clipped_child_test",
+            surfaceDisplayName = "popup_clipped_child_test",
+            configName = "popup_clipped_child_test",
+            viewportWidthDp = 411f,
+            viewportHeightDp = 891f,
+            rootNode = popupRoot,
+            interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
+        )
+
+        val overflowViolations = violations.filter { it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW }
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW on clipped popup child, got: $violations",
+            overflowViolations.any { it.nodeDescriptor == "tag='clipped_popup_child'" },
+        )
+    }
+
+    @Test
+    fun popupRootWiderThanViewportStillFlagsHorizontalOverflow() {
+        composeRule.setContent {
+            Popup {
+                Box(
+                    modifier = Modifier
+                        .width(320.dp)
+                        .height(48.dp)
+                        .testTag("oversized_popup_body"),
+                ) {
+                    Text("Wide Popup")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val popupRoot = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode()
+        val violations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "popup_wider_than_viewport_test",
+            surfaceDisplayName = "popup_wider_than_viewport_test",
+            configName = "popup_wider_than_viewport_test",
+            viewportWidthDp = 200f,
+            viewportHeightDp = 891f,
+            rootNode = popupRoot,
+            interactionMode = LayoutInteractionMode.DESKTOP_POINTER,
+        )
+
+        val overflowViolations = violations.filter { it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW }
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW when Popup root is wider than viewportWidthDp, got: $violations",
+            overflowViolations.any { it.detail.contains("popup surface root wider than viewport") },
+        )
+    }
+}

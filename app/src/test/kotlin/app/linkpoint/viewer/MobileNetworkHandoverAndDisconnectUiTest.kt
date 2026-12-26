@@ -136,9 +136,9 @@ class MobileNetworkHandoverAndDisconnectUiTest {
     fun shellsAndScreensExposeRecoveryBannersCancelAndReconnectControls() {
         val rootDir =
             listOf(File("."), File("..")).first {
-                File(it, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
+                File(it, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").exists()
             }
-        val hostSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
+        val hostSrc = File(rootDir, "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt").readText()
         val rootSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt").readText()
         val designPackSrc = File(rootDir, "app/src/main/kotlin/app/linkpoint/viewer/ui/DesignPackShells.kt").readText()
         val recoverySrc =

@@ -335,13 +335,18 @@ internal fun resolveCyberpunkRadarColors(
     tertiary: Color,
     okColor: Color,
     radarSurfaceColor: Color,
+    highContrast: Boolean = false,
 ): CyberpunkRadarColors {
+    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val opaqueSurface = radarSurfaceColor.copy(alpha = 1f)
-    fun resolveStroke(tint: Color, preferredAlpha: Float): Color = ColorContrast.ensureMinContrast(
-        fg = ColorContrast.compositeOver(tint.copy(alpha = preferredAlpha), opaqueSurface),
-        bg = opaqueSurface,
-        minRatio = ColorContrast.WCAG_AA_CHROME,
-    )
+    fun resolveStroke(tint: Color, preferredAlpha: Float): Color {
+        val effectiveAlpha = if (highContrast) 1f else preferredAlpha
+        return ColorContrast.ensureMinContrast(
+            fg = ColorContrast.compositeOver(tint.copy(alpha = effectiveAlpha), opaqueSurface),
+            bg = opaqueSurface,
+            minRatio = chromeFloor,
+        )
+    }
     return CyberpunkRadarColors(
         crosshair = resolveStroke(primary, 0.45f),
         perimeter = resolveStroke(primary, 0.55f),

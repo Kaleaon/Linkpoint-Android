@@ -47,6 +47,7 @@ object LocalSimPhysics {
     const val MAX_ALTITUDE: Float = 4096.0f
 
     private const val VERTICAL_OVERLAP_EPSILON: Float = 0.05f
+    private const val MAX_FLAT_STEP_HEIGHT: Float = 0.30f
     private const val MAX_RAMP_STEP_HEIGHT: Float = 0.35f
     private const val MIN_WALKABLE_NORMAL_Z: Float = 0.65f
     private const val FLAT_NORMAL_Z_THRESHOLD: Float = 0.999f
@@ -473,6 +474,7 @@ object LocalSimPhysics {
     data class AvatarControlInput(
         val controlFlags: Long = 0L,
         val alwaysRun: Boolean = false,
+        val clientDrivenYaw: Boolean = false,
     )
 
     /** Returns true if an avatar AABB centered at ([x], [y], [z]) intersects any [PrimCollider] OBB. */
@@ -570,6 +572,30 @@ object LocalSimPhysics {
         )
     }
 
+    /** Recompute seated world position and support height when the parent [prim] moves, rotates, or scales. */
+    fun syncSeatedPrim(
+        state: AvatarPhysicsState,
+        prim: PrimCollider,
+    ): AvatarPhysicsState {
+        if (state.seatedOnLocalId != prim.localId) return state
+        val worldPos = prim.localToWorld(state.sitLocalX, state.sitLocalY, state.sitLocalZ)
+        val sitSupportHeight = prim.verticalSurfaceAt(worldPos.x, worldPos.y)?.topZ ?: prim.maxZ
+        if (
+            worldPos.x == state.x &&
+            worldPos.y == state.y &&
+            worldPos.z == state.z &&
+            sitSupportHeight == state.supportHeight
+        ) {
+            return state
+        }
+        return state.copy(
+            x = worldPos.x,
+            y = worldPos.y,
+            z = worldPos.z,
+            supportHeight = sitSupportHeight,
+        )
+    }
+
     /** Advance avatar physics state by [dt] seconds under [input] against [colliders] and flat [terrainHeight]. */
     fun step(
         state: AvatarPhysicsState,
@@ -583,10 +609,11 @@ object LocalSimPhysics {
 
         // 1. Handle STAND_UP first so seated avatars can always stand.
         if ((flags and AgentControl.STAND_UP) != 0L && state.isSeated) {
-            val baseX = (if (state.seatedOnLocalId != 0L) state.standX else state.x).coerceIn(REGION_MIN, REGION_MAX)
-            val baseY = (if (state.seatedOnLocalId != 0L) state.standY else state.y).coerceIn(REGION_MIN, REGION_MAX)
-            val supportRefZ = if (state.seatedOnLocalId != 0L) state.standZ else state.z
-            val supportRefHalfH = if (state.seatedOnLocalId != 0L) STANDING_HALF_HEIGHT else state.halfHeight
+            val isPrimSeated = state.seatedOnLocalId != 0L
+            val baseX = state.x.coerceIn(REGION_MIN, REGION_MAX)
+            val baseY = state.y.coerceIn(REGION_MIN, REGION_MAX)
+            val supportRefZ = if (isPrimSeated) max(state.z, state.supportHeight + DEFAULT_SIT_CLEARANCE) else state.z
+            val supportRefHalfH = if (isPrimSeated) DEFAULT_SIT_CLEARANCE else state.halfHeight
             val supportHeight = computeSupportHeight(baseX, baseY, supportRefZ, supportRefHalfH, terrainHeight, colliders)
             val ceilingHeight = computeCeilingHeight(baseX, baseY, supportHeight + VERTICAL_OVERLAP_EPSILON, 0f, colliders)
             val minStandZ = supportHeight + STANDING_HALF_HEIGHT
@@ -598,7 +625,8 @@ object LocalSimPhysics {
             if (canStand) {
                 crouchingAfterStand = false
                 val ceilingZ = max(minStandZ, ceilingHeight - STANDING_HALF_HEIGHT)
-                baseZ = max(state.standZ, minStandZ).coerceAtMost(ceilingZ).coerceAtMost(MAX_ALTITUDE)
+                val targetStandZ = if (isPrimSeated) minStandZ else max(state.standZ, minStandZ)
+                baseZ = targetStandZ.coerceAtMost(ceilingZ).coerceAtMost(MAX_ALTITUDE)
                 groundedAfterStand = baseZ <= minStandZ + 0.01f
             } else if (canCrouch) {
                 crouchingAfterStand = true
@@ -673,12 +701,12 @@ object LocalSimPhysics {
             }
         }
 
-        // 4. Integrate turn-rate yaw from TURN_LEFT / TURN_RIGHT / YAW_POS / YAW_NEG.
+        // 4. Integrate turn-rate yaw from TURN_LEFT / TURN_RIGHT / YAW_POS / YAW_NEG unless client yaw drives rotation.
         val turnLeft = (flags and (AgentControl.TURN_LEFT or AgentControl.YAW_POS)) != 0L
         val turnRight = (flags and (AgentControl.TURN_RIGHT or AgentControl.YAW_NEG)) != 0L
         val turnDir = (if (turnLeft) 1f else 0f) - (if (turnRight) 1f else 0f)
-        val angularVelZ = turnDir * TURN_RATE_RAD_PER_SEC
-        val yaw = if (turnDir != 0f) {
+        val angularVelZ = if (input.clientDrivenYaw) 0f else turnDir * TURN_RATE_RAD_PER_SEC
+        val yaw = if (!input.clientDrivenYaw && turnDir != 0f) {
             Messages.wrapAngle(state.yaw + angularVelZ * dt)
         } else {
             state.yaw
@@ -759,6 +787,7 @@ object LocalSimPhysics {
         var y = state.y + vy * dt
         val effectiveHalfH = max(0f, halfH - VERTICAL_OVERLAP_EPSILON)
         val feetZ = state.z - prevHalfH
+        val canFlatStepUp = !flying && grounded && !crouching
         var accumPushX = 0f
         var accumPushY = 0f
         for (iteration in 0 until HORIZONTAL_SOLVER_ITERATIONS) {
@@ -768,13 +797,21 @@ object LocalSimPhysics {
                 if (!c.intersectsAabb(x, y, collisionZ, effectiveHalfH)) continue
                 val surface = c.footprintSurfaceBounds(x, y)
                 if (surface != null && surface.hasWalkableTop) {
-                    val stepAllowance = if (!flying && surface.walkableTopNormalZ < FLAT_NORMAL_Z_THRESHOLD) {
-                        MAX_RAMP_STEP_HEIGHT
-                    } else {
-                        VERTICAL_OVERLAP_EPSILON
+                    val isRamp = surface.walkableTopNormalZ < FLAT_NORMAL_Z_THRESHOLD
+                    val stepAllowance = when {
+                        !flying && isRamp -> MAX_RAMP_STEP_HEIGHT
+                        canFlatStepUp -> MAX_FLAT_STEP_HEIGHT
+                        else -> VERTICAL_OVERLAP_EPSILON
                     }
                     if (feetZ >= surface.highestWalkableTopZ - stepAllowance) {
-                        continue
+                        val isFlatStepUp = canFlatStepUp &&
+                            !isRamp &&
+                            surface.highestWalkableTopZ > feetZ + VERTICAL_OVERLAP_EPSILON
+                        val hasHeadroom = !isFlatStepUp ||
+                            surface.highestWalkableTopZ + 2f * halfH <= computeCeilingHeight(x, y, state.z, prevHalfH, colliders)
+                        if (hasHeadroom) {
+                            continue
+                        }
                     }
                 }
                 val mtv = c.horizontalMtv(
@@ -819,9 +856,20 @@ object LocalSimPhysics {
         }
 
         // 7. Vertical integration, prim-top support, ceiling clamping, and terrain landing.
-        val supportSurface = computeSupportSurface(x, y, state.z, prevHalfH, terrainHeight, colliders, allowRampStepUp = !flying)
-        val supportHeight = supportSurface.height
         val ceilingHeight = computeCeilingHeight(x, y, state.z, prevHalfH, colliders)
+        val supportSurface = computeSupportSurface(
+            x = x,
+            y = y,
+            currentZ = state.z,
+            currentHalfH = prevHalfH,
+            terrainHeight = terrainHeight,
+            colliders = colliders,
+            allowRampStepUp = !flying,
+            allowFlatStepUp = canFlatStepUp,
+            maxFlatStepCeilingZ = ceilingHeight,
+            requiredHeight = 2f * halfH,
+        )
+        val supportHeight = supportSurface.height
         if (!flying && grounded && !wantCrouch && (state.crouching || crouching)) {
             crouching = supportHeight + 2f * STANDING_HALF_HEIGHT > ceilingHeight
             halfH = if (crouching) CROUCH_HALF_HEIGHT else STANDING_HALF_HEIGHT
@@ -925,6 +973,9 @@ object LocalSimPhysics {
         terrainHeight: Float,
         colliders: List<PrimCollider>,
         allowRampStepUp: Boolean = true,
+        allowFlatStepUp: Boolean = false,
+        maxFlatStepCeilingZ: Float = MAX_ALTITUDE,
+        requiredHeight: Float = 2f * STANDING_HALF_HEIGHT,
     ): SupportSurface {
         var support = terrainHeight
         var normalZ = 1f
@@ -933,12 +984,19 @@ object LocalSimPhysics {
             val c = colliders[i]
             val surface = c.footprintSurfaceBounds(x, y) ?: continue
             if (!surface.hasWalkableTop) continue
-            val stepAllowance = if (allowRampStepUp && surface.walkableTopNormalZ < FLAT_NORMAL_Z_THRESHOLD) {
-                MAX_RAMP_STEP_HEIGHT
-            } else {
-                VERTICAL_OVERLAP_EPSILON
+            val isRamp = surface.walkableTopNormalZ < FLAT_NORMAL_Z_THRESHOLD
+            val stepAllowance = when {
+                allowRampStepUp && isRamp -> MAX_RAMP_STEP_HEIGHT
+                allowFlatStepUp -> MAX_FLAT_STEP_HEIGHT
+                else -> VERTICAL_OVERLAP_EPSILON
             }
             if (feetZ >= surface.highestWalkableTopZ - stepAllowance && surface.highestWalkableTopZ > support) {
+                val isFlatStepUp = allowFlatStepUp &&
+                    !isRamp &&
+                    surface.highestWalkableTopZ > feetZ + VERTICAL_OVERLAP_EPSILON
+                if (isFlatStepUp && surface.highestWalkableTopZ + requiredHeight > maxFlatStepCeilingZ) {
+                    continue
+                }
                 support = surface.highestWalkableTopZ
                 normalZ = surface.walkableTopNormalZ
             }

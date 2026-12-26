@@ -49,6 +49,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -337,56 +340,45 @@ internal fun BuildStudioBulkScriptRecompileSheet(
                     Text(stringResource(R.string.world_build_studio_scripts_recompile_cancel))
                 }
             } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                ) {
-                    if (currentProgress == null) {
-                        ThemedButton(
+                val actions = if (currentProgress == null) {
+                    listOf(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.world_build_studio_scripts_recompile_cancel),
                             onClick = onDismiss,
                             variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("contents_scripts_recompile_cancel"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_scripts_recompile_cancel))
-                        }
-                        ThemedButton(
-                            enabled = isConnected,
+                            testTag = "contents_scripts_recompile_cancel",
+                        ),
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.world_build_studio_scripts_recompile_start),
                             onClick = { startRecompile() },
+                            enabled = isConnected,
                             variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("contents_scripts_recompile_start"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_scripts_recompile_start))
-                        }
-                    } else {
-                        ThemedButton(
-                            enabled = isConnected,
+                            testTag = "contents_scripts_recompile_start",
+                        ),
+                    )
+                } else {
+                    listOf(
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.world_build_studio_scripts_recompile_all),
                             onClick = { startRecompile() },
+                            enabled = isConnected,
                             variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("contents_scripts_recompile_start"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_scripts_recompile_all))
-                        }
-                        ThemedButton(
+                            testTag = "contents_scripts_recompile_start",
+                        ),
+                        AdaptiveCardButtonAction(
+                            label = stringResource(R.string.world_build_studio_scripts_recompile_done),
                             onClick = onDismiss,
                             variant = ThemedButtonVariant.PRIMARY,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("contents_scripts_recompile_done"),
-                        ) {
-                            Text(stringResource(R.string.world_build_studio_scripts_recompile_done))
-                        }
-                    }
+                            testTag = "contents_scripts_recompile_done",
+                        ),
+                    )
                 }
+                AdaptiveCardActionBar(
+                    actions = actions,
+                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
+                )
             }
         }
     }

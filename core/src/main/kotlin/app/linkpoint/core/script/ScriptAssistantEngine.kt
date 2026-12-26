@@ -87,13 +87,19 @@ object ScriptAssistantEngine {
         // Require at least 2 chars unless it's a dot-qualified SLua prefix like "ll."
         if (prefix.length < 2 && !prefix.contains('.')) return emptyList()
 
+        // Advance past any trailing identifier characters so mid-identifier completions replace the full token
+        var replaceEnd = cursor
+        while (replaceEnd < source.length && isIdentPart(source[replaceEnd])) {
+            replaceEnd++
+        }
+
         val candidates = ArrayList<RankedCandidate>(32)
 
         for (fn in ScriptApiCatalog.functionsFor(language)) {
             val display = fn.displayName(language)
             val matchTier = matchPrefixTier(display, prefix)
             if (matchTier >= 0) {
-                val hasTrailingOpenParen = cursor < source.length && source[cursor] == '('
+                val hasTrailingOpenParen = replaceEnd < source.length && source[replaceEnd] == '('
                 val insertText = if (hasTrailingOpenParen) display else "$display()"
                 val cursorInInsert = if (hasTrailingOpenParen) {
                     display.length
@@ -110,7 +116,7 @@ object ScriptAssistantEngine {
                             insertText = insertText,
                             cursorOffsetInInsertion = cursorInInsert,
                             replaceStart = start,
-                            replaceEnd = cursor,
+                            replaceEnd = replaceEnd,
                             signature = fn.formatSignature(language),
                         ),
                     ),
@@ -133,7 +139,7 @@ object ScriptAssistantEngine {
                                 insertText = sig,
                                 cursorOffsetInInsertion = sig.length,
                                 replaceStart = start,
-                                replaceEnd = cursor,
+                                replaceEnd = replaceEnd,
                                 signature = sig,
                             ),
                         ),
@@ -156,7 +162,7 @@ object ScriptAssistantEngine {
                                 insertText = constant.name,
                                 cursorOffsetInInsertion = constant.name.length,
                                 replaceStart = start,
-                                replaceEnd = cursor,
+                                replaceEnd = replaceEnd,
                                 signature = "${constant.type} ${constant.name}",
                             ),
                         ),
@@ -217,6 +223,7 @@ object ScriptAssistantEngine {
         var i = 0
         var lastToken = ""
         var lastTokenEnd = -1
+        var expectValue = true
 
         while (i < len) {
             val ch = source[i]
@@ -238,11 +245,29 @@ object ScriptAssistantEngine {
                     i = skipSluaComment(source, i + 2, len)
                 }
 
+                // SLua long bracket strings [[...]] and [=[...]=]
+                language == ScriptLanguage.SLUA && ch == '[' && countLongBracketEquals(source, i, len) >= 0 -> {
+                    i = skipSluaLongBracket(source, i, len)
+                    lastToken = ""
+                    lastTokenEnd = -1
+                    expectValue = false
+                }
+
                 // Strings
                 ch == '"' || (language == ScriptLanguage.SLUA && (ch == '\'' || ch == '`')) -> {
                     i = skipQuotedString(source, i + 1, len, ch, allowNewline = language == ScriptLanguage.LSL || ch == '`')
                     lastToken = ""
                     lastTokenEnd = -1
+                    expectValue = false
+                }
+
+                // Numeric literals
+                ch in '0'..'9' -> {
+                    i++
+                    while (i < len && (isIdentPart(source[i]) || source[i] == '.')) i++
+                    lastToken = ""
+                    lastTokenEnd = -1
+                    expectValue = false
                 }
 
                 // Identifiers (with optional namespace.member in SLua)
@@ -256,6 +281,7 @@ object ScriptAssistantEngine {
                     }
                     lastToken = source.substring(tokenStart, i)
                     lastTokenEnd = i
+                    expectValue = lastToken == "return"
                 }
 
                 ch == '(' -> {
@@ -268,16 +294,21 @@ object ScriptAssistantEngine {
                     delimiterStack.addLast('(')
                     lastToken = ""
                     lastTokenEnd = -1
+                    expectValue = true
                     i++
                 }
 
                 ch == ')' -> {
+                    val isLslTypeCast = language == ScriptLanguage.LSL &&
+                        lastToken in LSL_TYPE_KEYWORDS &&
+                        isOnlyWhitespaceBetween(source, lastTokenEnd, i)
                     if (delimiterStack.isNotEmpty() && delimiterStack.last() == '(') {
                         delimiterStack.removeLast()
                         if (callStack.isNotEmpty()) callStack.removeLast()
                     }
                     lastToken = ""
                     lastTokenEnd = -1
+                    expectValue = isLslTypeCast
                     i++
                 }
 
@@ -285,6 +316,7 @@ object ScriptAssistantEngine {
                     delimiterStack.addLast(ch)
                     lastToken = ""
                     lastTokenEnd = -1
+                    expectValue = true
                     i++
                 }
 
@@ -294,6 +326,7 @@ object ScriptAssistantEngine {
                     }
                     lastToken = ""
                     lastTokenEnd = -1
+                    expectValue = false
                     i++
                 }
 
@@ -303,25 +336,32 @@ object ScriptAssistantEngine {
                     }
                     lastToken = ""
                     lastTokenEnd = -1
+                    expectValue = false
                     i++
                 }
 
                 language == ScriptLanguage.LSL && ch == '<' -> {
-                    // Track LSL vector/rotation literal `<x, y, z>` so commas inside don't advance arg index
-                    if (callStack.isNotEmpty() && delimiterStack.lastOrNull() == '(') {
-                        val nextCh = if (i + 1 < len) source[i + 1] else '\u0000'
-                        if (nextCh != '=' && nextCh != '<') {
+                    // Track LSL vector/rotation literal `<x, y, z>` only in value-start position
+                    val nextCh = if (i + 1 < len) source[i + 1] else '\u0000'
+                    if (nextCh == '=' || nextCh == '<') {
+                        i += 2
+                    } else {
+                        if (expectValue && callStack.isNotEmpty() && delimiterStack.lastOrNull() == '(') {
                             callStack.last().nestedAngleDepth++
                         }
+                        i++
                     }
+                    expectValue = true
                     lastToken = ""
                     lastTokenEnd = -1
-                    i++
                 }
 
                 language == ScriptLanguage.LSL && ch == '>' -> {
                     if (callStack.isNotEmpty() && callStack.last().nestedAngleDepth > 0) {
                         callStack.last().nestedAngleDepth--
+                        expectValue = false
+                    } else {
+                        expectValue = true
                     }
                     lastToken = ""
                     lastTokenEnd = -1
@@ -337,14 +377,24 @@ object ScriptAssistantEngine {
                     }
                     lastToken = ""
                     lastTokenEnd = -1
+                    expectValue = true
                     i++
                 }
 
                 ch.isWhitespace() -> i++
 
+                (ch == '+' || ch == '-') && i + 1 < len && source[i + 1] == ch && !expectValue -> {
+                    // Postfix ++ / -- leaves expression in operand-end position
+                    lastToken = ""
+                    lastTokenEnd = -1
+                    expectValue = false
+                    i += 2
+                }
+
                 else -> {
                     lastToken = ""
                     lastTokenEnd = -1
+                    expectValue = true
                     i++
                 }
             }
@@ -389,19 +439,38 @@ object ScriptAssistantEngine {
         return true
     }
 
+    private val LSL_TYPE_KEYWORDS = setOf(
+        "integer",
+        "float",
+        "string",
+        "key",
+        "vector",
+        "rotation",
+        "list",
+    )
+
+    private fun countLongBracketEquals(source: String, openIdx: Int, len: Int): Int {
+        if (openIdx >= len || source[openIdx] != '[') return -1
+        var eqEnd = openIdx + 1
+        while (eqEnd < len && source[eqEnd] == '=') eqEnd++
+        return if (eqEnd < len && source[eqEnd] == '[') eqEnd - (openIdx + 1) else -1
+    }
+
+    private fun skipSluaLongBracket(source: String, openIdx: Int, len: Int): Int {
+        val eqCount = countLongBracketEquals(source, openIdx, len)
+        if (eqCount < 0) return openIdx + 1
+        val closeSeq = "]" + "=".repeat(eqCount) + "]"
+        val closeIdx = source.indexOf(closeSeq, startIndex = openIdx + eqCount + 2)
+        return if (closeIdx >= 0 && closeIdx + closeSeq.length <= len) {
+            closeIdx + closeSeq.length
+        } else {
+            len
+        }
+    }
+
     private fun skipSluaComment(source: String, from: Int, len: Int): Int {
-        if (from < len && source[from] == '[') {
-            var eqEnd = from + 1
-            while (eqEnd < len && source[eqEnd] == '=') eqEnd++
-            if (eqEnd < len && source[eqEnd] == '[') {
-                val closeSeq = "]" + "=".repeat(eqEnd - (from + 1)) + "]"
-                val closeIdx = source.indexOf(closeSeq, startIndex = eqEnd + 1)
-                return if (closeIdx >= 0 && closeIdx + closeSeq.length <= len) {
-                    closeIdx + closeSeq.length
-                } else {
-                    len
-                }
-            }
+        if (from < len && source[from] == '[' && countLongBracketEquals(source, from, len) >= 0) {
+            return skipSluaLongBracket(source, from, len)
         }
         var j = from
         while (j < len && source[j] != '\n') j++
@@ -529,6 +598,26 @@ internal object ScriptCursorContextScanner {
                         )
                     }
                     i++
+                }
+
+                language == ScriptLanguage.SLUA && ch == '[' -> {
+                    var eqEnd = i + 1
+                    while (eqEnd < len && source[eqEnd] == '=') eqEnd++
+                    if (eqEnd < len && source[eqEnd] == '[') {
+                        val closeSeq = "]" + "=".repeat(eqEnd - (i + 1)) + "]"
+                        val closeIdx = source.indexOf(closeSeq, startIndex = eqEnd + 1)
+                        if (closeIdx < 0 || closeIdx + closeSeq.length > len) {
+                            return ScriptCursorLexState(
+                                inString = true,
+                                stringQuote = null,
+                                inLineComment = false,
+                                inBlockComment = false,
+                            )
+                        }
+                        i = closeIdx + closeSeq.length
+                    } else {
+                        i++
+                    }
                 }
 
                 ch == '"' || (language == ScriptLanguage.SLUA && (ch == '\'' || ch == '`')) -> {

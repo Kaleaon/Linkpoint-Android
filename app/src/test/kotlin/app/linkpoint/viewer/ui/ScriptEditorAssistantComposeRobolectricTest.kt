@@ -14,8 +14,11 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -43,6 +46,7 @@ class ScriptEditorAssistantComposeRobolectricTest {
     private class FakeSpeechRecognizerClient : SpeechRecognizerClient {
         var activeCallback: SpeechRecognitionCallback? = null
         var startCount = 0
+        var cancelCount = 0
         var destroyCount = 0
 
         override fun setCallback(callback: SpeechRecognitionCallback?) {
@@ -56,7 +60,9 @@ class ScriptEditorAssistantComposeRobolectricTest {
 
         override fun stopListening() = Unit
 
-        override fun cancel() = Unit
+        override fun cancel() {
+            cancelCount++
+        }
 
         override fun destroy() {
             destroyCount++
@@ -284,5 +290,260 @@ class ScriptEditorAssistantComposeRobolectricTest {
         composeRule.onNodeWithTag("lsl_dictate_button").assertDoesNotExist()
         composeRule.onNodeWithTag("lsl_autocomplete_bar").assertDoesNotExist()
         composeRule.onNodeWithTag("lsl_signature_hint_bar").assertDoesNotExist()
+    }
+
+    @Test
+    fun manualEditDuringActiveDictationCancelsDictationPreservesEditAndIgnoresLateCallbacks() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val fakeClient = FakeSpeechRecognizerClient()
+        val fakeVoiceMic = FakeVoiceMicCoordinator(live = true, sessionActive = true)
+        val controller = ChatVoiceDictationController(
+            clientFactory = { fakeClient },
+            voiceMicCoordinator = fakeVoiceMic,
+        )
+        val hooks = ComposerDictationTestHooks(
+            isAvailable = true,
+            controllerFactory = { controller },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalComposerDictationTestHooks provides hooks) {
+                    LslScriptEditorDialog(
+                        host = app.host,
+                        inventoryItem = sampleScript(),
+                        onDismiss = {},
+                        readOnly = false,
+                        isNewScript = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+        sourceInput.performTextReplacement("llSay(0, \"Base\");")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("lsl_dictate_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(fakeVoiceMic.muted)
+
+        composeRule.runOnUiThread {
+            fakeClient.activeCallback?.onPartialResults("PartialDictation")
+        }
+        composeRule.waitForIdle()
+        val _ = sourceInput.assertTextContains("PartialDictation", substring = true)
+
+        // Manual edit during active dictation cancels dictation and preserves the manual edit
+        val manualText = "llSay(0, \"ManualEdit\");"
+        sourceInput.performTextReplacement(manualText)
+        composeRule.waitForIdle()
+
+        assertEquals(1, fakeClient.cancelCount)
+        assertFalse("Expected spatial voice mic to be restored on manual edit cancel", fakeVoiceMic.muted)
+        val _ = sourceInput.assertTextContains(manualText, substring = true)
+
+        // Late dictation callbacks from the cancelled session must be ignored
+        composeRule.runOnUiThread {
+            fakeClient.activeCallback?.onPartialResults("LatePartial")
+            fakeClient.activeCallback?.onResults("LateFinal")
+        }
+        composeRule.waitForIdle()
+        val _ = sourceInput.assertTextContains(manualText, substring = true)
+        val semanticsText = sourceInput.fetchSemanticsNode().config.toString()
+        assertFalse(semanticsText.contains("LatePartial"))
+        assertFalse(semanticsText.contains("LateFinal"))
+    }
+
+    @Test
+    fun undoAndRedoDuringActiveDictationCancelDictationAndDiscardPartialPreview() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val fakeClient = FakeSpeechRecognizerClient()
+        val controller = ChatVoiceDictationController(clientFactory = { fakeClient })
+        val hooks = ComposerDictationTestHooks(isAvailable = true, controllerFactory = { controller })
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalComposerDictationTestHooks provides hooks) {
+                    LslScriptEditorDialog(
+                        host = app.host,
+                        inventoryItem = sampleScript(),
+                        onDismiss = {},
+                        readOnly = false,
+                        isNewScript = true,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+        val firstEdit = "llSay(0, \"First\");"
+        val secondEdit = "llSay(0, \"Second\");"
+        sourceInput.performTextReplacement(firstEdit)
+        composeRule.waitForIdle()
+        sourceInput.performTextReplacement(secondEdit)
+        composeRule.waitForIdle()
+
+        // Start dictation and stream a partial preview
+        val _ = composeRule.onNodeWithTag("lsl_dictate_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            fakeClient.activeCallback?.onPartialResults("PartialNoise")
+        }
+        composeRule.waitForIdle()
+        val _ = sourceInput.assertTextContains("PartialNoise", substring = true)
+
+        // Undo cancels dictation, discards preview, and restores firstEdit
+        val _ = composeRule.onNodeWithTag("lsl_undo_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, fakeClient.cancelCount)
+        val _ = sourceInput.assertTextContains(firstEdit, substring = true)
+        assertFalse(sourceInput.fetchSemanticsNode().config.toString().contains("PartialNoise"))
+
+        // Start dictation again and stream another partial preview
+        val _ = composeRule.onNodeWithTag("lsl_dictate_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.runOnUiThread {
+            fakeClient.activeCallback?.onPartialResults("SecondNoise")
+        }
+        composeRule.waitForIdle()
+        val _ = sourceInput.assertTextContains("SecondNoise", substring = true)
+
+        // Redo cancels dictation, discards preview, and restores secondEdit
+        val _ = composeRule.onNodeWithTag("lsl_redo_button").performClick()
+        composeRule.waitForIdle()
+        assertEquals(2, fakeClient.cancelCount)
+        val _ = sourceInput.assertTextContains(secondEdit, substring = true)
+        assertFalse(sourceInput.fetchSemanticsNode().config.toString().contains("SecondNoise"))
+    }
+
+    @Test
+    @Suppress("UNCHECKED_CAST")
+    fun simulatorSaveDuringActiveDictationRestoresBaseSourceUploadsExactSourceAndUpdatesInitialSource() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        Shadows.shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+        val fakeClient = FakeSpeechRecognizerClient()
+        val controller = ChatVoiceDictationController(clientFactory = { fakeClient })
+        val hooks = ComposerDictationTestHooks(isAvailable = true, controllerFactory = { controller })
+
+        val session = app.host.session
+        val httpField = session.javaClass.getDeclaredField("http").apply { isAccessible = true }
+        val capsField = session.javaClass.getDeclaredField("_capabilities").apply { isAccessible = true }
+        val originalHttp = httpField.get(session)
+        val capsFlow = capsField.get(session) as MutableStateFlow<Map<String, String>>
+        val originalCaps = capsFlow.value
+
+        val uploadedSources = mutableListOf<String>()
+        val uploaderUrl = "https://sim.example.test/upload/script"
+        val capUrl = "https://sim.example.test/cap/update-script"
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("GET", url, null, null, headers, timeoutMs)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                capUrl -> HttpResponse(
+                    status = 200,
+                    headers = emptyMap(),
+                    body = Llsd.toXml(mapOf("uploader" to uploaderUrl, "state" to "upload")).toByteArray(),
+                )
+
+                uploaderUrl -> {
+                    uploadedSources.add(body?.toString(Charsets.UTF_8).orEmpty())
+                    HttpResponse(
+                        status = 200,
+                        headers = emptyMap(),
+                        body = Llsd.toXml(
+                            mapOf(
+                                "state" to "complete",
+                                "compiled" to true,
+                                "running" to true,
+                                "errors" to emptyList<String>(),
+                                "new_asset" to UUID.randomUUID(),
+                            ),
+                        ).toByteArray(),
+                    )
+                }
+
+                else -> HttpResponse(status = 404, headers = emptyMap(), body = ByteArray(0))
+            }
+        }
+
+        try {
+            httpField.set(session, fakeHttp)
+            capsFlow.value = mapOf("UpdateScriptAgent" to capUrl)
+            setSessionConnectionState(app, ConnectionState.CONNECTED)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalComposerDictationTestHooks provides hooks) {
+                        LslScriptEditorDialog(
+                            host = app.host,
+                            inventoryItem = sampleScript(),
+                            onDismiss = {},
+                            readOnly = false,
+                            isNewScript = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val validScript = "default\n{\n    state_entry()\n    {\n        llSay(0, \"Saved\");\n    }\n}"
+            val sourceInput = composeRule.onNodeWithTag("lsl_source_input")
+            sourceInput.performTextReplacement(validScript)
+            composeRule.waitForIdle()
+
+            // Start dictation and inject an unconfirmed partial transcript that would also break LSL syntax
+            val _ = composeRule.onNodeWithTag("lsl_dictate_button").performClick()
+            composeRule.waitForIdle()
+            composeRule.runOnUiThread {
+                fakeClient.activeCallback?.onPartialResults("UNCOMMITTED_PARTIAL")
+            }
+            composeRule.waitForIdle()
+            val _ = sourceInput.assertTextContains("UNCOMMITTED_PARTIAL", substring = true)
+
+            // Tap Save & Compile while dictation is active
+            val _ = composeRule.onNodeWithTag("lsl_save_compile_button").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                uploadedSources.isNotEmpty()
+            }
+            composeRule.waitForIdle()
+
+            assertEquals(1, fakeClient.cancelCount)
+            assertEquals(listOf(validScript), uploadedSources)
+            val _ = sourceInput.assertTextContains(validScript, substring = true)
+            assertFalse(sourceInput.fetchSemanticsNode().config.toString().contains("UNCOMMITTED_PARTIAL"))
+            // Compile success sets initialSource = sourceToSave, clearing dirty state and showing compiled banner
+            val _ = composeRule.onNodeWithTag("lsl_status_banner").assertIsDisplayed()
+        } finally {
+            httpField.set(session, originalHttp)
+            capsFlow.value = originalCaps
+            setSessionConnectionState(app, ConnectionState.DISCONNECTED)
+        }
     }
 }

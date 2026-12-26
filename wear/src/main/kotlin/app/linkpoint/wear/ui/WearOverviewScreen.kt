@@ -14,11 +14,9 @@ import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.AutoCenteringParams
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.ScalingLazyListState
-import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.Text
-import androidx.wear.compose.material3.TitleCard
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearImUnreadSnapshot
@@ -77,7 +75,7 @@ internal fun WearOverviewScreen(
                 stringResource(R.string.wear_presence_offline)
             }
 
-            TitleCard(
+            WearAudioTitleCard(
                 onClick = { onCommand(WearCommand.RequestSync) },
                 enabled = !isSending,
                 colors = CardDefaults.cardColors(
@@ -173,7 +171,7 @@ internal fun WearOverviewScreen(
                         secondaryContentColor = WearStatusPalette.TextPrimary,
                     )
                 }
-                Button(
+                WearAudioButton(
                     onClick = { onCommand(WearCommand.ToggleVoiceMute) },
                     enabled = norm.voiceActive && !isSending,
                     colors = voiceColors,
@@ -208,7 +206,7 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Button(
+                WearAudioButton(
                     onClick = { onCommand(awayCommand) },
                     enabled = !isSending,
                     colors = if (isAway) {
@@ -255,7 +253,7 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Button(
+                WearAudioButton(
                     onClick = { onCommand(busyCommand) },
                     enabled = !isSending,
                     colors = if (isBusy) {
@@ -300,7 +298,7 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Button(
+                WearAudioButton(
                     onClick = { onNavigate(WearDestination.IM) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
@@ -335,7 +333,7 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Button(
+                WearAudioButton(
                     onClick = { onNavigate(WearDestination.RADAR) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
@@ -378,7 +376,7 @@ internal fun WearOverviewScreen(
 
                     else -> null
                 }
-                Button(
+                WearAudioButton(
                     onClick = { onNavigate(WearDestination.ROUTINES) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
@@ -410,7 +408,7 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Button(
+                WearAudioButton(
                     onClick = { onNavigate(WearDestination.OFFERS) },
                     colors = if (offersCount > 0) {
                         ButtonDefaults.buttonColors(
@@ -458,7 +456,7 @@ internal fun WearOverviewScreen(
 
                     else -> null
                 }
-                Button(
+                WearAudioButton(
                     onClick = { onNavigate(WearDestination.OUTFITS) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
@@ -484,7 +482,7 @@ internal fun WearOverviewScreen(
             }
 
             item {
-                Button(
+                WearAudioButton(
                     onClick = { onNavigate(WearDestination.CAMERA) },
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     label = {
@@ -506,7 +504,7 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Button(
+                WearAudioButton(
                     onClick = onRequestTeleportHome,
                     enabled = !isSending,
                     colors = ButtonDefaults.buttonColors(
@@ -542,7 +540,7 @@ internal fun WearOverviewScreen(
                 } else {
                     null
                 }
-                Button(
+                WearAudioButton(
                     onClick = { onCommand(WearCommand.RequestSync) },
                     enabled = !isSending,
                     colors = ButtonDefaults.buttonColors(),

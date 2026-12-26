@@ -21,11 +21,19 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.world.shared.GizmoAxis
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.MeasurePinId
+import app.linkpoint.viewer.world.shared.ProjectedAvatarSilhouette
+import app.linkpoint.viewer.world.shared.ProjectedClearanceSpan
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
+import app.linkpoint.viewer.world.shared.ProjectedMeasurePin
+import app.linkpoint.viewer.world.shared.ProjectedMeasureRuler
+import app.linkpoint.viewer.world.shared.ProjectedMeasureState
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -195,5 +203,153 @@ class ViewportGizmoOverlaySemanticsComposeRobolectricTest {
             .assert(hasRole(Role.Switch))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.On))
             .assertIsOn()
+    }
+
+    @Test
+    fun measureModeChipControlsAndLiveRegionBadgesExposeSemantics() {
+        val stateFlow = MutableStateFlow(
+            ProjectedGizmoState(
+                active = true,
+                isPoserMode = false,
+                mode = GizmoMode.TRANSLATE,
+                coordFrame = GizmoCoordFrame.WORLD,
+                snapEnabled = false,
+            ),
+        )
+        val modeChanges = mutableListOf<GizmoMode>()
+        var resetClicks = 0
+        var swapClicks = 0
+        var avatarToggles = 0
+        var heightCycles = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                Box(modifier = Modifier.size(400.dp, 700.dp)) {
+                    ViewportGizmoOverlay(
+                        stateFlow = stateFlow,
+                        visible = true,
+                        onModeChange = { modeChanges += it },
+                        onCoordFrameToggle = {},
+                        onSnapToggle = {},
+                        onMeasureReset = { resetClicks++ },
+                        onMeasureSwapPins = { swapClicks++ },
+                        onMeasureAvatarSilhouetteToggle = { avatarToggles++ },
+                        onMeasureAvatarHeightCycle = { heightCycles++ },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("gizmo_mode_measure")
+            .assert(hasRole(Role.RadioButton))
+            .assert(isInSelectableGroup())
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf(GizmoMode.MEASURE), modeChanges)
+
+        stateFlow.value = ProjectedGizmoState(
+            active = true,
+            isPoserMode = false,
+            mode = GizmoMode.MEASURE,
+            coordFrame = GizmoCoordFrame.WORLD,
+            snapEnabled = false,
+            measureState = ProjectedMeasureState(
+                ruler = ProjectedMeasureRuler(
+                    pointA = ProjectedMeasurePin(
+                        pin = MeasurePinId.POINT_A,
+                        worldPoint = Vec3(0f, 0f, 0f),
+                        screenX = 120f,
+                        screenY = 360f,
+                        depth = 5f,
+                    ),
+                    pointB = ProjectedMeasurePin(
+                        pin = MeasurePinId.POINT_B,
+                        worldPoint = Vec3(1.5f, 2.0f, 0f),
+                        screenX = 280f,
+                        screenY = 360f,
+                        depth = 5f,
+                    ),
+                    hasSegment = true,
+                    totalMeters = 2.5f,
+                    deltaX = 1.5f,
+                    deltaY = 2.0f,
+                    deltaZ = 0f,
+                    midpointScreenX = 200f,
+                    midpointScreenY = 360f,
+                ),
+                clearanceSpans = listOf(
+                    ProjectedClearanceSpan(
+                        fromLocalId = 1L,
+                        toLocalId = 2L,
+                        axis = GizmoAxis.Z,
+                        gapMeters = 1.85f,
+                        startWorld = Vec3(0f, 0f, 0f),
+                        endWorld = Vec3(0f, 0f, 1.85f),
+                        startScreenX = 140f,
+                        startScreenY = 260f,
+                        endScreenX = 260f,
+                        endScreenY = 260f,
+                        midpointScreenX = 200f,
+                        midpointScreenY = 260f,
+                    ),
+                ),
+                avatarSilhouette = ProjectedAvatarSilhouette(
+                    anchorWorld = Vec3(0f, 0f, 0f),
+                    heightMeters = 2.0f,
+                    shoulderWidthMeters = 0.48f,
+                    footScreenX = 120f,
+                    footScreenY = 360f,
+                    headScreenX = 120f,
+                    headScreenY = 210f,
+                    shoulderLeftScreenX = 100f,
+                    shoulderLeftScreenY = 240f,
+                    shoulderRightScreenX = 140f,
+                    shoulderRightScreenY = 240f,
+                    hipLeftScreenX = 106f,
+                    hipLeftScreenY = 285f,
+                    hipRightScreenX = 134f,
+                    hipRightScreenY = 285f,
+                    screenHeightPx = 150f,
+                    clearanceInsufficient = true,
+                    measuredVerticalClearanceMeters = 1.85f,
+                ),
+                showAvatarSilhouette = true,
+                avatarHeightMeters = 2.0f,
+            ),
+        )
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("gizmo_mode_measure")
+            .assertIsSelected()
+        val _ = composeRule.onNodeWithTag("gizmo_measure_avatar_toggle")
+            .assert(hasRole(Role.Switch))
+            .assertIsOn()
+            .performClick()
+        val _ = composeRule.onNodeWithTag("gizmo_measure_avatar_height")
+            .assert(hasRole(Role.Button))
+            .performClick()
+        val _ = composeRule.onNodeWithTag("gizmo_measure_swap")
+            .assert(hasRole(Role.Button))
+            .performClick()
+        val _ = composeRule.onNodeWithTag("gizmo_measure_reset")
+            .assert(hasRole(Role.Button))
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(1, avatarToggles)
+        assertEquals(1, heightCycles)
+        assertEquals(1, swapClicks)
+        assertEquals(1, resetClicks)
+
+        val _ = composeRule.onNodeWithTag("viewport_gizmo_measure_badge")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithTag("viewport_gizmo_clearance_badge_0")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
+        val _ = composeRule.onNodeWithTag("viewport_gizmo_avatar_badge")
+            .assertIsDisplayed()
+            .assert(hasLiveRegion(LiveRegionMode.Polite))
     }
 }

@@ -530,6 +530,17 @@ class LocalProbeCaptureScheduler<T : Any>(
     /** Ready cubemap for [localId] if cached, updating LRU recency. */
     fun readyTextureFor(localId: Long): T? = cache[localId]?.texture
 
+    /**
+     * Read-only check indicating whether [texture] is currently retained in the cache, without
+     * mutating LRU access order.
+     */
+    fun containsCachedTexture(texture: T): Boolean {
+        for (entry in cache.values) {
+            if (entry.texture == texture) return true
+        }
+        return false
+    }
+
     /** Read-only classification of the GPU work [step] would execute on the current frame. */
     enum class PendingWork {
         /** No cubemap render or prefilter pass needed this frame. */

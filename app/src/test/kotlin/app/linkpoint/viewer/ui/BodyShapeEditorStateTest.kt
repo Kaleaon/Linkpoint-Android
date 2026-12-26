@@ -694,7 +694,7 @@ class BodyShapeEditorStateTest {
         )
         assertEquals(
             expectedSavedLayer2Params[bottomSpec.paramIndex],
-            afterDiscard.baselineParams[bottomSpec.paramIndex],
+            afterDiscard.baselineParams!![bottomSpec.paramIndex],
         )
         assertEquals(
             expectedSavedLayer2Params[sleeveSpec.paramIndex],

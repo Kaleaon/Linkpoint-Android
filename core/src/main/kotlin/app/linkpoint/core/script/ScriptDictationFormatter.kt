@@ -89,15 +89,15 @@ object ScriptDictationFormatter {
         val safeCursor = cursorOffset.coerceIn(0, source.length)
         val lexState = ScriptCursorContextScanner.scanToOffset(source, safeCursor, language)
 
-        // 1. Inside a string literal -> escape backslashes & active quote
+        // 1. Inside a string literal -> escape backslashes & active quote (raw long-bracket strings insert verbatim)
         if (lexState.inString) {
-            val quote = lexState.stringQuote ?: '"'
-            val escaped = escapeForStringLiteral(trimmed, quote)
-            return ScriptDictationResult(textToInsert = escaped)
+            val quote = lexState.stringQuote
+            val text = if (quote != null) escapeForStringLiteral(trimmed, quote) else trimmed
+            return ScriptDictationResult(textToInsert = text)
         }
 
-        // 2. Inside an existing line comment -> append plain text (with leading space if needed)
-        if (lexState.inLineComment) {
+        // 2. Inside an existing line or block comment -> append plain text (with leading space if needed)
+        if (lexState.inComment) {
             val needsSpace = safeCursor > 0 && !source[safeCursor - 1].isWhitespace()
             return ScriptDictationResult(textToInsert = if (needsSpace) " $trimmed" else trimmed)
         }

@@ -78,6 +78,8 @@ internal fun WardrobeHygieneDrawer(
     onConfirmDeleteEmptyFolders: (List<InventoryFolder>) -> Unit,
     onConfirmCleanAll: (List<BrokenLinkEntry>, List<InventoryFolder>) -> Unit,
     modifier: Modifier = Modifier,
+    isCrawling: Boolean = false,
+    onScanRemainingFolders: (() -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -181,12 +183,29 @@ internal fun WardrobeHygieneDrawer(
             }
 
             if (!report.isCrawlComplete) {
-                Text(
-                    text = stringResource(R.string.outfits_hygiene_crawl_incomplete),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.testTag("wardrobe_hygiene_crawl_notice"),
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Text(
+                        text = stringResource(R.string.outfits_hygiene_crawl_incomplete),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag("wardrobe_hygiene_crawl_notice"),
+                    )
+                    if (onScanRemainingFolders != null) {
+                        ThemedButton(
+                            onClick = onScanRemainingFolders,
+                            enabled = isConnected && !isCrawling,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("wardrobe_hygiene_scan_remaining_btn"),
+                        ) {
+                            Text(stringResource(R.string.link_manager_scan_remaining_folders))
+                        }
+                    }
+                }
             }
 
             if (!isConnected) {

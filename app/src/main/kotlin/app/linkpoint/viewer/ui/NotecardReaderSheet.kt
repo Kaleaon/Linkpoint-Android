@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -56,8 +55,11 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveSheetPresentation
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -280,16 +282,24 @@ internal fun NotecardReaderBottomSheet(
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("inventory_notecard_reader_modal"),
     ) {
+        val isSideSheet = LocalAdaptiveSheetSpec.current.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET &&
+            !LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 180.dp, max = 560.dp),
+                .adaptiveSheetListHeight(
+                    columnScope = this,
+                    phoneMaxHeight = 560.dp,
+                    phoneMinHeight = 180.dp,
+                )
+                .testTag("notecard_reader_content_column"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = false),
+                    .weight(1f, fill = isSideSheet)
+                    .testTag("notecard_reader_body_viewport"),
             ) {
                 when {
                     loading -> {

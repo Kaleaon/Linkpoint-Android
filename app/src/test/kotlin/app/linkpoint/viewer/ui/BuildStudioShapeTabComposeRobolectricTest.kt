@@ -31,6 +31,7 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -297,6 +298,8 @@ class BuildStudioShapeTabComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("build_shape_mesh_readonly_notice").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_copy_shape").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("build_paste_shape").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_prim_preset_box").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_prim_preset_sculpted").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_hollow_shape_circle").assertIsNotEnabled()
@@ -327,6 +330,8 @@ class BuildStudioShapeTabComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("build_shape_readonly_notice").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_copy_shape").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("build_paste_shape").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_prim_preset_torus").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_prim_preset_sculpted").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("build_apply_shape").performScrollTo().assertIsNotEnabled()
@@ -410,5 +415,369 @@ class BuildStudioShapeTabComposeRobolectricTest {
         assertTrue(BuildStudioShapeLogic.decodeMirrorFlag(info))
         assertTrue(BuildStudioShapeLogic.decodeInvertFlag(info))
         assertNull(BuildStudioTextureLogic.parseRequiredUuid("not-a-uuid"))
+    }
+
+    @Test
+    fun copyAndPasteParametricShapeTransfersParamsAndRecordsUndo() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val sourcePrim = state.primarySelectedPrim()!!
+        val sourceParams = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0x10,
+            profileHollow = 0.45f,
+            pathBegin = 0.1f,
+            pathEnd = 0.85f,
+            twist = 0.25f,
+        )
+        assertTrue(backend.updateObjectShape(sourcePrim.localId, sourceParams))
+
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val targetPrim = state.primarySelectedPrim()!!
+
+        var activePrim by mutableStateOf(state.scene.get(sourcePrim.localId)!!)
+        var currentParams by mutableStateOf(activePrim.params)
+        var clipboard by mutableStateOf(BuildShapeClipboard())
+        var recordedParams: PrimParams? = null
+        var recordedSculpt: SculptInfo? = SculptInfo(UUID.randomUUID(), 1)
+        var lastStatus: Pair<String, Boolean>? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioShapeTab(
+                        backend = backend,
+                        selectedObject = activePrim,
+                        shapeParams = currentParams,
+                        onShapeParamsChange = { currentParams = it },
+                        shapeClipboard = clipboard,
+                        onShapeClipboardChange = { clipboard = it },
+                        onRecordShapeEdit = { params, sculpt ->
+                            recordedParams = params
+                            recordedSculpt = sculpt
+                        },
+                        onStatus = { msg, isError -> lastStatus = msg to isError },
+                    )
+                }
+            }
+        }
+
+        // Empty clipboard disables Paste Shape; Copy Shape is enabled and meets 48dp touch target.
+        val _ = composeRule.onNodeWithTag("build_paste_shape")
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("build_copy_shape")
+            .assertHeightIsAtLeast(48.dp)
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(BuildShapeClipboard(params = sourceParams, sculpt = null), clipboard)
+        assertEquals(false, lastStatus?.second)
+
+        // Switch selection to target prim and paste.
+        activePrim = state.scene.get(targetPrim.localId)!!
+        currentParams = activePrim.params
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("build_paste_shape")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(sourceParams, currentParams)
+        assertEquals(sourceParams, state.scene.get(targetPrim.localId)!!.params)
+        assertNull(state.scene.get(targetPrim.localId)!!.sculpt)
+        assertEquals(sourceParams, recordedParams)
+        assertNull(recordedSculpt)
+        assertEquals(false, lastStatus?.second)
+    }
+
+    @Test
+    fun pastingParametricShapeOntoSculptedPrimClearsSculptInfo() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prim = state.primarySelectedPrim()!!
+        val initialSculpt = SculptInfo(
+            assetId = UUID.randomUUID(),
+            type = 2 or BuildStudioShapeLogic.LL_SCULPT_FLAG_MIRROR,
+        )
+        assertTrue(backend.updateObjectSculpt(prim.localId, initialSculpt))
+        val sculptedPrim = state.scene.get(prim.localId)!!
+
+        val copiedParametric = PrimParams(
+            pathCurve = 0x20,
+            profileCurve = 0x10,
+            profileHollow = 0.35f,
+        )
+        var currentParams by mutableStateOf(sculptedPrim.params)
+        var currentSculpt by mutableStateOf<SculptInfo?>(sculptedPrim.sculpt)
+        var recordedParams: PrimParams? = null
+        var recordedSculpt: SculptInfo? = initialSculpt
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioShapeTab(
+                        backend = backend,
+                        selectedObject = sculptedPrim,
+                        shapeParams = currentParams,
+                        onShapeParamsChange = { currentParams = it },
+                        sculptInfo = currentSculpt,
+                        onSculptInfoChange = { currentSculpt = it },
+                        shapeClipboard = BuildShapeClipboard(params = copiedParametric, sculpt = null),
+                        onShapeClipboardChange = {},
+                        onRecordShapeEdit = { params, sculpt ->
+                            recordedParams = params
+                            recordedSculpt = sculpt
+                        },
+                        onStatus = { _, _ -> },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("build_sculpt_controls").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("build_paste_shape").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(copiedParametric, currentParams)
+        assertNull(currentSculpt)
+        assertEquals(copiedParametric, state.scene.get(prim.localId)!!.params)
+        assertNull(state.scene.get(prim.localId)!!.sculpt)
+        assertEquals(copiedParametric, recordedParams)
+        assertNull(recordedSculpt)
+        composeRule.onNodeWithTag("build_sculpt_controls").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("build_shape_slider_hollow").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun pastingSculptedShapeOntoParametricPrimAppliesSculptInfoAndSwitchesMode() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        assertTrue(backend.rezPrim(PrimPreset.BOX))
+        val prim = state.primarySelectedPrim()!!
+        val copiedSculpt = SculptInfo(
+            assetId = UUID.randomUUID(),
+            type = 3 or BuildStudioShapeLogic.LL_SCULPT_FLAG_INVERT,
+        )
+        val copiedClipboard = BuildShapeClipboard(params = prim.params, sculpt = copiedSculpt)
+
+        var currentParams by mutableStateOf(prim.params)
+        var currentSculpt by mutableStateOf<SculptInfo?>(null)
+        var recordedSculpt: SculptInfo? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioShapeTab(
+                        backend = backend,
+                        selectedObject = prim,
+                        shapeParams = currentParams,
+                        onShapeParamsChange = { currentParams = it },
+                        sculptInfo = currentSculpt,
+                        onSculptInfoChange = { currentSculpt = it },
+                        shapeClipboard = copiedClipboard,
+                        onShapeClipboardChange = {},
+                        onRecordShapeEdit = { _, sculpt -> recordedSculpt = sculpt },
+                        onStatus = { _, _ -> },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("build_paste_shape").assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(copiedSculpt, currentSculpt)
+        assertEquals(copiedSculpt, recordedSculpt)
+        assertEquals(copiedSculpt, state.scene.get(prim.localId)!!.sculpt)
+        val _ = composeRule.onNodeWithTag("build_sculpt_controls").assertIsDisplayed()
+    }
+
+    @Test
+    fun meshAndDisconnectedReadOnlyObjectsDisablePasteShapeEvenWithClipboard() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val meshPrim = SimObject(
+            localId = 802L,
+            fullId = UUID.randomUUID(),
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+        )
+        state.scene.putObject(meshPrim)
+
+        val populatedClipboard = BuildShapeClipboard(params = PrimParams(profileHollow = 0.5f), sculpt = null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    BuildStudioShapeTab(
+                        backend = backend,
+                        selectedObject = meshPrim,
+                        shapeParams = meshPrim.params,
+                        onShapeParamsChange = {},
+                        sculptInfo = meshPrim.sculpt,
+                        shapeClipboard = populatedClipboard,
+                        onShapeClipboardChange = {},
+                        onStatus = { _, _ -> },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("build_copy_shape").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("build_paste_shape").assertIsNotEnabled()
+    }
+
+    @Test
+    fun shapeClipboardLogicHandlesMeshAndInvalidSculptUuidFallback() {
+        val sampleParams = PrimParams(pathCurve = 0x20, profileCurve = 0x10, profileHollow = 0.4f)
+        val validSculptId = UUID.randomUUID()
+        val validSculpt = SculptInfo(validSculptId, 2 or BuildStudioShapeLogic.LL_SCULPT_FLAG_MIRROR)
+        val meshSculpt = SculptInfo(UUID.randomUUID(), 5)
+
+        // Mesh is rejected on copy.
+        assertEquals(
+            BuildStudioShapeLogic.CopyShapeResult.MeshUnsupported,
+            BuildStudioShapeLogic.copyShape(
+                shapeParams = sampleParams,
+                isSculptMode = false,
+                sculptInfo = meshSculpt,
+                sculptUuidInput = "",
+                sculptStitching = 1,
+                sculptMirror = false,
+                sculptInvert = false,
+                isMeshObject = true,
+            ),
+        )
+
+        // Sculpted copy with invalid or nil UUID input falls back to existing valid sculptInfo.
+        val fallbackResult = BuildStudioShapeLogic.copyShape(
+            shapeParams = sampleParams,
+            isSculptMode = true,
+            sculptInfo = validSculpt,
+            sculptUuidInput = "00000000-0000-0000-0000-000000000000",
+            sculptStitching = 1,
+            sculptMirror = false,
+            sculptInvert = false,
+            isMeshObject = false,
+        )
+        assertEquals(
+            BuildStudioShapeLogic.CopyShapeResult.Copied(BuildShapeClipboard(sampleParams, validSculpt)),
+            fallbackResult,
+        )
+
+        // Sculpted copy with invalid input and no valid sculptInfo returns InvalidSculptMap.
+        assertEquals(
+            BuildStudioShapeLogic.CopyShapeResult.InvalidSculptMap,
+            BuildStudioShapeLogic.copyShape(
+                shapeParams = sampleParams,
+                isSculptMode = true,
+                sculptInfo = null,
+                sculptUuidInput = "not-a-uuid",
+                sculptStitching = 1,
+                sculptMirror = false,
+                sculptInvert = false,
+                isMeshObject = false,
+            ),
+        )
+
+        // Paste plans: empty -> null; parametric onto parametric -> shouldUpdateSculpt=false;
+        // parametric onto sculpted -> shouldUpdateSculpt=true, targetSculpt=null.
+        assertNull(BuildStudioShapeLogic.planPasteShape(BuildShapeClipboard(), currentSculpt = null))
+        val paramOnParam = BuildStudioShapeLogic.planPasteShape(
+            BuildShapeClipboard(sampleParams, null),
+            currentSculpt = null,
+        )!!
+        assertEquals(sampleParams, paramOnParam.params)
+        assertNull(paramOnParam.targetSculpt)
+        assertFalse(paramOnParam.shouldUpdateSculpt)
+
+        val paramOnSculpt = BuildStudioShapeLogic.planPasteShape(
+            BuildShapeClipboard(sampleParams, null),
+            currentSculpt = validSculpt,
+        )!!
+        assertEquals(sampleParams, paramOnSculpt.params)
+        assertNull(paramOnSculpt.targetSculpt)
+        assertTrue(paramOnSculpt.shouldUpdateSculpt)
+
+        val sculptOnParam = BuildStudioShapeLogic.planPasteShape(
+            BuildShapeClipboard(sampleParams, validSculpt),
+            currentSculpt = null,
+        )!!
+        assertEquals(validSculpt, sculptOnParam.targetSculpt)
+        assertTrue(sculptOnParam.shouldUpdateSculpt)
+    }
+
+    @Test
+    fun buildStudioSheetShapeClipboardPersistsAcrossObjectsAndSupportsUndoRedo() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        configureConnectedSession(app.host.session)
+        app.host.buildShapeClipboard.value = BuildShapeClipboard()
+        try {
+            val sourceParams = PrimParams(pathCurve = 0x20, profileCurve = 0x10, profileHollow = 0.5f)
+            val sourceObj = SimObject(
+                localId = 906L,
+                fullId = UUID(0L, 906L),
+                position = Vec3(128f, 128f, 25f),
+                scale = Vec3(1f, 1f, 1f),
+                rotation = Quat.IDENTITY,
+                params = sourceParams,
+                textures = TextureEntry(
+                    FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    emptyMap(),
+                ),
+            )
+            val targetObj = SimObject(
+                localId = 907L,
+                fullId = UUID(0L, 907L),
+                position = Vec3(130f, 128f, 25f),
+                scale = Vec3(1f, 1f, 1f),
+                rotation = Quat.IDENTITY,
+                params = PrimParams(),
+                textures = TextureEntry(
+                    FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    emptyMap(),
+                ),
+            )
+            app.host.session.scene.putForTest(sourceObj)
+            app.host.session.scene.putForTest(targetObj)
+
+            var selectedObj by mutableStateOf(sourceObj)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BuildStudioSheet(
+                        host = app.host,
+                        selectedObject = selectedObj,
+                        initialTab = BuildStudioTab.SHAPE,
+                        onClose = {},
+                    )
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("build_copy_shape").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals(BuildShapeClipboard(params = sourceParams, sculpt = null), app.host.buildShapeClipboard.value)
+
+            selectedObj = targetObj
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("build_paste_shape").performScrollTo().assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(sourceParams, app.host.session.scene.get(907L)?.params)
+
+            val _ = composeRule.onNodeWithTag("build_studio_undo_button").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(PrimParams(), app.host.session.scene.get(907L)?.params)
+
+            val _ = composeRule.onNodeWithTag("build_studio_redo_button").assertIsEnabled().performClick()
+            composeRule.waitForIdle()
+            assertEquals(sourceParams, app.host.session.scene.get(907L)?.params)
+        } finally {
+            app.host.buildShapeClipboard.value = BuildShapeClipboard()
+        }
     }
 }

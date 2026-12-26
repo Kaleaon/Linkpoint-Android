@@ -1278,4 +1278,25 @@ class DeviceTierTest {
         assertTrue(constrained.uploadMaxMaterialBytes in 1L until standard.uploadMaxMaterialBytes)
         assertTrue(constrained.uploadMaxTextBytes in 1L until standard.uploadMaxTextBytes)
     }
+
+    @Test
+    fun `assetBatchConcurrency and metadataBatchConcurrency are 2 on CONSTRAINED and 4 on STANDARD and HIGH_END`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(2, constrained.assetBatchConcurrency)
+        assertEquals(2, constrained.metadataBatchConcurrency)
+        assertEquals(4, standard.assetBatchConcurrency)
+        assertEquals(4, standard.metadataBatchConcurrency)
+        assertEquals(4, highEnd.assetBatchConcurrency)
+        assertEquals(4, highEnd.metadataBatchConcurrency)
+
+        assertEquals(DeviceTierDefaults.CONSTRAINED_ASSET_BATCH_CONCURRENCY, constrained.assetBatchConcurrency)
+        assertEquals(DeviceTierDefaults.STANDARD_ASSET_BATCH_CONCURRENCY, standard.assetBatchConcurrency)
+        assertEquals(DeviceTierDefaults.HIGH_END_ASSET_BATCH_CONCURRENCY, highEnd.assetBatchConcurrency)
+        assertEquals(DeviceTierDefaults.CONSTRAINED_METADATA_BATCH_CONCURRENCY, constrained.metadataBatchConcurrency)
+        assertEquals(DeviceTierDefaults.STANDARD_METADATA_BATCH_CONCURRENCY, standard.metadataBatchConcurrency)
+        assertEquals(DeviceTierDefaults.HIGH_END_METADATA_BATCH_CONCURRENCY, highEnd.metadataBatchConcurrency)
+    }
 }

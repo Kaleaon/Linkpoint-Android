@@ -23,6 +23,7 @@ enum class OfflineOutboxSyncFailureCode {
     BUILD_UPLOAD_FEE_APPROVAL_REQUIRED,
     BUILD_CONFLICT_DETECTED,
     BUILD_REGION_MISMATCH,
+    BUILD_PARCEL_MISMATCH,
     BUILD_SYNC_INTERRUPTED,
     SYNC_FAILED,
 }
@@ -33,12 +34,14 @@ sealed interface StudioBuildSyncGatewayResult {
     data class Failed(
         val code: OfflineOutboxSyncFailureCode,
         val detail: String? = null,
+        val quotedUploadFeeLinden: Int? = null,
     ) : StudioBuildSyncGatewayResult
 }
 
 class OfflineOutboxSyncException(
     val code: OfflineOutboxSyncFailureCode,
     cause: Throwable? = null,
+    val quotedUploadFeeLinden: Int? = null,
 ) : Exception(code.name, cause)
 
 /**
@@ -110,6 +113,7 @@ class OfflineOutboxSyncCoordinator(
                 status = OfflineOutboxItemStatus.SYNCING,
                 lastError = null,
                 lastErrorCode = null,
+                lastQuotedUploadFeeLinden = null,
             )
             onProgress?.invoke(store.loadItems(cleanScope))
 
@@ -148,7 +152,10 @@ class OfflineOutboxSyncCoordinator(
                     is OfflineOutboxPayload.DeferredStudioBuildSync -> {
                         val result = gateway.syncStudioBuild(payload)
                         if (result is StudioBuildSyncGatewayResult.Failed) {
-                            throw OfflineOutboxSyncException(result.code)
+                            throw OfflineOutboxSyncException(
+                                code = result.code,
+                                quotedUploadFeeLinden = result.quotedUploadFeeLinden,
+                            )
                         }
                     }
                 }
@@ -161,17 +168,20 @@ class OfflineOutboxSyncCoordinator(
                     status = OfflineOutboxItemStatus.PENDING,
                     lastError = null,
                     lastErrorCode = null,
+                    lastQuotedUploadFeeLinden = null,
                 )
                 onProgress?.invoke(store.loadItems(cleanScope))
                 throw e
             } catch (e: Exception) {
                 val failureCode = classifyException(e, item.payload)
+                val quotedFee = (e as? OfflineOutboxSyncException)?.quotedUploadFeeLinden?.takeIf { it > 0 }
                 val _ = store.markStatus(
                     accountScope = cleanScope,
                     itemId = item.id,
                     status = OfflineOutboxItemStatus.FAILED,
                     lastError = null,
                     lastErrorCode = failureCode,
+                    lastQuotedUploadFeeLinden = quotedFee,
                 )
                 failed++
                 failureCodes += failureCode

@@ -72,7 +72,7 @@ class WaterUnderwaterMaterialTest {
         assertTrue("t3", src.contains("float t3 = pow(0.98, t2 * l) - 1.0;"))
         assertTrue("near-zero guard", src.contains("float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;"))
         assertTrue("L exponent 1/1.7", src.contains("pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7)"))
-        assertTrue("D attenuation", src.contains("float fogD = pow(0.98, l * kd);"))
+        assertTrue("Beer-Lambert RGB D attenuation", src.contains("vec3 fogD = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
         // Volumetric lighting (spec §3 `V`, Phase 5 track): the fog term
         // is scaled by 1 + V * volumetric — V = 0 (or absent) is exactly
         // this line's old form (factor 1.0), so the fog itself is

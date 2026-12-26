@@ -613,4 +613,235 @@ class PrimVolumeTest {
             assertEquals(fullBox.faces.sumOf { it.indices.size / 3 }, box.faces.sumOf { it.indices.size / 3 })
         }
     }
+
+    private fun assertUnitNormalsAndCoincidentMatch(face: MeshFace, label: String, minCoincidentGroupSize: Int = 2) {
+        val n = face.vertexCount
+        assertTrue("$label: empty face", n > 0)
+        for (i in 0 until n) {
+            val nx = face.normals[i * 3]
+            val ny = face.normals[i * 3 + 1]
+            val nz = face.normals[i * 3 + 2]
+            assertTrue("$label: non-finite normal at $i", nx.isFinite() && ny.isFinite() && nz.isFinite())
+            near(sqrt(nx * nx + ny * ny + nz * nz), 1f, 1e-4f)
+        }
+        val visited = BooleanArray(n)
+        var maxGroupSize = 1
+        var matchedPairs = 0
+        for (i in 0 until n) {
+            if (visited[i]) continue
+            visited[i] = true
+            val px = face.positions[i * 3]
+            val py = face.positions[i * 3 + 1]
+            val pz = face.positions[i * 3 + 2]
+            var groupSize = 1
+            for (j in i + 1 until n) {
+                val dx = face.positions[j * 3] - px
+                val dy = face.positions[j * 3 + 1] - py
+                val dz = face.positions[j * 3 + 2] - pz
+                if (dx * dx + dy * dy + dz * dz <= 1e-8f) {
+                    visited[j] = true
+                    groupSize++
+                    matchedPairs++
+                    for (k in 0..2) {
+                        near(face.normals[i * 3 + k], face.normals[j * 3 + k], 1e-4f)
+                    }
+                }
+            }
+            if (groupSize > maxGroupSize) maxGroupSize = groupSize
+        }
+        assertTrue("$label: expected coincident vertices (found maxGroup=$maxGroupSize, pairs=$matchedPairs)", maxGroupSize >= minCoincidentGroupSize)
+    }
+
+    private fun assertHardEdgeBetweenFaces(faceA: MeshFace, faceB: MeshFace, label: String, maxAllowedDot: Float = 0.85f) {
+        var foundSharedCorner = false
+        for (i in 0 until faceA.vertexCount) {
+            val ax = faceA.positions[i * 3]
+            val ay = faceA.positions[i * 3 + 1]
+            val az = faceA.positions[i * 3 + 2]
+            for (j in 0 until faceB.vertexCount) {
+                val dx = faceB.positions[j * 3] - ax
+                val dy = faceB.positions[j * 3 + 1] - ay
+                val dz = faceB.positions[j * 3 + 2] - az
+                if (dx * dx + dy * dy + dz * dz <= 1e-8f) {
+                    foundSharedCorner = true
+                    val dot = faceA.normals[i * 3] * faceB.normals[j * 3] +
+                        faceA.normals[i * 3 + 1] * faceB.normals[j * 3 + 1] +
+                        faceA.normals[i * 3 + 2] * faceB.normals[j * 3 + 2]
+                    assertTrue("$label: expected hard edge (dot=$dot >= $maxAllowedDot)", dot <= maxAllowedDot)
+                }
+            }
+        }
+        assertTrue("$label: expected shared boundary vertices between faces", foundSharedCorner)
+    }
+
+    @Test fun cylinderSeamNormalsWeldWhileCapsAndCutsStayHard() {
+        val solid = PrimVolume.build(PrimParams(profileCurve = 0))
+        val side = solid.faces.first { it.faceIndex == 1 }
+        assertUnitNormalsAndCoincidentMatch(side, "solid cylinder side")
+        // At seam (x=+0.5, y=0), welded normal points cleanly along +X rather than tilting in Y.
+        var checkedSeam = 0
+        for (i in 0 until side.vertexCount) {
+            if (abs(side.positions[i * 3] - 0.5f) < 1e-4f && abs(side.positions[i * 3 + 1]) < 1e-4f) {
+                near(side.normals[i * 3], 1f, 1e-4f)
+                near(side.normals[i * 3 + 1], 0f, 1e-4f)
+                near(side.normals[i * 3 + 2], 0f, 1e-4f)
+                checkedSeam++
+            }
+        }
+        assertTrue("expected duplicated cylinder seam vertices", checkedSeam >= 4)
+
+        // End caps keep hard axial normals.
+        val topCap = solid.faces.first { it.faceIndex == 0 }
+        val bottomCap = solid.faces.first { it.faceIndex == 2 }
+        assertHardEdgeBetweenFaces(side, topCap, "cylinder side vs top cap", maxAllowedDot = 0.1f)
+        assertHardEdgeBetweenFaces(side, bottomCap, "cylinder side vs bottom cap", maxAllowedDot = 0.1f)
+
+        // Hollow and twisted cylinders also weld closed profile seams.
+        val hollow = PrimVolume.build(PrimParams(profileCurve = 0, profileHollow = 0.5f))
+        assertUnitNormalsAndCoincidentMatch(hollow.faces.first { it.faceIndex == 1 }, "hollow cylinder outer")
+        assertUnitNormalsAndCoincidentMatch(hollow.faces.first { it.faceIndex == 3 }, "hollow cylinder inner")
+
+        val twisted = PrimVolume.build(PrimParams(profileCurve = 0, twist = 0.5f))
+        assertUnitNormalsAndCoincidentMatch(twisted.faces.first { it.faceIndex == 1 }, "twisted cylinder outer")
+
+        // Profile-cut cylinder preserves hard edges at cut faces.
+        val cut = PrimVolume.build(PrimParams(profileCurve = 0, profileBegin = 0.2f, profileEnd = 0.8f))
+        val cutSide = cut.faces.first { it.faceIndex == 1 }
+        val cutFaceA = cut.faces.first { it.faceIndex == 3 }
+        val cutFaceB = cut.faces.first { it.faceIndex == 4 }
+        assertHardEdgeBetweenFaces(cutSide, cutFaceA, "cut cylinder side vs cut A", maxAllowedDot = 0.2f)
+        assertHardEdgeBetweenFaces(cutSide, cutFaceB, "cut cylinder side vs cut B", maxAllowedDot = 0.2f)
+    }
+
+    @Test fun sphereSeamAndPoleNormalsAreUniformAndOutward() {
+        val solid = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 5))
+        val outer = solid.faces.first { it.faceIndex == 0 }
+        assertUnitNormalsAndCoincidentMatch(outer, "solid sphere", minCoincidentGroupSize = 20)
+
+        var southCount = 0
+        var northCount = 0
+        for (i in 0 until outer.vertexCount) {
+            val z = outer.positions[i * 3 + 2]
+            if (z < -0.499f) {
+                near(outer.normals[i * 3], 0f, 1e-4f)
+                near(outer.normals[i * 3 + 1], 0f, 1e-4f)
+                near(outer.normals[i * 3 + 2], -1f, 1e-4f)
+                southCount++
+            } else if (z > 0.499f) {
+                near(outer.normals[i * 3], 0f, 1e-4f)
+                near(outer.normals[i * 3 + 1], 0f, 1e-4f)
+                near(outer.normals[i * 3 + 2], 1f, 1e-4f)
+                northCount++
+            }
+        }
+        assertTrue("expected south pole fan", southCount >= 20)
+        assertTrue("expected north pole fan", northCount >= 20)
+
+        // Hollow sphere welds outer and inner seams and poles with opposing axial directions.
+        val hollow = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 5, profileHollow = 0.5f))
+        val inner = hollow.faces.first { it.faceIndex == 1 }
+        assertUnitNormalsAndCoincidentMatch(hollow.faces.first { it.faceIndex == 0 }, "hollow sphere outer", minCoincidentGroupSize = 20)
+        assertUnitNormalsAndCoincidentMatch(inner, "hollow sphere inner", minCoincidentGroupSize = 20)
+        for (i in 0 until inner.vertexCount) {
+            val z = inner.positions[i * 3 + 2]
+            if (z < -0.249f) {
+                near(inner.normals[i * 3], 0f, 1e-4f)
+                near(inner.normals[i * 3 + 1], 0f, 1e-4f)
+                near(inner.normals[i * 3 + 2], 1f, 1e-4f)
+            } else if (z > 0.249f) {
+                near(inner.normals[i * 3], 0f, 1e-4f)
+                near(inner.normals[i * 3 + 1], 0f, 1e-4f)
+                near(inner.normals[i * 3 + 2], -1f, 1e-4f)
+            }
+        }
+
+        // Path-cut sphere welds pole fans while preserving hard end cap normals.
+        val pathCut = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 5, pathBegin = 0.25f, pathEnd = 0.75f))
+        val cutOuter = pathCut.faces.first { it.faceIndex == 0 }
+        assertUnitNormalsAndCoincidentMatch(cutOuter, "path-cut sphere outer", minCoincidentGroupSize = 10)
+        assertHardEdgeBetweenFaces(cutOuter, pathCut.faces.first { it.faceIndex == 1 }, "path-cut sphere vs cap 1", maxAllowedDot = 0.2f)
+        assertHardEdgeBetweenFaces(cutOuter, pathCut.faces.first { it.faceIndex == 2 }, "path-cut sphere vs cap 2", maxAllowedDot = 0.2f)
+    }
+
+    @Test fun torusTubeAndRingWeldClosedSeamsAndPreserveCornersAndCuts() {
+        val torus = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 0, pathScaleX = 1f, pathScaleY = 0.25f))
+        val torusFace = torus.faces.first { it.faceIndex == 0 }
+        // 4-way seam corner has 4 coincident vertices sharing the same unit normal (+X).
+        assertUnitNormalsAndCoincidentMatch(torusFace, "solid torus", minCoincidentGroupSize = 4)
+        var cornerCount = 0
+        for (i in 0 until torusFace.vertexCount) {
+            if (abs(torusFace.positions[i * 3] - 0.5f) < 1e-4f &&
+                abs(torusFace.positions[i * 3 + 1]) < 1e-4f &&
+                abs(torusFace.positions[i * 3 + 2]) < 1e-4f
+            ) {
+                near(torusFace.normals[i * 3], 1f, 1e-4f)
+                near(torusFace.normals[i * 3 + 1], 0f, 1e-4f)
+                near(torusFace.normals[i * 3 + 2], 0f, 1e-4f)
+                cornerCount++
+            }
+        }
+        assertEquals("expected 4-way torus seam corner", 4, cornerCount)
+
+        val hollowTorus = PrimVolume.build(
+            PrimParams(pathCurve = 0x20, profileCurve = 0, pathScaleX = 1f, pathScaleY = 0.25f, profileHollow = 0.4f),
+        )
+        assertUnitNormalsAndCoincidentMatch(hollowTorus.faces.first { it.faceIndex == 0 }, "hollow torus outer", minCoincidentGroupSize = 4)
+        assertUnitNormalsAndCoincidentMatch(hollowTorus.faces.first { it.faceIndex == 1 }, "hollow torus inner", minCoincidentGroupSize = 4)
+
+        // Tube (square profile) and Ring (triangle profile) weld circular path seams per face, keeping polygon corners sharp.
+        val tube = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 1, pathScaleX = 1f, pathScaleY = 0.25f))
+        assertEquals(listOf(0, 1, 2, 3), tube.faces.map { it.faceIndex })
+        for (f in tube.faces) {
+            assertUnitNormalsAndCoincidentMatch(f, "tube face ${f.faceIndex}")
+        }
+        assertHardEdgeBetweenFaces(tube.faces[0], tube.faces[1], "tube corner 0-1", maxAllowedDot = 0.1f)
+
+        val ring = PrimVolume.build(PrimParams(pathCurve = 0x20, profileCurve = 2, pathScaleX = 1f, pathScaleY = 0.25f))
+        assertEquals(listOf(0, 1, 2), ring.faces.map { it.faceIndex })
+        for (f in ring.faces) {
+            assertUnitNormalsAndCoincidentMatch(f, "ring face ${f.faceIndex}")
+        }
+        assertHardEdgeBetweenFaces(ring.faces[0], ring.faces[1], "ring corner 0-1", maxAllowedDot = 0.2f)
+
+        // Path-cut torus keeps hard end caps while still welding its closed profile seam.
+        val pathCutTorus = PrimVolume.build(
+            PrimParams(pathCurve = 0x20, profileCurve = 0, pathScaleX = 1f, pathScaleY = 0.25f, pathBegin = 0.25f, pathEnd = 0.75f),
+        )
+        assertUnitNormalsAndCoincidentMatch(pathCutTorus.faces.first { it.faceIndex == 0 }, "path-cut torus outer")
+        assertHardEdgeBetweenFaces(
+            pathCutTorus.faces.first { it.faceIndex == 0 },
+            pathCutTorus.faces.first { it.faceIndex == 1 },
+            "path-cut torus vs cap",
+            maxAllowedDot = 0.2f,
+        )
+    }
+
+    @Test fun taperedConeApexAndBoxHardEdgesBehaveCorrectly() {
+        val topCone = PrimVolume.build(PrimParams(profileCurve = 0, taperX = 1f, taperY = 1f))
+        val topConeSide = topCone.faces.first { it.faceIndex == 1 }
+        assertUnitNormalsAndCoincidentMatch(topConeSide, "top-tapered cone side", minCoincidentGroupSize = 20)
+        for (i in 0 until topConeSide.vertexCount) {
+            if (topConeSide.positions[i * 3 + 2] > 0.499f) {
+                near(topConeSide.normals[i * 3], 0f, 1e-4f)
+                near(topConeSide.normals[i * 3 + 1], 0f, 1e-4f)
+                near(topConeSide.normals[i * 3 + 2], 1f, 1e-4f)
+            }
+        }
+
+        val bottomCone = PrimVolume.build(PrimParams(profileCurve = 0, pathScaleX = 2f, pathScaleY = 2f))
+        val bottomConeSide = bottomCone.faces.first { it.faceIndex == 1 }
+        assertUnitNormalsAndCoincidentMatch(bottomConeSide, "bottom-tapered cone side", minCoincidentGroupSize = 20)
+        for (i in 0 until bottomConeSide.vertexCount) {
+            if (bottomConeSide.positions[i * 3 + 2] < -0.499f) {
+                near(bottomConeSide.normals[i * 3], 0f, 1e-4f)
+                near(bottomConeSide.normals[i * 3 + 1], 0f, 1e-4f)
+                near(bottomConeSide.normals[i * 3 + 2], -1f, 1e-4f)
+            }
+        }
+
+        // Box preserves orthogonal hard normals across all adjacent faces.
+        val box = PrimVolume.build(PrimParams())
+        assertHardEdgeBetweenFaces(box.faces[0], box.faces[1], "box top vs side 0", maxAllowedDot = 1e-4f)
+        assertHardEdgeBetweenFaces(box.faces[1], box.faces[2], "box side 0 vs side 1", maxAllowedDot = 1e-4f)
+    }
 }

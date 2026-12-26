@@ -78,6 +78,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedCheckbox
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
@@ -85,11 +86,12 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
@@ -105,30 +107,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
-
-/** Segmented tabs inside [InventoryLinkManagerSheet]. */
-enum class LinkManagerTab {
-    FIND_LINKS,
-    REPLACE,
-    BROKEN_LINKS,
-}
-
-/** Source item or folder descriptor passed into [InventoryLinkManagerSheet]. */
-data class LinkManagerSource(
-    val targetId: UUID,
-    val displayName: String,
-    val folderBreadcrumb: String,
-    val isFolder: Boolean = false,
-    val isBrokenSource: Boolean = false,
-    val assetType: Int = InventoryActionLogic.ASSET_CLOTHING,
-)
-
-/** Launch configuration for opening [InventoryLinkManagerSheet] from menus, actions, or notices. */
-data class LinkManagerLaunchRequest(
-    val initialTab: LinkManagerTab = LinkManagerTab.FIND_LINKS,
-    val source: LinkManagerSource? = null,
-    val initialBrokenScope: BrokenLinkScope = BrokenLinkScope.MY_OUTFITS,
-)
 
 private enum class LinkManagerPickerMode {
     SOURCE,
@@ -411,7 +389,9 @@ internal fun InventoryLinkManagerSheet(
             inv = inv,
             crawlProgress = crawlProgress,
             request = request,
-            onScanRemainingFolders = { session.startInventoryCrawl(essentialOnly = false) },
+            onScanRemainingFolders = {
+                session.startInventoryCrawl(essentialOnly = false, includeLibrary = true)
+            },
             onJumpToLink = { link ->
                 onDismiss()
                 onJumpToLink(link)
@@ -486,9 +466,7 @@ internal fun InventoryLinkManagerSheetContent(
     var pickerMode by rememberSaveable { mutableStateOf<LinkManagerPickerMode?>(null) }
 
     val isRunning = activeJob?.isActive == true
-    val isCrawlComplete = !crawlProgress.isCrawling &&
-        inv.unloadedFolderCount == 0 &&
-        InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+    val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
 
     // On-demand reverse-link scan on a background dispatcher (no persistent index).
     LaunchedEffect(inv, source?.targetId) {
@@ -683,10 +661,11 @@ internal fun InventoryLinkManagerSheetContent(
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding),
         )
 
-        // 3. Inline Warning Banner when InventoryState.unloadedFolderCount > 0
-        if (inv.unloadedFolderCount > 0) {
+        // 3. Inline Warning Banner when any personal or Library folder remains unloaded
+        val totalUnloadedCount = inv.unloadedFolderCount + inv.unloadedLibraryFolderCount
+        if (totalUnloadedCount > 0) {
             UnloadedFoldersBanner(
-                unloadedCount = inv.unloadedFolderCount,
+                unloadedCount = totalUnloadedCount,
                 crawlProgress = crawlProgress,
                 onScanRemaining = onScanRemainingFolders,
                 modifier = Modifier
@@ -1415,92 +1394,40 @@ private fun LinkManagerSegmentedTabs(
     onSelectTab: (LinkManagerTab) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.TILE,
-        shape = LocalLinkpointLook.current.chipShape,
-        containerColor = cs.surfaceContainerLow,
-        modifier = modifier,
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(2.dp)
-                .selectableGroup(),
-        ) {
-            val findLabel = if (findCount != null) {
-                stringResource(R.string.link_manager_tab_find_count, findCount)
-            } else {
-                stringResource(R.string.link_manager_tab_find)
-            }
-            val replaceLabel = stringResource(R.string.link_manager_tab_replace)
-            val brokenLabel = if (brokenCount > 0) {
-                stringResource(R.string.link_manager_tab_broken_count, brokenCount)
-            } else {
-                stringResource(R.string.link_manager_tab_broken)
-            }
-
-            SegmentedTabButton(
+    val findLabel = if (findCount != null) {
+        stringResource(R.string.link_manager_tab_find_count, findCount)
+    } else {
+        stringResource(R.string.link_manager_tab_find)
+    }
+    val replaceLabel = stringResource(R.string.link_manager_tab_replace)
+    val brokenLabel = if (brokenCount > 0) {
+        stringResource(R.string.link_manager_tab_broken_count, brokenCount)
+    } else {
+        stringResource(R.string.link_manager_tab_broken)
+    }
+    ThemedSegmentedSelector(
+        options = listOf(
+            ThemedSegmentedOption(
+                value = LinkManagerTab.FIND_LINKS,
                 label = findLabel,
-                selected = activeTab == LinkManagerTab.FIND_LINKS,
-                onClick = { onSelectTab(LinkManagerTab.FIND_LINKS) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("link_manager_tab_find"),
-            )
-            SegmentedTabButton(
+                testTag = "link_manager_tab_find",
+            ),
+            ThemedSegmentedOption(
+                value = LinkManagerTab.REPLACE,
                 label = replaceLabel,
-                selected = activeTab == LinkManagerTab.REPLACE,
-                onClick = { onSelectTab(LinkManagerTab.REPLACE) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("link_manager_tab_replace"),
-            )
-            SegmentedTabButton(
+                testTag = "link_manager_tab_replace",
+            ),
+            ThemedSegmentedOption(
+                value = LinkManagerTab.BROKEN_LINKS,
                 label = brokenLabel,
-                selected = activeTab == LinkManagerTab.BROKEN_LINKS,
-                onClick = { onSelectTab(LinkManagerTab.BROKEN_LINKS) },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("link_manager_tab_broken"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun SegmentedTabButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cs = MaterialTheme.colorScheme
-    val containerColor = if (selected) cs.primaryContainer else cs.surfaceContainerLow
-    val contentColor = if (selected) cs.onPrimaryContainer else cs.onSurfaceVariant
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(LocalLinkpointLook.current.chipShape)
-            .background(containerColor)
-            .semantics { this.selected = selected }
-            .audioClickable(
-                role = Role.Tab,
-                sound = if (selected) null else UiInteractionSound.TAB_SWITCH,
-                onClick = onClick,
-            )
-            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = contentColor,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+                testTag = "link_manager_tab_broken",
+            ),
+        ),
+        selectedValue = activeTab,
+        onSelect = onSelectTab,
+        compact = true,
+        modifier = modifier,
+    )
 }
 
 @Composable
@@ -2250,7 +2177,7 @@ internal fun LinkManagerItemPickerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
             ) {
                 if (scanResult.items.isEmpty()) {
                     item(key = "picker_empty") {
@@ -2259,9 +2186,7 @@ internal fun LinkManagerItemPickerSheet(
                 } else {
                     if (scanResult.totalMatchCount > PICKER_MAX_RESULTS) {
                         item(key = "picker_cap_notice") {
-                            ThemedSurface(
-                                role = ThemedSurfaceRole.CARD,
-                                containerColor = cs.surfaceContainerHigh,
+                            ThemedCard(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .semantics(mergeDescendants = true) {}
@@ -2269,9 +2194,7 @@ internal fun LinkManagerItemPickerSheet(
                                     .testTag("link_manager_picker_cap_notice"),
                             ) {
                                 Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                                    modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
@@ -2296,9 +2219,7 @@ internal fun LinkManagerItemPickerSheet(
                         }
                     }
                     items(items = scanResult.items, key = { it.first.id }) { (item, breadcrumb) ->
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            containerColor = cs.surfaceContainerLow,
+                        ThemedCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 52.dp)
@@ -2306,9 +2227,7 @@ internal fun LinkManagerItemPickerSheet(
                                 .testTag("link_manager_picker_item_${item.id}"),
                         ) {
                             Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                                modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {

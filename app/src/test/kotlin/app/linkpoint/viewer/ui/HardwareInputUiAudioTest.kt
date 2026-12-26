@@ -69,6 +69,8 @@ class HardwareInputUiAudioTest {
             WorldAction.RESET_CAMERA,
             WorldAction.RELEASE_CONTROLS,
             WorldAction.SIT_ON_GROUND,
+            WorldAction.INTERACT_RETICLE,
+            WorldAction.FOCUS_CHAT,
         )
 
         tapActions.forEach { action ->
@@ -80,6 +82,14 @@ class HardwareInputUiAudioTest {
             assertNull(
                 "Expected null when $action is blocked / not executed",
                 resolveDiscreteWorldActionSound(action = action, executed = false),
+            )
+            assertNull(
+                "Expected null when $action delegates to a drawer or shell transition",
+                resolveDiscreteWorldActionSound(
+                    action = action,
+                    executed = true,
+                    opensDrawer = true,
+                ),
             )
         }
     }
@@ -121,7 +131,15 @@ class HardwareInputUiAudioTest {
                 opensDrawer = true,
             ),
         )
-        // OPEN_QUICK_MENU toggles TOOLS_MENU drawer; activeTool owns DRAWER_OPEN/DRAWER_CLOSE.
+        // FOCUS_CHAT delegating to onFocusChat() lets selectShellDestinationWithAudio own TAB_SWITCH.
+        assertNull(
+            resolveDiscreteWorldActionSound(
+                action = WorldAction.FOCUS_CHAT,
+                executed = true,
+                opensDrawer = true,
+            ),
+        )
+        // OPEN_QUICK_MENU toggles TOOLS_MENU drawer or docked pane; activeTool / onOpenDockedPane own audio.
         assertNull(
             resolveDiscreteWorldActionSound(
                 action = WorldAction.OPEN_QUICK_MENU,
@@ -129,7 +147,7 @@ class HardwareInputUiAudioTest {
                 nextToggleState = true,
             ),
         )
-        // Continuous movement and non-discrete actions remain silent.
+        // Continuous movement actions remain silent.
         listOf(
             WorldAction.MOVE_FORWARD,
             WorldAction.MOVE_BACKWARD,
@@ -139,8 +157,6 @@ class HardwareInputUiAudioTest {
             WorldAction.TURN_RIGHT,
             WorldAction.JUMP_FLY_UP,
             WorldAction.CROUCH_FLY_DOWN,
-            WorldAction.INTERACT_RETICLE,
-            WorldAction.FOCUS_CHAT,
         ).forEach { action ->
             assertNull(
                 "Expected null for $action",

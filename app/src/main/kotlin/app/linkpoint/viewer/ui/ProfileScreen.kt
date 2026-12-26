@@ -6,6 +6,7 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -29,6 +31,7 @@ import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.ManageAccounts
 import androidx.compose.material.icons.filled.TravelExplore
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -66,10 +69,10 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
@@ -94,6 +97,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.loadAsyncListOrError
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
+import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.qr.ResidentPassSheet
 import app.linkpoint.viewer.ui.qr.ResidentPassSheetMode
@@ -456,10 +460,36 @@ internal fun ProfileScreen(
                     },
                     onSendIm = {
                         val id = activeTargetId ?: return@ProfileActionBar
-                        host.imTarget.value = id to displayName.ifBlank { "—" }
+                        if (!isConnected) {
+                            emitFeedback(context.getString(R.string.profile_im_disconnected_feedback))
+                            return@ProfileActionBar
+                        }
+                        val resolvedName = displayName.ifBlank { "—" }
+                        host.imTarget.value = id to resolvedName
+                        if (!isOnline) {
+                            emitFeedback(
+                                context.getString(
+                                    R.string.profile_im_offline_queued_feedback,
+                                    resolvedName,
+                                ),
+                            )
+                        }
                     },
                     onOfferTeleport = {
                         val id = activeTargetId ?: return@ProfileActionBar
+                        if (!isConnected) {
+                            emitFeedback(context.getString(R.string.profile_offer_tp_disconnected_feedback))
+                            return@ProfileActionBar
+                        }
+                        if (!isOnline) {
+                            emitFeedback(
+                                context.getString(
+                                    R.string.profile_offer_tp_offline_feedback,
+                                    displayName.ifBlank { "—" },
+                                ),
+                            )
+                            return@ProfileActionBar
+                        }
                         pendingTeleportPrompt = PendingTeleportPrompt(
                             targetId = id,
                             recipientName = displayName,
@@ -752,16 +782,18 @@ private fun ProfileHeroHeader(
     val bannerColors = resolveProfileHeroBannerColors(cs)
     val bannerShape = MaterialTheme.shapes.medium
     val portraitShape = MaterialTheme.shapes.medium
+    val bannerHeight = 158.dp
+    val portraitOverlap = 36.dp
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .defaultMinSize(minHeight = 158.dp)
             .testTag("profile_hero_header"),
     ) {
         Box(
             modifier = Modifier
-                .matchParentSize()
+                .fillMaxWidth()
+                .height(bannerHeight)
                 .clip(bannerShape)
                 .background(
                     brush = Brush.linearGradient(
@@ -779,10 +811,10 @@ private fun ProfileHeroHeader(
                 .padding(
                     start = LocalLinkpointDensity.current.menuItemHorizontalPadding,
                     end = LocalLinkpointDensity.current.screenPadding,
-                    top = 82.dp,
+                    top = bannerHeight - portraitOverlap,
                 ),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.cardPadding),
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.Top,
         ) {
             Box(
                 modifier = Modifier
@@ -805,7 +837,11 @@ private fun ProfileHeroHeader(
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .padding(bottom = LocalLinkpointDensity.current.rowVerticalPadding),
+                    // guardrail-allow-literal-padding: align resident name and status below the 158dp hero banner
+                    .padding(
+                        top = portraitOverlap + LocalLinkpointDensity.current.rowVerticalPadding,
+                        bottom = LocalLinkpointDensity.current.rowVerticalPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing / 2),
             ) {
                 Text(
@@ -836,84 +872,15 @@ internal data class ProfileHeroBannerColors(
     val statusLineColor: Color,
 )
 
-internal fun resolveProfileHeroBannerColors(colorScheme: ColorScheme): ProfileHeroBannerColors {
-    val base = colorScheme.primaryContainer.copy(alpha = 1f)
-    val foreground = colorScheme.onPrimaryContainer.copy(alpha = 1f)
-    val midStop = resolveContrastSafeBannerStop(
-        base = base,
-        target = colorScheme.secondaryContainer.copy(alpha = 1f),
-        desiredBlend = 0.55f,
-        fallbackShift = 0.10f,
-        foreground = foreground,
-    )
-    val endStop = resolveContrastSafeBannerStop(
-        base = base,
-        target = colorScheme.surfaceContainerHighest.copy(alpha = 1f),
-        desiredBlend = 0.75f,
-        fallbackShift = 0.20f,
-        foreground = foreground,
-    )
-    return ProfileHeroBannerColors(
-        gradientStops = listOf(base, midStop, endStop),
-        displayNameColor = foreground,
-        statusLineColor = foreground,
-    )
-}
-
-private fun resolveContrastSafeBannerStop(
-    base: Color,
-    target: Color,
-    desiredBlend: Float,
-    fallbackShift: Float,
-    foreground: Color,
-): Color {
-    val fgLum = ColorContrast.relativeLuminance(foreground)
-    val baseLum = ColorContrast.relativeLuminance(base)
-    val fgIsLighter = fgLum >= baseLum
-    val stopMinRatio = ColorContrast.WCAG_AA_TEXT + 0.10
-    val candidate = ColorContrast.blend(base, target, desiredBlend)
-    val candidateLum = ColorContrast.relativeLuminance(candidate)
-    val sharesPolarity = (fgLum >= candidateLum) == fgIsLighter
-    if (sharesPolarity && ColorContrast.contrastRatio(foreground, candidate) >= stopMinRatio) {
-        return candidate
-    }
-
-    // Binary search for the largest blend toward target that preserves both polarity and WCAG AA contrast.
-    var lo = 0f
-    var hi = desiredBlend
-    repeat(16) {
-        val mid = (lo + hi) * 0.5f
-        val probe = ColorContrast.blend(base, target, mid)
-        val probeLum = ColorContrast.relativeLuminance(probe)
-        val probeSharesPolarity = (fgLum >= probeLum) == fgIsLighter
-        if (probeSharesPolarity && ColorContrast.contrastRatio(foreground, probe) >= stopMinRatio) {
-            lo = mid
-        } else {
-            hi = mid
-        }
-    }
-    if (lo >= 0.08f) {
-        return ColorContrast.blend(base, target, lo)
-    }
-
-    // Target has opposite polarity or too little headroom; shift subtly in the contrast-increasing direction.
-    val shift = fallbackShift.coerceIn(0f, 1f)
-    return if (fgIsLighter) {
-        Color(
-            red = base.red * (1f - shift),
-            green = base.green * (1f - shift),
-            blue = base.blue * (1f - shift),
-            alpha = 1f,
-        )
-    } else {
-        Color(
-            red = base.red + (1f - base.red) * shift,
-            green = base.green + (1f - base.green) * shift,
-            blue = base.blue + (1f - base.blue) * shift,
-            alpha = 1f,
-        )
-    }
-}
+internal fun resolveProfileHeroBannerColors(colorScheme: ColorScheme): ProfileHeroBannerColors = ProfileHeroBannerColors(
+    gradientStops = listOf(
+        colorScheme.primaryContainer.copy(alpha = 1f),
+        colorScheme.secondaryContainer.copy(alpha = 1f),
+        colorScheme.surfaceContainerLow.copy(alpha = 1f),
+    ),
+    displayNameColor = colorScheme.onSurface.copy(alpha = 1f),
+    statusLineColor = colorScheme.onSurfaceVariant.copy(alpha = 1f),
+)
 
 @Composable
 private fun ProfileActionBar(
@@ -947,7 +914,18 @@ private fun ProfileActionBar(
     onCopyName: () -> Unit,
     onReportResident: () -> Unit,
 ) {
-    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val densityTokens = look.densityTokens
+    val stateTokens = rememberThemedControlStateTokens()
+    val offerTpUnavailable = !isConnected || !isOnline
+    val offerTpUnavailableState = stringResource(R.string.profile_offer_tp_unavailable_state)
+    val mutedOfferTpColors = ButtonDefaults.outlinedButtonColors(
+        containerColor = stateTokens.buttonOutlinedDisabledContainerColor,
+        contentColor = stateTokens.buttonOutlinedDisabledContentColor,
+        disabledContainerColor = stateTokens.buttonOutlinedDisabledContainerColor,
+        disabledContentColor = stateTokens.buttonOutlinedDisabledContentColor,
+    )
+    val mutedOfferTpBorder = look.borderStroke(color = stateTokens.buttonOutlinedDisabledBorderColor)
     val primaryActions = if (isOwnProfile) {
         listOf(
             AdaptiveCardButtonAction(
@@ -971,29 +949,18 @@ private fun ProfileActionBar(
             AdaptiveCardButtonAction(
                 label = stringResource(R.string.social_profile_extras_offer_tp),
                 icon = Icons.Filled.FlightTakeoff,
-                enabled = isConnected && isOnline && canShareProfile,
+                enabled = canShareProfile,
                 variant = ThemedButtonVariant.OUTLINED,
+                border = if (offerTpUnavailable && canShareProfile) mutedOfferTpBorder else null,
+                colors = if (offerTpUnavailable && canShareProfile) mutedOfferTpColors else null,
+                stateDescription = if (offerTpUnavailable && canShareProfile) offerTpUnavailableState else null,
                 onClick = onOfferTeleport,
                 testTag = "profile_offer_tp_btn",
             ),
         )
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("profile_action_bar"),
-        horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        verticalAlignment = Alignment.Top,
-    ) {
-        AdaptiveCardActionBar(
-            actions = primaryActions,
-            strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-            horizontalSpacing = densityTokens.listSpacing,
-            verticalSpacing = densityTokens.listSpacing,
-            modifier = Modifier.weight(1f),
-        )
-
+    val overflowControl: @Composable () -> Unit = {
         Box {
             ThemedIconButton(
                 onClick = onToggleOverflow,
@@ -1190,6 +1157,51 @@ private fun ProfileActionBar(
                             .testTag("profile_menu_report"),
                     )
                 }
+            }
+        }
+    }
+
+    val fontScale = currentEffectiveFontScale()
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("profile_action_bar"),
+    ) {
+        val stackOverflowBelow = maxWidth < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT &&
+            fontScale >= COMPACT_FONT_SCALE_BREAKPOINT
+        if (stackOverflowBelow) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+            ) {
+                AdaptiveCardActionBar(
+                    actions = primaryActions,
+                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    overflowControl()
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                verticalAlignment = Alignment.Top,
+            ) {
+                AdaptiveCardActionBar(
+                    actions = primaryActions,
+                    strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                    horizontalSpacing = densityTokens.listSpacing,
+                    verticalSpacing = densityTokens.listSpacing,
+                    modifier = Modifier.weight(1f),
+                )
+                overflowControl()
             }
         }
     }

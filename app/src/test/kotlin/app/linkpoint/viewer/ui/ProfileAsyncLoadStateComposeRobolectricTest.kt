@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -26,10 +27,12 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.AvatarPickDetail
 import app.linkpoint.core.model.AvatarPickSummary
 import app.linkpoint.core.model.AvatarProfile
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.R
@@ -42,6 +45,7 @@ import app.linkpoint.viewer.ui.components.loadAsyncListOrError
 import app.linkpoint.viewer.ui.components.loadAsyncOrError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -799,17 +803,53 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
             .assertTextContains(app.getString(R.string.presence_status_offline), substring = true)
         val _ = composeRule.onNodeWithText("Architect of skyboxes").assertIsDisplayed()
 
-        // Other resident shows IM and offline-disabled Offer TP, never Edit Profile
+        // Other resident shows IM and clickable muted Offer TP, never Edit Profile
         composeRule.onNodeWithTag("profile_open_editor_btn").assertDoesNotExist()
-        val _ = composeRule.onNodeWithTag("profile_offer_tp_btn")
+        val unavailableState = app.getString(R.string.profile_offer_tp_unavailable_state)
+        val offerTpBtn = composeRule.onNodeWithTag("profile_offer_tp_btn")
+        val _ = offerTpBtn
             .assertIsDisplayed()
-            .assertIsNotEnabled()
+            .assertIsEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, unavailableState))
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("profile_feedback_banner")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.profile_offer_tp_disconnected_feedback))
+
+        // Tapping IM while disconnected emits disconnected feedback and does not open IM
         val _ = composeRule.onNodeWithTag("profile_im_btn")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.waitForIdle()
+        assertNull(app.host.imTarget.value)
+        val _ = composeRule.onNodeWithTag("profile_feedback_banner")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.profile_im_disconnected_feedback))
+
+        // Connect session while resident remains offline
+        composeRule.runOnIdle {
+            setConnectionState(app.host.session, ConnectionState.CONNECTED)
+        }
+        composeRule.waitForIdle()
+
+        val _ = offerTpBtn
+            .assertIsEnabled()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, unavailableState))
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("profile_feedback_banner")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.profile_offer_tp_offline_feedback, "Nova Resident"))
+
+        // Tapping IM while connected to an offline resident opens IM and emits queued notice
+        val _ = composeRule.onNodeWithTag("profile_im_btn").performClick()
+        composeRule.waitForIdle()
         assertEquals(otherId to "Nova Resident", app.host.imTarget.value)
+        val _ = composeRule.onNodeWithTag("profile_feedback_banner")
+            .assertIsDisplayed()
+            .assertTextContains(app.getString(R.string.profile_im_offline_queued_feedback, "Nova Resident"))
 
         // Overflow exposes resident social actions + supplemental sheets
         val _ = composeRule.onNodeWithTag("profile_overflow_btn").performClick()
@@ -823,6 +863,13 @@ class ProfileAsyncLoadStateComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("profile_menu_classifieds").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("profile_menu_notes").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("profile_menu_report").assertIsDisplayed()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setConnectionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state")
+        field.isAccessible = true
+        (field.get(session) as MutableStateFlow<ConnectionState>).value = state
     }
 
     @Test

@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.util.UUID
@@ -207,16 +208,28 @@ data class PbrPackUploadSession(
     }
 
     companion object {
-        /** Flip bottom-up RGBA8 (`v = 0` at row 0) to top-down row order for [J2kEncoder.encode]. */
-        internal fun flipRgbaBottomUpToTopDown(rgba: ByteArray, width: Int, height: Int): ByteArray {
+        /**
+         * Flip bottom-up RGBA8 (`v = 0` at row 0) to top-down row order for [J2kEncoder.encode],
+         * writing into [dst] so callers encoding multiple equal-sized maps can reuse one scratch
+         * buffer instead of allocating separate full-frame copies per map.
+         */
+        internal fun flipRgbaBottomUpToTopDown(
+            rgba: ByteArray,
+            width: Int,
+            height: Int,
+            dst: ByteArray = ByteArray(height * width * 4),
+        ): ByteArray {
             val rowBytes = width * 4
-            val out = ByteArray(height * rowBytes)
+            val expectedBytes = height * rowBytes
+            require(dst.size >= expectedBytes) {
+                "Destination scratch buffer (${dst.size} B) is smaller than required $expectedBytes B"
+            }
             for (y in 0 until height) {
                 val srcOffset = (height - 1 - y) * rowBytes
                 val dstOffset = y * rowBytes
-                System.arraycopy(rgba, srcOffset, out, dstOffset, rowBytes)
+                System.arraycopy(rgba, srcOffset, dst, dstOffset, rowBytes)
             }
-            return out
+            return dst
         }
 
         /** Encode three synthesized RGBA8 maps to JPEG2000 (`.j2c`) on a background thread. */
@@ -226,32 +239,40 @@ data class PbrPackUploadSession(
             localMaterialId: UUID? = null,
             faceTargets: List<PbrPackFaceTarget> = emptyList(),
             maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
+            encodeJ2c: (width: Int, height: Int, pixels: ByteArray, options: J2kEncodeOptions) -> ByteArray =
+                { width, height, pixels, options ->
+                    J2kEncoder.encode(
+                        width = width,
+                        height = height,
+                        components = 4,
+                        pixels = pixels,
+                        options = options,
+                    ).bytes
+                },
         ): PbrPackUploadSession {
             val opts = J2kEncodeOptions(
                 maxDimension = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION),
                 resizeToPowerOfTwo = true,
             )
-            val baseJ2c = J2kEncoder.encode(
-                width = maps.size,
-                height = maps.size,
-                components = 4,
-                pixels = flipRgbaBottomUpToTopDown(maps.baseColorRgbaBottomUp, maps.size, maps.size),
-                options = opts,
-            ).bytes
-            val normalJ2c = J2kEncoder.encode(
-                width = maps.size,
-                height = maps.size,
-                components = 4,
-                pixels = flipRgbaBottomUpToTopDown(maps.normalRgbaBottomUp, maps.size, maps.size),
-                options = opts,
-            ).bytes
-            val ormJ2c = J2kEncoder.encode(
-                width = maps.size,
-                height = maps.size,
-                components = 4,
-                pixels = flipRgbaBottomUpToTopDown(maps.ormRgbaBottomUp, maps.size, maps.size),
-                options = opts,
-            ).bytes
+            val sharedFlipScratch = ByteArray(maps.size * maps.size * 4)
+            val baseJ2c = encodeJ2c(
+                maps.size,
+                maps.size,
+                flipRgbaBottomUpToTopDown(maps.baseColorRgbaBottomUp, maps.size, maps.size, sharedFlipScratch),
+                opts,
+            )
+            val normalJ2c = encodeJ2c(
+                maps.size,
+                maps.size,
+                flipRgbaBottomUpToTopDown(maps.normalRgbaBottomUp, maps.size, maps.size, sharedFlipScratch),
+                opts,
+            )
+            val ormJ2c = encodeJ2c(
+                maps.size,
+                maps.size,
+                flipRgbaBottomUpToTopDown(maps.ormRgbaBottomUp, maps.size, maps.size, sharedFlipScratch),
+                opts,
+            )
             return PbrPackUploadSession(
                 packName = packName.trim().ifBlank { "PBR Material" }.take(52),
                 localMaterialId = localMaterialId,
@@ -605,6 +626,16 @@ object PbrPackUploadCoordinator {
     internal fun stageLocalPbrMaterial(
         host: ViewerHost,
         localMaterialId: UUID,
+        encodeJ2c: (width: Int, height: Int, pixels: ByteArray, options: J2kEncodeOptions) -> ByteArray =
+            { width, height, pixels, options ->
+                J2kEncoder.encode(
+                    width = width,
+                    height = height,
+                    components = 4,
+                    pixels = pixels,
+                    options = options,
+                ).bytes
+            },
     ): PbrPackUploadSession? {
         val pbrEntry = host.session.localTextures.getPbrMaterial(localMaterialId) ?: return null
         val baseTex = host.session.localTextures.get(pbrEntry.baseColorTextureId) ?: return null
@@ -615,20 +646,28 @@ object PbrPackUploadCoordinator {
             resizeToPowerOfTwo = true,
         )
 
+        var sharedFlipScratch: ByteArray? = null
         fun encodeLocalTex(tex: LocalTextureEntry): ByteArray {
             val raw = tex.textureData.levels.first()
             val topDown = if (tex.textureData.isTopDown) {
                 raw
             } else {
-                PbrPackUploadSession.flipRgbaBottomUpToTopDown(raw, tex.textureData.width, tex.textureData.height)
+                val requiredBytes = tex.textureData.width * tex.textureData.height * 4
+                val scratch = sharedFlipScratch?.takeIf { it.size == requiredBytes }
+                    ?: ByteArray(requiredBytes).also { sharedFlipScratch = it }
+                PbrPackUploadSession.flipRgbaBottomUpToTopDown(
+                    rgba = raw,
+                    width = tex.textureData.width,
+                    height = tex.textureData.height,
+                    dst = scratch,
+                )
             }
-            return J2kEncoder.encode(
-                width = tex.textureData.width,
-                height = tex.textureData.height,
-                components = 4,
-                pixels = topDown,
-                options = opts,
-            ).bytes
+            return encodeJ2c(
+                tex.textureData.width,
+                tex.textureData.height,
+                topDown,
+                opts,
+            )
         }
 
         val targets = host.session.localTextures.activePbrBindings.value
@@ -826,11 +865,13 @@ internal fun PbrScannerDialogHost(
     maxDimension: Int,
     onDismiss: () -> Unit,
     onPbrCaptured: (SynthesizedPbrMaps, String) -> Unit,
+    memoryTrimEvents: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
 ) {
     if (!visible) return
     CameraTextureCaptureDialog(
         mode = CameraCaptureMode.PBR_MATERIAL,
         maxDimension = maxDimension,
+        memoryTrimEvents = memoryTrimEvents,
         onDismiss = onDismiss,
         onCaptured = { bmp, _ ->
             if (!bmp.isRecycled) bmp.recycle()

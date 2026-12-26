@@ -216,7 +216,7 @@ internal fun ResponsiveAxisTripleRow(
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            if (maxWidth >= 360.dp) {
+            if (rememberShouldUseExpandedInlineRow(maxWidth)) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

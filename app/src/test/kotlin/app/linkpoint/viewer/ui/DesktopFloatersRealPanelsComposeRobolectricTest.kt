@@ -29,6 +29,8 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -42,9 +44,9 @@ import java.util.TimeZone
 /**
  * Real-panel Compose Robolectric verification for [DesktopFloatersHost] at `w1440dp-h900dp-land`.
  *
- * Mounts all 10 previously unmounted canonical desktop floater panels without
- * `panelContentOverride` so real [DesktopFloaterPanelContent] screens render inside
- * [FloaterWindowFrame] across `polished` plus contrasting chrome packs (`lcars`, `win95`).
+ * Mounts all 21 dedicated [DesktopFloaterContentTarget] panels (including `bridgeExtra` panel
+ * `voice`) without `panelContentOverride` so real [DesktopFloaterPanelContent] screens render
+ * inside [FloaterWindowFrame] across `polished` plus contrasting chrome packs (`lcars`, `win95`).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -65,7 +67,7 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
         host = ViewerHost(app)
         host.updateLayoutViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
         for (def in LpLayoutModel.REGISTRY) {
-            if (!def.bridgeExtra && def.id != "world_3d") {
+            if (def.id != "world_3d") {
                 host.closeLayoutPanel(def.id)
             }
         }
@@ -78,7 +80,25 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
     }
 
     @Test
-    fun tenPreviouslyUnmountedCanonicalPanelsRenderRealContentAcrossContrastingChromePacks() {
+    fun realPanelListCoversEveryDedicatedDesktopFloaterContentTarget() {
+        val expectedTargets = DesktopFloaterContentTarget.entries.filterTo(linkedSetOf()) {
+            it != DesktopFloaterContentTarget.MORE_FALLBACK
+        }
+        val mappedTargets = REAL_PANEL_IDS.map(::resolveDesktopFloaterContentTarget)
+        assertEquals(
+            "REAL_PANEL_IDS must have one panel ID per dedicated DesktopFloaterContentTarget without duplicates",
+            expectedTargets.size,
+            REAL_PANEL_IDS.size,
+        )
+        assertEquals(
+            "Every DesktopFloaterContentTarget except MORE_FALLBACK must map to a tested panel ID in REAL_PANEL_IDS",
+            expectedTargets,
+            mappedTargets.toSet(),
+        )
+    }
+
+    @Test
+    fun allTwentyOneDedicatedPanelsRenderRealContentAcrossContrastingChromePacks() {
         val viewport = LpViewport(DESKTOP_WIDTH_DP, DESKTOP_HEIGHT_DP)
         var activePackKey by mutableStateOf(CHROME_PACK_KEYS.first())
 
@@ -113,7 +133,7 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
 
             for (panelId in REAL_PANEL_IDS) {
                 val panelState = requireNotNull(host.layoutState.value.panels[panelId]) {
-                    "Expected layout state entry for canonical floater '$panelId'"
+                    "Expected layout state entry for desktop floater '$panelId'"
                 }
                 val resolved = resolveDesktopFloaterRect(
                     panelId = panelId,
@@ -180,10 +200,26 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
                     hasVisibleRealContent(bodySemantics),
                 )
 
+                val canClose = LpLayoutModel.def(panelId)?.canClose == true
                 composeRule.runOnIdle {
-                    host.closeLayoutPanel(panelId)
+                    if (canClose) {
+                        host.closeLayoutPanel(panelId)
+                    } else {
+                        host.minimiseLayoutPanel(panelId)
+                    }
                 }
                 composeRule.waitForIdle()
+                if (canClose) {
+                    assertFalse(
+                        "[$packKey/$panelId] panel must close cleanly before next iteration",
+                        host.layoutState.value.panels[panelId]?.open == true,
+                    )
+                } else {
+                    assertTrue(
+                        "[$packKey/$panelId] non-closable panel must minimise cleanly before next iteration",
+                        host.layoutState.value.panels[panelId]?.minimised == true,
+                    )
+                }
             }
         }
     }
@@ -222,15 +258,26 @@ class DesktopFloatersRealPanelsComposeRobolectricTest {
 
         val REAL_PANEL_IDS: List<String> = listOf(
             "chat",
-            "radar",
             "friends",
+            "groups",
+            "notices",
+            "radar",
             "map",
+            "teleport",
+            "inventory",
             "outfits",
+            "profile",
             "objects",
             "parcel",
+            "search",
             "transactions",
             "mute_list",
-            "search",
+            "settings",
+            "cache",
+            "diagnostics",
+            "offline_grid",
+            "grid_console",
+            "voice",
         )
 
         val CHROME_PACK_KEYS: List<String> = listOf(

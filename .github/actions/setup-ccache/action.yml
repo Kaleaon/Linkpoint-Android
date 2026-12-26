@@ -9,11 +9,19 @@ description: >-
   versioned ccache-v2 cache.
 
 inputs:
-  key:
-    description: 'Primary ccache-v2 cache key to restore'
+  profile:
+    description: 'Canonical ABI/build-type ccache profile (e.g. release-arm, debug-x86_64, debug-arm64, benchmark-x86_64, benchmark-arm64)'
     required: true
-  restore_keys:
-    description: 'Newline-delimited fallback ccache-v2 restore keys'
+  ndk_version:
+    description: 'Android NDK version segment included in the ccache-v2 cache key'
+    required: false
+    default: '28.2.13676358'
+  native_hash:
+    description: "Hash of native C/C++ sources (defaults to hashFiles('app/src/main/cpp/**'))"
+    required: false
+    default: ''
+  fallback_profiles:
+    description: 'Optional newline- or comma-delimited fallback ABI profiles to try when restoring'
     required: false
     default: ''
   base_dir:
@@ -25,6 +33,9 @@ outputs:
   cache-hit:
     description: 'Whether an exact ccache cache key hit occurred during restore'
     value: ${{ steps.restore-ccache.outputs.cache-hit }}
+  cache-key:
+    description: 'Canonical ccache-v2 cache key to reuse in downstream save steps'
+    value: ${{ steps.compute-key.outputs.cache-key }}
   ccache-path:
     description: 'Absolute path to the installed ccache executable'
     value: ${{ steps.install-ccache.outputs.ccache-path }}
@@ -32,6 +43,53 @@ outputs:
 runs:
   using: composite
   steps:
+    - name: Compute canonical ccache key
+      id: compute-key
+      shell: bash
+      env:
+        RUNNER_OS_VALUE: ${{ runner.os }}
+        INPUT_PROFILE: ${{ inputs.profile }}
+        INPUT_NDK_VERSION: ${{ inputs.ndk_version }}
+        INPUT_NATIVE_HASH: ${{ inputs.native_hash }}
+        DEFAULT_NATIVE_HASH: ${{ hashFiles('app/src/main/cpp/**') }}
+        INPUT_FALLBACK_PROFILES: ${{ inputs.fallback_profiles }}
+      run: |
+        set -euo pipefail
+        PROFILE="$(printf '%s' "${INPUT_PROFILE}" | tr -d '[:space:]')"
+        NDK_VERSION="$(printf '%s' "${INPUT_NDK_VERSION}" | tr -d '[:space:]')"
+        NATIVE_HASH="$(printf '%s' "${INPUT_NATIVE_HASH:-${DEFAULT_NATIVE_HASH}}" | tr -d '[:space:]')"
+
+        if [ -z "${PROFILE}" ] || ! printf '%s' "${PROFILE}" | grep -Eq '^[a-z0-9][a-z0-9_-]*$'; then
+          echo "::error::setup-ccache requires a valid 'profile' input (got '${INPUT_PROFILE}')." >&2
+          exit 1
+        fi
+        if [ -z "${NDK_VERSION}" ]; then
+          echo "::error::setup-ccache requires a non-empty 'ndk_version' input." >&2
+          exit 1
+        fi
+        if [ -z "${NATIVE_HASH}" ]; then
+          echo "::error::setup-ccache computed an empty native source hash." >&2
+          exit 1
+        fi
+
+        PRIMARY_PREFIX="ccache-v2-${RUNNER_OS_VALUE}-${PROFILE}-ndk-${NDK_VERSION}-"
+        CACHE_KEY="${PRIMARY_PREFIX}${NATIVE_HASH}"
+        echo "cache-key=${CACHE_KEY}" >> "$GITHUB_OUTPUT"
+
+        {
+          echo "restore-keys<<__SETUP_CCACHE_RESTORE_KEYS_EOF__"
+          printf '%s\n' "${PRIMARY_PREFIX}"
+          if [ -n "${INPUT_FALLBACK_PROFILES}" ]; then
+            while IFS= read -r raw_fallback; do
+              fb="$(printf '%s' "${raw_fallback}" | tr -d '[:space:]')"
+              if [ -n "${fb}" ] && [ "${fb}" != "${PROFILE}" ]; then
+                printf 'ccache-v2-%s-%s-ndk-%s-\n' "${RUNNER_OS_VALUE}" "${fb}" "${NDK_VERSION}"
+              fi
+            done < <(printf '%s\n' "${INPUT_FALLBACK_PROFILES}" | tr ',' '\n')
+          fi
+          echo "__SETUP_CCACHE_RESTORE_KEYS_EOF__"
+        } >> "$GITHUB_OUTPUT"
+
     - name: Resolve static ccache version and checksum
       id: ccache-bin
       shell: bash
@@ -101,5 +159,5 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ~/.cache/ccache
-        key: ${{ inputs.key }}
-        restore-keys: ${{ inputs.restore_keys }}
+        key: ${{ steps.compute-key.outputs.cache-key }}
+        restore-keys: ${{ steps.compute-key.outputs.restore-keys }}

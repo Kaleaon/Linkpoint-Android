@@ -570,4 +570,15 @@ class LiveLatencyMetricsTest {
         assertEquals(0L, eq.p95Ms)
         assertTrue(eq.withinBudget)
     }
+
+    @Test
+    fun nanosToSampleMsPreservesNonZeroMillisecondsForSubMillisecondDurations() {
+        assertEquals(0L, LiveLatencyRecorder.nanosToSampleMs(-500L))
+        assertEquals(0L, LiveLatencyRecorder.nanosToSampleMs(0L))
+        assertEquals(1L, LiveLatencyRecorder.nanosToSampleMs(1L))
+        assertEquals(1L, LiveLatencyRecorder.nanosToSampleMs(450_000L))
+        assertEquals(1L, LiveLatencyRecorder.nanosToSampleMs(1_000_000L))
+        assertEquals(2L, LiveLatencyRecorder.nanosToSampleMs(1_000_001L))
+        assertEquals(2L, LiveLatencyRecorder.nanosToSampleMs(1_750_000L))
+    }
 }

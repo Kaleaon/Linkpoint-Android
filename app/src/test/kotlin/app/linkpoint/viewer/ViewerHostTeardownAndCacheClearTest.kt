@@ -575,6 +575,9 @@ class ViewerHostTeardownAndCacheClearTest {
             position = Vec3(10f, 20f, 30f),
             size = Vec3(1f, 2f, 3f),
         )
+        host.buildShapeClipboard.value = BuildShapeClipboard(
+            params = app.linkpoint.core.scene.PrimParams(profileHollow = 0.4f),
+        )
         host.profileTarget.value = sampleId to "Grid A Resident"
     }
 
@@ -585,6 +588,11 @@ class ViewerHostTeardownAndCacheClearTest {
             "buildTransformClipboard must be cleared",
             BuildTransformClipboard(),
             host.buildTransformClipboard.value,
+        )
+        assertEquals(
+            "buildShapeClipboard must be cleared",
+            BuildShapeClipboard(),
+            host.buildShapeClipboard.value,
         )
         assertNull("profileTarget must be cleared", host.profileTarget.value)
     }

@@ -9,6 +9,7 @@ import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.unit.IntSize
@@ -16,14 +17,19 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.core.tools.ResolvedLandmark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -609,6 +615,174 @@ class MapScreenRecompositionTest {
             trimSignalFlow.value = 7L
             flushCompose()
             assertEquals(0, switchedGridState.tileBitmapCache.size())
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            recomposerJob.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun unrelatedInventoryCrawlWavesTriggerZeroRootRecompositionsAndLeaveItemIndexUninitialized() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val lifecycleOwner = startedLifecycleOwner()
+        val frameContext = dispatcher + ImmediateFrameClock
+        val recomposer = Recomposer(frameContext)
+        val recomposerJob = launch(frameContext) { recomposer.runRecomposeAndApplyChanges() }
+        val composition = Composition(EmptyApplier, recomposer)
+
+        val rootId = UUID(0L, 1L)
+        val landmarksFolderId = UUID(0L, 2L)
+        val favoritesFolderId = UUID(0L, 3L)
+        val clutterFolderBase = 100L
+
+        val folders = linkedMapOf(
+            rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            landmarksFolderId to InventoryFolder(landmarksFolderId, rootId, "Landmarks", 3, 1),
+            favoritesFolderId to InventoryFolder(favoritesFolderId, rootId, "Favorites", 23, 1),
+        )
+        val initialItems = linkedMapOf<UUID, List<InventoryItem>>()
+        val directLandmarks = (1..199).map { idx ->
+            InventoryItem(
+                id = UUID(1L, idx.toLong()),
+                parentId = landmarksFolderId,
+                name = "Landmark ${idx.toString().padStart(3, '0')}",
+                assetType = 3,
+                invType = 3,
+                description = "Desc $idx",
+                assetId = UUID(2L, idx.toLong()),
+            )
+        }
+        val danglingFavLink = InventoryItem(
+            id = UUID(3L, 1L),
+            parentId = favoritesFolderId,
+            name = "Dangling Favorite Link",
+            assetType = 24,
+            invType = 3,
+            description = "Target not loaded",
+            assetId = UUID(999L, 999L),
+        )
+        initialItems[landmarksFolderId] = directLandmarks
+        initialItems[favoritesFolderId] = listOf(danglingFavLink)
+
+        // Populate 5,000 non-landmark items across 50 folders (100 items per folder)
+        for (wave in 1..50) {
+            val fid = UUID(0L, clutterFolderBase + wave)
+            folders[fid] = InventoryFolder(fid, rootId, "Objects $wave", 6, 1)
+            initialItems[fid] = (1..100).map { j ->
+                InventoryItem(
+                    id = UUID(10_000L + wave, j.toLong()),
+                    parentId = fid,
+                    name = "Object $wave-$j",
+                    assetType = 6,
+                    invType = 6,
+                    description = "",
+                    assetId = UUID(20_000L + wave, j.toLong()),
+                )
+            }
+        }
+
+        val initialInventory = InventoryState(
+            rootId = rootId,
+            folders = folders,
+            items = initialItems,
+            loaded = folders.keys.toSet(),
+        )
+        assertFalse("Initial InventoryState must not initialize itemById", initialInventory.isItemByIdInitialized())
+
+        val inventoryFlow = MutableStateFlow(initialInventory)
+        val resolvedLandmarksFlow = MutableStateFlow<Map<UUID, ResolvedLandmark>>(emptyMap())
+        val favoriteLandmarksFlow = MutableStateFlow(listOf(danglingFavLink))
+        val allLandmarksFlow = MutableStateFlow(directLandmarks)
+
+        var rootCompositions = 0
+        var buildDisplayListCalls = 0
+        var latestDisplayLandmarks: List<ResolvedLandmark> = emptyList()
+
+        try {
+            advanceUntilIdle()
+            Snapshot.sendApplyNotifications()
+            composition.setContent {
+                CompositionLocalProvider(LocalLifecycleOwner provides lifecycleOwner) {
+                    rootCompositions++
+                    val resolvedLandmarks by resolvedLandmarksFlow.collectAsStateWithLifecycle()
+                    val favoriteLandmarks by favoriteLandmarksFlow.collectAsStateWithLifecycle()
+                    val allLandmarks by allLandmarksFlow.collectAsStateWithLifecycle()
+                    val displayLandmarks = remember(
+                        resolvedLandmarks,
+                        favoriteLandmarks,
+                        allLandmarks,
+                    ) {
+                        buildDisplayListCalls++
+                        WorldMapLandmarksLogic.buildDisplayList(
+                            resolved = resolvedLandmarks,
+                            favorites = favoriteLandmarks,
+                            allLandmarks = allLandmarks,
+                            inv = inventoryFlow.value,
+                        )
+                    }
+                    latestDisplayLandmarks = displayLandmarks
+                }
+            }
+            flushCompose()
+
+            assertEquals("Initial root composition count must be 1", 1, rootCompositions)
+            assertEquals("Initial buildDisplayList call count must be 1", 1, buildDisplayListCalls)
+            assertEquals("Display list must include all 200 landmarks", 200, latestDisplayLandmarks.size)
+            assertFalse(
+                "Initial buildDisplayList with dangling favorite AT_LINK must not initialize itemById",
+                inventoryFlow.value.isItemByIdInitialized(),
+            )
+
+            // Emit 50 unrelated non-landmark folder crawl waves
+            for (wave in 1..50) {
+                val extraFolderId = UUID(0L, 1_000L + wave)
+                val extraItems = (1..20).map { j ->
+                    InventoryItem(
+                        id = UUID(50_000L + wave, j.toLong()),
+                        parentId = extraFolderId,
+                        name = "Crawled Texture $wave-$j",
+                        assetType = 0,
+                        invType = 0,
+                        description = "",
+                        assetId = UUID(60_000L + wave, j.toLong()),
+                    )
+                }
+                val prev = inventoryFlow.value
+                inventoryFlow.value = prev.copy(
+                    folders = prev.folders + (extraFolderId to InventoryFolder(extraFolderId, rootId, "Crawl $wave", 0, 1)),
+                    items = prev.items + (extraFolderId to extraItems),
+                    loaded = prev.loaded + extraFolderId,
+                )
+                flushCompose()
+            }
+
+            assertEquals(
+                "50 unrelated inventory crawl waves must cause 0 root recompositions",
+                0,
+                rootCompositions - 1,
+            )
+            assertEquals(
+                "50 unrelated inventory crawl waves must cause 0 buildDisplayList rebuilds",
+                0,
+                buildDisplayListCalls - 1,
+            )
+            assertFalse(
+                "InventoryState.itemById must remain uninitialized across all 50 crawl waves",
+                inventoryFlow.value.isItemByIdInitialized(),
+            )
+
+            // Verify on-demand landmark lookup and mutability check also keep itemById uninitialized
+            val currentInv = inventoryFlow.value
+            val foundDangling = currentInv.findLandmarkItem(danglingFavLink.id)
+            assertEquals(danglingFavLink.id, foundDangling?.id)
+            assertTrue(PlacesUiLogic.canMutateLandmark(danglingFavLink, currentInv))
+            assertFalse(
+                "findLandmarkItem and canMutateLandmark must leave itemById uninitialized",
+                currentInv.isItemByIdInitialized(),
+            )
         } finally {
             composition.dispose()
             recomposer.cancel()

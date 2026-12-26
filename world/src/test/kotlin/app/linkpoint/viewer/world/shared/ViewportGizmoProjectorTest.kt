@@ -3,19 +3,26 @@ package app.linkpoint.viewer.world.shared
 import android.view.MotionEvent
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PoseBoneGroup
+import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.scene.WorldAabb
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.sqrt
 
 class ViewportGizmoProjectorTest {
 
@@ -232,5 +239,263 @@ class ViewportGizmoProjectorTest {
         assertEquals(GizmoHandleId.Axis(GizmoAxis.X), fingerHit)
         assertNull(stylusHit)
         assertNull(miss)
+    }
+
+    @Test
+    fun projectMeasureGizmoComputesEuclideanAndLocalFrameDeltas() {
+        val rot90Z = Quat(0f, 0f, sin(PI / 4.0).toFloat(), cos(PI / 4.0).toFloat())
+        val pointA = Vec3(0f, 0f, 1f)
+        val pointB = Vec3(1.5f, 2.0f, 2.0f)
+        val expectedDistance = sqrt(1.5f * 1.5f + 2.0f * 2.0f + 1.0f * 1.0f)
+
+        val worldState = ViewportGizmoProjector.projectMeasureGizmo(
+            pointAWorld = pointA,
+            pointBWorld = pointB,
+            linksetBounds = emptyList(),
+            selectedBaseWorld = null,
+            pivotRotation = rot90Z,
+            coordFrame = GizmoCoordFrame.WORLD,
+            snapEnabled = false,
+            showAvatarSilhouette = false,
+            avatarHeightMeters = ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
+            pose = defaultCamera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+            density = 2f,
+        )
+        assertTrue(worldState.active)
+        assertEquals(GizmoMode.MEASURE, worldState.mode)
+        assertTrue(worldState.handles.isEmpty())
+        val worldRuler = worldState.measureState?.ruler
+        assertNotNull(worldRuler)
+        assertTrue(worldRuler!!.hasSegment)
+        assertEquals(expectedDistance, worldRuler.totalMeters, 1e-4f)
+        assertEquals(1.5f, worldRuler.deltaX, 1e-4f)
+        assertEquals(2.0f, worldRuler.deltaY, 1e-4f)
+        assertEquals(1.0f, worldRuler.deltaZ, 1e-4f)
+        assertNotNull(worldRuler.endTickAStart)
+        assertNotNull(worldRuler.endTickBEnd)
+
+        val localState = ViewportGizmoProjector.projectMeasureGizmo(
+            pointAWorld = pointA,
+            pointBWorld = pointB,
+            linksetBounds = emptyList(),
+            selectedBaseWorld = null,
+            pivotRotation = rot90Z,
+            coordFrame = GizmoCoordFrame.LOCAL,
+            snapEnabled = false,
+            showAvatarSilhouette = false,
+            avatarHeightMeters = ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
+            pose = defaultCamera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+            density = 2f,
+        )
+        val localRuler = localState.measureState?.ruler
+        assertNotNull(localRuler)
+        assertEquals(expectedDistance, localRuler!!.totalMeters, 1e-4f)
+        // Rotating (+1.5, +2.0, +1.0) by inverse of +90 deg Z maps +Y -> +X and +X -> -Y.
+        assertEquals(2.0f, localRuler.deltaX, 1e-3f)
+        assertEquals(-1.5f, localRuler.deltaY, 1e-3f)
+        assertEquals(1.0f, localRuler.deltaZ, 1e-3f)
+    }
+
+    @Test
+    fun computeAabbClearanceSpansComputesFaceToFaceGapsAndHandlesOverlaps() {
+        val boxA = WorldAabb(min = Vec3(0f, 0f, 0f), max = Vec3(1f, 1f, 1f))
+        val boxB = WorldAabb(min = Vec3(3f, 0f, 0f), max = Vec3(4f, 1f, 1f))
+        val singleAxis = ViewportGizmoProjector.computeAabbClearanceSpans(1L, boxA, 2L, boxB)
+        assertEquals(1, singleAxis.size)
+        assertEquals(GizmoAxis.X, singleAxis.first().axis)
+        assertEquals(2.0f, singleAxis.first().gapMeters, 1e-4f)
+        assertEquals(1.0f, singleAxis.first().startWorld.x, 1e-4f)
+        assertEquals(3.0f, singleAxis.first().endWorld.x, 1e-4f)
+
+        // Separated on both X (1.5m) and Z (2.5m): emits both axis clearance spans.
+        val boxHigh = WorldAabb(min = Vec3(2.5f, 0f, 3.5f), max = Vec3(3.5f, 1f, 4.5f))
+        val multiAxis = ViewportGizmoProjector.computeAabbClearanceSpans(1L, boxA, 3L, boxHigh)
+        assertEquals(2, multiAxis.size)
+        assertEquals(1.5f, multiAxis.first { it.axis == GizmoAxis.X }.gapMeters, 1e-4f)
+        assertEquals(2.5f, multiAxis.first { it.axis == GizmoAxis.Z }.gapMeters, 1e-4f)
+
+        // Overlapping AABBs produce no clearance gap.
+        val overlapping = WorldAabb(min = Vec3(0.5f, 0.5f, 0.5f), max = Vec3(1.5f, 1.5f, 1.5f))
+        assertTrue(ViewportGizmoProjector.computeAabbClearanceSpans(1L, boxA, 4L, overlapping).isEmpty())
+
+        // Verify rotated linkset bounds via PrimAlignSolver.computeLinksetWorldAabb.
+        val scene = SceneStore()
+        val rot45Z = Quat(0f, 0f, sin(PI / 8.0).toFloat(), cos(PI / 8.0).toFloat())
+        val p1 = SimObject(
+            localId = 1L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(0f, 0f, 1f),
+            rotation = rot45Z,
+            scale = Vec3(2f, 2f, 1f),
+        )
+        val p2 = SimObject(
+            localId = 2L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3(4f, 0f, 1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+        )
+        scene.putForTest(p1)
+        scene.putForTest(p2)
+        val aabb1 = PrimAlignSolver.computeLinksetWorldAabb(scene, p1)!!
+        val aabb2 = PrimAlignSolver.computeLinksetWorldAabb(scene, p2)!!
+        val rotatedSpans = ViewportGizmoProjector.computeAabbClearanceSpans(1L, aabb1, 2L, aabb2)
+        assertEquals(1, rotatedSpans.size)
+        // Rotated 2x2 box half-extent along X is sqrt(2) ~= 1.4142; box2 min X is 3.5 -> gap ~= 2.0858.
+        val expectedGap = 3.5f - sqrt(2f)
+        assertEquals(expectedGap, rotatedSpans.first().gapMeters, 1e-3f)
+    }
+
+    @Test
+    fun projectMeasureGizmoAvatarSilhouetteScalesWithPresetsAndFlagsLowClearance() {
+        assertEquals(2.0f, ViewportGizmoProjector.nextAvatarHeightPreset(1.8f), 1e-4f)
+        assertEquals(2.2f, ViewportGizmoProjector.nextAvatarHeightPreset(2.0f), 1e-4f)
+        assertEquals(1.8f, ViewportGizmoProjector.nextAvatarHeightPreset(2.2f), 1e-4f)
+
+        val screenHeights = ViewportGizmoProjector.AVATAR_HEIGHT_PRESETS_METERS.map { preset ->
+            val state = ViewportGizmoProjector.projectMeasureGizmo(
+                pointAWorld = Vec3(0f, 0f, 0f),
+                pointBWorld = null,
+                linksetBounds = emptyList(),
+                selectedBaseWorld = null,
+                pivotRotation = Quat.IDENTITY,
+                coordFrame = GizmoCoordFrame.WORLD,
+                snapEnabled = false,
+                showAvatarSilhouette = true,
+                avatarHeightMeters = preset,
+                pose = defaultCamera,
+                fovDegrees = 60f,
+                nearPlane = 0.1f,
+                farPlane = 256f,
+                width = 1080,
+                height = 1920,
+                density = 2f,
+            )
+            val silhouette = state.measureState?.avatarSilhouette
+            assertNotNull(silhouette)
+            assertEquals(preset, silhouette!!.heightMeters, 1e-4f)
+            silhouette.screenHeightPx
+        }
+        assertTrue("2.0m silhouette must project taller than 1.8m", screenHeights[1] > screenHeights[0])
+        assertTrue("2.2m silhouette must project taller than 2.0m", screenHeights[2] > screenHeights[1])
+
+        // Vertical ruler delta 1.5m vs 2.0m avatar height -> insufficient clearance.
+        val lowRuler = ViewportGizmoProjector.projectMeasureGizmo(
+            pointAWorld = Vec3(0f, 0f, 0f),
+            pointBWorld = Vec3(0f, 0f, 1.5f),
+            linksetBounds = emptyList(),
+            selectedBaseWorld = null,
+            pivotRotation = Quat.IDENTITY,
+            coordFrame = GizmoCoordFrame.WORLD,
+            snapEnabled = false,
+            showAvatarSilhouette = true,
+            avatarHeightMeters = 2.0f,
+            pose = defaultCamera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+            density = 2f,
+        ).measureState?.avatarSilhouette!!
+        assertTrue(lowRuler.clearanceInsufficient)
+        assertEquals(1.5f, lowRuler.measuredVerticalClearanceMeters!!, 1e-4f)
+
+        // Vertical Z clearance span 1.9m between floor and ceiling slabs: insufficient for 2.0m, sufficient for 1.8m.
+        val floorAabb = WorldAabb(min = Vec3(-1f, -1f, -0.5f), max = Vec3(1f, 1f, 0f))
+        val ceilingAabb = WorldAabb(min = Vec3(-1f, -1f, 1.9f), max = Vec3(1f, 1f, 2.4f))
+        val tightFor20 = ViewportGizmoProjector.projectMeasureGizmo(
+            pointAWorld = null,
+            pointBWorld = null,
+            linksetBounds = listOf(1L to floorAabb, 2L to ceilingAabb),
+            selectedBaseWorld = Vec3(0f, 0f, 0f),
+            pivotRotation = Quat.IDENTITY,
+            coordFrame = GizmoCoordFrame.WORLD,
+            snapEnabled = false,
+            showAvatarSilhouette = true,
+            avatarHeightMeters = 2.0f,
+            pose = defaultCamera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+            density = 2f,
+        ).measureState?.avatarSilhouette!!
+        assertTrue(tightFor20.clearanceInsufficient)
+
+        val clearFor18 = ViewportGizmoProjector.projectMeasureGizmo(
+            pointAWorld = null,
+            pointBWorld = null,
+            linksetBounds = listOf(1L to floorAabb, 2L to ceilingAabb),
+            selectedBaseWorld = Vec3(0f, 0f, 0f),
+            pivotRotation = Quat.IDENTITY,
+            coordFrame = GizmoCoordFrame.WORLD,
+            snapEnabled = false,
+            showAvatarSilhouette = true,
+            avatarHeightMeters = 1.8f,
+            pose = defaultCamera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+            density = 2f,
+        ).measureState?.avatarSilhouette!!
+        assertFalse(clearFor18.clearanceInsufficient)
+    }
+
+    @Test
+    fun hitTestHandleSupportsMeasurePinsWithFingerAndStylusRadii() {
+        val density = 2f
+        val fingerRadius = ViewportGizmoProjector.hitRadiusPx(MotionEvent.TOOL_TYPE_FINGER, density)
+        val stylusRadius = ViewportGizmoProjector.hitRadiusPx(MotionEvent.TOOL_TYPE_STYLUS, density)
+        val state = ViewportGizmoProjector.projectMeasureGizmo(
+            pointAWorld = Vec3(-1f, 0f, 1f),
+            pointBWorld = Vec3(1f, 0f, 1f),
+            linksetBounds = emptyList(),
+            selectedBaseWorld = null,
+            pivotRotation = Quat.IDENTITY,
+            coordFrame = GizmoCoordFrame.WORLD,
+            snapEnabled = false,
+            showAvatarSilhouette = false,
+            avatarHeightMeters = ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
+            pose = defaultCamera,
+            fovDegrees = 60f,
+            nearPlane = 0.1f,
+            farPlane = 256f,
+            width = 1080,
+            height = 1920,
+            density = density,
+        )
+        val ruler = state.measureState?.ruler!!
+        val pinA = ruler.pointA!!
+        val pinB = ruler.pointB!!
+        val offsetPx = 35f * density
+
+        assertEquals(
+            GizmoHandleId.MeasurePin(MeasurePinId.POINT_A),
+            ViewportGizmoProjector.hitTestHandle(state, pinA.screenX - offsetPx, pinA.screenY, fingerRadius),
+        )
+        assertNull(
+            ViewportGizmoProjector.hitTestHandle(state, pinA.screenX - offsetPx, pinA.screenY, stylusRadius),
+        )
+        assertEquals(
+            GizmoHandleId.MeasurePin(MeasurePinId.POINT_B),
+            ViewportGizmoProjector.hitTestHandle(state, pinB.screenX, pinB.screenY, stylusRadius),
+        )
+        assertNull(ViewportGizmoProjector.hitTestHandle(state, 10f, 10f, fingerRadius))
     }
 }

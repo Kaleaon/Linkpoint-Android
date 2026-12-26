@@ -1,0 +1,82 @@
+package app.linkpoint.viewer.world.shared
+
+import app.linkpoint.core.DeviceTier
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+
+/**
+ * Thread-safe, dynamically resizable coroutine permit limiter shared across background CPU
+ * texture split-pack caches ([SplitSpecularPackCache] and [SplitTransmissionThicknessPackCache])
+ * so combined concurrent packing jobs never exceed [SharedTextureStreamer.workerCountForDeviceTier].
+ */
+class SplitPackWorkerPermitLimiter(
+    initialMaxConcurrentWorkers: Int = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.STANDARD),
+) {
+    private val lock = Any()
+    private val pendingWaiters = ArrayDeque<CompletableDeferred<Unit>>()
+    private var activeWorkers: Int = 0
+
+    @Volatile var maxConcurrentWorkers: Int = initialMaxConcurrentWorkers.coerceAtLeast(1)
+        private set
+
+    val activeWorkerCount: Int
+        get() = synchronized(lock) { activeWorkers }
+
+    /** Adjusts the maximum concurrent packing jobs for [deviceTier] (1 worker on [DeviceTier.CONSTRAINED]). */
+    fun updateConcurrency(
+        deviceTier: DeviceTier,
+        availableProcessors: Int = Runtime.getRuntime().availableProcessors(),
+    ) {
+        val nextLimit = SharedTextureStreamer.workerCountForDeviceTier(
+            deviceTier = deviceTier,
+            availableProcessors = availableProcessors,
+        ).coerceAtLeast(1)
+        val toWake = ArrayList<CompletableDeferred<Unit>>()
+        synchronized(lock) {
+            maxConcurrentWorkers = nextLimit
+            while (activeWorkers < maxConcurrentWorkers && pendingWaiters.isNotEmpty()) {
+                activeWorkers++
+                val _ = toWake.add(pendingWaiters.removeFirst())
+            }
+        }
+        for (waiter in toWake) {
+            val _ = waiter.complete(Unit)
+        }
+    }
+
+    suspend fun acquire() {
+        val waiter: CompletableDeferred<Unit>? = synchronized(lock) {
+            if (activeWorkers < maxConcurrentWorkers) {
+                activeWorkers++
+                null
+            } else {
+                CompletableDeferred<Unit>().also { pendingWaiters.addLast(it) }
+            }
+        }
+        if (waiter != null) {
+            try {
+                waiter.await()
+            } catch (e: CancellationException) {
+                val handedOff = synchronized(lock) {
+                    !pendingWaiters.remove(waiter)
+                }
+                if (handedOff) {
+                    release()
+                }
+                throw e
+            }
+        }
+    }
+
+    fun release() {
+        val nextToWake: CompletableDeferred<Unit>? = synchronized(lock) {
+            if (activeWorkers <= maxConcurrentWorkers && pendingWaiters.isNotEmpty()) {
+                pendingWaiters.removeFirst()
+            } else {
+                activeWorkers = (activeWorkers - 1).coerceAtLeast(0)
+                null
+            }
+        }
+        val _ = nextToWake?.complete(Unit)
+    }
+}

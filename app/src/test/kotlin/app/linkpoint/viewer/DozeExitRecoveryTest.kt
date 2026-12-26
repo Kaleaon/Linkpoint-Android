@@ -11,10 +11,12 @@ import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -549,6 +551,48 @@ class DozeExitRecoveryTest {
                 events,
             )
         } finally {
+            sc.cancel()
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun companionAutoReconnectDozeExitWakesScheduledCompanionController() = runTest {
+        val sc = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val companionController = AutoReconnectController(
+            scope = sc,
+            networkMonitor = monitor,
+            maxAttempts = 3,
+            baseDelayMs = 30_000L,
+            maxDelayMs = 30_000L,
+        )
+        val attemptStarted = CompletableDeferred<Unit>()
+        val _ = companionController.start(
+            shouldContinue = { true },
+            attemptReconnect = {
+                val _ = attemptStarted.complete(Unit)
+                ReconnectAttemptResult.CONNECTED
+            },
+        )
+        runCurrent()
+        assertTrue(companionController.state.value is AutoReconnectState.Scheduled)
+
+        val coordinator = DozeExitRecoveryCoordinator(
+            scope = sc,
+            connectionStateProvider = { ConnectionState.DISCONNECTED },
+            wakeAutoReconnect = { companionController.wakeScheduledBackoff() },
+            withWakeLock = { _, _, block -> block() },
+            probeSession = {},
+            isOnlineProvider = { true },
+        )
+
+        try {
+            coordinator.onDozeExited()
+            runCurrent()
+            assertTrue("Doze exit must wake scheduled companion auto-reconnect immediately", attemptStarted.isCompleted)
+        } finally {
+            companionController.cancel()
             sc.cancel()
         }
     }

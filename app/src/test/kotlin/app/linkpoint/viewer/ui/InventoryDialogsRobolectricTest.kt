@@ -2,6 +2,10 @@ package app.linkpoint.viewer.ui
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -17,13 +21,17 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.Friend
+import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -239,5 +247,184 @@ class InventoryDialogsRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(1, confirmed.size)
         assertEquals(fallbackUuid, confirmed[0].first)
+    }
+
+    @Test
+    fun bulkActionBarShowsNewFolderButtonOnlyWhenCanCreateFolderFromSelection() {
+        var clickedCount = 0
+        var allowCreate by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryBulkActionBar(
+                    capabilities = InventoryBulkCapabilities(
+                        selectedCount = 3,
+                        canMove = true,
+                        canCreateFolderFromSelection = allowCreate,
+                    ),
+                    busy = false,
+                    progress = null,
+                    progressVerb = null,
+                    canCopySelection = true,
+                    onCopySelection = {},
+                    onMove = {},
+                    onCreateFolderFromSelection = { clickedCount++ },
+                    onDeleteToTrash = {},
+                    onRestoreFromTrash = {},
+                    onDeletePermanently = {},
+                    onWearOrAdd = {},
+                    onDetach = {},
+                    onShare = {},
+                    onPermissions = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("inventory_bulk_new_folder")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, clickedCount)
+
+        allowCreate = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_bulk_new_folder").assertDoesNotExist()
+    }
+
+    @Test
+    fun createFolderFromSelectionDialogValidatesNameAndInvokesConfirm() {
+        var confirmedName: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                var folderName by remember { mutableStateOf("") }
+                InventoryCreateFolderFromSelectionDialog(
+                    parentName = "Cyber Jacket Box",
+                    selectedCount = 3,
+                    folderName = folderName,
+                    onFolderNameChange = { folderName = it },
+                    onDismiss = {},
+                    onConfirm = { confirmedName = folderName.trim() },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("inventory_bulk_new_folder_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_bulk_new_folder_subtitle")
+            .assertIsDisplayed()
+            .assertTextContains("Cyber Jacket Box", substring = true)
+            .assertTextContains("3", substring = true)
+        val _ = composeRule.onNodeWithTag("inventory_bulk_new_folder_confirm").assertIsNotEnabled()
+
+        composeRule.onNodeWithTag("inventory_bulk_new_folder_name_input").performTextInput("Fitted Bodies")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("inventory_bulk_new_folder_confirm")
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals("Fitted Bodies", confirmedName)
+    }
+
+    @Test
+    fun folderActionSheetShowsUngroupRowForCustomFolderAndHidesForOutfitFolder() {
+        val host = createHost("inventory_dialogs_ungroup_sheet_test")
+        setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000101")
+        val trashId = UUID.fromString("00000000-0000-4000-8000-000000000102")
+        val customId = UUID.fromString("00000000-0000-4000-8000-000000000103")
+        val outfitId = UUID.fromString("00000000-0000-4000-8000-000000000104")
+        val customFolder = InventoryFolder(customId, rootId, "Cyber Jacket Box", -1, 1)
+        val outfitFolder = InventoryFolder(outfitId, rootId, "Evening Look", 47, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = listOf(
+                InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                InventoryFolder(trashId, rootId, "Trash", 14, 1),
+                customFolder,
+                outfitFolder,
+            ).associateBy { it.id },
+        )
+
+        var activeFolder by mutableStateOf(customFolder)
+        var ungroupedFolder: InventoryFolder? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryActionBottomSheet(
+                    target = InventoryTarget.Folder(activeFolder),
+                    inv = inv,
+                    host = host,
+                    onDismiss = {},
+                    onPrimaryLandmarkTeleport = {},
+                    onPrimaryReadNotecard = {},
+                    onPreviewTexture = {},
+                    onEditNotecard = {},
+                    onNewNotecard = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onOpenAttachmentPicker = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    onUnpackBox = {},
+                    onRezItem = {},
+                    onAddAnimationToAo = {},
+                    onCreateSubfolder = {},
+                    onUngroupFolder = { ungroupedFolder = it },
+                    onRename = {},
+                    onMove = {},
+                    onCopy = {},
+                    onShare = {},
+                    onProperties = {},
+                    onCreateLink = {},
+                    onRestoreFromTrash = {},
+                    onMoveToTrash = {},
+                    onDeletePermanentlyRequest = {},
+                    onEmptyTrashRequest = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("inventory_sheet_ungroup_folder")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(customFolder, ungroupedFolder)
+
+        activeFolder = outfitFolder
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_ungroup_folder").assertDoesNotExist()
+    }
+
+    @Test
+    fun ungroupFolderDialogDisplaysNamesAndInvokesConfirm() {
+        var confirmed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                InventoryUngroupFolderDialog(
+                    folderName = "Cyber Jacket Box",
+                    parentName = "Objects",
+                    onDismiss = {},
+                    onConfirm = { confirmed = true },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("inventory_ungroup_folder_dialog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("inventory_ungroup_folder_body")
+            .assertIsDisplayed()
+            .assertTextContains("Cyber Jacket Box", substring = true)
+            .assertTextContains("Objects", substring = true)
+        val _ = composeRule.onNodeWithTag("inventory_ungroup_folder_confirm")
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertTrue(confirmed)
     }
 }

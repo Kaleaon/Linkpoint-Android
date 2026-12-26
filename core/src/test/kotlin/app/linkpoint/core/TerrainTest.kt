@@ -255,6 +255,32 @@ class TerrainTest {
         }
     }
 
+    @Test fun trimMemoryAndClearNoiseCacheDropTableAndRecomputeIdenticalComposition() {
+        val size = 32
+        val heights = FloatArray(size * size) { idx -> 12f + (idx % size) * 0.5f + (idx / size) * 0.25f }
+        val params = TerrainComposition.Params(
+            startHeights = floatArrayOf(10f, 12f, 11f, 13f),
+            heightRanges = floatArrayOf(30f, 35f, 32f, 36f),
+            originX = 512.0,
+            originY = 768.0,
+        )
+
+        TerrainComposition.clearNoiseCache()
+        assertFalse(TerrainComposition.hasCachedNoiseTable)
+
+        val baseline = TerrainComposition.compose(heights, size, params)
+        assertTrue(TerrainComposition.hasCachedNoiseTable)
+
+        TerrainComposition.trimMemory()
+        assertFalse("trimMemory must release cached noise table", TerrainComposition.hasCachedNoiseTable)
+
+        val recomputed = TerrainComposition.compose(heights, size, params)
+        assertTrue("compose must repopulate cached noise table", TerrainComposition.hasCachedNoiseTable)
+        for (i in baseline.indices) {
+            assertEquals("recomputed composition mismatch at $i", baseline[i].toRawBits(), recomputed[i].toRawBits())
+        }
+    }
+
     @Test fun terrainRebuildThrottleBypassesOnceOnCompletionEnforcesCooldownAndResetsOnClear() {
         val h = Heightmap()
         val throttle = TerrainRebuildThrottle(cooldownNanos = 1_000_000_000L)

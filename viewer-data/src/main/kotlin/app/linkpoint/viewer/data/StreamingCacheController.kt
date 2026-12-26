@@ -34,7 +34,9 @@ import okio.Path.Companion.toOkioPath
 import okio.buffer
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.locks.ReentrantLock
+import java.util.concurrent.locks.ReentrantReadWriteLock
 import kotlin.concurrent.withLock
 import coil3.disk.DiskCache as CoilDiskCache
 import coil3.memory.MemoryCache as CoilMemoryCache
@@ -68,7 +70,187 @@ class StreamingCacheController(
         val coilCache: CoilDiskCache?,
         val httpDir: File,
         val coilDir: File,
+        val httpWriteFence: OpenCacheWriteFence,
+        val coilWriteFence: OpenCacheWriteFence,
     )
+
+    private fun interface WriteFenceHandle {
+        fun release()
+    }
+
+    /**
+     * Non-blocking sweep fence built on [ReentrantReadWriteLock] + an [AtomicInteger] active-handle
+     * counter. Active writers/readers call [enter] (briefly acquiring and releasing the shared read
+     * lock on the calling thread so cross-thread coroutine or OkHttp body completion can never throw
+     * [IllegalMonitorStateException]), while background open-cache age sweeps call [trySweep] with
+     * non-blocking `writeLock().tryLock()` and skip the sweep whenever a writer is active.
+     */
+    private class OpenCacheWriteFence {
+        private val rwLock = ReentrantReadWriteLock()
+        private val activeHandles = AtomicInteger(0)
+
+        fun enter(): WriteFenceHandle {
+            rwLock.readLock().lock()
+            try {
+                val _ = activeHandles.incrementAndGet()
+            } finally {
+                rwLock.readLock().unlock()
+            }
+            val released = AtomicBoolean(false)
+            return WriteFenceHandle {
+                if (released.compareAndSet(false, true)) {
+                    val _ = activeHandles.decrementAndGet()
+                }
+            }
+        }
+
+        fun trySweep(block: () -> PurgeResult): PurgeResult {
+            if (!rwLock.writeLock().tryLock()) return PurgeResult()
+            return try {
+                if (activeHandles.get() > 0) return PurgeResult()
+                block()
+            } finally {
+                rwLock.writeLock().unlock()
+            }
+        }
+    }
+
+    private class WriteFencedCoilDiskCache(
+        private val delegate: CoilDiskCache,
+        private val writeFence: OpenCacheWriteFence,
+    ) : CoilDiskCache {
+        override val size: Long
+            get() = delegate.size
+
+        override val maxSize: Long
+            get() = delegate.maxSize
+
+        override val directory: okio.Path
+            get() = delegate.directory
+
+        override val fileSystem: okio.FileSystem
+            get() = delegate.fileSystem
+
+        override fun openSnapshot(key: String): CoilDiskCache.Snapshot? {
+            val handle = writeFence.enter()
+            val snapshot = try {
+                delegate.openSnapshot(key)
+            } catch (t: Throwable) {
+                handle.release()
+                throw t
+            }
+            if (snapshot == null) {
+                handle.release()
+                return null
+            }
+            return FencedSnapshot(snapshot, handle)
+        }
+
+        override fun openEditor(key: String): CoilDiskCache.Editor? {
+            val handle = writeFence.enter()
+            val editor = try {
+                delegate.openEditor(key)
+            } catch (t: Throwable) {
+                handle.release()
+                throw t
+            }
+            if (editor == null) {
+                handle.release()
+                return null
+            }
+            return FencedEditor(editor, handle)
+        }
+
+        override fun remove(key: String): Boolean = delegate.remove(key)
+
+        override fun clear() {
+            delegate.clear()
+        }
+
+        override fun shutdown() {
+            delegate.shutdown()
+        }
+
+        private inner class FencedSnapshot(
+            private val delegate: CoilDiskCache.Snapshot,
+            private val handle: WriteFenceHandle,
+        ) : CoilDiskCache.Snapshot {
+            override val metadata: okio.Path
+                get() = delegate.metadata
+
+            override val data: okio.Path
+                get() = delegate.data
+
+            override fun close() {
+                try {
+                    delegate.close()
+                } finally {
+                    handle.release()
+                }
+            }
+
+            override fun closeAndOpenEditor(): CoilDiskCache.Editor? {
+                val editorHandle = writeFence.enter()
+                val editor = try {
+                    delegate.closeAndOpenEditor()
+                } catch (t: Throwable) {
+                    editorHandle.release()
+                    handle.release()
+                    throw t
+                }
+                handle.release()
+                if (editor == null) {
+                    editorHandle.release()
+                    return null
+                }
+                return FencedEditor(editor, editorHandle)
+            }
+        }
+
+        private inner class FencedEditor(
+            private val delegate: CoilDiskCache.Editor,
+            private val handle: WriteFenceHandle,
+        ) : CoilDiskCache.Editor {
+            override val metadata: okio.Path
+                get() = delegate.metadata
+
+            override val data: okio.Path
+                get() = delegate.data
+
+            override fun commit() {
+                try {
+                    delegate.commit()
+                } finally {
+                    handle.release()
+                }
+            }
+
+            override fun commitAndOpenSnapshot(): CoilDiskCache.Snapshot? {
+                val snapshotHandle = writeFence.enter()
+                val snapshot = try {
+                    delegate.commitAndOpenSnapshot()
+                } catch (t: Throwable) {
+                    snapshotHandle.release()
+                    handle.release()
+                    throw t
+                }
+                handle.release()
+                if (snapshot == null) {
+                    snapshotHandle.release()
+                    return null
+                }
+                return FencedSnapshot(snapshot, snapshotHandle)
+            }
+
+            override fun abort() {
+                try {
+                    delegate.abort()
+                } finally {
+                    handle.release()
+                }
+            }
+        }
+    }
     private val lock = ReentrantLock()
     private val reclaimIdleCondition = lock.newCondition()
     private var rootGeneration: Long = 0L
@@ -109,6 +291,8 @@ class StreamingCacheController(
 
     private var okHttpCache: Cache? = null
     private var coilDiskCache: CoilDiskCache? = null
+    private var httpCacheWriteFence: OpenCacheWriteFence = OpenCacheWriteFence()
+    private var coilCacheWriteFence: OpenCacheWriteFence = OpenCacheWriteFence()
     private var activeCoilImageLoader: ImageLoader? = null
     private var coilInstalled: Boolean = false
 
@@ -393,6 +577,8 @@ class StreamingCacheController(
                 coilCache = coilDiskCache,
                 httpDir = File(rootDir, HTTP_CACHE_DIR),
                 coilDir = File(rootDir, COIL_CACHE_DIR),
+                httpWriteFence = httpCacheWriteFence,
+                coilWriteFence = coilCacheWriteFence,
             )
         }
         val httpBytes = snapshot.httpCache?.let { cache ->
@@ -418,6 +604,8 @@ class StreamingCacheController(
                 coilCache = coilDiskCache,
                 httpDir = File(rootDir, HTTP_CACHE_DIR),
                 coilDir = File(rootDir, COIL_CACHE_DIR),
+                httpWriteFence = httpCacheWriteFence,
+                coilWriteFence = coilCacheWriteFence,
             )
         }
         return try {
@@ -469,16 +657,28 @@ class StreamingCacheController(
                 coilCache = coilDiskCache,
                 httpDir = File(rootDir, HTTP_CACHE_DIR),
                 coilDir = File(rootDir, COIL_CACHE_DIR),
+                httpWriteFence = httpCacheWriteFence,
+                coilWriteFence = coilCacheWriteFence,
             )
         }
         return try {
             val httpRes = if (snapshot.httpCache != null) {
-                purgeOpenOkHttpCacheIfAllOlderThan(snapshot.httpCache, snapshot.httpDir, cutoffEpochMs)
+                purgeOpenOkHttpCacheIfAllOlderThan(
+                    cache = snapshot.httpCache,
+                    httpDir = snapshot.httpDir,
+                    cutoffEpochMs = cutoffEpochMs,
+                    writeFence = snapshot.httpWriteFence,
+                )
             } else {
                 deleteFilesOlderThanInDirectory(snapshot.httpDir, cutoffEpochMs)
             }
             val coilRes = if (snapshot.coilCache != null) {
-                purgeOpenCoilDiskCacheIfAllOlderThan(snapshot.coilCache, snapshot.coilDir, cutoffEpochMs)
+                purgeOpenCoilDiskCacheIfAllOlderThan(
+                    cache = snapshot.coilCache,
+                    coilDir = snapshot.coilDir,
+                    cutoffEpochMs = cutoffEpochMs,
+                    writeFence = snapshot.coilWriteFence,
+                )
             } else {
                 deleteFilesOlderThanInDirectory(snapshot.coilDir, cutoffEpochMs)
             }
@@ -523,7 +723,11 @@ class StreamingCacheController(
         if (isMediaSessionActive()) {
             return PurgeResult()
         }
-        val result = deleteOldestFilesInDirectory(streamingDir, bytesToFree)
+        val result = deleteOldestFilesInDirectory(
+            dir = streamingDir,
+            bytesToFree = bytesToFree,
+            exclude = ::isMedia3MetadataFile,
+        )
         if (result.filesRemoved > 0) {
             lock.withLock {
                 cachedStreamingFallbackBytes = null
@@ -563,7 +767,11 @@ class StreamingCacheController(
         if (isMediaSessionActive()) {
             return PurgeResult()
         }
-        val result = deleteFilesOlderThanInDirectory(streamingDir, cutoffEpochMs)
+        val result = deleteFilesOlderThanInDirectory(
+            dir = streamingDir,
+            cutoffEpochMs = cutoffEpochMs,
+            exclude = ::isMedia3MetadataFile,
+        )
         if (result.filesRemoved > 0) {
             lock.withLock {
                 cachedStreamingFallbackBytes = null
@@ -712,6 +920,10 @@ class StreamingCacheController(
         val _ = runCatching { okHttpCache?.close() }
         okHttpCache = null
         val previousCoilDiskCache = coilDiskCache
+        val nextHttpWriteFence = OpenCacheWriteFence()
+        val nextCoilWriteFence = OpenCacheWriteFence()
+        httpCacheWriteFence = nextHttpWriteFence
+        coilCacheWriteFence = nextCoilWriteFence
 
         val httpBytes = if (downloadsEnabled) (downloadsLimitBytes / 4L).coerceAtLeast(0L) else 0L
         val coilBytes = if (downloadsEnabled) (downloadsLimitBytes / 4L).coerceAtLeast(0L) else 0L
@@ -724,10 +936,11 @@ class StreamingCacheController(
         coilDiskCache = if (coilBytes >= AssetCacheManager.MIN_DOWNLOAD_CACHE_BYTES) {
             val coilDir = File(rootDir, COIL_CACHE_DIR).apply { mkdirs() }
             runCatching {
-                CoilDiskCache.Builder()
+                val rawDiskCache = CoilDiskCache.Builder()
                     .directory(coilDir.toOkioPath())
                     .maxSizeBytes(coilBytes)
                     .build()
+                WriteFencedCoilDiskCache(rawDiskCache, nextCoilWriteFence)
             }.getOrNull()
         } else {
             null
@@ -737,7 +950,7 @@ class StreamingCacheController(
         val clientBuilder = directOkHttpClient.newBuilder()
             .cache(activeHttpCache)
         if (activeHttpCache != null) {
-            val _ = attachOkHttpCacheInterceptors(clientBuilder, activeHttpCache)
+            val _ = attachOkHttpCacheInterceptors(clientBuilder, activeHttpCache, nextHttpWriteFence)
         }
         cachingOkHttpClient = clientBuilder.build()
         return previousCoilDiskCache
@@ -746,6 +959,12 @@ class StreamingCacheController(
     internal fun attachOkHttpCacheInterceptors(
         builder: OkHttpClient.Builder,
         cache: Cache,
+    ): OkHttpClient.Builder = attachOkHttpCacheInterceptors(builder, cache, httpCacheWriteFence)
+
+    private fun attachOkHttpCacheInterceptors(
+        builder: OkHttpClient.Builder,
+        cache: Cache,
+        writeFence: OpenCacheWriteFence,
     ): OkHttpClient.Builder {
         // Network interceptor runs right before OkHttp's CacheInterceptor stores a network response.
         // Marking the response no-store under disk pressure skips disk writes while still allowing
@@ -761,12 +980,20 @@ class StreamingCacheController(
             }
         }
 
-        // Application interceptor observes completed network responses and reports committed OkHttp
-        // cache writes to onExternalBytesWritten once the body reaches EOF or closes.
+        // Application interceptor fences active cached network writes against open-cache age sweeps
+        // and reports committed OkHttp cache writes to onExternalBytesWritten once the body reaches
+        // EOF or closes.
         val writeReportingInterceptor = Interceptor { chain ->
+            val writeHandle = writeFence.enter()
             val writesBefore = cache.writeSuccessCount()
-            val response = chain.proceed(chain.request())
+            val response = try {
+                chain.proceed(chain.request())
+            } catch (t: Throwable) {
+                writeHandle.release()
+                throw t
+            }
             if (response.networkResponse == null) {
+                writeHandle.release()
                 return@Interceptor response
             }
             val body = response.body
@@ -774,14 +1001,18 @@ class StreamingCacheController(
             val wrappedBody = object : ResponseBody() {
                 private var bytesRead = 0L
                 private val wrappedSource: BufferedSource = object : ForwardingSource(body.source()) {
-                    override fun read(sink: Buffer, byteCount: Long): Long {
+                    override fun read(sink: Buffer, byteCount: Long): Long = try {
                         val n = super.read(sink, byteCount)
                         if (n > 0L) {
                             bytesRead += n
                         } else if (n == -1L) {
                             reportIfCommitted()
+                            writeHandle.release()
                         }
-                        return n
+                        n
+                    } catch (t: Throwable) {
+                        writeHandle.release()
+                        throw t
                     }
 
                     override fun close() {
@@ -789,6 +1020,7 @@ class StreamingCacheController(
                             super.close()
                         } finally {
                             reportIfCommitted()
+                            writeHandle.release()
                         }
                     }
 
@@ -906,11 +1138,17 @@ class StreamingCacheController(
         PurgeResult(filesRemoved = removed, bytesFreed = freed)
     }.getOrDefault(PurgeResult())
 
-    private fun deleteOldestFilesInDirectory(dir: File, bytesToFree: Long): PurgeResult {
+    private fun deleteOldestFilesInDirectory(
+        dir: File,
+        bytesToFree: Long,
+        exclude: (File) -> Boolean = { false },
+    ): PurgeResult {
         if (bytesToFree <= 0L || !dir.exists()) return PurgeResult()
         val files = ArrayList<File>()
         dir.walkTopDown().forEach { f ->
-            if (f.isFile) files.add(f)
+            if (f.isFile && !exclude(f)) {
+                val _ = files.add(f)
+            }
         }
         if (files.isEmpty()) return PurgeResult()
         files.sortBy { it.lastModified() }
@@ -933,27 +1171,33 @@ class StreamingCacheController(
         cache: Cache,
         httpDir: File,
         cutoffEpochMs: Long,
-    ): PurgeResult = runCatching {
-        if (!allNonJournalFilesOlderThan(httpDir, cutoffEpochMs)) return PurgeResult()
-        val before = cache.size().coerceAtLeast(0L)
-        if (before <= 0L) return PurgeResult()
-        val filesBefore = countNonJournalFiles(httpDir)
-        cache.evictAll()
-        val after = cache.size().coerceAtLeast(0L)
-        val freed = (before - after).coerceAtLeast(0L)
-        val filesAfter = countNonJournalFiles(httpDir)
-        val removed = (filesBefore - filesAfter).coerceAtLeast(if (freed > 0L) 1 else 0)
-        PurgeResult(filesRemoved = removed, bytesFreed = freed)
-    }.getOrDefault(PurgeResult())
+        writeFence: OpenCacheWriteFence,
+    ): PurgeResult = writeFence.trySweep {
+        runCatching {
+            if (!allNonJournalFilesOlderThan(httpDir, cutoffEpochMs)) return@trySweep PurgeResult()
+            val before = cache.size().coerceAtLeast(0L)
+            if (before <= 0L) return@trySweep PurgeResult()
+            val filesBefore = countNonJournalFiles(httpDir)
+            cache.evictAll()
+            val after = cache.size().coerceAtLeast(0L)
+            val freed = (before - after).coerceAtLeast(0L)
+            val filesAfter = countNonJournalFiles(httpDir)
+            val removed = (filesBefore - filesAfter).coerceAtLeast(if (freed > 0L) 1 else 0)
+            PurgeResult(filesRemoved = removed, bytesFreed = freed)
+        }.getOrDefault(PurgeResult())
+    }
 
     private fun purgeOpenCoilDiskCacheIfAllOlderThan(
         cache: CoilDiskCache,
         coilDir: File,
         cutoffEpochMs: Long,
-    ): PurgeResult = runCatching {
-        if (!allNonJournalFilesOlderThan(coilDir, cutoffEpochMs)) return PurgeResult()
-        evictFromCoilDiskCache(cache, coilDir)
-    }.getOrDefault(PurgeResult())
+        writeFence: OpenCacheWriteFence,
+    ): PurgeResult = writeFence.trySweep {
+        runCatching {
+            if (!allNonJournalFilesOlderThan(coilDir, cutoffEpochMs)) return@trySweep PurgeResult()
+            evictFromCoilDiskCache(cache, coilDir)
+        }.getOrDefault(PurgeResult())
+    }
 
     private fun purgeOlderFromSimpleCache(cache: SimpleCache, cutoffEpochMs: Long): PurgeResult = runCatching {
         val keys = cache.keys.toList()
@@ -976,12 +1220,16 @@ class StreamingCacheController(
         PurgeResult(filesRemoved = removed, bytesFreed = freed)
     }.getOrDefault(PurgeResult())
 
-    private fun deleteFilesOlderThanInDirectory(dir: File, cutoffEpochMs: Long): PurgeResult {
+    private fun deleteFilesOlderThanInDirectory(
+        dir: File,
+        cutoffEpochMs: Long,
+        exclude: (File) -> Boolean = { false },
+    ): PurgeResult {
         if (cutoffEpochMs <= 0L || !dir.exists()) return PurgeResult()
         val files = ArrayList<File>()
         dir.walkTopDown().forEach { f ->
-            if (f.isFile && f.lastModified() < cutoffEpochMs) {
-                files.add(f)
+            if (f.isFile && !exclude(f) && f.lastModified() < cutoffEpochMs) {
+                val _ = files.add(f)
             }
         }
         if (files.isEmpty()) return PurgeResult()
@@ -995,6 +1243,11 @@ class StreamingCacheController(
             }
         }
         return PurgeResult(filesRemoved = removed, bytesFreed = freed)
+    }
+
+    private fun isMedia3MetadataFile(file: File): Boolean {
+        val name = file.name
+        return name.endsWith(".uid") || name == "cached_content_index.exi"
     }
 
     private fun isJournalFile(file: File): Boolean {

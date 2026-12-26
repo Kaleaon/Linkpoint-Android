@@ -247,7 +247,6 @@ compile_one_material() {
         --platform=mobile \
         --api=opengl \
         --api=vulkan \
-        --optimize-size \
         --output="${tmp_out}" \
         "${expanded}" 2>"${err_log}"; then
         cat "${err_log}" >&2

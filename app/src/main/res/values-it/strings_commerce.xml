@@ -686,6 +686,9 @@
     <string name="upload_bulk_edit_done">Fine</string>
     <string name="upload_bulk_edit_name_label">Nome risorsa</string>
     <string name="upload_bulk_empty_queue">Nessuna risorsa nella coda di caricamento</string>
+    <string name="upload_bulk_error_fee_increased">La tariffa di caricamento è cambiata dopo la scadenza del preventivo. Richiedi un nuovo preventivo per confermare la nuova tariffa.</string>
+    <string name="upload_bulk_error_insufficient_balance">Saldo L$ insufficiente per la tariffa di caricamento aggiornata.</string>
+    <string name="upload_bulk_error_quote_missing">Preventivo di caricamento mancante. Richiedi un preventivo prima di caricare.</string>
     <string name="upload_bulk_error_spool_missing">Dati in cache per il caricamento mancanti. Aggiungi di nuovo il file.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d elemento · Saldo %2$s</item>

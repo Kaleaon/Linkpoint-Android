@@ -309,6 +309,75 @@ class ArCoreEglBridgeAndFallbackTest {
         assertEquals(listOf("ARCore offscreen camera frame transfer failed"), failoverMessages)
     }
 
+    @Test
+    fun retiredImageReaderGenerationDefersCloseUntilAllInFlightBuffersRelease() {
+        val closedReaders = mutableListOf<String>()
+        val gen1 = ArCoreImageReaderGeneration("reader-gen-1") { closedReaders += it }
+
+        // Acquire two in-flight buffers (e.g., one sampled by Filament, one queued in handoff slot).
+        assertTrue(gen1.tryAcquireBuffer())
+        assertTrue(gen1.tryAcquireBuffer())
+        assertEquals(2, gen1.inFlightCount)
+        assertFalse(gen1.isRetired)
+        assertFalse(gen1.isClosed)
+
+        // Mid-session camera resize retires gen1 while both buffers are still in flight.
+        gen1.retire()
+        assertTrue(gen1.isRetired)
+        assertFalse("Retired generation must stay open while buffers remain in flight", gen1.isClosed)
+        assertTrue("reader.close() must not be called while buffers are in flight", closedReaders.isEmpty())
+
+        // Retired generation rejects new buffer acquisitions.
+        assertFalse(gen1.tryAcquireBuffer())
+        assertEquals(2, gen1.inFlightCount)
+
+        // New generation can allocate and acquire buffers independently without waiting for gen1.
+        val gen2 = ArCoreImageReaderGeneration("reader-gen-2") { closedReaders += it }
+        assertTrue(gen2.tryAcquireBuffer())
+        assertEquals(1, gen2.inFlightCount)
+
+        // Releasing the first buffer from gen1 decrements count to 1; gen1 stays open.
+        gen1.onBufferReleased()
+        assertEquals(1, gen1.inFlightCount)
+        assertFalse(gen1.isClosed)
+        assertTrue(closedReaders.isEmpty())
+
+        // Releasing the final buffer from gen1 closes reader-gen-1 immediately while gen2 stays open.
+        gen1.onBufferReleased()
+        assertEquals(0, gen1.inFlightCount)
+        assertTrue(gen1.isClosed)
+        assertEquals(listOf("reader-gen-1"), closedReaders)
+        assertFalse(gen2.isClosed)
+
+        // Repeated retire() or extra onBufferReleased() calls are idempotent and never double-close.
+        gen1.retire()
+        gen1.onBufferReleased()
+        assertEquals(listOf("reader-gen-1"), closedReaders)
+
+        // Retiring gen2 after its buffer releases closes it immediately.
+        gen2.onBufferReleased()
+        assertEquals(0, gen2.inFlightCount)
+        assertFalse(gen2.isClosed)
+        gen2.retire()
+        assertTrue(gen2.isClosed)
+        assertEquals(listOf("reader-gen-1", "reader-gen-2"), closedReaders)
+    }
+
+    @Test
+    fun retiredImageReaderGenerationWithZeroInFlightBuffersClosesImmediately() {
+        val closedReaders = mutableListOf<String>()
+        val gen = ArCoreImageReaderGeneration("reader-empty") { closedReaders += it }
+
+        gen.retire()
+        assertTrue(gen.isRetired)
+        assertTrue(gen.isClosed)
+        assertEquals(listOf("reader-empty"), closedReaders)
+
+        // Idempotent second retire.
+        gen.retire()
+        assertEquals(listOf("reader-empty"), closedReaders)
+    }
+
     private fun dummySnapshot(): ArCoreFrameSnapshot = ArCoreFrameSnapshot(
         cameraPoseMatrixAr = FloatArray(16).apply {
             this[0] = 1f

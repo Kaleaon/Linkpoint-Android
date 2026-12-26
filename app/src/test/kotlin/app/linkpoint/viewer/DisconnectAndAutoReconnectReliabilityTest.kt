@@ -39,11 +39,11 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class DisconnectAndAutoReconnectReliabilityTest {
 
-    private fun resolveHostFile(): File {
-        val direct = File("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-        if (direct.exists()) return direct
-        return File("app/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
-    }
+    private fun resolveHostFile(): File = listOf(
+        File("src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
+        File("../viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
+        File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt"),
+    ).firstOrNull { it.exists() } ?: File("viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHost.kt")
 
     @Test
     fun kickDisconnectStopsAutoReconnectAndViewerServiceEvenWhenCollectorsRaceAcrossDispatchers() = runBlocking {

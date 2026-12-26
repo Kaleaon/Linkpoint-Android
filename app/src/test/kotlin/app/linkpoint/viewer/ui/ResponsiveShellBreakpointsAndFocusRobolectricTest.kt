@@ -23,11 +23,14 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -52,6 +55,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -1135,6 +1139,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
+        assertEquals("Art Deco shell title must be uppercase", "LOCAL CHAT", wideTitleLayout.layoutInput.text.text)
+        assertEquals("Art Deco shell title must be centered", TextAlign.Center, wideTitleLayout.layoutInput.style.textAlign)
         assertEquals("Art Deco shell title color must be primary gold", decoCs.primary, wideTitleLayout.layoutInput.style.color)
         assertEquals("Art Deco shell title weight must be SemiBold", FontWeight.SemiBold, wideTitleLayout.layoutInput.style.fontWeight)
         assertEquals("Art Deco shell title tracking must be 0.35.em", 0.35.em, wideTitleLayout.layoutInput.style.letterSpacing)
@@ -1204,6 +1210,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
+        assertEquals("Art Deco compact shell title must be uppercase", "LOCAL CHAT", compactTitleLayout.layoutInput.text.text)
+        assertEquals("Art Deco compact shell title must be centered", TextAlign.Center, compactTitleLayout.layoutInput.style.textAlign)
         assertEquals(decoCs.primary, compactTitleLayout.layoutInput.style.color)
         assertEquals(0.35.em, compactTitleLayout.layoutInput.style.letterSpacing)
         val compactHeaderRowBounds = composeRule.onNodeWithTag("shell_rule_rail_header_row").getUnclippedBoundsInRoot()
@@ -1244,6 +1252,20 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.onAllNodesWithTag("shell_rule_rail_subtitle").assertCountEquals(0)
         composeRule.onNodeWithTag("shell_rule_rail_header_row").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_rule_rail_bottom_header_divider").assertIsDisplayed()
+        val compactHeightTitleLayout = textLayoutFor(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                hasAnyAncestor(hasTestTag("shell_header_title_slot")),
+        )
+        assertEquals(
+            "Art Deco compact-height shell title must be uppercase",
+            "LOCAL CHAT",
+            compactHeightTitleLayout.layoutInput.text.text,
+        )
+        assertEquals(
+            "Art Deco compact-height shell title must be centered",
+            TextAlign.Center,
+            compactHeightTitleLayout.layoutInput.style.textAlign,
+        )
     }
 
     @Test
@@ -2377,7 +2399,7 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.onNodeWithTag("shell_pipboy_telemetry_toggle").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
 
-        // 3. Landscape tablet (1024x600dp) on WORLD: bottom telemetry bar hidden, telemetry docked in left rail
+        // 3. Landscape tablet (1024x600dp) on WORLD: rail height cannot hold 168dp telemetry, so telemetry undocks to top strip
         composeRule.runOnUiThread {
             viewportWidth = 1024.dp
             viewportHeight = 600.dp
@@ -2387,17 +2409,17 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
-        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
-        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
         val tabletWorldRootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
         val tabletWorldBodyBounds = composeRule.onNodeWithTag("pipboy_body_marker").getUnclippedBoundsInRoot()
         val tabletWorldBottomChrome = (tabletWorldRootBounds.bottom - tabletWorldBodyBounds.bottom) - bottomOsInset
         assertTrue(
-            "Tablet WORLD bottom chrome ($tabletWorldBottomChrome) must be 0.dp when telemetry docks in rail",
+            "Tablet WORLD bottom chrome ($tabletWorldBottomChrome) must be 0.dp when start rail is active",
             tabletWorldBottomChrome <= 0.5.dp,
         )
 
-        // 4. Landscape tablet (1024x768dp) on non-WORLD (INVENTORY): wide rail docks telemetry; bottom telemetry bar is hidden
+        // 4. Landscape tablet (1024x768dp) on non-WORLD (INVENTORY): telemetry undocks to top strip so start rail fits without overflow
         composeRule.runOnUiThread {
             viewportWidth = 1024.dp
             viewportHeight = 768.dp
@@ -2407,22 +2429,20 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
-        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
-        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertIsDisplayed()
         val tabletRootBounds = composeRule.onNodeWithTag("shell_pipboy_root").getUnclippedBoundsInRoot()
         val tabletBodyBounds = composeRule.onNodeWithTag("pipboy_body_marker").getUnclippedBoundsInRoot()
         val tabletBottomChrome = (tabletRootBounds.bottom - tabletBodyBounds.bottom) - bottomOsInset
         assertTrue(
-            "Landscape tablet Pip-Boy bottom chrome ($tabletBottomChrome) must be 0.dp when telemetry is docked in rail",
+            "Landscape tablet Pip-Boy bottom chrome ($tabletBottomChrome) must be 0.dp when start rail is active",
             tabletBottomChrome <= 0.5.dp,
         )
-        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").performScrollTo()
-        composeRule.waitForIdle()
-        val _ = composeRule.onNode(inRailTelemetry and hasText("POS")).assertIsDisplayed()
-        val _ = composeRule.onNode(inRailTelemetry and hasText("LINK")).assertIsDisplayed()
-        val _ = composeRule.onNode(inRailTelemetry and hasText("L$")).assertIsDisplayed()
-        val _ = composeRule.onNode(inRailTelemetry and hasText("1,250")).assertIsDisplayed()
-        val _ = composeRule.onNode(inRailTelemetry and hasText("CRT")).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("POS")).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("LINK")).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("L$")).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("1,250")).assertIsDisplayed()
+        val _ = composeRule.onNode(inTelemetryBar and hasText("CRT")).assertIsDisplayed()
     }
 
     @Test
@@ -2482,16 +2502,16 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
             observedOverlayTopInset > 24.dp,
         )
 
-        // 2. Wide 1280x800dp landscape tablet on WORLD: hides bottom telemetry bar and docks live telemetry into left rail.
+        // 2. Wide 1280x800dp landscape tablet on WORLD: rail height cannot hold 168dp telemetry without overflow, so telemetry undocks into top strip.
         composeRule.runOnUiThread {
             activeFontScale = 1.0f
             viewportWidth = 1280.dp
             viewportHeight = 800.dp
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("shell_pipboy_telemetry_bar").assertExists()
         val _ = composeRule.onNodeWithTag("shell_pipboy_rail").assertExists()
-        val _ = composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertExists()
+        composeRule.onNodeWithTag("shell_pipboy_rail_telemetry").assertDoesNotExist()
     }
 
     @Test
@@ -3026,6 +3046,30 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 screenWidthDp = 600,
                 fontScale = 1.3f,
                 reservedLeadingWidthDp = 81.4f,
+            ),
+        )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 1.0x must keep balance pill inline",
+            !shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 1.0f,
+                reservedLeadingWidthDp = 480f,
+            ),
+        )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 1.5x must fold balance pill",
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 1.5f,
+                reservedLeadingWidthDp = 480f,
+            ),
+        )
+        assertTrue(
+            "Wide 840dp viewport with 360dp effective canopy width at 2.0x must fold balance pill",
+            shouldFoldBalanceIntoOverflow(
+                screenWidthDp = 840,
+                fontScale = 2.0f,
+                reservedLeadingWidthDp = 480f,
             ),
         )
 
@@ -4773,5 +4817,98 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
                 badgedFriendsNode.config.getOrNull(SemanticsProperties.ContentDescription),
             )
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun overflowingWideRail_attachesFocusRingToOverflowButtonsAndGroupsRailFocus() {
+        var focusManager: FocusManager? = null
+        var selected by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            focusManager = LocalFocusManager.current
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyberv"),
+                    layout = LayoutPacks.CYBERPUNK,
+                ) {
+                    Box(Modifier.size(width = 1024.dp, height = 420.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.CYBERPUNK,
+                            state = makeState(
+                                isWide = true,
+                                selected = selected,
+                                onSelect = { selected = it },
+                            ),
+                        ) {
+                            Text("Overflowing rail focus body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Bottom overflow button is visible, >= 48dp tall, accepts focus, and attaches LinkpointFocusRingElement.
+        val bottomOverflow = composeRule.onNodeWithTag("adaptive_rail_overflow_bottom")
+        val _ = bottomOverflow.assertExists()
+        val bottomBounds = bottomOverflow.getUnclippedBoundsInRoot()
+        assertTrue(
+            "adaptive_rail_overflow_bottom height ${bottomBounds.height} must be >= 48.dp",
+            bottomBounds.height >= 47.5.dp,
+        )
+        val _ = bottomOverflow.requestFocus().assertIsFocused()
+        assertTrue(
+            "adaptive_rail_overflow_bottom must attach linkpointFocusRingIndicator",
+            bottomOverflow.fetchSemanticsNode().layoutInfo.getModifierInfo()
+                .any { it.modifier.toString().contains("LinkpointFocusRingElement") },
+        )
+
+        // ScrollableShellRail scrollable Column attaches focusGroup() and traverses cohesively across rail tabs.
+        val firstTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.ALL_ITEMS[0].testTagKey}")
+        val secondTab = composeRule.onNodeWithTag("nav_tab_${NavDestination.ALL_ITEMS[1].testTagKey}")
+        var ancestor = firstTab.fetchSemanticsNode().layoutInfo.parentInfo
+        var hasFocusGroupAncestor = false
+        while (ancestor != null) {
+            if (ancestor.getModifierInfo().any { it.modifier.toString().contains("FocusGroup") }) {
+                hasFocusGroupAncestor = true
+                break
+            }
+            ancestor = ancestor.parentInfo
+        }
+        assertTrue(
+            "ScrollableShellRail scrollable Column must attach Modifier.focusGroup()",
+            hasFocusGroupAncestor,
+        )
+
+        val _ = firstTab.requestFocus().assertIsFocused()
+        val fm = requireNotNull(focusManager) { "FocusManager must be initialized" }
+        var movedDown = false
+        composeRule.runOnUiThread {
+            movedDown = fm.moveFocus(FocusDirection.Down)
+        }
+        composeRule.waitForIdle()
+        assertTrue("Directional FocusDirection.Down must succeed inside grouped rail", movedDown)
+        val _ = secondTab.assertIsFocused()
+
+        // Scroll down via bottom overflow control until adaptive_rail_overflow_top appears, then verify focus ring on it.
+        val _ = bottomOverflow.performClick()
+        composeRule.waitForIdle()
+        val topOverflow = composeRule.onNodeWithTag("adaptive_rail_overflow_top")
+        val _ = topOverflow.assertExists()
+        val topBounds = topOverflow.getUnclippedBoundsInRoot()
+        assertTrue(
+            "adaptive_rail_overflow_top height ${topBounds.height} must be >= 48.dp",
+            topBounds.height >= 47.5.dp,
+        )
+        val _ = topOverflow.requestFocus().assertIsFocused()
+        assertTrue(
+            "adaptive_rail_overflow_top must attach linkpointFocusRingIndicator",
+            topOverflow.fetchSemanticsNode().layoutInfo.getModifierInfo()
+                .any { it.modifier.toString().contains("LinkpointFocusRingElement") },
+        )
     }
 }

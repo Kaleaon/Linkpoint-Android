@@ -445,4 +445,51 @@ class DynamicCubemapTest {
             // Expected.
         }
     }
+
+    @Test fun trimMemoryAndTierDowngradeClearStaticTablesAndRebuildIdentically() {
+        val noon = noonSample()
+        val before64 = DynamicCubemap.generate(noon.sky, noon.state, DynamicCubemap.BASE_SIZE)
+        val before32 = DynamicCubemap.generate(noon.sky, noon.state, 32)
+        assertTrue("64x64 generate must populate baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+        assertTrue("64x64 generate must populate baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+        assertTrue(DynamicCubemap.cachedGgxTableSizes.contains(64))
+        assertTrue(DynamicCubemap.cachedGgxTableSizes.contains(32))
+
+        // Non-aggressive trim keeps active tables warm.
+        DynamicCubemap.trimMemory(aggressive = false)
+        assertTrue(DynamicCubemap.hasBaseLevel0Table)
+        assertTrue(DynamicCubemap.hasBaseTangentBasis)
+        assertTrue(DynamicCubemap.cachedGgxTableSizes.contains(64))
+
+        // Tier downgrade to maxSize=32 drops size-64 tables while keeping size-32 GGX table.
+        DynamicCubemap.trimForMaxCubemapSize(32)
+        assertFalse("Downgrade to 32 must drop baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+        assertFalse("Downgrade to 32 must drop baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+        assertFalse("Downgrade to 32 must drop 64x64 GGX table", DynamicCubemap.cachedGgxTableSizes.contains(64))
+        assertTrue("Downgrade to 32 must retain 32x32 GGX table", DynamicCubemap.cachedGgxTableSizes.contains(32))
+
+        // Rebuild 64x64 and verify aggressive trim clears all tables while preserving sRGB LUT accuracy.
+        val rebuilt64 = DynamicCubemap.generate(noon.sky, noon.state, DynamicCubemap.BASE_SIZE)
+        assertTrue(DynamicCubemap.hasBaseLevel0Table)
+        assertTrue(DynamicCubemap.hasBaseTangentBasis)
+        assertTrue(DynamicCubemap.cachedGgxTableSizes.contains(64))
+        for (level in 0 until before64.levels) {
+            assertEquals("64x64 mismatch after rebuild at level=$level", before64.levelBuffer(level), rebuilt64.levelBuffer(level))
+        }
+
+        DynamicCubemap.trimMemory(aggressive = true)
+        assertFalse("Aggressive trim must clear baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+        assertFalse("Aggressive trim must clear baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+        assertTrue("Aggressive trim must clear ggxTablesBySize", DynamicCubemap.cachedGgxTableSizes.isEmpty())
+
+        // Rebuilding after aggressive trim produces bit-identical output for both 64x64 and 32x32.
+        val afterAggressive64 = DynamicCubemap.generate(noon.sky, noon.state, DynamicCubemap.BASE_SIZE)
+        val afterAggressive32 = DynamicCubemap.generate(noon.sky, noon.state, 32)
+        for (level in 0 until before64.levels) {
+            assertEquals("64x64 mismatch after aggressive trim at level=$level", before64.levelBuffer(level), afterAggressive64.levelBuffer(level))
+        }
+        for (level in 0 until before32.levels) {
+            assertEquals("32x32 mismatch after aggressive trim at level=$level", before32.levelBuffer(level), afterAggressive32.levelBuffer(level))
+        }
+    }
 }

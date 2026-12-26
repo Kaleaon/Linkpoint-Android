@@ -3,12 +3,15 @@ package app.linkpoint.viewer.ui
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.view.MotionEvent
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.AvatarTextureSlots
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -341,5 +344,102 @@ class StylusStrokeEngineTest {
                 ),
             ),
         )
+    }
+
+    @Test
+    fun scaleToPowerOfTwoReturnsSameInstanceAndExtractionPreservesCallerBitmap() {
+        val bmp = Bitmap.createBitmap(32, 32, Bitmap.Config.ARGB_8888)
+        try {
+            for (y in 0 until 32) {
+                for (x in 0 until 32) {
+                    bmp.setPixel(x, y, Color.argb(255, (x * 7) and 0xFF, (y * 5) and 0xFF, ((x + y) * 3) and 0xFF))
+                }
+            }
+
+            val scaled = LocalTextureBitmapHelper.scaleToPowerOfTwo(bmp, maxDimension = 256)
+            assertSame("Power-of-two ARGB_8888 source must be returned without copying", bmp, scaled)
+            assertFalse(bmp.isRecycled)
+
+            val extracted = LocalTextureBitmapHelper.extractRgbaBottomUp(bmp, maxDimension = 256)
+            assertFalse("extractRgbaBottomUp must never recycle caller-owned bitmap", bmp.isRecycled)
+
+            val (squareSize, squareRgba) = LocalTextureBitmapHelper.bitmapToSquarePotRgbaBottomUp(bmp, maxDimension = 256)
+            assertFalse("bitmapToSquarePotRgbaBottomUp must never recycle caller-owned bitmap", bmp.isRecycled)
+            assertEquals(32, squareSize)
+            assertArrayEquals(
+                "extractRgbaBottomUp and bitmapToSquarePotRgbaBottomUp must emit identical bottom-up RGBA8 bytes",
+                extracted.rgbaBottomUp,
+                squareRgba,
+            )
+        } finally {
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+    }
+
+    @Test
+    fun strokeEngineScalesUndoHistoryCapByDeviceTierAndTrimsMemory() {
+        val constrained = StylusStrokeEngine(DeviceTier.CONSTRAINED)
+        val standard = StylusStrokeEngine(DeviceTier.STANDARD)
+        val highEnd = StylusStrokeEngine(DeviceTier.HIGH_END)
+
+        assertEquals(StylusStrokeEngine.CONSTRAINED_MAX_HISTORY_STEPS, constrained.maxHistorySteps)
+        assertEquals(15, constrained.maxHistorySteps)
+        assertEquals(40, standard.maxHistorySteps)
+        assertEquals(40, highEnd.maxHistorySteps)
+
+        val config = SketchBrushConfig()
+        repeat(25) { idx ->
+            val _ = constrained.beginStroke(sample(idx * 2f, 10f, toolType = MotionEvent.TOOL_TYPE_FINGER), config)
+            assertNotNull(constrained.endStroke())
+        }
+        assertEquals(15, constrained.committedStrokes.size)
+        var constrainedUndos = 0
+        while (constrained.undo()) {
+            constrainedUndos += 1
+        }
+        assertEquals("CONSTRAINED tier must cap undo history at 15 steps", 15, constrainedUndos)
+
+        // Normal trim clears redoStack while preserving undoStack and committed strokes.
+        val trimEngine = StylusStrokeEngine(DeviceTier.STANDARD)
+        val _ = trimEngine.beginStroke(sample(10f, 10f, toolType = MotionEvent.TOOL_TYPE_FINGER), config)
+        assertNotNull(trimEngine.endStroke())
+        assertTrue(trimEngine.clearAll())
+        val _ = trimEngine.beginStroke(sample(20f, 20f, toolType = MotionEvent.TOOL_TYPE_FINGER), config)
+        assertNotNull(trimEngine.endStroke())
+        val _ = trimEngine.beginStroke(sample(30f, 30f, toolType = MotionEvent.TOOL_TYPE_FINGER), config)
+        assertNotNull(trimEngine.endStroke())
+        assertTrue(trimEngine.undo())
+        assertTrue(trimEngine.canRedo)
+
+        trimEngine.trimMemory(aggressive = false)
+        assertFalse("Normal trim must clear redoStack", trimEngine.canRedo)
+        assertEquals("Normal trim must preserve committed strokes", 1, trimEngine.committedStrokes.size)
+        assertTrue("Normal trim must preserve undoStack", trimEngine.canUndo)
+
+        // Aggressive trim drops older ClearCanvas snapshots while preserving active stroke & its undo.
+        trimEngine.trimMemory(aggressive = true)
+        assertFalse(trimEngine.canRedo)
+        assertEquals(1, trimEngine.committedStrokes.size)
+        assertTrue(trimEngine.undo())
+        assertTrue(trimEngine.committedStrokes.isEmpty())
+        assertFalse(
+            "Aggressive trim must have dropped the older ClearCanvas snapshot behind newer strokes",
+            trimEngine.canUndo,
+        )
+    }
+
+    @Test
+    fun hotReloadThrottlerRaisesIntervalUnderMemoryPressure() {
+        val throttler = LocalTextureHotReloadThrottler()
+        assertEquals(LocalTextureHotReloadThrottler.DEFAULT_MIN_INTERVAL_MS, throttler.currentMinIntervalMs)
+        throttler.markDirty()
+        assertTrue(throttler.shouldFlushMidStroke(nowMs = 1_000L))
+        throttler.recordFlushed(nowMs = 1_000L)
+
+        throttler.setMinIntervalMs(LocalTextureHotReloadThrottler.MEMORY_PRESSURE_MIN_INTERVAL_MS)
+        assertEquals(LocalTextureHotReloadThrottler.MEMORY_PRESSURE_MIN_INTERVAL_MS, throttler.currentMinIntervalMs)
+        throttler.markDirty()
+        assertFalse(throttler.shouldFlushMidStroke(nowMs = 1_200L))
+        assertTrue(throttler.shouldFlushMidStroke(nowMs = 1_400L))
     }
 }

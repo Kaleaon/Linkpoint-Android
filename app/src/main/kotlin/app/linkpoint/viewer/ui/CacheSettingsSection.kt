@@ -696,6 +696,12 @@ internal fun sharedContributorLabel(contributorId: String): String = when (contr
     AssetCacheManager.CONTRIBUTOR_COLLADA_EXPORT_STAGE ->
         stringResource(R.string.settings_cache_shared_collada_export_stage_label)
 
+    AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS ->
+        stringResource(R.string.settings_cache_shared_spatial_pins_label)
+
+    AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK ->
+        stringResource(R.string.settings_cache_shared_performance_deck_label)
+
     else ->
         contributorId
             .split('_', '-')

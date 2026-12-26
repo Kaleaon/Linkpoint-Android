@@ -1773,7 +1773,7 @@ internal class ViewerSessionInventoryMutationHandler(
 
     private suspend fun reconcileCofFolderLinksForRemovedFolders(affectedFolderIds: Set<UUID>) {
         with(session) {
-            if (affectedFolderIds.isEmpty()) return
+            if (affectedFolderIds.isEmpty() || tearingDown || _state.value != ConnectionState.CONNECTED) return
             val inv = _inventory.value
             val cofId = inv.currentOutfitFolderId() ?: return
             if (cofId in inv.loaded) {
@@ -1861,13 +1861,14 @@ internal class ViewerSessionInventoryMutationHandler(
             requireConnected()
             val existing = requireMutableFolder(folderId)
             requireFolderHasNoWornDescendant(existing, WornItemBlockedAction.DELETE)
+            val preDeleteSubtreeIds = _inventory.value.subtreeFolderIds(folderId)
             inventoryRepository().deleteFolder(
                 folderId = folderId.toString(),
                 parentFolderId = existing.parentId.toString(),
             )
             var removedIds: Set<UUID> = emptySet()
             updateInventoryState { st, index ->
-                removedIds = st.subtreeFolderIds(folderId)
+                removedIds = preDeleteSubtreeIds + st.subtreeFolderIds(folderId)
                 for (fid in removedIds) {
                     st.items[fid]?.forEach { item ->
                         if (index[item.id] == fid) index.remove(item.id)
@@ -3610,6 +3611,7 @@ internal class ViewerSessionInventoryMutationHandler(
                 ?: throw IllegalStateException("This grid has no Trash folder.")
             val trashedFolderIds = ConcurrentHashMap.newKeySet<UUID>()
             val deferredActiveRefreshes = ConcurrentHashMap.newKeySet<UUID>()
+            var primaryFailure: Throwable? = null
             val result = try {
                 runBulkInventoryTargetsAsync(
                     folderIds = folderIds,
@@ -3664,12 +3666,28 @@ internal class ViewerSessionInventoryMutationHandler(
                         )
                     },
                 )
+            } catch (t: Throwable) {
+                primaryFailure = t
+                throw t
             } finally {
                 for (folderId in deferredActiveRefreshes) {
                     scheduleActiveInventoryFolderRefresh(folderId)
                 }
+                if (trashedFolderIds.isNotEmpty() && !tearingDown && _state.value == ConnectionState.CONNECTED) {
+                    withContext(NonCancellable) {
+                        try {
+                            reconcileCofFolderLinksForRemovedFolders(trashedFolderIds)
+                        } catch (cleanupError: Exception) {
+                            val activeFailure = primaryFailure
+                            if (activeFailure != null) {
+                                activeFailure.addSuppressed(cleanupError)
+                            } else {
+                                throw cleanupError
+                            }
+                        }
+                    }
+                }
             }
-            reconcileCofFolderLinksForRemovedFolders(trashedFolderIds)
             return result
         }
     }
@@ -3950,19 +3968,39 @@ internal class ViewerSessionInventoryMutationHandler(
         with(session) {
             requireConnected()
             val deletedFolderIds = ConcurrentHashMap.newKeySet<UUID>()
-            val result = runBulkInventoryTargetsAsync(
-                folderIds = folderIds,
-                itemIds = itemIds,
-                onProgress = onProgress,
-                folderErrorFallback = "Could not delete folder",
-                itemErrorFallback = "Could not delete item",
-                folderAction = { folderId ->
-                    val removedIds = removeInventoryFolderInternal(folderId, reconcileCofLinks = false)
-                    val _ = deletedFolderIds.addAll(removedIds)
-                },
-                itemAction = { itemId -> removeInventoryItemAsync(itemId) },
-            )
-            reconcileCofFolderLinksForRemovedFolders(deletedFolderIds)
+            var primaryFailure: Throwable? = null
+            val result = try {
+                runBulkInventoryTargetsAsync(
+                    folderIds = folderIds,
+                    itemIds = itemIds,
+                    onProgress = onProgress,
+                    folderErrorFallback = "Could not delete folder",
+                    itemErrorFallback = "Could not delete item",
+                    folderAction = { folderId ->
+                        val removedIds = removeInventoryFolderInternal(folderId, reconcileCofLinks = false)
+                        val _ = deletedFolderIds.addAll(removedIds)
+                    },
+                    itemAction = { itemId -> removeInventoryItemAsync(itemId) },
+                )
+            } catch (t: Throwable) {
+                primaryFailure = t
+                throw t
+            } finally {
+                if (deletedFolderIds.isNotEmpty() && !tearingDown && _state.value == ConnectionState.CONNECTED) {
+                    withContext(NonCancellable) {
+                        try {
+                            reconcileCofFolderLinksForRemovedFolders(deletedFolderIds)
+                        } catch (cleanupError: Exception) {
+                            val activeFailure = primaryFailure
+                            if (activeFailure != null) {
+                                activeFailure.addSuppressed(cleanupError)
+                            } else {
+                                throw cleanupError
+                            }
+                        }
+                    }
+                }
+            }
             return result
         }
     }
@@ -4139,10 +4177,11 @@ internal class ViewerSessionInventoryMutationHandler(
                 throw IllegalArgumentException(msg)
             }
             requireFolderHasNoWornDescendant(existing, wornAction)
+            val prePurgeDescendantIds = _inventory.value.subtreeFolderIds(folderId) - folderId
             inventoryRepository().purgeFolder(folderId.toString())
             var descendantFolderIds: Set<UUID> = emptySet()
             updateInventoryState { st, index ->
-                descendantFolderIds = st.subtreeFolderIds(folderId) - folderId
+                descendantFolderIds = prePurgeDescendantIds + (st.subtreeFolderIds(folderId) - folderId)
                 for (fid in descendantFolderIds) {
                     st.items[fid]?.forEach { item ->
                         if (index[item.id] == fid) index.remove(item.id)

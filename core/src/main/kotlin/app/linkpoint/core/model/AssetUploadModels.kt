@@ -39,6 +39,14 @@ data class AssetUploadQuote(
                 ?: return null
             return max(1, ceil(maxWeight).toInt())
         }
+
+    /**
+     * HTTP `Content-Type` header required for Step 2 upload POST to [uploaderUrl].
+     * Second Life and OpenSim mesh uploads require `application/llsd+xml` carrying the
+     * serialized `asset_resources` map; all other asset types use `application/octet-stream`.
+     */
+    val uploadContentType: String
+        get() = if (assetType == "mesh") "application/llsd+xml" else "application/octet-stream"
 }
 
 /** Result of completing step 2 of `NewFileAgentInventory` after user fee confirmation. */

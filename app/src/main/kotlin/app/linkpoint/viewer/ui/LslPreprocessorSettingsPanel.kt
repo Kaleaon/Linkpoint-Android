@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -56,14 +55,12 @@ internal fun LslPreprocessorSettingsPanel(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->
         if (treeUri != null) {
-            val _ = runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    treeUri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                )
+            val result = host.setLslLocalIncludeFolder(treeUri)
+            folderNotice = if (result.isSuccess) {
+                null
+            } else {
+                context.getString(R.string.settings_lsl_preproc_local_folder_persist_failed)
             }
-            host.updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = treeUri.toString()) }
-            folderNotice = null
         }
     }
 
@@ -135,8 +132,11 @@ internal fun LslPreprocessorSettingsPanel(
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
 
             ThemedSectionTitle(stringResource(R.string.settings_lsl_preproc_local_folder_title))
+            val configuredFolderUri = config.localIncludeFolderUri?.takeIf(String::isNotBlank)
+            val isFolderPermissionRevoked = configuredFolderUri != null &&
+                !host.hasPersistedLslIncludeFolderPermission(configuredFolderUri)
             Text(
-                text = config.localIncludeFolderUri?.takeIf(String::isNotBlank)
+                text = configuredFolderUri
                     ?: stringResource(R.string.settings_lsl_preproc_local_folder_not_set),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurfaceVariant,
@@ -169,10 +169,10 @@ internal fun LslPreprocessorSettingsPanel(
                     )
                 }
 
-                if (!config.localIncludeFolderUri.isNullOrBlank()) {
+                if (configuredFolderUri != null) {
                     ThemedButton(
                         onClick = {
-                            host.updateLslPreprocessorConfig { it.copy(localIncludeFolderUri = null) }
+                            host.clearLslLocalIncludeFolder()
                             folderNotice = null
                         },
                         variant = ThemedButtonVariant.TEXT,
@@ -192,6 +192,14 @@ internal fun LslPreprocessorSettingsPanel(
             folderNotice?.let { notice ->
                 ThemedInlineStatusText(
                     text = notice,
+                    modifier = Modifier.testTag("settings_lsl_preproc_folder_notice"),
+                )
+            }
+
+            if (isFolderPermissionRevoked) {
+                ThemedInlineStatusText(
+                    text = stringResource(R.string.settings_lsl_preproc_local_folder_permission_revoked),
+                    modifier = Modifier.testTag("settings_lsl_preproc_folder_revoked_notice"),
                 )
             }
         }

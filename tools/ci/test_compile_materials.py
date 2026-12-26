@@ -60,6 +60,7 @@ class CompileMaterialsScriptTest(unittest.TestCase):
         root: Path,
         *,
         body: str | None = None,
+        args_log: Path | None = None,
     ) -> Path:
         """Create a stub matc binary with a matching .filament-version stamp."""
         toolchain_dir = root / f"filament-{self.filament_version}"
@@ -68,6 +69,11 @@ class CompileMaterialsScriptTest(unittest.TestCase):
         (toolchain_dir / ".filament-version").parent.mkdir(parents=True, exist_ok=True)
         (toolchain_dir / ".filament-version").write_text(f"{self.filament_version}\n", encoding="utf-8")
 
+        args_log_snippet = (
+            f'printf "%s\\n" "$*" >> "{args_log}"\n'
+            if args_log is not None
+            else ""
+        )
         compile_body = (
             body
             if body is not None
@@ -82,6 +88,7 @@ class CompileMaterialsScriptTest(unittest.TestCase):
             f'    printf "%s\\n" "{self.matc_version}"\n'
             "    exit 0\n"
             "fi\n"
+            f"{args_log_snippet}"
             'output_file=""\n'
             'input_file=""\n'
             'for arg in "$@"; do\n'
@@ -331,7 +338,8 @@ class CompileMaterialsScriptTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             out_dir = root / "out"
-            matc = self._create_stub_matc(root)
+            args_log = root / "matc_args.log"
+            matc = self._create_stub_matc(root, args_log=args_log)
 
             result = self._run_compile(
                 matc=matc,
@@ -343,6 +351,16 @@ class CompileMaterialsScriptTest(unittest.TestCase):
 
             expected_mats = sorted((REPO_ROOT / "materials").glob("*.mat"))
             self.assertGreater(len(expected_mats), 0)
+
+            invocations = [line.strip() for line in args_log.read_text(encoding="utf-8").splitlines() if line.strip()]
+            self.assertEqual(len(invocations), len(expected_mats))
+            for invocation in invocations:
+                flags = invocation.split()
+                self.assertIn("--platform=mobile", flags)
+                self.assertIn("--api=opengl", flags)
+                self.assertIn("--api=vulkan", flags)
+                self.assertNotIn("--optimize-size", flags, "matc must use default speed optimization instead of --optimize-size")
+
             for mat_path in expected_mats:
                 out_file = out_dir / f"{mat_path.stem}.filamat"
                 self.assertTrue(out_file.is_file(), f"Missing expanded output for {mat_path.name}")
@@ -355,6 +373,7 @@ class CompileMaterialsScriptTest(unittest.TestCase):
 
             for low_name in ("prim_lit_low", "prim_lit_mask_low"):
                 low_content = (out_dir / f"{low_name}.filamat").read_text(encoding="utf-8")
+                self.assertIn("quality : low", low_content, f"{low_name} must declare quality : low")
                 self.assertNotIn("name : uLocalProbeWeight", low_content, f"{low_name} must omit local probe uniforms")
                 self.assertNotIn("name : uLocalProbeMap", low_content, f"{low_name} must omit uLocalProbeMap")
                 self.assertNotIn("name : uIblDiffuseSh0", low_content, f"{low_name} must omit uIblDiffuseSh0")
@@ -363,11 +382,14 @@ class CompileMaterialsScriptTest(unittest.TestCase):
 
             for high_name in ("prim_lit", "prim_lit_mask"):
                 high_content = (out_dir / f"{high_name}.filamat").read_text(encoding="utf-8")
+                self.assertNotIn("quality : low", high_content, f"{high_name} must keep default quality")
                 self.assertIn("name : uLocalProbeWeight", high_content, f"{high_name} must keep local probe uniforms")
                 self.assertIn("name : uLocalProbeMap", high_content, f"{high_name} must keep uLocalProbeMap")
 
             terrain_low = (out_dir / "terrain_low.filamat").read_text(encoding="utf-8")
             self.assertIn("name : terrain_low", terrain_low)
+            self.assertIn("quality : low", terrain_low)
+            self.assertIn("name : uComposition, precision : high", terrain_low)
             self.assertNotIn("reflections : screenspace", terrain_low)
 
     def test_conditional_directives_strip_guarded_params_in_includes(self) -> None:

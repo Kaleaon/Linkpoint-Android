@@ -1327,12 +1327,18 @@ class GlesPostBloomPass(
         }
 
         if (runDof) {
-            // Pass 3: Horizontal depth-aware separable DoF bokeh blur (sceneColorTex -> dofFboA)
+            // Pass 3: Horizontal depth-aware separable DoF bokeh blur (sceneColorTex + SSAO + SSR -> dofFboA)
             glBindFramebuffer(GLES20.GL_FRAMEBUFFER, dofFboA)
             glViewport(0, 0, halfW, halfH)
             glActiveTexture(GLES20.GL_TEXTURE0)
             glBindTexture(GLES20.GL_TEXTURE_2D, sceneColorTex)
             glUniform1i(uScene, 0)
+            glActiveTexture(GLES20.GL_TEXTURE5)
+            glBindTexture(GLES20.GL_TEXTURE_2D, if (runSsao) ssaoTexA else sceneColorTex)
+            glUniform1i(uSsao, 5)
+            glActiveTexture(GLES20.GL_TEXTURE6)
+            glBindTexture(GLES20.GL_TEXTURE_2D, if (runSsr) ssrTex else sceneColorTex)
+            glUniform1i(uSsr, 6)
             GLES20.glUniform2f(uTexel, 1.4f / halfW, 0f)
             glUniform1i(uMode, 3)
             drawQuad(program)

@@ -3,7 +3,6 @@ package app.linkpoint.core.script
 import app.linkpoint.core.model.ScriptLanguage
 import java.io.BufferedReader
 import java.io.InputStreamReader
-import java.nio.charset.StandardCharsets
 
 /** Typed parameter descriptor for an LSL or SLua built-in function or event. */
 data class ScriptApiParam(
@@ -142,7 +141,7 @@ object ScriptApiCatalog {
             "Missing bundled script API catalog resource: $RESOURCE_PATH"
         }
 
-        BufferedReader(InputStreamReader(stream, StandardCharsets.UTF_8)).use { reader ->
+        BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
             reader.lineSequence().forEach { rawLine ->
                 val line = rawLine.trim()
                 if (line.isEmpty() || line.startsWith('#')) return@forEach

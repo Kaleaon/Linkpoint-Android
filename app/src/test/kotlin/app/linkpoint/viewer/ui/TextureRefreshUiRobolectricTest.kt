@@ -10,11 +10,16 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ObjectPropertiesInfo
+import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterial
+import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
+import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.refreshEntityTextures
@@ -22,9 +27,13 @@ import app.linkpoint.viewer.refreshSelfAvatarTextures
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.WorldRenderEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -50,6 +59,8 @@ class TextureRefreshUiRobolectricTest {
         registeredEngine?.let { app.host.activeRenderEngineRegistry.unregister(it) }
         registeredEngine = null
         app.host.session.scene.clear()
+        app.host.materials.clear()
+        app.host.legacyMaterials.clear()
         setSessionState(app.host.session, ConnectionState.DISCONNECTED, selfId = null)
     }
 
@@ -265,5 +276,194 @@ class TextureRefreshUiRobolectricTest {
 
         assertEquals(listOf(setOf(selfTex)), recorded)
         val _ = composeRule.onNodeWithTag("avatar_health_status").performScrollTo().assertTextContains("Refreshed 1 texture")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedCachedGltfMaterial(app: TestLinkpointApp, id: UUID, material: GltfMaterial) {
+        val cacheField = app.host.materials.javaClass.getDeclaredField("cache")
+        cacheField.isAccessible = true
+        val capabilityCache = cacheField.get(app.host.materials)!!
+        val mapField = capabilityCache.javaClass.getDeclaredField("cache")
+        mapField.isAccessible = true
+        val map = mapField.get(capabilityCache) as MutableMap<UUID, Any>
+        map[id] = CompletableDeferred(Result.success(material))
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedFailedGltfMaterial(app: TestLinkpointApp, id: UUID, error: Throwable) {
+        val cacheField = app.host.materials.javaClass.getDeclaredField("cache")
+        cacheField.isAccessible = true
+        val capabilityCache = cacheField.get(app.host.materials)!!
+        val failuresField = capabilityCache.javaClass.getDeclaredField("failures")
+        failuresField.isAccessible = true
+        val failures = failuresField.get(capabilityCache)!!
+        val recordMethod = failures.javaClass.getDeclaredMethod("record", Any::class.java, Throwable::class.java)
+        recordMethod.isAccessible = true
+        val _ = recordMethod.invoke(failures, id, error)
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun seedLegacyMaterialSlot(app: TestLinkpointApp, id: UUID, material: LegacyMaterial?) {
+        val lruField = app.host.legacyMaterials.javaClass.getDeclaredField("lru")
+        lruField.isAccessible = true
+        val lru = lruField.get(app.host.legacyMaterials) as MutableMap<UUID, Any>
+        val slotClass = Class.forName("app.linkpoint.core.scene.LegacyMaterialFetcher\$CacheSlot")
+        val ctor = slotClass.getDeclaredConstructor(LegacyMaterial::class.java)
+        ctor.isAccessible = true
+        lru[id] = ctor.newInstance(material)
+    }
+
+    @Test
+    fun refreshEntityTexturesEvictsPurePbrObjectOverridesAndMaterialAssets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val pbrMatId = UUID.fromString("dddddddd-1111-4111-8111-111111111111")
+        val overrideTex = UUID.fromString("dddddddd-2222-4222-8222-222222222221")
+        val baseTex = UUID.fromString("dddddddd-2222-4222-8222-222222222222")
+        val specTex = UUID.fromString("dddddddd-2222-4222-8222-222222222223")
+
+        val purePbrObj = SimObject(
+            localId = 500L,
+            fullId = UUID.randomUUID(),
+            textures = TextureEntry(default = face(FaceAppearance.NULL_ID), faces = emptyMap()),
+            materialIds = listOf(pbrMatId),
+        )
+        app.host.session.scene.putForTest(purePbrObj)
+        app.host.session.scene.setLocalFaceOverride(
+            localId = 500L,
+            faceIndex = 0,
+            override = MaterialOverride(textures = listOf(overrideTex)),
+        )
+        seedCachedGltfMaterial(
+            app = app,
+            id = pbrMatId,
+            material = GltfMaterial(
+                textures = mapOf(TextureSlot.BASE_COLOR to baseTex),
+                specularTextureId = specTex,
+            ),
+        )
+        setSessionState(app.host.session, ConnectionState.CONNECTED, selfId = selfId)
+        val recorded = registerEvictionRecorderEngine(app)
+
+        val count = app.host.refreshEntityTextures(purePbrObj)
+        assertEquals(3, count)
+        assertEquals(listOf(setOf(overrideTex, baseTex, specTex)), recorded)
+        assertNull("Referenced glTF material must be evicted from MaterialFetcher", app.host.materials.peek(pbrMatId))
+    }
+
+    @Test
+    fun refreshSelfAvatarTexturesResolvesPbrOnlyBakesOnMeshOverrides() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val bakedHeadTex = UUID.fromString("eeeeeeee-1111-4111-8111-111111111111")
+        val bomHeadSentinel = AvatarTextureSlots.BOM_UUID_TO_SLOT.entries
+            .first { it.value == AvatarTextureSlots.HEAD_BAKED }
+            .key
+
+        val selfAvatar = SimObject(
+            localId = 1L,
+            fullId = selfId,
+            pcode = PCode.AVATAR,
+            textures = TextureEntry(
+                default = face(FaceAppearance.NULL_ID),
+                faces = mapOf(AvatarTextureSlots.HEAD_BAKED to face(bakedHeadTex)),
+            ),
+        )
+        val pbrMeshHead = SimObject(
+            localId = 2L,
+            fullId = UUID.randomUUID(),
+            parentId = 1L,
+            attachmentPoint = 2,
+            textures = TextureEntry(default = face(FaceAppearance.NULL_ID), faces = emptyMap()),
+        )
+        app.host.session.scene.putForTest(selfAvatar)
+        app.host.session.scene.putForTest(pbrMeshHead)
+        app.host.session.scene.setLocalFaceOverride(
+            localId = 2L,
+            faceIndex = 0,
+            override = MaterialOverride(textures = listOf(bomHeadSentinel)),
+        )
+        setSessionState(app.host.session, ConnectionState.CONNECTED, selfId = selfId)
+        val recorded = registerEvictionRecorderEngine(app)
+
+        val count = app.host.refreshSelfAvatarTextures()
+        assertEquals(1, count)
+        assertEquals(listOf(setOf(bakedHeadTex)), recorded)
+    }
+
+    @Test
+    fun refreshEntityTexturesEvictsLegacyMaterialMapsAndFailedMaterialLookups() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val legacyMatId = UUID.fromString("ffffffff-1111-4111-8111-111111111111")
+        val failedGltfMatId = UUID.fromString("ffffffff-2222-4222-8222-222222222222")
+        val failedLegacyMatId = UUID.fromString("ffffffff-3333-4333-8333-333333333333")
+        val normTex = UUID.fromString("ffffffff-4444-4444-8444-444444444441")
+        val specTex = UUID.fromString("ffffffff-4444-4444-8444-444444444442")
+
+        val legacyObj = SimObject(
+            localId = 600L,
+            fullId = UUID.randomUUID(),
+            textures = TextureEntry(
+                default = face(FaceAppearance.NULL_ID).copy(materialId = legacyMatId),
+                faces = emptyMap(),
+            ),
+        )
+        val failedMaterialsObj = SimObject(
+            localId = 601L,
+            fullId = UUID.randomUUID(),
+            textures = TextureEntry(
+                default = face(FaceAppearance.NULL_ID).copy(materialId = failedLegacyMatId),
+                faces = emptyMap(),
+            ),
+            materialIds = listOf(failedGltfMatId),
+        )
+        app.host.session.scene.putForTest(legacyObj)
+        app.host.session.scene.putForTest(failedMaterialsObj)
+        seedLegacyMaterialSlot(app, legacyMatId, LegacyMaterial(normMap = normTex, specMap = specTex))
+        seedLegacyMaterialSlot(app, failedLegacyMatId, null)
+        seedFailedGltfMaterial(app, failedGltfMatId, java.io.IOException("simulated 503"))
+        setSessionState(app.host.session, ConnectionState.CONNECTED, selfId = selfId)
+        val recorded = registerEvictionRecorderEngine(app)
+
+        // Legacy material object evicts normMap + specMap + LegacyMaterialFetcher cache entry.
+        val legacyCount = app.host.refreshEntityTextures(legacyObj)
+        assertEquals(2, legacyCount)
+        assertEquals(listOf(setOf(normTex, specTex)), recorded)
+        assertNull(app.host.legacyMaterials.peek(legacyMatId))
+
+        // Object with only failed/negative-cached materials returns > 0 and clears both failure caches.
+        assertNotNull(app.host.materials.failure(failedGltfMatId))
+        val failedCount = app.host.refreshEntityTextures(failedMaterialsObj)
+        assertTrue("Refreshing failed material entries must return a positive count", failedCount > 0)
+        assertNull(app.host.materials.failure(failedGltfMatId))
+        assertEquals(0, app.host.legacyMaterials.cachedCount)
+    }
+
+    @Test
+    fun refreshEntityTexturesKeepsLocalPreviewTexturesAndMaterialsIntact() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val selfId = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val localTexEntry = app.host.session.localTextures.register(
+            displayName = "preview-tex.png",
+            width = 4,
+            height = 4,
+            rgbaBottomUp = ByteArray(4 * 4 * 4) { 0xFF.toByte() },
+            hasAlpha = false,
+        ).first
+
+        val localOnlyObj = SimObject(
+            localId = 700L,
+            fullId = UUID.randomUUID(),
+            textures = TextureEntry(default = face(localTexEntry.id), faces = emptyMap()),
+            materialIds = listOf(localTexEntry.id),
+        )
+        app.host.session.scene.putForTest(localOnlyObj)
+        setSessionState(app.host.session, ConnectionState.CONNECTED, selfId = selfId)
+        val recorded = registerEvictionRecorderEngine(app)
+
+        assertEquals(0, app.host.refreshEntityTextures(localOnlyObj))
+        assertTrue(recorded.isEmpty())
+        assertNotNull(app.host.session.localTextures.get(localTexEntry.id))
     }
 }

@@ -374,6 +374,7 @@ internal fun OfflineDressingRoomSheet(
                         .heightIn(max = bounds.maxHeight)
                         .semantics { isTraversalGroup = true }
                         .pointerInput(Unit) {
+                            // ui-audio-quiet: consumes interior sheet taps so backdrop scrim does not dismiss
                             detectTapGestures {}
                         }
                         .testTag("offline_dressing_room_sheet"),

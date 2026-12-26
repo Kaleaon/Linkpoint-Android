@@ -101,6 +101,10 @@ internal fun BuildStudioPbrSection(
     host: ViewerHost? = null,
     offlineBaseMaterialLookup: (suspend (UUID) -> GltfMaterial?)? = null,
     onOpenAssetPicker: (assetType: Int, title: String, onPicked: (UUID, String) -> Unit) -> Unit = { _, _, _ -> },
+    onRecordPbrMaterialEdit: (
+        prevPbr: BuildPbrMaterialSnapshot,
+        nextPbr: BuildPbrMaterialSnapshot,
+    ) -> Unit = { _, _ -> },
     onStatus: (String, Boolean) -> Unit,
     onSceneVersionRefresh: () -> Unit,
     colorSampler: BuildStudioColorSamplerState? = null,
@@ -254,6 +258,11 @@ internal fun BuildStudioPbrSection(
         }
         val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
         val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount).asString(pbrContext)
+        val prevPbrSnap = BuildPbrMaterialSnapshot.from(
+            obj = liveObject,
+            faceOverrides = backend.scene.overridesFor(liveObject.localId),
+            baseMaterialLookup = { id -> host?.materials?.peek(id) },
+        )
         scope.launch {
             pbrCommitInFlight = true
             try {
@@ -278,6 +287,20 @@ internal fun BuildStudioPbrSection(
                 if (flushed) {
                     appliedBaseMaterialOverride = parsed
                     host?.materials?.request(parsed)
+                    val nextBaseIds = prevPbrSnap.baseMaterialIds.toMutableMap()
+                    val nextOverrides = prevPbrSnap.overrides.toMutableMap()
+                    for (face in targetFaces) {
+                        if (parsed == Llsd.NIL_UUID) {
+                            val _ = nextBaseIds.remove(face)
+                        } else {
+                            nextBaseIds[face] = parsed
+                        }
+                        val _ = nextOverrides.remove(face)
+                    }
+                    onRecordPbrMaterialEdit(
+                        prevPbrSnap,
+                        BuildPbrMaterialSnapshot(baseMaterialIds = nextBaseIds, overrides = nextOverrides),
+                    )
                     onSceneVersionRefresh()
                     onStatus(pbrContext.getString(R.string.world_build_studio_status_applied_base_material, targetLabel), false)
                 } else if (!errorReported) {
@@ -306,6 +329,11 @@ internal fun BuildStudioPbrSection(
                 }
                 val targetFaces = BuildStudioTextureLogic.resolveTargetFaces(faceIdx, faceCount)
                 val targetLabel = BuildStudioTextureLogic.formatTargetFaceLabel(faceIdx, faceCount).asString(pbrContext)
+                val prevPbrSnap = BuildPbrMaterialSnapshot.from(
+                    obj = liveObject,
+                    faceOverrides = backend.scene.overridesFor(liveObject.localId),
+                    baseMaterialLookup = { id -> host?.materials?.peek(id) },
+                )
                 val previousState = editorState
                 editorState = plan.nextState
                 scope.launch {
@@ -337,6 +365,14 @@ internal fun BuildStudioPbrSection(
                                 succeeded = succeeded,
                             )
                         if (succeeded) {
+                            val nextOverrides = prevPbrSnap.overrides.toMutableMap()
+                            for (face in targetFaces) {
+                                nextOverrides[face] = plan.document
+                            }
+                            onRecordPbrMaterialEdit(
+                                prevPbrSnap,
+                                prevPbrSnap.copy(overrides = nextOverrides),
+                            )
                             onSceneVersionRefresh()
                             onStatus(pbrContext.getString(R.string.world_build_studio_status_committed_pbr_override, targetLabel), false)
                         } else if (!errorReported) {

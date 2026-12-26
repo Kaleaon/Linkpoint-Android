@@ -18,6 +18,9 @@ import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
 import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.VisualParams
 import app.linkpoint.core.tools.ActiveGesture
@@ -2276,6 +2279,484 @@ class TryOnAndOutfitStateHardeningTest {
                         .toMap()
                     assertEquals(mapOf(skullItemId to (2 or Messages.ATTACHMENT_ADD_FLAG)), secondRezzed)
                     assertEquals(2, session.wornAttachmentTracker.fallbackPointId(skullItemId))
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun tryOnSnapshotAndRevertIgnoreTemporaryOnRezAttachments() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val attachmentsFolderId = UUID.randomUUID()
+        val hairId = UUID.randomUUID()
+        val hairItem = InventoryItem(
+            id = hairId,
+            parentId = attachmentsFolderId,
+            name = "Baseline Hair",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+        val cofHairLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = "Baseline Hair",
+            description = "",
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            assetId = hairId,
+        )
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(attachmentsFolderId, rootId, "Objects", 6, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                cofId to listOf(cofHairLink),
+                                attachmentsFolderId to listOf(hairItem),
+                            ),
+                            loaded = setOf(rootId, cofId, attachmentsFolderId),
+                        ),
+                    )
+
+                    val selfLocalId = 100L
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 101L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 2,
+                            attachItemId = hairId,
+                        ),
+                    )
+                    val baselineTempPropId = UUID.randomUUID()
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 102L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = baselineTempPropId,
+                            updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                        ),
+                    )
+
+                    val snapshot = session.captureTryOnSnapshot()
+                    assertEquals(setOf(hairId), snapshot.attachmentsByItemId.keys)
+
+                    // Simulate the baseline temporary prop expiring and a new temporary HUD attaching during try-on.
+                    assertTrue(session.scene.removeObjectLocal(102L))
+                    val newTempHudFullId = UUID.randomUUID()
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 103L,
+                            fullId = newTempHudFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = AttachmentPoint.HUD_CENTER,
+                            attachItemId = null,
+                            updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                        ),
+                    )
+
+                    val packetsBeforeRevert = sim.packets.size
+                    val result = session.revertToTryOnSnapshotResult(snapshot)
+                    assertTrue("Temporary attachments must not cause partial revert or failure, got $result", result.isFullRevert)
+                    assertTrue("Expired temporary prop must not become unresolved, got ${result.unresolvedItems}", result.unresolvedItems.isEmpty())
+                    assertEquals(0, result.detachedAttachmentCount)
+                    assertEquals(0, result.restoredAttachmentCount)
+
+                    val revertPackets = sim.packets.drop(packetsBeforeRevert)
+                    assertTrue(
+                        "Revert must not detach temporary HUDs",
+                        revertPackets.none { it.first == Msg.DetachAttachmentIntoInv || it.first == Msg.ObjectDetach },
+                    )
+                    val cofTargetIds = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                    assertEquals(setOf(hairId), cofTargetIds)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotReconcilesMovedAttachmentPointBeforeKillObjectAndPreservesCofLink() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val attachmentsFolderId = UUID.randomUUID()
+        val hairId = UUID.randomUUID()
+        val hairItem = InventoryItem(
+            id = hairId,
+            parentId = attachmentsFolderId,
+            name = "Baseline Hair",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+        val cofHairLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = "Baseline Hair",
+            description = "",
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            assetId = hairId,
+        )
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(attachmentsFolderId, rootId, "Objects", 6, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                cofId to listOf(cofHairLink),
+                                attachmentsFolderId to listOf(hairItem),
+                            ),
+                            loaded = setOf(rootId, cofId, attachmentsFolderId),
+                        ),
+                    )
+
+                    val selfLocalId = 100L
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                    // Baseline: worn on Skull (2).
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 101L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 2,
+                            attachItemId = hairId,
+                        ),
+                    )
+                    val snapshot = session.captureTryOnSnapshot()
+                    assertEquals(2, snapshot.attachmentsByItemId[hairId]?.pointId)
+
+                    // During try-on: same item moved to Right Hand (6) and still live in scene (no KillObject yet).
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 101L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = hairId,
+                        ),
+                    )
+
+                    val result = session.revertToTryOnSnapshotResult(snapshot)
+                    assertTrue("Expected full revert for moved attachment point, got $result", result.isFullRevert)
+                    assertEquals(1, result.restoredAttachmentCount)
+                    assertEquals(0, result.detachedAttachmentCount)
+
+                    val detachPacket = sim.awaitPacket(Msg.DetachAttachmentIntoInv)
+                    assertNotNull("Moved attachment must be detached before re-rezzing on baseline point", detachPacket)
+                    val rezPacket = sim.awaitPacket(Msg.RezMultipleAttachmentsFromInv)
+                    val rezzed = decodeRezMultipleAttachmentsFromInv(rezPacket).items.toMap()
+                    assertEquals(
+                        "Moved attachment must re-rez on baseline Skull point (2) with ATTACHMENT_ADD_FLAG even before KillObject",
+                        mapOf(hairId to (2 or Messages.ATTACHMENT_ADD_FLAG)),
+                        rezzed,
+                    )
+                    assertEquals(2, session.wornAttachmentTracker.fallbackPointId(hairId))
+                    val cofTargetIds = session.inventory.value.items[cofId].orEmpty().mapNotNull { it.assetId }.toSet()
+                    assertEquals("COF link must remain intact for moved attachment", setOf(hairId), cofTargetIds)
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotIgnoresUnknownZeroPointIdFallback() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val attachmentsFolderId = UUID.randomUUID()
+        val hairId = UUID.randomUUID()
+        val hairItem = InventoryItem(
+            id = hairId,
+            parentId = attachmentsFolderId,
+            name = "Baseline Hair",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+        val cofHairLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = "Baseline Hair",
+            description = "",
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            assetId = hairId,
+        )
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(attachmentsFolderId, rootId, "Objects", 6, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                cofId to listOf(cofHairLink),
+                                attachmentsFolderId to listOf(hairItem),
+                            ),
+                            loaded = setOf(rootId, cofId, attachmentsFolderId),
+                        ),
+                    )
+
+                    // Baseline has known point 2, but current scene is unloaded so current pointId == 0 (COF-only).
+                    val baselineKnown = TryOnOutfitSnapshot(
+                        capturedAtMs = 1_000L,
+                        baseOutfitFolderId = null,
+                        cofTargetIds = setOf(hairId),
+                        wearableOrderDescriptions = emptyMap(),
+                        wearablesBySlot = emptyMap(),
+                        attachmentsByItemId = mapOf(
+                            hairId to TryOnAttachmentRecord(
+                                itemId = hairId,
+                                name = "Baseline Hair",
+                                pointId = 2,
+                                pointLabel = "Skull",
+                            ),
+                        ),
+                    )
+
+                    val packetsBefore = sim.packets.size
+                    val result = session.revertToTryOnSnapshotResult(baselineKnown)
+                    assertTrue(result.isFullRevert)
+                    assertEquals(0, result.restoredAttachmentCount)
+                    assertEquals(0, result.detachedAttachmentCount)
+                    val sent = sim.packets.drop(packetsBefore)
+                    assertTrue(
+                        "Unknown pointId == 0 must not trigger detach or re-rez",
+                        sent.none { it.first == Msg.DetachAttachmentIntoInv || it.first == Msg.RezMultipleAttachmentsFromInv },
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun revertToTryOnSnapshotLeavesMovedAttachmentWornWhenRlvaBlocksAttachOrDetach() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val attachmentsFolderId = UUID.randomUUID()
+        val hairId = UUID.randomUUID()
+        val hairItem = InventoryItem(
+            id = hairId,
+            parentId = attachmentsFolderId,
+            name = "Baseline Hair",
+            description = "",
+            assetType = 6,
+            invType = 6,
+            flags = 0,
+            assetId = UUID.randomUUID(),
+        )
+        val cofHairLink = InventoryItem(
+            id = UUID.randomUUID(),
+            parentId = cofId,
+            name = "Baseline Hair",
+            description = "",
+            assetType = ViewerSession.AT_LINK,
+            invType = 6,
+            assetId = hairId,
+        )
+
+        val okHttp = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(200, Llsd.toXml(emptyMap<String, Any>()).toByteArray())
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        FakeSim().use { sim ->
+            withSessionScope { scope ->
+                val session = createTestViewerSession(okHttp, scope)
+                try {
+                    session.connect(
+                        buildLogin(
+                            sim = sim,
+                            rootId = rootId,
+                            cofId = cofId,
+                            extraFolders = listOf(InventoryFolder(attachmentsFolderId, rootId, "Objects", 6, 1)),
+                        ),
+                    )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
+
+                    setInventory(
+                        session,
+                        session.inventory.value.copy(
+                            items = mapOf(
+                                cofId to listOf(cofHairLink),
+                                attachmentsFolderId to listOf(hairItem),
+                            ),
+                            loaded = setOf(rootId, cofId, attachmentsFolderId),
+                        ),
+                    )
+
+                    val selfLocalId = 100L
+                    session.scene.putForTest(SimObject(localId = selfLocalId, fullId = sim.agent, pcode = PCode.AVATAR))
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 101L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 2,
+                            attachItemId = hairId,
+                        ),
+                    )
+                    val snapshot = session.captureTryOnSnapshot()
+
+                    // Move to Right Hand (6).
+                    session.scene.putForTest(
+                        SimObject(
+                            localId = 101L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = hairId,
+                        ),
+                    )
+
+                    // 1. Block attaching back to baseline Skull (2) -> must NOT detach from Right Hand (6).
+                    val lockObjectId = UUID.randomUUID()
+                    session.rlva.enabled = true
+                    val _ = session.rlva.processCommand(lockObjectId, "Lock", "@addattach:skull=n")
+
+                    val packetsBeforeAttachBlocked = sim.packets.size
+                    val attachBlockedRes = session.revertToTryOnSnapshotResult(snapshot)
+                    assertTrue(attachBlockedRes.isPartialRevert)
+                    assertEquals(0, attachBlockedRes.restoredAttachmentCount)
+                    assertEquals(0, attachBlockedRes.detachedAttachmentCount)
+                    assertEquals(1, attachBlockedRes.blockedSlots.size)
+                    assertEquals(2, attachBlockedRes.blockedSlots.single().pointId)
+                    val sentOnAttachBlock = sim.packets.drop(packetsBeforeAttachBlocked)
+                    assertTrue(
+                        "Must not detach moved attachment when baseline attach is RLVa-blocked",
+                        sentOnAttachBlock.none { it.first == Msg.DetachAttachmentIntoInv || it.first == Msg.RezMultipleAttachmentsFromInv },
+                    )
+
+                    // 2. Clear attach lock, block detaching from Right Hand (6) -> must NOT detach or re-rez.
+                    val _ = session.rlva.processCommand(lockObjectId, "Lock", "@clear")
+                    val _ = session.rlva.processCommand(lockObjectId, "Lock", "@remattach:right hand=n")
+
+                    val packetsBeforeDetachBlocked = sim.packets.size
+                    val detachBlockedRes = session.revertToTryOnSnapshotResult(snapshot)
+                    assertTrue(detachBlockedRes.isPartialRevert)
+                    assertEquals(0, detachBlockedRes.restoredAttachmentCount)
+                    assertEquals(0, detachBlockedRes.detachedAttachmentCount)
+                    assertEquals(1, detachBlockedRes.blockedSlots.size)
+                    assertEquals(6, detachBlockedRes.blockedSlots.single().pointId)
+                    val sentOnDetachBlock = sim.packets.drop(packetsBeforeDetachBlocked)
+                    assertTrue(
+                        "Must not detach or re-rez moved attachment when current point detach is RLVa-blocked",
+                        sentOnDetachBlock.none { it.first == Msg.DetachAttachmentIntoInv || it.first == Msg.RezMultipleAttachmentsFromInv },
+                    )
                 } finally {
                     session.logout()
                 }

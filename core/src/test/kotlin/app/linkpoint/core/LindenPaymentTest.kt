@@ -1,6 +1,7 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.llsd.Llsd
+import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
@@ -722,10 +723,19 @@ class LindenPaymentTest {
             assertNull("Mesh quote must not hardcode expected_upload_cost = 10", quoteReqMap["expected_upload_cost"])
 
             // 2. Confirmed upload commits directly to the quoted uploaderUrl without re-quoting
+            //    and sends LLSD XML asset_resources with application/llsd+xml
+            assertEquals("application/llsd+xml", quote.uploadContentType)
             val uploaded = s.uploadMeshModel(name = "Sculpted Chair", llMeshBytes = meshBytes, quote = quote)
             assertEquals(expectedAssetId, uploaded.assetId)
             assertEquals(1, http.requests.count { it.first == "https://sim.test/cap/upload" })
             assertEquals(1, http.requests.count { it.first == "https://sim.test/cap/uploader/once" })
+            val step2Body = http.requests.last { it.first == "https://sim.test/cap/uploader/once" }.second
+            val step2Map = Llsd.parseXml(step2Body.toByteArray(Charsets.UTF_8)).asLlsdMap()
+            assertNotNull("Step 2 mesh upload body must parse as LLSD XML map", step2Map)
+            assertEquals("MUT_Unspecified", step2Map!!["metric"])
+            assertNotNull(step2Map["mesh_list"].asLlsdList())
+            assertNotNull(step2Map["texture_list"].asLlsdList())
+            assertNotNull(step2Map["instance_list"].asLlsdList())
 
             // 3. Free OpenSimulator grid returning upload_price = 0 preserves 0 instead of falling back to 10
             nextQuotePrice = 0

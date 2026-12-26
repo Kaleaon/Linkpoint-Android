@@ -44,6 +44,8 @@ internal class AttachmentStateReconciler(
         val pendingAppearanceFullIds: MutableSet<UUID> = LinkedHashSet(),
         val attachedDuringTransition: MutableSet<UUID> = LinkedHashSet(),
         val detachedDuringTransition: MutableSet<UUID> = LinkedHashSet(),
+        val simulatorDetachedDuringTransition: MutableSet<UUID> = LinkedHashSet(),
+        val detachedObjectIdsByItemId: MutableMap<UUID, MutableSet<UUID>> = LinkedHashMap(),
         var appearanceAttachmentsReceived: Boolean = false,
     )
 
@@ -56,6 +58,7 @@ internal class AttachmentStateReconciler(
         val completed: Boolean = false,
         val prunedItemIds: Set<UUID> = emptySet(),
         val rlvaReleaseIds: Set<UUID> = emptySet(),
+        val cofRemovalItemIds: Set<UUID> = emptySet(),
     )
 
     private val attachedItemIds = ConcurrentHashMap.newKeySet<UUID>()
@@ -71,6 +74,7 @@ internal class AttachmentStateReconciler(
 
     private val pendingWorldAttaches = CopyOnWriteArrayList<PendingWorldAttach>()
     private val pendingOptimisticCofAdds = ConcurrentHashMap.newKeySet<UUID>()
+    private val pendingDeferredCofRemovalItemIds = ConcurrentHashMap.newKeySet<UUID>()
     private val recentOptimisticCofRemovals = ConcurrentHashMap<UUID, Long>()
     private val recentOptimisticDetaches = ConcurrentHashMap<UUID, Long>()
 
@@ -116,6 +120,13 @@ internal class AttachmentStateReconciler(
         scene: SceneStore,
         selfId: UUID?,
     ): String? = tracker.resolvePointName(itemId, scene, selfId)
+
+    /** Classify the attachment slot for [itemId] via live scene or fallback tracker (`BODY`, `HUD`, or `UNKNOWN`). */
+    fun classifySlot(
+        itemId: UUID,
+        scene: SceneStore,
+        selfId: UUID?,
+    ): AttachmentSlotKind = tracker.classifySlot(itemId, scene, selfId)
 
     /**
      * Resolve a known attachment point (`1..55`) for any of [itemIds] from live scene objects
@@ -179,6 +190,7 @@ internal class AttachmentStateReconciler(
             if (id == Messages.NULL_UUID) continue
             recentOptimisticCofRemovals.remove(id)
             recentOptimisticDetaches.remove(id)
+            pendingDeferredCofRemovalItemIds.remove(id)
             attachedItemIds.add(id)
             if (basePt > 0) {
                 pendingUnknownPointItemIds.remove(id)
@@ -194,6 +206,8 @@ internal class AttachmentStateReconciler(
                     if (id != Messages.NULL_UUID) {
                         transition.attachedDuringTransition.add(id)
                         transition.detachedDuringTransition.remove(id)
+                        transition.simulatorDetachedDuringTransition.remove(id)
+                        transition.detachedObjectIdsByItemId.remove(id)
                     }
                 }
             }
@@ -217,9 +231,24 @@ internal class AttachmentStateReconciler(
         selfId: UUID?,
         targetIdOf: (T) -> UUID,
         resolveTargetId: (UUID) -> UUID = { it },
+        forceRezTargetIds: Set<UUID> = emptySet(),
     ): BatchAttachPlan<T> {
         if (candidates.isEmpty()) {
             return BatchAttachPlan(itemsToRez = emptyList(), alreadyWornItems = emptyList())
+        }
+        val forcedTargetIds = if (forceRezTargetIds.isEmpty()) {
+            emptySet()
+        } else {
+            HashSet<UUID>(forceRezTargetIds.size * 2).apply {
+                for (id in forceRezTargetIds) {
+                    if (id == Messages.NULL_UUID) continue
+                    this += id
+                    val resolved = resolveTargetId(id)
+                    if (resolved != Messages.NULL_UUID) {
+                        this += resolved
+                    }
+                }
+            }
         }
         val wornTargetIds = HashSet<UUID>()
         for (attachedId in attachedItemIds) {
@@ -249,7 +278,7 @@ internal class AttachmentStateReconciler(
         for (candidate in candidates) {
             val targetId = targetIdOf(candidate)
             if (targetId == Messages.NULL_UUID) continue
-            if (targetId in wornTargetIds) {
+            if (targetId in wornTargetIds && targetId !in forcedTargetIds) {
                 if (seenWornTargets.add(targetId)) {
                     alreadyWornItems += candidate
                 }
@@ -280,6 +309,7 @@ internal class AttachmentStateReconciler(
             if (id == Messages.NULL_UUID) continue
             recentOptimisticCofRemovals.remove(id)
             recentOptimisticDetaches.remove(id)
+            pendingDeferredCofRemovalItemIds.remove(id)
             attachedItemIds.add(id)
             val targetId = resolveTargetId(id).takeUnless { it == Messages.NULL_UUID } ?: id
             val hasKnownPoint = hasKnownAttachmentPoint(id, scene, selfId) ||
@@ -297,6 +327,8 @@ internal class AttachmentStateReconciler(
                     if (id != Messages.NULL_UUID) {
                         transition.attachedDuringTransition.add(id)
                         transition.detachedDuringTransition.remove(id)
+                        transition.simulatorDetachedDuringTransition.remove(id)
+                        transition.detachedObjectIdsByItemId.remove(id)
                     }
                 }
             }
@@ -439,6 +471,7 @@ internal class AttachmentStateReconciler(
         val changed = attachedItemIds.add(attachItemId)
         val basePt = attachmentPoint and ATTACHMENT_POINT_MASK
         val expanded = expandIds(setOf(attachItemId))
+        pendingDeferredCofRemovalItemIds.removeAll(expanded)
         var pendingChanged = false
         if (basePt > 0) {
             pendingChanged = pendingUnknownPointItemIds.removeAll(expanded)
@@ -449,6 +482,10 @@ internal class AttachmentStateReconciler(
             if (transition != null) {
                 transition.confirmedItemIds.addAll(expanded)
                 transition.detachedDuringTransition.removeAll(expanded)
+                transition.simulatorDetachedDuringTransition.removeAll(expanded)
+                for (id in expanded) {
+                    transition.detachedObjectIdsByItemId.remove(id)
+                }
                 if (fullId != null) {
                     transition.confirmedFullIds.add(fullId)
                     transition.pendingAppearanceFullIds.remove(fullId)
@@ -474,6 +511,8 @@ internal class AttachmentStateReconciler(
         synchronized(transitionLock) {
             val transition = activeTransition
             if (transition != null) {
+                transition.confirmedItemIds.removeAll(idsToClear)
+                transition.confirmedFullIds.removeAll(idsToClear)
                 transition.attachedDuringTransition.removeAll(idsToClear)
                 transition.detachedDuringTransition.addAll(idsToClear)
                 transition.pendingAppearanceFullIds.removeAll(idsToClear)
@@ -483,6 +522,48 @@ internal class AttachmentStateReconciler(
             syncWornAttachmentIds()
         } else if (pendingChanged) {
             syncPendingUnknownPointIds()
+        }
+    }
+
+    /**
+     * Defer a non-temporary simulator [SceneStore.AttachmentLifecycleEvent.Detached] event that arrived
+     * while a region-transition reconciliation window is active.
+     *
+     * Preserves worn tracking, RLVa locks, and COF links until [finalizeTransition] confirms whether the
+     * item stayed detached or was re-confirmed by `AvatarAppearance` or a live scene object.
+     *
+     * @return `true` if an active transition recorded the detach, or `false` if no transition is active.
+     */
+    fun recordTransitionSimulatorDetached(
+        idsToClear: Set<UUID>,
+        fullId: UUID?,
+        descendantFullIds: Set<UUID>,
+    ): Boolean {
+        if (idsToClear.isEmpty()) return false
+        val objectIds = LinkedHashSet<UUID>()
+        fullId?.takeUnless { it == Messages.NULL_UUID }?.let { objectIds.add(it) }
+        for (descendantId in descendantFullIds) {
+            if (descendantId != Messages.NULL_UUID) {
+                objectIds.add(descendantId)
+            }
+        }
+        return synchronized(transitionLock) {
+            val transition = activeTransition ?: return false
+            transition.confirmedItemIds.removeAll(idsToClear)
+            transition.confirmedFullIds.removeAll(idsToClear)
+            transition.confirmedFullIds.removeAll(objectIds)
+            transition.attachedDuringTransition.removeAll(idsToClear)
+            transition.pendingAppearanceFullIds.removeAll(idsToClear)
+            transition.pendingAppearanceFullIds.removeAll(objectIds)
+            transition.detachedDuringTransition.addAll(idsToClear)
+            transition.simulatorDetachedDuringTransition.addAll(idsToClear)
+            if (objectIds.isNotEmpty()) {
+                for (id in idsToClear) {
+                    val bucket = transition.detachedObjectIdsByItemId.getOrPut(id) { LinkedHashSet() }
+                    bucket.addAll(objectIds)
+                }
+            }
+            true
         }
     }
 
@@ -567,6 +648,49 @@ internal class AttachmentStateReconciler(
     }
 
     /**
+     * Abort an active region transition matching [epoch] (for example when region entry times out,
+     * is cancelled, or returns early before handoff completes) without pruning prior worn items.
+     *
+     * @return `true` if a matching active transition was cleared, or `false` otherwise.
+     */
+    fun abortRegionTransition(epoch: Long): Boolean = synchronized(transitionLock) {
+        val transition = activeTransition ?: return false
+        if (transition.epoch != epoch) return false
+        activeTransition = null
+        _regionTransitionActive.value = false
+        true
+    }
+
+    /**
+     * Queue COF link removals that could not be executed immediately because session lifecycle
+     * guards blocked COF mutation or the Current Outfit Folder was not yet known.
+     */
+    fun enqueueDeferredCofRemovals(itemIds: Collection<UUID>) {
+        for (id in itemIds) {
+            if (id != Messages.NULL_UUID) {
+                pendingDeferredCofRemovalItemIds.add(id)
+            }
+        }
+    }
+
+    /** Whether any deferred COF link removals are currently queued for flushing. */
+    fun hasPendingDeferredCofRemovals(): Boolean = pendingDeferredCofRemovalItemIds.isNotEmpty()
+
+    /** Drain and return all currently queued deferred COF removal item IDs. */
+    fun drainDeferredCofRemovals(): Set<UUID> {
+        if (pendingDeferredCofRemovalItemIds.isEmpty()) return emptySet()
+        val drained = LinkedHashSet<UUID>()
+        val iterator = pendingDeferredCofRemovalItemIds.iterator()
+        while (iterator.hasNext()) {
+            val id = iterator.next()
+            if (pendingDeferredCofRemovalItemIds.remove(id)) {
+                drained.add(id)
+            }
+        }
+        return drained
+    }
+
+    /**
      * Consume the local avatar's authoritative `Incoming.AvatarAppearance.attachments` list.
      * Updates worn trackers and, if a region transition is active and all pending appearance
      * objects and prior HUDs are resolved, completes reconciliation and prunes unconfirmed items.
@@ -613,6 +737,7 @@ internal class AttachmentStateReconciler(
                         scene.findByAttachItemId(it, ownerLocalId = selfLocalId) != null
                 }
             confirmedFulls.add(rawId)
+            pendingDeferredCofRemovalItemIds.remove(rawId)
             liveByFull?.fullId?.let { confirmedFulls.add(it) }
 
             if (resolvedItemId == null) {
@@ -622,6 +747,7 @@ internal class AttachmentStateReconciler(
 
             val expanded = expandIds(setOf(resolvedItemId))
             confirmedIds.addAll(expanded)
+            pendingDeferredCofRemovalItemIds.removeAll(expanded)
             resolvedFulls.add(rawId)
             liveByFull?.fullId?.let { resolvedFulls.add(it) }
 
@@ -645,6 +771,11 @@ internal class AttachmentStateReconciler(
         val readyToComplete = synchronized(transitionLock) {
             val transition = activeTransition ?: return TransitionReconcileResult(completed = false)
             transition.confirmedItemIds.addAll(confirmedIds)
+            transition.detachedDuringTransition.removeAll(confirmedIds)
+            transition.simulatorDetachedDuringTransition.removeAll(confirmedIds)
+            for (id in confirmedIds) {
+                transition.detachedObjectIdsByItemId.remove(id)
+            }
             transition.confirmedFullIds.addAll(confirmedFulls)
             transition.pendingAppearanceFullIds.removeAll(resolvedFulls)
             transition.pendingAppearanceFullIds.addAll(pendingFulls)
@@ -721,6 +852,7 @@ internal class AttachmentStateReconciler(
         tracker.clear()
         pendingWorldAttaches.clear()
         pendingOptimisticCofAdds.clear()
+        pendingDeferredCofRemovalItemIds.clear()
         recentOptimisticCofRemovals.clear()
         recentOptimisticDetaches.clear()
         synchronized(transitionLock) {
@@ -736,9 +868,14 @@ internal class AttachmentStateReconciler(
         selfLocalId: Long?,
         expandIds: (Set<UUID>) -> Set<UUID>,
     ): TransitionReconcileResult {
+        val detachedExpanded = expandIds(transition.detachedDuringTransition)
         val survivingIds = LinkedHashSet<UUID>()
         survivingIds.addAll(expandIds(transition.confirmedItemIds))
         survivingIds.addAll(expandIds(transition.attachedDuringTransition))
+        survivingIds.removeAll(detachedExpanded)
+        if (survivingIds.isNotEmpty()) {
+            pendingDeferredCofRemovalItemIds.removeAll(survivingIds)
+        }
 
         val survivingFullIds = LinkedHashSet<UUID>(transition.confirmedFullIds)
         if (selfLocalId != null) {
@@ -754,8 +891,20 @@ internal class AttachmentStateReconciler(
             }
         }
 
-        val prunedRaw = transition.priorWornIds.filterNotTo(LinkedHashSet()) { it in survivingIds }
+        val prunedRaw = LinkedHashSet<UUID>()
+        for (id in transition.priorWornIds) {
+            if (id !in survivingIds) {
+                prunedRaw.add(id)
+            }
+        }
+        for (id in detachedExpanded) {
+            if (id !in survivingIds) {
+                prunedRaw.add(id)
+            }
+        }
         val prunedExpanded = expandIds(prunedRaw).filterNotTo(LinkedHashSet()) { it in survivingIds }
+        val cofRemovalItemIds = expandIds(transition.simulatorDetachedDuringTransition)
+            .filterNotTo(LinkedHashSet()) { it in survivingIds }
 
         val rlvaReleaseIds = LinkedHashSet<UUID>()
         var changed = false
@@ -768,6 +917,13 @@ internal class AttachmentStateReconciler(
                 pendingOptimisticCofAdds.remove(id)
                 rlvaReleaseIds.add(id)
                 transition.priorObjectIdsByItemId[id]?.let { objIds ->
+                    for (objId in objIds) {
+                        if (objId !in survivingFullIds) {
+                            rlvaReleaseIds.add(objId)
+                        }
+                    }
+                }
+                transition.detachedObjectIdsByItemId[id]?.let { objIds ->
                     for (objId in objIds) {
                         if (objId !in survivingFullIds) {
                             rlvaReleaseIds.add(objId)
@@ -796,6 +952,7 @@ internal class AttachmentStateReconciler(
             completed = true,
             prunedItemIds = prunedExpanded,
             rlvaReleaseIds = rlvaReleaseIds,
+            cofRemovalItemIds = cofRemovalItemIds,
         )
     }
 
@@ -831,7 +988,14 @@ internal class AttachmentStateReconciler(
                 continue
             }
             val attachItemId = root.attachItemId?.takeUnless { it == Messages.NULL_UUID } ?: continue
-            transition.confirmedItemIds.addAll(expandIds(setOf(attachItemId)))
+            val expanded = expandIds(setOf(attachItemId))
+            pendingDeferredCofRemovalItemIds.removeAll(expanded)
+            transition.confirmedItemIds.addAll(expanded)
+            transition.detachedDuringTransition.removeAll(expanded)
+            transition.simulatorDetachedDuringTransition.removeAll(expanded)
+            for (id in expanded) {
+                transition.detachedObjectIdsByItemId.remove(id)
+            }
             transition.pendingAppearanceFullIds.removeAll(subtreeFullIds)
         }
     }

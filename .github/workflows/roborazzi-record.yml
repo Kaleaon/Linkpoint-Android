@@ -6,6 +6,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: roborazzi-record-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   record:
     name: Record Roborazzi Snapshots
@@ -65,9 +69,21 @@ jobs:
             --stacktrace
 
       - name: Upload recorded snapshots
-        if: ${{ !cancelled() }}
+        if: success()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: app-roborazzi-recorded-${{ github.run_attempt }}
           path: app/src/test/snapshots/**
           if-no-files-found: error
+
+      - name: Upload Roborazzi failure reports
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: app-roborazzi-record-failure-reports-${{ github.run_attempt }}
+          path: |
+            app/build/outputs/roborazzi/**
+            app/build/reports/roborazzi/**
+            app/build/test-results/testDebugUnitTest/**/*.xml
+            app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: ignore

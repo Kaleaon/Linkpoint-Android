@@ -65,6 +65,10 @@ object RenderMemoryBudget {
     const val DEFAULT_MAX_SPLIT_SPECULAR_PACK_BYTES: Long = 16L * 1024L * 1024L
     const val DEFAULT_MAX_GPU_SPLIT_SPECULAR_ENTRIES: Int = 32
     const val DEFAULT_MAX_GPU_SPLIT_SPECULAR_BYTES: Long = 16L * 1024L * 1024L
+    const val DEFAULT_MAX_SPLIT_TRANSMISSION_THICKNESS_PACK_ENTRIES: Int = 16
+    const val DEFAULT_MAX_SPLIT_TRANSMISSION_THICKNESS_PACK_BYTES: Long = 8L * 1024L * 1024L
+    const val DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES: Int = 16
+    const val DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_BYTES: Long = 8L * 1024L * 1024L
 
     /** Safe Java-heap-derived VRAM ceiling (40% of [maxJavaHeapBytes], floored at [MIN_VRAM_BUDGET_MB]). */
     internal fun heapVramCeilingMb(maxJavaHeapBytes: Long): Int = (maxJavaHeapBytes / BYTES_PER_MIB * 2L / 5L).toInt().coerceAtLeast(MIN_VRAM_BUDGET_MB)

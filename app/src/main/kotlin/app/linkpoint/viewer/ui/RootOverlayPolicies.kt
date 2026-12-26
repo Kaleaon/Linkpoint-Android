@@ -55,3 +55,25 @@ internal fun shouldMountWorldViewport(
     }
     return isWorldDestination || (keepWorldInBackground && worldVisited)
 }
+
+/**
+ * Determines whether `Root` should mount [DesktopFloatersHost] for the World destination.
+ * Intentionally remains true while Zen mode is active so [DesktopFloatersHost] stays mounted
+ * and preserves its `rememberSaveable` floater state across Zen toggles.
+ */
+internal fun shouldUseDesktopFloaters(
+    destination: NavDestination,
+    pocketModeEnabled: Boolean,
+    splitMode: SplitCockpitMode,
+): Boolean = destination == NavDestination.WORLD &&
+    !pocketModeEnabled &&
+    splitMode == SplitCockpitMode.DESKTOP_FLOATERS
+
+/**
+ * Determines whether the desktop More modal overlay inside [DesktopFloatersHost] should be shown.
+ * Suppressed while Zen mode is active so Zen cleanly reveals the unobstructed 3D viewport.
+ */
+internal fun shouldShowDesktopMoreModal(
+    desktopMoreModalOpen: Boolean,
+    isZen: Boolean,
+): Boolean = desktopMoreModalOpen && !isZen

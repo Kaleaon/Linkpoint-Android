@@ -25,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -48,6 +50,7 @@ import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
+import androidx.window.layout.FoldingFeature
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.layout.LpLayoutModel
@@ -66,6 +69,7 @@ import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -2138,6 +2142,513 @@ class LiquidGlassShellOverlayComposeRobolectricTest {
             cutoutRightDp + panelGapDp,
             rootBounds.right.value - topBarBounds.right.value,
             1.5f,
+        )
+    }
+
+    private fun verifyBookNonRailLeadingPane(
+        viewportWidthInt: Int,
+        viewportHeightInt: Int,
+        layoutDirection: LayoutDirection,
+        isWide: Boolean = false,
+        keypadActive: Boolean = false,
+    ) {
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var leadingPaneBottomDockEmitted: Boolean? = null
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+        val keypadState = if (keypadActive) {
+            KeypadModeState(
+                hasNoTouchscreen = true,
+                hasDpadNavigation = true,
+                has12KeyKeyboard = true,
+            )
+        } else {
+            KeypadModeState.INACTIVE
+        }
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val hingeLeftPx = with(density) { hingeLeftDp.dp.roundToPx() }
+            val hingeRightPx = with(density) { hingeRightDp.dp.roundToPx() }
+            val widthPx = with(density) { viewportWidthInt.dp.toPx() }
+            val heightPx = with(density) { viewportHeightInt.dp.toPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = hingeLeftPx,
+                    top = 0,
+                    right = hingeRightPx,
+                    bottom = heightPx.toInt(),
+                ),
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides layoutDirection,
+                LocalKeypadMode provides keypadState,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = isWide,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = true,
+                            viewportWidthDp = viewportWidthInt.dp,
+                        ),
+                    ) {
+                        leadingPaneBottomDockEmitted = LocalShellLeadingPaneBottomDock.current
+                        RootSplitCockpitContent(
+                            host = app.host,
+                            splitMode = SplitCockpitMode.BOOK,
+                            currentPosture = bookPosture,
+                            containerOriginInWindow = Offset.Zero,
+                            containerMaxWidthPx = widthPx,
+                            containerMaxHeightPx = heightPx,
+                            worldWeight = 0.5f,
+                            dockedWeight = 0.5f,
+                            mountWorldViewport = true,
+                            splitPaneTab = SplitCockpitPane.CHAT,
+                            onSelectSplitPaneTab = {},
+                            onCollapseSplitCockpit = {},
+                            onNavigateToDestination = {},
+                            onNavigateToMoreSubscreen = {},
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ -> Box(Modifier.fillMaxSize()) },
+                        )
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        val startCutoutDp = 12f
+        val endCutoutDp = 28f
+        val cutoutLeftDp = if (layoutDirection == LayoutDirection.Ltr) startCutoutDp else endCutoutDp
+        val cutoutRightDp = if (layoutDirection == LayoutDirection.Ltr) endCutoutDp else startCutoutDp
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                navBottom = (16f * density).toInt(),
+                cutoutLeft = (cutoutLeftDp * density).toInt(),
+                cutoutRight = (cutoutRightDp * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "LocalShellLeadingPaneBottomDock must be true for ${viewportWidthInt}dp BOOK non-rail ($layoutDirection)",
+            true,
+            leadingPaneBottomDockEmitted,
+        )
+        assertEquals(
+            "Start rail must not render in ${viewportWidthInt}dp BOOK non-rail ($layoutDirection)",
+            0,
+            composeRule.onAllNodesWithTag("shell_liquid_glass_rail").fetchSemanticsNodes().size,
+        )
+
+        val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val dockBounds = composeRule.onNodeWithTag("shell_liquid_glass_dock")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val hingeBounds = composeRule.onNodeWithTag("posture_hinge_spacer").getUnclippedBoundsInRoot()
+        val secondaryPaneBounds = composeRule.onNodeWithTag("adaptive_split_cockpit_pane").getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Top canopy ($topBarBounds) must not intersect hinge ($hingeBounds) in ${viewportWidthInt}dp BOOK ($layoutDirection)",
+            0f,
+            intersectionAreaDp2(topBarBounds, hingeBounds),
+            0.01f,
+        )
+        assertEquals(
+            "Bottom dock ($dockBounds) must not intersect hinge ($hingeBounds) in ${viewportWidthInt}dp BOOK ($layoutDirection)",
+            0f,
+            intersectionAreaDp2(dockBounds, hingeBounds),
+            0.01f,
+        )
+        assertEquals(
+            "Bottom dock ($dockBounds) must not overlap trailing split pane ($secondaryPaneBounds)",
+            0f,
+            intersectionAreaDp2(dockBounds, secondaryPaneBounds),
+            0.01f,
+        )
+        assertEquals(
+            "Trailing split pane must reach full bottom without leading-pane dock padding",
+            viewportHeightInt.toFloat(),
+            secondaryPaneBounds.bottom.value,
+            2f,
+        )
+
+        if (layoutDirection == LayoutDirection.Ltr) {
+            assertTrue(
+                "LTR ${viewportWidthInt}dp BOOK top canopy ($topBarBounds) must stay strictly left of hinge ($hingeBounds)",
+                topBarBounds.left.value >= 0f && topBarBounds.right.value <= hingeBounds.left.value + 1f,
+            )
+            assertTrue(
+                "LTR ${viewportWidthInt}dp BOOK bottom dock ($dockBounds) must stay strictly left of hinge ($hingeBounds)",
+                dockBounds.left.value >= 0f && dockBounds.right.value <= hingeBounds.left.value + 1f,
+            )
+        } else {
+            assertTrue(
+                "RTL ${viewportWidthInt}dp BOOK top canopy ($topBarBounds) must stay strictly right of hinge ($hingeBounds)",
+                topBarBounds.left.value >= hingeBounds.right.value - 1f &&
+                    topBarBounds.right.value <= viewportWidthInt.toFloat() + 1f,
+            )
+            assertTrue(
+                "RTL ${viewportWidthInt}dp BOOK bottom dock ($dockBounds) must stay strictly right of hinge ($hingeBounds)",
+                dockBounds.left.value >= hingeBounds.right.value - 1f &&
+                    dockBounds.right.value <= viewportWidthInt.toFloat() + 1f,
+            )
+        }
+
+        val panelGapDp = LpLayoutModel.geometryFor(LayoutPacks.LIQUID_GLASS.key).panelGapDp.toFloat()
+        val expectedLeadingPaneWidth = viewportWidthInt / 2f - hingeHalfWidthDp
+        val expectedDockWidth = expectedLeadingPaneWidth - startCutoutDp - panelGapDp * 2f
+        assertEquals(
+            "End cutout on trailing pane must not squeeze leading-pane bottom dock width",
+            expectedDockWidth,
+            dockBounds.width.value,
+            2f,
+        )
+
+        for (dest in NavDestination.COMPACT_ITEMS) {
+            val tabBounds = composeRule.onNodeWithTag("nav_tab_${dest.testTagKey}").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Tab ${dest.testTagKey} width (${tabBounds.width}) must be >= 48dp in ${viewportWidthInt}dp BOOK ($layoutDirection)",
+                tabBounds.width.value >= 47.5f,
+            )
+            assertTrue(
+                "Tab ${dest.testTagKey} height (${tabBounds.height}) must be >= 48dp in ${viewportWidthInt}dp BOOK ($layoutDirection)",
+                tabBounds.height.value >= 47.5f,
+            )
+        }
+    }
+
+    private fun verifyBookStartRailCanopy(
+        viewportWidthInt: Int,
+        viewportHeightInt: Int,
+        isWide: Boolean,
+        isCompactHeight: Boolean,
+        layoutDirection: LayoutDirection,
+    ) {
+        RuntimeEnvironment.setQualifiers("w${viewportWidthInt}dp-h${viewportHeightInt}dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        lateinit var hostView: View
+        var leadingPaneBottomDockEmitted: Boolean? = null
+        val hingeHalfWidthDp = 8f
+        val hingeLeftDp = viewportWidthInt / 2f - hingeHalfWidthDp
+        val hingeRightDp = viewportWidthInt / 2f + hingeHalfWidthDp
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            val density = LocalDensity.current
+            val hingeLeftPx = with(density) { hingeLeftDp.dp.roundToPx() }
+            val hingeRightPx = with(density) { hingeRightDp.dp.roundToPx() }
+            val heightPx = with(density) { viewportHeightInt.dp.roundToPx() }
+            val bookPosture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                occlusionType = FoldingFeature.OcclusionType.FULL,
+                foldState = FoldingFeature.State.HALF_OPENED,
+                hingeBoundsPx = HingeBoundsPx(
+                    left = hingeLeftPx,
+                    top = 0,
+                    right = hingeRightPx,
+                    bottom = heightPx,
+                ),
+            )
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern (128, 128, 24)",
+                            balance = "L$ 4,250",
+                            isWide = isWide,
+                            isCompactHeight = isCompactHeight,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                            splitMode = SplitCockpitMode.BOOK,
+                            isSplitCockpitOpen = true,
+                            viewportWidthDp = viewportWidthInt.dp,
+                        ),
+                    ) {
+                        leadingPaneBottomDockEmitted = LocalShellLeadingPaneBottomDock.current
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        val density = hostView.resources.displayMetrics.density
+        composeRule.runOnIdle {
+            dispatchInsets(
+                view = hostView,
+                statusTop = (24f * density).toInt(),
+                cutoutLeft = (12f * density).toInt(),
+                cutoutRight = (24f * density).toInt(),
+            )
+        }
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "LocalShellLeadingPaneBottomDock must be false when start rail hides bottom dock",
+            false,
+            leadingPaneBottomDockEmitted,
+        )
+        assertEquals(
+            "Bottom dock must be hidden when start rail is active",
+            0,
+            composeRule.onAllNodesWithTag("shell_liquid_glass_dock").fetchSemanticsNodes().size,
+        )
+
+        val railBounds = composeRule.onNodeWithTag("shell_liquid_glass_rail")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val topBarBounds = composeRule.onNodeWithTag("shell_liquid_glass_topbar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val hingeRect = DpRect(
+            left = hingeLeftDp.dp,
+            top = 0.dp,
+            right = hingeRightDp.dp,
+            bottom = viewportHeightInt.dp,
+        )
+
+        assertEquals(
+            "Top canopy ($topBarBounds) must not intersect start rail ($railBounds) in ${viewportWidthInt}dp BOOK ($layoutDirection)",
+            0f,
+            intersectionAreaDp2(topBarBounds, railBounds),
+            0.01f,
+        )
+        assertEquals(
+            "Top canopy ($topBarBounds) must not intersect hinge ($hingeRect) in ${viewportWidthInt}dp BOOK ($layoutDirection)",
+            0f,
+            intersectionAreaDp2(topBarBounds, hingeRect),
+            0.01f,
+        )
+
+        if (layoutDirection == LayoutDirection.Ltr) {
+            assertTrue(
+                "LTR ${viewportWidthInt}dp BOOK top canopy ($topBarBounds) must sit strictly between rail ($railBounds) and hinge ($hingeRect)",
+                topBarBounds.left.value >= railBounds.right.value - 1f &&
+                    topBarBounds.right.value <= hingeRect.left.value + 1f,
+            )
+        } else {
+            assertTrue(
+                "RTL ${viewportWidthInt}dp BOOK top canopy ($topBarBounds) must sit strictly between hinge ($hingeRect) and rail ($railBounds)",
+                topBarBounds.left.value >= hingeRect.right.value - 1f &&
+                    topBarBounds.right.value <= railBounds.left.value + 1f,
+            )
+        }
+    }
+
+    @Test
+    fun bookFoldable600LtrConstrainsCanopyAndDockToLeadingPane() {
+        verifyBookNonRailLeadingPane(
+            viewportWidthInt = 600,
+            viewportHeightInt = 600,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+    }
+
+    @Test
+    fun bookFoldable600RtlConstrainsCanopyAndDockToLeadingPane() {
+        verifyBookNonRailLeadingPane(
+            viewportWidthInt = 600,
+            viewportHeightInt = 600,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+    }
+
+    @Test
+    fun bookFoldable700LtrConstrainsCanopyAndDockToLeadingPane() {
+        verifyBookNonRailLeadingPane(
+            viewportWidthInt = 700,
+            viewportHeightInt = 600,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+    }
+
+    @Test
+    fun bookFoldable700RtlConstrainsCanopyAndDockToLeadingPane() {
+        verifyBookNonRailLeadingPane(
+            viewportWidthInt = 700,
+            viewportHeightInt = 600,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+    }
+
+    @Test
+    fun bookFoldable700CompactHeightWithRailConstrainsCanopyBetweenRailAndHingeInLtr() {
+        verifyBookStartRailCanopy(
+            viewportWidthInt = 700,
+            viewportHeightInt = 420,
+            isWide = false,
+            isCompactHeight = true,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+    }
+
+    @Test
+    fun bookFoldable700CompactHeightWithRailConstrainsCanopyBetweenHingeAndRailInRtl() {
+        verifyBookStartRailCanopy(
+            viewportWidthInt = 700,
+            viewportHeightInt = 420,
+            isWide = false,
+            isCompactHeight = true,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+    }
+
+    @Test
+    fun bookFoldable840WideWithRailConstrainsCanopyBetweenRailAndHingeInLtr() {
+        verifyBookStartRailCanopy(
+            viewportWidthInt = 840,
+            viewportHeightInt = 600,
+            isWide = true,
+            isCompactHeight = false,
+            layoutDirection = LayoutDirection.Ltr,
+        )
+    }
+
+    @Test
+    fun bookFoldable840WideWithRailConstrainsCanopyBetweenHingeAndRailInRtl() {
+        verifyBookStartRailCanopy(
+            viewportWidthInt = 840,
+            viewportHeightInt = 600,
+            isWide = true,
+            isCompactHeight = false,
+            layoutDirection = LayoutDirection.Rtl,
+        )
+    }
+
+    @Test
+    fun bookFoldable840KeypadNonRailConstrainsCanopyAndDockToLeadingPane() {
+        verifyBookNonRailLeadingPane(
+            viewportWidthInt = 840,
+            viewportHeightInt = 600,
+            layoutDirection = LayoutDirection.Ltr,
+            isWide = true,
+            keypadActive = true,
+        )
+    }
+
+    @Test
+    fun bookNullHingeAndFlatPosturePreserveCenteredCanopyAndFullWidthDock() {
+        RuntimeEnvironment.setQualifiers("w640dp-h600dp-land")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var posture by mutableStateOf(WindowPostureState.FLAT)
+        var leadingPaneBottomDockEmitted: Boolean? = null
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWindowPosture provides posture) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.LIQUID_GLASS) {
+                    LiquidGlassShell(
+                        state = ShellChromeState(
+                            title = "World",
+                            subtitle = "Ahern",
+                            balance = "L$ 4,250",
+                            isWide = false,
+                            snack = remember { SnackbarHostState() },
+                            host = app.host,
+                            onOpenBalance = {},
+                            onOpenMyProfile = {},
+                            onOpenAppearance = {},
+                            onLogout = {},
+                            selectedDestination = NavDestination.WORLD,
+                            onSelectDestination = {},
+                            layout = LayoutPacks.LIQUID_GLASS,
+                            viewportWidthDp = 640.dp,
+                        ),
+                    ) {
+                        leadingPaneBottomDockEmitted = LocalShellLeadingPaneBottomDock.current
+                        Box(Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val flatTopBar = composeRule.onNodeWithTag("shell_liquid_glass_topbar").getUnclippedBoundsInRoot()
+        val flatDock = composeRule.onNodeWithTag("shell_liquid_glass_dock").getUnclippedBoundsInRoot()
+        assertFalse(
+            "FLAT posture must emit LocalShellLeadingPaneBottomDock = false",
+            leadingPaneBottomDockEmitted ?: true,
+        )
+        assertTrue(
+            "FLAT 640dp top canopy ($flatTopBar) must keep full-width centered geometry",
+            flatTopBar.width.value > 580f,
+        )
+        assertEquals(
+            "FLAT 640dp top canopy ($flatTopBar) must stay horizontally centered",
+            320f,
+            (flatTopBar.left.value + flatTopBar.right.value) / 2f,
+            1.5f,
+        )
+        assertTrue(
+            "FLAT 640dp bottom dock ($flatDock) must keep full-width geometry",
+            flatDock.width.value > 580f,
+        )
+
+        composeRule.runOnUiThread {
+            posture = WindowPostureState(
+                kind = DevicePostureKind.BOOK,
+                isSeparating = true,
+                hingeBoundsPx = null,
+            )
+        }
+        composeRule.waitForIdle()
+
+        val nullHingeTopBar = composeRule.onNodeWithTag("shell_liquid_glass_topbar").getUnclippedBoundsInRoot()
+        val nullHingeDock = composeRule.onNodeWithTag("shell_liquid_glass_dock").getUnclippedBoundsInRoot()
+        assertFalse(
+            "Null-hinge BOOK posture must emit LocalShellLeadingPaneBottomDock = false",
+            leadingPaneBottomDockEmitted ?: true,
+        )
+        assertTrue(
+            "Null-hinge BOOK top canopy ($nullHingeTopBar) must fall back to full-width centered geometry",
+            nullHingeTopBar.width.value > 580f,
+        )
+        assertEquals(
+            "Null-hinge BOOK top canopy ($nullHingeTopBar) must stay horizontally centered",
+            320f,
+            (nullHingeTopBar.left.value + nullHingeTopBar.right.value) / 2f,
+            1.5f,
+        )
+        assertTrue(
+            "Null-hinge BOOK bottom dock ($nullHingeDock) must fall back to full-width geometry",
+            nullHingeDock.width.value > 580f,
         )
     }
 }

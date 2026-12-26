@@ -32,6 +32,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.localizedShortLabel
+import app.linkpoint.viewer.readAppLocaleCatalogText
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -45,7 +46,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -114,8 +114,8 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
 
     @Test
     fun japaneseAndKoreanLinkStringResourcesAreConciseAndAccurate() {
-        val jaXml = readResXml("src/main/res/values-ja/strings_shell.xml")
-        val koXml = readResXml("src/main/res/values-ko/strings_shell.xml")
+        val jaXml = readAppLocaleCatalogText("src/main/res/values-ja/strings_shell.xml")
+        val koXml = readAppLocaleCatalogText("src/main/res/values-ko/strings_shell.xml")
         assertTrue(
             "values-ja/strings_shell.xml must translate shell_design_pack_link as リンク",
             jaXml.contains("""<string name="shell_design_pack_link">リンク</string>"""),
@@ -587,12 +587,5 @@ class PipBoyTelemetryGaugeComposeRobolectricTest {
                 result.hasVisualOverflow,
             )
         }
-    }
-
-    private fun readResXml(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        return file.readText()
     }
 }

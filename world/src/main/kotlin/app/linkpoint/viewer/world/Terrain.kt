@@ -1540,6 +1540,7 @@ class TerrainRenderer(
         sliceCache.trim()
         pbrArrayUploader.trimStagingPool()
         pbrArrayUploader.clearCpuSlices()
+        TerrainComposition.clearNoiseCache()
         when (tier) {
             MemoryTrimTier.MODERATE -> Unit
 
@@ -1563,9 +1564,10 @@ class TerrainRenderer(
         trimMemory(if (aggressive) MemoryTrimTier.AGGRESSIVE else MemoryTrimTier.NORMAL)
     }
 
-    /** Clear secondary PBR array suppression cooldown when teleporting to a new region. */
+    /** Clear secondary PBR array suppression cooldown and terrain noise cache when teleporting to a new region. */
     fun onRegionChanged() {
         secondaryTrimCooldown.clear()
+        TerrainComposition.clearNoiseCache()
     }
 
     /**

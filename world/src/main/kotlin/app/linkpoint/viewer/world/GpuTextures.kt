@@ -368,6 +368,9 @@ class GpuTextures(
     /** Exact GPU bytes currently held (sum of the uploaded mip chains). */
     val textureBytesUsed: Long get() = coordinator.textureBytesUsed
 
+    /** Thread-safe resident GPU bytes for [id], or `null` if not currently resident. */
+    fun residentBytesForTexture(id: UUID): Long? = coordinator.residentBytesForTexture(id)
+
     /** Exact GPU bytes currently held by media textures (no mip chains). */
     val mediaTextureBytesUsed: Long get() = coordinator.mediaTextureBytesUsed
 

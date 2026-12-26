@@ -396,10 +396,22 @@ class TrackJournalStore(
     private val rootDir: File,
 ) {
     private val lock = Any()
+    private val reclamationEpochs = HashMap<String, Long>()
 
     fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
 
     fun journalFile(accountScope: String): File = File(accountDirectory(accountScope), JOURNAL_FILE_NAME)
+
+    /**
+     * Monotonic per-account reclamation epoch incremented whenever [accountScope]'s persisted
+     * journal is reclaimed or cleared on disk. Callers can pass this value to [save] via
+     * `expectedReclamationEpoch` to prevent an in-flight write from resurrecting a deleted journal.
+     */
+    fun reclamationEpoch(accountScope: String): Long {
+        if (accountScope.isBlank()) return 0L
+        val scope = sanitizeScope(accountScope)
+        return synchronized(lock) { reclamationEpochs[scope] ?: 0L }
+    }
 
     /**
      * Loads the persisted [TrackJournalEntry] list for [accountScope].
@@ -420,12 +432,23 @@ class TrackJournalStore(
     /**
      * Atomically writes [entries] for [accountScope] via a sibling temp file.
      * When [entries] is empty, deletes the journal file and prunes the empty account directory.
+     * When [expectedReclamationEpoch] is provided and no longer matches the current epoch for
+     * [accountScope], skips the write and returns `false` so stale saves cannot resurrect a
+     * reclaimed journal.
      * Returns `false` when [accountScope] is blank or on any I/O failure.
      */
-    fun save(accountScope: String, entries: List<TrackJournalEntry>): Boolean {
+    fun save(
+        accountScope: String,
+        entries: List<TrackJournalEntry>,
+        expectedReclamationEpoch: Long? = null,
+    ): Boolean {
         if (accountScope.isBlank()) return false
         val scope = sanitizeScope(accountScope)
         return synchronized(lock) {
+            val currentEpoch = reclamationEpochs[scope] ?: 0L
+            if (expectedReclamationEpoch != null && expectedReclamationEpoch != currentEpoch) {
+                return@synchronized false
+            }
             val accDir = File(rootDir, scope)
             val target = File(accDir, JOURNAL_FILE_NAME)
             if (entries.isEmpty()) {
@@ -456,7 +479,11 @@ class TrackJournalStore(
         val scope = sanitizeScope(accountScope)
         return synchronized(lock) {
             val dir = File(rootDir, scope)
-            if (dir.exists()) dir.deleteRecursively() else false
+            val deleted = if (dir.exists()) dir.deleteRecursively() else false
+            if (deleted) {
+                bumpReclamationEpochLocked(scope)
+            }
+            deleted
         }
     }
 
@@ -472,6 +499,7 @@ class TrackJournalStore(
             rootDir.listFiles()?.forEach { child ->
                 if (!child.isDirectory) return@forEach
                 if (matchesGridDirName(child.name, gridKey) && child.deleteRecursively()) {
+                    bumpReclamationEpochLocked(child.name)
                     count++
                 }
             }
@@ -485,6 +513,7 @@ class TrackJournalStore(
         var count = 0
         rootDir.listFiles()?.forEach { child ->
             if (child.deleteRecursively()) {
+                bumpReclamationEpochLocked(child.name)
                 count++
             }
         }
@@ -523,10 +552,18 @@ class TrackJournalStore(
     /**
      * Reclaims up to [bytesToFree] bytes of persisted track journals by deleting the oldest
      * `journal.json` files first and pruning empty account directories.
+     *
+     * When [onAccountReclaimed] is supplied, it is invoked once per deleted account directory name
+     * strictly *after* [lock] is released so callers can clear in-memory state without lock-order
+     * inversion.
      */
-    fun reclaimBytes(bytesToFree: Long): PurgeResult {
+    fun reclaimBytes(
+        bytesToFree: Long,
+        onAccountReclaimed: ((String) -> Unit)? = null,
+    ): PurgeResult {
         if (bytesToFree <= 0L) return PurgeResult()
-        return synchronized(lock) {
+        val reclaimedScopes = ArrayList<String>()
+        val result = synchronized(lock) {
             if (!rootDir.isDirectory) return@synchronized PurgeResult()
             val candidates = rootDir.listFiles()
                 ?.asSequence()
@@ -550,11 +587,27 @@ class TrackJournalStore(
                 if (runCatching { file.delete() }.getOrDefault(false)) {
                     filesRemoved++
                     bytesFreed += sizeBytes
-                    file.parentFile?.let { pruneEmptyAccountDirLocked(it) }
+                    val accountDir = file.parentFile
+                    if (accountDir != null) {
+                        bumpReclamationEpochLocked(accountDir.name)
+                        val _ = reclaimedScopes.add(accountDir.name)
+                        pruneEmptyAccountDirLocked(accountDir)
+                    }
                 }
             }
             PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
         }
+        if (onAccountReclaimed != null) {
+            for (scope in reclaimedScopes) {
+                onAccountReclaimed(scope)
+            }
+        }
+        return result
+    }
+
+    private fun bumpReclamationEpochLocked(scope: String) {
+        val next = (reclamationEpochs[scope] ?: 0L) + 1L
+        val _ = reclamationEpochs.put(scope, next)
     }
 
     private fun pruneEmptyAccountDirLocked(accountDir: File) {

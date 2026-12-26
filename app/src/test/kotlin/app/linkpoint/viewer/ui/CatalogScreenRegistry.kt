@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -83,6 +84,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
 import app.linkpoint.viewer.world.RenderBackendStatus
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -838,7 +840,76 @@ object CatalogScreenRegistry {
 
     val EXTENDED_BY_ID: Map<String, CatalogScreenEntry> = EXTENDED_ENTRIES.associateBy { it.id }
 
-    val ALL_ENTRIES: List<CatalogScreenEntry> = ENTRIES + EXTENDED_ENTRIES
+    /**
+     * Supplemental route-state entries exercised across form-factor matrices (including tablet
+     * single-pane and `LayoutPacks.PRESS` runs) to cover selected-group [GroupDetailView] and
+     * [ResponsiveScreenContainer]-wrapped [AreaSearchPanel] routes (`Root.kt` / `MoreScreens.kt`).
+     */
+    val TABLET_ROUTE_ENTRIES: List<CatalogScreenEntry> = listOf(
+        CatalogScreenEntry(
+            id = "group_detail",
+            displayName = "Group Detail",
+            tier = "route_state",
+            composableName = "GroupDetailView",
+            primaryRootTag = "group_detail_view",
+            primaryControlTags = listOf("group_share_pass_btn"),
+            splitDestination = NavDestination.MORE,
+            consolidationNote = "Exercises GroupsScreen with a selected group so GroupDetailView is covered across tablet single-pane and Press matrices.",
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedGroupsFixture(app)
+            },
+            content = { host ->
+                GroupsScreen(
+                    host = host,
+                    initialSelectedGroupId = FIXTURE_GROUP_BUILDERS_ID,
+                )
+            },
+        ),
+        CatalogScreenEntry(
+            id = "area_search_wrapped",
+            displayName = "Area Search (Wrapped)",
+            tier = "route_state",
+            composableName = "AreaSearchPanel",
+            primaryRootTag = "area_search_panel",
+            primaryControlTags = listOf("area_search_input"),
+            splitDestination = NavDestination.OBJECTS,
+            consolidationNote = "Exercises ResponsiveScreenContainer-wrapped AreaSearchPanel matching Root.kt (NavDestination.OBJECTS) and MoreScreens.kt (MoreScreen.AREA_SEARCH).",
+            setup = { app ->
+                seedConnectedSessionBaseline(app)
+                seedNearbyFixture(app)
+                app.host.subViews.select(ScreenSubViewRegistry.SCREEN_OBJECTS, "nearby")
+            },
+            content = { host ->
+                val densityTokens = LocalLinkpointLook.current.densityTokens
+                val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
+                ResponsiveScreenContainer(
+                    contentPadding = if (hasShellOverlayBottom) {
+                        PaddingValues(
+                            start = densityTokens.screenPadding,
+                            top = densityTokens.screenPadding,
+                            end = densityTokens.screenPadding,
+                        )
+                    } else {
+                        densityTokens.screenContentPadding
+                    },
+                ) {
+                    AreaSearchPanel(host = host)
+                }
+            },
+        ),
+    )
+
+    /**
+     * The 45 catalog screens (23 canonical + 22 Android-only) backed by committed Roborazzi
+     * golden PNGs.
+     */
+    val CATALOG_ENTRIES: List<CatalogScreenEntry> = ENTRIES + EXTENDED_ENTRIES
+
+    /**
+     * All 47 matrix entries (23 canonical + 22 extended + 2 supplemental route-state entries).
+     */
+    val ALL_ENTRIES: List<CatalogScreenEntry> = CATALOG_ENTRIES + TABLET_ROUTE_ENTRIES
 
     val ALL_BY_ID: Map<String, CatalogScreenEntry> = ALL_ENTRIES.associateBy { it.id }
 

@@ -627,4 +627,36 @@ class PostUnpackTriageLogicTest {
         }
         assertTrue("CancellationException must be rethrown", caughtCancellation)
     }
+
+    @Test
+    fun buildTriagePlanResolvesReturnedNoCopyBoxInObjectsByNewUuidAndIgnoresStalePreRezId() {
+        val stalePreRezId = UUID.randomUUID()
+        val returnedNoCopyBox = item(
+            name = "Returned No-Copy Gacha Box",
+            assetType = 6,
+            parentId = objectsId,
+            canCopy = false,
+        )
+        val base = sampleInventory(unpackedItems = listOf(item("Gacha Prize", 6, canCopy = false)))
+        val inv = base.copy(items = base.items + (objectsId to listOf(returnedNoCopyBox)))
+
+        val stalePlan = PostUnpackTriageLogic.buildTriagePlan(
+            inv = inv,
+            folderId = unpackedFolderId,
+            sourceBoxItemId = stalePreRezId,
+        )
+        assertNotNull(stalePlan)
+        assertNull("Stale pre-rez UUID must not resolve a source box", stalePlan!!.sourceBox)
+        assertFalse(stalePlan.defaultTrashSourceBox)
+
+        val returnedPlan = PostUnpackTriageLogic.buildTriagePlan(
+            inv = inv,
+            folderId = unpackedFolderId,
+            sourceBoxItemId = returnedNoCopyBox.id,
+        )
+        assertNotNull(returnedPlan)
+        assertEquals(returnedNoCopyBox.id, returnedPlan!!.sourceBox?.id)
+        assertTrue("Returned no-copy box must be flagged as no-copy", returnedPlan.sourceBoxIsNoCopy)
+        assertFalse("Returned no-copy box must remain unchecked by default", returnedPlan.defaultTrashSourceBox)
+    }
 }

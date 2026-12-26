@@ -85,6 +85,14 @@ class FilamentSharedCoreTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             "WorldRenderer.kt" -> listOf(
@@ -99,6 +107,15 @@ class FilamentSharedCoreTest {
                 File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
                 File(file.parentFile, "WorldRendererParticleDelegate.kt"),
                 File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            "Materials.kt" -> listOf(
+                file,
+                File(file.parentFile, "MaterialBindingLogic.kt"),
+                File(file.parentFile, "MaterialLightingAndFog.kt"),
+                File(file.parentFile, "MaterialLifecycleLogic.kt"),
+                File(file.parentFile, "MaterialsFaceInstances.kt"),
+                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
             )
 
             else -> listOf(file)
@@ -1779,8 +1796,8 @@ class FilamentSharedCoreTest {
         val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
 
         // Materials.face accepts hud flag, forces fullbright, initializes neutral lighting, and disables blend water fog.
-        val faceBody = materialsSrc.substringAfter("fun face(").substringBefore("fun faceLit(")
-        assertTrue("Materials.face must accept hud: Boolean = false", faceBody.contains("hud: Boolean = false"))
+        val faceBody = materialsSrc.substringAfter("fun Materials.faceImpl(").substringBefore("internal fun Materials.faceLitBlendImpl(")
+        assertTrue("Materials.face must accept hud: Boolean = false", materialsSrc.contains("hud: Boolean = false"))
         assertTrue("Materials.face must pass hud to UnlitMaterialKey.of", faceBody.contains("hud = hud"))
         assertTrue(
             "Materials.face must force uFullbright = 1f for HUDs, fullbright, and KHR_materials_unlit",
@@ -1792,15 +1809,15 @@ class FilamentSharedCoreTest {
         assertTrue("Materials must use -1e6f sentinel for disabled HUD water fog", materialsSrc.contains("NO_WATER_FOG_HEIGHT: Float = -1e6f"))
 
         // Materials.relight and Materials.refog must skip HUD keys.
-        val relightBody = materialsSrc.substringAfter("fun relight(l: Lighting)").substringBefore("private fun applyCachedLitGlobals(")
+        val relightBody = materialsSrc.substringAfter("fun Materials.relightImpl(l: Lighting)").substringBefore("internal fun Materials.applyCachedLitGlobals(")
         assertTrue("Materials.relight must skip key.hud entries", relightBody.contains("if (!key.hud) applyLight(mi, l)"))
 
-        val refogBody = materialsSrc.substringAfter("fun refog(l: Lighting)").substringBefore("private fun applyFogParams(")
-        assertTrue("Materials.refog must skip key.hud entries", refogBody.contains("if (key.blend && !key.hud) applyFogParams(mi, l)"))
+        val refogBody = materialsSrc.substringAfter("fun Materials.refogImpl(l: Lighting)").substringBefore("internal fun Materials.reaerialFogImpl(")
+        assertTrue("Materials.refog must skip key.hud entries", refogBody.contains("if (!key.hud) applyFogParams(mi, l)"))
 
         // Materials.retireFromCache must still add HUD instances to retiredInstances for reclamation,
         // while excluding them from retiredUnlitInstances and retiredUnlitBlendInstances.
-        val retireBody = materialsSrc.substringAfter("private fun retireFromCache(").substringBefore("fun retireIsolated(")
+        val retireBody = materialsSrc.substringAfter("internal fun Materials.retireFromCache(").substringBefore("internal fun Materials.retireIsolatedImpl(")
         assertTrue("retireFromCache must keep HUD instances in retiredInstances", retireBody.contains("retiredInstances.add(mi)"))
         assertTrue(
             "retireFromCache must exclude key.hud from retiredUnlitInstances and retiredUnlitBlendInstances",
@@ -1955,5 +1972,110 @@ class FilamentSharedCoreTest {
         } finally {
             scope.cancel()
         }
+    }
+
+    @Test
+    fun sharedAvatarPoseCoordinatorFiltersTransparentPbrAndUnriggedPeripheralBomAttachments() {
+        val scene = SceneStore()
+        val avatar = SimObject(
+            localId = 300L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.AVATAR,
+            position = Vec3(128f, 128f, 25f),
+        )
+        val transparentPbrHead = SimObject(
+            localId = 301L,
+            fullId = UUID.randomUUID(),
+            parentId = 300L,
+            attachmentPoint = 2, // Skull
+            pcode = PCode.PRIM,
+            textures = TextureEntry(
+                FaceAppearance(FaceAppearance.BLANK_ID, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            ),
+            materialIds = listOf(UUID.randomUUID()),
+        )
+        val unriggedEar = SimObject(
+            localId = 302L,
+            fullId = UUID.randomUUID(),
+            parentId = 300L,
+            attachmentPoint = 13, // Left Ear
+            pcode = PCode.PRIM,
+            textures = TextureEntry(
+                FaceAppearance(AvatarTextureSlots.BOM_EYES, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            ),
+        )
+        val riggedBodyOnRightHand = SimObject(
+            localId = 303L,
+            fullId = UUID.randomUUID(),
+            parentId = 300L,
+            attachmentPoint = 6, // Right Hand
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(
+                FaceAppearance(AvatarTextureSlots.BOM_UPPER, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                emptyMap(),
+            ),
+        )
+        scene.putForTest(avatar)
+        scene.putForTest(transparentPbrHead)
+        scene.putForTest(unriggedEar)
+        scene.putForTest(riggedBodyOnRightHand)
+
+        val coordinator = SharedAvatarPoseCoordinator()
+        val readyIds = setOf(301L, 302L, 303L)
+        val baseColorResolver: (SimObject, Int) -> UUID? = { obj, faceIdx ->
+            if (obj.localId == 301L && faceIdx == 0) AvatarTextureSlots.BOM_HEAD else null
+        }
+
+        // Transparent PBR head + unrigged ear + not-yet-decoded mesh on Right Hand keep all classic slots visible.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_000_000_000L,
+            readyAttachmentIds = readyIds,
+            readyAttachmentsVersion = 1L,
+            materialVersion = 1L,
+            baseColorResolver = baseColorResolver,
+            pbrFaceVisibleResolver = { obj, faceIdx -> !(obj.localId == 301L && faceIdx == 0) },
+            meshDecodeVersion = 1L,
+            isRiggedLookup = { false },
+        )
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.HEAD_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.EYES_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.UPPER_BAKED))
+
+        // Once the Right Hand mesh finishes decoding as rigged, UPPER_BAKED hides while HEAD_BAKED and EYES_BAKED remain visible.
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            readyAttachmentIds = readyIds,
+            readyAttachmentsVersion = 1L,
+            materialVersion = 1L,
+            baseColorResolver = baseColorResolver,
+            pbrFaceVisibleResolver = { obj, faceIdx -> !(obj.localId == 301L && faceIdx == 0) },
+            meshDecodeVersion = 2L,
+            isRiggedLookup = { it.localId == 303L },
+        )
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.HEAD_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.EYES_BAKED))
+        assertTrue(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.UPPER_BAKED))
+
+        // Refreshing when PBR head becomes visible hides HEAD_BAKED too.
+        val changed = coordinator.refreshHiddenClassicSlots(
+            scene = scene,
+            readyAttachmentIds = readyIds,
+            readyAttachmentsVersion = 1L,
+            materialVersion = 2L,
+            baseColorResolver = baseColorResolver,
+            pbrFaceVisibleResolver = { _, _ -> true },
+            isRiggedLookup = { it.localId == 303L },
+        )
+        assertEquals(setOf(300L), changed)
+        assertTrue(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.HEAD_BAKED))
+        assertFalse(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.EYES_BAKED))
+        assertTrue(coordinator.isClassicSlotHidden(300L, AvatarTextureSlots.UPPER_BAKED))
     }
 }

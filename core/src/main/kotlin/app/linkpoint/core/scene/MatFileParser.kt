@@ -16,6 +16,7 @@ data class ParsedMatParameter(
 data class ParsedMatFile(
     val name: String,
     val shadingModel: String = "lit",
+    val quality: String = "default",
     val reflections: String = "default",
     val refractionMode: String = "none",
     val refractionType: String = "solid",
@@ -195,6 +196,7 @@ object MatFileParser {
         return ParsedMatFile(
             name = scalars["name"] ?: "unnamed",
             shadingModel = scalars["shadingModel"] ?: "lit",
+            quality = scalars["quality"] ?: "default",
             reflections = scalars["reflections"] ?: "default",
             refractionMode = scalars["refractionMode"] ?: "none",
             refractionType = scalars["refractionType"] ?: "solid",

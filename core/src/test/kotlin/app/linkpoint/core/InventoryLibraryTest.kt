@@ -2,6 +2,9 @@ package app.linkpoint.core
 
 import app.linkpoint.core.inventory.AisLinkRequest
 import app.linkpoint.core.inventory.AisOperations
+import app.linkpoint.core.inventory.BrokenLinkReason
+import app.linkpoint.core.inventory.BrokenLinkScope
+import app.linkpoint.core.inventory.InventoryLinkScanner
 import app.linkpoint.core.inventory.InventoryRepository
 import app.linkpoint.core.inventory.UdpInventoryDataSource
 import app.linkpoint.core.inventory.UdpInventoryPacketSender
@@ -1085,6 +1088,330 @@ class InventoryLibraryTest {
         ViewerSession::class.java.getDeclaredField("cachedInventoryAisUrl").apply { isAccessible = true }.set(session, "https://sim.test/ais")
         session.wornWearablesStore.seedForTest(initialWearables, syncedFromServer = true)
         return session
+    }
+
+    @Test
+    fun `startInventoryCrawl with includeLibrary fetches personal via FetchInventoryDescendents2 and Library via FetchLibDescendents2 after Trash`(): Unit = runBlocking {
+        val rootId = UUID.fromString("10000000-0000-4000-8000-000000000001")
+        val clothingId = UUID.fromString("10000000-0000-4000-8000-000000000002")
+        val outfitsId = UUID.fromString("10000000-0000-4000-8000-000000000003")
+        val outfitAId = UUID.fromString("10000000-0000-4000-8000-000000000004")
+        val trashId = UUID.fromString("10000000-0000-4000-8000-000000000005")
+        val libRootId = UUID.fromString("20000000-0000-4000-8000-000000000001")
+        val libClothingId = UUID.fromString("20000000-0000-4000-8000-000000000002")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+
+        val libStarterItemId = UUID.fromString("40000000-0000-4000-8000-000000000001")
+        val missingTargetId = UUID.fromString("40000000-0000-4000-8000-000000009999")
+        val validLibLinkId = UUID.fromString("40000000-0000-4000-8000-000000000010")
+        val brokenLinkId = UUID.fromString("40000000-0000-4000-8000-000000000011")
+
+        val fetchOrder = CopyOnWriteArrayList<Pair<String, UUID>>()
+        val sim = FakeSim()
+        val agentId = sim.agent
+        val personalSkeleton = listOf(
+            InventoryFolder(rootId, null, "My Inventory", 8, 1),
+            InventoryFolder(clothingId, rootId, "Clothing", 5, 1),
+            InventoryFolder(outfitsId, rootId, "My Outfits", 48, 1),
+            InventoryFolder(outfitAId, outfitsId, "Daily Outfit", 47, 1),
+            InventoryFolder(trashId, rootId, "Trash", 14, 1),
+        )
+        val librarySkeleton = listOf(
+            InventoryFolder(libRootId, null, "Library", 8, 1),
+            InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+        )
+        val childrenByParent = (personalSkeleton + librarySkeleton)
+            .filter { it.parentId != null }
+            .groupBy { it.parentId!! }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url.endsWith("/seed")) {
+                    val caps = mapOf(
+                        "FetchInventoryDescendents2" to "https://sim.test/cap/fetch-inv",
+                        "FetchLibDescendents2" to "https://sim.test/cap/fetch-lib",
+                    )
+                    return HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
+                }
+                if (url.endsWith("/cap/fetch-inv") || url.endsWith("/cap/fetch-lib")) {
+                    val parsed = Llsd.parseXml(body!!.toString(Charsets.UTF_8)) as Map<*, *>
+                    val requestedFolders = (parsed["folders"] as List<*>).map { entry ->
+                        val m = entry as Map<*, *>
+                        UUID.fromString(m["folder_id"].toString())
+                    }
+                    for (fid in requestedFolders) {
+                        val _ = fetchOrder.add(url to fid)
+                    }
+                    val responseFolders = requestedFolders.map { fid ->
+                        val categories = childrenByParent[fid].orEmpty().map { child ->
+                            mapOf(
+                                "category_id" to child.id,
+                                "parent_id" to fid,
+                                "name" to child.name,
+                                "type_default" to child.typeDefault,
+                                "version" to child.version,
+                                "descendents" to -1,
+                            )
+                        }
+                        val items = when (fid) {
+                            outfitAId -> listOf(
+                                mapOf(
+                                    "item_id" to validLibLinkId,
+                                    "parent_id" to outfitAId,
+                                    "name" to "Starter Jacket Link",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "desc" to "",
+                                    "asset_id" to libStarterItemId,
+                                ),
+                                mapOf(
+                                    "item_id" to brokenLinkId,
+                                    "parent_id" to outfitAId,
+                                    "name" to "Deleted Hat Link",
+                                    "type" to 24,
+                                    "inv_type" to 18,
+                                    "desc" to "",
+                                    "asset_id" to missingTargetId,
+                                ),
+                            )
+
+                            libClothingId -> listOf(
+                                mapOf(
+                                    "item_id" to libStarterItemId,
+                                    "parent_id" to libClothingId,
+                                    "name" to "Starter Jacket",
+                                    "type" to 5,
+                                    "inv_type" to 18,
+                                    "desc" to "",
+                                    "asset_id" to UUID.fromString("50000000-0000-4000-8000-000000000001"),
+                                    "owner_id" to libOwnerId,
+                                ),
+                            )
+
+                            else -> emptyList()
+                        }
+                        mapOf(
+                            "folder_id" to fid,
+                            "owner_id" to if (fid == libRootId || fid == libClothingId) libOwnerId else agentId,
+                            "version" to 1,
+                            "descendents" to categories.size + items.size,
+                            "categories" to categories,
+                            "items" to items,
+                        )
+                    }
+                    val xml = Llsd.toXml(mapOf("folders" to responseFolders))
+                    return HttpResponse(200, xml.toByteArray(Charsets.UTF_8))
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http, scope)
+        try {
+            val login = LoginResult(
+                agentId = agentId.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 42,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "https://sim.test/seed",
+                firstName = "Ava",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256000,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                libraryRootId = libRootId.toString(),
+                libraryOwnerId = libOwnerId.toString(),
+                mfaHash = null,
+                raw = emptyMap(),
+                inventorySkeleton = personalSkeleton,
+                librarySkeleton = librarySkeleton,
+            )
+            session.connect(login)
+            val _ = combine(session.state, session.capabilities) { state, caps -> state to caps }
+                .awaitFirst(timeoutMs = 5_000L, what = "CONNECTED with caps") { (state, caps) ->
+                    state == ConnectionState.CONNECTED && "FetchLibDescendents2" in caps
+                }
+
+            session.startInventoryCrawl(
+                batchSize = 1,
+                maxConcurrentBatches = 1,
+                batchDelayMs = 0L,
+                essentialOnly = false,
+                includeLibrary = true,
+            )
+            val _ = session.inventoryCrawlProgress.awaitState(
+                timeoutMs = 5_000L,
+                what = "library-inclusive crawl to finish",
+            ) { it.totalFolders == 7 && !it.isCrawling }
+
+            val inv = session.inventory.value
+            val progress = session.inventoryCrawlProgress.value
+            assertEquals(0, inv.unloadedFolderCount)
+            assertEquals(0, inv.unloadedLibraryFolderCount)
+            assertEquals(7, progress.totalFolders)
+            assertEquals(7, progress.loadedFolders)
+
+            // Personal folders routed to FetchInventoryDescendents2; Library folders routed to FetchLibDescendents2.
+            val personalCalls = fetchOrder.filter { (_, fid) -> !inv.isLibraryFolder(fid) }
+            val libraryCalls = fetchOrder.filter { (_, fid) -> inv.isLibraryFolder(fid) }
+            assertEquals(5, personalCalls.size)
+            assertEquals(2, libraryCalls.size)
+            assertTrue(personalCalls.all { (url, _) -> url == "https://sim.test/cap/fetch-inv" })
+            assertTrue(libraryCalls.all { (url, _) -> url == "https://sim.test/cap/fetch-lib" })
+
+            // Library folders are crawled strictly after personal Trash.
+            val trashIdx = fetchOrder.indexOfFirst { (_, fid) -> fid == trashId }
+            val firstLibIdx = fetchOrder.indexOfFirst { (_, fid) -> inv.isLibraryFolder(fid) }
+            assertTrue("Expected Trash ($trashIdx) before first Library folder ($firstLibIdx)", trashIdx in 0 until firstLibIdx)
+
+            // Broken-link scanner detects deleted target and never flags the valid Library target link.
+            val broken = InventoryLinkScanner.findBrokenLinks(
+                state = inv,
+                scope = BrokenLinkScope.MY_OUTFITS,
+                isCrawlComplete = true,
+            )
+            assertEquals(1, broken.size)
+            assertEquals(brokenLinkId, broken.single().linkItem.id)
+            assertEquals(BrokenLinkReason.TARGET_MISSING, broken.single().reason)
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
+    }
+
+    @Test
+    fun `startInventoryCrawl with includeLibrary falls back to FetchInventoryDescendents2 when FetchLibDescendents2 is absent`(): Unit = runBlocking {
+        val rootId = UUID.fromString("10000000-0000-4000-8000-000000000101")
+        val libRootId = UUID.fromString("20000000-0000-4000-8000-000000000101")
+        val libClothingId = UUID.fromString("20000000-0000-4000-8000-000000000102")
+        val libOwnerId = UUID.fromString("11111111-1111-0000-0000-000100bba000")
+        val fetchedUrls = CopyOnWriteArrayList<Pair<String, UUID>>()
+        val sim = FakeSim()
+        val agentId = sim.agent
+        val librarySkeleton = listOf(
+            InventoryFolder(libRootId, null, "Library", 8, 1),
+            InventoryFolder(libClothingId, libRootId, "Clothing", 5, 1),
+        )
+        val childrenByParent = librarySkeleton.filter { it.parentId != null }.groupBy { it.parentId!! }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("GET", url, null, null, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun post(url: String, body: ByteArray, contentType: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int) = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                if (url.endsWith("/seed")) {
+                    val caps = mapOf("FetchInventoryDescendents2" to "https://sim.test/cap/fetch-inv")
+                    return HttpResponse(200, Llsd.toXml(caps).toByteArray(Charsets.UTF_8))
+                }
+                if (url == "https://sim.test/cap/fetch-inv") {
+                    val parsed = Llsd.parseXml(body!!.toString(Charsets.UTF_8)) as Map<*, *>
+                    val requestedFolders = (parsed["folders"] as List<*>).map { entry ->
+                        UUID.fromString((entry as Map<*, *>)["folder_id"].toString())
+                    }
+                    for (fid in requestedFolders) {
+                        val _ = fetchedUrls.add(url to fid)
+                    }
+                    val responseFolders = requestedFolders.map { fid ->
+                        val categories = childrenByParent[fid].orEmpty().map { child ->
+                            mapOf(
+                                "category_id" to child.id,
+                                "parent_id" to fid,
+                                "name" to child.name,
+                                "type_default" to child.typeDefault,
+                                "version" to child.version,
+                                "descendents" to -1,
+                            )
+                        }
+                        mapOf(
+                            "folder_id" to fid,
+                            "owner_id" to if (fid == libRootId || fid == libClothingId) libOwnerId else agentId,
+                            "version" to 1,
+                            "descendents" to categories.size,
+                            "categories" to categories,
+                            "items" to emptyList<Any>(),
+                        )
+                    }
+                    return HttpResponse(200, Llsd.toXml(mapOf("folders" to responseFolders)).toByteArray(Charsets.UTF_8))
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(http, scope)
+        try {
+            val login = LoginResult(
+                agentId = agentId.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 42,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "https://sim.test/seed",
+                firstName = "Ava",
+                lastName = "Tester",
+                regionX = 256000,
+                regionY = 256000,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = rootId.toString(),
+                libraryRootId = libRootId.toString(),
+                libraryOwnerId = libOwnerId.toString(),
+                mfaHash = null,
+                raw = emptyMap(),
+                inventorySkeleton = listOf(InventoryFolder(rootId, null, "My Inventory", 8, 1)),
+                librarySkeleton = librarySkeleton,
+            )
+            session.connect(login)
+            val _ = combine(session.state, session.capabilities) { state, caps -> state to caps }
+                .awaitFirst(timeoutMs = 5_000L, what = "CONNECTED with FetchInventoryDescendents2") { (state, caps) ->
+                    state == ConnectionState.CONNECTED && "FetchInventoryDescendents2" in caps
+                }
+
+            session.startInventoryCrawl(
+                batchSize = 2,
+                maxConcurrentBatches = 1,
+                batchDelayMs = 0L,
+                essentialOnly = false,
+                includeLibrary = true,
+            )
+            val _ = session.inventoryCrawlProgress.awaitState(
+                timeoutMs = 5_000L,
+                what = "fallback library crawl to finish",
+            ) { it.totalFolders == 3 && !it.isCrawling }
+
+            assertEquals(0, session.inventory.value.unloadedFolderCount)
+            assertEquals(0, session.inventory.value.unloadedLibraryFolderCount)
+            assertEquals(setOf(rootId, libRootId, libClothingId), fetchedUrls.map { it.second }.toSet())
+            assertTrue(fetchedUrls.all { it.first == "https://sim.test/cap/fetch-inv" })
+        } finally {
+            session.logout()
+            scope.cancel()
+            sim.close()
+        }
     }
 
     private suspend fun assertThrowsIllegalArgument(block: suspend () -> Unit) {

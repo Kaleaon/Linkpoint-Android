@@ -68,6 +68,10 @@ class BuildManifestIntegrityTest {
         "viewer-data/build.gradle.kts",
         "media-audio/build.gradle.kts",
         "core/build.gradle.kts",
+        "world/build.gradle.kts",
+        "viewer-data/build.gradle.kts",
+        "media-audio/build.gradle.kts",
+        "viewer-host/build.gradle.kts",
         "mockgrid/build.gradle.kts",
         "wear/build.gradle.kts",
         "macrobenchmark/build.gradle.kts",
@@ -168,12 +172,9 @@ class BuildManifestIntegrityTest {
             assertEquals("duplicate <$tag> declaration", names.size, names.toSet().size)
             if (tag in listOf("activity", "service")) {
                 for (name in names.filter { it.startsWith(".") }) {
-                    val source =
-                        File(
-                            root,
-                            "app/src/main/kotlin/app/linkpoint/viewer/${name.removePrefix(".")}.kt",
-                        )
-                    assertTrue("manifest component $name has no source file", source.isFile)
+                    val rel = "src/main/kotlin/app/linkpoint/viewer/${name.removePrefix(".")}.kt"
+                    val source = listOf("app", "viewer-host").map { File(root, "$it/$rel") }.firstOrNull { it.isFile }
+                    assertTrue("manifest component $name has no source file", source != null)
                 }
             }
         }
@@ -311,10 +312,13 @@ class BuildManifestIntegrityTest {
             // variant.packaging.jniLibs.excludes.addAll(...)) drop META-INF
             // licence files / non-ARM native libs from the APK, and
             // test.exclude("**/*BenchmarkTest.class") filters opt-in
-            // microbenchmarks out of default unit tests. None of these
-            // exclude any source files from compilation, so strip exactly
-            // those packaging/test forms; every other .exclude / exclude( /
-            // setExcludes (i.e. a source-set exclusion) still fails below.
+            // microbenchmarks out of default unit tests, and
+            // exclude(group = ..., module = ...) drops a transitive
+            // dependency (ML Kit language-id) from resolution. None of
+            // these exclude any source files from compilation, so strip
+            // exactly those packaging/test/dependency forms; every other
+            // .exclude / exclude( / setExcludes (i.e. a source-set
+            // exclusion) still fails below.
             val withoutNonSourceExcludes =
                 text
                     .replace(
@@ -326,6 +330,10 @@ class BuildManifestIntegrityTest {
                         "",
                     )
                     .replace(Regex("""test\.exclude\([^\n]*\)"""), "")
+                    .replace(
+                        Regex("""exclude\(group\s*=\s*"[^"]*"(?:\s*,\s*module\s*=\s*"[^"]*")?\)"""),
+                        "",
+                    )
             assertTrue(
                 "${script.name} must not exclude sources",
                 !withoutNonSourceExcludes.contains(".exclude") &&
@@ -1316,16 +1324,15 @@ class BuildManifestIntegrityTest {
     @Test
     fun externalDebugKeystoreIsOptionalIsolatedFromReleaseAndOutsideRepo() {
         val root = repoRoot()
-        val signingScriptPath = "gradle/signing.gradle.kts"
+        val signingPluginSource = stripGradleComments(buildLogicSource(root, "AndroidSigningPlugin.kt"))
         val coreModulePaths = listOf("app/build.gradle.kts", "macrobenchmark/build.gradle.kts")
         val wearModulePath = "wear/build.gradle.kts"
         val scriptsByPath =
-            (listOf(signingScriptPath) + coreModulePaths).associateWith { relPath ->
+            coreModulePaths.associateWith { relPath ->
                 val file = File(root, relPath)
                 assertTrue("$relPath must exist", file.isFile)
                 stripGradleComments(Files.readString(file.toPath()))
             }
-        val signingScript = scriptsByPath.getValue(signingScriptPath)
         for (prop in listOf(
             "DEBUG_KEYSTORE_PATH",
             "DEBUG_KEYSTORE_PASSWORD",
@@ -1333,8 +1340,8 @@ class BuildManifestIntegrityTest {
             "DEBUG_KEY_PASSWORD",
         )) {
             assertTrue(
-                "gradle/signing.gradle.kts must read optional $prop",
-                Regex(Regex.escape("\"$prop\"")).find(signingScript) != null,
+                "AndroidSigningPlugin.kt must read optional $prop",
+                Regex(Regex.escape("\"$prop\"")).find(signingPluginSource) != null,
             )
         }
         for (prop in listOf(
@@ -1344,26 +1351,26 @@ class BuildManifestIntegrityTest {
             "RELEASE_KEY_PASSWORD",
         )) {
             assertTrue(
-                "gradle/signing.gradle.kts must read optional $prop",
-                Regex(Regex.escape("\"$prop\"")).find(signingScript) != null,
+                "AndroidSigningPlugin.kt must read optional $prop",
+                Regex(Regex.escape("\"$prop\"")).find(signingPluginSource) != null,
             )
         }
         assertTrue(
-            "gradle/signing.gradle.kts must read debug signing via configuration-cache-safe providers",
-            Regex("""providers\.gradleProperty""").find(signingScript) != null &&
-                Regex("""providers\.environmentVariable""").find(signingScript) != null,
+            "AndroidSigningPlugin.kt must read debug signing via configuration-cache-safe providers",
+            Regex("""providers\.gradleProperty""").find(signingPluginSource) != null &&
+                Regex("""providers\.environmentVariable""").find(signingPluginSource) != null,
         )
         assertTrue(
-            "gradle/signing.gradle.kts must reject debug keystore paths inside the repository tree",
-            Regex("""startsWith\(repoRootCanonical\)""").find(signingScript) != null,
+            "AndroidSigningPlugin.kt must reject debug keystore paths inside the repository tree",
+            Regex("""startsWith\(repoRootCanonical\)""").find(signingPluginSource) != null,
         )
         assertTrue(
-            "gradle/signing.gradle.kts must fail fast on partial debug signing configuration",
-            Regex("""Partial external debug signing configuration""").find(signingScript) != null,
+            "AndroidSigningPlugin.kt must fail fast on partial debug signing configuration",
+            Regex("""Partial external debug signing configuration""").find(signingPluginSource) != null,
         )
         assertTrue(
-            "gradle/signing.gradle.kts must enforce -PrequireReleaseSigning=true fail-closed validation",
-            Regex("""requireReleaseSigning""").find(signingScript) != null,
+            "AndroidSigningPlugin.kt must enforce -PrequireReleaseSigning=true fail-closed validation",
+            Regex("""requireReleaseSigning""").find(signingPluginSource) != null,
         )
 
         fun assertNoRepoLocalDebugKeystore(path: String, script: String) {
@@ -1377,22 +1384,20 @@ class BuildManifestIntegrityTest {
 
         fun assertModuleDebugSigningWiring(path: String, script: String) {
             assertTrue(
-                "$path must apply shared gradle/signing.gradle.kts",
-                Regex("""apply\(from\s*=\s*rootProject\.file\("gradle/signing\.gradle\.kts"\)\)""").find(script) != null,
+                "$path must apply linkpoint.android-signing convention plugin",
+                Regex("""id\("linkpoint\.android-signing"\)""").find(script) != null,
             )
             assertTrue(
-                "$path must wire shared DEBUG_KEYSTORE_* signingConfigs when hasDebugSigning is true",
-                Regex("""extra\["linkpointHasDebugSigning"]""").find(script) != null &&
-                    Regex("""if\s*\(hasDebugSigning\)""").find(script) != null &&
+                "$path must wire shared DEBUG_KEYSTORE_* signingConfigs via linkpointSigning.debug",
+                Regex("""linkpointSigning\.debug\?\.let""").find(script) != null &&
                     Regex("""getByName\("debug"\)""").find(script) != null,
             )
         }
 
         fun assertReleaseSigningIsolation(releaseModule: String, script: String) {
             assertTrue(
-                "$releaseModule must conditionally wire release signingConfig only when hasReleaseSigning is true",
-                Regex("""extra\["linkpointHasReleaseSigning"]""").find(script) != null &&
-                    Regex("""if\s*\(hasReleaseSigning\)""").find(script) != null &&
+                "$releaseModule must conditionally wire release signingConfig only when linkpointSigning.release is set",
+                Regex("""linkpointSigning\.release\?\.let""").find(script) != null &&
                     Regex("""create\("release"\)""").find(script) != null &&
                     Regex("""signingConfig\s*=\s*signingConfigs\.getByName\("release"\)""").find(script) != null,
             )
@@ -1406,10 +1411,11 @@ class BuildManifestIntegrityTest {
             )
             assertTrue(
                 "$releaseModule release buildType must bind release signingConfig conditionally",
-                Regex("""if\s*\(hasReleaseSigning\)\s*\{\s*signingConfig\s*=\s*signingConfigs\.getByName\("release"\)""").find(releaseBlock) != null,
+                Regex("""if\s*\(linkpointSigning\.hasReleaseSigning\)\s*\{\s*signingConfig\s*=\s*signingConfigs\.getByName\("release"\)""").find(releaseBlock) != null,
             )
         }
 
+        assertNoRepoLocalDebugKeystore("AndroidSigningPlugin.kt", signingPluginSource)
         for ((path, script) in scriptsByPath) {
             assertNoRepoLocalDebugKeystore(path, script)
         }
@@ -1511,8 +1517,8 @@ class BuildManifestIntegrityTest {
         )
         val appBuildStripped = stripGradleComments(appBuild)
         assertTrue(
-            "app/build.gradle.kts must delegate signing to gradle/signing.gradle.kts without any repo-local debug.keystore fallback",
-            Regex("""apply\(from\s*=\s*rootProject\.file\("gradle/signing\.gradle\.kts"\)\)""").find(appBuildStripped) != null &&
+            "app/build.gradle.kts must delegate signing to linkpoint.android-signing without any repo-local debug.keystore fallback",
+            Regex("""id\("linkpoint\.android-signing"\)""").find(appBuildStripped) != null &&
                 Regex("""localDebugKeystore""").find(appBuildStripped) == null &&
                 Regex("""file\("debug\.keystore"\)""").find(appBuildStripped) == null &&
                 Regex(""""androiddebugkey"""").find(appBuildStripped) == null,

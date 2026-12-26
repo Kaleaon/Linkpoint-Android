@@ -315,4 +315,78 @@ class VoiceCaptionViewportClampTest {
         backing["voice_live_captions_vertical_offset"] = "corrupt"
         assertEquals(0f, prefs.voiceLiveCaptionsVerticalOffset, 0.0001f)
     }
+
+    @Test
+    fun liveCaptionsPlaceholderRespectsSupportZenOneHandedCamControlsAndDockedTools() {
+        assertTrue(
+            shouldShowLiveCaptionsPlaceholder(
+                supported = true,
+                zenMode = false,
+                camControlsExpanded = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                isOneHandedActive = false,
+            ),
+        )
+        assertFalse(
+            shouldShowLiveCaptionsPlaceholder(
+                supported = true,
+                zenMode = false,
+                camControlsExpanded = false,
+                hud2dEditLayoutMode = false,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                isOneHandedActive = false,
+            ),
+        )
+        assertFalse(
+            shouldShowLiveCaptionsPlaceholder(
+                supported = false,
+                zenMode = false,
+                camControlsExpanded = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                isOneHandedActive = false,
+            ),
+        )
+        assertFalse(
+            shouldShowLiveCaptionsPlaceholder(
+                supported = true,
+                zenMode = true,
+                camControlsExpanded = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                isOneHandedActive = false,
+            ),
+        )
+        assertFalse(
+            shouldShowLiveCaptionsPlaceholder(
+                supported = true,
+                zenMode = false,
+                camControlsExpanded = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                isOneHandedActive = true,
+            ),
+        )
+        assertFalse(
+            shouldShowLiveCaptionsPlaceholder(
+                supported = true,
+                zenMode = false,
+                camControlsExpanded = true,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.NONE,
+                isOneHandedActive = false,
+            ),
+        )
+        assertFalse(
+            shouldShowLiveCaptionsPlaceholder(
+                supported = true,
+                zenMode = false,
+                camControlsExpanded = false,
+                hud2dEditLayoutMode = true,
+                activeToolPresentationMode = WorldToolPresentationMode.DOCKED_VIEWPORT,
+                isOneHandedActive = false,
+            ),
+        )
+    }
 }

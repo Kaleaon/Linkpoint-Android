@@ -45,24 +45,28 @@ class LinkpointBuildLogicPlugin : Plugin<Project> {
 /**
  * Applies a two-tier Android Lint concurrency policy across modules:
  * - Application and test modules (`com.android.application`, `com.android.test`) use the
- *   single-slot `appLintAnalysisLimiter` (`maxParallelUsages = 1`), and `:app:lintAnalyze*`
- *   tasks are ordered with `mustRunAfter` behind all Android library lint tasks so `:app`
- *   never overlaps with library lint analysis.
+ *   single-slot `appLintAnalysisLimiter` (`maxParallelUsages = 1`).
  * - Android library modules (`com.android.library`) use `libraryLintAnalysisLimiter` whose
  *   `maxParallelUsages` reads `-Plinkpoint.maxConcurrentLibraryLintModules=<N>` (default `1`).
+ * - `:app` lint tasks additionally acquire `libraryLintAnalysisLimiter` so `:app` lint does
+ *   not overlap with library lint under the default single-slot limit without inspecting
+ *   `rootProject.subprojects`.
  */
 class LintLimiterPlugin : Plugin<Project> {
     override fun apply(target: Project) {
-        target.pluginManager.withPlugin("com.android.library") {
+        val registerLibraryLimiter = {
             val maxConcurrentLibraryLintModules =
                 resolveConfiguredMaxConcurrentLibraryLintModules(target.providers)
-            val libraryLimiter =
-                target.gradle.sharedServices.registerIfAbsent(
-                    "libraryLintAnalysisLimiter",
-                    LibraryLintAnalysisLimiter::class.java,
-                ) { spec ->
-                    spec.maxParallelUsages.set(maxConcurrentLibraryLintModules)
-                }
+            target.gradle.sharedServices.registerIfAbsent(
+                "libraryLintAnalysisLimiter",
+                LibraryLintAnalysisLimiter::class.java,
+            ) { spec ->
+                spec.maxParallelUsages.set(maxConcurrentLibraryLintModules)
+            }
+        }
+
+        target.pluginManager.withPlugin("com.android.library") {
+            val libraryLimiter = registerLibraryLimiter()
             target.tasks
                 .matching { isLintTaskName(it.name) }
                 .configureEach { task ->
@@ -78,26 +82,18 @@ class LintLimiterPlugin : Plugin<Project> {
                 ) { spec ->
                     spec.maxParallelUsages.set(1)
                 }
+            val libraryLimiter =
+                if (target.path == ":app") {
+                    registerLibraryLimiter()
+                } else {
+                    null
+                }
             target.tasks
                 .matching { isLintTaskName(it.name) }
                 .configureEach { task ->
                     task.usesService(appLimiter)
+                    libraryLimiter?.let { task.usesService(it) }
                 }
-            if (target.path == ":app") {
-                val appAnalyzeTasks =
-                    target.tasks.matching { it.name.startsWith("lintAnalyze") }
-                target.rootProject.subprojects.forEach { sibling ->
-                    if (sibling != target) {
-                        sibling.pluginManager.withPlugin("com.android.library") {
-                            val siblingLintTasks =
-                                sibling.tasks.matching { isLintTaskName(it.name) }
-                            appAnalyzeTasks.configureEach { appTask ->
-                                appTask.mustRunAfter(siblingLintTasks)
-                            }
-                        }
-                    }
-                }
-            }
         }
 
         target.pluginManager.withPlugin("com.android.application") {

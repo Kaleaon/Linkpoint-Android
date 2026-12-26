@@ -5,6 +5,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.login.LoginFailure
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
@@ -14,13 +15,21 @@ import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.core.net.BasicNetworkMonitor
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.ErrorRecoveryManager
+import app.linkpoint.core.net.NetworkMonitor
+import app.linkpoint.core.net.ReconnectAttemptResult
 import app.linkpoint.core.net.UrlConnectionHttp
 import app.linkpoint.viewer.data.SavedAccountProfile
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,6 +70,7 @@ class CompanionSessionManagerTest {
         val payments = mutableListOf<Pair<String, PaymentNotice>>()
         val offers = mutableListOf<Pair<String, PendingOffer.InventoryOffer>>()
         val groupNotices = mutableListOf<Pair<String, GroupNotice>>()
+        val stoppedAlerts = mutableListOf<Triple<String, CompanionDisconnectReason, String?>>()
 
         override fun onCompanionSessionDetached(accountScope: String) {
             val _ = detachedScopes.add(accountScope)
@@ -68,6 +78,15 @@ class CompanionSessionManagerTest {
 
         override fun onCompanionStateChanged(activeCount: Int) {
             val _ = activeCounts.add(activeCount)
+        }
+
+        override fun onCompanionReconnectStopped(
+            accountScope: String,
+            residentName: String,
+            reason: CompanionDisconnectReason,
+            detail: String?,
+        ) {
+            val _ = stoppedAlerts.add(Triple(accountScope, reason, detail))
         }
 
         override fun onCompanionIncomingIm(
@@ -111,6 +130,37 @@ class CompanionSessionManagerTest {
         (field.get(session) as MutableStateFlow<T>).value = value
     }
 
+    private fun setSessionKickFlag(session: ViewerSession, kicked: Boolean) {
+        val field = ViewerSession::class.java.getDeclaredField("lastDisconnectWasKickBacking")
+        field.isAccessible = true
+        field.setBoolean(session, kicked)
+    }
+
+    private fun readSessionErrorRecoveryManager(session: ViewerSession): ErrorRecoveryManager? {
+        val field = ViewerSession::class.java.getDeclaredField("errorRecoveryManager")
+        field.isAccessible = true
+        return field.get(session) as? ErrorRecoveryManager
+    }
+
+    private fun fakeLoginResult(firstName: String = "Aria", lastName: String = "Trader"): LoginResult = LoginResult(
+        agentId = UUID.randomUUID().toString(),
+        sessionId = UUID.randomUUID().toString(),
+        secureSessionId = UUID.randomUUID().toString(),
+        circuitCode = 42,
+        simIp = "127.0.0.1",
+        simPort = 9000,
+        seedCapability = "https://example.invalid/seed",
+        firstName = firstName,
+        lastName = lastName,
+        regionX = 1000,
+        regionY = 1000,
+        message = "Welcome",
+        buddies = emptyList(),
+        inventoryRootId = null,
+        mfaHash = null,
+        raw = emptyMap(),
+    )
+
     private fun createManager(
         testScope: TestScope,
         primaryScope: () -> String = { "secondlife|primary.resident" },
@@ -128,6 +178,17 @@ class CompanionSessionManagerTest {
         probeAfterHandoverAction: suspend (ViewerSession) -> Unit = { session ->
             session.probeOrReconnectAfterHandover()
         },
+        networkMonitor: NetworkMonitor = BasicNetworkMonitor(initialOnline = true),
+        autoReconnectEnabledProvider: () -> Boolean = { true },
+        credentialsProvider: (SavedAccountProfile) -> CompanionReconnectCredentials? = { null },
+        withWakeLock: suspend (String, suspend () -> ReconnectAttemptResult) -> ReconnectAttemptResult = { _, block -> block() },
+        connectAction: suspend (ViewerSession, LoginResult, Grid, Boolean) -> Unit = { session, result, grid, isAutoReconnect ->
+            session.connect(result, grid = grid, isAutoReconnect = isAutoReconnect)
+        },
+        reconnectMaxAttempts: Int = CompanionSessionManager.DEFAULT_RECONNECT_MAX_ATTEMPTS,
+        reconnectBaseDelayMs: Long = CompanionSessionManager.DEFAULT_RECONNECT_BASE_DELAY_MS,
+        reconnectMaxDelayMs: Long = CompanionSessionManager.DEFAULT_RECONNECT_MAX_DELAY_MS,
+        reconnectDelayCalculator: ((attempt: Int) -> Long)? = null,
         loginAction: suspend (
             grid: Grid,
             profile: SavedAccountProfile,
@@ -147,6 +208,7 @@ class CompanionSessionManagerTest {
                 eventQueueHttp = UrlConnectionHttp(endpointPolicy = policy),
                 scope = sessionScope,
                 endpointPolicy = policy,
+                networkMonitor = networkMonitor,
             )
             createdSessions[accountScope] = session
             session
@@ -160,6 +222,15 @@ class CompanionSessionManagerTest {
         heartbeatAction = heartbeatAction,
         completePendingPauseAction = completePendingPauseAction,
         probeAfterHandoverAction = probeAfterHandoverAction,
+        networkMonitor = networkMonitor,
+        autoReconnectEnabledProvider = autoReconnectEnabledProvider,
+        credentialsProvider = credentialsProvider,
+        withWakeLock = withWakeLock,
+        connectAction = connectAction,
+        reconnectMaxAttempts = reconnectMaxAttempts,
+        reconnectBaseDelayMs = reconnectBaseDelayMs,
+        reconnectMaxDelayMs = reconnectMaxDelayMs,
+        reconnectDelayCalculator = reconnectDelayCalculator,
     )
 
     @Test
@@ -929,5 +1000,384 @@ class CompanionSessionManagerTest {
         manager.probeOrReconnectAfterHandover()
         assertTrue(heartbeatCalls.isEmpty())
         assertTrue(probeCalls.isEmpty())
+    }
+
+    @Test
+    fun headlessCompanionSessionAttachesIsolatedErrorRecoveryManagerPerSession() = runTest(UnconfinedTestDispatcher()) {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            networkMonitor = monitor,
+        )
+
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+
+        val ariaRecovery = readSessionErrorRecoveryManager(requireNotNull(sessions[profileAria.normalizedIdentity()]))
+        val kaiRecovery = readSessionErrorRecoveryManager(requireNotNull(sessions[profileKai.normalizedIdentity()]))
+
+        assertNotNull("Headless companion session must attach an isolated ErrorRecoveryManager", ariaRecovery)
+        assertNotNull("Second headless companion session must attach its own ErrorRecoveryManager", kaiRecovery)
+        assertTrue("Each companion session must own a distinct ErrorRecoveryManager", ariaRecovery !== kaiRecovery)
+        assertTrue(ariaRecovery!!.networkMonitor === monitor)
+        assertTrue(ariaRecovery.isOnline.value)
+
+        monitor.setOnlineStatus(false)
+        assertFalse(ariaRecovery.isOnline.value)
+        assertFalse(kaiRecovery!!.isOnline.value)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun unexpectedDisconnectAfterConnectedRunsBoundedBackoffWithEphemeralCredentialsAndPreservesInbox() = runTest(StandardTestDispatcher()) {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val listener = RecordingListener()
+        var credFetchCount = 0
+        var wakeLockActiveDuringLogin = false
+        var wakeLockHeldCount = 0
+        var loginCalls = 0
+
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            createdSessions = sessions,
+            networkMonitor = monitor,
+            credentialsProvider = {
+                credFetchCount += 1
+                CompanionReconnectCredentials(
+                    grid = Grid.AGNI,
+                    password = "ephemeral-secret-$credFetchCount",
+                    mfaHash = "mfa-hash",
+                    tosAccepted = true,
+                )
+            },
+            withWakeLock = { reason, block ->
+                assertEquals(CompanionSessionManager.COMPANION_AUTO_RECONNECT_WAKE_LOCK_REASON, reason)
+                wakeLockHeldCount += 1
+                try {
+                    block()
+                } finally {
+                    wakeLockHeldCount -= 1
+                }
+            },
+            loginAction = { _, _, _, _, _ ->
+                loginCalls += 1
+                if (loginCalls == 1) {
+                    fakeLoginResult()
+                } else if (loginCalls == 2) {
+                    wakeLockActiveDuringLogin = wakeLockHeldCount == 1
+                    throw IllegalStateException("Region restarting")
+                } else {
+                    wakeLockActiveDuringLogin = wakeLockHeldCount == 1
+                    fakeLoginResult()
+                }
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+        )
+
+        val ariaScope = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "initial-secret", "", true)
+        runCurrent()
+
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        assertEquals(ConnectionState.CONNECTED, manager.companionAlts.value.single().connectionState)
+        assertEquals(1, loginCalls)
+
+        // Seed an inbox item that must survive automatic reconnect in place.
+        val peerId = UUID.randomUUID()
+        setSessionFlow(
+            ariaSession,
+            "_chat",
+            listOf(
+                ChatEntry(
+                    id = 501L,
+                    fromId = peerId,
+                    fromName = "Luna.Sterling",
+                    text = "Keep this IM across reconnect",
+                    kind = ChatKind.IM,
+                    timestampMs = 1_700_000_050_000L,
+                ),
+            ),
+        )
+        runCurrent()
+        assertEquals(1, manager.companionAlts.value.single().items.size)
+
+        // Simulate failed handover/watchdog escalation: CONNECTED -> RECONNECTING -> DISCONNECTED.
+        setSessionFlow(ariaSession, "_state", ConnectionState.RECONNECTING)
+        runCurrent()
+        setSessionFlow(ariaSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+
+        // Companion enters Scheduled backoff (2_000ms), keeps activeSessionCount() == 1, and holds zero wake locks during backoff.
+        assertTrue(manager.hasActiveAutoReconnect())
+        assertEquals(1, manager.activeSessionCount())
+        assertEquals(ConnectionState.RECONNECTING, manager.effectiveConnectionState())
+        assertEquals(AutoReconnectState.Scheduled(1, 10, 2_000L), manager.companionAutoReconnectState.value)
+        assertEquals(0, wakeLockHeldCount)
+
+        // Advance past 2s backoff -> attempt 1 fails transiently -> schedules 4s backoff.
+        advanceTimeBy(2_000L)
+        runCurrent()
+        assertEquals(2, loginCalls)
+        assertTrue(wakeLockActiveDuringLogin)
+        assertEquals(0, wakeLockHeldCount)
+        assertEquals(AutoReconnectState.Scheduled(2, 10, 4_000L), manager.companionAutoReconnectState.value)
+        assertTrue(manager.hasActiveAutoReconnect())
+
+        // Advance past 4s backoff -> attempt 2 succeeds -> CONNECTED with inbox intact.
+        advanceTimeBy(4_000L)
+        runCurrent()
+        assertEquals(3, loginCalls)
+        assertTrue(wakeLockActiveDuringLogin)
+        assertEquals(0, wakeLockHeldCount)
+        assertFalse(manager.hasActiveAutoReconnect())
+        assertEquals(AutoReconnectState.Idle, manager.companionAutoReconnectState.value)
+        val recovered = manager.companionAlts.value.single()
+        assertEquals(ConnectionState.CONNECTED, recovered.connectionState)
+        assertNull(recovered.errorMessage)
+        assertEquals(1, recovered.items.size)
+        assertEquals(peerId, recovered.selectedReplyPeerId)
+        assertTrue("Credentials must be fetched ephemerally per attempt", credFetchCount >= 3)
+        assertTrue(listener.stoppedAlerts.isEmpty())
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun companionAutoReconnectPausesOfflineAndResumesOnNetworkRestoreOrWake() = runTest(StandardTestDispatcher()) {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        var loginCalls = 0
+        val manager = createManager(
+            testScope = this,
+            createdSessions = sessions,
+            networkMonitor = monitor,
+            credentialsProvider = {
+                CompanionReconnectCredentials(Grid.AGNI, "secret", "", true)
+            },
+            loginAction = { _, _, _, _, _ ->
+                loginCalls += 1
+                fakeLoginResult()
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+        )
+
+        val ariaScope = profileAria.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        runCurrent()
+        val ariaSession = requireNotNull(sessions[ariaScope])
+
+        // Go offline before disconnect -> controller pauses in WaitingForNetwork.
+        monitor.setOnlineStatus(false)
+        setSessionFlow(ariaSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        assertEquals(AutoReconnectState.WaitingForNetwork(1, 10), manager.companionAutoReconnectState.value)
+        assertTrue(manager.hasActiveAutoReconnect())
+        assertEquals(1, loginCalls)
+
+        // Restore connectivity -> enters Scheduled(2_000ms), then wake early via wakeScheduledAutoReconnects().
+        monitor.setOnlineStatus(true)
+        runCurrent()
+        assertEquals(AutoReconnectState.Scheduled(1, 10, 2_000L), manager.companionAutoReconnectState.value)
+
+        manager.wakeScheduledAutoReconnects()
+        runCurrent()
+        assertEquals(2, loginCalls)
+        assertEquals(ConnectionState.CONNECTED, manager.companionAlts.value.single().connectionState)
+        assertFalse(manager.hasActiveAutoReconnect())
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun permanentLoginFailuresAbortImmediatelyAndNotifyListenerWhileExhaustionNotifiesAfterCap() = runTest(StandardTestDispatcher()) {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val listener = RecordingListener()
+        var failureToThrow: Throwable? = null
+
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            createdSessions = sessions,
+            networkMonitor = monitor,
+            credentialsProvider = {
+                CompanionReconnectCredentials(Grid.AGNI, "secret", "", true)
+            },
+            loginAction = { _, _, _, _, _ ->
+                failureToThrow?.let { throw it }
+                fakeLoginResult()
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+            reconnectMaxAttempts = 2,
+            reconnectDelayCalculator = { 1_000L },
+        )
+
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        runCurrent()
+
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val kaiSession = requireNotNull(sessions[kaiScope])
+
+        // 1. MFA challenge aborts immediately on first attempt and notifies MFA_REQUIRED.
+        failureToThrow = LoginFailure(
+            reason = "mfa_challenge",
+            code = "mfa_required",
+            mfaRequired = true,
+            message = "Enter authenticator code",
+        )
+        setSessionFlow(ariaSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertEquals(ConnectionState.DISCONNECTED, manager.companionAlts.value.first { it.accountScope == ariaScope }.connectionState)
+        assertFalse(manager.hasActiveAutoReconnect())
+        assertEquals(1, listener.stoppedAlerts.size)
+        assertEquals(ariaScope, listener.stoppedAlerts[0].first)
+        assertEquals(CompanionDisconnectReason.MFA_REQUIRED, listener.stoppedAlerts[0].second)
+
+        // 2. Transient errors retry up to maxAttempts (2) then notify RETRY_EXHAUSTED.
+        failureToThrow = IllegalStateException("Grid unreachable")
+        setSessionFlow(kaiSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertTrue(manager.hasActiveAutoReconnect())
+        advanceTimeBy(1_000L)
+        runCurrent()
+        assertFalse(manager.hasActiveAutoReconnect())
+        assertEquals(0, manager.activeSessionCount())
+        assertEquals(2, listener.stoppedAlerts.size)
+        assertEquals(kaiScope, listener.stoppedAlerts[1].first)
+        assertEquals(CompanionDisconnectReason.RETRY_EXHAUSTED, listener.stoppedAlerts[1].second)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun kickDisabledAutoReconnectMissingPasswordAndCancellationStopRetriesImmediately() = runTest(StandardTestDispatcher()) {
+        val monitor = BasicNetworkMonitor(initialOnline = true)
+        val sessions = LinkedHashMap<String, ViewerSession>()
+        val listener = RecordingListener()
+        var autoReconnectEnabled = true
+        var savedPassword = "secret"
+        var loginCalls = 0
+
+        val manager = createManager(
+            testScope = this,
+            listener = listener,
+            createdSessions = sessions,
+            networkMonitor = monitor,
+            autoReconnectEnabledProvider = { autoReconnectEnabled },
+            credentialsProvider = {
+                CompanionReconnectCredentials(Grid.AGNI, savedPassword, "", true)
+            },
+            loginAction = { _, _, _, _, _ ->
+                loginCalls += 1
+                fakeLoginResult()
+            },
+            connectAction = { session, _, _, _ ->
+                setSessionFlow(session, "_state", ConnectionState.CONNECTED)
+            },
+            completePendingPauseAction = {},
+            reconnectDelayCalculator = { 5_000L },
+        )
+
+        val ariaScope = profileAria.normalizedIdentity()
+        val kaiScope = profileKai.normalizedIdentity()
+        val _ = manager.startCompanion(profileAria, Grid.AGNI, "secret", "", true)
+        val _ = manager.startCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        runCurrent()
+        val ariaSession = requireNotNull(sessions[ariaScope])
+        val kaiSession = requireNotNull(sessions[kaiScope])
+
+        // Simulator kick must NOT start auto-reconnect and must notify KICKED.
+        setSessionKickFlag(ariaSession, true)
+        setSessionFlow(ariaSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        assertFalse(manager.hasActiveAutoReconnect())
+        assertEquals(1, listener.stoppedAlerts.size)
+        assertEquals(CompanionDisconnectReason.KICKED, listener.stoppedAlerts.single().second)
+
+        // Unexpected disconnect on Kai starts Scheduled backoff; cancelling auto-reconnect halts immediately.
+        setSessionFlow(kaiSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        assertTrue(manager.hasActiveAutoReconnect())
+        autoReconnectEnabled = false
+        manager.cancelAllAutoReconnects()
+        runCurrent()
+        assertFalse(manager.hasActiveAutoReconnect())
+        assertEquals(0, manager.activeSessionCount())
+
+        // Reconnect Kai manually while auto-reconnect is re-enabled, then clear password -> disconnect does not schedule retries.
+        autoReconnectEnabled = true
+        val _ = manager.reconnectCompanion(profileKai, Grid.AGNI, "secret", "", true)
+        runCurrent()
+        assertEquals(ConnectionState.CONNECTED, manager.companionAlts.value.first { it.accountScope == kaiScope }.connectionState)
+        savedPassword = ""
+        val callsBeforeDisconnect = loginCalls
+        setSessionFlow(kaiSession, "_state", ConnectionState.DISCONNECTED)
+        runCurrent()
+        advanceTimeBy(10_000L)
+        runCurrent()
+        assertFalse(manager.hasActiveAutoReconnect())
+        assertEquals(callsBeforeDisconnect, loginCalls)
+
+        manager.disconnectAll()
+    }
+
+    @Test
+    fun resolveEffectiveAutoReconnectStatePicksEarliestScheduledDelay() {
+        assertEquals(
+            AutoReconnectState.Scheduled(1, 10, 2_000L),
+            resolveEffectiveAutoReconnectState(
+                listOf(
+                    AutoReconnectState.Scheduled(3, 10, 8_000L),
+                    AutoReconnectState.Scheduled(1, 10, 2_000L),
+                    AutoReconnectState.Attempting(2, 10),
+                ),
+            ),
+        )
+        assertEquals(
+            AutoReconnectState.Attempting(2, 10),
+            resolveEffectiveAutoReconnectState(
+                listOf(
+                    AutoReconnectState.WaitingForNetwork(1, 10),
+                    AutoReconnectState.Attempting(2, 10),
+                    AutoReconnectState.Idle,
+                ),
+            ),
+        )
+        assertEquals(
+            AutoReconnectState.WaitingForNetwork(1, 10),
+            resolveEffectiveAutoReconnectState(
+                listOf(
+                    AutoReconnectState.Exhausted(10),
+                    AutoReconnectState.WaitingForNetwork(1, 10),
+                ),
+            ),
+        )
+        assertEquals(
+            AutoReconnectState.Idle,
+            resolveEffectiveAutoReconnectState(
+                listOf(AutoReconnectState.Idle, AutoReconnectState.Exhausted(10)),
+            ),
+        )
     }
 }

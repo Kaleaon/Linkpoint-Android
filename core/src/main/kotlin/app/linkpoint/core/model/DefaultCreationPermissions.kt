@@ -87,12 +87,12 @@ data class CategoryDefaultPermissions(
     fun withAllowEveryoneCopy(enabled: Boolean): CategoryDefaultPermissions = copy(allowEveryoneCopy = enabled).sanitized()
 
     /**
-     * Returns `true` when these permissions differ from a freshly rezzed full-permission
-     * simulator prim (`nextOwnerMask == 0x0008E000L`, `groupMask == 0`, `everyoneMask == 0`).
+     * Returns `true` when these permissions differ from a freshly rezzed transfer-only
+     * simulator prim (`nextOwnerMask == PERM_MOVE | PERM_TRANSFER`, `groupMask == 0`, `everyoneMask == 0`).
      */
     fun needsPostRezPermissionsUpdate(): Boolean {
         val clean = sanitized()
-        return clean.nextOwnerMask != DEFAULT_NEXT_OWNER_MASK ||
+        return clean.nextOwnerMask != SIMULATOR_PRIM_DEFAULT_NEXT_OWNER_MASK ||
             clean.groupMask != 0L ||
             clean.everyoneMask != 0L
     }
@@ -112,6 +112,9 @@ data class CategoryDefaultPermissions(
     companion object {
         const val DEFAULT_NEXT_OWNER_MASK: Long =
             ObjectPermissionsLogic.PERM_MOVE or ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS
+
+        const val SIMULATOR_PRIM_DEFAULT_NEXT_OWNER_MASK: Long =
+            ObjectPermissionsLogic.PERM_MOVE or ObjectPermissionsLogic.PERM_TRANSFER
 
         val DEFAULT = CategoryDefaultPermissions()
 

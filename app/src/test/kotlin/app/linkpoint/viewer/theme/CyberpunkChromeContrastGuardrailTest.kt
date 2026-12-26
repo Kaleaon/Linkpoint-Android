@@ -16,10 +16,12 @@ import app.linkpoint.viewer.ui.components.resolveHudSurfaceTopStripColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
+import app.linkpoint.viewer.ui.resolveAdaptiveNavOverflowChevronTint
 import app.linkpoint.viewer.ui.resolveAutopilotStripBorderColor
 import app.linkpoint.viewer.ui.resolveCyberpunkFloaterTickColors
 import app.linkpoint.viewer.ui.resolveCyberpunkRadarColors
 import app.linkpoint.viewer.ui.resolveCyberpunkShellChromeColors
+import app.linkpoint.viewer.ui.resolveFloaterSurfaceBorder
 import app.linkpoint.viewer.ui.resolveHud2dSnapGridContrastColors
 import app.linkpoint.viewer.ui.resolveNearbyChatToastBorder
 import app.linkpoint.viewer.ui.resolveNearbyChatToastSurfaceAlpha
@@ -28,6 +30,8 @@ import app.linkpoint.viewer.ui.resolveWorld3dHudSafeRectGuideColors
 import app.linkpoint.viewer.ui.resolveWorldChatBarCyberpunkTickColor
 import app.linkpoint.viewer.ui.resolveWorldChatBarSurfaceConfig
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -1165,6 +1169,626 @@ class CyberpunkChromeContrastGuardrailTest {
             border = gradientBorder,
         )
         assertEquals(gradientBorder, gradientCardPolicy.surfaceBorder)
+    }
+
+    @Test
+    fun allCyberpunkChromeAndExtraColorsMeetHighContrastFloorsAcrossAll64PalettesAndOledVoid() {
+        assertEquals(64, Palettes.ALL.size)
+        assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_TEXT, ColorContrast.textFloor(true), 0.0)
+        assertEquals(ColorContrast.WCAG_AA_TEXT, ColorContrast.textFloor(false), 0.0)
+        assertEquals(ColorContrast.WCAG_HIGH_CONTRAST_CHROME, ColorContrast.chromeFloor(true), 0.0)
+        assertEquals(ColorContrast.WCAG_AA_CHROME, ColorContrast.chromeFloor(false), 0.0)
+
+        val typography = Typography()
+        val modes = listOf(
+            "high_contrast" to LayoutPacks.CYBERPUNK,
+            "oled_void_high_contrast" to LayoutPacks.CYBERPUNK.copy(useVoidBackground = true),
+        )
+        val failures = mutableListOf<String>()
+
+        for ((modeName, layout) in modes) {
+            for (palette in Palettes.ALL) {
+                val tag = "${palette.key}[$modeName]"
+                val standardCs = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                val standardExtra = buildLinkpointExtraColors(palette, layout, standardCs, highContrast = false)
+                val standardLook = LookResolver.resolve(layout, standardCs, standardExtra, highContrast = false)
+                assertEquals("$tag standard HUD overlay border must remain 1.5.dp", 1.5.dp, standardLook.hudOverlayBorderWidth)
+
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val extra = buildLinkpointExtraColors(palette, layout, cs, highContrast = true)
+                val resolved = LookResolver.resolve(layout, cs, extra, highContrast = true)
+
+                assertTrue("$tag resolved.highContrast must be true", resolved.highContrast)
+                assertEquals("$tag resolved.textFloor must be 7.0", ColorContrast.WCAG_HIGH_CONTRAST_TEXT, resolved.textFloor, 0.0)
+                assertEquals("$tag resolved.chromeFloor must be 4.5", ColorContrast.WCAG_HIGH_CONTRAST_CHROME, resolved.chromeFloor, 0.0)
+                assertEquals("$tag high-contrast HUD overlay border must be 2.dp", 2.dp, resolved.hudOverlayBorderWidth)
+
+                // Extra semantic tokens (status & badge)
+                val textSurfaces = listOf(cs.background, cs.surface, cs.surfaceContainerHigh)
+                for ((surfIdx, surface) in textSurfaces.withIndex()) {
+                    checkContrast(failures, "$tag extra.ok vs surf$surfIdx", extra.ok, surface, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
+                    checkContrast(failures, "$tag extra.warn vs surf$surfIdx", extra.warn, surface, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
+                    checkContrast(failures, "$tag extra.info vs surf$surfIdx", extra.info, surface, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
+                }
+                checkContrast(failures, "$tag extra.badge vs surface", extra.badge, cs.surface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag extra.onBadge vs badge", extra.onBadge, extra.badge, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
+                checkContrast(failures, "$tag extra.onOk vs ok", extra.onOk, extra.ok, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
+                checkContrast(failures, "$tag extra.onWarn vs warn", extra.onWarn, extra.warn, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
+                checkContrast(failures, "$tag extra.onInfo vs info", extra.onInfo, extra.info, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
+                checkContrast(
+                    failures,
+                    "$tag extra.onOverlayScrim vs overlayScrim",
+                    extra.onOverlayScrim,
+                    extra.overlayScrim,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+
+                // CyberpunkShell chrome
+                val shellChrome = resolveCyberpunkShellChromeColors(cs, highContrast = true)
+                checkContrast(
+                    failures,
+                    "$tag shell activeTabBorder (inner)",
+                    shellChrome.activeTabBorder,
+                    shellChrome.activeTabContainer,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell activeTabBorder (outer)",
+                    shellChrome.activeTabBorder,
+                    cs.surfaceContainerLowest,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell activeTabContent",
+                    shellChrome.activeTabContent,
+                    shellChrome.activeTabContainer,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell inactiveTabBorder",
+                    shellChrome.inactiveTabBorder,
+                    cs.surfaceContainer,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell railDivider",
+                    shellChrome.railDivider,
+                    cs.surfaceContainerLowest,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag shell topBarDivider",
+                    shellChrome.topBarDivider,
+                    cs.surfaceContainerLow,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+
+                // Chamfer panel chrome + headerColorsFor across all 7 accents
+                val panelAccents = listOf(
+                    "primary" to cs.primary,
+                    "secondary" to cs.secondary,
+                    "tertiary" to cs.tertiary,
+                    "error" to cs.error,
+                    "ok" to extra.ok,
+                    "warn" to extra.warn,
+                    "info" to extra.info,
+                )
+                for ((accentName, accentColor) in panelAccents) {
+                    val (headerFg, headerBg) = LookResolver.headerColorsFor(
+                        layout = layout,
+                        accentColor = accentColor,
+                        colorScheme = cs,
+                        extra = extra,
+                        highContrast = true,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag headerColorsFor($accentName)",
+                        headerFg,
+                        headerBg,
+                        ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                    )
+
+                    val panel = panelChromeStyle(
+                        pack = layout,
+                        accentColor = accentColor,
+                        colorScheme = cs,
+                        typography = typography,
+                        extra = extra,
+                        resolvedLook = resolved,
+                    )
+                    val border = requireNotNull(panel.border) { "$tag chamfer panel border must not be null" }
+                    assertEquals("$tag high-contrast chamfer panel border width must be 2.dp", 2.dp, border.width)
+                    val borderColor = (border.brush as SolidColor).value
+                    checkContrast(
+                        failures,
+                        "$tag chamfer panel border ($accentName)",
+                        borderColor,
+                        panel.containerColor,
+                        ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                    )
+                    val compositedHeaderBg = ColorContrast.compositeOver(
+                        foreground = panel.headerBackground,
+                        background = panel.containerColor,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag chamfer panel header subtitle ($accentName)",
+                        panel.headerSubtitleColor,
+                        compositedHeaderBg,
+                        ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                    )
+                }
+
+                // People radar Cyberpunk strokes
+                val radarColors = resolveCyberpunkRadarColors(
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    tertiary = cs.tertiary,
+                    okColor = extra.ok,
+                    radarSurfaceColor = resolved.tileSurface,
+                    highContrast = true,
+                )
+                checkContrast(failures, "$tag radar crosshair", radarColors.crosshair, resolved.tileSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag radar perimeter", radarColors.perimeter, resolved.tileSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag radar cardinalTick", radarColors.cardinalTick, resolved.tileSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag radar diagonalTick", radarColors.diagonalTick, resolved.tileSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag radar whisperRing", radarColors.whisperRing, resolved.tileSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag radar chatRing", radarColors.chatRing, resolved.tileSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag radar shoutRing", radarColors.shoutRing, resolved.tileSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+
+                // Floater corner ticks
+                for (isFocused in listOf(true, false)) {
+                    for (shaded in listOf(false, true)) {
+                        val floaterChrome = LookResolver.resolveFloaterChrome(
+                            layout = layout,
+                            colorScheme = cs,
+                            isActive = isFocused,
+                            isShaded = shaded,
+                        )
+                        val titleBg = ColorContrast.compositeOver(
+                            foreground = floaterChrome.titleBarBackground,
+                            background = floaterChrome.windowSurface.copy(alpha = 1f),
+                        )
+                        val bottomBg = if (shaded) titleBg else floaterChrome.windowSurface
+                        val ticks = resolveCyberpunkFloaterTickColors(
+                            colorScheme = cs,
+                            windowSurface = floaterChrome.windowSurface,
+                            titleBarBackground = floaterChrome.titleBarBackground,
+                            isFocused = isFocused,
+                            shaded = shaded,
+                            highContrast = true,
+                        )
+                        checkContrast(
+                            failures,
+                            "$tag floater(focused=$isFocused,shaded=$shaded) topColor",
+                            ticks.topColor,
+                            titleBg,
+                            ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                        )
+                        checkContrast(
+                            failures,
+                            "$tag floater(focused=$isFocused,shaded=$shaded) bottomColor",
+                            ticks.bottomColor,
+                            bottomBg,
+                            ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                        )
+                    }
+                }
+
+                // Cyberpunk tactical colors
+                val tactical = cyberpunkTacticalColors(
+                    colorScheme = cs,
+                    accentColor = cs.primary,
+                    surfaceBackground = resolved.panelSurface,
+                    highContrast = true,
+                )
+                checkContrast(failures, "$tag tactical border", tactical.border, resolved.panelSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag tactical tick", tactical.tick, resolved.panelSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag tactical telemetryActive", tactical.telemetryActive, resolved.panelSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag tactical telemetryIdle", tactical.telemetryIdle, resolved.panelSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag tactical divider", tactical.divider, resolved.panelSurface, ColorContrast.WCAG_HIGH_CONTRAST_CHROME)
+                checkContrast(failures, "$tag tactical labelColor", tactical.labelColor, resolved.panelSurface, ColorContrast.WCAG_HIGH_CONTRAST_TEXT)
+
+                // WorldChatBar corner ticks (focused, unfocused, toast pill)
+                for (focused in listOf(true, false)) {
+                    val chatSurface = resolveWorldChatBarSurfaceConfig(
+                        navChrome = layout.navChrome,
+                        look = resolved,
+                        inputFocused = focused,
+                        glassEnabled = false,
+                    )
+                    val tick = resolveWorldChatBarCyberpunkTickColor(
+                        colorScheme = cs,
+                        surfaceBackground = chatSurface.containerColor,
+                        inputFocused = focused,
+                        highContrast = true,
+                    )
+                    checkContrast(
+                        failures,
+                        "$tag chat bar tick (focused=$focused)",
+                        tick,
+                        chatSurface.containerColor,
+                        ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                    )
+                }
+                val toastTick = resolveWorldChatBarCyberpunkTickColor(
+                    colorScheme = cs,
+                    surfaceBackground = resolved.panelSurface,
+                    inputFocused = false,
+                    highContrast = true,
+                )
+                checkContrast(
+                    failures,
+                    "$tag chat toast pill tick",
+                    toastTick,
+                    resolved.panelSurface,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk high-contrast failures (${failures.size}):\n${failures.take(30).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun stargateChamferPanelsPreserveStandardWidthAndMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typography = Typography()
+        val layouts = listOf(
+            "stargate" to LayoutPacks.STARGATE,
+            "stargate_void" to LayoutPacks.STARGATE.copy(useVoidBackground = true),
+        )
+        val failures = mutableListOf<String>()
+
+        for ((layoutName, layout) in layouts) {
+            for (palette in Palettes.ALL) {
+                val tag = "${palette.key}[$layoutName]"
+
+                // Standard mode must preserve Stargate's frame-owned outer border and 1.5.dp HUD border
+                val stdCs = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                val stdExtra = buildLinkpointExtraColors(palette, layout, stdCs, highContrast = false)
+                val stdLook = LookResolver.resolve(layout, stdCs, stdExtra, highContrast = false)
+                val stdPanel = panelChromeStyle(
+                    pack = layout,
+                    accentColor = stdCs.primary,
+                    colorScheme = stdCs,
+                    typography = typography,
+                    extra = stdExtra,
+                    resolvedLook = stdLook,
+                )
+                assertNull("$tag standard Stargate panel must omit duplicate outer Surface border", stdPanel.border)
+                assertEquals("$tag standard Stargate HUD overlay border must remain 1.5.dp", 1.5.dp, stdLook.hudOverlayBorderWidth)
+
+                // High-contrast mode must upgrade control/HUD borders to 2.dp and meet 4.5:1 chrome / 7.0:1 text
+                val hcCs = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val hcExtra = buildLinkpointExtraColors(palette, layout, hcCs, highContrast = true)
+                val hcLook = LookResolver.resolve(layout, hcCs, hcExtra, highContrast = true)
+                val hcPanel = panelChromeStyle(
+                    pack = layout,
+                    accentColor = hcCs.primary,
+                    colorScheme = hcCs,
+                    typography = typography,
+                    extra = hcExtra,
+                    resolvedLook = hcLook,
+                )
+                assertNull("$tag high-contrast Stargate panel must still omit duplicate outer Surface border", hcPanel.border)
+                assertEquals("$tag high-contrast Stargate controlBorderWidth must be 2.dp", 2.dp, hcLook.controlBorderWidth)
+                assertEquals("$tag high-contrast Stargate HUD overlay border must be 2.dp", 2.dp, hcLook.hudOverlayBorderWidth)
+                val hcPanelBorder = requireNotNull(hcLook.panelBorder) { "$tag high-contrast Stargate resolved.panelBorder must not be null" }
+                val hcBorderColor = (hcPanelBorder.brush as SolidColor).value
+                checkContrast(
+                    failures,
+                    "$tag Stargate high-contrast panel border",
+                    hcBorderColor,
+                    hcPanel.containerColor,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                val stdChamferBorderPanel = panelChromeStyle(
+                    pack = layout,
+                    accentColor = stdCs.primary,
+                    colorScheme = stdCs,
+                    typography = typography,
+                    extra = stdExtra,
+                    resolvedLook = stdLook.copy(
+                        toolPanelChrome = stdLook.toolPanelChrome.copy(surfaceCornerFrame = SurfaceCornerFrame.NONE),
+                    ),
+                )
+                val stdChamferBorder = requireNotNull(stdChamferBorderPanel.border) {
+                    "$tag standard non-frame-owned CHAMFER panel must emit a border"
+                }
+                assertEquals("$tag standard CHAMFER panel border width must remain 1.25.dp", 1.25.dp, stdChamferBorder.width)
+                val hcChamferBorderPanel = panelChromeStyle(
+                    pack = layout,
+                    accentColor = hcCs.primary,
+                    colorScheme = hcCs,
+                    typography = typography,
+                    extra = hcExtra,
+                    resolvedLook = hcLook.copy(
+                        toolPanelChrome = hcLook.toolPanelChrome.copy(surfaceCornerFrame = SurfaceCornerFrame.NONE),
+                    ),
+                )
+                val hcChamferBorder = requireNotNull(hcChamferBorderPanel.border) {
+                    "$tag high-contrast non-frame-owned CHAMFER panel must emit a border"
+                }
+                assertEquals("$tag high-contrast CHAMFER panel border width must upgrade to 2.dp", 2.dp, hcChamferBorder.width)
+                checkContrast(
+                    failures,
+                    "$tag high-contrast CHAMFER panel border",
+                    (hcChamferBorder.brush as SolidColor).value,
+                    hcChamferBorderPanel.containerColor,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                val compositedHeaderBg = ColorContrast.compositeOver(
+                    foreground = hcPanel.headerBackground,
+                    background = hcPanel.containerColor,
+                )
+                checkContrast(
+                    failures,
+                    "$tag Stargate high-contrast chamfer header fg",
+                    hcPanel.titleColor,
+                    compositedHeaderBg,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag Stargate high-contrast chamfer header subtitle",
+                    hcPanel.headerSubtitleColor,
+                    compositedHeaderBg,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+            }
+        }
+
+        assertTrue(
+            "Stargate chamfer high-contrast failures (${failures.size}):\n${failures.take(30).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun adaptiveRailOverflowChevronAndCyberpunkTopAccentMeetWcagAaAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.CYBERPUNK
+        val frostedLayout = LayoutPacks.LIQUID_GLASS
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            val extra = buildLinkpointExtraColors(palette, layout)
+            val resolved = LookResolver.resolve(layout, cs, extra)
+            val shellChrome = resolveCyberpunkShellChromeColors(cs)
+            val tag = palette.key
+
+            // CyberpunkShell 3dp top rail accent bar uses cyberpunkChrome.railDivider on surfaceContainerLowest.
+            checkContrast(
+                failures,
+                "$tag cyberpunk rail top accent bar",
+                shellChrome.railDivider,
+                cs.surfaceContainerLowest,
+            )
+
+            // AdaptiveRailOverflowButton opaque rail surfaces enforce >= 3.0:1 chevron contrast.
+            val opaqueRailSurfaces = listOf(
+                "surfaceContainer" to cs.surfaceContainer,
+                "surfaceContainerLowest" to cs.surfaceContainerLowest,
+                "surfaceContainerHigh" to cs.surfaceContainerHigh,
+            )
+            for ((surfaceName, surfaceColor) in opaqueRailSurfaces) {
+                val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+                    colorScheme = cs,
+                    look = resolved,
+                    surfaceTreatment = SurfaceTreatment.STANDARD,
+                    fadeColor = surfaceColor,
+                    glassEnabled = true,
+                )
+                checkContrast(
+                    failures,
+                    "$tag rail overflow chevron ($surfaceName)",
+                    chevronTint,
+                    surfaceColor,
+                )
+            }
+
+            // Frosted rail overflow button uses liquidGlassForeground when glass is active,
+            // and falls back to >= 3.0:1 contrast on surfaceContainerHigh when glass is disabled.
+            val frostedCs = buildLinkpointColorScheme(palette, frostedLayout)
+            val frostedExtra = buildLinkpointExtraColors(palette, frostedLayout)
+            val frostedLook = LookResolver.resolve(frostedLayout, frostedCs, frostedExtra)
+            val glassChevron = resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = frostedCs,
+                look = frostedLook,
+                surfaceTreatment = SurfaceTreatment.FROSTED,
+                fadeColor = frostedCs.surfaceContainerHigh,
+                glassEnabled = true,
+            )
+            assertEquals(
+                "$tag frosted rail overflow chevron must use liquidGlassForeground when glass is enabled",
+                frostedLook.liquidGlassForeground,
+                glassChevron,
+            )
+            val fallbackChevron = resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = frostedCs,
+                look = frostedLook,
+                surfaceTreatment = SurfaceTreatment.FROSTED,
+                fadeColor = frostedCs.surfaceContainerHigh,
+                glassEnabled = false,
+            )
+            checkContrast(
+                failures,
+                "$tag frosted rail overflow chevron (glass disabled)",
+                fallbackChevron,
+                frostedCs.surfaceContainerHigh,
+            )
+        }
+
+        assertTrue(
+            "Rail overflow chevron or Cyberpunk top accent bar failed WCAG 2.2 AA contrast (3.0:1) across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun cyberpunkFloaterChromeIsolatesPaletteOverridesAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val layouts = listOf(
+            "LayoutPacks.CYBERPUNK" to LayoutPacks.CYBERPUNK,
+            "CanonicalLayoutPacks.CYBERPUNK" to CanonicalLayoutPacks.CYBERPUNK,
+        )
+        val failures = mutableListOf<String>()
+
+        for ((layoutName, layout) in layouts) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout)
+                val extra = buildLinkpointExtraColors(palette, layout)
+                val resolved = LookResolver.resolve(
+                    layout = layout,
+                    colorScheme = cs,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                )
+                val tag = "$layoutName x ${palette.key}"
+                assertEquals(
+                    "$tag must ignore paletteDesktopAdaptation and retain layout desktopAdaptation",
+                    layout.desktopAdaptation,
+                    resolved.desktopAdaptation,
+                )
+
+                val states = listOf(
+                    "activeExpanded" to resolved.resolveFloaterChrome(isActive = true, isShaded = false),
+                    "activeShaded" to resolved.resolveFloaterChrome(isActive = true, isShaded = true),
+                    "inactiveExpanded" to resolved.resolveFloaterChrome(isActive = false, isShaded = false),
+                    "inactiveShaded" to resolved.resolveFloaterChrome(isActive = false, isShaded = true),
+                )
+                for ((stateName, chrome) in states) {
+                    val stateTag = "$tag [$stateName]"
+                    assertEquals("$stateTag headerStyle must stay STANDARD", DesktopHeaderStyle.STANDARD, chrome.headerStyle)
+                    assertEquals("$stateTag cornerStyle must stay SHARP", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                    assertTrue("$stateTag must enable Cyberpunk corner ticks frame", chrome.isCyberpunkCornerTicksFrame)
+                    assertFalse("$stateTag must not enable geometric stepped chrome", chrome.isGeometricStepped)
+                    assertFalse("$stateTag must not enable glass chrome", chrome.isGlassChrome)
+                    assertFalse("$stateTag must not enable monospace terminal title", chrome.useMonospaceTitle)
+                    assertFalse("$stateTag must not enable sweep desk", chrome.isSweepDesk)
+                    assertFalse("$stateTag must not enable elbow bar", chrome.showElbowBar)
+                    assertEquals("$stateTag titlebar fill must stay solid", 1f, chrome.titleBarBackground.alpha, 0f)
+
+                    val border = requireNotNull(chrome.border) { "$stateTag outer border must not be null" }
+                    assertNotNull(
+                        "$stateTag resolveFloaterSurfaceBorder must preserve outer border",
+                        resolveFloaterSurfaceBorder(
+                            chrome = chrome,
+                            isGlossChrome = false,
+                            isFrostedChrome = false,
+                            isGeometricSteppedChrome = chrome.isGeometricStepped && !chrome.isCyberpunkCornerTicksFrame,
+                        ),
+                    )
+                    val borderColor = (border.brush as SolidColor).value
+                    checkContrast(
+                        failures = failures,
+                        label = "$stateTag titlebar text",
+                        fg = chrome.titleBarForeground,
+                        bg = chrome.titleBarBackground,
+                        minRatio = ColorContrast.WCAG_AA_TEXT,
+                    )
+                    checkContrast(
+                        failures = failures,
+                        label = "$stateTag outer border",
+                        fg = borderColor,
+                        bg = chrome.windowSurface,
+                        minRatio = ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
+            }
+        }
+
+        assertTrue(
+            "Cyberpunk floater chrome failed WCAG 2.2 AA contrast across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun resolveFloaterChromeDirectlyIsolatesCyberpunkFromForeignDesktopAdaptations() {
+        val layouts = listOf(
+            "LayoutPacks.CYBERPUNK" to LayoutPacks.CYBERPUNK,
+            "CanonicalLayoutPacks.CYBERPUNK" to CanonicalLayoutPacks.CYBERPUNK,
+        )
+        val foreignAdaptations = listOf(
+            "GEOMETRIC_STEPPED" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.GEOMETRIC_STEPPED,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                ),
+            ),
+            "GLASS" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.GLASS,
+                    cornerStyle = DesktopCornerStyle.PILL,
+                ),
+            ),
+            "TERMINAL_BAR" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.TERMINAL_BAR,
+                    cornerStyle = DesktopCornerStyle.SHARP,
+                ),
+            ),
+            "FLAT" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.FLAT,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                ),
+            ),
+            "EDITORIAL" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.EDITORIAL,
+                    cornerStyle = DesktopCornerStyle.QUIET,
+                ),
+            ),
+            "RULE" to DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.RULE,
+                    cornerStyle = DesktopCornerStyle.ROUNDED,
+                ),
+            ),
+        )
+        val palette = Palettes.byKey("deco")
+
+        for ((layoutName, layout) in layouts) {
+            val cs = buildLinkpointColorScheme(palette, layout)
+            for ((adaptationName, adaptation) in foreignAdaptations) {
+                for (isActive in listOf(true, false)) {
+                    for (isShaded in listOf(false, true)) {
+                        val tag = "$layoutName x $adaptationName (active=$isActive, shaded=$isShaded)"
+                        val chrome = LookResolver.resolveFloaterChrome(
+                            layout = layout,
+                            colorScheme = cs,
+                            isActive = isActive,
+                            isShaded = isShaded,
+                            desktopAdaptation = adaptation,
+                        )
+                        assertEquals("$tag must force STANDARD headerStyle", DesktopHeaderStyle.STANDARD, chrome.headerStyle)
+                        assertEquals("$tag must force SHARP cornerStyle", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                        assertTrue("$tag must keep isCyberpunkCornerTicksFrame", chrome.isCyberpunkCornerTicksFrame)
+                        assertFalse("$tag must suppress isGeometricStepped", chrome.isGeometricStepped)
+                        assertFalse("$tag must suppress isGlassChrome", chrome.isGlassChrome)
+                        assertFalse("$tag must suppress useMonospaceTitle", chrome.useMonospaceTitle)
+                        assertEquals("$tag must keep solid titleBarBackground", 1f, chrome.titleBarBackground.alpha, 0f)
+                        assertNotNull("$tag must keep non-null border", chrome.border)
+                    }
+                }
+            }
+        }
     }
 
     private fun checkContrast(

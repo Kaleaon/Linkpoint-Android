@@ -118,6 +118,7 @@ data class AdaptiveCardButtonAction(
     val border: BorderStroke? = null,
     val colors: ButtonColors? = null,
     val contentPadding: PaddingValues? = null,
+    val stateDescription: String? = null,
     val testTag: String? = null,
     val overflowTestTag: String? = null,
 )
@@ -654,6 +655,7 @@ private fun AdaptiveCardButton(
             border = action.border,
             colors = action.colors,
             contentPadding = action.contentPadding,
+            stateDescription = action.stateDescription,
             modifier = buttonModifier,
             content = content,
         )
@@ -664,6 +666,7 @@ private fun AdaptiveCardButton(
             variant = action.variant,
             border = action.border,
             colors = action.colors,
+            stateDescription = action.stateDescription,
             modifier = buttonModifier,
             content = content,
         )

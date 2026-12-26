@@ -1656,7 +1656,13 @@ def compare_latency_against_baseline(latency_reports, baseline_doc):
     return rows
 
 
-def emit_latency_baseline_annotations(latency_comparison, stream=None, *, fail_on_new=False):
+def emit_latency_baseline_annotations(
+    latency_comparison,
+    stream=None,
+    *,
+    fail_on_new=False,
+    fail_on_regression=True,
+):
     out = stream or sys.stdout
     for row in latency_comparison or []:
         status = row.get("status")
@@ -1693,7 +1699,7 @@ def emit_latency_baseline_annotations(latency_comparison, stream=None, *, fail_o
                 )
             print(f"::error title={title}::{body}", file=out)
             continue
-        level = "error" if status == "FAIL" else "warning"
+        level = "error" if status == "FAIL" and fail_on_regression else "warning"
         title = escape_annotation_property(f"Live Latency Regression: {row['key']}")
         if row.get("unit") == "ratio":
             cur_pct = row["currentValue"] * 100.0
@@ -2193,7 +2199,11 @@ def main(argv=None):
     else:
         latency_comparison = compare_latency_against_baseline(latency_reports, latency_baseline)
     emit_annotations(failures)
-    emit_latency_baseline_annotations(latency_comparison, fail_on_new=args.fail_on_new)
+    emit_latency_baseline_annotations(
+        latency_comparison,
+        fail_on_new=args.fail_on_new,
+        fail_on_regression=args.fail_on_latency_regression,
+    )
 
     include_log = False
     log_tail = None

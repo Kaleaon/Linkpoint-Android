@@ -239,9 +239,10 @@ internal fun MyLandScreenContent(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 ) {
                     Row(
+                        modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                     ) {
@@ -250,6 +251,7 @@ internal fun MyLandScreenContent(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = cs.onSurface,
+                            modifier = Modifier.weight(1f, fill = false),
                         )
                         MyLandCountPill(
                             count = filteredParcels.size,

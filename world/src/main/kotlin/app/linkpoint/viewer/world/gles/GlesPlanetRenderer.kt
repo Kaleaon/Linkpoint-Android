@@ -30,6 +30,7 @@ import app.linkpoint.viewer.world.PlanetRenderSurface
 import app.linkpoint.viewer.world.PlanetRendererConfig
 import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.RenderThreadTrimDispatcher
+import app.linkpoint.viewer.world.SurfaceCallbackPolicy
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
@@ -424,17 +425,29 @@ class GlesPlanetRenderer internal constructor(
 
     override fun attachSurface(surfaceView: SurfaceView) {
         if (destroyed) return
-        val previous = attachedSurface
-        if (previous != null && previous !== surfaceView) {
-            previous.holder.removeCallback(this)
-            if (attachedHolder === previous.holder) {
+        SurfaceCallbackPolicy.attach(
+            previousSurface = attachedSurface,
+            newSurface = surfaceView,
+            holderOf = { it.holder },
+            removeCallback = { it.removeCallback(this) },
+            addCallback = { it.addCallback(this) },
+            onReplaceSurface = {
+                started = false
+                displayPowerMonitor.stop()
+                Choreographer.getInstance().removeFrameCallback(this)
+                surfaceScaleState.reset()
+                surfaceFrameRateApplier.reset()
+                presentationPacing.reset()
+                appliedSwapInterval = 1
                 attachedHolder = null
-            }
-        }
-        attachedSurface = surfaceView
-        displayPowerMonitor.updateDisplay(surfaceView.display)
-        vsyncDirty = true
-        surfaceView.holder.addCallback(this)
+                glContext.detachWindowSurface()
+            },
+            onAttachSurface = { nextSurfaceView ->
+                attachedSurface = nextSurfaceView
+                displayPowerMonitor.updateDisplay(nextSurfaceView.display)
+                vsyncDirty = true
+            },
+        )
     }
 
     override fun updateDisplay(display: Display?) {
@@ -446,7 +459,8 @@ class GlesPlanetRenderer internal constructor(
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        if (destroyed || !holder.surface.isValid) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
+        if (!holder.surface.isValid) return
         when (val status = glContext.attachWindowSurfaceStatus(holder.surface)) {
             GlesEglStatus.OK -> {
                 attachedHolder = holder
@@ -482,7 +496,7 @@ class GlesPlanetRenderer internal constructor(
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         surfaceScaleState.onSurfaceChanged(width, height)
         applySurfaceScaleIfNeeded(holder)
         this.width = width.coerceAtLeast(1)
@@ -508,7 +522,7 @@ class GlesPlanetRenderer internal constructor(
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        if (destroyed) return
+        if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         started = false
         displayPowerMonitor.stop()
         Choreographer.getInstance().removeFrameCallback(this)

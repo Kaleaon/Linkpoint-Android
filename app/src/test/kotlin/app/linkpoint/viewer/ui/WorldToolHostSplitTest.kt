@@ -44,6 +44,14 @@ class WorldToolHostSplitTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             else -> listOf(file)
@@ -64,6 +72,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.PLACES,
             ActiveWorldTool.ANIMATION_EXPLORER,
             ActiveWorldTool.BUILD_STUDIO,
+            ActiveWorldTool.TERRAIN_SCULPT,
             ActiveWorldTool.SCRIPT_DEBUG,
         )
         val modalTools = setOf(
@@ -77,6 +86,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.TARGET_PICKER,
             ActiveWorldTool.COMMAND_PALETTE,
             ActiveWorldTool.LSL_BRIDGE,
+            ActiveWorldTool.PARCEL_BUDGET,
         )
 
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)

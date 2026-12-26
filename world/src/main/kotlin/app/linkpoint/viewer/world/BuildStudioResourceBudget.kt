@@ -5,6 +5,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.ResolvedPbr
@@ -46,15 +47,18 @@ internal fun buildStudioColorSpaceForPbrSlot(slot: TextureSlot): TextureColorSpa
  * Collects all non-null texture [UUID]s referenced by renderable prims in [objects] along with the
  * required [TextureColorSpace]s for each UUID, preserving deterministic encounter order.
  *
- * Includes legacy [FaceAppearance] textures ([TextureColorSpace.SRGB]) and the five glTF PBR
+ * Includes legacy [FaceAppearance] textures ([TextureColorSpace.SRGB]), the glTF PBR
  * base-material and [MaterialOverride] slots bound by [OfflineBuildStudioRenderer] (`BASE_COLOR`,
- * `NORMAL`, `METALLIC_ROUGHNESS`, `EMISSIVE`, and `OCCLUSION`). Unbound `SPECULAR` maps are
- * excluded so they do not consume GPU texture budget.
+ * `NORMAL`, `METALLIC_ROUGHNESS`, `EMISSIVE`, and `OCCLUSION`), and legacy Blinn-Phong
+ * [LegacyMaterial] `normMap` and `specMap` textures ([TextureColorSpace.LINEAR]) for faces without
+ * an active glTF PBR base material or override. Unbound glTF `SPECULAR` maps and shadowed legacy
+ * maps are excluded so they do not consume GPU texture budget.
  */
 internal fun collectActiveBuildStudioTextureColorSpaces(
     objects: Iterable<SimObject>,
     overridesForObject: (Long) -> Map<Int, MaterialOverride>? = { null },
     baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
+    legacyMaterialsForObject: (Long) -> Map<Int, LegacyMaterial>? = { null },
 ): LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>> {
     val active = LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>>()
 
@@ -99,6 +103,16 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
                 }
             }
         }
+        val legacyMaterials = legacyMaterialsForObject(obj.localId)
+        if (!legacyMaterials.isNullOrEmpty()) {
+            for ((faceIdx, legacyMat) in legacyMaterials) {
+                val hasPbrBase = matIds.getOrNull(faceIdx)?.takeUnless { it == FaceAppearance.NULL_ID } != null
+                val hasPbrOverride = overrides?.get(faceIdx) != null
+                if (hasPbrBase || hasPbrOverride) continue
+                record(legacyMat.normMap, TextureColorSpace.LINEAR)
+                record(legacyMat.specMap, TextureColorSpace.LINEAR)
+            }
+        }
     }
     return active
 }
@@ -111,11 +125,13 @@ internal fun collectActiveBuildStudioTextureIds(
     objects: Iterable<SimObject>,
     overridesForObject: (Long) -> Map<Int, MaterialOverride>? = { null },
     baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
+    legacyMaterialsForObject: (Long) -> Map<Int, LegacyMaterial>? = { null },
 ): LinkedHashSet<UUID> = LinkedHashSet(
     collectActiveBuildStudioTextureColorSpaces(
         objects = objects,
         overridesForObject = overridesForObject,
         baseMaterialLookup = baseMaterialLookup,
+        legacyMaterialsForObject = legacyMaterialsForObject,
     ).keys,
 )
 
@@ -282,7 +298,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
 
         if (!flushAndWait()) return 0
         for (id in toEvict) {
-            evictSingleIdLocked(
+            val _ = evictSingleIdLocked(
                 id = id,
                 onBeforeDestroyTexture = onBeforeDestroyTexture,
                 destroyTexture = destroyTexture,
@@ -325,7 +341,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
 
         if (!flushAndWait()) return 0
         for (id in toEvict) {
-            evictSingleIdLocked(
+            val _ = evictSingleIdLocked(
                 id = id,
                 onBeforeDestroyTexture = onBeforeDestroyTexture,
                 destroyTexture = destroyTexture,
@@ -447,6 +463,28 @@ internal class BuildStudioTextureBudgetController<T : Any>(
     }
 
     /**
+     * Evicts any resident GPU textures matching [ids], unbinding each before destruction, and
+     * clears their tracked byte counts, ordering, metadata, and attempted-ID entries.
+     *
+     * Returns the number of GPU texture entries destroyed.
+     */
+    fun evictIds(
+        ids: Iterable<UUID>,
+        onBeforeDestroyTexture: (T) -> Unit,
+        destroyTexture: (T) -> Unit,
+    ): Int {
+        var evictedCount = 0
+        for (id in ids) {
+            evictedCount += evictSingleIdLocked(
+                id = id,
+                onBeforeDestroyTexture = onBeforeDestroyTexture,
+                destroyTexture = destroyTexture,
+            )
+        }
+        return evictedCount
+    }
+
+    /**
      * Evicts all resident GPU textures, unbinding each before destruction, and clears metadata and
      * evicted entries from [attemptedTextureIds].
      */
@@ -483,8 +521,9 @@ internal class BuildStudioTextureBudgetController<T : Any>(
         id: UUID,
         onBeforeDestroyTexture: (T) -> Unit,
         destroyTexture: (T) -> Unit,
-    ) {
-        for (tex in textureCache.remove(id)) {
+    ): Int {
+        val removed = textureCache.remove(id)
+        for (tex in removed) {
             onBeforeDestroyTexture(tex)
             destroyTexture(tex)
         }
@@ -496,6 +535,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
         residentBytes = (residentBytes - removedBytes).coerceAtLeast(0L)
         val _ = textureMetadataMap.remove(id)
         val _ = attemptedIds.remove(id)
+        return removed.size
     }
 
     companion object {

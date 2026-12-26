@@ -49,6 +49,7 @@ internal fun WornAttachmentActionSheet(
     onFindOriginal: (UUID) -> Unit,
     onTakeOff: () -> Unit,
     onDrop: (() -> Unit)? = null,
+    attachToBlockReason: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val subtitle = if (slotLabel != fallbackSlotLabel) {
@@ -139,10 +140,14 @@ internal fun WornAttachmentActionSheet(
                     .testTag("worn_attachment_action_edit"),
             )
             if (inventoryItem != null) {
+                val canAttachTo = canMutate && attachToBlockReason == null
                 SafeListItem(
                     headlineContent = { Text(attachToLabel) },
                     supportingContent = {
-                        Text(stringResource(R.string.outfits_worn_attachment_attach_to_desc))
+                        Text(
+                            attachToBlockReason
+                                ?: stringResource(R.string.outfits_worn_attachment_attach_to_desc),
+                        )
                     },
                     leadingContent = {
                         Icon(
@@ -153,12 +158,12 @@ internal fun WornAttachmentActionSheet(
                     },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .themedEnabledState(canMutate)
+                        .themedEnabledState(canAttachTo)
                         .semantics(mergeDescendants = true) {
                             contentDescription =
                                 AccessibleControlsDefaults.formatEntityActionLabel(attachToLabel, entry.name)
                         }
-                        .audioClickable(enabled = canMutate, role = Role.Button) {
+                        .audioClickable(enabled = canAttachTo, role = Role.Button) {
                             onAttachTo(inventoryItem)
                         }
                         .testTag("worn_attachment_action_attach_to"),

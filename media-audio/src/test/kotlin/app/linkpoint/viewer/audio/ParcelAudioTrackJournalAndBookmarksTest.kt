@@ -43,6 +43,7 @@ class ParcelAudioTrackJournalAndBookmarksTest {
         val settings: MutableStateFlow<AudioSettings>,
         val dataSaverActive: MutableStateFlow<Boolean>,
         val hideLocation: MutableStateFlow<Boolean>,
+        val trackJournalStore: TrackJournalStore,
         val ioScheduler: TestCoroutineScheduler,
         val mainScheduler: TestCoroutineScheduler,
         val scope: CoroutineScope,
@@ -94,6 +95,7 @@ class ParcelAudioTrackJournalAndBookmarksTest {
         )
         val dataSaverFlow = MutableStateFlow(dataSaver)
         val hideLocationFlow = MutableStateFlow(hideLocationInitial)
+        val trackJournalStore = TrackJournalStore(trackJournalDir)
         val player = ParcelAudioPlayer(
             context = context,
             session = session,
@@ -105,7 +107,7 @@ class ParcelAudioTrackJournalAndBookmarksTest {
             mainDispatcher = mainDispatcher,
             hideLocation = hideLocationFlow,
             streamLibraryStore = StreamLibraryStore(storeFile),
-            trackJournalStore = TrackJournalStore(trackJournalDir),
+            trackJournalStore = trackJournalStore,
             clockMs = clockMs,
         )
         return Harness(
@@ -115,6 +117,7 @@ class ParcelAudioTrackJournalAndBookmarksTest {
             settings = settings,
             dataSaverActive = dataSaverFlow,
             hideLocation = hideLocationFlow,
+            trackJournalStore = trackJournalStore,
             ioScheduler = ioScheduler,
             mainScheduler = mainScheduler,
             scope = scope,
@@ -611,6 +614,71 @@ class ParcelAudioTrackJournalAndBookmarksTest {
             val persisted = StreamLibraryStore(storeFile).load()
             assertEquals(listOf("Station A Renamed"), persisted.bookmarks.map { it.label })
             assertEquals(listOf("https://radio.example/a.mp3"), persisted.bookmarks.map { it.url })
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun reclaimingActiveTrackJournalClearsInMemoryStateAndPreventsQueuedSaveResurrection() {
+        val storeFile = File(tempFolder.root, "stream_library_reclaim.json")
+        val trackDir = File(tempFolder.root, "track_journal_reclaim")
+        var now = 1_700_000_100_000L
+        val harness = createHarness(storeFile = storeFile, trackJournalDir = trackDir, clockMs = { now })
+        val accountScope = harness.prefs.canonicalAccountScope("agni", "Reclaim Resident")
+        try {
+            harness.setConnectionState(ConnectionState.CONNECTED)
+            harness.player.bindAccountScope(accountScope)
+
+            // Persist an initial track to disk.
+            harness.player.recordTrackFromStream(
+                meta = StreamMeta(nowPlaying = "Track One", resolvedUrl = "https://radio.example/one.mp3"),
+                fallbackStreamUrl = null,
+            )
+            harness.flushAll()
+            assertTrue(harness.trackJournalStore.journalFile(accountScope).isFile)
+            assertEquals(listOf("Track One"), harness.player.trackJournal.value.map { it.title })
+
+            // Queue a second track save WITHOUT running ioScheduler yet.
+            now += 5_000L
+            harness.player.recordTrackFromStream(
+                meta = StreamMeta(nowPlaying = "Track Two Queued", resolvedUrl = "https://radio.example/two.mp3"),
+                fallbackStreamUrl = null,
+            )
+            assertEquals(2, harness.player.trackJournal.value.size)
+
+            // Reclaim storage with the ViewerHost hook wired to ParcelAudioPlayer.
+            val reclaimed = harness.trackJournalStore.reclaimBytes(
+                bytesToFree = 1_000_000L,
+                onAccountReclaimed = { reclaimedScope ->
+                    harness.player.clearInMemoryTrackJournalIfAccountMatches(reclaimedScope)
+                },
+            )
+            assertEquals(1, reclaimed.filesRemoved)
+            assertTrue(reclaimed.bytesFreed > 0L)
+            assertTrue("In-memory trackJournal must be cleared on reclamation", harness.player.trackJournal.value.isEmpty())
+            assertFalse(harness.trackJournalStore.journalFile(accountScope).exists())
+
+            // Flushing queued persistTrackJournal coroutines must NOT resurrect journal.json.
+            harness.flushAll()
+            assertTrue(harness.player.trackJournal.value.isEmpty())
+            assertFalse(
+                "Queued persistTrackJournal coroutine must not recreate reclaimed journal.json",
+                harness.trackJournalStore.journalFile(accountScope).exists(),
+            )
+
+            // Subsequent new tracks recorded AFTER reclamation persist cleanly under the new epoch.
+            now += 5_000L
+            harness.player.recordTrackFromStream(
+                meta = StreamMeta(nowPlaying = "Track Three Post-Reclaim", resolvedUrl = "https://radio.example/three.mp3"),
+                fallbackStreamUrl = null,
+            )
+            harness.flushAll()
+            assertEquals(listOf("Track Three Post-Reclaim"), harness.player.trackJournal.value.map { it.title })
+            assertEquals(
+                listOf("Track Three Post-Reclaim"),
+                harness.trackJournalStore.load(accountScope).map { it.title },
+            )
         } finally {
             harness.close()
         }

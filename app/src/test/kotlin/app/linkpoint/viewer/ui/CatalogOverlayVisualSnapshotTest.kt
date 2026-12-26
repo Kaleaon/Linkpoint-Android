@@ -93,8 +93,25 @@ object CatalogOverlayVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         "post_unpack_triage_sheet",
     )
 
+    /**
+     * Risk-tiered concrete overlays from [OverlayRegistry.CONCRETE_ENTRIES] covering all
+     * remaining non-[OverlayShellPolicy.PRODUCTION_SHELL] wrappers/opt-outs and
+     * [OverlayArchetype.COMMERCE_CONFIRMATION_MODAL] dialogs requiring full Roborazzi form-factor
+     * and stress-bucket snapshot coverage alongside [OverlayRegistry.SNAPSHOT_ENTRIES].
+     */
+    val TIERED_CONCRETE_OVERLAY_SURFACE_IDS: List<String> = listOf(
+        "friend_detail_sheet",
+        "teleport_recovery_sheet",
+        "teleport_modal_sheet",
+        "parcel_moderation_dialogs",
+        "spend_guardrails_config_dialog",
+        "script_caution_modal",
+    )
+
     val EXTRA_CONCRETE_OVERLAY_SURFACE_IDS: List<String> =
-        BASELINE_CONCRETE_OVERLAY_SURFACE_IDS + DENSE_CONCRETE_OVERLAY_SURFACE_IDS
+        BASELINE_CONCRETE_OVERLAY_SURFACE_IDS +
+            DENSE_CONCRETE_OVERLAY_SURFACE_IDS +
+            TIERED_CONCRETE_OVERLAY_SURFACE_IDS
 
     val ALL_SNAPSHOT_SURFACE_IDS: List<String> by lazy {
         OverlayRegistry.SNAPSHOT_ENTRIES.map { it.surfaceId } + EXTRA_CONCRETE_OVERLAY_SURFACE_IDS

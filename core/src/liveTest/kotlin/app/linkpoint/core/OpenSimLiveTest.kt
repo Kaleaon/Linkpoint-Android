@@ -167,7 +167,7 @@ class OpenSimLiveTest {
         val ais3SamplesMs = CopyOnWriteArrayList<Long>()
 
         private fun recordIfMatched(url: String, elapsedNs: Long) {
-            val elapsedMs = (elapsedNs / 1_000_000L).coerceAtLeast(0L)
+            val elapsedMs = LiveLatencyRecorder.nanosToSampleMs(elapsedNs)
             val eq = eventQueueUrl.get()
             if (eq != null && url.startsWith(eq)) {
                 eventQueueSamplesMs += elapsedMs
@@ -341,7 +341,7 @@ class OpenSimLiveTest {
                 meshes.request(id)?.let { deferred ->
                     scope.async {
                         val _ = runCatching { deferred.await() }
-                        meshSampleTimes += (System.nanoTime() - reqStart) / 1_000_000L
+                        meshSampleTimes += LiveLatencyRecorder.nanosToSampleMs(System.nanoTime() - reqStart)
                     }
                 }
             }

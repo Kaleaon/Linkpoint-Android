@@ -61,6 +61,34 @@ class PrefsProtectedFoldersTest {
     }
 
     @Test
+    fun nilUuidIsNoIdentityForPinnedProtectedAndFavoriteIds() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val sp = context.getSharedPreferences("prefs_nil_uuid_ids", Context.MODE_PRIVATE)
+        val _ = sp.edit().clear().commit()
+        val prefs = Prefs(sp)
+        val nil = UUID(0L, 0L)
+        val partialZero = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val scope = prefs.canonicalAccountScope("agni", "Nil Test")
+
+        prefs.saveProtectedFolderIds(scope, setOf(nil, folderA, partialZero))
+        assertEquals(setOf(folderA, partialZero), prefs.loadProtectedFolderIds(scope))
+        prefs.savePinnedOutfitIds(scope, setOf(nil, folderB))
+        assertEquals(setOf(folderB), prefs.loadPinnedOutfitIds(scope))
+        prefs.saveFavoriteLandmarkOrder("agni", "Nil Test", listOf(nil, folderC, partialZero))
+        assertEquals(
+            listOf(folderC, partialZero),
+            prefs.loadFavoriteLandmarkOrder("agni", "Nil Test"),
+        )
+
+        // A nil token already persisted by an older build is dropped on load.
+        val safeScope = ChatLogStore.sanitizeKey(scope)
+        sp.edit()
+            .putString("${Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX}$safeScope", "$nil,$folderA")
+            .commit()
+        assertEquals(setOf(folderA), prefs.loadProtectedFolderIds(scope))
+    }
+
+    @Test
     fun removeSavedAccount_purgesVipFriendsAndProtectedFoldersOnlyForTargetAccount() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val sp = context.getSharedPreferences("prefs_protected_folders_remove_account", Context.MODE_PRIVATE)

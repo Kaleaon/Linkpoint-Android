@@ -61,6 +61,7 @@ import app.linkpoint.viewer.data.SnapshotJournalStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -543,8 +544,17 @@ private fun OfflineSpatialPinCard(
     onDeletePin: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    val accent = Color(pin.color.argb)
-    val density = LocalLinkpointLook.current.densityTokens
+    val look = LocalLinkpointLook.current
+    val cardSurface = if (look.cardSurface == Color.Transparent) cs.surface else look.cardSurface
+    val accent = remember(pin.color, cardSurface, cs, look.surfaceTreatment) {
+        resolveSpatialPinBadgeAccentColor(
+            pinColor = pin.color,
+            containerSurface = cardSurface,
+            colorScheme = cs,
+            isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+        )
+    }
+    val density = look.densityTokens
     val slurl = remember(pin) { SlurlParser.buildSpatialPinSlurl(pin) }
 
     ThemedCard(
@@ -561,14 +571,14 @@ private fun OfflineSpatialPinCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Box(
                     modifier = Modifier
                         .size(32.dp)
-                        .clip(LocalLinkpointLook.current.badgeShape)
-                        .background(accent.copy(alpha = 0.18f))
-                        .themedBorder(width = 1.5.dp, color = accent, shape = LocalLinkpointLook.current.badgeShape),
+                        .clip(look.badgeShape)
+                        .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
+                        .themedBorder(width = 1.5.dp, color = accent, shape = look.badgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

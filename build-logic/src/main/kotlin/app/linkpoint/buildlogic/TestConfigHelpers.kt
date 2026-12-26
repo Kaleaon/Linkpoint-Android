@@ -5,17 +5,18 @@ import org.gradle.api.Action
 import org.gradle.api.GradleException
 import org.gradle.api.Project
 import org.gradle.api.Task
+import org.gradle.api.artifacts.Configuration
 import org.gradle.api.file.Directory
+import org.gradle.api.file.FileCollection
 import org.gradle.api.file.FileTreeElement
 import org.gradle.api.provider.Provider
 import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.specs.Spec
 import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
-import org.gradle.api.tasks.Sync
-import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.testing.Test
 import org.gradle.process.CommandLineArgumentProvider
 import java.io.File
@@ -24,6 +25,8 @@ import java.lang.management.ManagementFactory
 
 private const val MEMORY_CONSTRAINED_HOST_BYTES = 10L * 1024L * 1024L * 1024L
 const val SHARED_ROBOLECTRIC_DEPS_TASK_NAME = "prepareSharedRobolectricDependencies"
+const val SHARED_ROBOLECTRIC_DEPS_CONFIGURATION_NAME = "sharedRobolectricDependenciesElements"
+private const val SHARED_ROBOLECTRIC_DEPS_CONSUMER_CONFIGURATION_NAME = "sharedRobolectricDependencies"
 const val DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY = 300L
 const val DEFAULT_JVM_UNIT_TEST_FORK_EVERY = 150L
 const val DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE = "1024m"
@@ -234,13 +237,27 @@ fun resolveConfiguredMaxConcurrentLibraryLintModules(
     return parsed
 }
 
-fun findSharedRobolectricDependenciesTask(project: Project): TaskProvider<Sync>? {
-    val rootTasks = project.rootProject.tasks
-    return if (SHARED_ROBOLECTRIC_DEPS_TASK_NAME in rootTasks.names) {
-        rootTasks.named(SHARED_ROBOLECTRIC_DEPS_TASK_NAME, Sync::class.java)
-    } else {
-        null
+fun createSharedRobolectricDependenciesConfiguration(project: Project): Configuration {
+    val existing = project.configurations.findByName(SHARED_ROBOLECTRIC_DEPS_CONSUMER_CONFIGURATION_NAME)
+    if (existing != null) {
+        return existing
     }
+    val configuration =
+        project.configurations.create(SHARED_ROBOLECTRIC_DEPS_CONSUMER_CONFIGURATION_NAME) { config ->
+            config.isCanBeConsumed = false
+            config.isCanBeResolved = true
+        }
+    val _ =
+        project.dependencies.add(
+            configuration.name,
+            project.dependencies.project(
+                mapOf(
+                    "path" to ":",
+                    "configuration" to SHARED_ROBOLECTRIC_DEPS_CONFIGURATION_NAME,
+                ),
+            ),
+        )
+    return configuration
 }
 
 fun resolveConfiguredMaxTestForks(
@@ -352,13 +369,13 @@ fun configureAdaptiveMaxParallelForks(
 }
 
 class RobolectricOfflineArgProvider(
-    @get:InputDirectory
+    @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    val dependencyDir: Provider<File>,
+    val dependencyDirs: FileCollection,
 ) : CommandLineArgumentProvider {
     override fun asArguments(): Iterable<String> = listOf(
         "-Drobolectric.offline=true",
-        "-Drobolectric.dependency.dir=${dependencyDir.get().absolutePath}",
+        "-Drobolectric.dependency.dir=${dependencyDirs.singleFile.absolutePath}",
     )
 }
 

@@ -46,6 +46,9 @@ class HudSharedMediaWebViewProducerTest {
 
         val loadedUrls = mutableListOf<String>()
         val resizeHistory = mutableListOf<Pair<Int, Int>>()
+        val muteHistory = mutableListOf<Boolean>()
+        var isMuted: Boolean = true
+            private set
         var captureCount: Int = 0
             private set
         var destroyCount: Int = 0
@@ -60,6 +63,11 @@ class HudSharedMediaWebViewProducerTest {
         override fun loadUrl(url: String) {
             loadedUrl = url
             loadedUrls += url
+        }
+
+        override fun setMuted(muted: Boolean) {
+            isMuted = muted
+            muteHistory += muted
         }
 
         override fun captureRgba(backgroundColorArgb: Int): ByteArray? {
@@ -104,6 +112,7 @@ class HudSharedMediaWebViewProducerTest {
         fullId: UUID = UUID.randomUUID(),
         parentId: Long = 0L,
         attachmentPoint: Int = 0,
+        position: Vec3 = Vec3(128f, 128f, 25f),
         url: String = "https://example.com/hud",
         widthPx: Int = 512,
         heightPx: Int = 256,
@@ -127,7 +136,7 @@ class HudSharedMediaWebViewProducerTest {
             fullId = fullId,
             parentId = parentId,
             attachmentPoint = attachmentPoint,
-            position = Vec3(128f, 128f, 25f),
+            position = position,
             mediaEntries = listOf(entry),
             mediaTextureIds = listOf(UUID.randomUUID()),
         )
@@ -145,10 +154,11 @@ class HudSharedMediaWebViewProducerTest {
     }
 
     @Test
-    fun pollsOnlyWornHudFacesInLoadingOrPlayingState() {
+    fun pollsWornHudsBodyAttachmentsAndNearbyInWorldPrimsInLoadingOrPlayingState() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
-            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
+            val cameraPos = Vec3(128f, 128f, 25f)
             // 1. Worn HUD root prim in PLAYING state -> should produce
             val hudRootId = seedMediaPrim(
                 session = session,
@@ -164,7 +174,7 @@ class HudSharedMediaWebViewProducerTest {
                 localId = 1L,
                 fullId = UUID.randomUUID(),
                 pcode = 47,
-                position = Vec3.ZERO,
+                position = cameraPos,
             )
             session.scene.putForTest(avatarObj)
             val hudLinkRoot = SimObject(
@@ -180,32 +190,47 @@ class HudSharedMediaWebViewProducerTest {
                 localId = 21L,
                 parentId = 20L,
                 attachmentPoint = 0,
+                position = Vec3.ZERO,
                 url = "https://example.com/hud-child",
                 widthPx = 64,
                 heightPx = 64,
                 play = true,
             )
-            // 3. In-world (non-HUD) prim in PLAYING state -> must be ignored
+            // 3. Nearby in-world (non-HUD) prim in PLAYING state -> should produce
             val worldId = seedMediaPrim(
                 session = session,
                 localId = 30L,
                 attachmentPoint = 0,
+                position = Vec3(135f, 128f, 25f),
                 url = "https://example.com/world-tv",
                 widthPx = 128,
                 heightPx = 128,
                 play = true,
             )
-            // 4. Body attachment (non-HUD, id 1 = Chest) in PLAYING state -> must be ignored
+            // 4. Nearby body attachment (non-HUD, id 1 = Chest) in PLAYING state -> should produce
             val bodyId = seedMediaPrim(
                 session = session,
                 localId = 40L,
+                parentId = avatarObj.localId,
                 attachmentPoint = 1,
+                position = Vec3(0f, 0.2f, 0.5f),
                 url = "https://example.com/chest-badge",
                 widthPx = 128,
                 heightPx = 128,
                 play = true,
             )
-            // 5. Worn HUD in IDLE state (not playing/loading) -> must be ignored
+            // 5. Out-of-range unfocused in-world prim -> must be excluded
+            val farWorldId = seedMediaPrim(
+                session = session,
+                localId = 45L,
+                attachmentPoint = 0,
+                position = Vec3(200f, 128f, 25f),
+                url = "https://example.com/far-tv",
+                widthPx = 128,
+                heightPx = 128,
+                play = true,
+            )
+            // 6. Worn HUD in STOPPED state (not playing/loading) -> must be ignored
             val idleHudId = seedMediaPrim(
                 session = session,
                 localId = 50L,
@@ -215,7 +240,7 @@ class HudSharedMediaWebViewProducerTest {
                 heightPx = 128,
                 play = false,
             )
-            // 6. Worn HUD pointing at direct video stream -> must be ignored by WebView producer
+            // 7. Worn HUD pointing at direct video stream -> must be ignored by WebView producer
             val videoHudId = seedMediaPrim(
                 session = session,
                 localId = 60L,
@@ -230,28 +255,34 @@ class HudSharedMediaWebViewProducerTest {
             var nowMs = 1_000L
             val producer = HudSharedMediaWebViewProducer(
                 session = session,
-                deviceTierProvider = { DeviceTier.STANDARD },
+                deviceTierProvider = { DeviceTier.HIGH_END },
                 surfaceFactory = { w, h, onCrash ->
                     FakeSurface(w, h, onCrash).also { createdSurfaces += it }
                 },
                 clockMs = { nowMs },
+                referencePositionProvider = { cameraPos },
+                maxWorldMediaDistanceMeters = 32f,
             )
 
             val submitted = producer.pollAndProduce()
-            assertEquals(2, submitted)
-            assertEquals(2, producer.activePoolSize)
+            assertEquals(4, submitted)
+            assertEquals(4, producer.activePoolSize)
             assertEquals(
-                setOf(HudSharedMediaFaceKey(hudRootId, 0), HudSharedMediaFaceKey(hudChildId, 0)),
+                setOf(
+                    HudSharedMediaFaceKey(hudRootId, 0),
+                    HudSharedMediaFaceKey(hudChildId, 0),
+                    HudSharedMediaFaceKey(worldId, 0),
+                    HudSharedMediaFaceKey(bodyId, 0),
+                ),
                 producer.activeFaceKeys,
             )
-            assertFalse(HudSharedMediaFaceKey(worldId, 0) in producer.activeFaceKeys)
-            assertFalse(HudSharedMediaFaceKey(bodyId, 0) in producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(farWorldId, 0) in producer.activeFaceKeys)
             assertFalse(HudSharedMediaFaceKey(idleHudId, 0) in producer.activeFaceKeys)
             assertFalse(HudSharedMediaFaceKey(videoHudId, 0) in producer.activeFaceKeys)
 
             val drained = session.drainMediaFrames()
-            assertEquals(2, drained.size)
-            assertEquals(setOf(hudRootId, hudChildId), drained.map { it.objectId }.toSet())
+            assertEquals(4, drained.size)
+            assertEquals(setOf(hudRootId, hudChildId, worldId, bodyId), drained.map { it.objectId }.toSet())
         } finally {
             scope.cancel()
         }
@@ -725,6 +756,84 @@ class HudSharedMediaWebViewProducerTest {
     }
 
     @Test
+    fun allowsWildcardAndSchemelessWhitelistEntriesOnHudFacesAndRejectsSpoofedHosts() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val wildcardAllowedId = seedMediaPrim(
+                session = session,
+                localId = 602L,
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://panel.trusted.example/app/hud",
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("https://*.trusted.example/app/*"),
+            )
+            val schemelessAllowedId = seedMediaPrim(
+                session = session,
+                localId = 603L,
+                attachmentPoint = AttachmentPoint.HUD_BOTTOM,
+                url = "https://hud.example.org/status",
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("hud.example.org"),
+            )
+            val hostPrefixSpoofedId = seedMediaPrim(
+                session = session,
+                localId = 604L,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                url = "https://hud.example.org.evil.test/status",
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("https://hud.example.org"),
+            )
+            val userInfoSpoofedId = seedMediaPrim(
+                session = session,
+                localId = 605L,
+                attachmentPoint = AttachmentPoint.HUD_TOP_RIGHT,
+                url = "https://hud.example.org@evil.test/status",
+                widthPx = 64,
+                heightPx = 64,
+                whitelistEnable = true,
+                whitelist = listOf("https://hud.example.org/*"),
+            )
+
+            val createdSurfaces = mutableListOf<FakeSurface>()
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+            )
+
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(2, createdSurfaces.size)
+            assertEquals(
+                setOf("https://panel.trusted.example/app/hud", "https://hud.example.org/status"),
+                createdSurfaces.mapNotNull { it.loadedUrl }.toSet(),
+            )
+            assertEquals(
+                setOf(
+                    HudSharedMediaFaceKey(wildcardAllowedId, 0),
+                    HudSharedMediaFaceKey(schemelessAllowedId, 0),
+                ),
+                producer.activeFaceKeys,
+            )
+            assertFalse(HudSharedMediaFaceKey(hostPrefixSpoofedId, 0) in producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(userInfoSpoofedId, 0) in producer.activeFaceKeys)
+            val _ = session.drainMediaFrames()
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun enforcesDomainFilterPromptDeduplicationConsentResumptionAndPolicyEviction() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
@@ -823,6 +932,429 @@ class HudSharedMediaWebViewProducerTest {
             assertEquals(0, producer.activePoolSize)
             assertTrue(createdSurfaces.all { it.isDestroyed })
             assertEquals(listOf("unknown.example"), filterStore.state.value.pendingPrompts.map { it.domain })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prioritizesFocusedFaceThenWornHudsThenNearestInWorldPrimsWithinTierPoolCap() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val cameraPos = Vec3(100f, 100f, 25f)
+
+            val hudId = seedMediaPrim(
+                session = session,
+                localId = 800L,
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://example.com/hud",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val nearWorldId = seedMediaPrim(
+                session = session,
+                localId = 801L,
+                attachmentPoint = 0,
+                position = Vec3(105f, 100f, 25f), // 5m
+                url = "https://example.com/near",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val midWorldId = seedMediaPrim(
+                session = session,
+                localId = 802L,
+                attachmentPoint = 0,
+                position = Vec3(115f, 100f, 25f), // 15m
+                url = "https://example.com/mid",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val farFocusedKioskId = seedMediaPrim(
+                session = session,
+                localId = 803L,
+                attachmentPoint = 0,
+                position = Vec3(180f, 100f, 25f), // 80m (beyond maxWorldMediaDistanceMeters, but focused)
+                url = "https://example.com/kiosk",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            session.focusObjectMedia(farFocusedKioskId, 0)
+
+            var tier = DeviceTier.CONSTRAINED
+            var nowMs = 1_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { tier },
+                surfaceFactory = { w, h, onCrash -> FakeSurface(w, h, onCrash) },
+                clockMs = { nowMs },
+                referencePositionProvider = { cameraPos },
+                maxWorldMediaDistanceMeters = 32f,
+            )
+
+            // CONSTRAINED (cap 2): focused kiosk (#1) + worn HUD (#2); unfocused in-world prims excluded.
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(
+                setOf(HudSharedMediaFaceKey(farFocusedKioskId, 0), HudSharedMediaFaceKey(hudId, 0)),
+                producer.activeFaceKeys,
+            )
+            val _ = session.drainMediaFrames()
+
+            // STANDARD (cap 3): focused kiosk (#1) + worn HUD (#2) + nearest in-world prim (#3).
+            tier = DeviceTier.STANDARD
+            nowMs += 600L
+            assertEquals(3, producer.pollAndProduce())
+            assertEquals(
+                setOf(
+                    HudSharedMediaFaceKey(farFocusedKioskId, 0),
+                    HudSharedMediaFaceKey(hudId, 0),
+                    HudSharedMediaFaceKey(nearWorldId, 0),
+                ),
+                producer.activeFaceKeys,
+            )
+            assertFalse(HudSharedMediaFaceKey(midWorldId, 0) in producer.activeFaceKeys)
+            val _ = session.drainMediaFrames()
+
+            // HIGH_END (cap 4): all four fit.
+            tier = DeviceTier.HIGH_END
+            nowMs += 600L
+            assertEquals(4, producer.pollAndProduce())
+            assertEquals(
+                setOf(
+                    HudSharedMediaFaceKey(farFocusedKioskId, 0),
+                    HudSharedMediaFaceKey(hudId, 0),
+                    HudSharedMediaFaceKey(nearWorldId, 0),
+                    HudSharedMediaFaceKey(midWorldId, 0),
+                ),
+                producer.activeFaceKeys,
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun appliesStickinessHysteresisForSpatialRankingAndEvictsWhenLeavingRange() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.CONSTRAINED)
+            var cameraPos = Vec3(100f, 100f, 25f)
+
+            val primA = seedMediaPrim(
+                session = session,
+                localId = 810L,
+                attachmentPoint = 0,
+                position = Vec3(110f, 100f, 25f), // 10m
+                url = "https://example.com/a",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val primB = seedMediaPrim(
+                session = session,
+                localId = 811L,
+                attachmentPoint = 0,
+                position = Vec3(112f, 100f, 25f), // 12m
+                url = "https://example.com/b",
+                widthPx = 64,
+                heightPx = 64,
+            )
+            val primC = seedMediaPrim(
+                session = session,
+                localId = 812L,
+                attachmentPoint = 0,
+                position = Vec3(114f, 100f, 25f), // 14m
+                url = "https://example.com/c",
+                widthPx = 64,
+                heightPx = 64,
+            )
+
+            val createdSurfaces = mutableMapOf<String, FakeSurface>()
+            var nowMs = 2_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.CONSTRAINED }, // pool cap = 2
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces["s${createdSurfaces.size}"] = it }
+                },
+                clockMs = { nowMs },
+                referencePositionProvider = { cameraPos },
+                maxWorldMediaDistanceMeters = 30f,
+                distanceHysteresisMeters = 3f,
+            )
+
+            // Initial selection: primA (10m) and primB (12m).
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(
+                setOf(HudSharedMediaFaceKey(primA, 0), HudSharedMediaFaceKey(primB, 0)),
+                producer.activeFaceKeys,
+            )
+            val _ = session.drainMediaFrames()
+
+            // Move primC to 10.5m (1.5m closer than primB, within 3m hysteresis) -> primB stays sticky.
+            val objC = session.scene.findByFullId(primC)!!
+            session.scene.putForTest(objC.copy(position = Vec3(110.5f, 100f, 25f)))
+            nowMs += 600L
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(
+                setOf(HudSharedMediaFaceKey(primA, 0), HudSharedMediaFaceKey(primB, 0)),
+                producer.activeFaceKeys,
+            )
+            val _ = session.drainMediaFrames()
+
+            // Move primC to 8m (4m closer than primB, exceeding 3m hysteresis) -> primC replaces primB.
+            session.scene.putForTest(objC.copy(position = Vec3(108f, 100f, 25f)))
+            nowMs += 600L
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(
+                setOf(HudSharedMediaFaceKey(primA, 0), HudSharedMediaFaceKey(primC, 0)),
+                producer.activeFaceKeys,
+            )
+            val surfaceB = createdSurfaces.values.first { it.loadedUrl == "https://example.com/b" }
+            assertTrue(surfaceB.isDestroyed)
+            val _ = session.drainMediaFrames()
+
+            // Move camera so primA is at 32m (beyond 30m max, within 30 + 3 = 33m exit hysteresis) -> stays sticky.
+            cameraPos = Vec3(78f, 100f, 25f) // primA at 110 -> 32m; primC at 108 -> 30m
+            nowMs += 600L
+            assertEquals(2, producer.pollAndProduce())
+            assertTrue(HudSharedMediaFaceKey(primA, 0) in producer.activeFaceKeys)
+            val _ = session.drainMediaFrames()
+
+            // Move camera further so primA is at 35m (> 33m) and primC is at 33.5m (> 33m) -> both evicted.
+            cameraPos = Vec3(74.5f, 100f, 25f)
+            nowMs += 600L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertTrue(createdSurfaces.values.all { it.isDestroyed })
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun capsUnfocusedInWorldResolutionToLowPriorityCeilingAndUsesSlowerCadence() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.HIGH_END)
+            val cameraPos = Vec3(128f, 128f, 25f)
+
+            val worldId = seedMediaPrim(
+                session = session,
+                localId = 820L,
+                attachmentPoint = 0,
+                position = Vec3(132f, 128f, 25f),
+                url = "https://example.com/world-hd",
+                widthPx = 1024,
+                heightPx = 512,
+            )
+            val hudId = seedMediaPrim(
+                session = session,
+                localId = 821L,
+                attachmentPoint = AttachmentPoint.HUD_TOP,
+                url = "https://example.com/hud-hd",
+                widthPx = 1024,
+                heightPx = 512,
+            )
+
+            val surfacesByUrl = mutableMapOf<String, FakeSurface>()
+            var nowMs = 10_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.HIGH_END },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { surfacesByUrl["s${surfacesByUrl.size}"] = it }
+                },
+                captureIntervalMs = 125L,
+                lowPriorityCaptureIntervalMs = 500L,
+                clockMs = { nowMs },
+                referencePositionProvider = { cameraPos },
+            )
+
+            // First tick: unfocused in-world prim capped at 256x128 (<= LOW_PRIORITY_MAX_SIZE); HUD full 1024x512.
+            assertEquals(2, producer.pollAndProduce())
+            val firstFrames = session.drainMediaFrames().associateBy { it.objectId }
+            assertEquals(256, firstFrames[worldId]!!.frame.textureWidth)
+            assertEquals(128, firstFrames[worldId]!!.frame.textureHeight)
+            assertEquals(1024, firstFrames[hudId]!!.frame.textureWidth)
+            assertEquals(512, firstFrames[hudId]!!.frame.textureHeight)
+
+            // After 150ms: HUD captures again (>= 125ms), unfocused in-world prim stays throttled (< 500ms).
+            nowMs += 150L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(listOf(hudId), session.drainMediaFrames().map { it.objectId })
+
+            // After 500ms total since initial capture: unfocused in-world prim captures again.
+            nowMs += 350L
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(setOf(hudId, worldId), session.drainMediaFrames().map { it.objectId }.toSet())
+
+            // Focusing the in-world prim upgrades it to full 1024x512 and fast 125ms cadence.
+            session.focusObjectMedia(worldId, 0)
+            nowMs += 50L
+            assertEquals(1, producer.pollAndProduce())
+            val focusedFrame = session.drainMediaFrames().single()
+            assertEquals(worldId, focusedFrame.objectId)
+            assertEquals(1024, focusedFrame.frame.textureWidth)
+            assertEquals(512, focusedFrame.frame.textureHeight)
+
+            nowMs += 125L
+            assertEquals(2, producer.pollAndProduce())
+            assertEquals(setOf(hudId, worldId), session.drainMediaFrames().map { it.objectId }.toSet())
+
+            // Clearing focus scales the in-world prim back down to 256x128.
+            session.clearObjectMediaFocus()
+            nowMs += 125L
+            assertEquals(2, producer.pollAndProduce())
+            val downgradedFrames = session.drainMediaFrames().associateBy { it.objectId }
+            assertEquals(256, downgradedFrames[worldId]!!.frame.textureWidth)
+            assertEquals(128, downgradedFrames[worldId]!!.frame.textureHeight)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun nonAutoplayInWorldPrimStaysIdleUntilFocusedThenRenders() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val primId = UUID.randomUUID()
+            val entry = MediaEntry(
+                homeUrl = "https://example.com/inworld-manual-kiosk",
+                currentUrl = "",
+                autoPlay = false,
+                firstClickInteract = false,
+                widthPx = 512,
+                heightPx = 256,
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 830L,
+                    fullId = primId,
+                    attachmentPoint = 0,
+                    position = Vec3(130f, 128f, 25f),
+                    mediaEntries = listOf(entry),
+                    mediaTextureIds = listOf(UUID.randomUUID()),
+                ),
+            )
+
+            val createdSurfaces = mutableListOf<FakeSurface>()
+            var nowMs = 3_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+                referencePositionProvider = { Vec3(128f, 128f, 25f) },
+            )
+
+            // Non-autoplay prim remains idle until focused.
+            assertEquals(0, producer.pollAndProduce())
+            assertTrue(createdSurfaces.isEmpty())
+
+            // Focusing loads the face at full tier resolution.
+            session.focusObjectMedia(primId, 0)
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(1, createdSurfaces.size)
+            assertEquals(512, createdSurfaces.single().width)
+            assertEquals(256, createdSurfaces.single().height)
+            assertEquals("https://example.com/inworld-manual-kiosk", createdSurfaces.single().loadedUrl)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun enforcesGlobalMediaToggleMuteStateWhitelistAndDomainFilterOnInWorldPrims() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val session = ViewerSession(stubHttp(), scope, deviceTier = DeviceTier.STANDARD)
+            val cameraPos = Vec3(128f, 128f, 25f)
+            val allowedId = seedMediaPrim(
+                session = session,
+                localId = 840L,
+                attachmentPoint = 0,
+                position = Vec3(130f, 128f, 25f),
+                url = "https://allowed.example/screen",
+                widthPx = 128,
+                heightPx = 128,
+                whitelistEnable = true,
+                whitelist = listOf("https://allowed.example/"),
+            )
+            val blockedWhitelistId = seedMediaPrim(
+                session = session,
+                localId = 841L,
+                attachmentPoint = 0,
+                position = Vec3(131f, 128f, 25f),
+                url = "https://other.example/screen",
+                widthPx = 128,
+                heightPx = 128,
+                whitelistEnable = true,
+                whitelist = listOf("https://allowed.example/"),
+            )
+            val blockedDomainId = seedMediaPrim(
+                session = session,
+                localId = 842L,
+                attachmentPoint = 0,
+                position = Vec3(132f, 128f, 25f),
+                url = "https://blocked.example/screen",
+                widthPx = 128,
+                heightPx = 128,
+            )
+
+            val filterStore = MediaDomainFilterStore(
+                initialRules = MediaFilterRules(
+                    allowedDomains = listOf("allowed.example"),
+                    blockedDomains = listOf("blocked.example"),
+                ),
+            )
+            var mediaEnabled = true
+            var globalMuted = false
+            val createdSurfaces = mutableListOf<FakeSurface>()
+            var nowMs = 4_000L
+            val producer = HudSharedMediaWebViewProducer(
+                session = session,
+                deviceTierProvider = { DeviceTier.STANDARD },
+                surfaceFactory = { w, h, onCrash ->
+                    FakeSurface(w, h, onCrash).also { createdSurfaces += it }
+                },
+                clockMs = { nowMs },
+                domainFilterCheck = { url -> filterStore.evaluateUrl(url, filterEnabled = true) },
+                referencePositionProvider = { cameraPos },
+                mediaEnabledProvider = { mediaEnabled },
+                isMutedProvider = { globalMuted },
+            )
+
+            // Only allowedId passes whitelist + domain filter; unfocused face stays muted despite globalMuted = false.
+            assertEquals(1, producer.pollAndProduce())
+            assertEquals(setOf(HudSharedMediaFaceKey(allowedId, 0)), producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(blockedWhitelistId, 0) in producer.activeFaceKeys)
+            assertFalse(HudSharedMediaFaceKey(blockedDomainId, 0) in producer.activeFaceKeys)
+            assertTrue(createdSurfaces.single().isMuted)
+            val _ = session.drainMediaFrames()
+
+            // Focusing allowedId unmutes it while globalMuted == false, then globalMuted == true mutes it again.
+            session.focusObjectMedia(allowedId, 0)
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertFalse(createdSurfaces.single().isMuted)
+            val _ = session.drainMediaFrames()
+
+            globalMuted = true
+            nowMs += 200L
+            assertEquals(1, producer.pollAndProduce())
+            assertTrue(createdSurfaces.single().isMuted)
+            val _ = session.drainMediaFrames()
+
+            // Disabling the global media toggle immediately clears and destroys all active in-world slots.
+            mediaEnabled = false
+            nowMs += 200L
+            assertEquals(0, producer.pollAndProduce())
+            assertEquals(0, producer.activePoolSize)
+            assertTrue(createdSurfaces.single().isDestroyed)
         } finally {
             scope.cancel()
         }

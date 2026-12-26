@@ -24,6 +24,8 @@ class SessionTeardownAndWorldLifecycleTest {
     private fun readAppSource(relativePath: String): String {
         val candidates = listOf(
             File("app/src/main/kotlin/$relativePath"),
+            File("viewer-host/src/main/kotlin/$relativePath"),
+            File("../viewer-host/src/main/kotlin/$relativePath"),
             File("src/main/kotlin/$relativePath"),
         )
         val file = candidates.firstOrNull { it.isFile }
@@ -361,7 +363,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
         val switchBody = sliceBetween(
             hostSrc,
-            "internal suspend fun switchActiveGridCache(",
+            "suspend fun switchActiveGridCache(",
             "private fun clearInMemoryAssetCaches(",
         )
 

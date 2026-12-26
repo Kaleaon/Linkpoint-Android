@@ -2487,4 +2487,196 @@ class RegionSwitchTest {
             }
         }
     }
+
+    @Test fun enterSimulatorTimeoutRollbackAbortsRegionTransitionAndRestoresDetachHandling() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
+                unresponsive.silent = true
+                val caps = Caps()
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                val s = createTestViewerSession(
+                    caps.http(),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, caps.seed("origin")))
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+
+                    val selfLocalId = 42L
+                    val attachLocalId = 201L
+                    val attachFullId = UUID.randomUUID()
+                    val attachItemId = UUID.randomUUID()
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = selfLocalId,
+                            fullId = origin.agent,
+                            pcode = PCode.AVATAR,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = attachLocalId,
+                            fullId = attachFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = 5,
+                            attachItemId = attachItemId,
+                            pcode = PCode.PRIM,
+                        ),
+                    )
+                    s.attachmentStateReconciler.onSimulatorAttached(attachItemId, attachFullId, 5) { it }
+                    s.setRlvaEnabled(true)
+                    val _ = s.rlva.processCommand(attachFullId, "Worn Attachment", "@fly=n")
+                    s.setRlvaEnabled(true)
+                    assertFalse(s.rlva.canFly())
+                    assertTrue(attachItemId in s.wornAttachmentIds.value)
+
+                    val failed = runCatching {
+                        s.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = unresponsive.socket.localPort,
+                            seedCapability = caps.seed("unresponsive"),
+                            timeoutMs = 150L,
+                        )
+                    }
+                    assertTrue("Timed-out enterSimulator must fail with IOException", failed.exceptionOrNull() is java.io.IOException)
+
+                    // Region transition must be aborted without pruning prior worn attachments.
+                    assertFalse("Active region transition must be cleared on timeout rollback", s.attachmentStateReconciler.hasActiveRegionTransition())
+                    assertFalse("regionTransitionActive flow must be false after timeout rollback", s.attachmentStateReconciler.regionTransitionActive.value)
+                    assertTrue("Prior worn attachment must be preserved across rollback", attachItemId in s.wornAttachmentIds.value)
+                    assertFalse("RLVa lock from surviving worn attachment must remain active", s.rlva.canFly())
+
+                    // Normal simulator detach on the restored circuit must prune worn state and release RLVa locks immediately.
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = selfLocalId,
+                            fullId = origin.agent,
+                            pcode = PCode.AVATAR,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = attachLocalId,
+                            fullId = attachFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = 5,
+                            attachItemId = attachItemId,
+                            pcode = PCode.PRIM,
+                        ),
+                    )
+                    origin.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(attachLocalId).toByteArray(), true))
+                    val _ = s.wornAttachmentIds.awaitState(what = "detached item cleared on restored circuit", timeoutMs = 3_000L) {
+                        attachItemId !in it
+                    }
+                    val _ = s.rlvaRestrictions.awaitState(what = "RLVa lock released on restored circuit", timeoutMs = 3_000L) {
+                        s.rlva.canFly()
+                    }
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
+
+    @Test fun enterSimulatorCancellationRollbackAbortsRegionTransitionAndRestoresDetachHandling() = runBlocking {
+        FakeSim("Origin", 1000, 1001).use { origin ->
+            FakeSim("Unresponsive", 2000, 2001).use { unresponsive ->
+                unresponsive.silent = true
+                val caps = Caps()
+                val scope = CoroutineScope(coroutineContext + SupervisorJob())
+                val s = createTestViewerSession(
+                    caps.http(),
+                    scope,
+                    endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+                )
+                try {
+                    s.connect(login(origin, caps.seed("origin")))
+                    val _ = s.region.awaitStateValue(what = "Origin region") { it?.takeIf { r -> r.name == "Origin" } }
+
+                    val selfLocalId = 42L
+                    val attachLocalId = 202L
+                    val attachFullId = UUID.randomUUID()
+                    val attachItemId = UUID.randomUUID()
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = selfLocalId,
+                            fullId = origin.agent,
+                            pcode = PCode.AVATAR,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = attachLocalId,
+                            fullId = attachFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = attachItemId,
+                            pcode = PCode.PRIM,
+                        ),
+                    )
+                    s.attachmentStateReconciler.onSimulatorAttached(attachItemId, attachFullId, 6) { it }
+                    s.setRlvaEnabled(true)
+                    val _ = s.rlva.processCommand(attachFullId, "Worn Attachment", "@tplm=n")
+                    s.setRlvaEnabled(true)
+                    assertFalse(s.rlva.canTeleportLandmark())
+                    assertTrue(attachItemId in s.wornAttachmentIds.value)
+
+                    val epochBefore = s.attachmentStateReconciler.currentTransitionEpoch()
+                    val handoffJob = launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                        s.enterSimulator(
+                            ip = "127.0.0.1",
+                            port = unresponsive.socket.localPort,
+                            seedCapability = caps.seed("unresponsive"),
+                            timeoutMs = 5_000L,
+                            restorePreviousOnCancel = true,
+                        )
+                    }
+                    assertTrue(
+                        "enterSimulator must start a new transition epoch before cancellation",
+                        s.attachmentStateReconciler.currentTransitionEpoch() > epochBefore,
+                    )
+                    assertTrue(s.attachmentStateReconciler.hasActiveRegionTransition())
+
+                    handoffJob.cancelAndJoin()
+
+                    // Cancellation rollback must abort the transition without pruning prior worn items.
+                    assertFalse("Active region transition must be cleared on cancel rollback", s.attachmentStateReconciler.hasActiveRegionTransition())
+                    assertFalse("regionTransitionActive flow must be false after cancel rollback", s.attachmentStateReconciler.regionTransitionActive.value)
+                    assertTrue("Prior worn attachment must be preserved across cancel rollback", attachItemId in s.wornAttachmentIds.value)
+                    assertFalse("RLVa lock must remain active after cancel rollback", s.rlva.canTeleportLandmark())
+
+                    // Normal simulator detach on the restored circuit must prune worn state and release RLVa locks immediately.
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = selfLocalId,
+                            fullId = origin.agent,
+                            pcode = PCode.AVATAR,
+                        ),
+                    )
+                    s.scene.putForTest(
+                        SimObject(
+                            localId = attachLocalId,
+                            fullId = attachFullId,
+                            parentId = selfLocalId,
+                            attachmentPoint = 6,
+                            attachItemId = attachItemId,
+                            pcode = PCode.PRIM,
+                        ),
+                    )
+                    origin.inject(Outgoing(Msg.KillObject, WireWriter().u8(1).u32(attachLocalId).toByteArray(), true))
+                    val _ = s.wornAttachmentIds.awaitState(what = "detached item cleared after cancel rollback", timeoutMs = 3_000L) {
+                        attachItemId !in it
+                    }
+                    val _ = s.rlvaRestrictions.awaitState(what = "RLVa lock released after cancel rollback", timeoutMs = 3_000L) {
+                        s.rlva.canTeleportLandmark()
+                    }
+                } finally {
+                    s.logout()
+                    scope.cancel()
+                }
+            }
+        }
+    }
 }

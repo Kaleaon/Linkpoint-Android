@@ -71,6 +71,7 @@ object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     testMethodNames = listOf(
         "compactPhone360dpArtDecoBottomSheetOverlayDark",
         "compactPhone360dpArtDecoControlsDark",
+        "compactPhone360dpArtDecoControlsHighContrastDark",
         "compactPhone360dpArtDecoDialogOverlayDark",
         "compactPhone360dpArtDecoShellDark",
         "compactPhone360dpArtDecoShellLight",
@@ -90,13 +91,16 @@ object ArtDecoVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
  * - Desktop (`w1440dp-h900dp-land`) [DesktopWorkspaceShell] + [DesktopFloatersHost] stepped
  *   Art Deco floaters (`DesktopHeaderStyle.GEOMETRIC_STEPPED`) in `deco` palette,
  * - Art Deco themed controls ([ThemedSegmentedSubViewBar], [ThemedToolPanel], [ThemedSwitch],
- *   [ThemedCheckbox], [ThemedRadioRow], [SkinSlider], [ThemedButton]),
+ *   [ThemedCheckbox], [ThemedRadioRow], [SkinSlider], [ThemedButton]) in both default static
+ *   metallic gold gradient mode and high-contrast solid chrome fallback mode,
  * - Modal overlays ([ThemedDialog] and [ThemedBottomSheet]).
  *
  * Baseline environment:
  * - Pinned to Linux JVM (`ubuntu-latest` CI runners) with Robolectric SDK 35, pinned `1.0f` font
- *   scale, UTC timezone, reduced motion, disabled decorative motion, and native graphics
- *   (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
+ *   scale, UTC timezone, default `reduceMotion = false` (to exercise static metallic gold
+ *   gradients) with disabled decorative motion (`decorativeMotionAllowed = false`), plus a
+ *   dedicated high-contrast golden (`highContrast = true`) verifying the solid chrome fallback,
+ *   and native graphics (`@GraphicsMode(GraphicsMode.Mode.NATIVE)`).
  * - Uses the canonical 1% perceptual diff threshold (`VisualSnapshotTestSupport.DEFAULT_SNAPSHOT_OPTIONS`).
  *
  * Local commands:
@@ -194,15 +198,22 @@ class ArtDecoVisualSnapshotTest {
     @Composable
     private fun ArtDecoThemeFixture(
         palette: PaletteDef = decoPalette,
+        reduceMotion: Boolean = false,
+        highContrast: Boolean = false,
         content: @Composable () -> Unit,
     ) {
         val baseDensity = LocalDensity.current
         CompositionLocalProvider(
             LocalDensity provides Density(density = baseDensity.density, fontScale = 1.0f),
             LocalDecorativeMotionAllowed provides false,
-            LocalReduceMotionPreference provides true,
+            LocalReduceMotionPreference provides reduceMotion,
         ) {
-            LinkpointTheme(palette = palette, layout = artDecoPack) {
+            LinkpointTheme(
+                palette = palette,
+                layout = artDecoPack,
+                decorativeMotionAllowed = false,
+                highContrastOverride = highContrast,
+            ) {
                 content()
             }
         }
@@ -213,13 +224,19 @@ class ArtDecoVisualSnapshotTest {
         host: ViewerHost,
         isWide: Boolean,
         palette: PaletteDef = decoPalette,
+        reduceMotion: Boolean = false,
+        highContrast: Boolean = false,
         selected: NavDestination = NavDestination.WORLD,
         title: String = "Ahern",
         subtitle: String = "Ahern · 128,128",
         balance: String = "L$2,450",
         content: @Composable () -> Unit,
     ) {
-        ArtDecoThemeFixture(palette = palette) {
+        ArtDecoThemeFixture(
+            palette = palette,
+            reduceMotion = reduceMotion,
+            highContrast = highContrast,
+        ) {
             val state = ShellChromeState(
                 title = title,
                 subtitle = subtitle,
@@ -412,93 +429,113 @@ class ArtDecoVisualSnapshotTest {
         }
     }
 
-    @Test
-    @Config(qualifiers = "w360dp-h800dp")
-    fun compactPhone360dpArtDecoControlsDark() {
+    @Composable
+    private fun ArtDecoControlsShowcase() {
         val subViews = listOf(
             SubViewEntry(id = "chrome", label = "Chrome", shortLabel = "CHR"),
             SubViewEntry(id = "gold", label = "Gilding", shortLabel = "GLD"),
             SubViewEntry(id = "rules", label = "Rules", shortLabel = "RUL"),
         )
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            ArtDecoThemeFixture(palette = decoPalette) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ThemedSegmentedSubViewBar(
+                entries = subViews,
+                selectedId = "chrome",
+                onSelect = {},
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ThemedToolPanel(
+                title = "Art Deco Controls",
+                subtitle = "RULE_RAIL · deco Gold Metallic",
+                modifier = Modifier.fillMaxWidth(),
+            ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background)
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    ThemedSegmentedSubViewBar(
-                        entries = subViews,
-                        selectedId = "chrome",
-                        onSelect = {},
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedSwitch(checked = true, onCheckedChange = {})
+                        ThemedSwitch(checked = false, onCheckedChange = {})
+                        ThemedCheckbox(checked = true, onCheckedChange = {})
+                        ThemedCheckbox(checked = false, onCheckedChange = {})
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        ThemedRadioRow(
+                            title = "Stepped geometric floater frame",
+                            selected = true,
+                            onClick = {},
+                        )
+                        ThemedRadioRow(
+                            title = "Compact architectural rule rail",
+                            selected = false,
+                            onClick = {},
+                        )
+                    }
+                    SkinSlider(
+                        value = 0.72f,
+                        onValueChange = {},
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    ThemedToolPanel(
-                        title = "Art Deco Controls",
-                        subtitle = "RULE_RAIL · deco Gold Metallic",
+                    Row(
                         modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.OUTLINED,
+                            playInteractionSound = false,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                ThemedSwitch(checked = true, onCheckedChange = {})
-                                ThemedSwitch(checked = false, onCheckedChange = {})
-                                ThemedCheckbox(checked = true, onCheckedChange = {})
-                                ThemedCheckbox(checked = false, onCheckedChange = {})
-                            }
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .selectableGroup(),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                ThemedRadioRow(
-                                    title = "Stepped geometric floater frame",
-                                    selected = true,
-                                    onClick = {},
-                                )
-                                ThemedRadioRow(
-                                    title = "Compact architectural rule rail",
-                                    selected = false,
-                                    onClick = {},
-                                )
-                            }
-                            SkinSlider(
-                                value = 0.72f,
-                                onValueChange = {},
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                ThemedButton(
-                                    onClick = {},
-                                    variant = ThemedButtonVariant.OUTLINED,
-                                    playInteractionSound = false,
-                                ) {
-                                    Text("Reset")
-                                }
-                                ThemedButton(
-                                    onClick = {},
-                                    variant = ThemedButtonVariant.PRIMARY,
-                                    playInteractionSound = false,
-                                ) {
-                                    Text("Apply")
-                                }
-                            }
+                            Text("Reset")
+                        }
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.PRIMARY,
+                            playInteractionSound = false,
+                        ) {
+                            Text("Apply")
                         }
                     }
                 }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoControlsDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoThemeFixture(palette = decoPalette) {
+                ArtDecoControlsShowcase()
+            }
+        }
+        captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpArtDecoControlsHighContrastDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            ArtDecoThemeFixture(
+                palette = decoPalette,
+                highContrast = true,
+            ) {
+                ArtDecoControlsShowcase()
             }
         }
         captureRootSnapshot()

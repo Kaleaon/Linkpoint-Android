@@ -3,7 +3,6 @@ package app.linkpoint.viewer
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 /**
@@ -29,7 +28,7 @@ class BuildLogicPluginAdoptionGuardrailTest {
         error("Repository root (settings.gradle.kts + app/build.gradle.kts) not found above user.dir")
     }
 
-    private fun readUtf8(file: File): String = Files.readString(file.toPath(), StandardCharsets.UTF_8)
+    private fun readUtf8(file: File): String = Files.readString(file.toPath(), Charsets.UTF_8)
 
     internal fun stripComments(script: String): String = COMMENT_OR_STRING_REGEX.replace(script) { match ->
         val token = match.value

@@ -1,9 +1,14 @@
 package app.linkpoint.viewer.world
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import kotlin.math.PI
+import kotlin.math.exp
+import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * Clouds (design §6, clouds bullet; session 204). The viewer renders clouds as a
@@ -227,5 +232,122 @@ class CloudMaterialTest {
             "clouds.mat must discard transparent pixels before atmospheric scattering math",
             cloudDiscardIdx in 0 until cloudScatteringIdx,
         )
+    }
+
+    @Test fun declaresCloudQualityParameterWithZeroExtraSamplers() {
+        assertTrue("uCloudQuality float parameter declared", src.contains("{ type : float,  name : uCloudQuality }"))
+        val samplerCount = Regex("""type\s*:\s*sampler2d""").findAll(src).count()
+        assertEquals("clouds.mat must keep exactly 2 noise samplers (uCloudNoise and uCloudNoiseNext)", 2, samplerCount)
+    }
+
+    @Test fun usesDualLobeHenyeyGreensteinGatedBySunMoonGlow() {
+        assertTrue(
+            "highp Henyey-Greenstein phase helper",
+            src.contains("highp float hgPhase(highp float cosTheta, highp float g)"),
+        )
+        assertTrue(
+            "highp guarded HG denominator",
+            src.contains("highp float denom = max(1.0 + g2 - 2.0 * g * cosTheta, 1e-4);"),
+        )
+        assertTrue(
+            "tight forward silver-lining lobe",
+            src.contains("highp float hgForward = hgPhase(cosTheta, 0.72);"),
+        )
+        assertTrue(
+            "broad scattering lobe",
+            src.contains("highp float hgBroad = hgPhase(cosTheta, -0.20);"),
+        )
+        assertTrue(
+            "night-sky uSunMoonGlow < 1.0 gate",
+            src.contains("float hazeGlow = (materialParams.uSunMoonGlow < 1.0) ? 0.0 : (phaseScatter + 0.25);"),
+        )
+        assertFalse(
+            "legacy pow(hazeGlow, uGlow.z) replaced by dual-lobe HG",
+            src.contains("pow(hazeGlow, materialParams.uGlow.z)"),
+        )
+    }
+
+    @Test fun gatesVolumetricThreeTapBeerPowderAndCirrusParallaxByCloudQuality() {
+        assertTrue("quality tier flag", src.contains("bool highQualityClouds = materialParams.uCloudQuality >= 0.5;"))
+        assertTrue("highp dome projection", src.contains("highp vec2 domePlane = dir.xy / (dir.z + 0.35);"))
+        assertTrue("highp cirrus shallower dome projection", src.contains("highp vec2 cirrusPlane = dir.xy / (dir.z + 0.14);"))
+        assertTrue(
+            "slower cirrus scroll scale",
+            src.contains("cirrusUv += materialParams.uCloudPosDensity1.xy * 0.35 + materialParams.uCloudPosDensity2.xy * 0.15;"),
+        )
+        assertTrue("cirrus-aware early discard", src.contains("else if (alpha1 <= 0.001 && cirrusAlpha <= 0.001)"))
+        assertTrue("3-tap sun-direction march tap1", src.contains("cloudNoise(uv1 + sunStep * 0.0125).x"))
+        assertTrue("3-tap sun-direction march tap2", src.contains("cloudNoise(uv1 + sunStep * 0.0300).x"))
+        assertTrue("3-tap sun-direction march tap3", src.contains("cloudNoise(uv1 + sunStep * 0.0600).x"))
+        assertTrue("Beer-Lambert attenuation", src.contains("float beer = exp(-opticalDepth * 2.2);"))
+        assertTrue("powder edge-contrast term", src.contains("float powder = 1.0 - exp(-opticalDepth * 4.0);"))
+        assertTrue(
+            "pre-exposure finite HDR clamp for FP16 buffers",
+            src.contains("volColor = clamp(volColor, vec3(0.0), vec3(8.0));"),
+        )
+        assertTrue(
+            "volumetric path premultiplies exposed linear HDR RGB by outAlpha",
+            src.contains("material.baseColor = vec4(volColor * getExposure() * outAlpha, outAlpha);"),
+        )
+    }
+
+    @Test fun volumetricScatteringMathStaysFiniteAcrossExtremeEepInputs() {
+        fun hgPhase(cosTheta: Double, g: Double): Double {
+            val g2 = g * g
+            val denom = max(1.0 + g2 - 2.0 * g * cosTheta, 1e-4)
+            return (1.0 - g2) / (4.0 * PI * denom * sqrt(denom))
+        }
+
+        fun evaluateCloudRadiance(
+            uCloudScale: Double,
+            lightNormZ: Double,
+            sunMoonGlow: Double,
+            cosTheta: Double,
+            opticalDepth: Double,
+        ): DoubleArray {
+            if (uCloudScale < 0.001) return doubleArrayOf(0.0, 0.0, 0.0)
+            val clampedCos = cosTheta.coerceIn(-1.0, 1.0)
+            val hgForward = hgPhase(clampedCos, 0.72)
+            val hgBroad = hgPhase(clampedCos, -0.20)
+            val phaseScatter = (hgBroad * 0.30 + hgForward * 0.70) * 4.0 * sunMoonGlow
+            val hazeGlow = if (sunMoonGlow < 1.0) 0.0 else phaseScatter + 0.25
+            val offAxis = 1.0 / max(1e-4, lightNormZ * 2.0)
+            val sunlightAtten = exp(-0.001 * offAxis)
+            val beer = exp(-opticalDepth * 2.2)
+            val powder = 1.0 - exp(-opticalDepth * 4.0)
+            val mixWeight = (clampedCos * 0.5 + 0.5).coerceIn(0.0, 1.0)
+            val beerPowder = (beer * 2.0 * powder) * (1.0 - mixWeight) + beer * mixWeight
+            val transmittance = beerPowder.coerceIn(0.08, 1.0)
+            val sunTerm = (sunlightAtten * hazeGlow * transmittance).coerceIn(0.0, 4.0) * 2.0
+            val clamped = sunTerm.coerceIn(0.0, 8.0)
+            return doubleArrayOf(clamped, clamped, clamped)
+        }
+
+        val extremeCases = listOf(
+            // uCloudScale = 0.0 -> discarded (0 radiance)
+            evaluateCloudRadiance(uCloudScale = 0.0, lightNormZ = 0.5, sunMoonGlow = 1.0, cosTheta = 1.0, opticalDepth = 0.2),
+            // uLightNorm.z = 0.0 -> horizon sun, no division by zero / Inf
+            evaluateCloudRadiance(uCloudScale = 0.42, lightNormZ = 0.0, sunMoonGlow = 1.0, cosTheta = 1.0, opticalDepth = 0.2),
+            // uSunMoonGlow = 0.0 -> dark night sky
+            evaluateCloudRadiance(uCloudScale = 0.42, lightNormZ = 0.5, sunMoonGlow = 0.0, cosTheta = 1.0, opticalDepth = 0.2),
+            // dot(relNorm, uLightNorm) = 1.0 -> direct backlit silver-lining peak
+            evaluateCloudRadiance(uCloudScale = 0.42, lightNormZ = 0.35, sunMoonGlow = 1.0, cosTheta = 1.0, opticalDepth = 0.1),
+        )
+
+        for (rgb in extremeCases) {
+            for (c in rgb) {
+                assertTrue("Expected finite non-negative radiance, got $c", c.isFinite() && c >= 0.0 && c <= 8.0)
+            }
+        }
+        // Night sky must produce zero sun forward scatter when uSunMoonGlow < 1.0.
+        assertEquals(0.0, extremeCases[2][0], 1e-9)
+
+        // Backlit silver lining (cosTheta = 1.0) must be strictly brighter than off-axis (cosTheta = 0.0)
+        // and thin backlit edge must be strictly brighter than a thick shadowed cloud core.
+        val backlitEdge = evaluateCloudRadiance(uCloudScale = 0.42, lightNormZ = 0.35, sunMoonGlow = 1.0, cosTheta = 1.0, opticalDepth = 0.1)[0]
+        val offAxisEdge = evaluateCloudRadiance(uCloudScale = 0.42, lightNormZ = 0.35, sunMoonGlow = 1.0, cosTheta = 0.0, opticalDepth = 0.1)[0]
+        val thickCore = evaluateCloudRadiance(uCloudScale = 0.42, lightNormZ = 0.35, sunMoonGlow = 1.0, cosTheta = 1.0, opticalDepth = 1.0)[0]
+        assertTrue("Backlit silver lining ($backlitEdge) must exceed off-axis ($offAxisEdge)", backlitEdge > offAxisEdge)
+        assertTrue("Thin backlit edge ($backlitEdge) must exceed thick shadowed core ($thickCore)", backlitEdge > thickCore)
     }
 }

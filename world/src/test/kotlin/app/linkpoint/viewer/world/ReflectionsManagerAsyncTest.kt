@@ -526,28 +526,38 @@ class ReflectionsManagerAsyncTest {
             assertNull(manager.cubemapScheduler.takeReady())
             assertEquals("Queued 7-level slabs must return to stagingPool on non-aggressive trim", 7, pool.pooledCount)
 
-            // 3. Aggressive trimMemory also clears stagingPool retained slabs.
+            // 3. Aggressive trimMemory also clears stagingPool retained slabs and DynamicCubemap static tables.
             assertTrue(manager.cubemapScheduler.request(1002L, sample2, ambient, level0Only = false))
             executor.submit { }.get(5, TimeUnit.SECONDS)
             assertTrue(manager.hasPendingResult)
             assertTrue(manager.hasRetainedScratch)
+            assertTrue(DynamicCubemap.hasBaseLevel0Table)
+            assertTrue(DynamicCubemap.hasBaseTangentBasis)
             manager.trimMemory(engine = null, aggressive = true)
             assertEquals(2, abortCalls)
             assertFalse(manager.hasPendingResult)
             assertFalse(manager.hasRetainedScratch)
             assertEquals("Aggressive trimMemory must clear stagingPool", 0, pool.pooledCount)
+            assertFalse("Aggressive trimMemory must clear DynamicCubemap baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+            assertFalse("Aggressive trimMemory must clear DynamicCubemap baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+            assertTrue("Aggressive trimMemory must clear DynamicCubemap ggxTablesBySize", DynamicCubemap.cachedGgxTableSizes.isEmpty())
 
-            // 4. Downgrading to CONSTRAINED aborts prefilters, clears pending results/scratch, and caps CPU rebuilds to 32x32 (6 mips).
+            // 4. Downgrading to CONSTRAINED aborts prefilters, clears pending results/scratch, drops 64x64 tables, and caps CPU rebuilds to 32x32 (6 mips).
             assertTrue(manager.cubemapScheduler.request(1003L, sample1, ambient, level0Only = false))
             executor.submit { }.get(5, TimeUnit.SECONDS)
             assertTrue(manager.hasPendingResult)
             assertTrue(manager.hasRetainedScratch)
+            assertTrue(DynamicCubemap.hasBaseLevel0Table)
+            assertTrue(DynamicCubemap.hasBaseTangentBasis)
 
             manager.updateDeviceTier(engine = null, tier = DeviceTier.CONSTRAINED)
             assertEquals(3, abortCalls)
             assertFalse(manager.hasPendingResult)
             assertFalse(manager.hasRetainedScratch)
             assertEquals(32, manager.activeCubemapSize)
+            assertFalse("CONSTRAINED downgrade must drop 64x64 baseLevel0Table", DynamicCubemap.hasBaseLevel0Table)
+            assertFalse("CONSTRAINED downgrade must drop 64x64 baseTangentBasis", DynamicCubemap.hasBaseTangentBasis)
+            assertFalse("CONSTRAINED downgrade must drop 64x64 GGX table", 64 in DynamicCubemap.cachedGgxTableSizes)
 
             assertTrue(manager.cubemapScheduler.request(1004L, sample2, ambient, level0Only = false))
             executor.submit { }.get(5, TimeUnit.SECONDS)

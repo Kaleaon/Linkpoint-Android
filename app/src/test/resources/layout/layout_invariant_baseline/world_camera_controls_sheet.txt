@@ -1,1 +1,0 @@
-world_camera_controls_sheet|overlay_catalog_font_scale_2.0x|text_mid_word_wrap|text='Reset'

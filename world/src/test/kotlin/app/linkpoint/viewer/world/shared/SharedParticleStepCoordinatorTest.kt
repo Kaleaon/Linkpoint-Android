@@ -2,6 +2,11 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
+import app.linkpoint.core.env.WeatherFrame
+import app.linkpoint.core.model.MuteEntry
+import app.linkpoint.core.model.MuteFlags
+import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.MuteType
 import app.linkpoint.core.scene.AssetBlacklistEntry
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AssetBlacklistType
@@ -20,6 +25,7 @@ import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -1005,5 +1011,348 @@ class SharedParticleStepCoordinatorTest {
             !result.batches.contains(headSlotAnimeshTex, ParticleParams.DEFAULT_BLEND_MODE),
         )
         assertEquals(2, coordinator.activeEmitterCount)
+    }
+
+    @Test
+    fun `skips and prunes emitters matching muted object, linkset root, or owner UUID while preserving unmuted and self-owned emitters`() {
+        val scene = SceneStore()
+        val selfId = UUID(0x1000L, 0x0001L)
+        val mutedObjId = UUID(0x2000L, 0x0001L)
+        val mutedRootId = UUID(0x2000L, 0x0002L)
+        val mutedOwnerId = UUID(0x2000L, 0x0003L)
+        val mutedAvatarId = UUID(0x2000L, 0x0004L)
+        val allowedOwnerId = UUID(0x3000L, 0x0001L)
+
+        val texMutedObj = UUID(0x5001L, 0x0001L)
+        val texMutedRootChild = UUID(0x5001L, 0x0002L)
+        val texMutedOwner = UUID(0x5001L, 0x0003L)
+        val texMutedAttached = UUID(0x5001L, 0x0004L)
+        val texAllowed = UUID(0x5001L, 0x0005L)
+        val texSelfOwned = UUID(0x5001L, 0x0006L)
+
+        // 1. Direct muted object UUID
+        val directMuted = testPrim(
+            localId = 701L,
+            position = Vec3(0f, 5f, 0f),
+            fullId = mutedObjId,
+            particles = testParams(textureId = texMutedObj),
+        )
+        // 2. Child prim of muted linkset root
+        val mutedRoot = testPrim(
+            localId = 702L,
+            position = Vec3(1f, 5f, 0f),
+            fullId = mutedRootId,
+            particles = null,
+        )
+        val mutedRootChild = testPrim(
+            localId = 703L,
+            position = Vec3(0f, 0f, 0f),
+            parentId = 702L,
+            particles = testParams(textureId = texMutedRootChild),
+        )
+        // 3. Rezzed prim owned by muted owner UUID
+        val ownedByMuted = testPrim(
+            localId = 704L,
+            position = Vec3(2f, 5f, 0f),
+            particles = testParams(textureId = texMutedOwner),
+        ).copy(ownerId = mutedOwnerId)
+        // 4. Attached prim worn by muted avatar (even with null ownerId on the prim)
+        val mutedAvatar = testAvatar(localId = 705L, position = Vec3(3f, 5f, 0f), fullId = mutedAvatarId)
+        val attachedToMutedAvatar = testPrim(
+            localId = 706L,
+            position = Vec3.ZERO,
+            parentId = 705L,
+            attachmentPoint = 2,
+            particles = testParams(textureId = texMutedAttached),
+        )
+        // 5. Unmuted emitter
+        val allowedEmitter = testPrim(
+            localId = 707L,
+            position = Vec3(4f, 5f, 0f),
+            particles = testParams(textureId = texAllowed),
+        ).copy(ownerId = allowedOwnerId)
+        // 6. Self-owned emitter (must never be skipped even if selfId is in mutedParticleIds)
+        val selfOwnedEmitter = testPrim(
+            localId = 708L,
+            position = Vec3(5f, 5f, 0f),
+            particles = testParams(textureId = texSelfOwned),
+        ).copy(ownerId = selfId)
+
+        scene.putForTest(directMuted)
+        scene.putForTest(mutedRoot)
+        scene.putForTest(mutedRootChild)
+        scene.putForTest(ownedByMuted)
+        scene.putForTest(mutedAvatar)
+        scene.putForTest(attachedToMutedAvatar)
+        scene.putForTest(allowedEmitter)
+        scene.putForTest(selfOwnedEmitter)
+
+        val coordinator = newCoordinator()
+
+        // First step with no mutes: all 6 emitters are active and cached.
+        val unmutedResult = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 200,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            selfUuid = selfId,
+            mutedParticleIds = emptySet(),
+        )
+        assertEquals(6, coordinator.activeEmitterCount)
+        assertTrue(unmutedResult.totalSprites > 0)
+
+        // Second step with mutedParticleIds including object, root, owner, wearing avatar, and selfId.
+        val mutedResult = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 200,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            selfUuid = selfId,
+            mutedParticleIds = setOf(mutedObjId, mutedRootId, mutedOwnerId, mutedAvatarId, selfId),
+        )
+
+        assertEquals(2, coordinator.activeEmitterCount)
+        assertTrue(!mutedResult.batches.contains(texMutedObj, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(!mutedResult.batches.contains(texMutedRootChild, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(!mutedResult.batches.contains(texMutedOwner, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(!mutedResult.batches.contains(texMutedAttached, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(mutedResult.batches.contains(texAllowed, ParticleParams.DEFAULT_BLEND_MODE))
+        assertTrue(mutedResult.batches.contains(texSelfOwned, ParticleParams.DEFAULT_BLEND_MODE))
+    }
+
+    @Test
+    fun `resolveMutedParticleIds includes only entries blocking MuteFlags PARTICLES`() {
+        val fullMuteId = UUID(0x8001L, 0x0001L)
+        val particlesOnlyId = UUID(0x8001L, 0x0002L)
+        val particlesAllowedId = UUID(0x8001L, 0x0003L)
+        val byNameId = UUID(0x8001L, 0x0004L)
+
+        val entries = listOf(
+            MuteEntry(id = fullMuteId, name = "Full Block", type = MuteType.AGENT, flags = MuteFlags.DEFAULT),
+            MuteEntry(
+                id = particlesOnlyId,
+                name = "Particles Only",
+                type = MuteType.AGENT,
+                flags = MuteFlags.ALL and MuteFlags.PARTICLES.inv(),
+            ),
+            MuteEntry(
+                id = particlesAllowedId,
+                name = "Particles Allowed",
+                type = MuteType.OBJECT,
+                flags = MuteFlags.PARTICLES,
+            ),
+            MuteEntry(id = byNameId, name = "Legacy Name", type = MuteType.BY_NAME, flags = MuteFlags.DEFAULT),
+            MuteEntry(id = MuteListCodec.NULL_UUID, name = "Null UUID", type = MuteType.AGENT, flags = MuteFlags.DEFAULT),
+        )
+
+        val resolved = SharedParticleStepCoordinator.resolveMutedParticleIds(entries)
+        assertEquals(setOf(fullMuteId, particlesOnlyId), resolved)
+    }
+
+    @Test
+    fun `resolveParticleWind maps finite weather drift and falls back to Vec3 ZERO without allocating`() {
+        assertSame(Vec3.ZERO, SharedParticleStepCoordinator.resolveParticleWind(null))
+        assertSame(Vec3.ZERO, SharedParticleStepCoordinator.resolveParticleWind(WeatherFrame.CLEAR))
+        assertSame(
+            Vec3.ZERO,
+            SharedParticleStepCoordinator.resolveParticleWind(
+                WeatherFrame.CLEAR.copy(windDriftX = Float.NaN, windDriftY = 2.5f),
+            ),
+        )
+        assertSame(
+            Vec3.ZERO,
+            SharedParticleStepCoordinator.resolveParticleWind(
+                WeatherFrame.CLEAR.copy(windDriftX = 1.5f, windDriftY = Float.POSITIVE_INFINITY),
+            ),
+        )
+        assertSame(
+            Vec3.ZERO,
+            SharedParticleStepCoordinator.resolveParticleWind(
+                WeatherFrame.CLEAR.copy(windDriftX = Float.NEGATIVE_INFINITY, windDriftY = 0f),
+            ),
+        )
+
+        val resolved = SharedParticleStepCoordinator.resolveParticleWind(
+            WeatherFrame.CLEAR.copy(windDriftX = 4.25f, windDriftY = -2.5f),
+        )
+        assertEquals(4.25f, resolved.x, 1e-5f)
+        assertEquals(-2.5f, resolved.y, 1e-5f)
+        assertEquals(0f, resolved.z, 1e-5f)
+    }
+
+    @Test
+    fun `applies resolved weather wind to PSYS_PART_WIND_MASK emitters while leaving non-wind emitters unaffected`() {
+        val scene = SceneStore()
+        val origin = Vec3(0f, 5f, 0f)
+        val windParams = testParams(
+            textureId = defaultTex,
+            burstRate = 0.25f,
+            burstPartCount = 1,
+            partMaxAge = 5f,
+        ).copy(dataFlags = ParticleParams.FLAG_INTERP_COLOR or ParticleParams.FLAG_WIND)
+        val calmParams = testParams(
+            textureId = secondTex,
+            burstRate = 0.25f,
+            burstPartCount = 1,
+            partMaxAge = 5f,
+        ).copy(dataFlags = ParticleParams.FLAG_INTERP_COLOR)
+        scene.putForTest(testPrim(localId = 301L, position = origin, particles = windParams))
+        scene.putForTest(testPrim(localId = 302L, position = origin, particles = calmParams))
+
+        val weatherWind = SharedParticleStepCoordinator.resolveParticleWind(
+            WeatherFrame.CLEAR.copy(windDriftX = 6f, windDriftY = -4f),
+        )
+        val coordinator = newCoordinator()
+        // Step 1 spawns particles at origin; step 2 integrates velocity with active weather wind.
+        val first = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            wind = weatherWind,
+        )
+        assertEquals(2, first.totalSprites)
+
+        val second = coordinator.step(
+            dt = 0.5f,
+            scene = scene,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            wind = weatherWind,
+        )
+
+        val windSprites = second.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
+        val calmSprites = second.batches.find(secondTex, ParticleParams.DEFAULT_BLEND_MODE)!!
+        // Step 1 (dt=0.25s, windBlend=0.25): vx=1.5, vy=-1.0 -> x=0.375, y=4.75.
+        // Step 2 (dt=0.5s, windBlend=0.5): vx=3.75, vy=-2.5 -> x=2.25, y=3.5.
+        assertEquals(2.25f, windSprites.x(0), 1e-4f)
+        assertEquals(3.5f, windSprites.y(0), 1e-4f)
+        assertEquals(0f, windSprites.z(0), 1e-4f)
+
+        // Non-wind particle remains at the emitter origin.
+        assertEquals(origin.x, calmSprites.x(0), 1e-4f)
+        assertEquals(origin.y, calmSprites.y(0), 1e-4f)
+        assertEquals(origin.z, calmSprites.z(0), 1e-4f)
+    }
+
+    @Test
+    fun `resolves attached Animesh emitter world transform with isAnimesh true even when not yet in drawn`() {
+        val scene = SceneStore()
+        val avatarPos = Vec3(10f, 20f, 5f)
+        val avatar = testAvatar(localId = 400L, position = avatarPos)
+        val animeshRoot = SimObject(
+            localId = 401L,
+            fullId = UUID(0L, 401L),
+            pcode = PCode.PRIM,
+            parentId = avatar.localId,
+            attachmentPoint = 9, // Right Shoulder
+            position = Vec3(0.4f, 0.2f, 0.1f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            isAnimesh = true,
+        )
+        val animeshChildEmitter = SimObject(
+            localId = 402L,
+            fullId = UUID(0L, 402L),
+            pcode = PCode.PRIM,
+            parentId = animeshRoot.localId,
+            attachmentPoint = 0,
+            position = Vec3(2.0f, -1.0f, 0.5f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            particles = testParams(textureId = defaultTex, burstRate = 0.25f, burstPartCount = 1),
+            isAnimesh = false,
+        )
+        scene.putForTest(avatar)
+        scene.putForTest(animeshRoot)
+        scene.putForTest(animeshChildEmitter)
+
+        val poseCoordinator = SharedAvatarPoseCoordinator()
+        val expectedAnimeshTransform = poseCoordinator.attachmentWorldTransform(
+            avatar = avatar,
+            avatarWorldPos = avatarPos,
+            avatarWorldRot = Quat.IDENTITY,
+            attachRoot = animeshRoot,
+            member = animeshChildEmitter,
+            scene = scene,
+            isRigged = false,
+            isAnimesh = true,
+        )!!
+        val nonAnimeshTransform = poseCoordinator.attachmentWorldTransform(
+            avatar = avatar,
+            avatarWorldPos = avatarPos,
+            avatarWorldRot = Quat.IDENTITY,
+            attachRoot = animeshRoot,
+            member = animeshChildEmitter,
+            scene = scene,
+            isRigged = false,
+            isAnimesh = false,
+        )!!
+        // Verify that isAnimesh = true produces a distinct world position from isAnimesh = false.
+        assertTrue(
+            "Expected Animesh attachment root transform to differ from non-Animesh child offset",
+            expectedAnimeshTransform.first != nonAnimeshTransform.first,
+        )
+
+        val coordinator = newCoordinator()
+        val result = coordinator.step(
+            dt = 0.25f,
+            scene = scene,
+            camX = avatarPos.x,
+            camY = avatarPos.y - 5f,
+            camZ = avatarPos.z,
+            drawDistanceMeters = 128f,
+            filter = RenderDebugFilter(),
+            isMouselook = false,
+            maxParticles = 100,
+            particleStepDivisor = 1,
+            frustumCuller = null,
+            attachmentWorldTransform = { ownerAvatar, avPos, avRot, attachRoot, o ->
+                poseCoordinator.attachmentWorldTransform(
+                    ownerAvatar,
+                    avPos,
+                    avRot,
+                    attachRoot,
+                    o,
+                    scene,
+                    isRigged = false,
+                    isAnimesh = scene.animeshRoot(o) != null,
+                )?.let { it.first to it.second }
+            },
+        )
+
+        assertEquals(1, result.totalSprites)
+        val sprites = result.batches.find(defaultTex, ParticleParams.DEFAULT_BLEND_MODE)!!
+        assertEquals(expectedAnimeshTransform.first.x, sprites.x(0), 1e-4f)
+        assertEquals(expectedAnimeshTransform.first.y, sprites.y(0), 1e-4f)
+        assertEquals(expectedAnimeshTransform.first.z, sprites.z(0), 1e-4f)
     }
 }

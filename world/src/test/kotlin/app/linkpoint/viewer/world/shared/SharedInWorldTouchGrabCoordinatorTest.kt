@@ -114,6 +114,170 @@ class SharedInWorldTouchGrabCoordinatorTest {
     }
 
     @Test
+    fun allowsTouchGrabOnUnscriptedChildPrimOfRootScriptedLinksetAndSendsChildLocalId() {
+        val root = touchablePrim(localId = 10L, updateFlags = BeaconClassifier.FLAG_HANDLE_TOUCH)
+        val child = touchablePrim(localId = 11L, updateFlags = 0L, parentId = 10L)
+        val objects = mapOf(10L to root, 11L to child)
+        var nowMs = 1_000L
+        var nextHit: PickHit? = pickHitFor(
+            obj = child,
+            faceIndex = 4,
+            worldPoint = Vec3(2f, 4f, 6f),
+            uv = Vec3(0.2f, 0.3f, 0f),
+            st = Vec3(0.4f, 0.5f, 0f),
+        )
+        val haptics = mutableListOf<WorldHapticCue>()
+        val events = mutableListOf<TouchEvent>()
+
+        val coordinator = SharedInWorldTouchGrabCoordinator(
+            isDestroyed = { false },
+            isDiagnosticPickMode = { false },
+            pickAtScreen = { _, _, _, _ -> nextHit },
+            sceneObjectProvider = { objects[it] },
+            performHaptic = { _, cue -> haptics += cue },
+            beginTouchObject = { id, face, pos, uv, st, n, b ->
+                events += TouchEvent("begin", id, face, pos, uv, st, n, b)
+                true
+            },
+            updateTouchObject = { id, face, pos, uv, st, n, b ->
+                events += TouchEvent("update", id, face, pos, uv, st, n, b)
+                true
+            },
+            endTouchObject = { id, face, pos, uv, st, n, b ->
+                events += TouchEvent("end", id, face, pos, uv, st, n, b)
+            },
+            nowMsProvider = { nowMs },
+            updateMinIntervalMs = 50L,
+        )
+
+        assertTrue(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
+        assertTrue(coordinator.hasActiveGrab)
+        assertEquals(listOf(WorldHapticCue.GESTURE_START), haptics)
+        assertEquals(1, events.size)
+        assertEquals("begin", events[0].phase)
+        assertEquals(11L, events[0].localId)
+        assertEquals(4, events[0].faceIndex)
+        assertEquals(Vec3(2f, 4f, 6f), events[0].position)
+
+        nowMs = 1_060L
+        nextHit = pickHitFor(
+            obj = child,
+            faceIndex = 5,
+            worldPoint = Vec3(2.5f, 4.5f, 6.5f),
+            uv = Vec3(0.7f, 0.8f, 0f),
+            st = Vec3(0.75f, 0.85f, 0f),
+        )
+        coordinator.onWorldGrabMove(1080, 1920, 520f, 610f)
+        assertEquals(2, events.size)
+        assertEquals("update", events[1].phase)
+        assertEquals(11L, events[1].localId)
+        assertEquals(5, events[1].faceIndex)
+
+        coordinator.onWorldGrabUp(1080, 1920, 520f, 610f)
+        assertFalse(coordinator.hasActiveGrab)
+        assertEquals(3, events.size)
+        assertEquals("end", events[2].phase)
+        assertEquals(11L, events[2].localId)
+        assertEquals(5, events[2].faceIndex)
+    }
+
+    @Test
+    fun allowsTouchGrabAcrossMultiHopLinksetAndRootScriptedAttachment() {
+        val avatar = touchablePrim(localId = 100L, pcode = PCode.AVATAR, updateFlags = 0L)
+        val attachRoot = touchablePrim(
+            localId = 101L,
+            updateFlags = BeaconClassifier.FLAG_HANDLE_TOUCH,
+            parentId = 100L,
+        )
+        val midPrim = touchablePrim(localId = 102L, updateFlags = 0L, parentId = 101L)
+        val leafPrim = touchablePrim(localId = 103L, updateFlags = 0L, parentId = 102L)
+        val objects = mapOf(
+            100L to avatar,
+            101L to attachRoot,
+            102L to midPrim,
+            103L to leafPrim,
+        )
+        val begunIds = mutableListOf<Long>()
+
+        val coordinator = SharedInWorldTouchGrabCoordinator(
+            isDestroyed = { false },
+            isDiagnosticPickMode = { false },
+            pickAtScreen = { _, _, _, _ -> pickHitFor(leafPrim) },
+            sceneObjectProvider = { objects[it] },
+            performHaptic = { _, _ -> },
+            beginTouchObject = { id, _, _, _, _, _, _ ->
+                begunIds += id
+                true
+            },
+            updateTouchObject = { _, _, _, _, _, _, _ -> true },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+        )
+
+        assertTrue(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
+        assertTrue(coordinator.hasActiveGrab)
+        assertEquals(listOf(103L), begunIds)
+    }
+
+    @Test
+    fun rejectsMissingParentsFlaggedAvatarParentsAndCyclesInTouchHandlerTraversal() {
+        val objects = mutableMapOf<Long, SimObject>()
+        var currentHit: PickHit? = null
+        val begunIds = mutableListOf<Long>()
+
+        val coordinator = SharedInWorldTouchGrabCoordinator(
+            isDestroyed = { false },
+            isDiagnosticPickMode = { false },
+            pickAtScreen = { _, _, _, _ -> currentHit },
+            sceneObjectProvider = { objects[it] },
+            performHaptic = { _, _ -> },
+            beginTouchObject = { id, _, _, _, _, _, _ ->
+                begunIds += id
+                true
+            },
+            updateTouchObject = { _, _, _, _, _, _, _ -> true },
+            endTouchObject = { _, _, _, _, _, _, _ -> },
+        )
+
+        // 1. Missing parent in sceneObjectProvider is rejected.
+        val orphanChild = touchablePrim(localId = 201L, updateFlags = 0L, parentId = 999L)
+        objects[201L] = orphanChild
+        currentHit = pickHitFor(orphanChild)
+        assertFalse(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
+
+        // 2. Unscripted attachment worn on a flagged avatar does not inherit avatar flags.
+        val flaggedAvatar = touchablePrim(
+            localId = 202L,
+            pcode = PCode.AVATAR,
+            updateFlags = BeaconClassifier.FLAG_HANDLE_TOUCH,
+        )
+        val unscriptedAttachment = touchablePrim(localId = 203L, updateFlags = 0L, parentId = 202L)
+        objects[202L] = flaggedAvatar
+        objects[203L] = unscriptedAttachment
+        currentHit = pickHitFor(unscriptedAttachment)
+        assertFalse(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
+
+        // 3. Cyclic parent links without FLAG_HANDLE_TOUCH terminate cleanly and are rejected.
+        val cycleA = touchablePrim(localId = 204L, updateFlags = 0L, parentId = 205L)
+        val cycleB = touchablePrim(localId = 205L, updateFlags = 0L, parentId = 204L)
+        objects[204L] = cycleA
+        objects[205L] = cycleB
+        currentHit = pickHitFor(cycleA)
+        assertFalse(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
+
+        // 4. Flagged ancestor beyond MAX_LINKSET_PARENT_HOPS (8 hops) is rejected.
+        objects[300L] = touchablePrim(localId = 300L, updateFlags = BeaconClassifier.FLAG_HANDLE_TOUCH)
+        for (hop in 1..9) {
+            val id = 300L + hop
+            objects[id] = touchablePrim(localId = id, updateFlags = 0L, parentId = id - 1L)
+        }
+        currentHit = pickHitFor(objects.getValue(309L))
+        assertFalse(coordinator.onWorldGrabHold(1080, 1920, 500f, 600f))
+
+        assertTrue(begunIds.isEmpty())
+        assertFalse(coordinator.hasActiveGrab)
+    }
+
+    @Test
     fun streamsThrottledRepicksAndEmitsSentinelsWhenPointerLeavesGrabbedPrim() {
         val prim = touchablePrim(localId = 42L)
         val otherPrim = touchablePrim(localId = 99L)

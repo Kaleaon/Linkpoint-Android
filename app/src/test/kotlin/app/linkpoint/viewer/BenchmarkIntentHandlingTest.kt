@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.content.Intent
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.login.Grid
@@ -461,5 +462,79 @@ class BenchmarkIntentHandlingTest {
         assertEquals(RenderEngineBackend.OPENGL_ES, host.renderEngineBackend.value)
         assertTrue(host.updates.isAutoCheckSuppressed)
         assertTrue(host.bugReporter.isCrashPromptSuppressed)
+    }
+
+    @Test
+    fun benchmarkTeleportIntentPreservesRawSpacedRegionName() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val activity = MainActivity()
+        val dispatched = mutableListOf<String>()
+        val intent = Intent().apply {
+            val _ = putExtra("benchmark_teleport_region", "Bench teleport-churn 01")
+        }
+
+        activity.handleBenchmarkIntent(host, intent) { dispatched += it }
+
+        assertEquals(listOf("Bench teleport-churn 01"), dispatched)
+        assertTrue(host.updates.isAutoCheckSuppressed)
+        assertTrue(host.bugReporter.isCrashPromptSuppressed)
+    }
+
+    @Test
+    fun benchmarkTeleportIntentDecodesPercentEncodedRegionNames() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val activity = MainActivity()
+        val cases = listOf(
+            "Bench teleport-churn 01",
+            "Bench teleport-churn 02",
+            "Bench + #1/Alpha",
+        )
+
+        for (regionName in cases) {
+            val encoded = Uri.encode(regionName)
+            assertFalse("Encoded region must not contain whitespace: $encoded", encoded.any { it.isWhitespace() })
+            val dispatched = mutableListOf<String>()
+            host.setPbrMaterialsEnabled(true)
+            val intent = Intent().apply {
+                val _ = putExtra("benchmark_teleport_region_encoded", encoded)
+            }
+
+            activity.handleBenchmarkIntent(host, intent) { dispatched += it }
+
+            assertEquals(listOf(regionName), dispatched)
+            assertTrue(host.pbrMaterialsEnabled.value)
+            assertTrue(host.updates.isAutoCheckSuppressed)
+            assertTrue(host.bugReporter.isCrashPromptSuppressed)
+        }
+    }
+
+    @Test
+    fun benchmarkTeleportIntentIgnoresBlankPercentEncodedRegionName() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val activity = MainActivity()
+        val dispatched = mutableListOf<String>()
+        val intent = Intent().apply {
+            val _ = putExtra("benchmark_teleport_region_encoded", "%20%20")
+        }
+
+        activity.handleBenchmarkIntent(host, intent) { dispatched += it }
+
+        assertTrue(dispatched.isEmpty())
+        assertNull(resolveBenchmarkTeleportRegion(intent))
+        assertFalse(host.updates.isAutoCheckSuppressed)
+        assertFalse(host.bugReporter.isCrashPromptSuppressed)
+    }
+
+    @Test
+    fun benchmarkTeleportIntentPrefersRawRegionOverEncodedWhenBothPresent() {
+        val intent = Intent().apply {
+            val _ = putExtra("benchmark_teleport_region", "Raw Region 01")
+            val _ = putExtra("benchmark_teleport_region_encoded", Uri.encode("Encoded Region 02"))
+        }
+
+        assertEquals("Raw Region 01", resolveBenchmarkTeleportRegion(intent))
     }
 }

@@ -540,6 +540,10 @@ class PoseUpdatedJointBoundsTest {
             margin = 0f,
         )
         assertTrue("Center shift > 1e-4f must update posed bounds", updated)
+        assertTrue("Finite posed bounds must populate localPosedCenter", drawn.hasLocalPosedCenter)
+        assertEquals(1.0f, drawn.localPosedCenter[0], 1e-5f)
+        assertEquals(-0.5f, drawn.localPosedCenter[1], 1e-5f)
+        assertEquals(1.8f, drawn.localPosedCenter[2], 1e-5f)
         assertEquals(1.2f, drawn.localHalfExtents.x, 1e-5f)
         assertEquals(0.7f, drawn.localHalfExtents.y, 1e-5f)
         assertEquals(2.0f, drawn.localHalfExtents.z, 1e-5f)
@@ -563,6 +567,7 @@ class PoseUpdatedJointBoundsTest {
         val nanPalette = translatedPalette(Float.NaN, 0f, 0f)
         assertFalse(updateGlesPosedBoundsFromPalette(drawn, nanPalette, boundsScratch, margin = 0f))
         assertEquals(prevLocal, drawn.localHalfExtents)
+        assertEquals(1.00005f, drawn.localPosedCenter[0], 1e-5f)
 
         val noBoundsDrawn = GlesDrawnObject(
             localId = 902L,
@@ -574,6 +579,7 @@ class PoseUpdatedJointBoundsTest {
         )
         assertFalse(updateGlesPosedBoundsFromPalette(noBoundsDrawn, translatedPalette(2f, 0f, 0f), boundsScratch))
         assertEquals(Vec3(0.5f, 0.5f, 0.5f), noBoundsDrawn.localHalfExtents)
+        assertFalse(noBoundsDrawn.hasLocalPosedCenter)
     }
 
     @Test

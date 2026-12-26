@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -25,6 +26,8 @@ import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.Hud2dClusterId
+import app.linkpoint.viewer.data.Hud2dClusterPosition
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SecretStore
@@ -422,11 +425,14 @@ class WorldInlineSubViewOverlayTest {
     }
 
     @Test
-    fun compactLandscapeClampsGfxReadoutStripWhenVerticalClearanceIsTight() {
+    fun compactLandscapeRendersSingleRowCompactGfxStripWhenVerticalClearanceIsTight() {
         val host = createTestHost("inline_gfx_compact_landscape_test")
+        host.applyGraphicsPreset(GraphicsPreset.MID)
+        host.setDrawDistanceMeters(128f)
+        host.setFrameRateCap(FrameRateCap.AUTO)
         host.subViews.select(ScreenSubViewRegistry.SCREEN_WORLD, "gfx")
 
-        // 720x360dp landscape with top bar + top-center banner (126dp) and 78dp bottom clearance leaves 148dp (< 176dp).
+        // 720x360dp landscape with top bar + top-center banner (126dp) and 78dp bottom clearance leaves 148dp (112dp..175dp).
         val availableClearance = computeWorldInlineAvailableVerticalClearance(
             viewportHeightDp = 360.dp,
             topClearanceDp = 126.dp,
@@ -434,6 +440,7 @@ class WorldInlineSubViewOverlayTest {
         )
         assertTrue(hasWorldInlineOverlayVerticalClearance(availableClearance))
         assertFalse(canShowWorldInlineGfxReadoutStrip(availableClearance))
+        assertEquals(WorldInlineGfxStripMode.COMPACT_ROW, resolveWorldInlineGfxStripMode(availableClearance))
 
         composeRule.setContent {
             val selections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
@@ -446,14 +453,212 @@ class WorldInlineSubViewOverlayTest {
                     onSnapFront = {},
                     onSelectOrbit = {},
                     onSelectMouselook = {},
-                    showGfxReadoutStrip = canShowWorldInlineGfxReadoutStrip(availableClearance),
+                    gfxStripMode = resolveWorldInlineGfxStripMode(availableClearance),
                 )
             }
         }
 
         val _ = composeRule.onNodeWithTag("world_inline_subview_pill").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("world_inline_subview_gfx").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("world_inline_gfx_strip").assertIsDisplayed()
+
+        // Single compact row renders Draw Distance, Quality, and FPS tiles with >= 48dp touch targets.
+        val drawNode = composeRule.onNodeWithTag("world_inline_gfx_draw")
+        val qualityNode = composeRule.onNodeWithTag("world_inline_gfx_quality")
+        val fpsNode = composeRule.onNodeWithTag("world_inline_gfx_fps")
+        for (node in listOf(drawNode, qualityNode, fpsNode)) {
+            val _ = node
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        }
+        // Second row (Shadows, Battery) is omitted in COMPACT_ROW mode.
+        composeRule.onNodeWithTag("world_inline_gfx_shadows").assertDoesNotExist()
+        composeRule.onNodeWithTag("world_inline_gfx_battery").assertDoesNotExist()
+
+        // Compact tiles remain interactive.
+        val _ = drawNode.performClick()
+        val _ = fpsNode.performClick()
+        composeRule.waitForIdle()
+        assertEquals(192f, host.drawDistanceMeters.value, 0.5f)
+        assertEquals(FrameRateCap.FPS_24, host.frameRateCap.value)
+    }
+
+    @Test
+    fun hiddenGfxStripModeHidesGfxTabAndFallsBackToCamRow() {
+        val host = createTestHost("inline_gfx_hidden_fallback_test")
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_WORLD, "gfx")
+        assertEquals(WorldInlineGfxStripMode.HIDDEN, resolveWorldInlineGfxStripMode(100.dp))
+
+        composeRule.setContent {
+            val selections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
+            val worldSubView = selections[ScreenSubViewRegistry.SCREEN_WORLD] ?: "cam"
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldInlineSubViewOverlayHost(
+                    host = host,
+                    worldSubView = worldSubView,
+                    camMode = CameraMode.ORBIT,
+                    onSnapFront = {},
+                    onSelectOrbit = {},
+                    onSelectMouselook = {},
+                    gfxStripMode = WorldInlineGfxStripMode.HIDDEN,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_inline_subview_pill").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_inline_subview_cam")
+            .assertIsDisplayed()
+            .assertIsSelected()
+            .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+            .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        composeRule.onNodeWithTag("world_inline_subview_gfx").assertDoesNotExist()
         composeRule.onNodeWithTag("world_inline_gfx_strip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_inline_cam_row").assertIsDisplayed()
+    }
+
+    @Test
+    fun topClearanceAccountsForActiveTopBannersAndExpandedMinimapHeight() {
+        val collapsedMinimap = computeMinimapBudget(
+            viewportWidthDp = 720.dp,
+            availableHeightDp = 90.dp,
+        )
+        assertTrue(collapsedMinimap.collapsedToPill)
+
+        val expandedMinimap = computeMinimapBudget(
+            viewportWidthDp = 720.dp,
+            availableHeightDp = 260.dp,
+        )
+        assertFalse(expandedMinimap.collapsedToPill)
+        assertTrue(expandedMinimap.totalHeightDp > HUD_MINIMAP_COLLAPSED_PILL_HEIGHT)
+
+        // Landscape phone: active top banner alone increases top clearance above hudTopClearance.
+        val bannerOnlyTop = resolveWorldInlineTopClearance(
+            hudTopClearance = 64.dp,
+            minimapTopClearance = 64.dp,
+            activeTopBannerHeightDp = 52.dp,
+            minimapVisible = false,
+        )
+        assertEquals(64.dp + 52.dp + HUD_SLOT_VERTICAL_GUTTER, bannerOnlyTop)
+
+        // Expanded minimap reserves its full budget height rather than collapsed pill height.
+        val expandedMinimapTop = resolveWorldInlineTopClearance(
+            hudTopClearance = 64.dp,
+            minimapTopClearance = 64.dp,
+            activeTopBannerHeightDp = 0.dp,
+            minimapVisible = true,
+            minimapHeightDp = expandedMinimap.totalHeightDp,
+        )
+        assertEquals(64.dp + expandedMinimap.totalHeightDp + HUD_SLOT_VERTICAL_GUTTER, expandedMinimapTop)
+
+        // Expanded minimap reduces available clearance on a 410dp viewport from FULL to COMPACT_ROW or HIDDEN.
+        val collapsedClearance = computeWorldInlineAvailableVerticalClearance(
+            viewportHeightDp = 410.dp,
+            topClearanceDp = resolveWorldInlineTopClearance(
+                hudTopClearance = 64.dp,
+                minimapTopClearance = 64.dp,
+                minimapVisible = true,
+                minimapHeightDp = collapsedMinimap.totalHeightDp,
+            ),
+            inlineBottomPaddingDp = 96.dp,
+        )
+        val expandedClearance = computeWorldInlineAvailableVerticalClearance(
+            viewportHeightDp = 410.dp,
+            topClearanceDp = expandedMinimapTop,
+            inlineBottomPaddingDp = 96.dp,
+        )
+        assertEquals(WorldInlineGfxStripMode.FULL, resolveWorldInlineGfxStripMode(collapsedClearance))
+        assertTrue(expandedClearance < collapsedClearance)
+        assertFalse(resolveWorldInlineGfxStripMode(expandedClearance) == WorldInlineGfxStripMode.FULL)
+    }
+
+    @Test
+    fun bottomPaddingUsesMeasuredOrScaledMacroStripHeight() {
+        // Scaled above 1.0x before measurement -> reserves scaled macro strip height + vertical gutter.
+        val scaledHeight = resolveWorldInlineMacroStripHeightDp(
+            measuredMacroStripHeightDp = Dp.Unspecified,
+            macroStripScale = 1.35f,
+        )
+        assertEquals((HUD_MACRO_STRIP_HEIGHT.value * 1.35f).dp, scaledHeight)
+        val scaledBottom = resolveWorldInlineSubViewBottomPadding(
+            baseBottomCenterPadding = 96.dp,
+            isSeated = false,
+            hudMacroStripVisible = true,
+            macroStripBottomPadding = 86.dp,
+            macroStripHeight = scaledHeight,
+        )
+        assertEquals(86.dp + scaledHeight + HUD_SLOT_VERTICAL_GUTTER, scaledBottom)
+
+        // Measured taller than 56dp takes precedence over scale fallback.
+        val measuredHeight = resolveWorldInlineMacroStripHeightDp(
+            measuredMacroStripHeightDp = 84.dp,
+            macroStripScale = 1.0f,
+        )
+        assertEquals(84.dp, measuredHeight)
+        val measuredBottom = resolveWorldInlineSubViewBottomPadding(
+            baseBottomCenterPadding = 96.dp,
+            isSeated = false,
+            hudMacroStripVisible = true,
+            macroStripBottomPadding = 86.dp,
+            macroStripHeight = measuredHeight,
+        )
+        assertEquals(86.dp + 84.dp + HUD_SLOT_VERTICAL_GUTTER, measuredBottom)
+    }
+
+    @Test
+    fun inlineOverlayBoundsActAsFixed2dObstaclePreventingCustomClusterOverlap() {
+        // Fallback bounds use WORLD_INLINE_STRIP_MAX_WIDTH and active mode height (FULL=176dp, COMPACT_ROW=112dp).
+        val fullFallbackBounds = computeWorldInlineSubViewBounds(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 480.dp,
+            bottomPaddingDp = 80.dp,
+            worldSubView = "gfx",
+            gfxStripMode = WorldInlineGfxStripMode.FULL,
+        )
+        assertEquals(WORLD_INLINE_STRIP_MAX_WIDTH.value, fullFallbackBounds.width, 0.01f)
+        assertEquals(WORLD_INLINE_GFX_HEIGHT.value, fullFallbackBounds.height, 0.01f)
+
+        val compactFallbackBounds = computeWorldInlineSubViewBounds(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 480.dp,
+            bottomPaddingDp = 80.dp,
+            worldSubView = "gfx",
+            gfxStripMode = WorldInlineGfxStripMode.COMPACT_ROW,
+        )
+        assertEquals(WORLD_INLINE_CAM_HEIGHT.value, compactFallbackBounds.height, 0.01f)
+
+        // Measured bounds override fallback dimensions.
+        val measuredBounds = computeWorldInlineSubViewBounds(
+            viewportWidthDp = 840.dp,
+            viewportHeightDp = 480.dp,
+            bottomPaddingDp = 80.dp,
+            worldSubView = "cam",
+            gfxStripMode = WorldInlineGfxStripMode.COMPACT_ROW,
+            measuredWidthDp = 280.dp,
+            measuredHeightDp = 116.dp,
+        )
+        assertEquals(280f, measuredBounds.width, 0.01f)
+        assertEquals(116f, measuredBounds.height, 0.01f)
+
+        // Placing a custom 2D cluster directly over the inline overlay at bottom-center moves it clear.
+        val placements = WorldHudSlotLayout.solve2dClusterLayout(
+            viewportWidthDp = 840f,
+            viewportHeightDp = 480f,
+            clusters = listOf(
+                WorldHudSlotLayout.Hud2dClusterLayoutSpec(
+                    clusterId = Hud2dClusterId.PERF_LAG,
+                    widthDp = 160f,
+                    heightDp = 64f,
+                    customPosition = Hud2dClusterPosition(x = 0.5f, y = 0.72f),
+                ),
+            ),
+            fixedObstacles = listOf(measuredBounds),
+        )
+        val resolvedPerfBounds = placements[Hud2dClusterId.PERF_LAG]!!.bounds
+        assertFalse(
+            "Custom 2D cluster $resolvedPerfBounds must not overlap inline overlay obstacle $measuredBounds",
+            resolvedPerfBounds.overlaps(measuredBounds),
+        )
     }
 
     @Test

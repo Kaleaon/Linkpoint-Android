@@ -4,12 +4,14 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -30,8 +32,10 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.AutoPilotState
@@ -53,11 +57,16 @@ import app.linkpoint.core.scene.MiniMapZoom
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WaypointTarget
 import app.linkpoint.core.tools.MapTiles
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedDensityTokens
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -1187,6 +1196,127 @@ class WorldMinimapAutopilotHudTest {
                     host.session.logout()
                 }
                 host.close()
+            }
+        }
+    }
+
+    @Test
+    fun worldMinimapOverlayRenderedHeightNeverExceedsBudgetAcrossPhoneAndTabletViewportsAndFontScales() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val hintText = app.getString(R.string.world_world_minimap_tap_walk_hold_tp)
+        val standardDensity = LookResolver.densityTokensFor(DensityProfile.STANDARD)
+
+        data class MinimapViewportCase(
+            val label: String,
+            val viewportWidthDp: Dp,
+            val viewportHeightDp: Dp,
+            val availableHeightDp: Dp,
+            val scale: Float,
+            val fontScale: Float,
+            val isPanned: Boolean,
+        )
+
+        val cases = listOf(
+            MinimapViewportCase("phone_360_1x_expanded", 360.dp, 800.dp, 360.dp, 1.0f, 1.0f, false),
+            MinimapViewportCase("phone_360_1_5x_panned", 360.dp, 800.dp, 380.dp, 1.0f, 1.5f, true),
+            MinimapViewportCase("phone_360_075x_stacked_pill_1_5x", 360.dp, 800.dp, 160.dp, 0.75f, 1.5f, false),
+            MinimapViewportCase("tablet_840x480_1x_hint_omitted_full_canvas", 840.dp, 480.dp, 290.dp, 1.0f, 1.0f, false),
+            MinimapViewportCase("tablet_840x480_1_1x_shrunk_canvas", 840.dp, 480.dp, 250.dp, 1.0f, 1.1f, false),
+            MinimapViewportCase("tablet_840x480_1_5x_shrunk_canvas", 840.dp, 480.dp, 260.dp, 1.0f, 1.5f, false),
+            MinimapViewportCase("tablet_840x480_1_5x_collapsed_pill", 840.dp, 480.dp, 180.dp, 1.0f, 1.5f, false),
+        )
+
+        var activeCase by mutableStateOf(cases.first())
+        var activeDensityTokens: ResolvedDensityTokens = standardDensity
+
+        composeRule.setContent {
+            val current = activeCase
+            // Use xhdpi (2f) so Robolectric text layout uses realistic dp-scaled font metrics rather than mdpi pixel floors.
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = 2f, fontScale = current.fontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    val densityTokens = LocalLinkpointLook.current.densityTokens
+                    activeDensityTokens = densityTokens
+                    val budget = computeMinimapBudget(
+                        viewportWidthDp = current.viewportWidthDp,
+                        availableHeightDp = current.availableHeightDp,
+                        scale = current.scale,
+                        isPanned = current.isPanned,
+                        fontScale = current.fontScale,
+                        densityTokens = densityTokens,
+                    )
+                    Box(Modifier.size(current.viewportWidthDp, current.viewportHeightDp)) {
+                        WorldMinimapOverlay(
+                            state = MiniMapState(
+                                visible = true,
+                                panOffsetX = if (current.isPanned) 24f else 0f,
+                                panOffsetY = if (current.isPanned) 16f else 0f,
+                            ),
+                            selfPos = Vec3(128f, 128f, 25f),
+                            selfId = null,
+                            cameraYawRad = 0f,
+                            nearbyAvatars = emptyList(),
+                            rlvaCanShowMinimap = true,
+                            rlvaCanShowLocation = true,
+                            onTapWalk = { _, _ -> },
+                            onLongPressTeleport = { _, _ -> },
+                            onCycleZoom = {},
+                            onToggleRotate = {},
+                            onClose = {},
+                            compact = current.viewportWidthDp < HUD_COMPACT_MINIMAP_MAX_WIDTH,
+                            widthOverride = budget.widthDp,
+                            canvasSizeOverride = budget.canvasSizeDp,
+                            collapsedToPill = budget.collapsedToPill,
+                            maxHeightDp = budget.totalHeightDp,
+                            showHintLine = budget.showHintLine,
+                        )
+                    }
+                }
+            }
+        }
+
+        for (case in cases) {
+            composeRule.runOnUiThread { activeCase = case }
+            composeRule.waitForIdle()
+            val budget = computeMinimapBudget(
+                viewportWidthDp = case.viewportWidthDp,
+                availableHeightDp = case.availableHeightDp,
+                scale = case.scale,
+                isPanned = case.isPanned,
+                fontScale = case.fontScale,
+                densityTokens = activeDensityTokens,
+            )
+            val overlay = composeRule.onNodeWithTag("world_minimap_overlay")
+            val _ = overlay.assertIsDisplayed()
+            val renderedHeightDp = overlay.getUnclippedBoundsInRoot().height.value
+            assertTrue(
+                "Rendered minimap height (${renderedHeightDp}dp) must not exceed budgeted totalHeightDp (${budget.totalHeightDp}) for ${case.label}",
+                renderedHeightDp <= budget.totalHeightDp.value + 1.5f,
+            )
+            if (!budget.collapsedToPill) {
+                assertTrue(
+                    "Expanded minimap height (${renderedHeightDp}dp) must not overflow availableHeightDp (${case.availableHeightDp}) for ${case.label}",
+                    renderedHeightDp <= case.availableHeightDp.value + 1.5f,
+                )
+                val _ = composeRule.onNodeWithTag("minimap_menu_button").assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("minimap_zoom_button").assertHeightIsAtLeast(48.dp)
+                val _ = composeRule.onNodeWithTag("minimap_rotate_button").assertHeightIsAtLeast(48.dp)
+                if (case.isPanned) {
+                    val _ = composeRule.onNodeWithTag("minimap_recenter_button").assertHeightIsAtLeast(48.dp)
+                }
+            }
+            val _ = composeRule.onNodeWithTag("minimap_close_button").assertHeightIsAtLeast(48.dp)
+            if (budget.showHintLine) {
+                val hintNode = composeRule.onNodeWithText(hintText)
+                val hintBounds = hintNode.getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Hint text must be visible within overlay bounds for ${case.label}: overlayHeight=$renderedHeightDp budget=${budget.totalHeightDp} hint=$hintBounds",
+                    hintBounds.height.value > 0f && hintBounds.bottom.value <= renderedHeightDp + 1.5f,
+                )
+                val _ = hintNode.assertIsDisplayed()
+            } else {
+                composeRule.onNodeWithText(hintText).assertDoesNotExist()
             }
         }
     }

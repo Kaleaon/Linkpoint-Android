@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Restablecer anclaje de superficie y recolocar el objeto</string>
     <string name="ar_inspector_action_reset_view">Restablecer vista</string>
     <string name="ar_inspector_action_reset_view_cd">Restablecer la vista de cámara orbital 3D</string>
+    <string name="ar_inspector_action_retry_camera">Activar cámara</string>
+    <string name="ar_inspector_action_retry_camera_cd">Solicitar permiso de cámara para activar el modo AR</string>
     <string name="ar_inspector_close_cd">Cerrar inspector espacial</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · Impacto en terreno %4$d</string>
@@ -245,6 +247,7 @@
     <string name="core_notice_cannot_create_in_library_folder">No se pueden crear carpetas en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_gesture">No se pueden crear gestos en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_landmark">No se pueden guardar hitos en la Biblioteca.</string>
+    <string name="core_notice_cannot_create_in_library_material">No se pueden crear materiales en la biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_notecard">No se pueden crear notas en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_script">No se pueden crear scripts en la Biblioteca.</string>
     <string name="core_notice_cannot_create_in_library_upload">No se pueden subir elementos a la Biblioteca.</string>
@@ -330,6 +333,7 @@
     <string name="core_notice_inv_rename_folder_failed">No se pudo renombrar la carpeta del inventario.</string>
     <string name="core_notice_inv_rename_item_failed">No se pudo renombrar el elemento del inventario.</string>
     <string name="core_notice_inv_unpin_favorite_failed">No se pudo desfijar el hito favorito.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">No se pudieron aplicar los permisos de uso compartido predeterminados al nuevo elemento del inventario.</string>
     <string name="core_notice_inventory_root_unavailable">La carpeta raíz del inventario aún no está disponible.</string>
     <string name="core_notice_item_already_rezzing">%1$s ya se está materializando.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s no se puede materializar en el mundo.</string>
@@ -1137,6 +1141,12 @@
         <item quantity="many">Mover elementos %1$d</item>
         <item quantity="other">Mover elementos %1$d</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">Dentro de %1$s · %2$d elemento seleccionado</item>
+        <item quantity="many">Dentro de %1$s · %2$d elementos seleccionados</item>
+        <item quantity="other">Dentro de %1$s · %2$d elementos seleccionados</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">Nueva carpeta desde la selección</string>
     <string name="inventory_bulk_past_copied">Copiado</string>
     <string name="inventory_bulk_past_deleted">Eliminados permanentemente</string>
     <string name="inventory_bulk_past_detached">Separados</string>
@@ -1560,6 +1570,12 @@
     <string name="inventory_undo_renamed">Renombrado a %1$s</string>
     <string name="inventory_undo_target_missing">No se puede deshacer: el elemento o la carpeta ya no existe.</string>
     <string name="inventory_undo_trashed">Se movió %1$s a la Papelera</string>
+    <string name="inventory_ungroup_folder">Desagrupar carpeta</string>
+    <string name="inventory_ungroup_folder_body">¿Mover el contenido directo de %1$s a %2$s y enviar %1$s a la Papelera?</string>
+    <string name="inventory_ungroup_folder_confirm">Desagrupar</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s está vacía y no tiene nada que desagrupar.</string>
+    <string name="inventory_ungroup_folder_past">Desagrupado</string>
+    <string name="inventory_ungroup_folder_verb">desagrupando</string>
     <string name="inventory_unprotect_folder">Desproteger carpeta</string>
     <string name="inventory_window_numbered_title">Inventario #%1$d</string>
     <string name="link_manager_action_clean_up">Limpiar</string>
@@ -2298,8 +2314,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s MI sin leer</string>
     <string name="presence_widget_unread_im_cd_other">%1$s MI sin leer</string>
     <string name="profile_classifieds_load_failed">No se pudieron cargar los clasificados del grid.</string>
+    <string name="profile_im_disconnected_feedback">Conéctate a una red antes de enviar un mensaje instantáneo.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s está sin conexión. Tu mensaje quedará en cola para su entrega.</string>
     <string name="profile_load_failed">La rejilla no respondió.</string>
     <string name="profile_notes_load_failed">No se pudieron cargar las notas del grid.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Conéctate a una red antes de enviar una oferta de teletransporte.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s está sin conexión. No se puede enviar la oferta de teletransporte.</string>
+    <string name="profile_offer_tp_unavailable_state">No disponible sin conexión</string>
     <string name="profile_open_editor">Abrir editor de perfil completo</string>
     <string name="profile_picks_empty">Aún no se han cargado favoritos para este residente.</string>
     <string name="profile_picks_load_failed">No se pudieron cargar los destacados del grid.</string>
@@ -2369,6 +2390,55 @@
     <string name="render_fallback_dismiss_cd">Rechazo de la notificación de caída</string>
     <string name="render_fallback_settings_action">Ajustes gráficos</string>
     <string name="render_fallback_title">Se cambió a OpenGL ES</string>
+    <string name="script_dialog_delete_macro_cd">Eliminar macro %1$s</string>
+    <string name="script_dialog_history_close_preview">Ocultar</string>
+    <string name="script_dialog_history_empty">Todavía no se han registrado diálogos de script en esta sesión.</string>
+    <string name="script_dialog_history_muted_notice">Este objeto o su propietario está silenciado.</string>
+    <string name="script_dialog_history_outcome_dismissed">Descartado</string>
+    <string name="script_dialog_history_outcome_replied">Respondido</string>
+    <string name="script_dialog_history_outcome_selected">Seleccionado: %1$s</string>
+    <string name="script_dialog_history_outcome_superseded">Reemplazado</string>
+    <string name="script_dialog_history_reopen">Volver a abrir</string>
+    <string name="script_dialog_history_staleness_notice">Reabierto desde el historial de sesión — los oyentes de scripts LSL pueden caducar tras 60 segundos.</string>
+    <string name="script_dialog_macro_cancel">Cancelar</string>
+    <plurals name="script_dialog_macro_chip_label">
+        <item quantity="one">%1$s · %2$d paso</item>
+        <item quantity="many">%1$s · %2$d pasos</item>
+        <item quantity="other">%1$s · %2$d pasos</item>
+    </plurals>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Macro %1$s finalizada (%2$d paso).</item>
+        <item quantity="many">Macro %1$s finalizada (%2$d pasos).</item>
+        <item quantity="other">Macro %1$s finalizada (%2$d pasos).</item>
+    </plurals>
+    <string name="script_dialog_macro_halted_cancelled">Macro %1$s detenida.</string>
+    <string name="script_dialog_macro_halted_different_object">Macro %1$s en pausa: otro objeto abrió un diálogo.</string>
+    <string name="script_dialog_macro_halted_disconnected">Macro %1$s en pausa: simulador desconectado.</string>
+    <string name="script_dialog_macro_halted_failed">Macro %1$s en pausa: no se pudo enviar la respuesta.</string>
+    <string name="script_dialog_macro_halted_missing">Macro %1$s en pausa: no se encontró el botón “%2$s”.</string>
+    <string name="script_dialog_macro_halted_muted">Macro %1$s en pausa: el objeto o el propietario está silenciado.</string>
+    <string name="script_dialog_macro_halted_textbox">Macro %1$s en pausa: se esperaba una entrada de texto.</string>
+    <string name="script_dialog_macro_halted_timeout">Macro %1$s en pausa: el script no respondió en 4 s.</string>
+    <string name="script_dialog_macro_name_label">Nombre de la macro</string>
+    <string name="script_dialog_macro_running">Ejecutando %1$s: paso %2$d/%3$d…</string>
+    <string name="script_dialog_macro_save">Guardar</string>
+    <string name="script_dialog_macro_stop">Detener</string>
+    <string name="script_dialog_pin_action_cd">Fijar %1$s</string>
+    <string name="script_dialog_pinned_indicator_cd">Fijado</string>
+    <string name="script_dialog_record_macro">Grabar macro</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Grabando macro: %1$d / %2$d paso</item>
+        <item quantity="many">Grabando macro: %1$d / %2$d pasos</item>
+        <item quantity="other">Grabando macro: %1$d / %2$d pasos</item>
+    </plurals>
+    <string name="script_dialog_recording_empty_hint">Toca los botones de este objeto para capturar pasos.</string>
+    <string name="script_dialog_recording_stop_save">Detener y guardar (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">Ejecutar macro %1$s</string>
+    <string name="script_dialog_select_button_cd">Seleccionar %1$s</string>
+    <string name="script_dialog_shortcuts_heading">Atajos para este objeto</string>
+    <string name="script_dialog_tab_active">Activos</string>
+    <string name="script_dialog_tab_history">Historial (%1$d)</string>
+    <string name="script_dialog_unpin_action_cd">Desfijar %1$s</string>
     <string name="service_action_disconnect">Desconectar</string>
     <string name="service_action_mute_readout">Silenciar lectura</string>
     <string name="service_action_return">Volver</string>
@@ -3063,6 +3133,10 @@
     <string name="world_hud_loupe_toggle">Lupa 4x</string>
     <string name="world_hud_loupe_zoom_badge">4x</string>
     <string name="world_hud_macro_delete_cd">Eliminar macro de HUD</string>
+    <string name="world_hud_macro_delete_confirm_action">Eliminar</string>
+    <string name="world_hud_macro_delete_confirm_body">¿Eliminar la macro de HUD \"%1$s\"? Tendrás que grabarla de nuevo si quieres restaurarla.</string>
+    <string name="world_hud_macro_delete_confirm_title">¿Eliminar macro de HUD?</string>
+    <string name="world_hud_macro_deleted_status">Macro de HUD eliminada: %1$s</string>
     <string name="world_hud_macro_dialog_target_hud">HUD objetivo: %1$s</string>
     <string name="world_hud_macro_move_down_cd">Bajar macro</string>
     <string name="world_hud_macro_move_up_cd">Subir macro</string>

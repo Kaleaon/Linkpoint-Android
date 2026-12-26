@@ -127,6 +127,51 @@ class NoWallClockPollingGuardrailTest {
     }
 
     @Test
+    fun scannerRejectsCountDownLatchPollingLoopsAndAllowsSingleCallLatchWaitInAppModule() {
+        val badSample =
+            """
+            package app.linkpoint.viewer
+            import java.util.concurrent.CountDownLatch
+            import java.util.concurrent.TimeUnit
+            class BadAppLatchPollingTest {
+                fun wallClockLatchPolling(latch: CountDownLatch) {
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+                    while (!ready && System.nanoTime() < deadline) {
+                        val _ = latch.await(50, TimeUnit.MILLISECONDS)
+                    }
+                }
+                fun counterLatchPolling(latch: CountDownLatch) {
+                    var retries = 0
+                    while (!ready && retries < 10) {
+                        val _ = latch.await(25L, TimeUnit.MILLISECONDS)
+                        retries++
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val badViolations = WallClockPollingScanner.scanSource("BadAppLatchPollingTest.kt", badSample)
+        assertEquals("Expected 2 latch polling violations: $badViolations", 2, badViolations.size)
+        assertEquals(1, badViolations.count { it.reason.contains("Wall-clock polling loop") })
+        assertEquals(1, badViolations.count { it.reason.contains("Counter-bounded polling loop") })
+
+        val goodSample =
+            """
+            package app.linkpoint.viewer
+            import java.util.concurrent.CountDownLatch
+            import java.util.concurrent.TimeUnit
+            class GoodAppLatchWaitTest {
+                fun directLatchAwait(latch: CountDownLatch) {
+                    assertTrue(latch.await(5, TimeUnit.SECONDS))
+                }
+            }
+            """.trimIndent()
+
+        val goodViolations = WallClockPollingScanner.scanSource("GoodAppLatchWaitTest.kt", goodSample)
+        assertTrue("Single-call latch.await must not be flagged: $goodViolations", goodViolations.isEmpty())
+    }
+
+    @Test
     fun scannerRejectsStandaloneThreadSleepAndDeduplicatesPollingLoopsInAppModule() {
         val sample =
             """

@@ -324,6 +324,8 @@ internal fun WorldToolsMenuSheetContent(
     lslBridgeActive: Boolean = false,
     complexityXRayEnabled: Boolean = false,
     onToggleComplexityXRay: () -> Unit = {},
+    objectBudgetXRayEnabled: Boolean = false,
+    onToggleObjectBudgetXRay: () -> Unit = {},
 ) {
     val cs = MaterialTheme.colorScheme
     val fontScale = currentEffectiveFontScale()
@@ -378,6 +380,13 @@ internal fun WorldToolsMenuSheetContent(
                     selected = pictureInPictureEnabled,
                     onClick = onTogglePictureInPicture,
                     modifier = Modifier.testTag("world_pip_chip"),
+                ),
+                WorldToolChipSpec(
+                    label = stringResource(R.string.world_tools_terrain_sculpt),
+                    icon = LinkpointIcons.World.BuildTools,
+                    selected = activeTool == ActiveWorldTool.TERRAIN_SCULPT,
+                    onClick = { onSelectTool(ActiveWorldTool.TERRAIN_SCULPT) },
+                    modifier = Modifier.testTag("world_terrain_sculpt_chip"),
                 ),
             )
             val avatarAppearanceChips = listOf(
@@ -602,6 +611,24 @@ internal fun WorldToolsMenuSheetContent(
                         selected = complexityXRayEnabled,
                         onClick = onToggleComplexityXRay,
                         modifier = Modifier.testTag("world_tools_complexity_xray_chip"),
+                    ),
+                )
+                add(
+                    WorldToolChipSpec(
+                        label = stringResource(R.string.world_tools_parcel_budget),
+                        icon = LinkpointIcons.System.StorageCache,
+                        selected = activeTool == ActiveWorldTool.PARCEL_BUDGET,
+                        onClick = { onSelectTool(ActiveWorldTool.PARCEL_BUDGET) },
+                        modifier = Modifier.testTag("world_tools_parcel_budget_chip"),
+                    ),
+                )
+                add(
+                    WorldToolChipSpec(
+                        label = stringResource(R.string.world_parcel_budget_xray_toggle),
+                        icon = LinkpointIcons.System.PerformanceFps,
+                        selected = objectBudgetXRayEnabled,
+                        onClick = onToggleObjectBudgetXRay,
+                        modifier = Modifier.testTag("world_tools_object_budget_xray_chip"),
                     ),
                 )
                 // Declutter slice 8 (#2444): developer diagnostics stay behind developerMode;

@@ -207,6 +207,9 @@ interface WorldRenderEngine :
     var onWorldDoubleTap: ((Vec3) -> Unit)?
         get() = null
         set(_) {}
+    var onWorldTerrainTap: ((Vec3) -> Unit)?
+        get() = null
+        set(_) {}
     var onWorldSecondaryPick: ((PickHit) -> Unit)?
         get() = null
         set(_) {}
@@ -228,6 +231,15 @@ interface WorldRenderEngine :
     var showComplexityXRay: Boolean
         get() = false
         set(_) = Unit
+    var showObjectBudgetXRay: Boolean
+        get() = false
+        set(_) = Unit
+    var objectBudgetBadges: Map<Long, app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData>
+        get() = emptyMap()
+        set(_) = Unit
+
+    /** Thread-safe resident GPU bytes for texture [id], or `null` when not currently resident. */
+    fun residentBytesForTexture(id: UUID): Long? = null
     var showLookAtCrosshairs: Boolean
         get() = false
         set(_) {}
@@ -284,6 +296,8 @@ interface WorldRenderEngine :
     fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) = Unit
 
     fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = null
+
+    fun triggerTerrainReticleAction(sampleOverride: Boolean? = null): Boolean = false
 
     /**
      * True exactly while the renderer is reducing the client-only studio
@@ -452,6 +466,19 @@ interface WorldRenderEngine :
      */
     fun setViewportTouchSuppressed(suppressed: Boolean) = Unit
 
+    /**
+     * Cancel any in-flight hover pick, clear [hoveredWorldTarget], and reset the attached
+     * [WorldSurfaceView] cursor state on the main thread.
+     */
+    fun clearViewportHover() = Unit
+
+    /**
+     * Suppress or re-enable 3D viewport mouse hover picking and cursor updates (for example,
+     * while an overlay is open, in PiP, inactive, or in 2D HUD layout edit mode). Enabling
+     * suppression also clears any active hover target and resets the cursor icon.
+     */
+    fun setViewportHoverSuppressed(suppressed: Boolean) = Unit
+
     /** True when this renderer supports presenting onto a secondary Android `Presentation` display. */
     val supportsExternalPresentationDisplay: Boolean
         get() = false
@@ -524,5 +551,11 @@ interface WorldRenderEngine :
 
     /** Schedule GPU eviction of all synthetic Local Texture UUIDs on the owning render/GL thread. */
     fun evictLocalTextures() = Unit
+
+    /** Schedule GPU eviction of specific mesh UUIDs (static & rigged) on the owning render/GL thread. */
+    fun evictMeshes(ids: Collection<UUID>) = Unit
+
+    /** Schedule GPU eviction of all synthetic Local Mesh UUIDs on the owning render/GL thread. */
+    fun evictLocalMeshes() = Unit
     fun destroy()
 }

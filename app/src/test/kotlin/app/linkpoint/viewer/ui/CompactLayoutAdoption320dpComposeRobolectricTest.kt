@@ -1,18 +1,32 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
@@ -26,12 +40,15 @@ import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.CompanionAltState
 import app.linkpoint.viewer.CompanionInboxItem
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.RoleplayPersona
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -39,6 +56,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.util.UUID
+import kotlin.math.abs
 
 /**
  * Verifies compact-layout primitive adoption on a `320x533dp` flip-phone viewport across
@@ -181,6 +199,239 @@ class CompactLayoutAdoption320dpComposeRobolectricTest {
             "Expected PersonaStudioSheet list bottom (${listBounds.bottom}) to fit within 533dp viewport",
             listBounds.bottom <= 533.dp + 1.dp,
         )
+    }
+
+    @Test
+    fun personaEditorFormWiresErrorSemanticsHeadingsSelectableGroupsAndStacksTitlerInputsAt320dpAnd200PercentFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val rootId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+        val myOutfitsId = UUID.fromString("30000000-0000-4000-8000-000000000002")
+        val outfitId = UUID.fromString("30000000-0000-4000-8000-000000000003")
+        setInventory(
+            host.session,
+            InventoryState(
+                rootId = rootId,
+                folders = linkedMapOf(
+                    rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                    myOutfitsId to InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                    outfitId to InventoryFolder(outfitId, myOutfitsId, "Winter Cloak", 47, 1),
+                ),
+            ),
+        )
+        host.createAoSet("Royal Guard")
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    PersonaStudioSheet(
+                        host = host,
+                        onDismiss = {},
+                        onOpenIcLogExport = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sheetTitleNode = composeRule
+            .onNodeWithText(app.getString(R.string.roleplay_persona_studio_title))
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        assertNotNull(
+            "Persona Studio sheet title must expose SemanticsProperties.Heading",
+            sheetTitleNode.config.getOrNull(SemanticsProperties.Heading),
+        )
+
+        val _ = composeRule.onNodeWithTag("persona_studio_new_button").performClick()
+        composeRule.waitForIdle()
+
+        // All four PersonaEditorForm section labels expose Heading semantics.
+        val sectionHeadingResIds = listOf(
+            R.string.roleplay_persona_outfit_section,
+            R.string.roleplay_persona_ao_section,
+            R.string.roleplay_persona_range_section,
+            R.string.roleplay_persona_ooc_style_section,
+        )
+        for (resId in sectionHeadingResIds) {
+            val label = app.getString(resId)
+            val headingNode = composeRule.onNodeWithText(label)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertNotNull(
+                "Expected '$label' section label to expose SemanticsProperties.Heading",
+                headingNode.config.getOrNull(SemanticsProperties.Heading),
+            )
+        }
+
+        // Single-select chip groups expose SelectableGroup and RadioButton child roles.
+        for (groupTag in listOf("persona_editor_range_group", "persona_editor_ooc_style_group")) {
+            val groupNode = composeRule.onNodeWithTag(groupTag)
+                .performScrollTo()
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertNotNull(
+                "Expected $groupTag to expose SemanticsProperties.SelectableGroup",
+                groupNode.config.getOrNull(SemanticsProperties.SelectableGroup),
+            )
+            assertTrue(
+                "Expected $groupTag to contain radio-button children",
+                groupNode.children.isNotEmpty(),
+            )
+            for (child in groupNode.children) {
+                assertEquals(
+                    "Expected chip inside $groupTag to expose Role.RadioButton",
+                    Role.RadioButton,
+                    child.config.getOrNull(SemanticsProperties.Role),
+                )
+            }
+        }
+
+        // Titler channel and command inputs stack vertically at full width on 320dp + 200% font scale.
+        val channelBounds = composeRule.onNodeWithTag("persona_editor_titler_channel")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val commandBounds = composeRule.onNodeWithTag("persona_editor_titler_command")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected titler command (${commandBounds.top}) to stack below titler channel (${channelBounds.bottom}) at 320dp/200% font scale",
+            commandBounds.top >= channelBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Expected stacked titler inputs to share full width (channel=${channelBounds.width}, command=${commandBounds.width})",
+            abs((channelBounds.width - commandBounds.width).value) <= 2f,
+        )
+
+        // Saving with empty name attaches field Error semantics, assertive alert, and renders error once.
+        val nameRequiredMsg = app.getString(R.string.roleplay_persona_error_name_required)
+        val _ = composeRule.onNodeWithTag("persona_editor_save").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val nameFieldNode = composeRule.onNodeWithTag("persona_editor_name")
+            .performScrollTo()
+            .fetchSemanticsNode()
+        assertEquals(
+            nameRequiredMsg,
+            nameFieldNode.config.getOrNull(SemanticsProperties.Error),
+        )
+        val nameAlertNode = composeRule.onNodeWithTag("persona_editor_validation_error")
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            nameAlertNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        assertEquals(
+            listOf(nameRequiredMsg),
+            nameAlertNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val _ = composeRule.onAllNodesWithText(nameRequiredMsg).assertCountEquals(1)
+
+        // Saving with invalid titler channel ("0") attaches field Error semantics and assertive alert.
+        val channelErrorMsg = app.getString(R.string.roleplay_persona_error_titler_channel)
+        composeRule.onNodeWithTag("persona_editor_name").performScrollTo().performTextInput("Captain Lyra")
+        composeRule.onNodeWithTag("persona_editor_titler_channel").performScrollTo().performTextInput("0")
+        val _ = composeRule.onNodeWithTag("persona_editor_save").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val channelFieldNode = composeRule.onNodeWithTag("persona_editor_titler_channel")
+            .performScrollTo()
+            .fetchSemanticsNode()
+        assertEquals(
+            channelErrorMsg,
+            channelFieldNode.config.getOrNull(SemanticsProperties.Error),
+        )
+        val channelAlertNode = composeRule.onNodeWithTag("persona_editor_validation_error")
+            .fetchSemanticsNode()
+        assertEquals(
+            LiveRegionMode.Assertive,
+            channelAlertNode.config.getOrNull(SemanticsProperties.LiveRegion),
+        )
+        assertEquals(
+            listOf(channelErrorMsg),
+            channelAlertNode.config.getOrNull(SemanticsProperties.ContentDescription),
+        )
+        val _ = composeRule.onAllNodesWithText(channelErrorMsg).assertCountEquals(1)
+    }
+
+    @Test
+    fun roleplayChatStripExposesSelectableGroupStacksDiceControlsAndRendersSingleErrorAt320dpAnd200PercentFontScale() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.setRoleplayOocMode(false)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    RoleplayChatStrip(
+                        host = host,
+                        onOpenPersonaStudio = {},
+                        onRollDice = { _, _ -> },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // IC | OOC radio buttons sit inside a SelectableGroup container.
+        val icNode = composeRule.onNodeWithTag("roleplay_mode_ic").fetchSemanticsNode()
+        assertTrue(
+            "Expected IC | OOC radio buttons to have a SelectableGroup ancestor",
+            hasSelectableGroupAncestor(icNode),
+        )
+
+        // Expand custom dice tray and verify input + Roll button stack vertically at full width.
+        val _ = composeRule.onNodeWithTag("roleplay_dice_tray_toggle").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val inputBounds = composeRule.onNodeWithTag("roleplay_dice_custom_input")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val rollBounds = composeRule.onNodeWithTag("roleplay_dice_custom_roll")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Roll button (${rollBounds.top}) to stack below custom dice input (${inputBounds.bottom}) at 320dp/200% font scale",
+            rollBounds.top >= inputBounds.bottom - 1.dp,
+        )
+        assertTrue(
+            "Expected stacked Roll button (${rollBounds.width}) to match full input width (${inputBounds.width})",
+            abs((inputBounds.width - rollBounds.width).value) <= 2f,
+        )
+
+        // Invalid custom dice expression sets field Error semantics and renders the error text only once.
+        val invalidDiceMsg = app.getString(R.string.world_chat_error_usage_roll)
+        composeRule.onNodeWithTag("roleplay_dice_custom_input").performTextClearance()
+        composeRule.onNodeWithTag("roleplay_dice_custom_input").performTextInput("not-dice")
+        val _ = composeRule.onNodeWithTag("roleplay_dice_custom_roll").performClick()
+        composeRule.waitForIdle()
+
+        val diceInputNode = composeRule.onNodeWithTag("roleplay_dice_custom_input").fetchSemanticsNode()
+        assertEquals(
+            invalidDiceMsg,
+            diceInputNode.config.getOrNull(SemanticsProperties.Error),
+        )
+        val _ = composeRule.onAllNodesWithText(invalidDiceMsg).assertCountEquals(1)
+    }
+
+    private fun hasSelectableGroupAncestor(node: SemanticsNode): Boolean {
+        var current: SemanticsNode? = node.parent
+        while (current != null) {
+            if (current.config.getOrNull(SemanticsProperties.SelectableGroup) != null) {
+                return true
+            }
+            current = current.parent
+        }
+        return false
     }
 
     @Test

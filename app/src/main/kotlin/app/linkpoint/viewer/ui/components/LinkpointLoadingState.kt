@@ -33,6 +33,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
+import app.linkpoint.viewer.ui.crystal.LocalCrystalLoaderBounded
 
 /**
  * Supported layout orientations for [LinkpointLoadingState], matching web `SecondaryViewLoader`.
@@ -126,7 +127,7 @@ fun LinkpointLoadingState(
     contentPadding: PaddingValues = LinkpointLoadingStateDefaults.defaultContentPadding(layout),
     labelColor: Color = Color.Unspecified,
     labelStyle: TextStyle? = null,
-    boundedAnimation: Boolean = false,
+    boundedAnimation: Boolean = LocalCrystalLoaderBounded.current,
     action: (@Composable () -> Unit)? = null,
 ) {
     val fallbackDescription = stringResource(R.string.loading_state_default)
