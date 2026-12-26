@@ -4326,6 +4326,7 @@ class DesktopChromeComposeRobolectricTest {
         assertEquals(listOf("map"), toggledFloaters)
         assertTrue(selectedDestinations.isEmpty())
 
+        toggledFloaters.clear()
         executeDesktopMenuAction(
             action = DesktopMenuAction.ToggleWorldMap,
             host = host,
@@ -4335,7 +4336,7 @@ class DesktopChromeComposeRobolectricTest {
             onToggleFloater = { toggledFloaters += it },
             isDesktopFloatersMode = false,
         )
-        assertEquals(listOf("map"), toggledFloaters)
+        assertTrue(toggledFloaters.isEmpty())
         assertEquals(listOf(NavDestination.MAP), selectedDestinations)
     }
 

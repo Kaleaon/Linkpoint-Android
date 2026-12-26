@@ -550,15 +550,13 @@ internal class WorldRendererFrameLoopDelegate(
         prepared: PreparedOffscreenFrame,
     ) {
         with(host) {
-            // Run GPU GGX prefiltering for any ready level-0 sky cubemap strictly inside the
-            // active beginFrame / endFrame window when granted budget by the offscreen pass arbiter.
-            // When deferred, leave any in-flight pendingPrefilter intact for the next frame; when
-            // no GPU prefilter work is pending, allow zero-pass CPU-prefiltered installs via null.
+            // Run GPU GGX prefiltering for any ready level-0 sky cubemap inside beginFrame..endFrame.
             if (prepared.executeSkyGgx) {
                 applyReadyReflections(renderer)
             } else if (!prepared.skyGgxEligible) {
                 applyReadyReflections(renderer = null)
             }
+            runProjectorGoboAtlasComposite(renderer)
             val boundProjectors = prepared.projectorShadowBound
             if (prepared.projectorShadowActive) {
                 val targetSlotSize = prepared.projectorShadowSlotSize
