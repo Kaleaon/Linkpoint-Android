@@ -97,6 +97,10 @@
             android:name="com.google.ar.core"
             android:value="optional" />
 
+        <meta-data
+            android:name="com.google.mlkit.vision.DEPENDENCIES"
+            android:value="ocr" />
+
         <activity
             android:name=".MainActivity"
             android:theme="@style/Theme.Linkpoint.Splash"

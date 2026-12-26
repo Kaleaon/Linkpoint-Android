@@ -2768,6 +2768,7 @@ class ViewerHost(
     )
     val chatTranslationController = ChatTranslationController(
         engine = MlKitChatTranslationEngine(
+            context = app,
             cache = BoundedTranslationCache(maxEntries = prefs.deviceTierDefaults.translationCacheMaxEntries),
             governance = translationModelGovernance,
             maxCachedTranslators = prefs.deviceTierDefaults.maxLiveTranslators,
