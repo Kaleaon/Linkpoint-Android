@@ -4905,3 +4905,12 @@ internal class ViewerSessionOutfitAppearanceHandler(
         }
     }
 }
+
+internal fun ViewerSession.classifyAttachmentSlot(
+    itemId: UUID,
+    targetId: UUID = itemId,
+): AttachmentSlotKind {
+    val resolvedPointId = resolveAttachmentPointId(targetId)
+        ?: if (itemId != targetId) resolveAttachmentPointId(itemId) else null
+    return WornAttachmentTracker.classifyPointId(resolvedPointId)
+}
