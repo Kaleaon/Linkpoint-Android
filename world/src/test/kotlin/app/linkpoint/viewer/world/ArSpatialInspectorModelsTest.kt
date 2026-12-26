@@ -688,4 +688,113 @@ class ArSpatialInspectorModelsTest {
         assertTrue("Live grid material must survive GPU cache flush", gridMaterial in retired)
         assertTrue("Live bounds box material must survive GPU cache flush", boundsMaterial in retired)
     }
+
+    @Test
+    fun surfaceLeaseRejectsLateCallbacksAndDeferredCreationAfterReplacement() {
+        val old = Any()
+        val replacement = Any()
+        val lease = ArInspectorSurfaceLease<Any>()
+        lease.attach(old)
+        val oldGeneration = requireNotNull(lease.created(old))
+        assertTrue(lease.isCurrentReady(old, oldGeneration))
+
+        lease.attach(replacement)
+        assertFalse(lease.ready)
+        assertFalse(lease.isCurrentReady(old, oldGeneration))
+        assertNull(lease.created(old))
+        assertFalse(lease.destroyed(old))
+
+        val replacementGeneration = requireNotNull(lease.created(replacement))
+        assertTrue(lease.isCurrentReady(replacement, replacementGeneration))
+        assertFalse(lease.destroyed(old))
+        assertTrue(lease.isCurrentReady(replacement, replacementGeneration))
+
+        assertTrue(lease.destroyed(replacement))
+        assertFalse(lease.ready)
+        assertFalse(lease.isCurrentReady(replacement, replacementGeneration))
+
+        // A SurfaceHolder can be reused, but an old deferred create must never be replayed.
+        val newGeneration = requireNotNull(lease.created(replacement))
+        assertFalse(lease.isCurrentReady(replacement, replacementGeneration))
+        assertTrue(lease.isCurrentReady(replacement, newGeneration))
+        lease.clear()
+        assertFalse(lease.isCurrentReady(replacement, newGeneration))
+        assertNull(lease.currentGeneration(replacement))
+    }
+
+    @Test
+    fun rendererRestoresOnlySurfacesItConcealedEvenAfterReattachment() {
+        val old = Any()
+        val replacement = Any()
+        val lease = ArInspectorSurfaceVisibilityLease<Any>()
+
+        assertTrue(lease.conceal(old, wasVisible = true))
+        assertFalse(lease.conceal(replacement, wasVisible = false))
+        assertFalse(lease.restore(replacement, isInvisible = true))
+        assertTrue(lease.restore(old, isInvisible = true))
+        assertFalse(lease.restore(old, isInvisible = true))
+
+        assertTrue(lease.conceal(old, wasVisible = true))
+        assertFalse(lease.restore(old, isInvisible = false))
+        assertFalse(lease.restore(old, isInvisible = true))
+
+        assertTrue(lease.conceal(old, wasVisible = true))
+        lease.clear()
+        assertFalse(lease.restore(old, isInvisible = true))
+    }
+
+    @Test
+    fun stoppedArSessionRequiresNewFrameBeforeCameraCanRender() {
+        val staleSubmittedFlagAfterStop = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = false,
+            hasSubmittedCameraFrame = true,
+        )
+        assertTrue(staleSubmittedFlagAfterStop.clearSwapChain)
+        assertFalse(staleSubmittedFlagAfterStop.renderCameraBackground)
+
+        val reconnectedAwaitingFrame = resolveArInspectorFramePassPolicy(
+            arModeRequested = true,
+            arCoreSessionActive = true,
+            hasSubmittedCameraFrame = false,
+        )
+        assertTrue(reconnectedAwaitingFrame.clearSwapChain)
+        assertFalse(reconnectedAwaitingFrame.renderCameraBackground)
+    }
+
+    @Test
+    fun cameraTeardownRetiresConsumerBeforeProducerAndStopsCameraOnGpuStall() {
+        for ((backendDrained, streamFlushed) in listOf(true to true, true to false, false to false)) {
+            val calls = mutableListOf<String>()
+            var retired = false
+            teardownArCorePassthroughLifecycle(
+                hasActiveSession = true,
+                hasSceneLayer = true,
+                hasLightingOverride = true,
+                destroySceneLayer = {
+                    retired = tryRetireArInspectorCameraLayer(
+                        hideLayer = { calls += "hide" },
+                        backendDrained = {
+                            calls += "drain"
+                            backendDrained
+                        },
+                        destroyLayer = {
+                            calls += "destroy"
+                            streamFlushed
+                        },
+                    )
+                },
+                pauseAndCloseSession = { calls += "release bridge" },
+                resetTrackingStatus = { calls += "tracking" },
+                restoreLighting = { calls += "lighting" },
+            )
+
+            assertEquals(backendDrained && streamFlushed, retired)
+            assertEquals(
+                (if (backendDrained) listOf("drain", "hide", "destroy") else listOf("drain")) +
+                    listOf("release bridge", "tracking", "lighting"),
+                calls,
+            )
+        }
+    }
 }

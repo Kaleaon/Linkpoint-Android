@@ -251,7 +251,7 @@ internal fun ArSpatialInspectorSheet(
         filamentApiPreference,
         rendererFactory,
     ) {
-        if (rendererFactory != null) {
+        val renderer = if (rendererFactory != null) {
             rendererFactory(context, deviceTier)
         } else if (preFlight == null || !preFlight.isFilamentSupported) {
             null
@@ -278,6 +278,8 @@ internal fun ArSpatialInspectorSheet(
                 )
             }.getOrNull()
         }
+        renderer?.setPaused(!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+        renderer
     }
 
     LaunchedEffect(activeRenderer, deviceTier) {
@@ -314,6 +316,9 @@ internal fun ArSpatialInspectorSheet(
     val currentCameraPermissionRequester by rememberUpdatedState(activeCameraPermissionRequester)
     val currentState by rememberUpdatedState(state)
     DisposableEffect(lifecycleOwner, activeRenderer) {
+        // The renderer can be created while this owner is only STARTED. Camera capture must
+        // wait for RESUMED, even before the first lifecycle callback arrives.
+        activeRenderer?.setPaused(!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_PAUSE,
@@ -321,7 +326,6 @@ internal fun ArSpatialInspectorSheet(
                 -> activeRenderer?.setPaused(true)
 
                 Lifecycle.Event.ON_RESUME -> {
-                    activeRenderer?.setPaused(false)
                     if (currentArCoreAvailability == ArCoreAvailabilityStatus.SUPPORTED_INSTALLED) {
                         val hasCameraPermission = currentCameraPermissionRequester.hasPermission()
                         if (hasCameraPermission &&
@@ -330,12 +334,14 @@ internal fun ArSpatialInspectorSheet(
                         ) {
                             state = ArSpatialInspectorReducer.onArModeReady(currentState)
                         } else if (!hasCameraPermission && currentState.isArMode) {
+                            activeRenderer?.setArModeEnabled(false)
                             state = ArSpatialInspectorReducer.onFallbackTo3DStudio(
                                 state = currentState,
                                 reason = ArSpatialFallbackReason.CAMERA_PERMISSION_DENIED,
                             )
                         }
                     }
+                    activeRenderer?.setPaused(false)
                 }
 
                 else -> Unit
