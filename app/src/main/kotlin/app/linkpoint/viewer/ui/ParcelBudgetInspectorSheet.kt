@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -26,7 +28,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -41,6 +46,7 @@ import app.linkpoint.core.scene.BatchObjectCostProgress
 import app.linkpoint.core.scene.ParcelBudgetAggregator
 import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.ParcelBudgetObjectRow
+import app.linkpoint.core.scene.ParcelBudgetSeverity
 import app.linkpoint.core.scene.ParcelBudgetSnapshot
 import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.R
@@ -51,6 +57,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -59,10 +66,183 @@ import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import java.util.Locale
 import java.util.UUID
+
+private const val PARCEL_BUDGET_BYTES_PER_MB = 1024.0 * 1024.0
+private const val PARCEL_BUDGET_METRIC_UNKNOWN = "—"
+
+@StringRes
+internal fun ParcelBudgetSeverity.labelRes(): Int = when (this) {
+    ParcelBudgetSeverity.LOW -> R.string.world_parcel_budget_severity_low
+    ParcelBudgetSeverity.MEDIUM -> R.string.world_parcel_budget_severity_medium
+    ParcelBudgetSeverity.HIGH -> R.string.world_parcel_budget_severity_high
+    ParcelBudgetSeverity.CRITICAL -> R.string.world_parcel_budget_severity_critical
+}
+
+internal data class ParcelBudgetOverlayStrings(
+    val unnamedObjectLabel: String,
+    val badgeFormat: String,
+    val severityLabels: Map<ParcelBudgetSeverity, String>,
+    val locale: Locale,
+) {
+    fun formatBadgeText(
+        metricText: String,
+        severity: ParcelBudgetSeverity,
+    ): String = LocaleFormatters.format(
+        pattern = badgeFormat,
+        metricText,
+        severityLabels[severity] ?: severity.shortLabel,
+        locale = locale,
+    )
+
+    fun resolveTitle(rawName: String): String = rawName.ifBlank { unnamedObjectLabel }
+}
+
+@Composable
+internal fun rememberParcelBudgetOverlayStrings(): ParcelBudgetOverlayStrings {
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    return ParcelBudgetOverlayStrings(
+        unnamedObjectLabel = stringResource(R.string.world_parcel_budget_unnamed_object),
+        badgeFormat = stringResource(R.string.world_parcel_budget_badge_format),
+        severityLabels = mapOf(
+            ParcelBudgetSeverity.LOW to stringResource(ParcelBudgetSeverity.LOW.labelRes()),
+            ParcelBudgetSeverity.MEDIUM to stringResource(ParcelBudgetSeverity.MEDIUM.labelRes()),
+            ParcelBudgetSeverity.HIGH to stringResource(ParcelBudgetSeverity.HIGH.labelRes()),
+            ParcelBudgetSeverity.CRITICAL to stringResource(ParcelBudgetSeverity.CRITICAL.labelRes()),
+        ),
+        locale = activeLocale,
+    )
+}
+
+@Composable
+internal fun SyncObjectBudgetXRayBadges(
+    host: ViewerHost,
+    renderer: WorldRenderEngine,
+    context: Context,
+) {
+    val objectBudgetXRayEnabled by host.objectBudgetXRayEnabled.collectAsStateWithLifecycle()
+    val objectBudgetMetric by host.objectBudgetMetric.collectAsStateWithLifecycle()
+    val parcelLandResourcesReport by host.parcelLandResourcesReport.collectAsStateWithLifecycle()
+    val currentParcelForBudget by host.session.parcel.collectAsStateWithLifecycle()
+    val budgetLocales = LocalConfiguration.current.locales
+    val budgetLocaleTags = budgetLocales.toLanguageTags()
+    val budgetActiveLocale = budgetLocales.get(0) ?: LocaleFormatters.defaultLocale()
+    LaunchedEffect(renderer, objectBudgetXRayEnabled) {
+        renderer.showObjectBudgetXRay = objectBudgetXRayEnabled
+        if (!objectBudgetXRayEnabled) {
+            renderer.objectBudgetBadges = emptyMap()
+        }
+    }
+    LaunchedEffect(
+        renderer,
+        objectBudgetXRayEnabled,
+        objectBudgetMetric,
+        parcelLandResourcesReport,
+        currentParcelForBudget,
+        budgetLocaleTags,
+    ) {
+        if (!objectBudgetXRayEnabled) {
+            renderer.objectBudgetBadges = emptyMap()
+            return@LaunchedEffect
+        }
+        var lastVersion = -1L
+        while (true) {
+            val currentVersion = host.session.scene.version
+            if (currentVersion != lastVersion) {
+                lastVersion = currentVersion
+                val snapshot = ParcelBudgetAggregator.buildSnapshot(
+                    scene = host.session.scene,
+                    referencePos = host.session.agentPosition.value,
+                    landResourcesReport = parcelLandResourcesReport,
+                    residentTextureBytesLookup = renderer::residentBytesForTexture,
+                    sortMetric = objectBudgetMetric,
+                )
+                renderer.objectBudgetBadges = buildObjectBudgetBadges(
+                    snapshot = snapshot,
+                    metric = objectBudgetMetric,
+                    context = context,
+                    locale = budgetActiveLocale,
+                )
+            }
+            delay(500L)
+        }
+    }
+}
+
+internal fun formatParcelBudgetBytesCompact(
+    context: Context,
+    bytes: Long,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String {
+    val clamped = bytes.coerceAtLeast(0L)
+    return when {
+        clamped >= 1024L * 1024L -> LocaleFormatters.formatDecimal(
+            value = clamped.toDouble() / PARCEL_BUDGET_BYTES_PER_MB,
+            decimals = 1,
+            template = context.getString(R.string.world_parcel_budget_unit_mb),
+            locale = locale,
+        )
+
+        clamped >= 1024L -> context.getString(
+            R.string.world_parcel_budget_unit_kb,
+            LocaleFormatters.formatInteger(clamped / 1024L, locale),
+        )
+
+        clamped > 0L -> context.getString(
+            R.string.world_parcel_budget_unit_kb,
+            LocaleFormatters.formatInteger(1L, locale),
+        )
+
+        else -> context.getString(
+            R.string.world_parcel_budget_unit_kb,
+            LocaleFormatters.formatInteger(0L, locale),
+        )
+    }
+}
+
+internal fun formatParcelBudgetScriptKb(
+    context: Context,
+    scriptMemoryKb: Long?,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = scriptMemoryKb?.let {
+    context.getString(
+        R.string.world_parcel_budget_unit_kb,
+        LocaleFormatters.formatInteger(it, locale),
+    )
+} ?: PARCEL_BUDGET_METRIC_UNKNOWN
+
+internal fun formatParcelBudgetMetricValue(
+    context: Context,
+    row: ParcelBudgetObjectRow,
+    metric: ParcelBudgetMetric,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String = when (metric) {
+    ParcelBudgetMetric.LAND_IMPACT -> row.landImpact?.let {
+        context.getString(
+            R.string.world_parcel_budget_unit_li,
+            LocaleFormatters.formatInteger(it, locale),
+        )
+    } ?: context.getString(
+        R.string.world_parcel_budget_unit_prim,
+        LocaleFormatters.formatInteger(row.primCount, locale),
+    )
+
+    ParcelBudgetMetric.SCRIPT_KB -> formatParcelBudgetScriptKb(context, row.scriptMemoryKb, locale)
+
+    ParcelBudgetMetric.TEXTURE_VRAM -> formatParcelBudgetBytesCompact(context, row.estimatedTextureVramBytes, locale)
+
+    ParcelBudgetMetric.COMBINED -> LocaleFormatters.formatDecimal(
+        value = row.combinedScore,
+        decimals = 1,
+        template = context.getString(R.string.world_parcel_budget_unit_combined),
+        locale = locale,
+    )
+}
 
 /**
  * Projects a [ParcelBudgetSnapshot] into renderer-ready [ObjectBudgetBadgeData] entries keyed by
@@ -72,12 +252,14 @@ import java.util.UUID
 internal fun buildObjectBudgetBadges(
     snapshot: ParcelBudgetSnapshot,
     metric: ParcelBudgetMetric,
+    context: Context,
+    locale: Locale = LocaleFormatters.defaultLocale(),
 ): Map<Long, ObjectBudgetBadgeData> {
     if (snapshot.rows.isEmpty()) return emptyMap()
     val result = LinkedHashMap<Long, ObjectBudgetBadgeData>(snapshot.rows.size)
     for (row in snapshot.rows) {
         val severity = row.severityFor(metric)
-        val badgeText = row.formatMetricValue(metric)
+        val badgeText = formatParcelBudgetMetricValue(context, row, metric, locale)
         result[row.localId] = ObjectBudgetBadgeData(
             localId = row.localId,
             fullId = row.fullId,
@@ -401,20 +583,31 @@ internal fun ParcelBudgetInspectorContent(
                         modifier = Modifier.weight(1f),
                     )
                     Text(
-                        text = stringResource(R.string.world_parcel_budget_summary_objects, sortedRows.size),
+                        text = pluralStringResource(
+                            R.plurals.world_parcel_budget_summary_objects,
+                            sortedRows.size,
+                            sortedRows.size,
+                        ),
                         style = MaterialTheme.typography.labelMedium,
                         color = cs.onSurfaceVariant,
                     )
                 }
+                val context = LocalContext.current
+                val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
                 val totalLiStr = if (snapshot.costScannedCount > 0) {
-                    snapshot.totalLandImpact.toString()
+                    LocaleFormatters.formatInteger(snapshot.totalLandImpact, activeLocale)
                 } else {
-                    parcelTotalPrims?.toString() ?: "—"
+                    parcelTotalPrims?.let { LocaleFormatters.formatInteger(it, activeLocale) } ?: PARCEL_BUDGET_METRIC_UNKNOWN
                 }
-                val maxPrimsStr = parcelMaxPrims?.toString() ?: "—"
-                val totalScriptStr = snapshot.totalScriptMemoryKb?.let { "${it}KB" } ?: "—"
-                val totalUrlsStr = snapshot.totalScriptUrls?.toString() ?: "—"
-                val totalVramStr = ParcelBudgetAggregator.formatBytesCompact(snapshot.totalEstimatedTextureVramBytes)
+                val maxPrimsStr = parcelMaxPrims?.let { LocaleFormatters.formatInteger(it, activeLocale) } ?: PARCEL_BUDGET_METRIC_UNKNOWN
+                val totalScriptStr = formatParcelBudgetScriptKb(context, snapshot.totalScriptMemoryKb, activeLocale)
+                val totalUrlsStr = snapshot.totalScriptUrls?.let { LocaleFormatters.formatInteger(it, activeLocale) }
+                    ?: PARCEL_BUDGET_METRIC_UNKNOWN
+                val totalVramStr = formatParcelBudgetBytesCompact(
+                    context = context,
+                    bytes = snapshot.totalEstimatedTextureVramBytes,
+                    locale = activeLocale,
+                )
 
                 Text(
                     text = stringResource(R.string.world_parcel_budget_summary_li, totalLiStr, maxPrimsStr),
@@ -582,11 +775,14 @@ private fun ParcelBudgetObjectRowCard(
     onRequestReturn: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     val density = LocalLinkpointDensity.current
     val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
     val severity = row.severityFor(activeMetric)
     val severityColor = Color(severity.badgeArgb)
-    val badgeMetricText = row.formatMetricValue(activeMetric)
+    val severityLabel = stringResource(severity.labelRes())
+    val badgeMetricText = formatParcelBudgetMetricValue(context, row, activeMetric, activeLocale)
     val unnamedLabel = stringResource(R.string.world_parcel_budget_unnamed_object)
     val displayName = row.name.ifBlank { unnamedLabel }
 
@@ -627,7 +823,7 @@ private fun ParcelBudgetObjectRowCard(
                     modifier = Modifier.testTag("parcel_budget_severity_${row.localId}"),
                 ) {
                     Text(
-                        text = "$badgeMetricText · ${severity.shortLabel}",
+                        text = stringResource(R.string.world_parcel_budget_badge_format, badgeMetricText, severityLabel),
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
                         color = cs.onSurface,
@@ -636,13 +832,18 @@ private fun ParcelBudgetObjectRowCard(
                 }
             }
 
-            val liText = row.landImpact?.toString() ?: "—"
-            val scriptKbText = row.scriptMemoryKb?.let { "${it}KB" } ?: "—"
-            val scriptUrlsText = row.scriptUrls?.toString() ?: "—"
-            val vramText = ParcelBudgetAggregator.formatBytesCompact(row.estimatedTextureVramBytes)
+            val liText = row.landImpact?.let { LocaleFormatters.formatInteger(it, activeLocale) } ?: PARCEL_BUDGET_METRIC_UNKNOWN
+            val scriptKbText = formatParcelBudgetScriptKb(context, row.scriptMemoryKb, activeLocale)
+            val scriptUrlsText = row.scriptUrls?.let { LocaleFormatters.formatInteger(it, activeLocale) } ?: PARCEL_BUDGET_METRIC_UNKNOWN
+            val vramText = formatParcelBudgetBytesCompact(context, row.estimatedTextureVramBytes, activeLocale)
 
             Text(
-                text = stringResource(R.string.world_parcel_budget_row_li_prims, liText, row.primCount),
+                text = pluralStringResource(
+                    R.plurals.world_parcel_budget_row_li_prims,
+                    row.primCount,
+                    liText,
+                    row.primCount,
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = cs.onSurface,
             )

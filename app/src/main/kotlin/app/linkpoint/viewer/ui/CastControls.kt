@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,14 +30,13 @@ import app.linkpoint.viewer.media.CastRouteState
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import com.google.android.gms.cast.CastMediaControlIntent
 import com.google.android.gms.cast.framework.CastContext
 
@@ -102,19 +100,19 @@ internal fun ActiveCastRouteStrip(
     val isVideoCast = castState.activeSource == CastMediaSource.PARCEL_VIDEO ||
         castState.activeSource == CastMediaSource.SHARED_MEDIA_VIDEO
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        shape = look.cardShape,
-        containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY),
-        border = look.borderStroke(color = cs.primary),
+    val primaryColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
+
+    ThemedCard(
         modifier = modifier
             .fillMaxWidth()
             .testTag(testTagPrefix),
+        containerColor = primaryColors.container,
+        contentColor = primaryColors.content,
+        accentBarColor = cs.primary,
+        contentPadding = density.cardContentPadding,
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             Row(
@@ -129,21 +127,21 @@ internal fun ActiveCastRouteStrip(
                         LinkpointIcons.Media.VolumeOn
                     },
                     contentDescription = null,
-                    tint = cs.primary,
+                    tint = primaryColors.content,
                     modifier = Modifier.size(24.dp),
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.world_sound_cast_casting_to, deviceLabel),
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = cs.onSurface,
+                        color = primaryColors.content,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = stringResource(R.string.world_sound_cast_voice_stays_on_phone),
                         style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
+                        color = primaryColors.content,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -172,7 +170,7 @@ internal fun ActiveCastRouteStrip(
                             Text(
                                 text = title,
                                 style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
+                                color = primaryColors.content,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -181,7 +179,7 @@ internal fun ActiveCastRouteStrip(
                             Text(
                                 text = subtitle,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
+                                color = primaryColors.content,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

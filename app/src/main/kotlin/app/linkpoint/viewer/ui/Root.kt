@@ -32,7 +32,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
@@ -98,6 +97,7 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -188,7 +188,6 @@ import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.QuickReplyToastHost
-import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -688,6 +687,8 @@ internal fun Main(
     var desktopFloaterFocused by remember { mutableStateOf(false) }
     var desktopModalOverlayOpen by remember { mutableStateOf(false) }
     var desktopTaskbarActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
+    var desktopShellActive by remember { mutableStateOf(initialDesktopTaskbarActive) }
+    var desktopMenuBarActivationNonce by remember { mutableIntStateOf(0) }
     var splitCockpitFocusNonce by remember { mutableIntStateOf(0) }
     var viewportFocusReturnNonce by remember { mutableIntStateOf(0) }
     val rootFocusManager = LocalFocusManager.current
@@ -1151,6 +1152,10 @@ internal fun Main(
         )
     }
 
+    val isDesktopMenuBarActive: () -> Boolean = {
+        !((isInPictureInPictureMode || zenMode) && destination == NavDestination.WORLD) && desktopShellActive
+    }
+
     val dispatchDesktopMenuAction: (DesktopMenuAction) -> Unit = { action ->
         executeDesktopMenuAction(
             action = action,
@@ -1163,6 +1168,7 @@ internal fun Main(
             isDesktopFloatersMode = isDesktopFloatersMode(),
             onOpenFloater = openDesktopFloater,
             onOpenMoreModal = openDesktopMoreModal,
+            onFocusMenuBar = { desktopMenuBarActivationNonce++ },
         )
     }
 
@@ -1180,9 +1186,22 @@ internal fun Main(
             isPersistentRadarMapVisible = persistentRadarMapVisible,
             floaters = buildDesktopFloatersFromLayout(host.layoutState.value),
             isDesktopFloatersMode = isDesktopFloatersMode(),
+            isDesktopModeEnabled = isDesktopMenuBarActive(),
             performUiAudio = currentPerformUiAudio,
             onCyclePersistentPane = { cyclePersistentSidePane(destination, false) },
             onDispatchDesktopMenuAction = dispatchDesktopMenuAction,
+        )
+    }
+
+    val handleShellBubbleKeyEvent: (KeyEvent) -> Boolean = { keyEvent ->
+        dispatchRootBubbleKeyEvent(
+            keyEvent = keyEvent,
+            textInputFocused = host.worldInput.textInputFocused,
+            hasOpenShellModal = hasOpenModalState.value,
+            hasOpenWorldOverlay = host.worldInput.overlayOpen,
+            isDesktopModeEnabled = isDesktopMenuBarActive(),
+            performUiAudio = currentPerformUiAudio,
+            onActivateMenuBar = { desktopMenuBarActivationNonce++ },
         )
     }
 
@@ -1545,7 +1564,8 @@ internal fun Main(
         Box(
             Modifier
                 .fillMaxSize()
-                .onPreviewKeyEvent(handleShellPreviewKeyEvent),
+                .onPreviewKeyEvent(handleShellPreviewKeyEvent)
+                .onKeyEvent(handleShellBubbleKeyEvent),
         ) {
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
@@ -1744,6 +1764,11 @@ internal fun Main(
                         isTextInputFocused = { host.worldInput.textInputFocused },
                         hasOpenModal = { hasOpenModalState.value },
                         hasOpenWorldOverlay = { host.worldInput.overlayOpen },
+                        menuBarActivationNonce = desktopMenuBarActivationNonce,
+                        onReleaseMenuFocus = {
+                            rootFocusManager.clearFocus(force = true)
+                            viewportFocusReturnNonce++
+                        },
                     )
                     val effectiveNavChrome = resolveEffectiveNavChrome(
                         requested = layout.navChrome,
@@ -1752,6 +1777,7 @@ internal fun Main(
                     val isDesktopShellActive = isWide &&
                         shellSplitMode == SplitCockpitMode.DESKTOP_FLOATERS &&
                         desktopChrome.enabled
+                    SideEffect { desktopShellActive = isDesktopShellActive }
                     val hostMoreHeaderInShell = shouldHostMoreHeaderInShell(
                         effectiveNavChrome = effectiveNavChrome,
                         isDesktopShellActive = isDesktopShellActive,
@@ -2199,12 +2225,20 @@ internal fun RootSplitCockpitContent(
 ) {
     val dockedNavDest = splitPaneTab.toDockedNavDestination()
     val moreSubscreenKey = splitPaneTab.toMoreSubscreenKey()
-    val paneInsets = rememberRootSplitCockpitPaneInsets(splitMode)
-    val expandFullScreen: (() -> Unit)? = when {
-        dockedNavDest != null -> ({ onNavigateToDestination(dockedNavDest) })
-        moreSubscreenKey != null -> ({ onNavigateToMoreSubscreen(moreSubscreenKey) })
-        else -> null
-    }
+    val layoutDirection = LocalLayoutDirection.current
+    val isVerticalSplit = splitMode == SplitCockpitMode.TABLETOP || splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    val expandFullScreen: (() -> Unit)? =
+        when {
+            dockedNavDest != null -> {
+                { onNavigateToDestination(dockedNavDest) }
+            }
+
+            moreSubscreenKey != null -> {
+                { onNavigateToMoreSubscreen(moreSubscreenKey) }
+            }
+
+            else -> null
+        }
     val imeVisible = rememberImeVisible()
     var primaryPaneHasFocus by remember { mutableStateOf(false) }
     var secondaryPaneHasFocus by remember { mutableStateOf(false) }
@@ -2216,6 +2250,12 @@ internal fun RootSplitCockpitContent(
         defaultPrimaryWeight = worldWeight,
         defaultSecondaryWeight = dockedWeight,
     )
+    val secondarySafeAreaEdges = when {
+        isVerticalSplit && imeVisible -> WindowInsetsSides.Start + WindowInsetsSides.End
+        isVerticalSplit -> WindowInsetsSides.Start + WindowInsetsSides.End + WindowInsetsSides.Bottom
+        imeVisible -> WindowInsetsSides.Top + WindowInsetsSides.End
+        else -> WindowInsetsSides.Top + WindowInsetsSides.Bottom + WindowInsetsSides.End
+    }
     FoldableTwoPaneScaffold(
         splitMode = splitMode,
         posture = currentPosture,
@@ -2231,28 +2271,45 @@ internal fun RootSplitCockpitContent(
         bookFallbackPrimaryWeight = 0.5f,
         bookFallbackSecondaryWeight = 0.5f,
         primaryContent = { paneModifier ->
+            val primaryOverlay = LocalShellOverlayInsets.current
+            var primaryCoveredSafeAreaSides: WindowInsetsSides? = null
+            if (primaryOverlay.calculateTopPadding() > 0.dp) {
+                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Top) ?: WindowInsetsSides.Top
+            }
+            if (primaryOverlay.calculateStartPadding(layoutDirection) > 0.dp) {
+                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Start) ?: WindowInsetsSides.Start
+            }
+            if (primaryOverlay.calculateBottomPadding() > 0.dp) {
+                primaryCoveredSafeAreaSides = primaryCoveredSafeAreaSides?.plus(WindowInsetsSides.Bottom) ?: WindowInsetsSides.Bottom
+            }
+            val primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
             Box(
                 paneModifier
                     .testTag("world_split_primary_pane")
                     .onFocusChanged { primaryPaneHasFocus = it.hasFocus }
-                    .consumeWindowInsets(WindowInsets.safeDrawing.only(paneInsets.primaryConsumedEdge))
-                    .then(paneInsets.primaryCoveredSafeAreaInsets?.let { Modifier.consumeWindowInsets(it) } ?: Modifier),
+                    .then(
+                        if (primaryCoveredSafeAreaInsets != null) {
+                            Modifier.consumeWindowInsets(primaryCoveredSafeAreaInsets)
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
-                CompositionLocalProvider(LocalShellOverlayInsets provides paneInsets.primaryOverlayInsets) {
-                    if (mountWorldViewport) {
-                        worldViewport(true, false, toggleZen) { onSelectSplitPaneTab(SplitCockpitPane.CHAT) }
+                if (mountWorldViewport) {
+                    worldViewport(true, false, toggleZen) {
+                        onSelectSplitPaneTab(SplitCockpitPane.CHAT)
                     }
                 }
             }
         },
         secondaryContent = { paneModifier ->
+            val secondaryOverlayPadding = LocalShellOverlayInsets.current
             Box(
                 modifier = paneModifier
                     .testTag("world_split_secondary_pane")
                     .onFocusChanged { secondaryPaneHasFocus = it.hasFocus }
-                    .padding(paneInsets.secondaryOverlayPadding)
-                    .safeAreaChromePadding(paneInsets.secondarySafeAreaEdges)
-                    .consumeWindowInsets(WindowInsets.safeDrawing.only(paneInsets.secondaryConsumedSeamEdge)),
+                    .padding(secondaryOverlayPadding)
+                    .safeAreaChromePadding(secondarySafeAreaEdges),
             ) {
                 CompositionLocalProvider(LocalShellOverlayInsets provides PaddingValues(0.dp)) {
                     AdaptiveSplitCockpitPane(
@@ -2261,7 +2318,7 @@ internal fun RootSplitCockpitContent(
                         onSelect = onSelectSplitPaneTab,
                         onCollapse = onCollapseSplitCockpit,
                         onExpandFullScreen = expandFullScreen,
-                        isStackedVertical = paneInsets.isVerticalSplit,
+                        isStackedVertical = isVerticalSplit,
                         focusRequestNonce = focusRequestNonce,
                         onReturnFocusToViewport = onReturnFocusToViewport,
                         modifier = Modifier.fillMaxSize(),
@@ -2579,21 +2636,7 @@ internal fun RootDestinationBody(
             }
 
             NavDestination.OBJECTS -> {
-                val densityTokens = LocalLinkpointLook.current.densityTokens
-                val hasShellOverlayBottom = LocalShellOverlayInsets.current.calculateBottomPadding() > 0.dp
-                ResponsiveScreenContainer(
-                    contentPadding = if (hasShellOverlayBottom) {
-                        PaddingValues(
-                            start = densityTokens.screenPadding,
-                            top = densityTokens.screenPadding,
-                            end = densityTokens.screenPadding,
-                        )
-                    } else {
-                        densityTokens.screenContentPadding
-                    },
-                ) {
-                    AreaSearchPanel(host = host)
-                }
+                AreaSearchWorkspaceHost(host = host, useDefaultPaddingWithoutShellOverlay = false)
             }
 
             NavDestination.PARCEL -> {
@@ -8353,6 +8396,7 @@ internal fun dispatchRootPreviewKeyEvent(
     onCyclePersistentPane: () -> Unit,
     onDispatchDesktopMenuAction: (DesktopMenuAction) -> Unit,
     hasOpenWorldOverlay: Boolean = false,
+    isDesktopModeEnabled: Boolean = isDesktopFloatersMode,
 ): Boolean {
     val gating = DesktopShortcutGatingState(
         textInputFocused = textInputFocused,
@@ -8368,6 +8412,7 @@ internal fun dispatchRootPreviewKeyEvent(
             isAltPressed = isAltPressed,
             gating = gating,
             isPersistentRadarMapVisible = isPersistentRadarMapVisible,
+            isDesktopModeEnabled = isDesktopModeEnabled,
         )
     ) {
         ShellPreviewShortcutOutcome.CyclePersistentSidePane -> {

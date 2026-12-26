@@ -39,7 +39,11 @@
     <string name="avatar_render_settings_filter_all">Todos (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Sempre renderizar (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">%1$d de %2$d substituições usadas</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="one">%1$d de %2$d substituição usada</item>
+        <item quantity="many">%1$d de %2$d substituições usadas</item>
+        <item quantity="other">%1$d de %2$d substituições usadas</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">Amigo</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Amigo · %1$s</string>
     <string name="avatar_render_settings_open_button">Configurações de renderização de avatar</string>
@@ -632,7 +636,7 @@
     <string name="settings_background_battery_opt_restricted">Restrito — o Android bloqueia sessões em segundo plano e o reinício do serviço. Toque para abrir as configurações de bateria e escolher Otimizado ou Sem restrições.</string>
     <string name="settings_background_battery_opt_title">Otimização da Bateria Android</string>
     <string name="settings_background_battery_opt_unavailable">Não foi possível abrir automaticamente as configurações de bateria do sistema. Abra Configurações do Android, vá em Apps, selecione Linkpoint e escolha Bateria.</string>
-    <string name="settings_background_battery_opt_unrestricted">Sem restrições, o Android não parará o Linkpoint no fundo.</string>
+    <string name="settings_background_battery_opt_unrestricted">Sem restrições — o Android não pausará o Linkpoint em segundo plano. Toque para revisar as configurações do sistema.</string>
     <string name="settings_background_exact_alarm_allowed">Permitido — O Linkpoint pode agendar alarmes exatos de manutenção em segundo plano a cada 25 segundos durante o Doze. Toque para revisar as configurações do sistema.</string>
     <string name="settings_background_exact_alarm_badge_allowed">Permitido</string>
     <string name="settings_background_exact_alarm_badge_restricted">Restrito</string>
@@ -688,7 +692,7 @@
     <string name="settings_cache_cached_grids_title">Grids em cache</string>
     <string name="settings_cache_chart_active_grid_external_label">Dados da grade ativa</string>
     <string name="settings_cache_chart_inactive_grids_label">Outras grades</string>
-    <string name="settings_cache_confirm_clear_bucket_message">Apaga todos os arquivos em cache no %1$s, e os ativos serão re-download quando necessário.</string>
+    <string name="settings_cache_confirm_clear_bucket_message">Exclui todos os arquivos em cache em %1$s. Os recursos serão baixados novamente conforme necessário.</string>
     <string name="settings_cache_confirm_clear_bucket_title">Limpar o Cache %1$s?</string>
     <string name="settings_cache_confirm_switch_root_action">Trocar e limpar</string>
     <string name="settings_cache_confirm_switch_root_message">Mover caches para %1$s limpa buffers de streaming ativos e apaga o diretório raiz do cache anterior.</string>
@@ -762,7 +766,7 @@
     <string name="settings_cache_settings_note_configured_cap_exceeds_current">Nota: a tampa configurada excede o espaço livre atual, o despejo da LRU reduz os caches automaticamente para manter o espaço seguro.</string>
     <string name="settings_cache_settings_purge_older_assets_now">Expurgar ativos mais antigos agora</string>
     <string name="settings_cache_settings_remove_passwords">Remover senhas</string>
-    <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Remove todas as senhas criptografadas salvas deste dispositivo.</string>
+    <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Remove todas as senhas criptografadas salvas neste dispositivo. Você precisará digitar sua senha novamente na próxima vez que entrar.</string>
     <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Senhas de login salvas (AES-GCM Keystore)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Armazenar caches no armazenamento externo privado de aplicativos</string>
     <string name="settings_cache_shared_appsearch_index_label">Índice de pesquisa legado</string>
@@ -1068,7 +1072,7 @@
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">Teclado de Hardware (PadrãoSL)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">Olhar Invertida X (Yaw)</string>
     <string name="settings_controls_settings_invert_look_y_pitch">Olhar invertido Y (Pitch)</string>
-    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s já foi designado para \"%2$s\".</string>
+    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s já está atribuído a “%2$s”. Deseja reatribuir?</string>
     <string name="settings_controls_settings_keyboard_stick_turn_speed">Teclado / Vara Velocidade de giro: %1$s</string>
     <string name="settings_controls_settings_left_stick_moves_right_stick">Movimentos de vara esquerda, direita gira câmera, um salto, B agachado, Y voar, LT / RT zoom</string>
     <string name="settings_controls_settings_listening_for_hardware_input">Ouvindo a entrada de hardware…</string>
@@ -1108,7 +1112,7 @@
     <string name="settings_developer_badge_keypad_preview_on">Prévia do teclado: ATIVADA</string>
     <string name="settings_developer_badge_perf_overlay_off">Sobreposição de desempenho: DESATIVADA</string>
     <string name="settings_developer_badge_perf_overlay_on">Sobreposição de desempenho: ATIVADA</string>
-    <string name="settings_developer_settings_changes_apply_immediately_across_the">As mudanças se aplicam imediatamente na visão mundial 3D e persistem entre as sessões, todos os registros exportados automaticamente retiram senhas, fichas de autenticação, IDs de sessão, URLs de capacidade e IPs públicos.</string>
+    <string name="settings_developer_settings_changes_apply_immediately_across_the">As alterações são aplicadas imediatamente na visualização do mundo 3D e persistem entre sessões. Todos os logs exportados removem automaticamente senhas, tokens de autenticação, IDs de sessão, URLs de capacidade e IPs públicos.</string>
     <string name="settings_developer_settings_configured_render_profile">Perfil de Render configurado</string>
     <string name="settings_developer_settings_dynres_eco_preload_queued_ready">DynRes=%1$s · Eco=%2$s · Pré-carregado=%3$s em fila / %4$s pronto / %5$s completo</string>
     <string name="settings_developer_settings_export_all_bug_reports_to">Exportar Todos os Relatórios de Erros para Downloads (%1$s)</string>
@@ -1757,7 +1761,7 @@
     <string name="settings_lovense_intensity_cap_label">Cap de intensidade</string>
     <string name="settings_lovense_intensity_cap_summary">Braçadeiras, todos os níveis de motor de função e padrão para este teto</string>
     <string name="settings_lovense_last_status">Último status: %1$s</string>
-    <string name="settings_lovense_no_toys_yet">Use Configurações → Lovense Haptics → Descubra Brinquedos (GetToys).</string>
+    <string name="settings_lovense_no_toys_yet">Nenhum brinquedo descoberto ainda. Use Configurações → Lovense Haptics → Descobrir brinquedos (GetToys).</string>
     <string name="settings_lovense_open_control_sheet">Abra a folha de controle e pânico</string>
     <string name="settings_lovense_paired_toy_item">%1$s · %2$s · Bateria: %3$s</string>
     <string name="settings_lovense_paired_toys_header">Brinquedos emparelhados (%1$d)</string>
@@ -1879,7 +1883,7 @@
         <item quantity="other">Remove permanentemente todas as entradas de auditoria da %1$d gravadas da MCP.</item>
     </plurals>
     <string name="settings_mcp_confirm_clear_audit_title">Diário de Auditoria MCP limpo?</string>
-    <string name="settings_mcp_confirm_rotate_token_message">Os clientes conectados do MCP precisarão do novo token para se reconectar.</string>
+    <string name="settings_mcp_confirm_rotate_token_message">Invalida imediatamente o token Bearer atual. Os clientes MCP conectados precisarão do novo token para se reconectar.</string>
     <string name="settings_mcp_confirm_rotate_token_title">Rodar o Token do Portador MCP?</string>
     <string name="settings_mcp_control_center_applied_preset">Predefinição aplicada: %1$s</string>
     <string name="settings_mcp_control_center_apply_public_url">Aplicar URL do público</string>
@@ -1906,14 +1910,14 @@
     <string name="settings_mcp_control_center_local_loopback">Loopback local: %1$s</string>
     <string name="settings_mcp_control_center_mcp_server_internet_bridge">Servidor MCP e Internet Bridge</string>
     <string name="settings_mcp_control_center_network_access_scope">Escopo de acesso de rede</string>
-    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">Uma vez que um cliente externo MCP se conecta localmente ou através da internet, todas as chamadas lidas, rápidas e de ferramentas aparecem aqui.</string>
+    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">Nenhuma chamada de ferramenta de agente registrada ainda. Quando um cliente MCP externo se conectar localmente ou pela internet, cada leitura, prompt e chamada de ferramenta aparecerá aqui.</string>
     <string name="settings_mcp_control_center_public_https_endpoint_updated_notice">Endpoint HTTPS público atualizado</string>
     <string name="settings_mcp_control_center_public_https_url_tunnel_reverse">URL pública HTTPS (Tunel / Proxy Reverso)</string>
     <string name="settings_mcp_control_center_quick_permission_profiles">Permissão rápida de perfis.</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">Reativar servidor MCP</string>
     <string name="settings_mcp_control_center_relay_registration_token">Token de registro de retransmissão (WSS aperto de mão)</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">Token de registro do relay rotacionado</string>
-    <string name="settings_mcp_control_center_relay_token_separation_note">Enviado apenas durante o aperto de mão wss:// retransmissor, separado do seu símbolo local MCP, que é verificado por quadro dentro dos envelopes do cliente.</string>
+    <string name="settings_mcp_control_center_relay_token_separation_note">Enviado apenas durante o handshake do relay wss://. Separado do seu token Bearer MCP local, que é verificado por quadro dentro dos envelopes do cliente.</string>
     <string name="settings_mcp_control_center_rotate_relay_token">Rodar o Token de Relay</string>
     <string name="settings_mcp_control_center_rotate_token">Rodar Token</string>
     <string name="settings_mcp_control_center_safety_floor_world_building_tools">As ferramentas de construção do mundo sempre exigem confirmação explícita quando habilitadas.</string>
@@ -2055,7 +2059,7 @@
     <string name="settings_outfits_appearance_live_shape_morphs">Morfs em forma de vida.</string>
     <string name="settings_outfits_appearance_live_shape_subtitle">Atualizações dos volumes de colisão local e sincroniza VisualParams com a grade.</string>
     <string name="settings_outfits_appearance_loading_wearable">Carregando wearable…</string>
-    <string name="settings_outfits_appearance_no_inventory_textures">Abra sua pasta de texturas ou cole uma textura UUID abaixo.</string>
+    <string name="settings_outfits_appearance_no_inventory_textures">Nenhuma textura carregada no inventário ainda. Abra sua pasta de Texturas ou cole um UUID de textura abaixo.</string>
     <string name="settings_outfits_appearance_no_modify_hint">Não modifique o item - use Salvar como cópia</string>
     <string name="settings_outfits_appearance_outfits">Roupas</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">Elasticidade da barriga</string>
@@ -2110,7 +2114,7 @@
     <string name="settings_outfits_appearance_shape_category_mouth">Boca</string>
     <string name="settings_outfits_appearance_shape_category_nose">Nariz</string>
     <string name="settings_outfits_appearance_shape_category_torso">Tronco</string>
-    <string name="settings_outfits_appearance_shape_disconnected">Reconectar para salvar e sincronizar sua forma.</string>
+    <string name="settings_outfits_appearance_shape_disconnected">Desconectado da grade. Reconecte-se para salvar e sincronizar sua forma.</string>
     <string name="settings_outfits_appearance_shape_matches_heading">Resultados (%1$d)</string>
     <string name="settings_outfits_appearance_shape_save_failed">Não foi possível salvar a forma do corpo.</string>
     <string name="settings_outfits_appearance_shape_search_clear_cd">Limpar a busca</string>
@@ -2136,7 +2140,7 @@
     <string name="settings_outfits_appearance_undo_unavailable_state">Nenhuma edição para desfazer</string>
     <string name="settings_outfits_appearance_unsaved_changes">Mudanças não salvas</string>
     <string name="settings_outfits_appearance_wearable_copy_name">%1$s (Cópia)</string>
-    <string name="settings_outfits_appearance_wearable_load_failed">Não foi possível carregar desgastado da grade, salvar está desativado para proteger seu ativo.</string>
+    <string name="settings_outfits_appearance_wearable_load_failed">Não foi possível carregar o item vestido da grade. O salvamento está desativado para proteger seu recurso.</string>
     <string name="settings_outfits_appearance_wearable_name_label">Novo nome de desgaste</string>
     <string name="settings_outfits_appearance_worn">Em uso</string>
     <string name="settings_outfits_appearance_xml_export">Exportar XML</string>
@@ -2151,9 +2155,14 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">Aplicar ao rascunho (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Cancelar</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d alterados)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="one">%1$d alterado</item>
+        <item quantity="many">%1$d alterados</item>
+        <item quantity="other">%1$d alterados</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">Fechar pré-visualização da importação</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Recolher %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d alterados · %2$d controles inalterados</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Dispensar erro de XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">O arquivo XML selecionado está vazio.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">O arquivo XML selecionado não contém parâmetros de forma reconhecidos.</string>
@@ -2167,6 +2176,11 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Este XML altera o sexo do avatar de Masculino para Feminino e atualiza os controles específicos de sexo.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Este XML altera o sexo do avatar de Feminino para Masculino e atualiza os controles específicos de sexo.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">O arquivo XML selecionado excede o limite de segurança de 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="one">%1$d controle inalterado</item>
+        <item quantity="many">%1$d controles inalterados</item>
+        <item quantity="other">%1$d controles inalterados</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">Versão XML linden_genepool incompatível. Esperada a versão 1.0.</string>
     <string name="settings_outfits_default_shape_name">Minha forma</string>
     <string name="settings_outfits_discard_slot_undo">Alterações não salvas de %1$s descartadas</string>
@@ -2287,9 +2301,9 @@
     <string name="settings_parcel_admin_brush_radius">Raio do pincel</string>
     <string name="settings_parcel_admin_brush_size">Tamanho do pincel: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Pequeno</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">Devolve todos os objetos de grupo ou conjuntos de grupo neste pacote de volta aos inventários de seus donos.</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">Devolve todos os objetos pertencentes ou vinculados a grupo neste terreno para os inventários de seus proprietários. Esta ação não pode ser desfeita.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Retorno de objetos do grupo?</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">Devolve todos os objetos deste pacote de propriedade de outros moradores de volta aos inventários de seus donos.</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">Devolve todos os objetos neste terreno pertencentes a outros residentes para os inventários de seus proprietários. Esta ação não pode ser desfeita.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">Devolver objetos não-proprietários?</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">Devolver selecionados</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Devolve todos os objetos neste terreno pertencentes aos residentes ou grupos selecionados (selecionados: %1$d) aos seus inventários. Isso não pode ser desfeito.</string>
@@ -2460,7 +2474,7 @@
     <string name="settings_rlva_remove_trusted_owner_cd">Remova o proprietário confiável %1$s</string>
     <string name="settings_rlva_trust_policy_summary">Política de confiança: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">Adicionar</string>
-    <string name="settings_rlva_trusted_owner_empty">Não há donos de confiança adicionados ainda, cola um avatar UUID acima para permitir seus objetos.</string>
+    <string name="settings_rlva_trusted_owner_empty">Nenhum proprietário confiável adicionado ainda. Cole um UUID de avatar acima para permitir os objetos dele.</string>
     <string name="settings_rlva_trusted_owner_invalid">Digite um válido não-zero UUID (por exemplo, a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">Proprietário confiável UUID</string>
     <string name="settings_rlva_trusted_owners_header">UUIDs do proprietário confiável (%1$d)</string>
@@ -2532,7 +2546,7 @@
     <string name="settings_sell_land_update_sale">Atualizar venda</string>
     <string name="settings_sell_land_uuid_invalid">Informe um UUID de residente válido.</string>
     <string name="settings_settings_theme_style_graphics_badge">Gráficos: %1$s</string>
-    <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint é um visualizador de terceiros de código aberto, não é feito por, afiliado ou endossado pelo Laboratório Linden.</string>
+    <string name="settings_settings_theme_style_linkpoint_is_an_open_source">Linkpoint é um visualizador de terceiros de código aberto. Ele não é feito, afiliado nem endossado pela Linden Lab. Second Life é uma marca registrada da Linden Lab.</string>
     <plurals name="settings_settings_theme_style_preset_count_badge">
         <item quantity="one">%1$d predefinição</item>
         <item quantity="many">%1$d predefinições</item>
