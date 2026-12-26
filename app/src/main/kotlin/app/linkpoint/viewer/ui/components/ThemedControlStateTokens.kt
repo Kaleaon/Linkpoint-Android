@@ -178,6 +178,7 @@ data class ThemedControlStateTokens(
                     overlayColor = overlayColor,
                     overlayOpacity = overlayOpacity,
                     overlayBlendMode = overlayBlendMode,
+                    minTextContrast = textFloor,
                 )
             } else {
                 emptyList()
@@ -946,8 +947,6 @@ internal fun resolveThemedTabRowStyle(
     glassEnabled: Boolean = true,
     colorScheme: ColorScheme? = null,
 ): ThemedTabRowStyle {
-    val textFloor = ColorContrast.textFloor(look.highContrast)
-    val chromeFloor = ColorContrast.chromeFloor(look.highContrast)
     val showIndicator = !look.usesRetroBevelChrome() &&
         !look.usesSkeuomorphTactileBevel() &&
         look.surfaceTreatment != SurfaceTreatment.AQUA_PORCELAIN &&
@@ -981,85 +980,16 @@ internal fun resolveThemedTabRowStyle(
         look = look,
         style = ThemedDividerStyle.SINGLE,
         surfaceColor = containerColor,
+        highContrast = look.highContrast,
     )
     if (look.surfaceTreatment == SurfaceTreatment.FROSTED) {
-        val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
-        val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
-        val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
-        if (inFrostedHost && glassEnabled) {
-            val insetContainerColor = colorScheme?.let {
-                resolveFrostedInsetContainerColor(colorScheme = it, isLight = look.isLight)
-            } ?: containerColor.copy(alpha = if (look.isLight) 0.20f else 0.18f)
-            val hostBaseSurface = colorScheme?.surfaceContainerHigh ?: containerColor
-            val hostEnvelope = ColorContrast.frostedControlCompositeEnvelope(
-                baseSurface = hostBaseSurface,
-                alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
-                highlight = look.specularHighlight,
-                isLight = look.isLight,
-                refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                overlayColor = overlayColor,
-                overlayOpacity = overlayOpacity,
-                overlayBlendMode = overlayBlendMode,
-            )
-            val insetEnvelope = hostEnvelope.map { ColorContrast.compositeOver(insetContainerColor, it) }
-            val nestedEnvelope = hostEnvelope + insetEnvelope
-            val contentColor = ColorContrast.ensureMinContrastAgainstAll(
-                look.textButtonContent,
-                nestedEnvelope,
-                textFloor,
-            )
-            val unselectedContentColor = ColorContrast.ensureMinContrastAgainstAll(
-                look.segInactiveContent,
-                nestedEnvelope,
-                textFloor,
-            )
-            val dividerColor = ColorContrast.ensureMinContrastAgainstAll(
-                dividerStyle.color,
-                nestedEnvelope,
-                chromeFloor,
-            )
-            return ThemedTabRowStyle(
-                containerColor = insetContainerColor,
-                contentColor = contentColor,
-                unselectedContentColor = unselectedContentColor,
-                dividerColor = dividerColor,
-                dividerThickness = dividerStyle.thickness,
-                indicatorShape = look.navIndicatorShape,
-                showIndicator = showIndicator,
-            )
-        }
-        val envelope = ColorContrast.frostedControlCompositeEnvelope(
-            baseSurface = containerColor,
-            alpha = ColorContrast.LIQUID_GLASS_TAB_ROW_ALPHA,
-            highlight = look.specularHighlight,
-            isLight = look.isLight,
-            refractionStrength = ColorContrast.LIQUID_GLASS_TAB_ROW_REFRACTION,
-            overlayColor = overlayColor,
-            overlayOpacity = overlayOpacity,
-            overlayBlendMode = overlayBlendMode,
-        )
-        val contentColor = ColorContrast.ensureMinContrastAgainstAll(
-            look.textButtonContent,
-            envelope,
-            textFloor,
-        )
-        val unselectedContentColor = ColorContrast.ensureMinContrastAgainstAll(
-            look.segInactiveContent,
-            envelope,
-            textFloor,
-        )
-        val dividerColor = ColorContrast.ensureMinContrastAgainstAll(
-            dividerStyle.color,
-            envelope,
-            chromeFloor,
-        )
-        return ThemedTabRowStyle(
+        return resolveFrostedThemedTabRowStyle(
+            look = look,
             containerColor = containerColor,
-            contentColor = contentColor,
-            unselectedContentColor = unselectedContentColor,
-            dividerColor = dividerColor,
-            dividerThickness = dividerStyle.thickness,
-            indicatorShape = look.navIndicatorShape,
+            dividerStyle = dividerStyle,
+            inFrostedHost = inFrostedHost,
+            glassEnabled = glassEnabled,
+            colorScheme = colorScheme,
             showIndicator = showIndicator,
         )
     }
@@ -1074,20 +1004,20 @@ internal fun resolveThemedTabRowStyle(
             highlight = glossHighlight,
             preferred = look.textButtonContent,
             alternate = look.cardContentColor,
-            minRatio = textFloor,
+            minRatio = look.textFloor,
         )
         val unselectedContentColor = ColorContrast.bestOnGlossedColor(
             base = containerColor,
             highlight = glossHighlight,
             preferred = look.segInactiveContent,
             alternate = look.cardContentColor,
-            minRatio = textFloor,
+            minRatio = look.textFloor,
         )
         val dividerColor = ColorContrast.ensureMinContrastAgainstBoth(
             fg = dividerStyle.color,
             bg1 = containerColor.copy(alpha = 1f),
             bg2 = glossedContainer,
-            minRatio = chromeFloor,
+            minRatio = look.chromeFloor,
         )
         return ThemedTabRowStyle(
             containerColor = containerColor,
@@ -1102,18 +1032,23 @@ internal fun resolveThemedTabRowStyle(
     val contentColor = ColorContrast.ensureMinContrast(
         look.textButtonContent,
         containerColor,
-        textFloor,
+        look.textFloor,
     )
     val unselectedContentColor = ColorContrast.ensureMinContrast(
         look.segInactiveContent,
         containerColor,
-        textFloor,
+        look.textFloor,
+    )
+    val dividerColor = ColorContrast.ensureMinContrast(
+        dividerStyle.color,
+        containerColor,
+        look.chromeFloor,
     )
     return ThemedTabRowStyle(
         containerColor = containerColor,
         contentColor = contentColor,
         unselectedContentColor = unselectedContentColor,
-        dividerColor = dividerStyle.color,
+        dividerColor = dividerColor,
         dividerThickness = dividerStyle.thickness,
         indicatorShape = look.navIndicatorShape,
         showIndicator = showIndicator,
@@ -1259,6 +1194,8 @@ internal fun resolveThemedSurfaceBackdropPolicy(
     isSharpBevel: Boolean = false,
     allowRuleBorderRouting: Boolean = true,
     highContrast: Boolean = false,
+    minTextContrast: Double = ColorContrast.textFloor(highContrast),
+    minChromeContrast: Double = ColorContrast.chromeFloor(highContrast),
 ): ThemedSurfaceBackdropPolicy {
     val eligibleForBackdrop = resolvedContainerColor != Color.Transparent &&
         resolvedContainerColor.alpha >= minBackdropAlpha
@@ -1270,7 +1207,6 @@ internal fun resolveThemedSurfaceBackdropPolicy(
         eligibleForBackdrop &&
         glassEnabled &&
         surfaceTreatment.usesShaderBackdrop()
-    val chromeFloor = ColorContrast.chromeFloor(highContrast)
     val contrastRef = if (resolvedContainerColor == Color.Transparent) {
         colorScheme.surface
     } else {
@@ -1304,6 +1240,7 @@ internal fun resolveThemedSurfaceBackdropPolicy(
             highlight = highlight,
             isLight = isLightBackdrop,
             refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            minTextContrast = minTextContrast,
         )
         ColorContrast.ensureMinContrastAgainstAll(
             fg = colorScheme.outlineVariant,
@@ -1313,13 +1250,13 @@ internal fun resolveThemedSurfaceBackdropPolicy(
                 isLight = isLightBackdrop,
                 refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
             ),
-            minRatio = chromeFloor,
+            minRatio = minChromeContrast,
         )
     } else {
         ColorContrast.ensureMinContrast(
             fg = colorScheme.outlineVariant,
             bg = contrastRef,
-            minRatio = chromeFloor,
+            minRatio = minChromeContrast,
         )
     }
     val isFrostedShader = useShaderBackdrop && surfaceTreatment == SurfaceTreatment.FROSTED
@@ -1613,6 +1550,8 @@ internal fun resolveThemedCardSurfacePolicy(
         inFrostedHost = inFrostedHost,
         isSharpBevel = LookResolver.isSharpBevel(look),
         allowRuleBorderRouting = allowRuleBorderRouting,
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
     )
 }
 
@@ -1709,6 +1648,8 @@ internal fun resolveThemedSurfacePolicy(
         inFrostedHost = inFrostedHost,
         isSharpBevel = LookResolver.isSharpBevel(look),
         allowRuleBorderRouting = allowRuleBorderRouting,
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
     )
     return style to policy
 }
@@ -2092,21 +2033,9 @@ internal fun resolveThemedDropdownMenuItemColors(
     ),
 ): MenuItemColors {
     val isSelected = selected == true
-    val textColor = if (isSelected) {
-        stateTokens.dropdownSelectedContentColor
-    } else {
-        stateTokens.dropdownUnselectedContentColor
-    }
-    val iconColor = if (isSelected) {
-        stateTokens.dropdownSelectedIconColor
-    } else {
-        stateTokens.dropdownUnselectedContentColor
-    }
-    val disabledColor = if (isSelected) {
-        stateTokens.dropdownSelectedDisabledContentColor
-    } else {
-        stateTokens.dropdownDisabledContentColor
-    }
+    val textColor = if (isSelected) stateTokens.dropdownSelectedContentColor else stateTokens.dropdownUnselectedContentColor
+    val iconColor = if (isSelected) stateTokens.dropdownSelectedIconColor else stateTokens.dropdownUnselectedContentColor
+    val disabledColor = if (isSelected) stateTokens.dropdownSelectedDisabledContentColor else stateTokens.dropdownDisabledContentColor
     return MenuDefaults.itemColors(
         textColor = textColor,
         leadingIconColor = iconColor,

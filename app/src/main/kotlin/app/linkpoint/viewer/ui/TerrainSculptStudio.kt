@@ -35,7 +35,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -328,6 +327,8 @@ internal fun TerrainSculptTopStatusPill(
                             interactionSource = closeInteractionSource,
                             indication = LocalIndication.current,
                             role = Role.Button,
+                            // activeTool's transition owns DRAWER_CLOSE, so don't add a second cue.
+                            sound = null,
                             onClick = onClose,
                         )
                         .semantics { contentDescription = closeCd }
