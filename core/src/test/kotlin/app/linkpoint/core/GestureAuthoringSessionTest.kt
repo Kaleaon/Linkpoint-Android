@@ -605,7 +605,7 @@ class GestureAuthoringSessionTest {
     @Test
     fun reactivateWithNewerAssetWhileOlderFetchInFlightStillHydrates() = runBlocking {
         val sim = FakeSim()
-        val dispatcher = Executors.newFixedThreadPool(4).asCoroutineDispatcher()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val cacheDir = File.createTempFile("gesture-cache", "").apply {
             val _ = delete()
