@@ -25,6 +25,9 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -1814,5 +1817,402 @@ class PipBoyInventoryTerminalUiTest {
             "Expected clearSearchAndFilters() instead of partial onFilterQueryChange(\"\")",
             filterQueryChanges.isEmpty(),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun widePipBoyCommandBarExposesProtectedFoldersAndMultiWindowControls() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        setSessionConnected(host.session, true)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        var openNewWindowCalls = 0
+        var closeAllWindowsCalls = 0
+        val hostContext = InventoryHostContext(
+            canOpenNewWindow = true,
+            hasMultipleWindows = true,
+            onOpenNewWindow = { openNewWindowCalls++ },
+            onCloseAllWindows = { closeAllWindowsCalls++ },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                CompositionLocalProvider(LocalInventoryHostContext provides hostContext) {
+                    Box(Modifier.requiredSize(800.dp, 640.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Wide single-row command bar exposes the Protected Folders toolbar button with >= 48dp touch target.
+        composeRule.onNodeWithTag("inventory_protected_folders_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("protected_folders_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("protected_folders_close").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("protected_folders_sheet").assertDoesNotExist()
+
+        // Overflow menu exposes Protected Folders and multi-window actions and invokes their callbacks.
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_menu_protected_folders").assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("inventory_menu_new_window")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, openNewWindowCalls)
+
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_menu_close_all_windows")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, closeAllWindowsCalls)
+
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_menu_protected_folders").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("protected_folders_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPipBoyCommandBarHidesProtectedToolbarButtonAndGatesMultiWindowMenuStates() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        setSessionConnected(host.session, true)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        val hostContext = InventoryHostContext(
+            canOpenNewWindow = false,
+            hasMultipleWindows = false,
+            onOpenNewWindow = {},
+            onCloseAllWindows = {},
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                CompositionLocalProvider(LocalInventoryHostContext provides hostContext) {
+                    Box(Modifier.requiredSize(360.dp, 640.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Compact two-row command bar stays free of the extra toolbar button.
+        composeRule.onNodeWithTag("inventory_protected_folders_button").assertDoesNotExist()
+
+        // Overflow menu still exposes Protected Folders and reflects disabled multi-window states.
+        composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_menu_new_window").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_menu_close_all_windows").assertIsDisplayed().assertIsNotEnabled()
+        composeRule.onNodeWithTag("inventory_menu_protected_folders")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("protected_folders_sheet").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun pipBoyFolderRowsAndInspectorSurfaceProtectedLockAndOpenSimSuitcaseStatus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalProfile = host.session.gridCapabilityProfile.value
+        val suitcaseFolderId = UUID.fromString("00000000-0000-4000-8000-000000000198")
+        val suitcaseFolder = InventoryFolder(suitcaseFolderId, rootId, "My Suitcase", 100, 1)
+        val protectedFolder = InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to protectedFolder,
+                suitcaseFolderId to suitcaseFolder,
+                inboxFolderId to InventoryFolder(inboxFolderId, rootId, "Received Items", 50, 1),
+            ),
+            items = linkedMapOf(
+                outfitsFolderId to listOf(jacketItem),
+            ),
+            loaded = setOf(rootId, outfitsFolderId, suitcaseFolderId, inboxFolderId),
+            userProtectedFolderIds = setOf(outfitsFolderId),
+        )
+        try {
+            setSessionGridCapabilityProfile(
+                host.session,
+                GridCapabilityProfile(platform = GridPlatform.OPENSIM),
+            )
+            setSessionConnected(host.session, true)
+            setSessionInventory(host.session, inv)
+            host.setFolderProtected(outfitsFolderId, true)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(800.dp, 640.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Browse mode displays both the protected lock icon and the OpenSim Suitcase badge.
+            composeRule.onNodeWithTag("inventory_folder_protected_icon_$outfitsFolderId", useUnmergedTree = true)
+                .assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_suitcase_badge_$suitcaseFolderId", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            // Multi-select mode continues to display the protected lock icon on PipBoyFolderRow.
+            composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_multi_select_toggle").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_folder_protected_icon_$outfitsFolderId", useUnmergedTree = true)
+                .assertIsDisplayed()
+        } finally {
+            host.setFolderProtected(outfitsFolderId, false)
+            setSessionGridCapabilityProfile(host.session, originalProfile)
+        }
+    }
+
+    @Test
+    fun pipBoyInspectorPaneSurfacesProtectedAndOpenSimSuitcaseMetadata() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val suitcaseFolderId = UUID.fromString("00000000-0000-4000-8000-000000000197")
+        val suitcaseFolder = InventoryFolder(suitcaseFolderId, rootId, "My Suitcase", 100, 1)
+        val protectedFolder = InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to protectedFolder,
+                suitcaseFolderId to suitcaseFolder,
+            ),
+            items = linkedMapOf(outfitsFolderId to listOf(jacketItem)),
+            loaded = setOf(rootId, outfitsFolderId, suitcaseFolderId),
+            userProtectedFolderIds = setOf(outfitsFolderId),
+        )
+        var target by mutableStateOf<InventoryTarget>(InventoryTarget.Folder(protectedFolder))
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                PipBoyInventoryInspectorPane(
+                    target = target,
+                    inv = inv,
+                    host = host,
+                    wornWearables = emptyMap(),
+                    wornAttachmentIds = emptySet(),
+                    isConnected = true,
+                    isOutfitSwapBusy = false,
+                    mutationBusy = false,
+                    isWidePane = true,
+                    expanded = true,
+                    onToggleExpanded = {},
+                    onOpenFolder = {},
+                    onOpenItem = {},
+                    onTeleportLandmark = {},
+                    onAttachPicker = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onRemoveFolderOutfit = {},
+                    onOpenMoreSheet = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    isOpenSimGrid = true,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val protectedLabel = app.getString(R.string.inventory_protected_folder_lock_cd).uppercase()
+        composeRule.onNode(
+            hasAnyAncestor(hasTestTag("inventory_pipboy_field_state")) and hasText(protectedLabel, substring = true),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasAnyAncestor(hasTestTag("inventory_pipboy_field_perms")) and hasText(protectedLabel, substring = true),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        target = InventoryTarget.Folder(suitcaseFolder)
+        composeRule.waitForIdle()
+
+        val suitcaseLabel = app.getString(R.string.inventory_suitcase_badge).uppercase()
+        val suitcaseDesc = app.getString(R.string.inventory_suitcase_badge_cd)
+        composeRule.onNode(
+            hasAnyAncestor(hasTestTag("inventory_pipboy_field_type")) and hasText(suitcaseLabel, substring = true),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasAnyAncestor(hasTestTag("inventory_pipboy_field_state")) and hasText(suitcaseLabel, substring = true),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasAnyAncestor(hasTestTag("inventory_pipboy_field_desc")) and hasText(suitcaseDesc, substring = true),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun pipBoyGridModeAppliesCrtFocusFramingTransitionsAndSuitcaseBadge() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalProfile = host.session.gridCapabilityProfile.value
+        val suitcaseFolderId = UUID.fromString("00000000-0000-4000-8000-000000000196")
+        val suitcaseFolder = InventoryFolder(suitcaseFolderId, rootId, "My Suitcase", 100, 1)
+        val gearFolder = InventoryFolder(outfitsFolderId, rootId, "Gear Locker", -1, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                outfitsFolderId to gearFolder,
+                suitcaseFolderId to suitcaseFolder,
+            ),
+            items = linkedMapOf(
+                outfitsFolderId to listOf(jacketItem, rifleObject),
+            ),
+            loaded = setOf(rootId, outfitsFolderId, suitcaseFolderId),
+        )
+        try {
+            setSessionGridCapabilityProfile(
+                host.session,
+                GridCapabilityProfile(platform = GridPlatform.OPENSIM),
+            )
+            setSessionInventory(host.session, inv)
+            setSessionConnected(host.session, true)
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+            composeRule.setContent {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(800.dp, 640.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Switch to Grid layout mode via overflow menu.
+            composeRule.onNodeWithTag("inventory_folder_actions_menu").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_layout_mode_toggle").performClick()
+            composeRule.waitForIdle()
+
+            // OpenSim Suitcase folder displays Suitcase badge on FolderGridCard.
+            composeRule.onNodeWithTag("inventory_content_grid").assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_suitcase_badge_$suitcaseFolderId", useUnmergedTree = true)
+                .assertIsDisplayed()
+
+            // Open Gear Locker in grid mode and verify CRT focus transitions between ItemGridCards.
+            composeRule.onNodeWithTag("inventory_grid_folder_$outfitsFolderId").performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_grid_item_${jacketItem.id}").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNode(
+                hasTestTag("inventory_pipboy_focused_grid_card") and
+                    hasAnyAncestor(hasTestTag("inventory_grid_item_${jacketItem.id}")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            composeRule.onNode(
+                hasTestTag("inventory_pipboy_focused_grid_card") and
+                    hasAnyAncestor(hasTestTag("inventory_grid_item_${rifleObject.id}")),
+                useUnmergedTree = true,
+            ).assertDoesNotExist()
+
+            // Tapping another item transfers focus framing and clears it from the previous card.
+            composeRule.onNodeWithTag("inventory_grid_item_${rifleObject.id}").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNode(
+                hasTestTag("inventory_pipboy_focused_grid_card") and
+                    hasAnyAncestor(hasTestTag("inventory_grid_item_${rifleObject.id}")),
+                useUnmergedTree = true,
+            ).assertIsDisplayed()
+            composeRule.onNode(
+                hasTestTag("inventory_pipboy_focused_grid_card") and
+                    hasAnyAncestor(hasTestTag("inventory_grid_item_${jacketItem.id}")),
+                useUnmergedTree = true,
+            ).assertDoesNotExist()
+        } finally {
+            setSessionGridCapabilityProfile(host.session, originalProfile)
+        }
+    }
+
+    @Test
+    fun pipBoyFocusedFolderGridCardRendersCrtFocusTagAndClearsWhenUnfocused() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val suitcaseFolderId = UUID.fromString("00000000-0000-4000-8000-000000000195")
+        val suitcaseFolder = InventoryFolder(suitcaseFolderId, rootId, "My Suitcase", 100, 1)
+        val inv = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                suitcaseFolderId to suitcaseFolder,
+            ),
+            loaded = setOf(rootId, suitcaseFolderId),
+        )
+        var focused by mutableStateOf(true)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.PIP_BOY,
+            ) {
+                FolderGridCard(
+                    host = host,
+                    folder = suitcaseFolder,
+                    inv = inv,
+                    showLocation = false,
+                    isOpenSimGrid = true,
+                    isFocused = focused,
+                    onOpen = {},
+                    onOpenActions = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("inventory_suitcase_badge_$suitcaseFolderId", useUnmergedTree = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_focused_grid_card", useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        focused = false
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_focused_grid_card", useUnmergedTree = true)
+            .assertDoesNotExist()
     }
 }

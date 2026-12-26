@@ -10,6 +10,7 @@
 material {
     name : prim_lit_low,
     shadingModel : lit,
+    quality : low,
     blending : opaque,
     instanced : true,
     doubleSided : false,

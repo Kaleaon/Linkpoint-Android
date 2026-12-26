@@ -18,6 +18,7 @@ import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarAnimations
 import app.linkpoint.core.scene.CameraRig
+import app.linkpoint.core.scene.PhysicsLocomotionResolver
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.AoLocomotionState
@@ -678,6 +679,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 _teleportHistory.value = TeleportHistoryState()
                 synchronized(autoPilotLock) {
                     resetAutoPilotTrackingLocked()
+                    localLocomotionHysteresis.reset()
                     _autoPilot.value = AutoPilotState.Idle
                     controlFlags = 0L
                     transientRunActive = false
@@ -1470,10 +1472,10 @@ internal class ViewerSessionAutopilotMovementHandler(
         }
     }
 
-    private fun applyReconciledFlightStateLocked(flying: Boolean) {
+    private fun applyReconciledFlightStateLocked(flying: Boolean): Boolean {
         with(session) {
             val flagSet = (controlFlags and AgentControl.FLY) != 0L
-            if (_isFlying.value == flying && _locomotion.value.isFlying == flying && flagSet == flying) return
+            if (_isFlying.value == flying && _locomotion.value.isFlying == flying && flagSet == flying) return false
             if (!flying && _autoPilot.value !is AutoPilotState.Idle) {
                 autoPilotFlightSuppressed = true
             }
@@ -1499,6 +1501,7 @@ internal class ViewerSessionAutopilotMovementHandler(
             // Publish isFlying last: observers awaiting it must already see the
             // matching locomotion snapshot.
             _isFlying.value = flying
+            return true
         }
     }
 
@@ -1527,67 +1530,140 @@ internal class ViewerSessionAutopilotMovementHandler(
         }
     }
 
-    fun reconcileFlightState(simFlying: Boolean, onlyIfPendingExpired: Boolean) {
+    fun reconcileFlightState(
+        simFlying: Boolean,
+        onlyIfPendingExpired: Boolean,
+        bypassPendingGrace: Boolean = false,
+    ) {
         with(session) {
-            synchronized(autoPilotLock) {
+            val changed = synchronized(autoPilotLock) {
                 val now = monotonicClock()
                 val pending = pendingFlyState
                 if (pending != null) {
-                    if (onlyIfPendingExpired) {
+                    if (bypassPendingGrace) {
+                        pendingFlyState = null
+                        pendingFlyUntilMs = 0L
+                        applyReconciledFlightStateLocked(simFlying)
+                    } else if (onlyIfPendingExpired) {
                         if (now >= pendingFlyUntilMs) {
                             pendingFlyState = null
                             pendingFlyUntilMs = 0L
                             applyReconciledFlightStateLocked(simFlying)
+                        } else {
+                            false
                         }
                     } else if (simFlying == pending || now >= pendingFlyUntilMs) {
                         pendingFlyState = null
                         pendingFlyUntilMs = 0L
                         applyReconciledFlightStateLocked(simFlying)
+                    } else {
+                        false
                     }
                 } else if (!onlyIfPendingExpired) {
                     applyReconciledFlightStateLocked(simFlying)
+                } else {
+                    false
+                }
+            }
+            if (changed) {
+                lslBridge.onFlightStateChanged(
+                    isFlying = _isFlying.value,
+                    isSeated = _isSeated.value,
+                    rlvaCanFly = rlva.canFly(),
+                    altitudeMeters = _agentPosition.value?.z,
+                )
+            }
+        }
+    }
+
+    private fun reconcileFlightAndPostureOnAvatarUpdate(
+        selfId: UUID,
+        self: SimObject?,
+        worldPos: Vec3?,
+    ) {
+        with(session) {
+            val cachedAnimations = scene.avatarAppearance(selfId)?.animations.orEmpty()
+            val now = monotonicClock()
+            val resolution = synchronized(autoPilotLock) {
+                val pending = pendingFlyState
+                val pendingExpired = pending != null && now >= pendingFlyUntilMs
+                PhysicsLocomotionResolver.resolveLocalFlight(
+                    activeAnimations = cachedAnimations,
+                    collisionPlane = self?.collisionPlane,
+                    avatarWorldPos = worldPos,
+                    velocity = self?.velocity ?: Vec3.ZERO,
+                    acceleration = self?.acceleration ?: Vec3.ZERO,
+                    parentId = self?.parentId ?: 0L,
+                    parcelAllowsFly = _parcelAllowsFly.value,
+                    currentlyFlying = _isFlying.value,
+                    pendingFlyState = pending,
+                    pendingFlyExpired = pendingExpired,
+                    nowMs = now,
+                    hysteresis = localLocomotionHysteresis,
+                )
+            }
+            if (resolution != null) {
+                if (resolution.fromBuiltInAnimation) {
+                    // Built-in animations on followOwnAvatar only expire pending flight
+                    // (live animation updates are already reconciled in reconcileOwnAvatarAnimations).
+                    if (pendingFlyState != null) {
+                        reconcileFlightState(resolution.simFlying, onlyIfPendingExpired = true)
+                    }
+                } else {
+                    reconcileFlightState(
+                        simFlying = resolution.simFlying,
+                        onlyIfPendingExpired = false,
+                        bypassPendingGrace = resolution.bypassPendingGrace,
+                    )
+                }
+            }
+
+            // When built-in posture animations are absent (custom HUD AO), keep local posture
+            // reconciled with physics and control inputs during followOwnAvatar ticks.
+            if (self != null && AvatarAnimations.inferPostureState(cachedAnimations) == null) {
+                val customTypingAnimId = synchronized(outgoingTypingLock) { activeTypingAnimationId }
+                    ?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+                    ?: typingAnimationOverrideProvider?.invoke()?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+                val locoSnapshot = _locomotion.value
+                val posture = synchronized(autoPilotLock) {
+                    PhysicsLocomotionResolver.resolveLocalPosture(
+                        activeAnimations = cachedAnimations,
+                        customTypingAnimationId = customTypingAnimId,
+                        collisionPlane = self.collisionPlane,
+                        avatarWorldPos = worldPos,
+                        velocity = self.velocity,
+                        acceleration = self.acceleration,
+                        parentId = self.parentId,
+                        isFlying = _isFlying.value,
+                        isSeated = _isSeated.value,
+                        isGroundSitting = _isGroundSitting.value,
+                        forwardInput = locoSnapshot.forward,
+                        strafeInput = locoSnapshot.strafe,
+                        upInput = locoSnapshot.up,
+                        nowMs = now,
+                        hysteresis = localLocomotionHysteresis,
+                    )
+                }
+                if (posture != null) {
+                    applyReconciledPosture(
+                        posture = posture,
+                        nextSwimming = computeIsSwimming(
+                            agentZ = worldPos?.z ?: _agentPosition.value?.z,
+                            waterHeight = _region.value?.waterHeight,
+                            seated = _isSeated.value,
+                            groundSitting = _isGroundSitting.value,
+                        ),
+                    )
                 }
             }
         }
     }
 
-    private fun reconcileExpiredPendingFlight(selfId: UUID) {
+    private fun applyReconciledPosture(
+        posture: AvatarAnimations.InferredPostureState,
+        nextSwimming: Boolean,
+    ) {
         with(session) {
-            if (pendingFlyState == null) return
-            val cachedAnimations = scene.avatarAppearance(selfId)?.animations ?: return
-            val simFlying = AvatarAnimations.inferFlightState(cachedAnimations) ?: return
-            reconcileFlightState(simFlying, onlyIfPendingExpired = true)
-        }
-    }
-
-    fun reconcileOwnAvatarAnimations(animations: List<UUID>) {
-        with(session) {
-            val simFlying = AvatarAnimations.inferFlightState(animations)
-            if (simFlying != null) {
-                reconcileFlightState(simFlying, onlyIfPendingExpired = false)
-            }
-
-            val nextSwimming = computeIsSwimming(
-                agentZ = _agentPosition.value?.z,
-                waterHeight = _region.value?.waterHeight,
-                seated = _isSeated.value,
-                groundSitting = _isGroundSitting.value,
-            )
-            val customTypingAnimId = synchronized(outgoingTypingLock) { activeTypingAnimationId }
-                ?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
-                ?: typingAnimationOverrideProvider?.invoke()?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
-            val posture = AvatarAnimations.inferPostureState(
-                activeAnimations = animations,
-                customTypingAnimationId = customTypingAnimId,
-            )
-            if (posture == null) {
-                _locomotion.update { cur ->
-                    val effectiveSwimming = nextSwimming && !cur.isSeated && !cur.isGroundSitting &&
-                        !_isSeated.value && !_isGroundSitting.value
-                    if (cur.isSwimming == effectiveSwimming) cur else cur.copy(isSwimming = effectiveSwimming)
-                }
-                return
-            }
             val suppressPosture = _isFlying.value || _isSeated.value || _isGroundSitting.value
             val nextFalling = !suppressPosture && posture.isFalling
             val nextPreJumping = !suppressPosture && posture.isPreJumping
@@ -1628,6 +1704,78 @@ internal class ViewerSessionAutopilotMovementHandler(
                     )
                 }
             }
+        }
+    }
+
+    fun reconcileOwnAvatarAnimations(animations: List<UUID>) {
+        with(session) {
+            val self = agentIdBacking?.let { scene.findByFullId(it) }
+            val worldPos = self?.let { scene.worldTransform(it)?.first }
+            val now = monotonicClock()
+            val flightResolution = synchronized(autoPilotLock) {
+                val pending = pendingFlyState
+                val pendingExpired = pending != null && now >= pendingFlyUntilMs
+                PhysicsLocomotionResolver.resolveLocalFlight(
+                    activeAnimations = animations,
+                    collisionPlane = self?.collisionPlane,
+                    avatarWorldPos = worldPos,
+                    velocity = self?.velocity ?: Vec3.ZERO,
+                    acceleration = self?.acceleration ?: Vec3.ZERO,
+                    parentId = self?.parentId ?: 0L,
+                    parcelAllowsFly = _parcelAllowsFly.value,
+                    currentlyFlying = _isFlying.value,
+                    pendingFlyState = pending,
+                    pendingFlyExpired = pendingExpired,
+                    nowMs = now,
+                    hysteresis = localLocomotionHysteresis,
+                )
+            }
+            if (flightResolution != null) {
+                reconcileFlightState(
+                    simFlying = flightResolution.simFlying,
+                    onlyIfPendingExpired = false,
+                    bypassPendingGrace = flightResolution.bypassPendingGrace,
+                )
+            }
+
+            val nextSwimming = computeIsSwimming(
+                agentZ = worldPos?.z ?: _agentPosition.value?.z,
+                waterHeight = _region.value?.waterHeight,
+                seated = _isSeated.value,
+                groundSitting = _isGroundSitting.value,
+            )
+            val customTypingAnimId = synchronized(outgoingTypingLock) { activeTypingAnimationId }
+                ?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+                ?: typingAnimationOverrideProvider?.invoke()?.takeIf { it != AvatarAnimations.TYPE_ANIM_ID }
+            val locoSnapshot = _locomotion.value
+            val posture = synchronized(autoPilotLock) {
+                PhysicsLocomotionResolver.resolveLocalPosture(
+                    activeAnimations = animations,
+                    customTypingAnimationId = customTypingAnimId,
+                    collisionPlane = self?.collisionPlane,
+                    avatarWorldPos = worldPos,
+                    velocity = self?.velocity ?: Vec3.ZERO,
+                    acceleration = self?.acceleration ?: Vec3.ZERO,
+                    parentId = self?.parentId ?: 0L,
+                    isFlying = _isFlying.value,
+                    isSeated = _isSeated.value,
+                    isGroundSitting = _isGroundSitting.value,
+                    forwardInput = locoSnapshot.forward,
+                    strafeInput = locoSnapshot.strafe,
+                    upInput = locoSnapshot.up,
+                    nowMs = now,
+                    hysteresis = localLocomotionHysteresis,
+                )
+            }
+            if (posture == null) {
+                _locomotion.update { cur ->
+                    val effectiveSwimming = nextSwimming && !cur.isSeated && !cur.isGroundSitting &&
+                        !_isSeated.value && !_isGroundSitting.value
+                    if (cur.isSwimming == effectiveSwimming) cur else cur.copy(isSwimming = effectiveSwimming)
+                }
+                return
+            }
+            applyReconciledPosture(posture = posture, nextSwimming = nextSwimming)
         }
     }
 
@@ -2117,17 +2265,17 @@ internal class ViewerSessionAutopilotMovementHandler(
                     beginGroundSitLatch(queuedForArrival = true)
                 }
             }
+            val worldPos = me?.let { scene.worldTransform(it)?.first }
             if (_isSeated.value) {
                 if (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying) {
                     clearFlightState(clearPending = true)
                 }
             } else {
-                reconcileExpiredPendingFlight(selfId)
+                reconcileFlightAndPostureOnAvatarUpdate(selfId = selfId, self = me, worldPos = worldPos)
             }
             val seated = _isSeated.value
             val groundSitting = _isGroundSitting.value
             val clearPosture = seated || groundSitting
-            val worldPos = me?.let { scene.worldTransform(it)?.first }
             if (worldPos != null) {
                 val p = _agentPosition.value
                 val x = worldPos.x
