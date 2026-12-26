@@ -455,6 +455,9 @@ jobs:
         with:
           include-ndk: false
 
+      - name: Set up Filament matc
+        uses: ./.github/actions/setup-filament-matc
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
@@ -508,6 +511,7 @@ jobs:
             :viewer-data:compileDebugKotlin \
             :media-audio:compileDebugKotlin \
             :viewer-host:compileDebugKotlin \
+            :app:compileFilamentMaterials \
             :app:compileDebugKotlin \
             :app:compileDebugUnitTestKotlin \
             :app:mergeDexBenchmark \
@@ -639,6 +643,7 @@ jobs:
           include-ndk: false
 
       - name: Set up Filament matc
+        if: needs.detect-changes.outputs.filament_matc == 'true'
         uses: ./.github/actions/setup-filament-matc
 
       - name: Set up Gradle
@@ -1390,7 +1395,6 @@ jobs:
             :app:checkReleaseAarMetadata \
             :app:assembleRelease \
             -x lintVitalRelease \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --continue \
@@ -1570,7 +1574,6 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:pixel6Api34AtdDebugAndroidTest \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
@@ -1807,7 +1810,6 @@ jobs:
             :macrobenchmark:checkBenchmarkAarMetadata \
             :macrobenchmark:assembleBenchmark \
             -Plinkpoint.benchmarkAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --build-cache \
@@ -1840,7 +1842,6 @@ jobs:
           ./gradlew "${GRADLE_ARGS[@]}" \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             -Plinkpoint.benchmarkAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect \
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR \
             -Pandroid.testInstrumentationRunnerArguments.notClass=app.linkpoint.macrobenchmark.BaselineProfileGenerator \
@@ -2262,7 +2263,6 @@ jobs:
             --init-script "${GITHUB_WORKSPACE}/tools/ci/gradle-cache-retention.init.gradle.kts" \
             :app:assembleDebug \
             -Plinkpoint.debugAbis=x86_64 \
-            "-Plinkpoint.ccachePath=$(command -v ccache)" \
             --dependency-verification=strict \
             --build-cache \
             --no-daemon \

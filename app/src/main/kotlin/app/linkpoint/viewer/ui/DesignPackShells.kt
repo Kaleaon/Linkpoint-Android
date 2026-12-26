@@ -1284,6 +1284,15 @@ internal fun StargateCommandShell(
                     letterSpacing = 2.sp,
                     color = stargateColors.labelColor,
                 )
+                if (compactPolicy.mergeHeaderIntoRail) {
+                    StargateChevronStrip(
+                        activeSector = activeSector,
+                        destinationLabel = destinationLabel,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(STARGATE_RAIL_CHEVRON_STRIP_HEIGHT),
+                    )
+                }
                 ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider)
                 val activeTabColors = cs.opaqueContainerColors(ContainerTone.PRIMARY)
                 val railTabChromeColors = resolveStargateTabChromeColors(

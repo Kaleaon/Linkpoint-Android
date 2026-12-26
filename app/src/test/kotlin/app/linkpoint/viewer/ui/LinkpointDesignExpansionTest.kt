@@ -106,8 +106,13 @@ class LinkpointDesignExpansionTest {
 
     @Test
     fun radarLoginMoreAndWorldHudAdaptToAllFourNewDesignPacks() {
-        val radar = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt") +
-            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/RadarFilterSortLogic.kt")
+        val radar = listOf(
+            "PeopleScreens.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+            "RadarFilterSortLogic.kt",
+        ).joinToString("\n") { readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/$it") }
         // Radar styling is resolved to perimeter/crosshair/ring style tokens in
         // LookResolver (NavChrome.PIP_BOY -> PIP_BOY_SCOPE / PIP_BOY_DELEGATED /
         // PIP_BOY, STARGATE_COMMAND -> STARGATE_CHEVRONS / STARGATE_RETICLE,
@@ -130,7 +135,10 @@ class LinkpointDesignExpansionTest {
         )
         assertTrue("RadarScreen must style M3_EXPRESSIVE scope", radar.contains("RadarPerimeterStyle.M3_SUBTLE_FILL"))
 
-        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginCardShell.kt")
         assertTrue("LoginScreen must adapt header for PIP_BOY", login.contains("login_header_pipboy"))
         assertTrue("LoginScreen must adapt header for STARGATE_COMMAND", login.contains("login_header_stargate"))
         assertTrue("LoginScreen must adapt header for LIQUID_GLASS", login.contains("login_header_liquid_glass"))
@@ -284,7 +292,8 @@ class LinkpointDesignExpansionTest {
         assertTrue("AccessibleControls must delegate to SkinRadioIndicator", accessible.contains("SkinRadioIndicator("))
         assertTrue("AccessibleControls must delegate to SkinSlider", accessible.contains("SkinSlider("))
 
-        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt")
+        val login = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
+            "\n" + readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt")
         assertTrue("LoginScreen must adapt header for WINAMP_CLASSIC", login.contains("login_header_winamp"))
         assertTrue("LoginScreen must adapt header for WIN95_CLASSIC", login.contains("login_header_win95"))
         assertTrue("LoginScreen must adapt header for FRUTIGER_AERO", login.contains("login_header_frutiger_aero"))

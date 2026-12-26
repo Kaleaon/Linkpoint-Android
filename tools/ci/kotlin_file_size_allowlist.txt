@@ -29,7 +29,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt 2419
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt 2492
 app/src/main/kotlin/app/linkpoint/viewer/ui/LindenPaymentModal.kt 2152
 app/src/main/kotlin/app/linkpoint/viewer/ui/LocalizedCoreMessages.kt 2132
-app/src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt 4902
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt 4403
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt 4428
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt 2948
@@ -39,7 +38,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/NotificationCenterUi.kt 2957
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineBuildStudioScreen.kt 3185
 app/src/main/kotlin/app/linkpoint/viewer/ui/OutfitsAppearanceScreen.kt 2594
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt 4265
-app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt 5573
 app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt 2212
 app/src/main/kotlin/app/linkpoint/viewer/ui/PipBoyInventoryTerminal.kt 3281
 app/src/main/kotlin/app/linkpoint/viewer/ui/PlacesDrawer.kt 3076
@@ -111,9 +109,7 @@ world/src/main/kotlin/app/linkpoint/viewer/world/SnapshotCapture.kt 2880
 world/src/main/kotlin/app/linkpoint/viewer/world/Terrain.kt 3885
 world/src/main/kotlin/app/linkpoint/viewer/world/ViewportVideoRecorder.kt 4084
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderOptimization.kt 2494
-world/src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt 4260
 world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererFrameLoopDelegate.kt 2493
-world/src/main/kotlin/app/linkpoint/viewer/world/WorldRendererSceneSyncDelegate.kt 4277
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesDrawList.kt 2733
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt 5895
 world/src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPostBloomPass.kt 2561

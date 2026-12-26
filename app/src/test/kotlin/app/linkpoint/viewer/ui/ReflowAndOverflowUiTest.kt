@@ -110,7 +110,13 @@ class ReflowAndOverflowUiTest {
 
     @Test
     fun peopleScreensEliminateHorizontalScrollActionTraps() {
-        val src = uiFile("PeopleScreens.kt")
+        val src = listOf(
+            "PeopleScreens.kt",
+            "PeopleFriendsTab.kt",
+            "PeopleRadarTab.kt",
+            "PeopleRadarPlotCanvas.kt",
+            "PeopleRadarListSections.kt",
+        ).joinToString("\n") { uiFile(it) }
         assertEquals(
             "PeopleScreens.kt must not use raw horizontalScroll (segmented strip migrated " +
                 "to a focus-safe primitive); friend/radar action strips use ThemedFlowActionRow",

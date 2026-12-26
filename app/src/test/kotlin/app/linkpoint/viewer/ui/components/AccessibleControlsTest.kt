@@ -1196,6 +1196,10 @@ class AccessibleControlsTest {
         val migratedScreens =
             listOf(
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginHeaderAndBanners.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginCardShell.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginTopBar.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginFailedErrorCard.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt",
@@ -1742,7 +1746,8 @@ class AccessibleControlsTest {
         // (GridSearchScreen's category tabs now live in Root.kt's unified shell bar.)
         val groupFiles =
             listOf(
-                "src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt",
+                "src/main/kotlin/app/linkpoint/viewer/ui/LoginAuthAndLayoutHelpers.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/InventoryShoppingToolsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/PresenceAndLogsUi.kt",
                 "src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadDialog.kt",
@@ -2105,7 +2110,7 @@ class AccessibleControlsTest {
 
     @Test
     fun formAndDialogPanelsEnforce48DpMinimumButtonTargets() {
-        val loginSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt").readText()
+        val loginSource = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginFormSections.kt").readText()
         assertTrue(
             "LoginScreen custom grid delete IconButton should be 48dp",
             loginSource.contains("""Modifier.size(48.dp).testTag("login_delete_grid_${'$'}{g.key}")"""),
@@ -3162,7 +3167,7 @@ class AccessibleControlsTest {
             texturePreview.contains(".linkpointDpadCapture("),
         )
 
-        val people = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleScreens.kt").readText()
+        val people = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarPlotCanvas.kt").readText()
         assertTrue(
             "radar_canvas must use linkpointFocusable",
             people.contains(".linkpointFocusable(shape = radarShape)"),

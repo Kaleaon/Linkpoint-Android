@@ -1148,7 +1148,6 @@ fun ThemedHudChip(
                 )
             },
             modifier = modifier
-                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
                 .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .themedInteractiveState(
                     interactionSource = interactionSource,
