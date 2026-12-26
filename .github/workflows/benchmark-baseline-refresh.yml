@@ -127,6 +127,20 @@ jobs:
           fi
           exit "$GRADLE_RC"
 
+      # Preserve the successful initial measurement before spread reruns can time out.
+      # This is diagnostic raw data, not a validated or promotable baseline.
+      - name: Upload first-pass benchmark diagnostics
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-first-pass-diagnostics-${{ github.run_attempt }}
+          path: |
+            core/build/reports/benchmarks/**/*.json
+            world/build/reports/benchmarks/**/*.json
+            viewer-data/build/reports/benchmarks/**/*.json
+            media-audio/build/reports/benchmarks/**/*.json
+            app/build/reports/benchmarks/**/*.json
+          if-no-files-found: warn
+
       - name: Generate candidate benchmark baseline JSON
         env:
           SOFT_THRESHOLD_PCT: ${{ inputs.soft_threshold_pct || '35' }}
