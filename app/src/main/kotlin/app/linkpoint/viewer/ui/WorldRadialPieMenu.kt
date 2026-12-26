@@ -50,7 +50,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.key.Key
@@ -133,7 +132,6 @@ import app.linkpoint.viewer.ui.components.resolveMacAquaPorcelainEnvelope
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.shouldDismissOverlayOnKeyEvent
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
-import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import java.util.UUID
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -1152,16 +1150,7 @@ internal fun WorldRadialPieMenuContent(
         val isAquaPorcelain = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
         val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
         val cyberpunkColors = remember(isCyberpunk, cs, lp, look, highContrast) {
-            if (isCyberpunk) {
-                resolveCyberpunkRadialColors(
-                    colorScheme = cs,
-                    extra = lp,
-                    look = look,
-                    highContrast = highContrast,
-                )
-            } else {
-                null
-            }
+            if (isCyberpunk) resolveCyberpunkRadialColors(cs, lp, look, highContrast) else null
         }
         val aquaPorcelainHighlight = if (lp.isLight) cs.surfaceContainerLowest else lp.specularHighlight
         val pipBoyTokens = remember(isPipBoy, cs, lp) {
@@ -1428,24 +1417,7 @@ internal fun WorldRadialPieMenuContent(
                 }
 
                 if (isCyberpunk && cyberpunkColors != null) {
-                    drawCyberpunkOctagonWireframe(
-                        center = ringCenter,
-                        radius = outerRadiusPx,
-                        strokeColor = cyberpunkColors.perimeterStroke,
-                        haloColor = cyberpunkColors.haloColor,
-                        strokeWidthPx = sliceStrokeWidthPx * 1.6f,
-                        haloPadPx = sliceStrokeWidthPx * 2.0f,
-                        cap = StrokeCap.Square,
-                    )
-                    drawCyberpunkOctagonWireframe(
-                        center = ringCenter,
-                        radius = innerRadiusPx,
-                        strokeColor = cyberpunkColors.inactiveStroke,
-                        haloColor = cyberpunkColors.haloColor,
-                        strokeWidthPx = sliceStrokeWidthPx * 1.2f,
-                        haloPadPx = sliceStrokeWidthPx * 1.4f,
-                        cap = StrokeCap.Square,
-                    )
+                    drawCyberpunkRadialPiePerimeters(ringCenter, innerRadiusPx, outerRadiusPx, sliceStrokeWidthPx, cyberpunkColors)
                 }
 
                 if (isPipBoy && pipBoyTokens != null) {
@@ -1857,37 +1829,6 @@ internal fun WorldRadialPieMenuContent(
     }
 }
 
-/**
- * Resolves the border stroke for radial pie menu buttons (`ThemedClickableSurface`).
- * Returns `null` under retro bevel packs (`WIN95_CLASSIC`, `WINAMP_CLASSIC`) so
- * `LookResolver` sharp-bevel border suppression and 3D bevel rendering stay active,
- * and under [CardStyle.TONAL] packs so tonal elevation separates surfaces without strokes.
- */
-internal fun resolveRadialPieButtonBorder(
-    look: ResolvedLook,
-    fallbackColor: Color,
-): androidx.compose.foundation.BorderStroke? = if (look.usesRetroBevelChrome() || look.look.card == CardStyle.TONAL) {
-    null
-} else {
-    look.borderStroke(color = fallbackColor, width = 1.dp)
-}
-
-/**
- * Resolved slice fills, borders, and calibrated text colors for [WorldRadialPieMenuContent].
- */
-internal data class RadialPieSliceColors(
-    val activeFill: Color,
-    val activeStroke: Color,
-    val activeText: Color,
-    val inactiveFill: Color,
-    val inactiveStroke: Color,
-    val inactiveText: Color,
-    val disabledFill: Color,
-    val disabledStroke: Color,
-    val disabledText: Color,
-    val activeHighlight: Color = Color.Unspecified,
-)
-
 internal const val RADIAL_PIE_FROSTED_BACKDROP_ALPHA: Float = 0.74f
 internal const val RADIAL_PIE_FROSTED_BACKDROP_REFRACTION: Float = 0.85f
 
@@ -1995,69 +1936,10 @@ internal fun resolveRadialPieSliceColors(
         )
     }
     if (isPipBoyRadialPieLook(look)) {
-        val pipBoyTokens = resolvePipBoyRuntimeContrastTokens(
-            colorScheme = colorScheme,
-            isLight = extra.isLight,
-            trackOutline = extra.trackFill,
-        )
-        val inactiveFill = colorScheme.hudOverlaySurface(look)
-        val activeFill = colorScheme.primaryContainer
-        val sliceBackdrops = listOf(
-            inactiveFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(inactiveFill, ColorContrast.BLACK),
-            ColorContrast.compositeOver(inactiveFill, ColorContrast.WHITE),
-            activeFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(activeFill, ColorContrast.BLACK),
-            ColorContrast.compositeOver(activeFill, ColorContrast.WHITE),
-        )
-        val activeStroke = ColorContrast.ensureMinContrastAgainstAll(
-            fg = pipBoyTokens.outgoingLiveRowBorder,
-            backgrounds = sliceBackdrops,
-            minRatio = chromeFloor,
-        )
-        val inactiveStroke = ColorContrast.ensureMinContrastAgainstAll(
-            fg = pipBoyTokens.inactiveBorder,
-            backgrounds = sliceBackdrops,
-            minRatio = chromeFloor,
-        )
-        return RadialPieSliceColors(
-            activeFill = activeFill,
-            activeStroke = activeStroke,
-            activeText = ColorContrast.ensureMinContrastAgainstAll(
-                fg = colorScheme.onPrimaryContainer,
-                backgrounds = sliceBackdrops.subList(3, 6),
-                minRatio = textFloor,
-            ),
-            inactiveFill = inactiveFill,
-            inactiveStroke = inactiveStroke,
-            inactiveText = ColorContrast.ensureMinContrastAgainstAll(
-                fg = colorScheme.onSurface,
-                backgrounds = sliceBackdrops.subList(0, 3),
-                minRatio = textFloor,
-            ),
-            disabledFill = stateTokens.hudDisabledContainerColor,
-            disabledStroke = stateTokens.hudDisabledBorderColor,
-            disabledText = stateTokens.hudDisabledContentColor,
-        )
+        return resolvePipBoyRadialPieSliceColors(colorScheme, extra, look, textFloor, chromeFloor, stateTokens)
     }
     if (look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON) {
-        val cyberpunk = resolveCyberpunkRadialColors(
-            colorScheme = colorScheme,
-            extra = extra,
-            look = look,
-            highContrast = effectiveHighContrast,
-        )
-        return RadialPieSliceColors(
-            activeFill = cyberpunk.activeFill,
-            activeStroke = cyberpunk.activeStroke,
-            activeText = cyberpunk.activeText,
-            inactiveFill = cyberpunk.inactiveFill,
-            inactiveStroke = cyberpunk.inactiveStroke,
-            inactiveText = cyberpunk.inactiveText,
-            disabledFill = stateTokens.hudDisabledContainerColor,
-            disabledStroke = stateTokens.hudDisabledBorderColor,
-            disabledText = stateTokens.hudDisabledContentColor,
-        )
+        return resolveCyberpunkRadialPieSliceColors(colorScheme, extra, look, effectiveHighContrast, stateTokens)
     }
     if (surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
         val porcelainHighlight = if (extra.isLight) colorScheme.surfaceContainerLowest else extra.specularHighlight

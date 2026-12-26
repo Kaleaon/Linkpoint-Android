@@ -264,6 +264,37 @@ internal fun DrawScope.drawCyberpunkFacetedRadialSegment(
 }
 
 /**
+ * Draws the outer and inner dual-halo octagonal wireframe perimeters for the Cyberpunk radial pie
+ * menu.
+ */
+internal fun DrawScope.drawCyberpunkRadialPiePerimeters(
+    center: Offset,
+    innerRadius: Float,
+    outerRadius: Float,
+    sliceStrokeWidthPx: Float,
+    colors: CyberpunkRadialColors,
+) {
+    drawCyberpunkOctagonWireframe(
+        center = center,
+        radius = outerRadius,
+        strokeColor = colors.perimeterStroke,
+        haloColor = colors.haloColor,
+        strokeWidthPx = sliceStrokeWidthPx * 1.6f,
+        haloPadPx = sliceStrokeWidthPx * 2.0f,
+        cap = StrokeCap.Square,
+    )
+    drawCyberpunkOctagonWireframe(
+        center = center,
+        radius = innerRadius,
+        strokeColor = colors.inactiveStroke,
+        haloColor = colors.haloColor,
+        strokeWidthPx = sliceStrokeWidthPx * 1.2f,
+        haloPadPx = sliceStrokeWidthPx * 1.4f,
+        cap = StrokeCap.Square,
+    )
+}
+
+/**
  * Resolves contrast-clamped Cyberpunk wireframe colors for radial HUD controls against
  * `hudOverlaySurface`, `primaryContainer`, and composited black and white 3D viewport backdrops.
  *
