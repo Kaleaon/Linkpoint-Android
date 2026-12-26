@@ -6,7 +6,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +45,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.VideoPolicyBlockReason
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -907,7 +907,7 @@ class WorldCameraPassthroughOverlayRobolectricTest {
                     onCaptureStatusChange = { captureStatus = it },
                     onHaptic = {},
                 )
-                val videoState by videoStateFlow.collectAsState()
+                val videoState by videoStateFlow.collectAsStateWithLifecycle()
                 WorldCameraPassthroughOverlay(
                     state = anchoredState,
                     notice = null,
