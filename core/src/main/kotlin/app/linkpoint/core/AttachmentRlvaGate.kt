@@ -174,7 +174,13 @@ internal class AttachmentRlvaGate(
             currentPt ?: 0
         }
         val isWorn = isInventoryItemCurrentlyWorn(itemAliases)
-        val movesFromCurrentPoint = currentPt == null || resolvedPt != currentPt
+        // Additive attach at the default point (basePt == 0, e.g. the 1-arg
+        // attachInventoryItemResult(item) 0x80 form) neither detaches nor displaces the
+        // worn item, so removal locks (@remattach/@remoutfit) must not block it. An
+        // explicit destination point or a replace (add == false) still moves/displaces
+        // and keeps the detach check below.
+        val movesFromCurrentPoint =
+            !(add && basePt == 0) && (currentPt == null || resolvedPt != currentPt)
         if (isWorn && movesFromCurrentPoint) {
             val detachDecision = canDetachInventoryItem(
                 itemId = itemId,
@@ -231,7 +237,9 @@ internal class AttachmentRlvaGate(
             currentPt ?: 0
         }
         val isWornBySelf = isSceneObjectWornBySelf(obj, root, objectIds)
-        val movesFromCurrentPoint = currentPt == null || resolvedPt != currentPt
+        // Same additive default-point rule as canAttachInventoryItem: no detach check.
+        val movesFromCurrentPoint =
+            !(add && basePt == 0) && (currentPt == null || resolvedPt != currentPt)
         if (isWornBySelf && movesFromCurrentPoint) {
             val detachDecision = canDetachSceneObject(
                 localId = root?.localId ?: localId,

@@ -546,6 +546,24 @@ internal class ViewerSessionShapeAppearanceHandler(
                         val baseRec = snapshot.attachmentsByItemId[itemId]
                         val isMovedBaseline = baseRec != null && TryOnOutfitSandbox.isMovedAttachmentPoint(baseRec, curRec)
                         if (baseRec != null && !isMovedBaseline) continue
+                        // Detach gate first: when detaching from the current point is
+                        // RLVa-blocked, the blocked slot is the current point, not the
+                        // baseline point the attach gate would attribute it to.
+                        val sanitizedCurPt = TryOnOutfitSandbox.sanitizeAttachmentPointId(curRec.pointId)
+                        val pointName = WornAttachmentTracker.canonicalNameForPointId(sanitizedCurPt).orEmpty()
+                        val gate = attachmentRlvaGate.canDetachInventoryItem(
+                            itemId = itemId,
+                            targetId = itemId,
+                            rawPointName = pointName,
+                        )
+                        if (gate is AttachmentRlvaGate.Decision.Blocked) {
+                            blockedSlots += TryOnBlockedSlot(
+                                slotLabel = curRec.pointLabel,
+                                reason = gate.reason,
+                                pointId = sanitizedCurPt,
+                            )
+                            continue
+                        }
                         val movedRestoreCandidate = if (isMovedBaseline) {
                             val invItem = inv.findItem(itemId)
                                 ?.let { inv.resolveItem(it) }
@@ -575,21 +593,6 @@ internal class ViewerSessionShapeAppearanceHandler(
                             invItem to sanitizedBasePt
                         } else {
                             null
-                        }
-                        val sanitizedCurPt = TryOnOutfitSandbox.sanitizeAttachmentPointId(curRec.pointId)
-                        val pointName = WornAttachmentTracker.canonicalNameForPointId(sanitizedCurPt).orEmpty()
-                        val gate = attachmentRlvaGate.canDetachInventoryItem(
-                            itemId = itemId,
-                            targetId = itemId,
-                            rawPointName = pointName,
-                        )
-                        if (gate is AttachmentRlvaGate.Decision.Blocked) {
-                            blockedSlots += TryOnBlockedSlot(
-                                slotLabel = curRec.pointLabel,
-                                reason = gate.reason,
-                                pointId = sanitizedCurPt,
-                            )
-                            continue
                         }
                         val detachResult = detachInventoryItemInternal(
                             itemId = itemId,
