@@ -2444,6 +2444,7 @@ fun MasterAudioMuteButton(
                         )
                     },
                 )
+                // ui-audio-primitive: AccessibleSwitchRow wraps toggleable with UI audio
                 .toggleable(
                     value = muted,
                     interactionSource = interactionSource,
@@ -2515,6 +2516,7 @@ fun ThemedSwitchRow(
                     shape = rowShape,
                     stateTokens = stateTokens,
                 )
+                // ui-audio-primitive: AccessibleCheckboxRow wraps toggleable with UI audio
                 .toggleable(
                     value = checked,
                     interactionSource = interactionSource,
@@ -2600,6 +2602,7 @@ fun ThemedCheckboxRow(
                     shape = rowShape,
                     stateTokens = stateTokens,
                 )
+                // ui-audio-primitive: AccessibleSwitchControl wraps toggleable with UI audio
                 .toggleable(
                     value = checked,
                     interactionSource = interactionSource,
@@ -2678,6 +2681,7 @@ fun ThemedRadioRow(
                     shape = rowShape,
                     stateTokens = stateTokens,
                 )
+                // ui-audio-primitive: AccessibleRadioRow wraps selectable with UI audio
                 .selectable(
                     selected = selected,
                     interactionSource = interactionSource,
@@ -3165,6 +3169,7 @@ fun ThemedSlider(
     SideEffect {
         hapticTracker.sync(value, valueRange, steps)
     }
+    // ui-audio-primitive: AccessibleSlider wraps SkinSlider with detent UI audio
     SkinSlider(
         value = value,
         onValueChange = { next ->
@@ -3302,13 +3307,13 @@ fun ThemedLabeledSlider(
                                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                                 )
                                 .then(pillTagModifier)
+                                // ui-audio-primitive: AccessibleHoldButton wraps combinedClickable with UI audio
                                 .combinedClickable(
                                     enabled = enabled,
                                     role = Role.Button,
                                     onClick = {
                                         if (allowDirectInput) {
                                             performHaptic(HapticEffect.CHIP_TAP)
-                                            performUiAudio(UiInteractionSound.BUTTON_TAP)
                                             showNumericDialog = true
                                         }
                                     },
@@ -3668,6 +3673,7 @@ private fun SteppedSkinSlider(
                         onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
                     },
                     enabled = canDecrease,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(
                             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -3683,6 +3689,7 @@ private fun SteppedSkinSlider(
                     )
                 }
             }
+            // ui-audio-primitive: AccessibleLabeledSlider wraps SkinSlider with detent UI audio
             SkinSlider(
                 value = value,
                 onValueChange = handleSliderValueChange,
@@ -3712,6 +3719,7 @@ private fun SteppedSkinSlider(
                         onApplyDiscreteValue(next, HapticEffect.SLIDER_STEP)
                     },
                     enabled = canIncrease,
+                    playInteractionSound = false,
                     modifier = Modifier
                         .defaultMinSize(
                             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -3729,6 +3737,7 @@ private fun SteppedSkinSlider(
             }
         }
     } else {
+        // ui-audio-primitive: AccessibleCompactSlider wraps SkinSlider with detent UI audio
         SkinSlider(
             value = value,
             onValueChange = handleSliderValueChange,
@@ -3837,6 +3846,7 @@ private fun SliderNumericValueChip(
                         minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                         minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     )
+                    // ui-audio-primitive: AccessibleActionTile wraps combinedClickable with UI audio
                     .combinedClickable(
                         interactionSource = chipInteractionSource,
                         indication = LocalIndication.current,
@@ -3990,6 +4000,7 @@ private fun SliderNumericEntryDialog(
                         }
                     }
                 },
+                playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                     .then(confirmTagModifier),
