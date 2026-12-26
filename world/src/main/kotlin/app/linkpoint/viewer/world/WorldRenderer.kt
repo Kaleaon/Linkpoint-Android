@@ -2721,7 +2721,9 @@ class WorldRenderer(
 
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
             if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
-            if (width <= 0 || height <= 0) {
+            // A positive resize can follow a failed native creation or deferred hot-unplug.
+            // It must not resurrect readiness when this target has no active/queued SwapChain.
+            if (!swapChainCoordinator.canAcceptExternalViewport(holder.surface?.isValid == true, width, height)) {
                 externalViewportWidth = 0
                 externalViewportHeight = 0
                 onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
