@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.Vec3
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -172,9 +173,7 @@ class ParcelBudgetInspectorTest {
                 assertEquals(70, (cachedResult as CapabilityResourceResult.Available).data.size)
                 assertEquals(callsBefore, requestedUrls.count { it == costCapUrl })
             } finally {
-                session.logout()
-                sc.cancel()
-                dispatcher.close()
+                closeTestResources(sc, dispatcher) { session.logout() }
             }
         }
     }
@@ -194,15 +193,14 @@ class ParcelBudgetInspectorTest {
             val session = createTestViewerSession(fakeHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(loginResult(sim, seedCap = seedCapUrl))
+                val _ = session.capabilitiesSettled.awaitState(what = "seed capability response settled") { it }
                 val res = session.requestObjectCostsBatch(listOf(UUID.randomUUID()))
                 assertTrue(
                     "Expected CapabilityUnavailable when GetObjectCost is absent",
                     res is CapabilityResourceResult.CapabilityUnavailable,
                 )
             } finally {
-                session.logout()
-                sc.cancel()
-                dispatcher.close()
+                closeTestResources(sc, dispatcher) { session.logout() }
             }
         }
 
@@ -257,12 +255,50 @@ class ParcelBudgetInspectorTest {
                 }
                 assertTrue("Batch scan must propagate CancellationException", cancelled)
                 assertTrue("Cancelled batch must stop issuing remaining chunks", requestCount.get() < 6)
+                assertEquals("Exactly the blocked first chunk may have started", 1, requestCount.get())
             } finally {
-                allowChunkFinish.cancel()
-                session.logout()
-                sc.cancel()
+                closeTestResources(sc, dispatcher) {
+                    allowChunkFinish.cancel()
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    private suspend fun closeTestResources(
+        scope: CoroutineScope,
+        dispatcher: ExecutorCoroutineDispatcher,
+        logout: suspend () -> Unit,
+    ) {
+        try {
+            logout()
+        } finally {
+            try {
+                scope.cancel()
+            } finally {
                 dispatcher.close()
             }
+        }
+    }
+
+    @Test
+    fun cleanupClosesOwnedScopeAndExecutorEvenWhenLogoutThrows() = runBlocking {
+        val executor = Executors.newSingleThreadExecutor()
+        val dispatcher = executor.asCoroutineDispatcher()
+        val job = SupervisorJob()
+        val scope = CoroutineScope(job + dispatcher)
+        val logoutFailure = IllegalStateException("fixture logout failed")
+        try {
+            val thrown = runCatching {
+                closeTestResources(scope, dispatcher) { throw logoutFailure }
+            }.exceptionOrNull()
+            assertEquals(logoutFailure, thrown)
+            assertTrue("Scope must be cancelled after a failed logout", job.isCancelled)
+            assertTrue("Executor must be closed after a failed logout", executor.isShutdown)
+        } finally {
+            // Keep the regression itself leak-free when run against broken cleanup.
+            scope.cancel()
+            dispatcher.close()
         }
     }
 
