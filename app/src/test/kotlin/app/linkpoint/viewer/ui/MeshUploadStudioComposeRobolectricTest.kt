@@ -60,6 +60,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
@@ -73,6 +74,9 @@ class MeshUploadStudioComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     private val sampleColladaBytes: ByteArray =
         """
@@ -224,15 +228,7 @@ class MeshUploadStudioComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("mesh_studio_summary_strip").assertIsDisplayed()
 
         // Capture screenshot of the LOD tab + pinned fee tray for visual verification
-        val captureResult = runCatching {
-            val bitmap = composeRule.onNodeWithTag("studio_capture_root").captureToImage().asAndroidBitmap()
-            FileOutputStream(File("/tmp/mesh_upload_studio_lod.png")).use { out ->
-                val _ = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-            }
-        }
-        captureResult.exceptionOrNull()?.let { err ->
-            System.err.println("Screenshot capture skipped: ${err::class.simpleName}: ${err.message}")
-        }
+        captureRootScreenshot("studio_capture_root", "mesh_upload_studio_lod.png")
 
         // Decrease Medium LOD triangle limit -> invalidates quote and re-encodes
         val _ = composeRule.onNodeWithTag("mesh_lod_dec_medium").performClick()
@@ -552,7 +548,7 @@ class MeshUploadStudioComposeRobolectricTest {
 
         val summaryNode = composeRule.onNodeWithTag("mesh_studio_summary_strip").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
         assertTrue("Summary strip overflows 320dp viewport", summaryNode.boundsInRoot.right <= rootBounds.right + 1f)
-        captureRootScreenshot("studio_reflow_root", "/tmp/mesh_upload_studio_lod_200pct.png")
+        captureRootScreenshot("studio_reflow_root", "mesh_upload_studio_lod_200pct.png")
 
         // Verify Physics tab reflow and unclipped telemetry
         val _ = composeRule.onNodeWithTag("mesh_studio_tab_physics").performScrollTo().performClick()
@@ -561,7 +557,7 @@ class MeshUploadStudioComposeRobolectricTest {
         val physTelemetry = composeRule.onNodeWithTag("mesh_physics_telemetry_row").performScrollTo().assertIsDisplayed().fetchSemanticsNode()
         assertTrue("Physics dropdown overflows 320dp viewport", physDropdown.boundsInRoot.right <= rootBounds.right + 1f)
         assertTrue("Physics telemetry overflows 320dp viewport", physTelemetry.boundsInRoot.right <= rootBounds.right + 1f)
-        captureRootScreenshot("studio_reflow_root", "/tmp/mesh_upload_studio_physics_200pct.png")
+        captureRootScreenshot("studio_reflow_root", "mesh_upload_studio_physics_200pct.png")
 
         // Verify Options tab scale stepper reflow and >= 48.dp touch targets
         val _ = composeRule.onNodeWithTag("mesh_studio_tab_options").performScrollTo().performClick()
@@ -574,7 +570,7 @@ class MeshUploadStudioComposeRobolectricTest {
         assertTrue("Scale stepper buttons overlap readout", scaleDecNode.boundsInRoot.right <= scaleValNode.boundsInRoot.left + 1f)
         assertTrue("Scale readout overlaps increase button", scaleValNode.boundsInRoot.right <= scaleIncNode.boundsInRoot.left + 1f)
         assertTrue("Scale stepper overflows 320dp viewport", scaleIncNode.boundsInRoot.right <= rootBounds.right + 1f)
-        captureRootScreenshot("studio_reflow_root", "/tmp/mesh_upload_studio_options_200pct.png")
+        captureRootScreenshot("studio_reflow_root", "mesh_upload_studio_options_200pct.png")
     }
 
     private fun hasSelectableGroupAncestor(node: SemanticsNode): Boolean {
@@ -588,15 +584,16 @@ class MeshUploadStudioComposeRobolectricTest {
         return false
     }
 
-    private fun captureRootScreenshot(tag: String, outputPath: String) {
+    private fun captureRootScreenshot(tag: String, fileName: String) {
+        val outputFile = tempFolder.newFile(fileName)
         val result = runCatching {
             val bitmap = composeRule.onNodeWithTag(tag).captureToImage().asAndroidBitmap()
-            FileOutputStream(File(outputPath)).use { out ->
+            FileOutputStream(outputFile).use { out ->
                 val _ = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
             }
         }
         result.exceptionOrNull()?.let { err ->
-            System.err.println("Screenshot capture skipped for $outputPath: ${err::class.simpleName}: ${err.message}")
+            System.err.println("Screenshot capture skipped for ${outputFile.absolutePath}: ${err::class.simpleName}: ${err.message}")
         }
     }
 }

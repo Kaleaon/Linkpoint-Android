@@ -3,6 +3,11 @@ package app.linkpoint.viewer
 import app.linkpoint.core.DeviceHardwareProfile
 import app.linkpoint.core.DeviceTierThresholds
 import app.linkpoint.viewer.data.OfflineOutboxStore
+import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.update.UpdateNotifications
+import app.linkpoint.viewer.voice.VoiceCallNotifications
+import app.linkpoint.viewer.world.MobileMaterialCompiler
+import app.linkpoint.viewer.world.RenderBackendProbe
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import javax.crypto.KeyGenerator
@@ -51,12 +56,21 @@ class TestLinkpointApp : LinkpointApp() {
 
     override fun onTerminate() {
         hostOrNull?.let { initializedHost ->
-            try {
-                initializedHost.close()
-            } catch (_: Throwable) {
-                // Best-effort cleanup during Robolectric teardown.
-            }
+            runBestEffortTeardown { initializedHost.close() }
         }
+        runBestEffortTeardown { RenderBackendProbe.resetGpuRendererCacheForTests() }
+        runBestEffortTeardown { UpdateNotifications.activeRelease = null }
+        runBestEffortTeardown { VoiceCallNotifications.clearTrackedNotificationsForTest() }
+        runBestEffortTeardown { MobileMaterialCompiler.resetForTests() }
+        runBestEffortTeardown { AppLocaleController.clearPendingConfigRefreshForTest() }
         super.onTerminate()
+    }
+
+    private inline fun runBestEffortTeardown(action: () -> Unit) {
+        try {
+            action()
+        } catch (_: Throwable) {
+            // Best-effort cleanup during Robolectric teardown.
+        }
     }
 }
