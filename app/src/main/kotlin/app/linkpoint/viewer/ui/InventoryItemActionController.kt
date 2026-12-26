@@ -96,6 +96,10 @@ internal interface InventoryItemActionGateway {
 
     fun pruneClipboardOnItemDeleted(itemId: UUID)
 
+    fun pruneClipboardOnItemDeleted(itemId: UUID, preDeleteState: InventoryState?) {
+        pruneClipboardOnItemDeleted(itemId)
+    }
+
     fun undoExecutor(): InventoryUndoExecutor
 }
 
@@ -143,9 +147,14 @@ internal class ViewerHostInventoryItemActionGateway(
     }
 
     override fun pruneClipboardOnItemDeleted(itemId: UUID) {
+        pruneClipboardOnItemDeleted(itemId, preDeleteState = null)
+    }
+
+    override fun pruneClipboardOnItemDeleted(itemId: UUID, preDeleteState: InventoryState?) {
         host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnItemsDeleted(
             host.inventoryClipboard.value,
             listOf(itemId),
+            state = preDeleteState,
         )
     }
 
@@ -279,9 +288,10 @@ internal class InventoryItemActionController(
         if (!eligibility.canTrash) {
             return InventoryItemTrashResult.Blocked(blockedTrashReason(item, eligibility))
         }
+        val preDeleteState = gateway.currentInventory()
         val priorParentId = item.parentId
         gateway.trashItem(item.id)
-        gateway.pruneClipboardOnItemDeleted(item.id)
+        gateway.pruneClipboardOnItemDeleted(item.id, preDeleteState)
         val command = InventoryUndoCommand.Trash(
             entries = listOf(
                 InventoryUndoCommand.TrashedEntry(
