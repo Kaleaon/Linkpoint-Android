@@ -3694,6 +3694,15 @@ class ViewerSession(
     internal fun resolveWorldObjectTarget(localId: Long, actionLabel: String): ResolvedWorldObjectTarget? = inventoryRlvaHandler.resolveWorldObjectTarget(localId, actionLabel)
     fun deleteObject(localId: Long) = inventoryRlvaHandler.deleteObject(localId)
     fun takeObject(localId: Long) = inventoryRlvaHandler.takeObject(localId)
+
+    /** Requests a non-destructive take only for the exact in-world box still bound to this session/region. */
+    fun takeObjectIfCurrent(
+        localId: Long,
+        expectedFullId: UUID,
+        expectedAgentId: UUID,
+        expectedSessionId: UUID,
+        expectedRegionHandle: Long,
+    ): Boolean = inventoryRlvaHandler.takeObjectIfCurrent(localId, expectedFullId, expectedAgentId, expectedSessionId, expectedRegionHandle)
     fun takeCopyObject(localId: Long) = inventoryRlvaHandler.takeCopyObject(localId)
     fun returnObject(localId: Long) = inventoryRlvaHandler.returnObject(localId)
     fun trashObject(localId: Long) = inventoryRlvaHandler.trashObject(localId)
@@ -3709,12 +3718,6 @@ class ViewerSession(
         objectName: String = "",
         objectId: UUID? = null,
     ): BuyObjectResult = inventoryRlvaHandler.buyObjectAsync(localId, saleType, salePrice, objectName, objectId)
-
-    @Deprecated(
-        message = "Use buyObjectAsync so Contents subfolder creation runs asynchronously without blocking.",
-        replaceWith = ReplaceWith("buyObjectAsync(localId, saleType, salePrice, objectName, objectId)"),
-    )
-    fun buyObject(localId: Long, saleType: Int, salePrice: Int, objectName: String = "", objectId: UUID? = null): BuyObjectResult = inventoryRlvaHandler.buyObject(localId, saleType, salePrice, objectName, objectId)
     fun renameObject(localId: Long, name: String, description: String) = inventoryRlvaHandler.renameObject(localId, name, description)
     // ---- Outfits (COF), Shape Sync, Notecards, & Groups ---------------------------------------
 
@@ -4129,6 +4132,7 @@ class ViewerSession(
 
     internal val agentLanguageLock = Any()
     internal var agentLanguagePending: AgentLanguageRequest? = null
+
     @Volatile internal var agentLanguageJob: Job? = null
 
     @JvmName("selfAvatarBoundingSize")
@@ -5073,7 +5077,7 @@ class ViewerSession(
      * when a local include folder is configured.
      */
     @Volatile
-    var lslLocalIncludeReader: (suspend (String) -> String?)? = null
+    var lslLocalIncludeReader: (suspend (folderUri: String, includeName: String) -> String?)? = null
 
     suspend fun preprocessLslScript(
         source: String,
