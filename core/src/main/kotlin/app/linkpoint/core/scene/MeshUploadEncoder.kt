@@ -1,5 +1,6 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -340,9 +341,52 @@ object MeshUploadEncoder {
         )
     }
 
+    /** Returns true when [bytes] begins with the ISO 15444-1 JPEG 2000 SOC marker (`0xFF 0x4F`). */
+    fun isJpeg2000Codestream(bytes: ByteArray): Boolean = bytes.size >= 2 && bytes[0] == 0xFF.toByte() && bytes[1] == 0x4F.toByte()
+
+    /**
+     * Serialize an `asset_resources` LLSD map to UTF-8 LLSD XML bytes for `NewFileAgentInventory`
+     * Step 2 mesh uploads (`Content-Type: application/llsd+xml`).
+     */
+    fun serializeAssetResourcesXml(assetResources: Map<String, Any?>): ByteArray = Llsd.toXml(assetResources).toByteArray(Charsets.UTF_8)
+
+    private fun detectRawImageFormatHint(bytes: ByteArray): String? = when {
+        bytes.size >= 4 &&
+            bytes[0] == 0x89.toByte() &&
+            bytes[1] == 0x50.toByte() &&
+            bytes[2] == 0x4E.toByte() &&
+            bytes[3] == 0x47.toByte() -> "PNG"
+
+        bytes.size >= 3 &&
+            bytes[0] == 0xFF.toByte() &&
+            bytes[1] == 0xD8.toByte() &&
+            bytes[2] == 0xFF.toByte() -> "JPEG"
+
+        bytes.size >= 12 &&
+            bytes[0] == 'R'.code.toByte() &&
+            bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() &&
+            bytes[9] == 'E'.code.toByte() &&
+            bytes[10] == 'B'.code.toByte() &&
+            bytes[11] == 'P'.code.toByte() -> "WebP"
+
+        bytes.size >= 2 &&
+            bytes[0] == 'B'.code.toByte() &&
+            bytes[1] == 'M'.code.toByte() -> "BMP"
+
+        bytes.size >= 3 &&
+            bytes[0] == 'G'.code.toByte() &&
+            bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() -> "GIF"
+
+        else -> null
+    }
+
     /**
      * Build the `asset_resources` LLSD map (`wholeModelToLLSD`) sent in `NewFileAgentInventory`
-     * step 1 for mesh uploads per Official Viewer `llmeshrepository.cpp`.
+     * step 1 and step 2 for mesh uploads per Official Viewer `llmeshrepository.cpp`.
      */
     fun buildAssetResources(
         model: ParsedModel,
@@ -358,7 +402,21 @@ object MeshUploadEncoder {
         val sx = (boundsSize.getOrElse(0) { 1f } * scaleMult).coerceAtLeast(0.01f).toDouble()
         val sy = (boundsSize.getOrElse(1) { 1f } * scaleMult).coerceAtLeast(0.01f).toDouble()
         val sz = (boundsSize.getOrElse(2) { 1f } * scaleMult).coerceAtLeast(0.01f).toDouble()
-        val activeTextures = if (options.includeTextures) embeddedTextures else emptyList()
+        val activeTextures = if (options.includeTextures) {
+            embeddedTextures.forEachIndexed { index, texBytes ->
+                if (texBytes.isNotEmpty() && !isJpeg2000Codestream(texBytes)) {
+                    val formatHint = detectRawImageFormatHint(texBytes)
+                    val detail = formatHint?.let { " (detected raw $it)" } ?: ""
+                    throw IllegalArgumentException(
+                        "Embedded texture #$index is not a valid JPEG 2000 (.j2c) codestream$detail; " +
+                            "transcode embedded textures to .j2c before building asset_resources.",
+                    )
+                }
+            }
+            embeddedTextures
+        } else {
+            emptyList()
+        }
         val physicsShapeType = if (options.physicsShapeMode == MeshPhysicsShapeMode.TRIANGLE_MESH) {
             PRIM_PHYSICS_SHAPE_PRIM
         } else {

@@ -474,6 +474,76 @@ internal fun decodeAndEncodeImageForUpload(
 }
 
 /**
+ * Transcode an embedded glTF/COLLADA texture (PNG, JPEG, WebP, or pass-through `.j2c`) into a
+ * Second Life JPEG 2000 (`.j2c`) codestream (`<= 1024 px`, power-of-two) using bounded
+ * `BitmapFactory` subsampling and [J2kEncoder.encode], recycling temporary bitmaps immediately.
+ */
+internal fun transcodeEmbeddedTextureToJ2c(
+    bytes: ByteArray,
+    index: Int = 0,
+    options: J2kEncodeOptions = J2kEncodeOptions(),
+): ByteArray {
+    if (bytes.isEmpty() || AssetUploadLogic.isRawJ2cHeader(bytes)) {
+        return bytes
+    }
+
+    val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    val _ = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+    val origW = boundsOpts.outWidth
+    val origH = boundsOpts.outHeight
+    if (origW <= 0 || origH <= 0) {
+        throw IllegalArgumentException(
+            "Could not decode embedded texture #${index + 1} for mesh upload; disable texture inclusion or fix the source image.",
+        )
+    }
+
+    val sampleSize = AssetUploadLogic.computeDecodeSampleSize(origW, origH, options.maxDimension)
+    val (targetW, targetH) = J2kEncoder.computeTargetDimensions(
+        width = origW,
+        height = origH,
+        maxDimension = options.maxDimension,
+        resizeToPowerOfTwo = options.resizeToPowerOfTwo,
+    )
+    val decodeOpts = BitmapFactory.Options().apply {
+        inSampleSize = sampleSize
+        inPreferredConfig = Bitmap.Config.ARGB_8888
+    }
+    val decodedBitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+        ?: throw IllegalArgumentException(
+            "Could not decode embedded texture #${index + 1} for mesh upload; disable texture inclusion or fix the source image.",
+        )
+
+    var workingBitmap: Bitmap? = null
+    val (components, interleaved) = try {
+        workingBitmap = if (decodedBitmap.width != targetW || decodedBitmap.height != targetH) {
+            decodedBitmap.scale(targetW, targetH).also { scaled ->
+                if (scaled !== decodedBitmap && !decodedBitmap.isRecycled) {
+                    decodedBitmap.recycle()
+                }
+            }
+        } else {
+            decodedBitmap
+        }
+        extractInterleavedPixels(workingBitmap)
+    } finally {
+        if (workingBitmap != null && !workingBitmap.isRecycled) {
+            workingBitmap.recycle()
+        }
+        if (!decodedBitmap.isRecycled) {
+            decodedBitmap.recycle()
+        }
+    }
+
+    return J2kEncoder.encode(
+        width = targetW,
+        height = targetH,
+        components = components,
+        pixels = interleaved,
+        options = options,
+    ).bytes
+}
+
+/**
  * Decodes a picked image for upload with localized failure messages, keeping the
  * [AssetUploadScreen] composable inside its line-count ratchet ceiling.
  */
@@ -625,6 +695,10 @@ fun AssetUploadScreen(
     fun invalidateQuote() {
         if (quoteState !is UploadQuoteState.Idle) {
             quoteState = UploadQuoteState.Idle
+        }
+        val currentMesh = inspection as? AssetInspection.Mesh
+        if (currentMesh?.quotedAssetResourcesXml != null) {
+            inspection = currentMesh.copy(quotedAssetResourcesXml = null)
         }
         pbrPackSession?.let { activePack ->
             if (activePack.quotedMaps.isNotEmpty() || activePack.quotedMaterial != null) {
@@ -1583,6 +1657,10 @@ fun AssetUploadScreen(
                             permMask = permMask,
                             meshIncompleteMsg = ctx.getString(R.string.commerce_upload_error_mesh_packaging_incomplete),
                             meshUploadOptions = meshUploadOptions,
+                            textureTranscoder = { idx, raw ->
+                                withContext(Dispatchers.Default) { transcodeEmbeddedTextureToJ2c(raw, index = idx) }
+                            },
+                            onMeshPreparedForQuote = { updatedMesh -> inspection = updatedMesh },
                         )
                         quoteState = UploadQuoteState.Quoted(quote)
                         statusNotice = ctx.getString(R.string.commerce_upload_notice_quoted, AssetUploadLogic.formatLindenOrPlaceholder(quote.uploadPrice), cleanName)

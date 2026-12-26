@@ -1802,7 +1802,7 @@ internal class ViewerSessionNotificationMuteHandler(
             val step2 = http.post(
                 quote.uploaderUrl,
                 payload,
-                "application/octet-stream",
+                quote.uploadContentType,
                 mapOf("Accept" to "application/llsd+xml"),
                 60_000,
             )
@@ -1968,6 +1968,25 @@ internal class ViewerSessionNotificationMuteHandler(
         )
     }
 
+    private fun buildDefaultMeshAssetResources(
+        name: String,
+        llMeshBytes: ByteArray,
+    ): Map<String, Any?> = linkedMapOf(
+        "metric" to "MUT_Unspecified",
+        "mesh_list" to listOf(llMeshBytes),
+        "texture_list" to emptyList<ByteArray>(),
+        "instance_list" to listOf(
+            linkedMapOf(
+                "mesh" to 0,
+                "mesh_name" to name.take(63),
+                "position" to listOf(0.0, 0.0, 0.0),
+                "rotation" to listOf(0.0, 0.0, 0.0, 1.0),
+                "scale" to listOf(1.0, 1.0, 1.0),
+                "physics_shape_type" to 2,
+            ),
+        ),
+    )
+
     /** Convenience overload for requesting a mesh upload quote directly from encoded LLMesh bytes. */
     suspend fun requestMeshUploadQuote(
         name: String,
@@ -1977,24 +1996,9 @@ internal class ViewerSessionNotificationMuteHandler(
         nextOwnerMask: Int? = null,
     ): AssetUploadQuote {
         with(session) {
-            val resources = linkedMapOf<String, Any?>(
-                "metric" to "MUT_Unspecified",
-                "mesh_list" to listOf(llMeshBytes),
-                "texture_list" to emptyList<ByteArray>(),
-                "instance_list" to listOf(
-                    linkedMapOf(
-                        "mesh" to 0,
-                        "mesh_name" to name.take(63),
-                        "position" to listOf(0.0, 0.0, 0.0),
-                        "rotation" to listOf(0.0, 0.0, 0.0, 1.0),
-                        "scale" to listOf(1.0, 1.0, 1.0),
-                        "physics_shape_type" to 2,
-                    ),
-                ),
-            )
             return requestMeshUploadQuote(
                 name = name,
-                assetResources = resources,
+                assetResources = buildDefaultMeshAssetResources(name, llMeshBytes),
                 description = description,
                 targetFolderId = targetFolderId,
                 nextOwnerMask = nextOwnerMask,
@@ -2139,12 +2143,16 @@ internal class ViewerSessionNotificationMuteHandler(
         assetResources: Map<String, Any?>? = null,
     ): UploadedAssetResult {
         with(session) {
-            val activeQuote = quote ?: if (assetResources != null) {
-                requestMeshUploadQuote(name, assetResources, description, targetFolderId, nextOwnerMask)
-            } else {
-                requestMeshUploadQuote(name, llMeshBytes, description, targetFolderId, nextOwnerMask)
-            }
-            val res = confirmAssetUpload(activeQuote, llMeshBytes)
+            val effectiveResources = assetResources ?: buildDefaultMeshAssetResources(name, llMeshBytes)
+            val activeQuote = quote ?: requestMeshUploadQuote(
+                name = name,
+                assetResources = effectiveResources,
+                description = description,
+                targetFolderId = targetFolderId,
+                nextOwnerMask = nextOwnerMask,
+            )
+            val step2Payload = Llsd.toXml(effectiveResources).toByteArray(Charsets.UTF_8)
+            val res = confirmAssetUpload(activeQuote, step2Payload)
             return UploadedAssetResult(res.assetId, res.inventoryItemId, res.folderId)
         }
     }
