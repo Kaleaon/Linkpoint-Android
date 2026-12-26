@@ -1013,20 +1013,20 @@ class PspXmbShellAccessibilityRobolectricTest {
                     for (surface in listOf(waveRibbon, waveCrestOverRibbon, waveCrestOverBase)) {
                         val onSurfaceRatio = ColorContrast.contrastRatio(cs.onSurface, surface)
                         assertTrue(
-                            "Palette ${palette.key} (HC): onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.HIGH_CONTRAST_TEXT_FLOOR}",
-                            onSurfaceRatio >= ColorContrast.HIGH_CONTRAST_TEXT_FLOOR,
+                            "Palette ${palette.key} (HC): onSurface contrast $onSurfaceRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
+                            onSurfaceRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
                         )
 
                         val onSurfaceVariantRatio = ColorContrast.contrastRatio(cs.onSurfaceVariant, surface)
                         assertTrue(
-                            "Palette ${palette.key} (HC): onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.HIGH_CONTRAST_TEXT_FLOOR}",
-                            onSurfaceVariantRatio >= ColorContrast.HIGH_CONTRAST_TEXT_FLOOR,
+                            "Palette ${palette.key} (HC): onSurfaceVariant contrast $onSurfaceVariantRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_TEXT}",
+                            onSurfaceVariantRatio >= ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
                         )
 
                         val primaryRatio = ColorContrast.contrastRatio(cs.primary, surface)
                         assertTrue(
-                            "Palette ${palette.key} (HC): primary contrast $primaryRatio must be >= ${ColorContrast.HIGH_CONTRAST_CHROME_FLOOR}",
-                            primaryRatio >= ColorContrast.HIGH_CONTRAST_CHROME_FLOOR,
+                            "Palette ${palette.key} (HC): primary contrast $primaryRatio must be >= ${ColorContrast.WCAG_HIGH_CONTRAST_CHROME}",
+                            primaryRatio >= ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
                         )
                     }
                 }
