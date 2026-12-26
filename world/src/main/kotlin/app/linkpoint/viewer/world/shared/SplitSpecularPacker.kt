@@ -11,7 +11,9 @@ import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -443,7 +445,7 @@ class SplitSpecularPackCache(
 ) {
     private val lock = Any()
     private val lru = LinkedHashMap<SplitSpecularKey, PackedSpecularResult>(16, 0.75f, true)
-    private val inFlight = HashSet<SplitSpecularKey>()
+    private val inFlight = HashMap<SplitSpecularKey, Job>()
     private var currentBytes: Long = 0L
     private var clearGeneration: Long = 0L
     private val completedGeneration = AtomicLong(0L)
@@ -467,6 +469,10 @@ class SplitSpecularPackCache(
     val totalBytes: Long
         get() = synchronized(lock) { currentBytes }
 
+    /** Admitted current-generation work, including active jobs and permit waiters. */
+    internal val pendingJobCount: Int
+        get() = synchronized(lock) { inFlight.size }
+
     /** Peek a packed result without triggering background work. */
     fun get(key: SplitSpecularKey): PackedSpecularResult? = if (key.hasDisallowedTextureId()) null else synchronized(lock) { lru[key] }
 
@@ -487,63 +493,60 @@ class SplitSpecularPackCache(
         onReady: ((SplitSpecularKey) -> Unit)? = null,
     ): PackedSpecularResult? {
         if (key.hasDisallowedTextureId()) return null
-        var jobGeneration = 0L
-        val shouldDispatch = synchronized(lock) {
+        val job = synchronized(lock) {
             lru[key]?.let { return it }
-            if (key in inFlight) {
-                false
-            } else {
-                val _ = inFlight.add(key)
-                jobGeneration = clearGeneration
-                true
-            }
-        }
-        if (!shouldDispatch) return null
-
-        val _ = workerScope.launch {
-            try {
-                workerPermitLimiter.acquire()
+            // Admission is bounded independently of running-worker permits. Visible
+            // demand retries next frame after a slot frees; never queue an unlimited burst.
+            if (key in inFlight || inFlight.size >= maxEntries) return null
+            val jobGeneration = clearGeneration
+            workerScope.launch(start = CoroutineStart.LAZY) {
                 try {
-                    val colorData = fetchUncompressed(key.specularColorTextureId, key.targetMaxDimension)
-                    val alphaData = fetchUncompressed(key.specularTextureId, key.targetMaxDimension)
-                    if (colorData != null && alphaData != null) {
-                        val packed = packSplitSpecularRgba(
-                            colorData = colorData,
-                            alphaData = alphaData,
-                            colorTransform = key.specularColorTextureTransform,
-                            alphaTransform = key.specularTextureTransform,
-                            maxDimension = key.targetMaxDimension,
-                        )
-                        if (packed != null) {
-                            val stored = synchronized(lock) {
-                                if (clearGeneration == jobGeneration) {
-                                    val _ = putLocked(key, packed)
-                                    true
-                                } else {
-                                    false
+                    workerPermitLimiter.acquire()
+                    try {
+                        val colorData = fetchUncompressed(key.specularColorTextureId, key.targetMaxDimension)
+                        val alphaData = fetchUncompressed(key.specularTextureId, key.targetMaxDimension)
+                        if (colorData != null && alphaData != null) {
+                            val packed = packSplitSpecularRgba(
+                                colorData = colorData,
+                                alphaData = alphaData,
+                                colorTransform = key.specularColorTextureTransform,
+                                alphaTransform = key.specularTextureTransform,
+                                maxDimension = key.targetMaxDimension,
+                            )
+                            if (packed != null) {
+                                val stored = synchronized(lock) {
+                                    if (clearGeneration == jobGeneration) {
+                                        val _ = putLocked(key, packed)
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                if (stored) {
+                                    val _ = completedGeneration.incrementAndGet()
+                                    onReady?.invoke(key)
                                 }
                             }
-                            if (stored) {
-                                val _ = completedGeneration.incrementAndGet()
-                                onReady?.invoke(key)
-                            }
                         }
+                    } finally {
+                        workerPermitLimiter.release()
                     }
-                } finally {
-                    workerPermitLimiter.release()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    // Transient decode or network failure: leave uncached so future frames can retry.
                 }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (_: Throwable) {
-                // Transient decode or network failure: leave uncached so future frames can retry.
-            } finally {
-                synchronized(lock) {
-                    if (clearGeneration == jobGeneration) {
-                        val _ = inFlight.remove(key)
-                    }
+            }.also { inFlight[key] = it }
+        }
+        // Completion also runs if the scope is canceled before the coroutine body starts.
+        val _ = job.invokeOnCompletion {
+            synchronized(lock) {
+                if (inFlight[key] === job) {
+                    val _ = inFlight.remove(key)
                 }
             }
         }
+        val _ = job.start()
         return null
     }
 
@@ -589,14 +592,18 @@ class SplitSpecularPackCache(
         )
     }
 
-    /** Clears all cached CPU-packed results, resets byte accounting, and invalidates in-flight jobs. */
+    /** Clears cached results and cancels this cache's stale generation of active/queued jobs. */
     fun clear() {
-        synchronized(lock) {
+        val staleJobs = synchronized(lock) {
             clearGeneration++
             lru.clear()
+            val jobs = inFlight.values.toList()
             inFlight.clear()
             currentBytes = 0L
+            jobs
         }
+        // Cancel outside the cache lock: completion and permit handoff may run inline.
+        for (job in staleJobs) job.cancel()
     }
 
     /** Cancels background worker scope if owned by this cache and clears entries. */
