@@ -6044,6 +6044,8 @@
     </plurals>
     <string name="script_dialog_recording_empty_hint">이 오브젝트의 버튼을 탭하여 단계를 기록하세요.</string>
     <string name="script_dialog_recording_stop_save">중지 및 저장 (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">매크로 %1$s 실행</string>
+    <string name="script_dialog_select_button_cd">%1$s 선택</string>
     <string name="script_dialog_shortcuts_heading">이 오브젝트의 단축키</string>
     <string name="script_dialog_tab_active">활성</string>
     <string name="script_dialog_tab_history">기록 (%1$d)</string>

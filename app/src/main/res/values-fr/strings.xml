@@ -6420,6 +6420,8 @@
     </plurals>
     <string name="script_dialog_recording_empty_hint">Touchez les boutons de cet objet pour enregistrer des étapes.</string>
     <string name="script_dialog_recording_stop_save">Arrêter et enregistrer (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">Exécuter la macro %1$s</string>
+    <string name="script_dialog_select_button_cd">Sélectionner %1$s</string>
     <string name="script_dialog_shortcuts_heading">Raccourcis pour cet objet</string>
     <string name="script_dialog_tab_active">Actif</string>
     <string name="script_dialog_tab_history">Historique (%1$d)</string>

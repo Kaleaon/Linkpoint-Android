@@ -6044,6 +6044,8 @@
     </plurals>
     <string name="script_dialog_recording_empty_hint">点击此对象上的按钮以捕获步骤。</string>
     <string name="script_dialog_recording_stop_save">停止并保存（%1$d）</string>
+    <string name="script_dialog_run_macro_cd">运行宏 %1$s</string>
+    <string name="script_dialog_select_button_cd">选择 %1$s</string>
     <string name="script_dialog_shortcuts_heading">此对象的快捷方式</string>
     <string name="script_dialog_tab_active">当前</string>
     <string name="script_dialog_tab_history">历史（%1$d）</string>

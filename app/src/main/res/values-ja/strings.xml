@@ -6044,6 +6044,8 @@
     </plurals>
     <string name="script_dialog_recording_empty_hint">このオブジェクトのボタンをタップしてステップを記録します。</string>
     <string name="script_dialog_recording_stop_save">停止して保存（%1$d）</string>
+    <string name="script_dialog_run_macro_cd">マクロ %1$s を実行</string>
+    <string name="script_dialog_select_button_cd">%1$s を選択</string>
     <string name="script_dialog_shortcuts_heading">このオブジェクトのショートカット</string>
     <string name="script_dialog_tab_active">アクティブ</string>
     <string name="script_dialog_tab_history">履歴（%1$d）</string>

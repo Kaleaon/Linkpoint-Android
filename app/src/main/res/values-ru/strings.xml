@@ -6608,6 +6608,8 @@
     </plurals>
     <string name="script_dialog_recording_empty_hint">Нажимайте кнопки этого объекта, чтобы записать шаги.</string>
     <string name="script_dialog_recording_stop_save">Остановить и сохранить (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">Запустить макрос %1$s</string>
+    <string name="script_dialog_select_button_cd">Выбрать %1$s</string>
     <string name="script_dialog_shortcuts_heading">Быстрые действия для этого объекта</string>
     <string name="script_dialog_tab_active">Активные</string>
     <string name="script_dialog_tab_history">История (%1$d)</string>
