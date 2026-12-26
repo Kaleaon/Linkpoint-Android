@@ -3153,45 +3153,6 @@ internal class ViewerSessionInventoryRlvaHandler(
         }
     }
 
-    /** Buy an in-world object marked for sale (`ObjectBuy` Low 102). Validates `_balance` locally before sending. */
-    fun buyObject(localId: Long, saleType: Int, salePrice: Int, objectName: String = "", objectId: UUID? = null): BuyObjectResult {
-        with(session) {
-            if (_state.value != ConnectionState.CONNECTED || circuit == null) {
-                requireConnected()
-                return BuyObjectResult.Disconnected
-            }
-            val prepared = when (val result = prepareObjectPurchase(localId, saleType, salePrice, objectName, objectId)) {
-                is PreparedObjectPurchase.Rejected -> return result.result
-                is PreparedObjectPurchase.Ready -> result
-            }
-            if (saleType == 3) {
-                return try {
-                    runBlocking {
-                        buyObjectAsync(
-                            localId = prepared.targetLocalId,
-                            saleType = saleType,
-                            salePrice = salePrice,
-                            objectName = objectName,
-                            objectId = prepared.resolvedObjectId,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    _notices.tryEmit(
-                        ViewerNotice.Error(
-                            "Object purchase failed for ${prepared.resolvedName}: ${e.message ?: e::class.simpleName}",
-                            typedReason = SessionNoticeReason.PaymentFailed(e.message),
-                        ),
-                    )
-                    throw e
-                }
-            }
-            val destFolderId = resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
-            return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
-        }
-    }
-
     /** Rename or update description on a modifiable object (`ObjectName` / `ObjectDescription`). */
     fun renameObject(localId: Long, name: String, description: String) {
         with(session) {

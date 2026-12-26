@@ -441,7 +441,7 @@ class InventoryPushAndFetchRefreshTest {
                 objectsId in it.loaded
             }
 
-            // 2. buyObject (Copy) awaits live delivery before invalidating and force-fetching Received Items on timeout
+            // 2. buyObjectAsync (Copy) awaits live delivery before invalidating and force-fetching Received Items on timeout
             session.inventoryOfferDeliveryTimeoutMs = 100L
             session.fetchInventoryFolder(receivedId)
             assertTrue(receivedId in session.inventory.value.loaded)
@@ -449,9 +449,8 @@ class InventoryPushAndFetchRefreshTest {
             fetchGate.set(buyFetchGate)
             val buyFetchesBefore = fetchedFolders.count { it == receivedId }
 
-            @Suppress("DEPRECATION")
-            val _ = session.buyObject(localId = 1002L, saleType = 2, salePrice = 0, objectName = "Free Chair")
-            assertTrue("buyObject(Copy) must keep Received Items loaded while awaiting live delivery", receivedId in session.inventory.value.loaded)
+            val _ = session.buyObjectAsync(localId = 1002L, saleType = 2, salePrice = 0, objectName = "Free Chair")
+            assertTrue("buyObjectAsync(Copy) must keep Received Items loaded while awaiting live delivery", receivedId in session.inventory.value.loaded)
             val _ = session.inventory.awaitState(what = "Received Items folder invalidated on purchase delivery timeout") { receivedId !in it.loaded }
             fetchGate.set(null)
             buyFetchGate.complete(Unit)

@@ -334,7 +334,7 @@ class ObjectBuyDeliveryAndSyncTest {
     }
 
     @Test
-    fun syncBuyObjectContentsReturnsCreatedSubfolderAndReportsSubfolderFailure() = runBlocking {
+    fun buyObjectAsyncContentsReturnsCreatedSubfolderAndReportsSubfolderFailure() = runBlocking {
         val sim = FakeSim()
         val failFolderCreation = AtomicBoolean(false)
         val http = object : Http {
@@ -381,12 +381,11 @@ class ObjectBuyDeliveryAndSyncTest {
                 "InventoryAPIv3" in it
             }
 
-            // 1. Synchronous buyObject for Contents waits for real subfolder creation and returns real notice + createdFolderId
-            @Suppress("DEPRECATION")
-            val okResult = session.buyObject(localId = 3001L, saleType = 3, salePrice = 50, objectName = "Sync Vendor")
+            // 1. buyObjectAsync for Contents waits for real subfolder creation and returns real notice + createdFolderId
+            val okResult = session.buyObjectAsync(localId = 3001L, saleType = 3, salePrice = 50, objectName = "Sync Vendor")
             val sent = okResult as BuyObjectResult.Sent
             assertEquals(createdFolderId, sent.destinationFolderId)
-            assertNotNull("Synchronous Contents buyObject must return real PaymentNotice", sent.notice)
+            assertNotNull("Contents buyObjectAsync must return real PaymentNotice", sent.notice)
             assertEquals(PaymentDirection.OUTGOING, sent.notice?.direction)
             assertEquals(50, sent.notice?.amount)
             val packet = sim.awaitPacket(Msg.ObjectBuy)
@@ -401,8 +400,7 @@ class ObjectBuyDeliveryAndSyncTest {
             failFolderCreation.set(true)
             sim.packets.clear()
             sim.received.clear()
-            @Suppress("DEPRECATION")
-            val fallbackResult = session.buyObject(localId = 3002L, saleType = 3, salePrice = 25, objectName = "Broken Folder Vendor")
+            val fallbackResult = session.buyObjectAsync(localId = 3002L, saleType = 3, salePrice = 25, objectName = "Broken Folder Vendor")
             val fallbackSent = fallbackResult as BuyObjectResult.Sent
             assertEquals(receivedId, fallbackSent.destinationFolderId)
             assertNotNull(fallbackSent.notice)

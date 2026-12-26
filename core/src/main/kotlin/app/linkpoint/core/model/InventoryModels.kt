@@ -398,7 +398,7 @@ enum class InvalidObjectSaleReason {
     NOT_VALIDLY_LISTED_FOR_SALE,
 }
 
-/** Outcome of `ViewerSession.buyObject` / `buyObjectAsync`. */
+/** Outcome of `ViewerSession.buyObjectAsync`. */
 sealed class BuyObjectResult {
     data class Sent(
         val destinationFolderId: UUID,
