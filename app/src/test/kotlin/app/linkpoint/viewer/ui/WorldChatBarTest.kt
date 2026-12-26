@@ -2881,7 +2881,7 @@ class WorldChatBarTest {
     @Test
     fun lookAtSlashCommandPassesResolvedWorldTransformAndEntityIdsForSeatedAndAbsentResidents() = runBlocking {
         val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         val grid = MockGrid().start()
         val session = ViewerSession(
             http = http,
