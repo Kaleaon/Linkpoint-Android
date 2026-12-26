@@ -74,6 +74,8 @@ import app.linkpoint.viewer.audio.AudioSettings
 import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.uiSoundsOn
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.LayoutPacks

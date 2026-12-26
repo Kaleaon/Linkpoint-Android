@@ -8,6 +8,9 @@ import app.linkpoint.core.diagnostics.BugReportStatus
 import app.linkpoint.core.diagnostics.GitHubBugReportBuilder
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.bugAutoSaveDownloadsEnabled
+import app.linkpoint.viewer.data.bugAutoUploadEnabled
+import app.linkpoint.viewer.data.bugUploadEndpoint
 import app.linkpoint.viewer.readAppLocaleCatalogText
 import app.linkpoint.viewer.ui.LoginCrashPromptLogic
 import com.sun.net.httpserver.HttpServer

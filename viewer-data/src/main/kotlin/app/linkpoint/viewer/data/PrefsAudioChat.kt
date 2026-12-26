@@ -1,0 +1,253 @@
+package app.linkpoint.viewer.data
+
+import androidx.core.content.edit
+import app.linkpoint.core.chat.AutoReplaceImportResult
+import app.linkpoint.core.chat.AutoReplaceList
+import app.linkpoint.core.chat.AutoReplaceLlsdCodec
+import app.linkpoint.core.chat.DefaultAutoReplaceLists
+
+// Audio, sound, voice processing, chat input, auto-replace, and recent emoji preferences.
+
+// Sound, music, parcel media, and local UI feedback sounds.
+var Prefs.masterMuted: Boolean
+    get() = sp.getBoolean("master_muted", false)
+    set(v) = sp.edit { putBoolean("master_muted", v) }
+var Prefs.masterVolume: Float
+    get() = sp.getFloat("master_volume", 1.0f).coerceIn(0f, 1f)
+    set(v) = sp.edit { putFloat("master_volume", v.coerceIn(0f, 1f)) }
+var Prefs.soundOn: Boolean
+    get() = sp.getBoolean("sound_on", true)
+    set(v) = editSentinelKey { putBoolean("sound_on", v) }
+var Prefs.soundVolume: Float
+    get() = sp.getFloat("sound_volume", 0.8f).coerceIn(0f, 1f)
+    set(v) = sp.edit { putFloat("sound_volume", v.coerceIn(0f, 1f)) }
+var Prefs.musicOn: Boolean
+    get() = sp.getBoolean("music_on", true)
+    set(v) = sp.edit { putBoolean("music_on", v) }
+var Prefs.musicVolume: Float
+    get() = sp.getFloat("music_volume", 0.6f).coerceIn(0f, 1f)
+    set(v) = sp.edit { putFloat("music_volume", v.coerceIn(0f, 1f)) }
+var Prefs.mediaOn: Boolean
+    get() = sp.getBoolean("media_on", true)
+    set(v) = sp.edit { putBoolean("media_on", v) }
+var Prefs.mediaVolume: Float
+    get() = sp.getFloat("media_volume", 0.75f).coerceIn(0f, 1f)
+    set(v) = sp.edit { putFloat("media_volume", v.coerceIn(0f, 1f)) }
+var Prefs.mediaFilterEnabled: Boolean
+    get() = sp.getBoolean("media_filter_enabled", false)
+    set(v) = sp.edit { putBoolean("media_filter_enabled", v) }
+var Prefs.uiSoundsOn: Boolean
+    get() = sp.getBoolean("ui_sounds_on", true)
+    set(v) = sp.edit { putBoolean("ui_sounds_on", v) }
+var Prefs.uiSoundsVolume: Float
+    get() = sp.getFloat("ui_sounds_volume", 0.7f).coerceIn(0f, 1f)
+    set(v) = sp.edit { putFloat("ui_sounds_volume", v.coerceIn(0f, 1f)) }
+var Prefs.uiSoundsChatOn: Boolean
+    get() = sp.getBoolean("ui_sounds_chat_on", true)
+    set(v) = sp.edit { putBoolean("ui_sounds_chat_on", v) }
+var Prefs.uiSoundsImAndGroupsOn: Boolean
+    get() = sp.getBoolean("ui_sounds_im_groups_on", true)
+    set(v) = sp.edit { putBoolean("ui_sounds_im_groups_on", v) }
+var Prefs.uiSoundsInventoryAndCommerceOn: Boolean
+    get() = sp.getBoolean("ui_sounds_inventory_commerce_on", true)
+    set(v) = sp.edit { putBoolean("ui_sounds_inventory_commerce_on", v) }
+var Prefs.uiSoundsWorldEventsOn: Boolean
+    get() = sp.getBoolean("ui_sounds_world_events_on", true)
+    set(v) = sp.edit { putBoolean("ui_sounds_world_events_on", v) }
+var Prefs.uiSoundsCameraAndUiOn: Boolean
+    get() = sp.getBoolean("ui_sounds_camera_ui_on", true)
+    set(v) = sp.edit { putBoolean("ui_sounds_camera_ui_on", v) }
+var Prefs.uiInteractionSoundsOn: Boolean
+    get() = sp.getBoolean("ui_interaction_sounds_on", true)
+    set(v) = sp.edit { putBoolean("ui_interaction_sounds_on", v) }
+var Prefs.uiPackAudioThemeEnabled: Boolean
+    get() = sp.getBoolean("ui_pack_audio_theme_enabled", true)
+    set(v) = sp.edit { putBoolean("ui_pack_audio_theme_enabled", v) }
+var Prefs.earsAtCamera: Boolean
+    get() = sp.getBoolean("ears_at_camera", true)
+    set(v) = sp.edit { putBoolean("ears_at_camera", v) }
+var Prefs.headTrackedSpatialAudio: Boolean
+    get() = sp.getBoolean("head_tracked_spatial_audio", true)
+    set(v) = sp.edit { putBoolean("head_tracked_spatial_audio", v) }
+var Prefs.environmentAcousticsEnabled: Boolean
+    get() = sp.getBoolean("environment_acoustics_enabled", deviceTierDefaults.environmentAcousticsEnabled)
+    set(v) = sp.edit { putBoolean("environment_acoustics_enabled", v) }
+var Prefs.soundRadarMode: app.linkpoint.viewer.audio.SoundRadarMode
+    get() = app.linkpoint.viewer.audio.SoundRadarMode.fromKey(
+        sp.getString("sound_radar_mode", app.linkpoint.viewer.audio.SoundRadarMode.AUTO_WHEN_MUTED.key),
+    )
+    set(v) = sp.edit { putString("sound_radar_mode", v.key) }
+var Prefs.spokenReadoutEnabled: Boolean
+    get() = sp.getBoolean("spoken_readout_enabled", false)
+    set(v) = sp.edit { putBoolean("spoken_readout_enabled", v) }
+var Prefs.spokenReadoutVolume: Float
+    get() = sp.getFloat("spoken_readout_volume", 0.85f).coerceIn(0f, 1f)
+    set(v) = sp.edit { putFloat("spoken_readout_volume", v.coerceIn(0f, 1f)) }
+var Prefs.spokenReadoutRate: Float
+    get() = sp.getFloat("spoken_readout_rate", 1.0f).coerceIn(0.5f, 2.0f)
+    set(v) = sp.edit { putFloat("spoken_readout_rate", v.coerceIn(0.5f, 2.0f)) }
+var Prefs.spokenReadoutHeadsetOnly: Boolean
+    get() = sp.getBoolean("spoken_readout_headset_only", true)
+    set(v) = sp.edit { putBoolean("spoken_readout_headset_only", v) }
+var Prefs.spokenReadoutLocalChat: Boolean
+    get() = sp.getBoolean("spoken_readout_local_chat", true)
+    set(v) = sp.edit { putBoolean("spoken_readout_local_chat", v) }
+var Prefs.spokenReadoutPrivateIm: Boolean
+    get() = sp.getBoolean("spoken_readout_private_im", true)
+    set(v) = sp.edit { putBoolean("spoken_readout_private_im", v) }
+var Prefs.spokenReadoutGroupChat: Boolean
+    get() = sp.getBoolean("spoken_readout_group_chat", false)
+    set(v) = sp.edit { putBoolean("spoken_readout_group_chat", v) }
+var Prefs.spokenReadoutRadarAlerts: Boolean
+    get() = sp.getBoolean("spoken_readout_radar_alerts", true)
+    set(v) = sp.edit { putBoolean("spoken_readout_radar_alerts", v) }
+var Prefs.spokenReadoutScriptDialogs: Boolean
+    get() = sp.getBoolean("spoken_readout_script_dialogs", true)
+    set(v) = sp.edit { putBoolean("spoken_readout_script_dialogs", v) }
+var Prefs.voicePttEnabled: Boolean
+    get() = sp.getBoolean("voice_ptt_enabled", false)
+    set(v) = sp.edit { putBoolean("voice_ptt_enabled", v) }
+var Prefs.voicePttToggleMode: Boolean
+    get() = sp.getBoolean("voice_ptt_toggle_mode", false)
+    set(v) = sp.edit { putBoolean("voice_ptt_toggle_mode", v) }
+var Prefs.voiceHardwarePttBinding: app.linkpoint.viewer.voice.HardwarePttBinding
+    get() = app.linkpoint.viewer.voice.HardwarePttBinding.fromKey(
+        sp.getString(Prefs.KEY_VOICE_HARDWARE_PTT_BINDING, null),
+    )
+    set(v) = sp.edit { putString(Prefs.KEY_VOICE_HARDWARE_PTT_BINDING, v.key) }
+var Prefs.voiceLiveCaptionsEnabled: Boolean
+    get() = sp.getBoolean("voice_live_captions_enabled", false)
+    set(v) = sp.edit { putBoolean("voice_live_captions_enabled", v) }
+var Prefs.voiceHandheldSpeakerDefault: Boolean
+    get() = sp.getBoolean(Prefs.KEY_VOICE_HANDHELD_SPEAKER_DEFAULT, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_VOICE_HANDHELD_SPEAKER_DEFAULT, v) }
+var Prefs.autoSendDictatedChat: Boolean
+    get() = sp.getBoolean("auto_send_dictated_chat", false)
+    set(v) = sp.edit { putBoolean("auto_send_dictated_chat", v) }
+var Prefs.playTypingAnimation: Boolean
+    get() = sp.getBoolean(Prefs.KEY_PLAY_TYPING_ANIMATION, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_PLAY_TYPING_ANIMATION, v) }
+var Prefs.sendLocalTypingIndicators: Boolean
+    get() = sp.getBoolean(Prefs.KEY_SEND_LOCAL_TYPING_INDICATORS, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_SEND_LOCAL_TYPING_INDICATORS, v) }
+var Prefs.sendImTypingIndicators: Boolean
+    get() = sp.getBoolean(Prefs.KEY_SEND_IM_TYPING_INDICATORS, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_SEND_IM_TYPING_INDICATORS, v) }
+var Prefs.chatBarCommandLineEnabled: Boolean
+    get() = sp.getBoolean("chat_bar_command_line_enabled", true)
+    set(v) = sp.edit { putBoolean("chat_bar_command_line_enabled", v) }
+var Prefs.chatAllowMuPose: Boolean
+    get() = sp.getBoolean(Prefs.KEY_CHAT_ALLOW_MU_POSE, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_CHAT_ALLOW_MU_POSE, v) }
+var Prefs.chatAutoCloseOoc: Boolean
+    get() = sp.getBoolean(Prefs.KEY_CHAT_AUTO_CLOSE_OOC, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_CHAT_AUTO_CLOSE_OOC, v) }
+var Prefs.chatAutoSplitLongMessages: Boolean
+    get() = sp.getBoolean(Prefs.KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, v) }
+var Prefs.chatAutoReplaceEnabled: Boolean
+    get() = sp.getBoolean(Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED, v) }
+var Prefs.chatAutoReplaceListsXml: String?
+    get() = sp.getString(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML, null)
+    set(v) = sp.edit {
+        if (v == null) {
+            remove(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML)
+        } else {
+            putString(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML, v)
+        }
+    }
+
+fun Prefs.loadChatAutoReplaceLists(): List<AutoReplaceList> {
+    val raw = chatAutoReplaceListsXml ?: return DefaultAutoReplaceLists.defaults()
+    return when (val parsed = AutoReplaceLlsdCodec.importFromXml(raw)) {
+        is AutoReplaceImportResult.Success -> parsed.lists
+        is AutoReplaceImportResult.Failure -> DefaultAutoReplaceLists.defaults()
+    }
+}
+
+fun Prefs.saveChatAutoReplaceLists(lists: List<AutoReplaceList>) {
+    chatAutoReplaceListsXml = AutoReplaceLlsdCodec.exportToXml(lists)
+}
+
+fun Prefs.loadChatRecentEmojis(): List<String> {
+    val raw = sp.getString(Prefs.KEY_CHAT_RECENT_EMOJIS, null).orEmpty()
+    if (raw.isBlank()) return emptyList()
+    val seen = LinkedHashSet<String>(Prefs.MAX_RECENT_EMOJIS)
+    for (token in raw.split(',')) {
+        val normalized = token.trim().removePrefix(":").removeSuffix(":")
+        if (normalized.isNotEmpty() && seen.size < Prefs.MAX_RECENT_EMOJIS) {
+            val _ = seen.add(normalized)
+        }
+    }
+    return seen.toList()
+}
+
+fun Prefs.saveChatRecentEmojis(shortcodes: List<String>) {
+    val normalized = LinkedHashSet<String>(Prefs.MAX_RECENT_EMOJIS)
+    for (raw in shortcodes) {
+        val token = raw.trim().removePrefix(":").removeSuffix(":")
+        if (token.isNotEmpty() && normalized.size < Prefs.MAX_RECENT_EMOJIS) {
+            val _ = normalized.add(token)
+        }
+    }
+    sp.edit {
+        if (normalized.isEmpty()) {
+            remove(Prefs.KEY_CHAT_RECENT_EMOJIS)
+        } else {
+            putString(Prefs.KEY_CHAT_RECENT_EMOJIS, normalized.joinToString(","))
+        }
+    }
+}
+var Prefs.customMusicUrl: String
+    get() = sp.getString("custom_music_url", "") ?: ""
+    set(v) = sp.edit { putString("custom_music_url", v.trim()) }
+
+// WebRTC voice audio processing settings (AEC, AGC, 5-level noise suppression).
+var Prefs.voiceEchoCancellation: Boolean
+    get() = sp.getBoolean(
+        "voice_echo_cancellation",
+        app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.echoCancellation,
+    )
+    set(v) = sp.edit { putBoolean("voice_echo_cancellation", v) }
+var Prefs.voiceAutomaticGainControl: Boolean
+    get() = sp.getBoolean(
+        "voice_automatic_gain_control",
+        app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.automaticGainControl,
+    )
+    set(v) = sp.edit { putBoolean("voice_automatic_gain_control", v) }
+var Prefs.voiceNoiseSuppressionLevel: Int
+    get() = sp.getInt(
+        "voice_noise_suppression_level",
+        app.linkpoint.core.voice.VoiceProcessingSettings.DEFAULT.noiseSuppressionLevel,
+    ).coerceIn(
+        app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+        app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+    )
+    set(v) = sp.edit {
+        putInt(
+            "voice_noise_suppression_level",
+            v.coerceIn(
+                app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+                app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+            ),
+        )
+    }
+
+fun Prefs.loadVoiceProcessingSettings(): app.linkpoint.core.voice.VoiceProcessingSettings = app.linkpoint.core.voice.VoiceProcessingSettings(
+    echoCancellation = voiceEchoCancellation,
+    automaticGainControl = voiceAutomaticGainControl,
+    noiseSuppressionLevel = voiceNoiseSuppressionLevel,
+)
+
+fun Prefs.saveVoiceProcessingSettings(settings: app.linkpoint.core.voice.VoiceProcessingSettings) {
+    val clampedNs = settings.noiseSuppressionLevel.coerceIn(
+        app.linkpoint.core.voice.VoiceProcessingSettings.NS_NONE,
+        app.linkpoint.core.voice.VoiceProcessingSettings.NS_VERY_HIGH,
+    )
+    sp.edit {
+        putBoolean("voice_echo_cancellation", settings.echoCancellation)
+        putBoolean("voice_automatic_gain_control", settings.automaticGainControl)
+        putInt("voice_noise_suppression_level", clampedNs)
+    }
+}

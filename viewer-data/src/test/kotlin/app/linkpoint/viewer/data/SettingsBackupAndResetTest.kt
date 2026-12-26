@@ -149,9 +149,9 @@ class SettingsBackupAndResetTest {
         )
         val dataDir = dataDirCandidates.firstOrNull { it.isDirectory }
             ?: error("Could not locate viewer/data directory from ${File(".").absolutePath}")
-        val prefsFiles = listOf("Prefs.kt", "PrefsLovense.kt", "PrefsMcpStudio.kt")
-            .map { File(dataDir, it) }
-            .filter { it.isFile }
+        val prefsFiles = dataDir.listFiles { file ->
+            file.isFile && file.name.startsWith("Prefs") && file.name.endsWith(".kt")
+        }?.sortedBy { it.name }.orEmpty()
         assertTrue("Expected Prefs.kt in ${dataDir.path}", prefsFiles.any { it.name == "Prefs.kt" })
         val src = prefsFiles.joinToString("\n") { it.readText() }
         val keyRegex = Regex("""sp\.(?:getString|getBoolean|getInt|getLong|getFloat|contains)\(\s*"([^"$]+)"\s*[),]""")

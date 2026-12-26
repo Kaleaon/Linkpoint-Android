@@ -52,6 +52,8 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.HudTapMacroCodec
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.loadHudTapMacros
+import app.linkpoint.viewer.data.saveHudTapMacros
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LayoutPacks

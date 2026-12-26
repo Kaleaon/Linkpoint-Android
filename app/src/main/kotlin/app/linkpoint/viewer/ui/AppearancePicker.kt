@@ -60,6 +60,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeLayoutPack
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.reduceMotionEnabled
 import app.linkpoint.viewer.theme.*
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons

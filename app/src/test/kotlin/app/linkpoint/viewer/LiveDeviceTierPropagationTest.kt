@@ -26,6 +26,12 @@ import app.linkpoint.viewer.data.NotecardDraft
 import app.linkpoint.viewer.data.NotecardDraftKey
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.chatAiDigestEnabled
+import app.linkpoint.viewer.data.chatAiSmartReplyEnabled
+import app.linkpoint.viewer.data.environmentAcousticsEnabled
+import app.linkpoint.viewer.data.maxTextureDimension
+import app.linkpoint.viewer.data.saveCachedFavoriteLandmarks
+import app.linkpoint.viewer.data.vramBudgetMb
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.search.AppSearchSessionBackend
 import app.linkpoint.viewer.search.AppSearchStorageKind

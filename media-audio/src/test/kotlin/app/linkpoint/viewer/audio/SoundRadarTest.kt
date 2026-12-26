@@ -13,6 +13,7 @@ import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.voice.VoiceParticipant
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.soundRadarMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

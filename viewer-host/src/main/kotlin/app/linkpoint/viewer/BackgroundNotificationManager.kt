@@ -43,7 +43,13 @@ import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.viewer.data.NotificationToneUriValidator
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.chatAiDigestEnabled
+import app.linkpoint.viewer.data.chatAiOptOutThreadIds
+import app.linkpoint.viewer.data.chatAiSmartReplyEnabled
 import app.linkpoint.viewer.data.migrateRadarAlertChannelImportance
+import app.linkpoint.viewer.data.notificationChannelRevision
+import app.linkpoint.viewer.data.notificationToneUri
+import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostMipmapKey
 import app.linkpoint.viewer.host.ViewerHostPluralKey

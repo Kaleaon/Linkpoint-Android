@@ -58,6 +58,8 @@ import app.linkpoint.core.cache.GridCacheSummary
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.clearAllSavedPasswords
+import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity

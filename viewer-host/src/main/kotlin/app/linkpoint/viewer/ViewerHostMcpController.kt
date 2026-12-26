@@ -20,6 +20,7 @@ import app.linkpoint.core.mcp.QuickRoutineRunner
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.viewer.data.applyGraphicsSnapshot
 import app.linkpoint.viewer.world.GraphicsQualitySnapshot
 import app.linkpoint.viewer.world.shared.SharedSceneDiagnostics
 import kotlinx.coroutines.CancellationException

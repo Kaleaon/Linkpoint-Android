@@ -37,6 +37,8 @@ import app.linkpoint.core.model.TeleportHistoryState
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
+import app.linkpoint.viewer.data.loadFavoriteLandmarkOrder
+import app.linkpoint.viewer.data.saveFavoriteLandmarkOrder
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow

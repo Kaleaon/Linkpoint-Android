@@ -239,7 +239,7 @@ class GyroCameraControllerTest {
 
     @Test
     fun prefsDefaultAndWorldScreenStereoGatingGuardrailsHold() {
-        val prefsSrc = appSource("app/linkpoint/viewer/data/Prefs.kt")
+        val prefsSrc = appSource("app/linkpoint/viewer/data/PrefsGraphicsPresets.kt")
         assertTrue(
             "handheldGyroEnabled must default to false in Prefs",
             prefsSrc.contains("getBoolean(\"handheld_gyro_enabled\", false)"),

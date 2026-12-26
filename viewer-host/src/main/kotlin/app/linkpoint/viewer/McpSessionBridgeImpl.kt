@@ -29,6 +29,11 @@ import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.tools.SlurlParser
+import app.linkpoint.viewer.data.drawDistanceMeters
+import app.linkpoint.viewer.data.masterMuted
+import app.linkpoint.viewer.data.savedPassword
+import app.linkpoint.viewer.data.showRenderStats
+import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.MobileMaterialCompiler

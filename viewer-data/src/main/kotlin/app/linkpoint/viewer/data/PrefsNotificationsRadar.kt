@@ -1,0 +1,440 @@
+package app.linkpoint.viewer.data
+
+import androidx.core.content.edit
+import app.linkpoint.viewer.KeywordAlertConfig
+import app.linkpoint.viewer.KeywordHighlightStyle
+
+// Notification toggles, LSL preprocessor flags, radar alerts, channel tones, and keyword alert preferences.
+
+var Prefs.notifyPrivateIm: Boolean
+    get() {
+        migrateLegacyNotificationPrefsIfNeeded()
+        return sp.getBoolean(Prefs.KEY_NOTIFY_PRIVATE_IM, true)
+    }
+    set(v) {
+        migrateLegacyNotificationPrefsIfNeeded()
+        sp.edit { putBoolean(Prefs.KEY_NOTIFY_PRIVATE_IM, v) }
+    }
+
+/** Post breakthrough notifications on the VIP Friend IMs channel while backgrounded. */
+var Prefs.notifyVipFriendIm: Boolean
+    get() = sp.getBoolean("notify_vip_friend_im", true)
+    set(v) = sp.edit { putBoolean("notify_vip_friend_im", v) }
+
+/** Post notifications for incoming group chat while backgrounded. */
+var Prefs.notifyGroupChat: Boolean
+    get() {
+        migrateLegacyNotificationPrefsIfNeeded()
+        return sp.getBoolean(Prefs.KEY_NOTIFY_GROUP_CHAT, true)
+    }
+    set(v) {
+        migrateLegacyNotificationPrefsIfNeeded()
+        sp.edit { putBoolean(Prefs.KEY_NOTIFY_GROUP_CHAT, v) }
+    }
+
+/** Post notifications for nearby local chat while backgrounded (off: local chat is chatty). */
+var Prefs.notifyLocalChat: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_LOCAL_CHAT, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_LOCAL_CHAT, v) }
+
+/** Duplicate incoming `CHAT_TYPE_DEBUG_MSG` (`chatType == 6`) script errors into local chat as well as the Script Debug console. */
+var Prefs.scriptDebugMirrorToLocalChat: Boolean
+    get() = sp.getBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_SCRIPT_DEBUG_MIRROR_LOCAL_CHAT, v) }
+
+/** Clear stored script debug entries automatically when closing the Script Debug console sheet. */
+var Prefs.scriptDebugClearOnClose: Boolean
+    get() = sp.getBoolean(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_SCRIPT_DEBUG_CLEAR_ON_CLOSE, v) }
+
+/** Enable the Firestorm-compatible LSL preprocessor on script preview, save, and bulk recompile. */
+var Prefs.lslPreprocessorEnabled: Boolean
+    get() = sp.getBoolean(Prefs.KEY_LSL_PREPROCESSOR_ENABLED, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_LSL_PREPROCESSOR_ENABLED, v) }
+
+/** Strip unreachable top-level globals and user functions during LSL preprocessing. */
+var Prefs.lslPreprocOptimizer: Boolean
+    get() = sp.getBoolean(Prefs.KEY_LSL_PREPROC_OPTIMIZER, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_LSL_PREPROC_OPTIMIZER, v) }
+
+/** Enable Firestorm-compatible `switch()` statement lowering during LSL preprocessing. */
+var Prefs.lslPreprocSwitch: Boolean
+    get() = sp.getBoolean(Prefs.KEY_LSL_PREPROC_SWITCH, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_LSL_PREPROC_SWITCH, v) }
+
+/** Enable Firestorm-compatible lazy-list (`list[idx]`, `list[idx] = val`) lowering during LSL preprocessing. */
+var Prefs.lslPreprocLazyLists: Boolean
+    get() = sp.getBoolean(Prefs.KEY_LSL_PREPROC_LAZY_LISTS, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_LSL_PREPROC_LAZY_LISTS, v) }
+
+/** Optional persisted Android SAF tree URI used to resolve local `#include` files. */
+var Prefs.lslPreprocLocalIncludeUri: String
+    get() = sp.getString(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, "") ?: ""
+    set(v) = sp.edit { putString(Prefs.KEY_LSL_PREPROC_LOCAL_INCLUDE_URI, v.trim()) }
+
+/** Post notifications for incoming inventory offers while backgrounded. */
+var Prefs.notifyInventoryOffers: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_INVENTORY_OFFERS, v) }
+
+/** Post notifications for world alerts (lures, friend requests, script dialogs, alerts) while backgrounded. */
+var Prefs.notifyWorldAlerts: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_WORLD_ALERTS, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_WORLD_ALERTS, v) }
+
+/** Post Android background notifications for radar presence transitions (off by default to reduce noise). */
+var Prefs.notifyRadarAlerts: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_RADAR_ALERTS, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_RADAR_ALERTS, v) }
+
+/** Play foreground chimes and post background/PiP notifications for pending MCP approvals. */
+var Prefs.notifyMcpApprovals: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_MCP_APPROVALS, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_MCP_APPROVALS, v) }
+
+/** Play foreground chimes and post background notifications for scheduled event reminders. */
+var Prefs.notifyEventReminders: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_EVENT_REMINDERS, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_EVENT_REMINDERS, v) }
+
+/** Emit radar presence alerts when avatars enter or leave 20m Say chat range. */
+var Prefs.radarAlertChatRange: Boolean
+    get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_CHAT_RANGE, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_CHAT_RANGE, v) }
+
+/** Emit radar presence alerts when avatars enter or leave active draw distance. */
+var Prefs.radarAlertDrawDistance: Boolean
+    get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_DRAW_DISTANCE, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_DRAW_DISTANCE, v) }
+
+/** Emit radar presence alerts when avatars arrive in or depart from the current region. */
+var Prefs.radarAlertRegion: Boolean
+    get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_REGION, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_REGION, v) }
+
+/** Log radar presence alerts as system notices in Local Chat. */
+var Prefs.radarAlertLocalChat: Boolean
+    get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_LOCAL_CHAT, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_LOCAL_CHAT, v) }
+
+/** Show non-modal floating toasts for foreground radar presence alerts. */
+var Prefs.radarAlertToast: Boolean
+    get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_TOAST, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_TOAST, v) }
+
+/** Play a subtle foreground chime for radar presence alerts. */
+var Prefs.radarAlertSound: Boolean
+    get() = sp.getBoolean(Prefs.KEY_RADAR_ALERT_SOUND, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_RADAR_ALERT_SOUND, v) }
+
+/** Show non-modal floating toasts when friends come online or go offline. */
+var Prefs.friendPresenceToast: Boolean
+    get() = sp.getBoolean(Prefs.KEY_FRIEND_PRESENCE_TOAST, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_FRIEND_PRESENCE_TOAST, v) }
+
+/** Post friend online and offline presence notices as system messages in Local Chat. */
+var Prefs.friendPresenceLocalChat: Boolean
+    get() = sp.getBoolean(Prefs.KEY_FRIEND_PRESENCE_LOCAL_CHAT, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_FRIEND_PRESENCE_LOCAL_CHAT, v) }
+
+/** Play a foreground chime when a friend comes online. */
+var Prefs.friendPresenceSound: Boolean
+    get() = sp.getBoolean(Prefs.KEY_FRIEND_PRESENCE_SOUND, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_FRIEND_PRESENCE_SOUND, v) }
+
+/** Play looping ringtone in-app and post CallStyle alerts when backgrounded for incoming voice calls. */
+var Prefs.notifyIncomingVoiceCalls: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_INCOMING_VOICE_CALLS, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_INCOMING_VOICE_CALLS, v) }
+
+/** Post background missed voice call notifications with a Call Back action. */
+var Prefs.notifyMissedVoiceCalls: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_MISSED_VOICE_CALLS, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_MISSED_VOICE_CALLS, v) }
+
+/** Post background notifications when a downloaded app update is ready to install. */
+var Prefs.notifyAppUpdates: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_APP_UPDATES, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_APP_UPDATES, v) }
+
+/** Whether Android 13+ POST_NOTIFICATIONS runtime permission has already been requested once. */
+var Prefs.notificationPermissionRequested: Boolean
+    get() = sp.getBoolean("notification_permission_requested", false)
+    set(v) = sp.edit { putBoolean("notification_permission_requested", v) }
+
+/** Whether Android RECORD_AUDIO runtime permission has already been requested once. */
+var Prefs.microphonePermissionRequested: Boolean
+    get() = sp.getBoolean("microphone_permission_requested", false)
+    set(v) = sp.edit { putBoolean("microphone_permission_requested", v) }
+
+/** Whether Android CAMERA runtime permission has already been requested once. */
+var Prefs.cameraPermissionRequested: Boolean
+    get() = sp.getBoolean("camera_permission_requested", false)
+    set(v) = sp.edit { putBoolean("camera_permission_requested", v) }
+
+/**
+ * Tri-state notification tone selection for [channelId]:
+ * `null` for system default, [Prefs.NOTIFICATION_TONE_SILENT] for silent, or a custom URI string.
+ */
+fun Prefs.notificationToneUri(channelId: String): String? = Prefs.normalizeNotificationToneUri(sp.getString("${Prefs.KEY_NOTIFY_TONE_PREFIX}$channelId", null))
+
+/**
+ * Persists a tri-state notification tone selection for [channelId]:
+ * clears back to system default when `null`/blank, persists [Prefs.NOTIFICATION_TONE_SILENT] for silent,
+ * or stores a custom URI string.
+ */
+fun Prefs.setNotificationToneUri(channelId: String, uri: String?) {
+    val clean = Prefs.normalizeNotificationToneUri(uri)
+    if (clean != null) SafReadGrantOwnership.process.retainForOtherConsumer(clean)
+    sp.edit {
+        if (clean == null) {
+            remove("${Prefs.KEY_NOTIFY_TONE_PREFIX}$channelId")
+        } else {
+            putString("${Prefs.KEY_NOTIFY_TONE_PREFIX}$channelId", clean)
+        }
+    }
+}
+
+/** Active Android NotificationChannel revision counter (>= 1) for [channelId], incremented on tone changes. */
+fun Prefs.notificationChannelRevision(channelId: String): Int = sp.getInt("${Prefs.KEY_NOTIFY_REVISION_PREFIX}$channelId", 1).coerceAtLeast(1)
+
+/** Persists the active Android NotificationChannel revision counter (>= 1) for [channelId]. */
+fun Prefs.setNotificationChannelRevision(channelId: String, revision: Int) {
+    sp.edit { putInt("${Prefs.KEY_NOTIFY_REVISION_PREFIX}$channelId", revision.coerceAtLeast(1)) }
+}
+
+/**
+ * Device-local set of superseded Android `NotificationChannel` IDs awaiting deferred deletion
+ * once `NotificationManager.getActiveNotifications()` shows no active alert or bubble using them.
+ * Excluded from Auto Backup and manual settings exports via [PrefsKeyRegistry.EXCLUDED_EXACT_KEYS].
+ */
+fun Prefs.retiredNotificationChannelIds(): Set<String> = sp.getStringSet(Prefs.KEY_RETIRED_NOTIFICATION_CHANNELS, emptySet())
+    ?.asSequence()
+    ?.map { it.trim() }
+    ?.filter { it.isNotEmpty() }
+    ?.toSet()
+    .orEmpty()
+
+/** Replaces the device-local queue of retired Android `NotificationChannel` IDs. */
+fun Prefs.setRetiredNotificationChannelIds(channelIds: Set<String>) {
+    val cleaned = channelIds.asSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toCollection(LinkedHashSet())
+    sp.edit {
+        if (cleaned.isEmpty()) {
+            remove(Prefs.KEY_RETIRED_NOTIFICATION_CHANNELS)
+        } else {
+            putStringSet(Prefs.KEY_RETIRED_NOTIFICATION_CHANNELS, cleaned)
+        }
+    }
+}
+
+/**
+ * Device-local one-shot flag set by [LinkpointBackupAgent] when Auto Backup restores settings,
+ * allowing [app.linkpoint.viewer.ViewerHost] to run [app.linkpoint.viewer.NotificationChannelSoundReconciler]
+ * once on next startup if restore-time reconciliation could not complete.
+ * Excluded from Auto Backup and manual settings exports via [PrefsKeyRegistry.EXCLUDED_EXACT_KEYS].
+ */
+var Prefs.pendingNotificationChannelRestoreReconcile: Boolean
+    get() = sp.getBoolean(Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, v) }
+
+@android.annotation.SuppressLint("ApplySharedPref")
+internal fun Prefs.setPendingNotificationChannelRestoreReconcileSync(pending: Boolean) {
+    sp.edit(commit = true) { putBoolean(Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE, pending) }
+}
+
+/**
+ * Device-local set of logical notification channel IDs whose prior OS `NotificationChannel`
+ * had `canBypassDnd() == true` before [app.linkpoint.viewer.NotificationChannelSoundReconciler]
+ * rotated them. Excluded from Auto Backup and manual settings exports via
+ * [PrefsKeyRegistry.EXCLUDED_EXACT_KEYS].
+ */
+fun Prefs.dndOverrideLostChannelIds(): Set<String> = sp.getStringSet(Prefs.KEY_DND_OVERRIDE_LOST_CHANNELS, emptySet())
+    ?.asSequence()
+    ?.map { it.trim() }
+    ?.filter { it.isNotEmpty() }
+    ?.toCollection(LinkedHashSet())
+    .orEmpty()
+
+/** Replaces the device-local set of channel IDs needing a Do Not Disturb override re-enable prompt. */
+fun Prefs.setDndOverrideLostChannelIds(channelIds: Set<String>) {
+    val cleaned = channelIds.asSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .toCollection(LinkedHashSet())
+    sp.edit {
+        if (cleaned.isEmpty()) {
+            remove(Prefs.KEY_DND_OVERRIDE_LOST_CHANNELS)
+        } else {
+            putStringSet(Prefs.KEY_DND_OVERRIDE_LOST_CHANNELS, cleaned)
+        }
+    }
+}
+
+/** Whether the one-time legacy `RADAR_ALERTS` `IMPORTANCE_LOW` -> `IMPORTANCE_DEFAULT` migration has completed. */
+var Prefs.notifyRadarImportanceMigrated: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED, v) }
+
+/**
+ * Tri-state incoming voice call ringtone URI (`null` = system default `TYPE_RINGTONE`,
+ * [Prefs.NOTIFICATION_TONE_SILENT] = silent, or custom URI string).
+ * Stored under `notify_tone_voice_incoming_call` so settings backup/restore covers it via
+ * [Prefs.KEY_NOTIFY_TONE_PREFIX].
+ */
+var Prefs.incomingVoiceCallRingtoneUri: String?
+    get() = notificationToneUri(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID)
+    set(v) = setNotificationToneUri(Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID, v)
+
+/**
+ * Device-local active Android `NotificationChannel` revision counter for incoming voice calls
+ * (`voice_incoming_call_v<revision>`), defaulting to `2` to match `voice_incoming_call_v2`.
+ * Stored under `notify_channel_rev_voice_incoming_call` and excluded from backup via
+ * [Prefs.KEY_NOTIFY_REVISION_PREFIX].
+ */
+var Prefs.incomingVoiceCallChannelRevision: Int
+    get() = sp.getInt(
+        "${Prefs.KEY_NOTIFY_REVISION_PREFIX}${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}",
+        Prefs.DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION,
+    ).coerceAtLeast(Prefs.DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION)
+    set(v) {
+        sp.edit {
+            putInt(
+                "${Prefs.KEY_NOTIFY_REVISION_PREFIX}${Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID}",
+                v.coerceAtLeast(Prefs.DEFAULT_INCOMING_VOICE_CALL_CHANNEL_REVISION),
+            )
+        }
+    }
+
+/**
+ * Tri-state missed voice call notification tone URI (`null` = system default `TYPE_NOTIFICATION`,
+ * [Prefs.NOTIFICATION_TONE_SILENT] = silent, or custom URI string).
+ * Stored under `notify_tone_voice_missed_call` so settings backup/restore covers it via
+ * [Prefs.KEY_NOTIFY_TONE_PREFIX].
+ */
+var Prefs.missedVoiceCallToneUri: String?
+    get() = notificationToneUri(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID)
+    set(v) = setNotificationToneUri(Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID, v)
+
+/**
+ * Device-local active Android `NotificationChannel` revision counter for missed voice calls
+ * (`voice_missed_call_v<revision>`), defaulting to `1`.
+ * Stored under `notify_channel_rev_voice_missed_call` and excluded from backup via
+ * [Prefs.KEY_NOTIFY_REVISION_PREFIX].
+ */
+var Prefs.missedVoiceCallChannelRevision: Int
+    get() = sp.getInt(
+        "${Prefs.KEY_NOTIFY_REVISION_PREFIX}${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}",
+        Prefs.DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION,
+    ).coerceAtLeast(Prefs.DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION)
+    set(v) {
+        sp.edit {
+            putInt(
+                "${Prefs.KEY_NOTIFY_REVISION_PREFIX}${Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID}",
+                v.coerceAtLeast(Prefs.DEFAULT_MISSED_VOICE_CALL_CHANNEL_REVISION),
+            )
+        }
+    }
+
+/**
+ * Tri-state app update notification tone URI (`null` = system default `TYPE_NOTIFICATION`,
+ * [Prefs.NOTIFICATION_TONE_SILENT] = silent, or custom URI string).
+ * Stored under `notify_tone_app_updates` so settings backup/restore covers it via
+ * [Prefs.KEY_NOTIFY_TONE_PREFIX].
+ */
+var Prefs.appUpdatesToneUri: String?
+    get() = notificationToneUri(Prefs.APP_UPDATES_TONE_CHANNEL_ID)
+    set(v) = setNotificationToneUri(Prefs.APP_UPDATES_TONE_CHANNEL_ID, v)
+
+/**
+ * Device-local active Android `NotificationChannel` revision counter for app updates
+ * (`app_updates_v<revision>`), defaulting to `1`.
+ * Stored under `notify_channel_rev_app_updates` and excluded from backup via
+ * [Prefs.KEY_NOTIFY_REVISION_PREFIX].
+ */
+var Prefs.appUpdatesChannelRevision: Int
+    get() = sp.getInt(
+        "${Prefs.KEY_NOTIFY_REVISION_PREFIX}${Prefs.APP_UPDATES_TONE_CHANNEL_ID}",
+        Prefs.DEFAULT_APP_UPDATES_CHANNEL_REVISION,
+    ).coerceAtLeast(Prefs.DEFAULT_APP_UPDATES_CHANNEL_REVISION)
+    set(v) {
+        sp.edit {
+            putInt(
+                "${Prefs.KEY_NOTIFY_REVISION_PREFIX}${Prefs.APP_UPDATES_TONE_CHANNEL_ID}",
+                v.coerceAtLeast(Prefs.DEFAULT_APP_UPDATES_CHANNEL_REVISION),
+            )
+        }
+    }
+
+/** Publish Android Conversation Shortcuts and BubbleMetadata for Private IM and Group Chat notifications (API 30+). */
+var Prefs.notifyChatBubbles: Boolean
+    get() = sp.getBoolean(Prefs.KEY_NOTIFY_CHAT_BUBBLES, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_NOTIFY_CHAT_BUBBLES, v) }
+
+/** Master toggle for custom chat keyword highlighting, chimes, and background bypass alerts. */
+var Prefs.keywordAlertsEnabled: Boolean
+    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_ENABLED, false)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_ENABLED, v) }
+
+/** Comma- or newline-separated custom chat alert keywords. */
+var Prefs.keywordAlertsList: String
+    get() = sp.getString(Prefs.KEY_KEYWORD_ALERTS_LIST, "").orEmpty()
+    set(v) = sp.edit { putString(Prefs.KEY_KEYWORD_ALERTS_LIST, v) }
+
+/** Automatically match the signed-in resident's avatar name in watched chat channels. */
+var Prefs.keywordAlertsIncludeAvatarName: Boolean
+    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_INCLUDE_AVATAR_NAME, v) }
+
+/** Restrict keyword matching to whole-word boundaries (punctuation-safe). */
+var Prefs.keywordAlertsWholeWords: Boolean
+    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WHOLE_WORDS, v) }
+
+/** Match keywords in Local Chat (including background bypass when notifyLocalChat is off). */
+var Prefs.keywordAlertsWatchLocal: Boolean
+    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_LOCAL, v) }
+
+/** Match keywords in Private IMs, Object IMs, and Conference chats. */
+var Prefs.keywordAlertsWatchPrivateIm: Boolean
+    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_PRIVATE_IM, v) }
+
+/** Match keywords in Group Chat messages. */
+var Prefs.keywordAlertsWatchGroup: Boolean
+    get() = sp.getBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP, true)
+    set(v) = sp.edit { putBoolean(Prefs.KEY_KEYWORD_ALERTS_WATCH_GROUP, v) }
+
+/** Themed highlight accent token used for matched chat bubbles and inline keyword spans. */
+var Prefs.keywordAlertsHighlightStyle: KeywordHighlightStyle
+    get() = KeywordHighlightStyle.fromKey(sp.getString(Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, null))
+    set(v) = sp.edit { putString(Prefs.KEY_KEYWORD_ALERTS_HIGHLIGHT_STYLE, v.key) }
+
+/** Loads the complete [KeywordAlertConfig] snapshot from preferences. */
+fun Prefs.loadKeywordAlertConfig(): KeywordAlertConfig = KeywordAlertConfig(
+    enabled = keywordAlertsEnabled,
+    rawKeywords = keywordAlertsList,
+    includeAvatarName = keywordAlertsIncludeAvatarName,
+    wholeWordsOnly = keywordAlertsWholeWords,
+    watchLocalChat = keywordAlertsWatchLocal,
+    watchPrivateIm = keywordAlertsWatchPrivateIm,
+    watchGroupChat = keywordAlertsWatchGroup,
+    highlightStyle = keywordAlertsHighlightStyle,
+)
+
+private fun Prefs.migrateLegacyNotificationPrefsIfNeeded() {
+    migrateLegacyNotificationPrefs(
+        contains = { key -> sp.contains(key) },
+        getBoolean = { key, default -> sp.getBoolean(key, default) },
+        writeAll = { updates ->
+            sp.edit {
+                for ((k, v) in updates) {
+                    putBoolean(k, v)
+                }
+            }
+        },
+    )
+}

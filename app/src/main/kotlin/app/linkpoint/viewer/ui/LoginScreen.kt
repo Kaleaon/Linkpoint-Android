@@ -69,6 +69,17 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
+import app.linkpoint.viewer.data.addCustomGrid
+import app.linkpoint.viewer.data.biometricSavedAccountUnlockEnabled
+import app.linkpoint.viewer.data.hasSavedPassword
+import app.linkpoint.viewer.data.loadCachedFavoriteLandmarks
+import app.linkpoint.viewer.data.removeSavedAccount
+import app.linkpoint.viewer.data.savePassword
+import app.linkpoint.viewer.data.savePasswordEnabled
+import app.linkpoint.viewer.data.savedPassword
+import app.linkpoint.viewer.data.setTosAccepted
+import app.linkpoint.viewer.data.tosAccepted
+import app.linkpoint.viewer.data.updateCustomGrid
 import app.linkpoint.viewer.disconnectBannerActions
 import app.linkpoint.viewer.security.BiometricAuthResult
 import app.linkpoint.viewer.security.BiometricGate

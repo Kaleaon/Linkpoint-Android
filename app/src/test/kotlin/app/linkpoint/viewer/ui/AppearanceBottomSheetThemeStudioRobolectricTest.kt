@@ -38,6 +38,9 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.importSettingsBackup
+import app.linkpoint.viewer.data.reduceMotionEnabled
+import app.linkpoint.viewer.data.resetSettingsCategories
 import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointColors

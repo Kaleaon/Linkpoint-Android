@@ -8,6 +8,8 @@ import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.viewer.AppVersion
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.updateLastCheckMs
+import app.linkpoint.viewer.data.updateSkippedTag
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
