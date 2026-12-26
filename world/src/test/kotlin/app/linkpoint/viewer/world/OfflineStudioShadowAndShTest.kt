@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.DynamicSH
+import app.linkpoint.core.scene.FilamentDithering
 import app.linkpoint.core.scene.FilamentQualityLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -197,6 +198,73 @@ class OfflineStudioShadowAndShTest {
             assertEquals(0, profile.shadowMapSize)
             assertFalse(profile.ssaoEnabled)
             assertEquals(FilamentQualityLevel.LOW, profile.ssaoQuality)
+        }
+    }
+
+    @Test
+    fun resolveStudioRenderProfilesEnforceSharedHdrBufferAndDitheringPolicy() {
+        for (tier in listOf(DeviceTier.STANDARD, DeviceTier.HIGH_END)) {
+            val dressingNormal = resolveDressingRoomRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, dressingNormal.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.TEMPORAL, dressingNormal.dithering)
+
+            val buildNormal = resolveBuildStudioRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, buildNormal.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.TEMPORAL, buildNormal.dithering)
+
+            val dressingPreThrottle = resolveDressingRoomRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+                thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, dressingPreThrottle.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.TEMPORAL, dressingPreThrottle.dithering)
+
+            val buildPreThrottle = resolveBuildStudioRenderProfile(
+                deviceTier = tier,
+                postProcessingSupported = true,
+                thermalTier = ThermalHeadroomTier.PRE_THROTTLE,
+            )
+            assertEquals(FilamentQualityLevel.HIGH, buildPreThrottle.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.TEMPORAL, buildPreThrottle.dithering)
+        }
+
+        val constrainedOrThrottledDressing = listOf(
+            resolveDressingRoomRenderProfile(deviceTier = DeviceTier.CONSTRAINED, postProcessingSupported = true),
+            resolveDressingRoomRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, batterySaverEnabled = true),
+            resolveDressingRoomRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, gameMode = AndroidGameMode.BATTERY),
+            resolveDressingRoomRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, thermalTier = ThermalHeadroomTier.THROTTLED),
+        )
+        for (profile in constrainedOrThrottledDressing) {
+            assertEquals(FilamentQualityLevel.MEDIUM, profile.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, profile.dithering)
+        }
+
+        val constrainedOrThrottledBuild = listOf(
+            resolveBuildStudioRenderProfile(deviceTier = DeviceTier.CONSTRAINED, postProcessingSupported = true),
+            resolveBuildStudioRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, batterySaverEnabled = true),
+            resolveBuildStudioRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, gameMode = AndroidGameMode.BATTERY),
+            resolveBuildStudioRenderProfile(deviceTier = DeviceTier.HIGH_END, postProcessingSupported = true, thermalTier = ThermalHeadroomTier.THROTTLED),
+        )
+        for (profile in constrainedOrThrottledBuild) {
+            assertEquals(FilamentQualityLevel.MEDIUM, profile.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, profile.dithering)
+        }
+
+        for (tier in DeviceTier.entries) {
+            val dressingNoPostFx = resolveDressingRoomRenderProfile(deviceTier = tier, postProcessingSupported = false)
+            assertEquals(FilamentQualityLevel.LOW, dressingNoPostFx.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, dressingNoPostFx.dithering)
+
+            val buildNoPostFx = resolveBuildStudioRenderProfile(deviceTier = tier, postProcessingSupported = false)
+            assertEquals(FilamentQualityLevel.LOW, buildNoPostFx.hdrColorBufferQuality)
+            assertEquals(FilamentDithering.NONE, buildNoPostFx.dithering)
         }
     }
 

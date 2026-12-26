@@ -1511,6 +1511,7 @@ internal fun Main(
 
     CompositionLocalProvider(
         LocalSnackbarHostState provides snack,
+        LocalWorldInputController provides (LocalWorldInputController.current ?: host.worldInput),
         app.linkpoint.viewer.ui.components.LocalAvatarNamesFlow provides host.session.avatarNames,
         app.linkpoint.viewer.ui.components.LocalRequestAgentNames provides host.session::requestAvatarNames,
     ) {
@@ -7149,6 +7150,7 @@ private fun OrbitalHudShell(
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val capsuleShape = look.navIndicatorShape
+    val canopyShape = RoundedCornerShape(state.layout.cornerLarge)
     val tabShape = RoundedCornerShape(state.layout.cornerSmall)
     val railShape = RoundedCornerShape(state.layout.cornerLarge)
     val spacingUnit = state.layout.spacingUnit
@@ -7330,25 +7332,29 @@ private fun OrbitalHudShell(
         }
     }
 
-    val orbitalCanopy: @Composable (Modifier, Dp) -> Unit = { canopyContainerModifier, reservedLeadingWidthDp ->
+    val orbitalCanopy: @Composable (Modifier, Dp) -> Unit = { canopyModifier, reservedLeadingWidthDp ->
         ShellTopBarFrame(
             host = state.host,
+            modifier = canopyModifier,
             applyStatusBarsPadding = false,
             applySurfaceTreatment = true,
+            bannerOutsideSurface = true,
             containerColor = cs.surfaceContainerHigh,
-            shape = capsuleShape,
-            cornerRadius = state.layout.navIndicatorRadius.topStart,
+            shape = canopyShape,
+            cornerRadius = state.layout.cornerLarge,
             border = capsuleBorder,
             tonalElevation = chromeElevation,
             shadowElevation = chromeElevation,
-            containerModifier = canopyContainerModifier.testTag("shell_orbital_canopy"),
+            containerModifier = Modifier.testTag("shell_orbital_canopy"),
         ) {
             ShellHeaderRow(
                 state = state,
                 modifier = Modifier.padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = LocalLinkpointDensity.current.compactSpacing),
+                titleText = if (state.layout.uppercaseHeaders) state.title.uppercase() else state.title,
                 subtitleText = if (floatOverWorld && compactPolicy.useStartRail) "" else state.subtitle.uppercase(),
                 titleStyle = MaterialTheme.typography.titleSmall,
                 titleColor = canopyTitleColor,
+                titleLetterSpacing = state.layout.headerLetterSpacing.sp,
                 subtitleColor = resolveOrbitalCanopySubtitleColor(
                     colorScheme = cs,
                     glassEnabled = glassEnabled,

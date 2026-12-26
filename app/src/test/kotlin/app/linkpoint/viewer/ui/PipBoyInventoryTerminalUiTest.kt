@@ -1282,9 +1282,8 @@ class PipBoyInventoryTerminalUiTest {
         }
         composeRule.waitForIdle()
 
-        // Landscape phone (915dp x 412dp)
-        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
+        // Compact-height landscape phone (915dp x 412dp) stays single-column while preserving usable list height.
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
         val landscapeListBounds = composeRule.onNodeWithTag("inventory_content_list")
             .assertIsDisplayed()
             .getBoundsInRoot()
@@ -2214,5 +2213,76 @@ class PipBoyInventoryTerminalUiTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("inventory_pipboy_focused_grid_card", useUnmergedTree = true)
             .assertDoesNotExist()
+    }
+
+    @Test
+    fun pipBoyTerminalStaysSingleColumnInBookPostureCompactHeightAndHostSplit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        setSessionInventory(host.session, sampleState())
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
+
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 390, top = 0, right = 410, bottom = 600),
+            isSeparating = true,
+        )
+        val bookLayout = classifyWindowLayout(widthDp = 800f, heightDp = 600f, posture = bookPosture)
+        val compactHeightLayout = classifyWindowLayout(widthDp = 800f, heightDp = 384f)
+        val flatWideLayout = classifyWindowLayout(widthDp = 800f, heightDp = 600f)
+        val visibleHostSplit = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = true
+        }
+        val collapsedHostSplit = NonWorldSplitSelectionState().apply {
+            isSplitSecondaryPaneVisible = false
+            isSplitDetailPaneActive = false
+        }
+
+        var layoutClass by mutableStateOf(bookLayout)
+        var splitSelection by mutableStateOf<NonWorldSplitSelectionState?>(collapsedHostSplit)
+
+        composeRule.setContent {
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides layoutClass,
+                LocalNonWorldSplitSelection provides splitSelection,
+            ) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = LayoutPacks.PIP_BOY,
+                ) {
+                    Box(Modifier.requiredSize(800.dp, 600.dp)) {
+                        InventoryScreen(host = host)
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // BOOK posture with collapsed host side pane stays single-column (no wide inspector pane).
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
+
+        // Compact-height landscape viewport stays single-column.
+        composeRule.runOnIdle {
+            layoutClass = compactHeightLayout
+            splitSelection = null
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
+
+        // Wide flat viewport with active host split secondary pane stays single-column.
+        composeRule.runOnIdle {
+            layoutClass = flatWideLayout
+            splitSelection = visibleHostSplit
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertDoesNotExist()
+
+        // Wide flat viewport with collapsed host split restores side-by-side wide inspector pane.
+        composeRule.runOnIdle {
+            splitSelection = collapsedHostSplit
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("inventory_pipboy_inspector_pane").assertIsDisplayed()
+        composeRule.onNodeWithTag("inventory_pipboy_inspector_dock").assertDoesNotExist()
     }
 }

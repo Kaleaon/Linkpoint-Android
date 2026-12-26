@@ -1,19 +1,24 @@
 package app.linkpoint.viewer.chat
 
 import android.app.Activity
+import android.content.ContextWrapper
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.chat.BoundedTranslationCache
 import app.linkpoint.core.chat.TranslationResult
+import app.linkpoint.core.chat.TranslationSkipReason
+import app.linkpoint.viewer.ui.qr.GmsAvailabilityChecker
 import com.google.android.gms.tasks.OnCanceledListener
 import com.google.android.gms.tasks.OnFailureListener
 import com.google.android.gms.tasks.OnSuccessListener
 import com.google.android.gms.tasks.Task
+import com.google.mlkit.nl.languageid.LanguageIdentifier
 import com.google.mlkit.nl.translate.Translator
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.lang.reflect.Proxy
@@ -300,5 +305,117 @@ class MlKitChatTranslationEngineGovernanceTest {
         assertEquals(2, created.size)
         assertTrue(created.all { it.closed })
         assertEquals(setOf("en", "es", "fr"), backend.downloaded)
+    }
+
+    @Test
+    fun identifyLanguageReturnsNullWithoutInitializingClientWhenPlayServicesUnavailable() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val backend = FakeRemoteModelBackend(initialModels = setOf("en", "es"))
+        var identifierCreated = false
+        val engine = MlKitChatTranslationEngine(
+            context = ContextWrapper(null),
+            ioDispatcher = dispatcher,
+            remoteModelBackend = backend,
+            translatorFactory = { src, dst -> FakeTranslatorHandle(src to dst).translator },
+            gmsAvailabilityChecker = GmsAvailabilityChecker { false },
+            languageIdentifierFactory = {
+                identifierCreated = true
+                error("LanguageIdentifier must not be initialized when Play Services is unavailable")
+            },
+        )
+
+        val detected = engine.identifyLanguage("Hola mundo")
+        val skipped = engine.translate(
+            text = "Hola mundo",
+            targetLanguage = "en",
+            sourceLanguageHint = null,
+        )
+        val translatedWithHint = engine.translate(
+            text = "Hola mundo",
+            targetLanguage = "en",
+            sourceLanguageHint = "es",
+        )
+        engine.close()
+
+        assertNull(detected)
+        assertFalse(identifierCreated)
+        assertEquals(TranslationResult.Skipped(TranslationSkipReason.UNDETERMINED_LANGUAGE), skipped)
+        assertTrue(translatedWithHint is TranslationResult.Translated)
+        assertEquals("[es->en] Hola mundo", (translatedWithHint as TranslationResult.Translated).translatedText)
+    }
+
+    @Test
+    fun identifyLanguageReturnsNormalizedCodeWhenPlayServicesAndModuleAvailable() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var identifyCalls = 0
+        var closed = false
+        val fakeIdentifier = Proxy.newProxyInstance(
+            LanguageIdentifier::class.java.classLoader,
+            arrayOf(LanguageIdentifier::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "identifyLanguage" -> {
+                    identifyCalls++
+                    ImmediateSuccessTask("es")
+                }
+
+                "close" -> {
+                    closed = true
+                    null
+                }
+
+                else -> null
+            }
+        } as LanguageIdentifier
+
+        val engine = MlKitChatTranslationEngine(
+            context = ContextWrapper(null),
+            ioDispatcher = dispatcher,
+            remoteModelBackend = FakeRemoteModelBackend(initialModels = setOf("en", "es")),
+            gmsAvailabilityChecker = GmsAvailabilityChecker { true },
+            languageIdentifierFactory = { fakeIdentifier },
+            languageIdModuleAvailabilityChecker = { _, _ -> true },
+        )
+
+        val detected = engine.identifyLanguage("Hola mundo")
+        engine.close()
+
+        assertEquals("es", detected)
+        assertEquals(1, identifyCalls)
+        assertTrue(closed)
+    }
+
+    @Test
+    fun identifyLanguageReturnsNullWhenOptionalModuleUnavailable() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        var identifyCalls = 0
+        val fakeIdentifier = Proxy.newProxyInstance(
+            LanguageIdentifier::class.java.classLoader,
+            arrayOf(LanguageIdentifier::class.java),
+        ) { _, method, _ ->
+            when (method.name) {
+                "identifyLanguage" -> {
+                    identifyCalls++
+                    ImmediateSuccessTask("es")
+                }
+
+                else -> null
+            }
+        } as LanguageIdentifier
+
+        val engine = MlKitChatTranslationEngine(
+            context = ContextWrapper(null),
+            ioDispatcher = dispatcher,
+            remoteModelBackend = FakeRemoteModelBackend(initialModels = setOf("en", "es")),
+            gmsAvailabilityChecker = GmsAvailabilityChecker { true },
+            languageIdentifierFactory = { fakeIdentifier },
+            languageIdModuleAvailabilityChecker = { _, _ -> false },
+        )
+
+        val detected = engine.identifyLanguage("Hola mundo")
+        engine.close()
+
+        assertNull(detected)
+        assertEquals(0, identifyCalls)
     }
 }
