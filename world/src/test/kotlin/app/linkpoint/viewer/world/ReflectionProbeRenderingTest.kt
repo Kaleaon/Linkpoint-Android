@@ -1202,6 +1202,162 @@ class ReflectionProbeRenderingTest {
     }
 
     @Test
+    fun indirectLightStateKeepsBlendedShSynchronizedAcrossCadenceGatedNoOpAndAmbianceUpdates() {
+        val state = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val outdoorSh = FloatArray(DynamicSH.SH_COEFFS) { i ->
+            if (i < 3) floatArrayOf(0.10f, 0.20f, 0.40f)[i] else 0.0f
+        }
+        val roomASh = FloatArray(DynamicSH.SH_COEFFS) { i ->
+            if (i < 3) floatArrayOf(0.60f, 0.35f, 0.05f)[i] else 0.04f
+        }
+
+        val init = state.planEnvironmentUpdate(
+            sh = outdoorSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+
+        val startDecision = state.planReflectionsUpdate(
+            reflections = "roomACube",
+            shOverride = roomASh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        assertTrue(startDecision is IndirectLightState.UpdateDecision.NoOp)
+
+        var lastInstalledSh = outdoorSh.copyOf()
+        var lastInstalledIntensity = init.intensity
+        val diffuseOut = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
+        val dt = 1f / 60f
+        var cadenceNoOpFrames = 0
+        var ambianceUpdates = 0
+        var rebuildFrames = 0
+
+        fun assertDiffuseShMatchesInstalled(label: String) {
+            val activeSh = state.effectiveSh()
+            assertNotNull("$label: effectiveSh must be non-null", activeSh)
+            for (i in 0 until DynamicSH.SH_COEFFS) {
+                assertEquals("$label: effectiveSh[$i]", lastInstalledSh[i], activeSh!![i], 1e-6f)
+            }
+            state.copyActiveDiffuseShIrradiance(diffuseOut)
+            val scale = lastInstalledIntensity * kotlin.math.PI.toFloat()
+            for (i in 0 until IblDiffuseShBindingLogic.COEFF_COUNT) {
+                assertEquals("$label: diffuseSh[$i]", lastInstalledSh[i] * scale, diffuseOut[i], 1e-5f)
+            }
+        }
+
+        for (frame in 1..21) {
+            // Mirror WorldRendererSceneSyncDelegate: update local probe ambiance BEFORE stepTransition.
+            val nextAmbiance = 1f - frame * 0.02f
+            val updatedIntensity = state.planLocalProbeAmbianceUpdate(nextAmbiance)
+            if (updatedIntensity != null) {
+                state.onIntensityUpdated(updatedIntensity)
+                lastInstalledIntensity = updatedIntensity
+                ambianceUpdates++
+            }
+            assertDiffuseShMatchesInstalled("frame $frame pre-step ambiance update")
+
+            when (val decision = state.stepTransition(dt)) {
+                IndirectLightState.UpdateDecision.NoOp -> {
+                    cadenceNoOpFrames++
+                    assertDiffuseShMatchesInstalled("frame $frame cadence-gated NoOp")
+                }
+
+                is IndirectLightState.UpdateDecision.UpdateIntensityOnly -> {
+                    state.onIntensityUpdated(decision.intensity)
+                    lastInstalledIntensity = decision.intensity
+                    assertDiffuseShMatchesInstalled("frame $frame intensity-only step")
+                }
+
+                is IndirectLightState.UpdateDecision.Rebuild -> {
+                    rebuildFrames++
+                    state.onLightBuilt(decision.shFingerprint, decision.reflections, decision.intensity)
+                    lastInstalledSh = decision.sh.copyOf()
+                    lastInstalledIntensity = decision.intensity
+                    assertDiffuseShMatchesInstalled("frame $frame rebuild")
+                }
+            }
+        }
+
+        assertTrue("Expected cadence-gated NoOp frames during transition", cadenceNoOpFrames > 0)
+        assertTrue("Expected mid-transition ambiance updates", ambianceUpdates > 0)
+        assertTrue("Expected at least one transition rebuild", rebuildFrames > 0)
+        assertFalse("Transition must complete by frame 21", state.isTransitioning)
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("Final settled SH[$i] must match roomASh", roomASh[i], lastInstalledSh[i], 1e-5f)
+        }
+    }
+
+    @Test
+    fun indirectLightStateKeepsBlendedShUnchangedOnSubQuantumSkipAndSettlesOnCompletion() {
+        val state = IndirectLightState<String>()
+        val ambient = floatArrayOf(0.5f, 0.5f, 0.5f)
+        val baseSh = FloatArray(DynamicSH.SH_COEFFS) { i ->
+            if (i < 3) floatArrayOf(0.20f, 0.25f, 0.30f)[i] else 0.01f
+        }
+        val tinyDeltaSh = baseSh.copyOf().also {
+            it[0] += DynamicSH.SH_FINGERPRINT_QUANTUM * 0.2f
+        }
+
+        val init = state.planEnvironmentUpdate(
+            sh = baseSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        ) as IndirectLightState.UpdateDecision.Rebuild
+        state.onLightBuilt(init.shFingerprint, init.reflections, init.intensity)
+
+        val startDecision = state.planReflectionsUpdate(
+            reflections = "skyCube",
+            shOverride = tinyDeltaSh,
+            transitionSeconds = IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS,
+        )
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, startDecision)
+        assertTrue(state.isTransitioning)
+
+        // Advance past the 75 ms cadence gate so decide() runs, but delta stays below SH_FINGERPRINT_QUANTUM.
+        val subQuantumDecision = state.stepTransition(
+            IndirectLightState.MIN_TRANSITION_SH_REBUILD_INTERVAL_SECONDS + 0.02f,
+        )
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, subQuantumDecision)
+        assertTrue("Transition remains active after sub-quantum skip", state.isTransitioning)
+
+        val activeDuringSkip = state.effectiveSh()!!
+        val diffuseDuringSkip = FloatArray(IblDiffuseShBindingLogic.COEFF_COUNT)
+        state.copyActiveDiffuseShIrradiance(diffuseDuringSkip)
+        val scale = init.intensity * kotlin.math.PI.toFloat()
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("Sub-quantum skip must not advance effectiveSh[$i]", baseSh[i], activeDuringSkip[i], 1e-6f)
+        }
+        for (i in 0 until IblDiffuseShBindingLogic.COEFF_COUNT) {
+            assertEquals("Sub-quantum skip must not advance diffuseSh[$i]", baseSh[i] * scale, diffuseDuringSkip[i], 1e-5f)
+        }
+
+        // 1 Hz environment sync during transition also sees the last installed SH, not unapplied candidate SH.
+        val midEnvSync = state.planEnvironmentUpdate(
+            sh = baseSh,
+            ambient = ambient,
+            reflections = "skyCube",
+            probeScale = 1.0,
+            localProbeAmbiance = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+        )
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, midEnvSync)
+
+        // Complete the transition: even when decide() returns NoOp, blendedSh settles on targetSh.
+        val completionDecision = state.stepTransition(IndirectLightState.DEFAULT_TRANSITION_DURATION_SECONDS)
+        assertEquals(IndirectLightState.UpdateDecision.NoOp, completionDecision)
+        assertFalse("Transition must clear on completion", state.isTransitioning)
+        val settledSh = state.effectiveSh()!!
+        for (i in 0 until DynamicSH.SH_COEFFS) {
+            assertEquals("Completed transition must settle on targetSh[$i]", tinyDeltaSh[i], settledSh[i], 1e-6f)
+        }
+    }
+
+    @Test
     fun localBoxProbeBindingStateQuantizesIntermediateWeightsAcrossVcurveWithExactEndpoints() {
         val state = LocalBoxProbeBindingState<String>()
         val baseUniforms = LocalBoxProbeBindingLogic.BoxProbeUniforms.fromTransform(

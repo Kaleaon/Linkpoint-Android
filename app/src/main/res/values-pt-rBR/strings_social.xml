@@ -41,6 +41,8 @@
         <item quantity="other">%1$d não lidas</item>
     </plurals>
     <string name="alt_monitor_you_label">Você</string>
+    <string name="camera_permission_recovery_ar_inspector_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e posicionar e inspecionar objetos em AR.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">Acesso à câmera para o Inspetor Espacial AR</string>
     <string name="camera_permission_recovery_color_eyedropper_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar cores ao vivo com o conta-gotas da câmera.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Acesso à câmera para conta-gotas de cor</string>
     <string name="camera_permission_recovery_eep_lighting_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar a iluminação real para o céu EEP.</string>
@@ -497,6 +499,10 @@
     <string name="notif_channel_vip_friend_im_name">IMs de amigos VIP</string>
     <string name="notif_channel_world_alerts_desc">Convites de teleporte, pedidos de amizade, convites de grupo, diálogos de script e alertas do simulador enquanto o Linkpoint está em segundo plano</string>
     <string name="notif_channel_world_alerts_name">Alertas do mundo</string>
+    <string name="notif_companion_disconnected_kicked">Sessão desconectada pelo simulador.</string>
+    <string name="notif_companion_reconnect_auth_refused">Login pausado: as credenciais da conta ou os termos da grid precisam de atenção.</string>
+    <string name="notif_companion_reconnect_exhausted">Sessão desconectada após tentativas de reconexão. Toque para reconectar.</string>
+    <string name="notif_companion_reconnect_mfa_required">Login pausado: autenticação multifator necessária.</string>
     <plurals name="notif_conversations_count">
         <item quantity="one">%1$d conversa</item>
         <item quantity="many">%1$d conversas</item>
