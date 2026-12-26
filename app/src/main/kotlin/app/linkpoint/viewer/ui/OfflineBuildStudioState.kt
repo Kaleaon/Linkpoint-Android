@@ -677,6 +677,7 @@ internal class OfflineBuildStudioState(
             objects = objects,
             scriptCountsByLocalId = scriptCountsByLocalId,
             hasPbrOverride = { prim -> !scene.overridesFor(prim.localId).isNullOrEmpty() },
+            hasLegacyMaterialOverride = { prim -> !scene.localLegacyMaterialsFor(prim.localId).isNullOrEmpty() },
         )
     }
 

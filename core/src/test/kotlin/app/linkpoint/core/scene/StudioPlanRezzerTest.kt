@@ -883,12 +883,12 @@ class StudioPlanRezzerTest {
             prims = listOf(legacyTorusRoot, legacyChild, scriptedPbrRoot),
         )
 
-        // Legacy linkset (2 LI) + scripted PBR-overridden box (serverWeight = 0.5 + 8 * 0.5 = 4.5 -> 5 LI) = 7 LI.
+        // Legacy linkset (2 LI) + scripted PBR-overridden box (serverWeight = 0.5 + 8 * 0.25 = 2.5 -> 3 LI) = 5 LI.
         val tightParcel = defaultParcel(
             ownerId = SELF_ID,
             parcelFlags = ParcelFlags.CREATE_OBJECTS,
             maxPrims = 100,
-            totalPrims = 95,
+            totalPrims = 96,
         )
         val overCapacityAndBudget = evaluateStudioProjectPreflight(
             connectionState = ConnectionState.CONNECTED,
@@ -898,24 +898,24 @@ class StudioPlanRezzerTest {
             groups = emptyList(),
             rlvaAllowsRez = true,
             project = project,
-            targetParcelBudget = 6,
+            targetParcelBudget = 4,
         )
         assertTrue(overCapacityAndBudget.canRez)
         assertEquals(3, overCapacityAndBudget.advisoryLandImpact.primCount)
-        assertEquals(7, overCapacityAndBudget.advisoryLandImpact.landImpact)
+        assertEquals(5, overCapacityAndBudget.advisoryLandImpact.landImpact)
         assertTrue(overCapacityAndBudget.advisoryLandImpact.usesMeshAccounting)
         assertTrue(overCapacityAndBudget.exceedsConnectedRemainingCapacity)
         assertEquals(true, overCapacityAndBudget.offlineBudgetEvaluation?.isOverBudget)
         assertEquals(1, overCapacityAndBudget.offlineBudgetEvaluation?.overBudgetBy)
         assertTrue(overCapacityAndBudget.hasAdvisoryLandImpactWarning)
 
-        // With 7 remaining prims and budget 7, neither warning fires because the separate legacy torus
+        // With 5 remaining prims and budget 5, neither warning fires because the separate legacy torus
         // linkset is not pooled into mesh accounting with the PBR-overridden linkset.
         val sufficientParcel = defaultParcel(
             ownerId = SELF_ID,
             parcelFlags = ParcelFlags.CREATE_OBJECTS,
             maxPrims = 100,
-            totalPrims = 93,
+            totalPrims = 95,
         )
         val withinCapacityAndBudget = evaluateStudioProjectPreflight(
             connectionState = ConnectionState.CONNECTED,
@@ -925,10 +925,10 @@ class StudioPlanRezzerTest {
             groups = emptyList(),
             rlvaAllowsRez = true,
             project = project,
-            targetParcelBudget = 7,
+            targetParcelBudget = 5,
         )
         assertTrue(withinCapacityAndBudget.canRez)
-        assertEquals(7, withinCapacityAndBudget.advisoryLandImpact.landImpact)
+        assertEquals(5, withinCapacityAndBudget.advisoryLandImpact.landImpact)
         assertFalse(withinCapacityAndBudget.exceedsConnectedRemainingCapacity)
         assertEquals(false, withinCapacityAndBudget.offlineBudgetEvaluation?.isOverBudget)
         assertFalse(withinCapacityAndBudget.hasAdvisoryLandImpactWarning)

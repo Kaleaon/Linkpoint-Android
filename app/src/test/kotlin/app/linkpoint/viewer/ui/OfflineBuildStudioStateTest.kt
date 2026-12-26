@@ -496,7 +496,7 @@ class OfflineBuildStudioStateTest {
         val noneEstimate = state.advisoryLandImpactEstimate()
         assertEquals(0.0, noneEstimate.physicsWeight, 1e-6)
 
-        // Staging a notecard (non-script) does not change server weight, while staging scripts adds 0.5 each (min 1.0)
+        // Staging a notecard (non-script) does not change server weight, while staging scripts adds 0.25 each (min 1.0)
         assertTrue(backend.createTaskNotecard(prim.localId, "Notes", onError = {}))
         assertEquals(0.5, state.advisoryLandImpactEstimate().serverWeight, 1e-6)
 
@@ -505,13 +505,55 @@ class OfflineBuildStudioStateTest {
 
         assertTrue(backend.createTaskScript(prim.localId, "Helper.lsl", onError = {}))
         assertTrue(backend.createTaskScript(prim.localId, "Timer.lsl", onError = {}))
+        assertEquals(1.25, state.advisoryLandImpactEstimate().serverWeight, 1e-6)
+
+        assertTrue(backend.createTaskScript(prim.localId, "Worker.lsl", onError = {}))
         val scriptedEstimate = state.advisoryLandImpactEstimate()
-        assertEquals(2.0, scriptedEstimate.serverWeight, 1e-6)
+        assertEquals(1.5, scriptedEstimate.serverWeight, 1e-6)
         assertTrue(scriptedEstimate.landImpact >= 2)
 
         // Undoing the last staged script lowers server weight immediately
         assertNotNull(state.undo())
-        assertEquals(1.5, state.advisoryLandImpactEstimate().serverWeight, 1e-6)
+        assertEquals(1.25, state.advisoryLandImpactEstimate().serverWeight, 1e-6)
+    }
+
+    @Test
+    fun localLegacyMaterialOptsLinksetIntoMeshAccountingInAdvisoryLandImpact() {
+        val state = OfflineBuildStudioState()
+        val backend = OfflineSceneBuildBackend(state)
+        val torus = state.createPrim(OfflinePrimShapePreset.TORUS, scale = Vec3(2f, 2f, 2f))
+        assertTrue(
+            backend.updateObjectShape(
+                localId = torus.localId,
+                params = state.scene.get(torus.localId)!!.params.copy(
+                    profileHollow = 0.6f,
+                    twist = 0.9f,
+                ),
+                onError = {},
+            ),
+        )
+
+        val beforeLegacyMat = state.advisoryLandImpactEstimate()
+        assertFalse(beforeLegacyMat.usesMeshAccounting)
+        assertEquals(1, beforeLegacyMat.landImpact)
+
+        state.scene.setLocalLegacyMaterial(
+            torus.localId,
+            0,
+            LegacyMaterial(
+                diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+                specExp = 128,
+                envIntensity = 40,
+            ),
+        )
+        val afterLegacyMat = state.advisoryLandImpactEstimate()
+        assertTrue(afterLegacyMat.usesMeshAccounting)
+        assertTrue(afterLegacyMat.landImpact > 1)
+
+        state.scene.setLocalLegacyMaterial(torus.localId, 0, null)
+        val afterClearingLegacyMat = state.advisoryLandImpactEstimate()
+        assertFalse(afterClearingLegacyMat.usesMeshAccounting)
+        assertEquals(1, afterClearingLegacyMat.landImpact)
     }
 
     @Test
