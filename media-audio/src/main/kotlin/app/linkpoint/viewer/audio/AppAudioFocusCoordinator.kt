@@ -162,8 +162,8 @@ class AppAudioFocusCoordinator constructor(
 
     /**
      * Monotonic revision incremented whenever voice, telecom voice, incoming call ringtone focus
-     * activates, or external media focus transitions to paused via `AUDIOFOCUS_LOSS_TRANSIENT`,
-     * allowing bounded cold-start replay waiters to cancel immediately.
+     * activates, or external media focus is interrupted or lost, allowing bounded cold-start
+     * replay waiters to cancel immediately.
      */
     val voiceOrRingtoneFocusRevision: StateFlow<Long> = _voiceOrRingtoneFocusRevision.asStateFlow()
 
@@ -474,7 +474,7 @@ class AppAudioFocusCoordinator constructor(
         }
     }
 
-    private fun preemptUiChimeLocked(): PreemptedUiChime {
+    private fun preemptUiChimeLocked(stopLeaseFreeInteractions: Boolean = false): PreemptedUiChime {
         val hadActiveLease = uiChimeExternalFocusHeld || activeUiChimeLeaseCount > 0
         val token = if (uiChimeExternalFocusHeld) uiChimeFocusRequestToken else null
         if (hadActiveLease) {
@@ -485,7 +485,9 @@ class AppAudioFocusCoordinator constructor(
         uiChimeFocusGeneration++
         return PreemptedUiChime(
             token = token,
-            stopCallback = if (hadActiveLease) uiChimeStopCallback else null,
+            // Short interaction cues intentionally do not acquire chime focus leases.
+            // External media loss must also stop them and invalidate their queued work.
+            stopCallback = if (hadActiveLease || stopLeaseFreeInteractions) uiChimeStopCallback else null,
         )
     }
 
@@ -1981,7 +1983,7 @@ class AppAudioFocusCoordinator constructor(
                     externalMediaFocusState = MediaFocusState.PAUSED
                     _voiceOrRingtoneFocusRevision.value += 1L
                     setActiveMediaLanesStateLocked(MediaFocusState.PAUSED)
-                    preemptedUiChime = preemptUiChimeLocked()
+                    preemptedUiChime = preemptUiChimeLocked(stopLeaseFreeInteractions = true)
                 }
 
                 AudioManager.AUDIOFOCUS_LOSS -> {
@@ -1990,8 +1992,9 @@ class AppAudioFocusCoordinator constructor(
                     mediaFocusRequestToken = null
                     externalMediaFocusState = MediaFocusState.GAINED
                     mediaFocusGeneration++
+                    _voiceOrRingtoneFocusRevision.value += 1L
                     setActiveMediaLanesStateLocked(MediaFocusState.PAUSED, markPermanentLoss = true)
-                    preemptedUiChime = preemptUiChimeLocked()
+                    preemptedUiChime = preemptUiChimeLocked(stopLeaseFreeInteractions = true)
                 }
             }
         }
