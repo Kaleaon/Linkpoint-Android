@@ -102,6 +102,7 @@ import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -992,6 +993,9 @@ internal fun AppearanceStudioLauncherCard(
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val buttonShape = SettingsThemeStyle.buttonShape(activeLayout)
     val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
+    val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
@@ -1004,7 +1008,7 @@ internal fun AppearanceStudioLauncherCard(
         stringResource(
             when {
                 crtPausedByPowerPolicy -> R.string.settings_appearance_badge_crt_paused
-                crtEffectsEnabled -> R.string.settings_appearance_badge_crt_on
+                effectiveCrtEnabled -> R.string.settings_appearance_badge_crt_on
                 else -> R.string.settings_appearance_badge_crt_off
             },
         )
@@ -1060,7 +1064,7 @@ internal fun AppearanceStudioLauncherCard(
                             text = crtLabel,
                             accent = when {
                                 crtPausedByPowerPolicy -> lp.warn
-                                crtEffectsEnabled -> lp.ok
+                                effectiveCrtEnabled -> lp.ok
                                 else -> cs.onSurfaceVariant
                             },
                             modifier = Modifier.testTag("settings_appearance_crt_badge"),
@@ -1265,6 +1269,7 @@ internal fun LiveDesignPreviewCard(
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
     val previewTypography = remember(activeLayout.key, largeTypeEnabled) {
         LayoutPacks.typographyFor(activeLayout, largeTypeEnabled)
     }
@@ -1275,7 +1280,7 @@ internal fun LiveDesignPreviewCard(
     val previewShape = previewLook.cardShape
     val isPipBoy = chrome == NavChrome.PIP_BOY
     val supportsGlass = chrome.supportsGlassEffects()
-    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast
+    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
     val effectiveGlassEnabled = glassEffectsEnabled && !glassPausedByPowerPolicy
 
     val useEditorialInkRules = previewCardUsesEditorialInkRules(previewLook.previewCardChrome, chrome)
@@ -1871,9 +1876,16 @@ private fun AppearanceLayoutPackSection(
 ) {
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
+    val highContrast = LocalHighContrastEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled()
     val activeChrome = LayoutPacks.byKey(currentLayoutKey).navChrome
     val isPipBoy = activeChrome == NavChrome.PIP_BOY
     val supportsGlass = activeChrome.supportsGlassEffects()
+    val crtPausedNoteRes = when {
+        crtPausedByPowerPolicy -> R.string.settings_appearance_effects_paused_note
+        crtEffectsEnabled && (highContrast || reducedMotion) -> R.string.settings_appearance_crt_accessibility_paused_note
+        else -> null
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
         ThemedSectionTitle(stringResource(R.string.settings_appearance_layout_pack_title, LayoutPacks.ALL.size))
@@ -1907,9 +1919,9 @@ private fun AppearanceLayoutPackSection(
                                 .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding)
                                 .testTag("appearance_crt_scanlines_switch"),
                         )
-                        if (crtPausedByPowerPolicy) {
+                        if (crtPausedNoteRes != null) {
                             Text(
-                                text = stringResource(R.string.settings_appearance_effects_paused_note),
+                                text = stringResource(crtPausedNoteRes),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier
