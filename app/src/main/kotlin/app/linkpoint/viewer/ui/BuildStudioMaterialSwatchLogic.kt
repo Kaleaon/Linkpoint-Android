@@ -126,6 +126,11 @@ internal sealed interface SwatchCapabilityCheck {
     data class MissingCapabilities(val missing: List<String>) : SwatchCapabilityCheck
 }
 
+internal enum class SwatchApplyBlockReason {
+    NO_CHANNELS_SELECTED,
+    OBJECT_UUID_UNAVAILABLE,
+}
+
 internal sealed interface SwatchApplyOutcome {
     data class Applied(
         val nextTextureSnapshot: BuildTextureSnapshot,
@@ -138,6 +143,7 @@ internal sealed interface SwatchApplyOutcome {
 
     data class Blocked(
         val missingCapabilities: List<String> = emptyList(),
+        val reason: SwatchApplyBlockReason? = null,
         val errorMessage: String? = null,
     ) : SwatchApplyOutcome
 }
@@ -245,7 +251,7 @@ internal object BuildStudioMaterialSwatchLogic {
         }
 
         return MaterialSwatch(
-            label = label.trim().ifBlank { "Face $safeFace" },
+            label = label.trim(),
             pinned = false,
             faceAppearance = copiedFace,
             legacyMaterial = resolvedLegacy,
@@ -416,7 +422,7 @@ internal object BuildStudioMaterialSwatchLogic {
         capabilities: Map<String, String>,
     ): SwatchApplyOutcome {
         if (!channels.hasAnyEnabled) {
-            return SwatchApplyOutcome.Blocked(errorMessage = "Select at least one material channel to apply")
+            return SwatchApplyOutcome.Blocked(reason = SwatchApplyBlockReason.NO_CHANNELS_SELECTED)
         }
         if (!backend.canMutate) {
             return SwatchApplyOutcome.Blocked(errorMessage = backend.disconnectedMessage)
@@ -489,7 +495,7 @@ internal object BuildStudioMaterialSwatchLogic {
         // 3. glTF PBR base material & overrides (ModifyMaterialParams POST / offline scene)
         if (channels.pbrMaterial && swatch.hasPbr) {
             val objectId = targetObject.fullId
-                ?: return SwatchApplyOutcome.Blocked(errorMessage = "Object UUID unavailable")
+                ?: return SwatchApplyOutcome.Blocked(reason = SwatchApplyBlockReason.OBJECT_UUID_UNAVAILABLE)
             val nextBaseIds = currentPbrMaterialSnapshot.baseMaterialIds.toMutableMap()
             val nextOverrides = currentPbrMaterialSnapshot.overrides.toMutableMap()
 
