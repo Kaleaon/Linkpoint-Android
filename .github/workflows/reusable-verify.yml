@@ -2277,6 +2277,23 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
+      - name: Download PR Gradle build-cache delta artifact (benchmarks)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-debug-build-cache-delta-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-cache-delta
+
+      - name: Merge PR Gradle build-cache delta into local cache (benchmarks)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.gradle/caches/build-cache-1"
+          if [ -d "${RUNNER_TEMP}/build-cache-delta" ]; then
+            find "${RUNNER_TEMP}/build-cache-delta" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
+            rm -rf "${RUNNER_TEMP}/build-cache-delta"
+          fi
+
       - name: Restore Gradle configuration cache (benchmarks)
         id: restore-config-cache
         uses: ./.github/actions/setup-gradle-config-cache
@@ -2377,10 +2394,10 @@ jobs:
           cp -f app/build/reports/benchmarks/*.json build/reports/benchmarks-pass1/app/ 2>/dev/null || true
 
           echo "needs_confirm=true" >> "${GITHUB_OUTPUT}"
-          echo "p95-only hard threshold breach detected; scheduling single targeted confirmation rerun for:"
+          echo "Hard regression threshold breach detected; scheduling single targeted confirmation rerun for:"
           cat "${RERUN_FILE}"
 
-      - name: Confirm p95-only benchmark failures
+      - name: Confirm regressed benchmark suites
         if: ${{ !cancelled() && steps.compare-benchmarks.outputs.needs_confirm == 'true' }}
         run: |
           set -euo pipefail
@@ -2428,7 +2445,7 @@ jobs:
             elif find app/src/benchmarkTest -name "${suite}.kt" -print -quit | grep -q .; then
               APP_TESTS+=(--tests "*${suite}")
             else
-              echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, :viewer-data, :media-audio, :app, or host native benchmarks for p95 confirmation rerun."
+              echo "::error::Unable to locate benchmark suite '${suite}' in :core, :world, :viewer-data, :media-audio, :app, or host native benchmarks for confirmation rerun."
               exit 1
             fi
           done < "${RERUN_FILE}"
@@ -2457,7 +2474,6 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             "${GRADLE_ARGS[@]}" \
             -Plinkpoint.enableSpotless=false \
-            --rerun-tasks \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \

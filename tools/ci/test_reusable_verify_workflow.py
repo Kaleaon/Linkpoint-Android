@@ -1413,7 +1413,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 )
                 self.assertNotIn("needs.app-checks.result", job_if)
 
-        for downstream_id in ("app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug"):
+        for downstream_id in ("app-checks", "app-unit-tests", "app-roborazzi", "app-lint-debug", "benchmarks"):
             with self.subTest(pr_delta_download_job=downstream_id):
                 downstream_steps = self._jobs[downstream_id]["steps"]
                 downloads = [
@@ -3361,7 +3361,6 @@ fi
         self.assertIn("--write-p95-rerun-suites", raw)
         self.assertIn("needs_confirm == 'true'", raw)
         self.assertIn("--tests \"*${suite}\"", raw)
-        self.assertIn("--rerun-tasks", raw)
         self.assertIn("--confirm-results-dir build/reports/benchmarks-confirm", raw)
         self.assertIn('check_job "benchmarks" "${RUN_BENCHMARKS}" "${BENCHMARKS_RESULT}" || FAILED=1', raw)
 
@@ -3372,10 +3371,13 @@ fi
         )
         confirm_step = next(
             s for s in bench_steps
-            if isinstance(s, dict) and s.get("name") == "Confirm p95-only benchmark failures"
+            if isinstance(s, dict) and s.get("name") == "Confirm regressed benchmark suites"
         )
+        confirm_run = str(confirm_step.get("run") or "")
         self.assertIn("--fail-on-new", str(compare_step.get("run") or ""))
-        self.assertIn("--fail-on-new", str(confirm_step.get("run") or ""))
+        self.assertIn("--fail-on-new", confirm_run)
+        self.assertIn("--max-workers=1", confirm_run)
+        self.assertNotIn("--rerun-tasks", confirm_run)
 
     def test_benchmark_baseline_refresh_validates_jvm_candidate_and_owns_opensim_refresh(self) -> None:
         refresh_wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
