@@ -2115,7 +2115,12 @@
     <string name="split_detail_object_sat_notice">正在坐到“%1$s”上</string>
     <string name="split_detail_object_sit_failed">无法坐到“%1$s”上</string>
     <string name="split_detail_object_take_failed">无法收取“%1$s”</string>
+    <string name="split_detail_object_take_requested_notice">已请求将“%1$s”收入库存</string>
     <string name="split_detail_object_taken_notice">已将“%1$s”收到物品栏</string>
+    <string name="split_detail_object_task_inventory_empty">此对象中没有内容。</string>
+    <string name="split_detail_object_task_inventory_loading">正在加载对象内容…</string>
+    <string name="split_detail_object_task_inventory_refresh">刷新</string>
+    <string name="split_detail_object_task_inventory_title">对象库存</string>
     <string name="split_detail_object_touch_failed">无法触碰“%1$s”</string>
     <string name="split_detail_object_touched_notice">已触碰“%1$s”</string>
     <string name="split_detail_object_unmute_failed">无法取消静音“%1$s”</string>
