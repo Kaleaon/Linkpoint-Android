@@ -1,6 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.ViewerSession.BudgetEviction
 import app.linkpoint.core.ViewerSession.ChatSessionRequestResult
 import app.linkpoint.core.ViewerSession.Companion.AGENT_UPDATE_ACTIVE_MS
 import app.linkpoint.core.ViewerSession.Companion.AUTO_FIND_AGENT_MAX_BATCH_SIZE
@@ -4414,8 +4413,7 @@ internal class ViewerSessionMessageSyncHandler(
     }
 
     /** Allocate the live ID and append the entry under the same budget lock. */
-    fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
-        appendChatEntry(trackUnread) { create(session.nextId()) }.id
+    fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long = appendChatEntry(trackUnread) { create(session.nextId()) }.id
 
     private fun appendChatEntry(trackUnread: Boolean, create: () -> ChatEntry): ChatEntry = with(session) {
         val e = synchronized(chatBudgetLock) {
