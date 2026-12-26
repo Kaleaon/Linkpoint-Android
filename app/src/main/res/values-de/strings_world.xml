@@ -736,11 +736,16 @@
     <string name="roleplay_export_ic_log_cd">IC-Chatprotokoll exportieren</string>
     <string name="roleplay_ooc_placeholder">OOC-Nachricht…</string>
     <string name="roleplay_persona_active_badge">Aktiv</string>
+    <string name="roleplay_persona_ao_picker_title">AO-Set auswählen</string>
     <string name="roleplay_persona_ao_section">AO-Set</string>
     <string name="roleplay_persona_cancel_action">Abbrechen</string>
     <string name="roleplay_persona_chip_ao">AO-Set: %1$s</string>
     <string name="roleplay_persona_chip_outfit">Kleidung: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">Auswahl für %1$s löschen</string>
+    <string name="roleplay_persona_confirm_delete_active_message">Aktive Persona \"%1$s\" dauerhaft löschen? Deine aktive Persona wird zurückgesetzt.</string>
+    <string name="roleplay_persona_confirm_delete_message">Persona \"%1$s\" dauerhaft löschen?</string>
+    <string name="roleplay_persona_confirm_delete_title">Persona löschen?</string>
     <string name="roleplay_persona_delete_cd">Persona %1$s löschen</string>
     <string name="roleplay_persona_edit_cd">Persona %1$s bearbeiten</string>
     <string name="roleplay_persona_empty_summary">Erstelle eine Persona, um Outfit, AO-Set, Titler-Befehl und Chat-Reichweite mit einem Tippen zu wechseln.</string>
@@ -752,7 +757,10 @@
     <string name="roleplay_persona_new_action">Neu</string>
     <string name="roleplay_persona_none_option">Keine</string>
     <string name="roleplay_persona_ooc_style_section">OOC-Klammerstil</string>
+    <string name="roleplay_persona_outfit_picker_title">Outfit-Ordner auswählen</string>
     <string name="roleplay_persona_outfit_section">Outfit-Ordner</string>
+    <string name="roleplay_persona_picker_empty_search">Keine passenden Einträge gefunden.</string>
+    <string name="roleplay_persona_picker_search_hint">Nach Namen suchen…</string>
     <string name="roleplay_persona_pill_cd">Aktive Persona: %1$s. Persona-Studio öffnen</string>
     <string name="roleplay_persona_range_section">Standard-Chat-Reichweite</string>
     <string name="roleplay_persona_save_action">Persona speichern</string>

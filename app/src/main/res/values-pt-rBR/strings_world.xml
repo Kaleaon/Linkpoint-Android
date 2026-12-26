@@ -741,11 +741,16 @@
     <string name="roleplay_export_ic_log_cd">Exportar registro de chat IC</string>
     <string name="roleplay_ooc_placeholder">Mensagem OOC…</string>
     <string name="roleplay_persona_active_badge">Ativa</string>
+    <string name="roleplay_persona_ao_picker_title">Escolher conjunto AO</string>
     <string name="roleplay_persona_ao_section">Conjunto AO</string>
     <string name="roleplay_persona_cancel_action">Cancelar</string>
     <string name="roleplay_persona_chip_ao">Conjunto AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">Visual: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">Limpar seleção de %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">Excluir permanentemente a persona ativa \"%1$s\"? Sua persona ativa será limpa.</string>
+    <string name="roleplay_persona_confirm_delete_message">Excluir permanentemente a persona \"%1$s\"?</string>
+    <string name="roleplay_persona_confirm_delete_title">Excluir persona?</string>
     <string name="roleplay_persona_delete_cd">Excluir persona %1$s</string>
     <string name="roleplay_persona_edit_cd">Editar persona %1$s</string>
     <string name="roleplay_persona_empty_summary">Crie uma persona para trocar visual, conjunto AO, comando de titler e alcance do chat com um toque.</string>
@@ -757,7 +762,10 @@
     <string name="roleplay_persona_new_action">Novo</string>
     <string name="roleplay_persona_none_option">Nenhum</string>
     <string name="roleplay_persona_ooc_style_section">Estilo de parênteses OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">Escolher pasta de visual</string>
     <string name="roleplay_persona_outfit_section">Pasta de visual</string>
+    <string name="roleplay_persona_picker_empty_search">Nenhum item correspondente encontrado.</string>
+    <string name="roleplay_persona_picker_search_hint">Pesquisar por nome…</string>
     <string name="roleplay_persona_pill_cd">Persona ativa: %1$s. Abrir Estúdio de Personas</string>
     <string name="roleplay_persona_range_section">Alcance padrão do chat</string>
     <string name="roleplay_persona_save_action">Salvar persona</string>
