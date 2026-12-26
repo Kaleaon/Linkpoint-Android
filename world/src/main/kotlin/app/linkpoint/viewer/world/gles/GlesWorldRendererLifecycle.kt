@@ -795,8 +795,8 @@ internal fun GlesWorldRenderer.applyPostFrameGovernorResult(
 }
 
 internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
-    out: GlesGpuMemoryBreakdown = gpuMemoryBreakdown,
-): GlesGpuMemoryBreakdown {
+    out: app.linkpoint.viewer.world.shared.GpuMemoryBreakdown = gpuMemoryBreakdown,
+): app.linkpoint.viewer.world.shared.GpuMemoryBreakdown {
     val tex = textures
     val sharedGeometryBytes =
         primCache.totalEstimatedBytes +
@@ -804,7 +804,7 @@ internal fun GlesWorldRenderer.computeGpuMemoryBreakdown(
             meshCache.totalEstimatedBytes +
             riggedMeshCache.totalEstimatedBytes +
             sculptCache.totalEstimatedBytes
-    return GlesGpuMemoryBreakdown.populate(
+    return app.linkpoint.viewer.world.shared.GpuMemoryBreakdown.populate(
         out = out,
         cachedTextureBytes = tex?.textureBytesUsed ?: 0L,
         mediaTextureBytes = tex?.mediaTextureBytesUsed ?: 0L,

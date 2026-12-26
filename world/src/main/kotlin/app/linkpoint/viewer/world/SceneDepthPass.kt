@@ -189,6 +189,14 @@ internal class SceneDepthTargetState<D : Any, C : Any, RT : Any> {
     /** Allocated target height, or 0 when unallocated. */
     val allocatedHeight: Int get() = targetHeight
 
+    /** Estimated GPU bytes for the allocated depth (4 B/px) and optional fallback R8 color (1 B/px) target. */
+    val allocatedTargetBytes: Long
+        get() {
+            if (renderTarget == null || targetWidth <= 0 || targetHeight <= 0) return 0L
+            val bpp = if (fallbackColor != null) 5L else 4L
+            return targetWidth.toLong() * targetHeight.toLong() * bpp
+        }
+
     /**
      * Record the presentation viewport dimensions at half resolution without eagerly allocating
      * GPU textures. Releases any existing target whose dimensions no longer match.
@@ -322,6 +330,9 @@ class SceneDepthPass(
 
     /** True once the offscreen depth target is currently allocated. */
     val isReady: Boolean get() = targetState.isAllocated
+
+    /** Estimated GPU bytes for the allocated offscreen depth target, or `0L` when unallocated. */
+    val allocatedTargetBytes: Long get() = targetState.allocatedTargetBytes
 
     /** True once [resize] has recorded a valid positive viewport dimension. */
     val hasViewportSize: Boolean get() = targetState.hasViewportSize
