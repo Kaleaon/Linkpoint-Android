@@ -22,8 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -341,7 +339,7 @@ private fun MarketplaceSearchAndFilterHeader(
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
                         Icon(
-                            Icons.Filled.Clear,
+                            LinkpointIcons.Action.ClearInput,
                             contentDescription = stringResource(R.string.inventory_share_clear_search_cd),
                         )
                     }
@@ -582,7 +580,7 @@ private fun MarketplaceNotMerchantCard(
                     .testTag("marketplace_register_button"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                    imageVector = LinkpointIcons.Action.OpenExternal,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
@@ -694,7 +692,7 @@ private fun MarketplaceListingCard(
                                 .testTag("marketplace_web_${row.stableKey}"),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                imageVector = LinkpointIcons.Action.OpenExternal,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
@@ -741,7 +739,7 @@ private fun MarketplaceListingCard(
                                 .testTag("marketplace_web_${row.stableKey}"),
                         ) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                                imageVector = LinkpointIcons.Action.OpenExternal,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )

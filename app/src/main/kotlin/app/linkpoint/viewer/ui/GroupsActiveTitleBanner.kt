@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Badge
 import androidx.compose.material3.*
@@ -349,7 +348,7 @@ internal fun GroupListCard(
                         .testTagForGroupId("group_open_chat", group.id),
                     variant = ThemedButtonVariant.TONAL,
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Chat, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(stringResource(R.string.social_info_chat))
                 }

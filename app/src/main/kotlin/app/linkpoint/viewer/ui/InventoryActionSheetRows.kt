@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.filled.Face
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -222,7 +220,7 @@ internal fun InventoryWornWearableActions(
         },
         leadingContent = {
             Icon(
-                Icons.Filled.RemoveCircleOutline,
+                LinkpointIcons.Action.RemoveCircle,
                 contentDescription = null,
                 tint = if (canTakeOff) {
                     MaterialTheme.colorScheme.onSurfaceVariant
@@ -274,7 +272,7 @@ internal fun InventoryLinkedFolderOutfitActions(
     SafeListItem(
         headlineContent = { Text(removeLinkedFolderLabel) },
         supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
-        leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+        leadingContent = { Icon(LinkpointIcons.Action.RemoveCircle, contentDescription = null) },
         modifier = Modifier
             .defaultMinSize(minHeight = 48.dp)
             .themedEnabledState(canMutateOutfit)
@@ -382,7 +380,7 @@ internal fun InventoryActionLandmarkRows(
     if (canUseItemActions) {
         SafeListItem(
             headlineContent = { Text(stringResource(R.string.social_info_teleport_to_landmark_2)) },
-            leadingContent = { Icon(Icons.Filled.Place, contentDescription = null) },
+            leadingContent = { Icon(LinkpointIcons.World.LocationPlace, contentDescription = null) },
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .audioClickable(role = Role.Button, onClick = onTeleport)

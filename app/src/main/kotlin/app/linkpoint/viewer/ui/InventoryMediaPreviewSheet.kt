@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.Public
-import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -752,7 +750,7 @@ internal fun InventoryMediaPreviewSheetContent(
                     .testTag("inventory_preview_play_world"),
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Public,
+                    imageVector = LinkpointIcons.World.PublicGlobe,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
                 )
@@ -785,7 +783,7 @@ internal fun InventoryMediaPreviewSheetContent(
                 .testTag("inventory_preview_stop"),
         ) {
             Icon(
-                imageVector = Icons.Filled.Stop,
+                imageVector = LinkpointIcons.Media.Stop,
                 contentDescription = null,
                 modifier = Modifier.size(20.dp),
             )

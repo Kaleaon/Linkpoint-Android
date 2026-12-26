@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.filled.CloudDone
 import androidx.compose.material.icons.filled.Compare
-import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -992,7 +991,7 @@ private fun BodyShapeStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        Icons.Filled.ErrorOutline,
+                        LinkpointIcons.Status.ErrorOutline,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = cs.error,
@@ -1050,7 +1049,7 @@ private fun BodyShapeStatusBanner(
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Icon(
-                        Icons.Filled.ErrorOutline,
+                        LinkpointIcons.Status.ErrorOutline,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                         tint = cs.error,
@@ -1117,7 +1116,7 @@ private fun BodyShapeStatusBanner(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 Icon(
-                    Icons.Filled.ErrorOutline,
+                    LinkpointIcons.Status.ErrorOutline,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                     tint = cs.error,

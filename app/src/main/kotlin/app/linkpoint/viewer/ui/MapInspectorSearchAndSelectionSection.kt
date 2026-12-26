@@ -6,8 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -431,7 +429,7 @@ internal fun MapSearchResultRow(
             )
             if (isSelected) {
                 Icon(
-                    imageVector = Icons.Filled.CheckCircle,
+                    imageVector = LinkpointIcons.Status.CheckCircle,
                     contentDescription = stringResource(R.string.world_map_selected_region_cd),
                     tint = cs.primary,
                     modifier = Modifier.size(20.dp),

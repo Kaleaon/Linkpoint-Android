@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -497,7 +493,7 @@ private fun BuildStudioMediaSummaryCard(
                         .themedBorder(color = cs.primaryContainer.copy(alpha = 0.45f), shape = MaterialTheme.shapes.small),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Public,
+                        imageVector = LinkpointIcons.World.PublicGlobe,
                         contentDescription = null,
                         tint = cs.primary,
                         modifier = Modifier.size(20.dp),
@@ -823,7 +819,7 @@ private fun BuildStudioMediaPermissionsAccordion(
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                 )
@@ -935,7 +931,7 @@ private fun BuildStudioMediaWhitelistAccordion(
                     modifier = Modifier.weight(1f),
                 )
                 Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (expanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                 )

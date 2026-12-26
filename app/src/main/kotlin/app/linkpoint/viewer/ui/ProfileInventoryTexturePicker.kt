@@ -5,8 +5,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -330,7 +328,7 @@ internal fun InventoryTexturePickerDialog(
                         onClick = { query = "" },
                         modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                     ) {
-                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.social_presence_and_logs_clear))
+                        Icon(LinkpointIcons.Action.ClearInput, contentDescription = stringResource(R.string.social_presence_and_logs_clear))
                     }
                 }
             },

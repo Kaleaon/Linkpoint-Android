@@ -10,8 +10,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Checklist
-import androidx.compose.material.icons.filled.CloudUpload
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -483,7 +481,7 @@ private fun InventoryHeaderToolbarActions(
                     .testTag("inventory_empty_lost_and_found"),
             ) {
                 Icon(
-                    Icons.Filled.DeleteSweep,
+                    LinkpointIcons.Action.ClearList,
                     contentDescription = stringResource(R.string.social_info_empty_lost_and_found_2),
                 )
             }
@@ -575,7 +573,7 @@ private fun InventoryHeaderToolbarActions(
                         )
                         ThemedDropdownMenuItem(
                             text = { Text(stringResource(R.string.inventory_action_upload_local_asset)) },
-                            leadingIcon = { Icon(Icons.Filled.CloudUpload, contentDescription = null) },
+                            leadingIcon = { Icon(LinkpointIcons.System.CloudUpload, contentDescription = null) },
                             onClick = {
                                 folderActionsMenuExpanded = false
                                 uploadTargetFolderId = actionFolderId

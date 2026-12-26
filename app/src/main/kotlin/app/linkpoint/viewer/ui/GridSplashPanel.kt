@@ -18,9 +18,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -269,7 +266,7 @@ fun GridSplashPanel(
                 ThemedSegmentedOption(
                     value = GridSplashTab.SPLASH,
                     label = stringResource(GridSplashTab.SPLASH.labelRes),
-                    icon = Icons.Filled.Public,
+                    icon = LinkpointIcons.World.PublicGlobe,
                     testTag = "grid_splash_tab_splash",
                 ),
                 ThemedSegmentedOption(
@@ -359,7 +356,7 @@ fun GridSplashPanel(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("grid_splash_open_button"),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(stringResource(R.string.shell_grid_splash_open_splash_page))
                             }
@@ -405,7 +402,7 @@ fun GridSplashPanel(
                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                     .testTag("grid_destinations_open_button"),
                             ) {
-                                Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(LinkpointIcons.Action.OpenExternal, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                                 Text(stringResource(R.string.shell_grid_splash_open_destinations_guide))
                             }
@@ -782,7 +779,7 @@ internal fun InfoLinkRow(
         }
         if (showExternalIcon) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                imageVector = LinkpointIcons.Action.OpenExternal,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),

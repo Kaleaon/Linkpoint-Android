@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ContactPage
 import androidx.compose.material.icons.filled.MusicNote
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ButtonDefaults
@@ -119,7 +118,7 @@ internal object NotecardReaderLogic {
         0 -> LinkpointIcons.Inventory.Texture
         1 -> Icons.Filled.MusicNote
         2 -> Icons.Filled.ContactPage
-        3 -> Icons.Filled.Place
+        3 -> LinkpointIcons.World.LocationPlace
         5, 13 -> LinkpointIcons.Avatar.Outfit
         6, 49 -> LinkpointIcons.Inventory.Object
         7 -> LinkpointIcons.Inventory.Notecard

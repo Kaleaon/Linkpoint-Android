@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -302,7 +301,7 @@ internal fun VoiceLiveCaptionsMixerSection(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.social_voice_captions_clear_action),
-                    icon = Icons.Filled.DeleteSweep,
+                    icon = LinkpointIcons.Action.ClearList,
                     onClick = { pendingClearConfirmation = true },
                     modifier = Modifier.testTag("voice_mixer_captions_clear_button"),
                 )
