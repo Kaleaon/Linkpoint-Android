@@ -1804,6 +1804,14 @@ internal fun Main(
                             onLogout = host::logout,
                             selectedDestination = destination,
                             onSelectDestination = handleSelectDestination,
+                            onOpenSettings = {
+                                if (destination == NavDestination.WORLD) {
+                                    openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
+                                } else {
+                                    host.openSettingsRequested.value = true
+                                    destination = NavDestination.MORE
+                                }
+                            },
                             dockedDestination = if (isSplitCockpitOpen) splitPaneTab.toDockedNavDestination() else null,
                             navLayout = navLayout,
                             layout = LocalLinkpointLayout.current,
@@ -2444,6 +2452,7 @@ internal fun RootDestinationBody(
     onExpandSplitCockpit: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
     onReturnToDestination: (NavDestination) -> Unit,
+    visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
     worldViewport: @Composable (Boolean, Boolean, () -> Unit, () -> Unit) -> Unit,
 ) {
     Box(Modifier.fillMaxSize()) {
@@ -2613,6 +2622,8 @@ internal fun RootDestinationBody(
                     host = host,
                     returnDestination = returnDestination,
                     onReturnToDestination = onReturnToDestination,
+                    visibleNavDestinations = visibleNavDestinations,
+                    onSelectNavDestination = onSelectDestination,
                 )
             }
         }
@@ -2872,6 +2883,7 @@ internal fun HeaderActionIcons(
     onOpenMyProfile: () -> Unit,
     onOpenAppearance: () -> Unit,
     onLogout: () -> Unit,
+    onOpenSettings: (() -> Unit)? = null,
     host: ViewerHost? = null,
     snack: SnackbarHostState? = null,
     isUltraCompactWidth: Boolean = false,
@@ -2944,6 +2956,7 @@ internal fun HeaderActionIcons(
             false
         }
     val rootContext = LocalContext.current
+    val effectiveOnOpenSettings = onOpenSettings ?: host?.let { activeHost -> { activeHost.openSettingsRequested.value = true } }
 
     CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides actionMinSize) {
         // Anchor 0: Global Master Audio Mute toggle (first header action across all NavChrome shells)
@@ -3272,6 +3285,9 @@ internal fun HeaderActionIcons(
                                 playInteractionSound = false,
                             ),
                         )
+                    }
+                    if (effectiveOnOpenSettings != null) {
+                        add(buildHeaderOverflowSettingsAction(effectiveOnOpenSettings))
                     }
                     add(
                         OverflowMenuAction(
@@ -3649,6 +3665,15 @@ internal fun HeaderActionIcons(
                     }
                 }
 
+                if (effectiveOnOpenSettings != null) {
+                    AccountHubSettingsRecoveryCard(
+                        onClick = {
+                            showAccountHub = false
+                            effectiveOnOpenSettings()
+                        },
+                    )
+                }
+
                 ThemedHorizontalDivider()
 
                 // Separated safe Log Out footer (never accidentally tapped next to Theme)
@@ -3848,6 +3873,7 @@ internal fun HeaderActionIcons(
         onOpenMyProfile = state.onOpenMyProfile,
         onOpenAppearance = state.onOpenAppearance,
         onLogout = state.onLogout,
+        onOpenSettings = state.onOpenSettings,
         host = state.host,
         snack = state.snack,
         isUltraCompactWidth = state.isUltraCompactWidth,
