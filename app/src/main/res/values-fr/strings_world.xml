@@ -3703,6 +3703,7 @@
     <string name="world_map_canvas_cd">Carte du monde</string>
     <string name="world_map_canvas_state">Zoom %1$s · %2$d%%</string>
     <string name="world_map_center_badge_you">VOUS</string>
+    <string name="world_map_clear_search_cd">Effacer la recherche</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>

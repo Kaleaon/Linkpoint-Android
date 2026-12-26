@@ -901,6 +901,12 @@
     <string name="settings_chat_bar_command_line_summary_off">Exigir barra inicial para comandos de chat; las palabras sin barra se envían al chat local</string>
     <string name="settings_chat_bar_command_line_summary_on">Ejecutar comandos de Firestorm (gth, gtp, flr, tp2cam, dd, cao, calc) sin barra inicial</string>
     <string name="settings_chat_bar_command_line_title">Línea de comandos en la barra de chat</string>
+    <string name="settings_chat_behavior_panel_title">Comportamiento y entrada del chat</string>
+    <string name="settings_chat_behavior_subtitle_auto_replace">Autorreemplazo</string>
+    <string name="settings_chat_behavior_subtitle_bubbles">Burbujas flotantes</string>
+    <string name="settings_chat_behavior_subtitle_default">Escritura y burbujas desactivadas</string>
+    <string name="settings_chat_behavior_subtitle_dictation">Envío automático del dictado</string>
+    <string name="settings_chat_behavior_subtitle_typing">Indicadores de escritura</string>
     <string name="settings_chat_play_typing_animation_summary_off">Desactivado — el avatar mantiene su pose actual al escribir en el chat local</string>
     <string name="settings_chat_play_typing_animation_summary_on">Activado — reproducir la animación de escritura del avatar en el chat local</string>
     <string name="settings_chat_play_typing_animation_title">Reproducir animación de escritura</string>
@@ -1159,6 +1165,8 @@
         <item quantity="many">%1$d informes registrados · captura automática activada</item>
         <item quantity="other">%1$d informes registrados · captura automática activada</item>
     </plurals>
+    <string name="settings_display_accessibility_panel_title">Pantalla y accesibilidad</string>
+    <string name="settings_display_accessibility_subtitle_default">Densidad estándar · Texto predeterminado</string>
     <string name="settings_enable_rlva_title">Activar RLVa (API RestrainedLove)</string>
     <string name="settings_estate_admin_add_btn">+ Añadir</string>
     <string name="settings_estate_admin_confirm_ban_action">Bloquear de la finca</string>
@@ -2588,10 +2596,12 @@
     <string name="settings_search_keywords_backup_restore_reset">copia de seguridad respaldo restaurar restablecer exportar importar valores predeterminados almacenamiento</string>
     <string name="settings_search_keywords_brand_header">resumen versión canal paleta diseño aplicación información</string>
     <string name="settings_search_keywords_chat_ai">chat ia resumen respuestas inteligentes aicore local</string>
+    <string name="settings_search_keywords_chat_behavior">chat comportamiento entrada dictado escritura escribir animación indicador burbujas flotantes autorreemplazo comando pose ooc</string>
     <string name="settings_search_keywords_chat_translation">chat traducción traducir sin conexión paquete idioma</string>
     <string name="settings_search_keywords_connection">conexión reconectar wifi batería segundo plano red conectividad</string>
-    <string name="settings_search_keywords_controls">controles entrada mando controlador teclado hápticos vibración reducir movimiento texto grande dictado escribir escritura animación indicador</string>
+    <string name="settings_search_keywords_controls">controles entrada mando controlador teclado hápticos vibración</string>
     <string name="settings_search_keywords_diagnostics">desarrollador diagnóstico error informe registros fallos rendimiento monitor</string>
+    <string name="settings_search_keywords_display_accessibility">pantalla accesibilidad densidad compacto texto grande ventanas flotantes escritorio reducir movimiento tamaño fuente</string>
     <string name="settings_search_keywords_display_name">nombre visible nombre de usuario heredado avatar formato</string>
     <string name="settings_search_keywords_firebase_account">firebase cuenta correo google iniciar sesion nube perfil firestore</string>
     <string name="settings_search_keywords_graphics">gráficos calidad fotogramas distancia dibujado sombras detalle ahorro batería memoria</string>

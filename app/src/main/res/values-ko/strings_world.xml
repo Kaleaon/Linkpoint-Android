@@ -3417,6 +3417,7 @@
     <string name="world_map_canvas_cd">월드 맵</string>
     <string name="world_map_canvas_state">%1$s · %2$d%% 급상승</string>
     <string name="world_map_center_badge_you">나</string>
+    <string name="world_map_clear_search_cd">검색어 지우기</string>
     <string name="world_map_coord_x">X</string>
     <string name="world_map_coord_y">Y</string>
     <string name="world_map_coord_z">Z</string>

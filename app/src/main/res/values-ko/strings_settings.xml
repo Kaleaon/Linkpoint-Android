@@ -855,6 +855,12 @@
     <string name="settings_chat_bar_command_line_summary_off">채팅 명령에 앞 슬래시를 요구하고 일반 단어는 로컬 채팅으로 전송합니다</string>
     <string name="settings_chat_bar_command_line_summary_on">앞에 슬래시 없이 Firestorm 명령(gth, gtp, flr, tp2cam, dd, cao, calc)을 실행합니다</string>
     <string name="settings_chat_bar_command_line_title">채팅바 명령줄</string>
+    <string name="settings_chat_behavior_panel_title">채팅 동작 및 입력</string>
+    <string name="settings_chat_behavior_subtitle_auto_replace">자동 바꾸기</string>
+    <string name="settings_chat_behavior_subtitle_bubbles">머리 위 말풍선</string>
+    <string name="settings_chat_behavior_subtitle_default">입력 표시 및 말풍선 꺼짐</string>
+    <string name="settings_chat_behavior_subtitle_dictation">받아쓰기 자동 전송</string>
+    <string name="settings_chat_behavior_subtitle_typing">입력 표시기</string>
     <string name="settings_chat_play_typing_animation_summary_off">꺼짐 — 로컬 채팅 입력 중 아바타가 현재 포즈를 유지합니다</string>
     <string name="settings_chat_play_typing_animation_summary_on">켜짐 — 로컬 채팅 입력 중 아바타 타이핑 애니메이션을 재생합니다</string>
     <string name="settings_chat_play_typing_animation_title">타이핑 애니메이션 재생</string>
@@ -1107,6 +1113,8 @@
     <plurals name="settings_diagnostics_subtitle_auto_capture_on">
         <item quantity="other">%1$d개 기록됨 · 자동 캡처 켜짐</item>
     </plurals>
+    <string name="settings_display_accessibility_panel_title">화면 및 접근성</string>
+    <string name="settings_display_accessibility_subtitle_default">표준 밀도 · 기본 텍스트</string>
     <string name="settings_enable_rlva_title">RLVa (RestrainedLove API) 활성화</string>
     <string name="settings_estate_admin_add_btn">+ 추가</string>
     <string name="settings_estate_admin_confirm_ban_action">에스테이트 차단</string>
@@ -2464,10 +2472,12 @@
     <string name="settings_search_keywords_backup_restore_reset">백업 복원 초기화 재설정 내보내기 가져오기 기본값 저장소</string>
     <string name="settings_search_keywords_brand_header">개요 버전 채널 팔레트 레이아웃 앱 정보</string>
     <string name="settings_search_keywords_chat_ai">채팅 ai 요약 스마트 답장 aicore 온디바이스</string>
+    <string name="settings_search_keywords_chat_behavior">채팅 동작 입력 받아쓰기 타이핑 애니메이션 표시기 말풍선 머리 위 자동 바꾸기 명령어 포즈 ooc</string>
     <string name="settings_search_keywords_chat_translation">채팅 번역 오프라인 언어 팩</string>
     <string name="settings_search_keywords_connection">연결 재연결 와이파이 배터리 백그라운드 네트워크</string>
-    <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동 동작 줄이기 큰 글꼴 받아쓰기 타이핑 입력 애니메이션 표시기</string>
+    <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동</string>
     <string name="settings_search_keywords_diagnostics">개발자 진단 버그 보고서 로그 충돌 성능 모니터</string>
+    <string name="settings_search_keywords_display_accessibility">화면 접근성 밀도 컴팩트 큰 글꼴 플로팅 창 데스크톱 동작 줄이기 글자 크기</string>
     <string name="settings_search_keywords_display_name">표시 이름 사용자 이름 레거시 아바타 형식</string>
     <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore 계정 이메일 로그인</string>
     <string name="settings_search_keywords_graphics">그래픽 품질 프레임 그리기 거리 그림자 절전 배터리 메모리</string>

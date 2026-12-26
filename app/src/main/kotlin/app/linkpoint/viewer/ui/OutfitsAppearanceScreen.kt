@@ -21,10 +21,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HealthAndSafety
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -1760,7 +1757,7 @@ private fun OutfitsWornSubView(
                             )
                         }
                         Icon(
-                            imageVector = if (diagnosticsExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                            imageVector = if (diagnosticsExpanded) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                             contentDescription = null,
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
@@ -2303,7 +2300,7 @@ private fun CurrentlyWornWearableRow(
                 )
                 ThemedHudChip(
                     label = stringResource(R.string.social_info_take_off),
-                    icon = Icons.Filled.RemoveCircleOutline,
+                    icon = LinkpointIcons.Action.RemoveCircle,
                     enabled = !isRequiredBodyPart && isConnected && !isOutfitMutationBusy,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel("Take Off", label),
                     onClick = onTakeOff,

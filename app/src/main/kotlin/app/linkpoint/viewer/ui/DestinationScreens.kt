@@ -28,7 +28,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ButtonDefaults
@@ -778,7 +777,7 @@ fun TransactionsScreen(
     if (showClearConfirm) {
         ThemedAlertDialog(
             onDismissRequest = { showClearConfirm = false },
-            icon = { Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = cs.error) },
+            icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = cs.error) },
             title = { Text(stringResource(R.string.transactions_clear_history_title)) },
             text = { Text(stringResource(R.string.transactions_clear_history_message)) },
             confirmButton = {
@@ -2654,7 +2653,7 @@ fun GridConsoleScreen(
                                 enabled = clearEnabled,
                             ),
                         ) {
-                            Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(LinkpointIcons.Action.ClearList, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.dest_grid_console_clear))
                         }

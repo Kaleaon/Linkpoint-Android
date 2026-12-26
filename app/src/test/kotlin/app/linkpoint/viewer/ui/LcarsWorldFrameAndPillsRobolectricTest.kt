@@ -649,22 +649,28 @@ class LcarsWorldFrameAndPillsRobolectricTest {
 
     private fun assertAllLcarsNumericCodesVisible(context: String) {
         val expectedCodes = listOf(
-            "01-CHT",
-            "02-FRN",
-            "03-RDR",
-            "04-MAP",
-            "05-WRL",
-            "06-INV",
-            "07-OTF",
-            "08-OBJ",
-            "09-PRC",
-            "10-L$",
-            "11-MUT",
-            "12-SYS",
+            NavDestination.CHAT to "01-CHT",
+            NavDestination.FRIENDS to "02-FRN",
+            NavDestination.RADAR to "03-RDR",
+            NavDestination.GROUPS to "04-GRP",
+            NavDestination.MAP to "05-MAP",
+            NavDestination.WORLD to "06-WRL",
+            NavDestination.INVENTORY to "07-INV",
+            NavDestination.OUTFITS to "08-OTF",
+            NavDestination.OBJECTS to "09-OBJ",
+            NavDestination.PARCEL to "10-PRC",
+            NavDestination.TRANSACTIONS to "11-L$",
+            NavDestination.MUTE_LIST to "12-MUT",
+            NavDestination.MORE to "13-SYS",
         )
-        for (code in expectedCodes) {
-            val _ = composeRule.onNodeWithText(code, useUnmergedTree = true).assertExists(
+        for ((dest, code) in expectedCodes) {
+            assertEquals("Expected LCARS destination code mapping for ${dest.name}", code, lcarsCodeFor(dest))
+            val node = composeRule.onNodeWithTag("lcars_rail_code_${dest.testTagKey}", useUnmergedTree = true).assertExists(
                 "Expected LCARS rail numeric code '$code' to be visible in $context",
+            ).fetchSemanticsNode()
+            assertNull(
+                "Expected decorative LCARS code '$code' to be excluded from TalkBack semantics in $context",
+                node.config.getOrNull(SemanticsProperties.Text),
             )
         }
     }

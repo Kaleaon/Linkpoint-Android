@@ -9,8 +9,6 @@ import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.RemoveCircleOutline
 import androidx.compose.material.icons.filled.RestoreFromTrash
 import androidx.compose.material.icons.filled.TouchApp
 import androidx.compose.material.icons.filled.Unarchive
@@ -40,7 +38,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -230,7 +228,7 @@ internal fun InventoryActionBottomSheet(
         is InventoryTarget.Item -> when (inv.effectiveAssetType(target.item)) {
             InventoryActionLogic.ASSET_TEXTURE -> LinkpointIcons.Inventory.Texture
 
-            InventoryActionLogic.ASSET_LANDMARK -> Icons.Filled.Place
+            InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
 
             InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
 
@@ -339,7 +337,7 @@ internal fun InventoryActionBottomSheet(
                         SafeListItem(
                             headlineContent = { Text(removeFolderLabel) },
                             supportingContent = { Text(stringResource(R.string.social_info_remove_from_current_outfit_desc)) },
-                            leadingContent = { Icon(Icons.Filled.RemoveCircleOutline, contentDescription = null) },
+                            leadingContent = { Icon(LinkpointIcons.Action.RemoveCircle, contentDescription = null) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .themedEnabledState(canMutateOutfit)
@@ -755,7 +753,7 @@ internal fun InventoryActionBottomSheet(
                                     supportingContent = { Text(stringResource(R.string.social_info_detach_desc)) },
                                     leadingContent = {
                                         Icon(
-                                            Icons.Filled.RemoveCircleOutline,
+                                            LinkpointIcons.Action.RemoveCircle,
                                             contentDescription = null,
                                             tint = if (isAttachedItem) {
                                                 MaterialTheme.colorScheme.primary
@@ -765,7 +763,7 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     containerColor = if (isAttachedItem) {
-                                        MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                                        MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                                     } else {
                                         Color.Transparent
                                     },
@@ -1104,7 +1102,7 @@ internal fun InventoryActionBottomSheet(
                                     },
                                     leadingContent = {
                                         Icon(
-                                            Icons.Filled.RemoveCircleOutline,
+                                            LinkpointIcons.Action.RemoveCircle,
                                             contentDescription = null,
                                             tint = if (isActiveGesture) {
                                                 MaterialTheme.colorScheme.primary
@@ -1114,7 +1112,7 @@ internal fun InventoryActionBottomSheet(
                                         )
                                     },
                                     containerColor = if (isActiveGesture) {
-                                        MaterialTheme.colorScheme.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
+                                        MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.15f)
                                     } else {
                                         Color.Transparent
                                     },

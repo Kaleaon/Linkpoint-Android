@@ -47,7 +47,7 @@ import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.subtleContainerTint
+import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -428,7 +428,7 @@ internal fun BuildStudioPbrSection(
                         editorState.faceState == MaterialFaceState.BASE_ONLY
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    containerColor = if (isActiveBadge) cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else cs.surfaceContainerHighest,
+                    containerColor = if (isActiveBadge) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.18f) else cs.surfaceContainerHighest,
                     shape = MaterialTheme.shapes.extraSmall,
                     borderColor = if (isActiveBadge) {
                         cs.primaryContainer.copy(alpha = 0.5f)

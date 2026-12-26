@@ -881,6 +881,12 @@
     <string name="settings_chat_bar_command_line_summary_off">Require a leading slash for chat bar commands; bare words send to local chat</string>
     <string name="settings_chat_bar_command_line_summary_on">Run Firestorm commands (gth, gtp, flr, tp2cam, dd, cao, calc) without a leading slash</string>
     <string name="settings_chat_bar_command_line_title">Chat bar command line</string>
+    <string name="settings_chat_behavior_panel_title">Chat Behavior &amp; Input</string>
+    <string name="settings_chat_behavior_subtitle_auto_replace">Auto-replace</string>
+    <string name="settings_chat_behavior_subtitle_bubbles">Overhead bubbles</string>
+    <string name="settings_chat_behavior_subtitle_default">Typing &amp; bubbles off</string>
+    <string name="settings_chat_behavior_subtitle_dictation">Auto-send dictation</string>
+    <string name="settings_chat_behavior_subtitle_typing">Typing indicators</string>
     <string name="settings_chat_play_typing_animation_summary_off">Off — avatar keeps its current pose while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_summary_on">Enabled — play avatar typing animation while typing in local chat</string>
     <string name="settings_chat_play_typing_animation_title">Play typing animation</string>
@@ -1136,6 +1142,8 @@
         <item quantity="one">%1$d report recorded · auto-capture on</item>
         <item quantity="other">%1$d reports recorded · auto-capture on</item>
     </plurals>
+    <string name="settings_display_accessibility_panel_title">Display &amp; Accessibility</string>
+    <string name="settings_display_accessibility_subtitle_default">Standard density · Default text</string>
     <string name="settings_enable_rlva_title">Enable RLVa (RestrainedLove API)</string>
     <string name="settings_estate_admin_add_btn">+ Add</string>
     <string name="settings_estate_admin_confirm_ban_action">Estate Ban</string>
@@ -2563,10 +2571,12 @@
     <string name="settings_search_keywords_backup_restore_reset">backup restore reset export import json defaults storage</string>
     <string name="settings_search_keywords_brand_header">linkpoint overview version channel palette layout app info</string>
     <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>
+    <string name="settings_search_keywords_chat_behavior">chat behavior input dictation typing animation indicator bubbles overhead auto-replace command pose ooc</string>
     <string name="settings_search_keywords_chat_translation">chat translation translate ml offline language pack</string>
     <string name="settings_search_keywords_connection">connection reconnect wifi battery background network connectivity</string>
-    <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration reduce motion large type dictation typing animation indicator</string>
+    <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration rumble</string>
     <string name="settings_search_keywords_diagnostics">developer diagnostics bug report logs crash performance monitor</string>
+    <string name="settings_search_keywords_display_accessibility">display accessibility density compact large type floaters desktop reduce motion font size</string>
     <string name="settings_search_keywords_display_name">display name username legacy avatar format identity</string>
     <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore</string>
     <string name="settings_search_keywords_graphics">graphics quality fps draw distance shadows lod filament battery saver vram arc xr anti-aliasing</string>

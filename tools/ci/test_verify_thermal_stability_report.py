@@ -2272,6 +2272,100 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
         self.assertEqual(candidate_errors, [])
         self.assertTrue(any("exceeds maxAllowedPacingRatio" in w for w in breach_warnings), breach_warnings)
 
+    def test_require_hardware_soak_accepts_physical_and_rejects_emulator_swgl_or_512x512(self) -> None:
+        def _hardware_report(**overrides: object) -> dict:
+            rep = _valid_report("filament-vulkan")
+            rep.update({
+                "executionProfile": "physical_device",
+                "soakClassification": "hardware_soak",
+                "thermalOverrideActive": True,
+                "viewportWidthPx": 1080,
+                "viewportHeightPx": 2400,
+                "enforceStrictHardwarePacingGate": True,
+                "isSoftwareEmulator": False,
+                "phaseSampleCount": 24,
+                "phaseSampleIntervalMs": 500,
+                "phaseSamplingWindowMs": 11500,
+            })
+            rep.update(overrides)
+            return rep
+
+        # 1. Valid physical hardware report passes and writes baseline candidate.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            hw_dir = root / "hw"
+            hw_dir.mkdir()
+            (hw_dir / "thermal-stability-report-filament-vulkan.json").write_text(
+                json.dumps(_hardware_report()), encoding="utf-8"
+            )
+            (hw_dir / "thermal-stability-diagnostics-filament-vulkan-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            out_baseline = root / "hw_baseline.json"
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = verifier.main([
+                    "--results-dir", str(hw_dir),
+                    "--require-hardware-soak",
+                    "--write-baseline", str(out_baseline),
+                    "--provenance-commit-sha", "25c1f4ddf9ed6700557d7abf6aa10fec586e92cb",
+                    "--provenance-timestamp-utc", "2026-12-26T00:00:00Z",
+                    "--provenance-device-profile", "redfin-api34",
+                    "--provenance-gpu-mode", "hardware_vulkan_gles",
+                ])
+            self.assertEqual(rc, 0)
+            self.assertTrue(out_baseline.is_file())
+
+            # 2. Emulator functional report fails and refuses to write baseline even with --allow-ceiling-breach-candidate.
+            emu_dir = root / "emu"
+            emu_dir.mkdir()
+            (emu_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_hardware_report(
+                    soakClassification="emulator_functional",
+                    isSoftwareEmulator=True,
+                    enforceStrictHardwarePacingGate=False,
+                    viewportWidthPx=512,
+                    viewportHeightPx=512,
+                    phaseSampleCount=12,
+                    phaseSampleIntervalMs=350,
+                    phaseSamplingWindowMs=3850,
+                )),
+                encoding="utf-8",
+            )
+            (emu_dir / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+            emu_out = root / "emu_baseline.json"
+            emu_stderr = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(emu_stderr):
+                rc_emu = verifier.main([
+                    "--results-dir", str(emu_dir),
+                    "--require-hardware-soak",
+                    "--write-baseline", str(emu_out),
+                    "--allow-ceiling-breach-candidate",
+                ])
+            self.assertEqual(rc_emu, 1)
+            self.assertFalse(emu_out.exists())
+            err_text = emu_stderr.getvalue()
+            self.assertIn("soakClassification", err_text)
+            self.assertIn("512x512", err_text)
+            self.assertIn("phaseSampleCount", err_text)
+
+            # 3. usedSoftwareGlFallback=True fails under --require-hardware-soak.
+            _, sw_errors = verifier.validate_report_payload(
+                _hardware_report(usedSoftwareGlFallback=True),
+                "sw.json",
+                require_hardware_soak=True,
+            )
+            self.assertTrue(any("usedSoftwareGlFallback=True" in e for e in sw_errors), sw_errors)
+
+            # 4. 512x512 viewport fails under --require-hardware-soak even if classification is hardware_soak.
+            _, vp_errors = verifier.validate_report_payload(
+                _hardware_report(viewportWidthPx=512, viewportHeightPx=512),
+                "vp.json",
+                require_hardware_soak=True,
+            )
+            self.assertTrue(any("512x512" in e for e in vp_errors), vp_errors)
+
 
 if __name__ == "__main__":
     unittest.main()

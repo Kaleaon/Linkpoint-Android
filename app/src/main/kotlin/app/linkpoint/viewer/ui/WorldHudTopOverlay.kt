@@ -17,10 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.KeyOff
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.ScreenRotation
@@ -472,7 +470,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                 R.string.phototools_gyro_shutter
                             },
                         ),
-                        icon = Icons.Filled.CameraAlt,
+                        icon = LinkpointIcons.Media.CameraSnapshot,
                         active = true,
                         accent = cs.primary,
                         onClick = { if (!capturingPhoto) trigger2dSnapshot() },
@@ -502,7 +500,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             if (activeBeacon != null) {
                 ThemedHudChip(
                     label = stringResource(R.string.world_world_action_beacon),
-                    icon = Icons.Filled.Clear,
+                    icon = LinkpointIcons.Action.ClearInput,
                     active = true,
                     accent = cs.tertiary,
                     onClick = { host.setActiveBeacon(null) },
@@ -515,7 +513,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 val clearOverlaysCd = stringResource(R.string.world_clear_overlays_cd)
                 ThemedHudChip(
                     label = stringResource(R.string.world_clear_overlays_chip),
-                    icon = Icons.Filled.Clear,
+                    icon = LinkpointIcons.Action.ClearInput,
                     active = true,
                     accent = cs.error,
                     onClick = {

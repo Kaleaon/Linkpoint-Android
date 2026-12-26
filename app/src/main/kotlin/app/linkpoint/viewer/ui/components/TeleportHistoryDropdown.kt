@@ -16,11 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.DeleteSweep
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -203,7 +198,7 @@ fun SearchableTeleportHistoryDropdown(
                         )
                     }
                     Icon(
-                        imageVector = Icons.Filled.ExpandMore,
+                        imageVector = LinkpointIcons.Nav.ExpandMore,
                         contentDescription = null,
                         tint = cs.onSurfaceVariant,
                         modifier = Modifier
@@ -271,7 +266,7 @@ fun SearchableTeleportHistoryDropdown(
                                             .testTag("${searchTag}_clear"),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Clear,
+                                            imageVector = LinkpointIcons.Action.ClearInput,
                                             contentDescription = stringResource(R.string.world_tp_history_clear_search_cd),
                                             modifier = Modifier.size(16.dp),
                                         )
@@ -290,7 +285,7 @@ fun SearchableTeleportHistoryDropdown(
                                     .testTag("teleport_history_clear_all"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.DeleteSweep,
+                                    imageVector = LinkpointIcons.Action.ClearList,
                                     contentDescription = stringResource(R.string.world_tp_history_clear_recent_cd),
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
@@ -325,7 +320,7 @@ fun SearchableTeleportHistoryDropdown(
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Place,
+                                    imageVector = LinkpointIcons.World.LocationPlace,
                                     contentDescription = null,
                                     tint = cs.onSurfaceVariant,
                                     modifier = Modifier.size(22.dp),
@@ -401,7 +396,7 @@ fun SearchableTeleportHistoryDropdown(
                                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Filled.Place,
+                                            imageVector = LinkpointIcons.World.LocationPlace,
                                             contentDescription = null,
                                             tint = cs.primary,
                                             modifier = Modifier.size(18.dp),

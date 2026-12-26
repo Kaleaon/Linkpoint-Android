@@ -22,11 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.AttachMoney
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.GroupAdd
 import androidx.compose.material.icons.filled.ManageAccounts
@@ -941,7 +937,7 @@ private fun ProfileActionBar(
         listOf(
             AdaptiveCardButtonAction(
                 label = stringResource(R.string.social_profile_action_im),
-                icon = Icons.AutoMirrored.Filled.Chat,
+                icon = LinkpointIcons.Comms.ChatThread,
                 enabled = canShareProfile,
                 variant = ThemedButtonVariant.PRIMARY,
                 onClick = onSendIm,
@@ -1343,7 +1339,7 @@ private fun ProfileSecondLifeCard(
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.OpenInNew,
+                            imageVector = LinkpointIcons.Action.OpenExternal,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
@@ -1532,7 +1528,7 @@ private fun ProfilePickRowCard(
                     }
                 }
                 Icon(
-                    imageVector = if (isSelected) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    imageVector = if (isSelected) LinkpointIcons.Nav.ExpandLess else LinkpointIcons.Nav.ExpandMore,
                     contentDescription = null,
                     tint = cs.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
