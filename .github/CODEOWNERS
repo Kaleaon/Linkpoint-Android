@@ -21,6 +21,14 @@
 # security
 /app/src/main/kotlin/app/linkpoint/viewer/security/ @Kaleaon
 /viewer-host/src/main/kotlin/app/linkpoint/viewer/security/ @Kaleaon
+/app/src/main/kotlin/app/linkpoint/viewer/firebase/ @Kaleaon
+/app/src/main/kotlin/app/linkpoint/viewer/ui/FirebaseAccountSettingsPanel.kt @Kaleaon
+/app/google-services.json @Kaleaon
+/firebase.json @Kaleaon
+/.firebaserc @Kaleaon
+/firestore.rules @Kaleaon
+/firestore.indexes.json @Kaleaon
+/tools/firebase-rules-tests/ @Kaleaon
 /.github/workflows/ @Kaleaon
 /.github/actions/ @Kaleaon
 /.github/rulesets/ @Kaleaon

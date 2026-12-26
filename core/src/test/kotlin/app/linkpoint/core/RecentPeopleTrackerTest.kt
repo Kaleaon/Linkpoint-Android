@@ -354,4 +354,123 @@ class RecentPeopleTrackerTest {
             scope.cancel()
         }
     }
+
+    @Test
+    fun codecDeserializesLegacyEntriesWithoutLocationOrEncounterFields() {
+        val legacyJson = """
+            [
+              {
+                "id": "$kiraId",
+                "name": "Kira Vance",
+                "source": "LOCAL_CHAT",
+                "lastSeenAtMs": 50000
+              },
+              {
+                "id": "$daxId",
+                "name": "Dax Thorne",
+                "source": "NEARBY",
+                "lastSeenAtMs": 40000,
+                "lastRegionName": "  Ahern  ",
+                "lastParcelName": "  Welcome Hub  ",
+                "firstSeenAtMs": 10000,
+                "encounterCount": 4
+              }
+            ]
+        """.trimIndent()
+
+        val decoded = RecentPeopleCodec.decode(legacyJson)
+        assertEquals(2, decoded.size)
+
+        val kira = decoded.first { it.id == kiraId }
+        assertNull(kira.lastRegionName)
+        assertNull(kira.lastParcelName)
+        assertEquals(50_000L, kira.firstSeenAtMs)
+        assertEquals(1, kira.encounterCount)
+
+        val dax = decoded.first { it.id == daxId }
+        assertEquals("Ahern", dax.lastRegionName)
+        assertEquals("Welcome Hub", dax.lastParcelName)
+        assertEquals(10_000L, dax.firstSeenAtMs)
+        assertEquals(4, dax.encounterCount)
+
+        val roundTripped = RecentPeopleCodec.decode(RecentPeopleCodec.encode(decoded))
+        assertEquals(decoded, roundTripped)
+    }
+
+    @Test
+    fun encounterCountDebouncesWithinCooldownAndIncrementsOnCooldownOrRegionChange() {
+        val cooldownMs = 30 * 60_000L
+        val tracker = RecentPeopleTracker(encounterCooldownMs = cooldownMs)
+
+        // Initial nearby encounter in Sandbox / Plaza
+        val first = tracker.recordNearby(
+            nearby = listOf(NearbyAvatar(kiraId, "Kira Vance", 10, 10, 25, 5.0)),
+            timestampMs = 1_000L,
+            selfId = selfId,
+            regionName = "Sandbox",
+            parcelName = "Central Plaza",
+        )
+        assertNotNull(first)
+        assertEquals(1, first!!.single().encounterCount)
+        assertEquals(1_000L, first.single().firstSeenAtMs)
+        assertEquals("Sandbox", first.single().lastRegionName)
+        assertEquals("Central Plaza", first.single().lastParcelName)
+
+        // Chat 2 minutes later in same region -> within cooldown, encounterCount stays 1
+        val withinCooldown = tracker.recordChatEntry(
+            entry = ChatEntry(1L, ChatKind.LOCAL, kiraId, "Kira Vance", "Hi!", timestampMs = 121_000L),
+            selfId = selfId,
+            regionName = "Sandbox",
+            parcelName = "Central Plaza",
+        )
+        assertNotNull(withinCooldown)
+        assertEquals(1, withinCooldown!!.single().encounterCount)
+        assertEquals(1_000L, withinCooldown.single().firstSeenAtMs)
+
+        // Region LEAVE event after cooldown must NOT increment encounterCount
+        val afterLeave = tracker.recordRadarPresenceEvents(
+            events = listOf(
+                RadarPresenceEvent(
+                    kiraId,
+                    "Kira Vance",
+                    RadarPresenceZone.REGION,
+                    RadarPresenceTransition.LEAVE,
+                    5.0,
+                    121_000L + cooldownMs + 1_000L,
+                ),
+            ),
+            selfId = selfId,
+            regionName = "Sandbox",
+            parcelName = "Central Plaza",
+        )
+        assertNotNull(afterLeave)
+        assertEquals(1, afterLeave!!.single().encounterCount)
+
+        // New encounter after cooldown elapses -> increments to 2
+        val afterCooldownTs = afterLeave.single().lastSeenAtMs + cooldownMs
+        val afterCooldown = tracker.recordNearby(
+            nearby = listOf(NearbyAvatar(kiraId, "Kira Vance", 10, 10, 25, 5.0)),
+            timestampMs = afterCooldownTs,
+            selfId = selfId,
+            regionName = "Sandbox",
+            parcelName = "North Deck",
+        )
+        assertNotNull(afterCooldown)
+        assertEquals(2, afterCooldown!!.single().encounterCount)
+        assertEquals("North Deck", afterCooldown.single().lastParcelName)
+
+        // Encounter in a different region within cooldown -> increments to 3
+        val differentRegion = tracker.recordNearby(
+            nearby = listOf(NearbyAvatar(kiraId, "Kira Vance", 20, 20, 25, 8.0)),
+            timestampMs = afterCooldownTs + 60_000L,
+            selfId = selfId,
+            regionName = "Ahern",
+            parcelName = "Welcome Area",
+        )
+        assertNotNull(differentRegion)
+        assertEquals(3, differentRegion!!.single().encounterCount)
+        assertEquals("Ahern", differentRegion.single().lastRegionName)
+        assertEquals("Welcome Area", differentRegion.single().lastParcelName)
+        assertEquals(1_000L, differentRegion.single().firstSeenAtMs)
+    }
 }

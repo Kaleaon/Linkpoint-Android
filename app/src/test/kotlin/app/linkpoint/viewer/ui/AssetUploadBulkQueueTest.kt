@@ -993,6 +993,69 @@ class AssetUploadBulkQueueTest {
         assertEquals("Cancellation must not be reported as item FAILED status", 0, failedCallbacks.get())
     }
 
+    @Test
+    fun expiredBulkQuoteCannotAuthorizeHigherFeeOrDifferentPermissionsOrDestination() = runTest {
+        val item = sampleItem(id = 1, status = BulkUploadItemStatus.QUOTED)
+        val approved = sampleQuote(item.assetName, uploadPrice = 10)
+        val replacements = listOf(
+            approved.copy(uploadPrice = 11),
+            approved.copy(nextOwnerMask = approved.nextOwnerMask xor AssetUploadLogic.PERM_TRANSFER),
+            approved.copy(folderId = UUID.randomUUID()),
+            approved.copy(assetType = "sound"),
+            approved.copy(uploadScopeId = UUID.randomUUID()),
+        )
+        for (replacement in replacements) {
+            var attempts = 0
+            val result = BulkUploadRunner.runSequentialBulkUpload(
+                items = listOf(item),
+                initialQuotes = mapOf(item.id to approved),
+                requestFreshQuote = { replacement.copy(uploaderUrl = "https://sim.example.test/new") },
+                confirmUpload = { _, _ ->
+                    attempts++
+                    if (attempts == 1) throw UploadQuoteExpiredException("Expired")
+                    error("Unapproved replacement must never be uploaded")
+                },
+                maxConcurrency = 2,
+            )
+            assertEquals(1, attempts)
+            assertTrue(result.succeededItemIds.isEmpty())
+            assertEquals(setOf(item.id), result.failedItemErrors.keys)
+            assertEquals(1, result.requotedCount)
+        }
+    }
+
+    @Test
+    fun absentConfirmedQuoteCannotAutomaticallyChargeEvenWithStaleItemQuote() = runTest {
+        val stale = sampleQuote("item_1")
+        val item = sampleItem(id = 1, quote = stale, status = BulkUploadItemStatus.QUOTED)
+        var requests = 0
+        var uploads = 0
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = listOf(item),
+            initialQuotes = emptyMap(),
+            requestFreshQuote = {
+                requests++
+                stale
+            },
+            confirmUpload = { quote, _ ->
+                uploads++
+                AssetUploadResult(UUID.randomUUID(), UUID.randomUUID(), quote.folderId, quote.uploadPrice)
+            },
+        )
+        assertEquals(0, requests)
+        assertEquals(0, uploads)
+        assertTrue(result.succeededItemIds.isEmpty())
+        assertEquals(setOf(item.id), result.failedItemErrors.keys)
+    }
+
+    @Test
+    fun aggregateBulkQuoteRejectsIntegerOverflowInsteadOfShowingUnderstatedFee() = runTest {
+        val items = listOf(sampleItem(id = 1), sampleItem(id = 2))
+        val failure = runCatching {
+            fetchBatchQuotes(items, requestQuote = { sampleQuote(it.assetName, uploadPrice = Int.MAX_VALUE) })
+        }.exceptionOrNull()
+        assertTrue(failure is ArithmeticException)
+    }
     @Suppress("UNCHECKED_CAST")
     private fun <T> setSessionStateFlow(session: ViewerSession, fieldName: String, value: T) {
         val field = ViewerSession::class.java.getDeclaredField(fieldName)
@@ -1204,5 +1267,31 @@ class AssetUploadBulkQueueTest {
         } finally {
             scope.cancel()
         }
+
+    @Test
+    fun localReceiptFailureDoesNotReclassifyPaidUploadAsRetryable() = runTest {
+        val items = listOf(sampleItem(id = 1), sampleItem(id = 2))
+        val quotes = items.associate { it.id to sampleQuote(it.assetName) }
+        val status = mutableListOf<Pair<Int, BulkUploadItemStatus>>()
+        val attempts = AtomicInteger()
+        val result = BulkUploadRunner.runSequentialBulkUpload(
+            items = items,
+            initialQuotes = quotes,
+            requestFreshQuote = { error("No expiration") },
+            maxConcurrency = 2,
+            confirmUpload = { quote, _ ->
+                val _ = attempts.incrementAndGet()
+                AssetUploadResult(UUID.randomUUID(), UUID.randomUUID(), quote.folderId, quote.uploadPrice)
+            },
+            onItemUpdated = { id, state, _, _, _ -> val _ = status.add(id to state) },
+            onItemUploaded = { item, _ ->
+                if (item.id == 1) throw IllegalStateException("Local receipt failed")
+            },
+        )
+        assertEquals(2, attempts.get())
+        assertEquals(listOf(1, 2), result.succeededItemIds)
+        assertTrue(result.failedItemErrors.isEmpty())
+        assertTrue(status.contains(1 to BulkUploadItemStatus.UPLOADED))
+        assertFalse(status.any { it.second == BulkUploadItemStatus.FAILED })
     }
 }

@@ -114,7 +114,6 @@ private fun rememberInventoryUiState(host: ViewerHost): InventoryUiState {
     return state
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun InventoryScreen(
     host: ViewerHost,

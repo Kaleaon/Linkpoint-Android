@@ -832,6 +832,8 @@
     <string name="social_chat_emoji_recent_empty">No recent emojis yet</string>
     <string name="social_chat_emoji_search_clear_cd">Clear emoji search</string>
     <string name="social_chat_emoji_search_placeholder">Search emojis…</string>
+    <string name="social_chat_gesture_chip_cd">Insert gesture trigger %1$s (%2$s)</string>
+    <string name="social_chat_gesture_play_cd">Play gesture %1$s now</string>
     <string name="social_chat_group_moderation_capability_unavailable">Group moderation is unavailable on this region.</string>
     <string name="social_chat_group_moderation_invalid_target">Invalid group or participant.</string>
     <string name="social_chat_group_moderation_not_connected">Not connected to the grid.</string>
