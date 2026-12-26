@@ -7630,7 +7630,13 @@ private fun OrbitalHudShell(
                                 .onSizeChanged { mergedBannerHeightPx = it.height }
                                 .safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End),
                         ) {
-                            ErrorRecoveryBanner(state.host)
+                            // Banner stays owned by ShellTopBarFrame even when the
+                            // header merges into the rail and no canopy renders;
+                            // empty content keeps this banner-only.
+                            ShellTopBarFrame(
+                                host = state.host,
+                                applyStatusBarsPadding = false,
+                            ) {}
                         }
                     }
                 } else {
