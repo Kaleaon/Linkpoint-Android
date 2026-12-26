@@ -4,6 +4,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsConfiguration
 import androidx.compose.ui.semantics.SemanticsModifier
 import androidx.compose.ui.semantics.SemanticsProperties
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import org.junit.Assert.assertEquals
@@ -27,6 +28,8 @@ class HeadingSemanticsContractTest {
         return candidates.firstOrNull { it.isDirectory }
             ?: error("Could not locate viewer source root from ${File(".").absolutePath}")
     }
+
+    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
 
     private fun readAppSource(relPath: String): String {
         val candidates = listOf(File(relPath), File("app", relPath))
@@ -86,7 +89,7 @@ class HeadingSemanticsContractTest {
 
     @Test
     fun themedAlertDialogWrapsTitleWithHeadingSemanticsAndEnforcesMinTouchTarget() {
-        val themedControls = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt")
+        val themedControls = loadPackage("app", "app.linkpoint.viewer.ui.components")
         val dialogFn = themedControls
             .substringAfter("fun ThemedAlertDialog(")
             .substringBefore("\n/**")
@@ -156,7 +159,7 @@ class HeadingSemanticsContractTest {
 
     @Test
     fun systemSheetsAndCoreScreensExposeProgrammaticHeadings() {
-        val systemDialogSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt")
+        val systemDialogSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val containerFn = systemDialogSource
             .substringAfter("private fun SystemDialogSheetContainer(")
             .substringBefore("private fun RegionRestartSheetContent(")
@@ -173,7 +176,7 @@ class HeadingSemanticsContractTest {
             regionRestartFn.contains(".linkpointHeading()"),
         )
 
-        val rootSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
+        val rootSource = loadPackage("app", "app.linkpoint.viewer.ui")
         val accountHubSection = rootSource
             .substringAfter("if (showAccountHub)")
             .substringBefore("// Presence Quick-Switch Strip")

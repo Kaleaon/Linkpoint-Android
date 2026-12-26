@@ -798,13 +798,21 @@ def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
 
 
 repo_root_str = str(repo_root)
+kotlin_file_size_args = ["--repo-root", repo_root_str]
+ratchet_base_sha = (
+    os.environ.get("PR_BASE_SHA", "").strip()
+    or os.environ.get("MERGE_GROUP_BASE_SHA", "").strip()
+)
+if ratchet_base_sha and set(ratchet_base_sha) != {"0"}:
+    kotlin_file_size_args.extend(["--base-ref", ratchet_base_sha])
+
 for script_name, args in (
     ("check_android_string_escapes.py", ["--repo-root", repo_root_str]),
     ("check_android_string_escaping.py", ["--repo-root", repo_root_str]),
     ("check_revyl_config.py", ["--repo-root", repo_root_str]),
     ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
     ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
-    ("check_kotlin_file_size.py", ["--repo-root", repo_root_str]),
+    ("check_kotlin_file_size.py", kotlin_file_size_args),
     ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
     ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
     ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),

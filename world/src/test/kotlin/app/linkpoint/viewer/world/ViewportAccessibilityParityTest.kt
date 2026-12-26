@@ -1,9 +1,9 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
  * Verifies WCAG 2.2 (2.1.1 Keyboard, 2.5.1 Pointer Gestures, 2.5.4 Motion Actuation,
@@ -13,59 +13,11 @@ import java.io.File
  */
 class ViewportAccessibilityParityTest {
 
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath), File("../app", relPath), File("world", relPath))
-        val file = candidates.firstOrNull { it.exists() }
-            ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldScreen.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldScreenStateHost.kt"),
-                File(file.parentFile, "WorldOverlaySheetHost.kt"),
-                File(file.parentFile, "WorldHudTopOverlay.kt"),
-                File(file.parentFile, "WorldCameraControlsSheet.kt"),
-                File(file.parentFile, "WorldCamFlyActionCluster.kt"),
-                File(file.parentFile, "WorldInputHandlerEffects.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesAvatarSyncCoordinator.kt"),
-                File(file.parentFile, "GlesSceneDiagnostics.kt"),
-                File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
-                File(file.parentFile, "GlesSpotProjector.kt"),
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     @Test
     fun `world render engine declares shared pitch, focused HUD, diagnostic center, and stereo pause controls`() {
-        val engine = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderEngine.kt")
+        val engine = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("WorldRenderEngine must expose stereoHeadTrackingPaused", engine.contains("var stereoHeadTrackingPaused: Boolean"))
         assertTrue("WorldRenderEngine must declare nudgeCameraPitch", engine.contains("fun nudgeCameraPitch(deltaRadians: Float)"))
         assertTrue("WorldRenderEngine must declare activateFocusedHudPrim", engine.contains("fun activateFocusedHudPrim(): Boolean"))
@@ -74,11 +26,11 @@ class ViewportAccessibilityParityTest {
 
     @Test
     fun `wcag 4_1_2 both renderers invalidate virtual nodes on scene sync and keep 3D nodes reachable with HUD open`() {
-        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val glesPasses = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesEnvironmentPasses.kt")
-        val glesDiag = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesSceneDiagnostics.kt")
-        val surface = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldSurfaceView.kt")
+        val filament = loadPackage("world", "app.linkpoint.viewer.world")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val glesPasses = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val glesDiag = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val surface = loadPackage("world", "app.linkpoint.viewer.world")
 
         val filamentSync = filament.substringAfter("private fun syncObjects(").substringBefore("private fun drawnNeedsTextureRefresh(")
         assertTrue(
@@ -101,7 +53,7 @@ class ViewportAccessibilityParityTest {
             "GlesWorldRenderer.buildVirtualAccessibilityNodes must concatenate hudNodes and sceneNodes",
             glesA11y.contains("combined.addAll(hudNodes)") && glesA11y.contains("combined.addAll(sceneNodes)"),
         )
-        val sharedHudPass = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudPassCoordinator.kt")
+        val sharedHudPass = loadPackage("world", "app.linkpoint.viewer.world.shared")
         assertTrue(
             "GlesHudPass must delegate activateVirtualPrim to SharedHudPassCoordinator",
             glesPasses.contains("fun activateVirtualPrim(") &&
@@ -136,9 +88,9 @@ class ViewportAccessibilityParityTest {
 
     @Test
     fun `wcag 2_1_1 keyboard Enter, INTERACT_RETICLE, and TalkBack virtual clicks run diagnostic pick on both engines`() {
-        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
-        val screen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
+        val filament = loadPackage("world", "app.linkpoint.viewer.world")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        val screen = loadPackage("app", "app.linkpoint.viewer.ui")
 
         val overlayBlock = screen.substringAfter("val anyOverlayOpen: Boolean get() =").substringBefore("val viewportHoldsFocus")
         assertFalse(
@@ -146,7 +98,8 @@ class ViewportAccessibilityParityTest {
             overlayBlock.contains("diagnosticPickMode"),
         )
 
-        val interactBlock = screen.substringAfter("WorldAction.INTERACT_RETICLE ->").substringBefore("WorldAction.SIT_OR_STAND ->")
+        val inputEffects = loadPackage("app", "app.linkpoint.viewer.ui", "WorldInputHandlerEffects")
+        val interactBlock = inputEffects.substringAfter("WorldAction.INTERACT_RETICLE ->").substringBefore("WorldAction.SIT_OR_STAND ->")
         assertTrue(
             "WorldAction.INTERACT_RETICLE must run pickDiagnosticCenter during diagnosticPickMode",
             interactBlock.contains("if (diagnosticPickMode)") && interactBlock.contains("renderer.pickDiagnosticCenter()"),
@@ -156,7 +109,7 @@ class ViewportAccessibilityParityTest {
             interactBlock.contains("renderer.activateFocusedHudPrim()"),
         )
 
-        val focusChatBlock = screen.substringAfter("WorldAction.FOCUS_CHAT ->").substringBefore("WorldAction.TOGGLE_ZEN_HUD ->")
+        val focusChatBlock = inputEffects.substringAfter("WorldAction.FOCUS_CHAT ->").substringBefore("WorldAction.TOGGLE_ZEN_HUD ->")
         assertTrue(
             "Pressing Enter (WorldAction.FOCUS_CHAT) during diagnosticPickMode must run pickDiagnosticCenter",
             focusChatBlock.contains("if (diagnosticPickMode)") && focusChatBlock.contains("renderer.pickDiagnosticCenter()"),
@@ -175,9 +128,9 @@ class ViewportAccessibilityParityTest {
 
     @Test
     fun `wcag 2_5_1 and 2_5_4 world screen renders 48dp pitch, collapsible HUD pan, and stereo head-tracking pause controls`() {
-        val screen = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt")
-        val filament = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
-        val gles = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val screen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val filament = loadPackage("world", "app.linkpoint.viewer.world")
+        val gles = loadPackage("world", "app.linkpoint.viewer.world.gles")
 
         assertTrue("WorldScreen must render 48dp pitch up button", screen.contains("world_pitch_up") && screen.contains("renderer.nudgeCameraPitch(CAMERA_PITCH_STEP_RADIANS)"))
         assertTrue("WorldScreen must render 48dp pitch down button", screen.contains("world_pitch_down") && screen.contains("renderer.nudgeCameraPitch(-CAMERA_PITCH_STEP_RADIANS)"))
@@ -196,7 +149,7 @@ class ViewportAccessibilityParityTest {
                 screen.contains("renderer.stereoHeadTrackingPaused = stereoHeadTrackingPaused") &&
                 screen.contains("!stereoHeadTrackingPaused"),
         )
-        val sharedPicker = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedViewportPickCoordinator.kt")
+        val sharedPicker = loadPackage("world", "app.linkpoint.viewer.world.shared")
         assertTrue(
             "SharedViewportPickCoordinator must map taps through CameraRig.resolveEyeViewport and respect isStereoHeadTrackingPaused",
             sharedPicker.contains("cameraRig.resolveEyeViewport(") && sharedPicker.contains("headTrackingPaused = isStereoHeadTrackingPaused()"),

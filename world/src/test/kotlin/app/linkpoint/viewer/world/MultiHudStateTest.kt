@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -618,17 +619,10 @@ class MultiHudStateTest {
 
     @Test
     fun worldScreenAndRenderersWireMultiHudControlsAndDragGrabLifecycle() {
-        val projectRoot = File(".").canonicalFile
-        val repoRoot = if (projectRoot.name == "app" || projectRoot.name == "world") projectRoot.parentFile else projectRoot
-        val appRoot = File(repoRoot, "app")
-        val worldRoot = File(repoRoot, "world")
-        val worldScreen = File(appRoot, "src/main/kotlin/app/linkpoint/viewer/ui/WorldScreen.kt").readText()
-        val worldRenderer = (File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")).let { f ->
-            val parent = f.parentFile
-            listOf(f, File(parent, "WorldRendererPolicies.kt"), File(parent, "WorldRendererHelpers.kt"), File(parent, "WorldRendererHudDelegate.kt"), File(parent, "WorldRendererFrameLoopDelegate.kt"), File(parent, "WorldRendererSceneSyncDelegate.kt"), File(parent, "WorldRendererAvatarEffectsDelegate.kt"), File(parent, "WorldRendererMaterialTextureDelegate.kt"), File(parent, "WorldRendererEnvironmentDelegate.kt"), File(parent, "WorldRendererParticleDelegate.kt"), File(parent, "WorldRendererDiagnosticsDelegate.kt")).joinToString("\n") { it.readText() }
-        }
-        val glesRenderer = listOf(File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt"), File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererLifecycle.kt"), File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererSceneSync.kt"), File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererGeometry.kt"), File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt"), File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawItems.kt"), File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawBuckets.kt"), File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesRendererColorAndLightingHelpers.kt"), File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesRendererSkinningAndScalingHelpers.kt")).joinToString("\n") { it.readText() }
-        val sharedControls = File(worldRoot, "src/main/kotlin/app/linkpoint/viewer/world/shared/SharedHudControlCoordinator.kt").readText()
+        val worldScreen = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
+        val worldRenderer = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world")
+        val glesRenderer = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world.gles")
+        val sharedControls = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world.shared")
 
         assertTrue(worldScreen.contains("multiHudState = host.multiHudState"))
         assertTrue(worldScreen.contains("onHudStateMutated = host::onMultiHudStateMutated"))

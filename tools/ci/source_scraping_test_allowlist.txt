@@ -176,7 +176,7 @@ app/src/test/kotlin/app/linkpoint/viewer/world/ProjectedWorldLabelsTest.kt 19
 app/src/test/kotlin/app/linkpoint/viewer/world/TerrainMaterialTest.kt 50
 app/src/test/kotlin/app/linkpoint/viewer/world/WaterFogMaterialTest.kt 63
 app/src/test/kotlin/app/linkpoint/viewer/xr/OpenXrSessionManagerTest.kt 7
-core/src/test/kotlin/app/linkpoint/core/NavigationBoundsAndAreaSearchTest.kt 7
+core/src/test/kotlin/app/linkpoint/core/NavigationBoundsAndAreaSearchTest.kt 6
 core/src/test/kotlin/app/linkpoint/core/TestViewerSessionGuardrailTest.kt 3
 core/src/test/kotlin/app/linkpoint/core/TypedCoreReasonsTest.kt 9
 media-audio/src/test/kotlin/app/linkpoint/viewer/audio/AndroidSoundBackendLockOrderTest.kt 24

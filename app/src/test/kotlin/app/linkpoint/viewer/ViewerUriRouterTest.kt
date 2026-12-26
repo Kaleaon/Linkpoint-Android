@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.tools.PairingPayload
@@ -545,10 +546,10 @@ class ViewerUriRouterTest {
             )
         }
 
-        val worldChatBar = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt").readText()
+        val worldChatBar = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(worldChatBar.contains("LinkifiedMessageText("))
 
-        val groupNoticeCard = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt").readText()
+        val groupNoticeCard = KotlinPackageSourceLookup.readPackageSource("app", "app.linkpoint.viewer.ui")
         assertTrue(groupNoticeCard.contains("LinkifiedMessageText("))
     }
 

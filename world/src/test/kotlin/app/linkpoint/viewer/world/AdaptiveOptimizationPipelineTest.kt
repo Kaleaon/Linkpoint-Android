@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.net.Http
@@ -57,42 +58,7 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
 class AdaptiveOptimizationPipelineTest {
-    private fun readAppSource(relPath: String): String {
-        val candidates = listOf(File(relPath), File("app", relPath))
-        val file =
-            candidates.firstOrNull { it.exists() }
-                ?: error("Could not locate $relPath from ${File(".").absolutePath}")
-        val files = when (file.name) {
-            "WorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "WorldRendererPolicies.kt"),
-                File(file.parentFile, "WorldRendererHelpers.kt"),
-                File(file.parentFile, "WorldRendererHudDelegate.kt"),
-                File(file.parentFile, "WorldRendererFrameLoopDelegate.kt"),
-                File(file.parentFile, "WorldRendererSceneSyncDelegate.kt"),
-                File(file.parentFile, "WorldRendererAvatarEffectsDelegate.kt"),
-                File(file.parentFile, "WorldRendererMaterialTextureDelegate.kt"),
-                File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
-                File(file.parentFile, "WorldRendererParticleDelegate.kt"),
-                File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
-            )
-
-            "GlesWorldRenderer.kt" -> listOf(
-                file,
-                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
-                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
-                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
-                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
-                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
-                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
-                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
-            )
-
-            else -> listOf(file)
-        }
-        return files.joinToString("\n") { it.readText() }
-    }
+    private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
     private fun readCoreSource(relPath: String): String {
         val candidates = listOf(File("../core", relPath), File("core", relPath), File(relPath))
@@ -449,7 +415,7 @@ class AdaptiveOptimizationPipelineTest {
 
     @Test
     fun `world renderer tracks gpu frame health across all vsync modes and drives shedding from currentBudget`() {
-        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentSource = loadPackage("world", "app.linkpoint.viewer.world")
         assertFalse(
             "WorldRenderer must not restrict vsyncController.recordFrameHealth to VSyncMode.ADAPTIVE",
             filamentSource.contains("vsyncMode == VSyncMode.ADAPTIVE && !batterySaverEnabled"),
@@ -460,7 +426,7 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(filamentSource.contains("currentBudget.allowWaterRefraction"))
         assertTrue(filamentSource.contains("currentBudget.allowSpotShadows"))
         assertTrue(filamentSource.contains("sunCascadeReduction"))
-        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesSource = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesSource.contains("currentBudget.allowSpotShadows"))
     }
 
@@ -566,7 +532,10 @@ class AdaptiveOptimizationPipelineTest {
 
     @Test
     fun `world renderer feeds presented intervals and skipped frames to governor while keeping ADPF CPU-only`() {
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val src = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererHudDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererSceneSyncDelegate")
 
         // Presented-frame interval tracking and baseline resets across start(), stop(), and V-Sync target changes.
         assertTrue(src.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
@@ -925,10 +894,10 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(riggedEs3.vertexSource.contains("FrameUniforms"))
         assertTrue(riggedEs3.vertexSource.contains("BoneUniforms"))
 
-        val geomSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesGeometryCache.kt")
+        val geomSource = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(geomSource.contains("createVao("))
 
-        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesSource = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertFalse(
             "GlesWorldRenderer should use indexed SceneStore queries instead of snapshot()",
             glesSource.contains("session.scene.snapshot()"),
@@ -942,7 +911,9 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(glesSource.contains("RetainedGlesDrawCache"))
         assertTrue(glesSource.contains("GlesUniformBuffers("))
 
-        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentSource = loadPackage("world", "app.linkpoint.viewer.world", "WorldRenderer") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererSceneSyncDelegate") +
+            "\n" + loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererFrameLoopDelegate")
         assertFalse(
             "WorldRenderer should use indexed SceneStore queries instead of snapshot()",
             filamentSource.contains("session.scene.snapshot()"),
@@ -956,7 +927,7 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue(filamentSource.contains("BackgroundFramePrepWorker("))
 
         val preloadCoordinatorSource =
-            readAppSource("src/main/kotlin/app/linkpoint/viewer/world/shared/SharedPredictivePreloadCoordinator.kt")
+            loadPackage("world", "app.linkpoint.viewer.world.shared")
         assertTrue(preloadCoordinatorSource.contains("prefetchTextureMipAsync("))
         assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.schedulePredictivePreload("))
         assertTrue(preloadCoordinatorSource.contains("bgPrepWorker.drainQueuedPreloadIds("))
@@ -1575,14 +1546,14 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals(listOf(1L, 2L), batches[0].second)
         assertEquals(listOf(3L), singletons)
 
-        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentSource = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(filamentSource.contains("facesFor(o, dist, lodOverride = meshLod)"))
         assertTrue(filamentSource.contains("InstanceBuffer.Builder("))
         assertTrue(filamentSource.contains("b.instances(count, instanceBuffer)"))
         assertTrue(filamentSource.contains("camForward = camForward"))
         assertTrue(filamentSource.contains("localIdOf = { it.candidate.obj.localId }"))
         assertFalse(filamentSource.contains("batch.hasPreviewMip || batch.referencedTextures.any"))
-        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesSource = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesSource.contains("camForward = camForward"))
         assertTrue(glesSource.contains("currentLod = drawn[o.localId]?.meshLod"))
     }
@@ -1936,7 +1907,7 @@ class AdaptiveOptimizationPipelineTest {
         assertTrue("Existing drawn entity must be added to keep when fallback faces are unavailable", keptExisting)
 
         // Case 3: verify both renderers wire object swaps through DrawnRetentionPolicy.
-        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentSource = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(filamentSource.contains("DrawnRetentionPolicy.resolveStaticInstancingFaces("))
         assertTrue(filamentSource.contains("DrawnRetentionPolicy.resolveDrawn("))
         assertFalse(
@@ -1948,7 +1919,7 @@ class AdaptiveOptimizationPipelineTest {
             filamentSource.contains("if (d != null && d.signature != item.sig) {\n                destroyDrawn(d)"),
         )
 
-        val glesSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt")
+        val glesSource = loadPackage("world", "app.linkpoint.viewer.world.gles")
         assertTrue(glesSource.contains("DrawnRetentionPolicy.resolveDrawn("))
         assertFalse(
             "GlesWorldRenderer must not tear down drawn objects before checking maxCreatePerSync",
@@ -2028,7 +1999,7 @@ class AdaptiveOptimizationPipelineTest {
         assertEquals((movedMaxX - movedMinX) * 0.5f, moved[3], 1e-4f)
         assertTrue(moved[0] + moved[3] >= 110f + radii[1] - 1e-4f)
 
-        val filamentSource = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
+        val filamentSource = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(filamentSource.contains("if (o.hasNonZeroKinematics()) return false"))
         assertTrue(filamentSource.contains("val memberBoundRadii: FloatArray"))
         assertTrue(filamentSource.contains("var boundsDirty: Boolean"))

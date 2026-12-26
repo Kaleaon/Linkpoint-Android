@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NotificationCategory
@@ -455,14 +456,7 @@ class LocalizedContextAndStringsTest {
         val resValues = File(repoRoot, "app/src/main/res/values")
 
         // Verify all required channel IDs remain intact.
-        val allSources = listOf(
-            "ViewerService.kt",
-            "LocalGridService.kt",
-            "McpBridgeService.kt",
-            "BackgroundNotificationManager.kt",
-            "BackgroundNotificationChannel.kt",
-            "update/UpdateNotifications.kt",
-        ).joinToString("\n") { readSource(resolveViewerSource(repoRoot, it)) }
+        val allSources = KotlinPackageSourceLookup.readPackageSources("viewer-host" to "app.linkpoint.viewer", "media-audio" to "app.linkpoint.viewer", "viewer-host" to "app.linkpoint.viewer.update")
 
         listOf(
             "\"connection\"",

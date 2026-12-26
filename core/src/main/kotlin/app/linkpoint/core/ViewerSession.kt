@@ -4746,9 +4746,9 @@ class ViewerSession(
         targetFolderId: UUID? = null,
         nextOwnerMask: Int? = null,
     ): UUID = notificationMuteHandler.uploadWearableAsset(name, wearable, description, targetFolderId, nextOwnerMask)
+
     /** Whether a one-time quote still belongs to this connected session/circuit. */
-    fun isAssetUploadQuoteCurrent(quote: AssetUploadQuote): Boolean =
-        notificationMuteHandler.isAssetUploadQuoteCurrent(quote)
+    fun isAssetUploadQuoteCurrent(quote: AssetUploadQuote): Boolean = notificationMuteHandler.isAssetUploadQuoteCurrent(quote)
 
     suspend fun confirmAssetUpload(
         quote: AssetUploadQuote,
@@ -6509,34 +6509,6 @@ class ViewerSession(
             ChatEntry(id, ChatKind.SYSTEM, null, "System", text, 1, null, false, clock())
         }
     }
-    internal class BudgetEviction {
-        var removedGroupSessions: MutableList<UUID>? = null
-        var removedConferenceSessions: MutableList<UUID>? = null
-        var trimmedGroupEntries: MutableList<Pair<UUID, List<GroupChatEntry>>>? = null
-        var trimmedConferenceEntries: MutableList<Pair<UUID, List<ConferenceChatEntry>>>? = null
-
-        fun addRemovedGroupSession(groupId: UUID) {
-            val list = removedGroupSessions ?: ArrayList<UUID>(2).also { removedGroupSessions = it }
-            val _ = list.add(groupId)
-        }
-
-        fun addRemovedConferenceSession(confId: UUID) {
-            val list = removedConferenceSessions ?: ArrayList<UUID>(2).also { removedConferenceSessions = it }
-            val _ = list.add(confId)
-        }
-
-        fun addTrimmedGroupEntries(groupId: UUID, entries: List<GroupChatEntry>) {
-            if (entries.isEmpty()) return
-            val list = trimmedGroupEntries ?: ArrayList<Pair<UUID, List<GroupChatEntry>>>(2).also { trimmedGroupEntries = it }
-            val _ = list.add(groupId to entries)
-        }
-
-        fun addTrimmedConferenceEntries(confId: UUID, entries: List<ConferenceChatEntry>) {
-            if (entries.isEmpty()) return
-            val list = trimmedConferenceEntries ?: ArrayList<Pair<UUID, List<ConferenceChatEntry>>>(2).also { trimmedConferenceEntries = it }
-            val _ = list.add(confId to entries)
-        }
-    }
 
     internal fun <T> pruneSessionMapLru(
         map: LinkedHashMap<UUID, List<T>>,
@@ -6551,6 +6523,5 @@ class ViewerSession(
     ): BudgetEviction? = messageSyncHandler.enforceGlobalGroupAndConferenceChatBudget(protectedGroupId, protectedConferenceId)
     internal fun addChat(e: ChatEntry, trackUnread: Boolean = true) = messageSyncHandler.addChat(e, trackUnread)
 
-    internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long =
-        messageSyncHandler.appendLiveChat(trackUnread, create)
+    internal fun appendLiveChat(trackUnread: Boolean = true, create: (Long) -> ChatEntry): Long = messageSyncHandler.appendLiveChat(trackUnread, create)
 }

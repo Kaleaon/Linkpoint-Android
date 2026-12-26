@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AnimConstraints
@@ -1022,12 +1023,8 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
 
     @Test
     fun bothWorldRendererAndGlesWorldRendererWireDecodedTrianglesAndThrottlingInputs() {
-        val root = File(System.getProperty("user.dir") ?: ".")
-        val worldRenderer = (File(root, "src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")).let { f ->
-            val parent = f.parentFile
-            listOf(f, File(parent, "WorldRendererPolicies.kt"), File(parent, "WorldRendererHelpers.kt"), File(parent, "WorldRendererHudDelegate.kt"), File(parent, "WorldRendererFrameLoopDelegate.kt"), File(parent, "WorldRendererSceneSyncDelegate.kt"), File(parent, "WorldRendererAvatarEffectsDelegate.kt"), File(parent, "WorldRendererMaterialTextureDelegate.kt"), File(parent, "WorldRendererEnvironmentDelegate.kt"), File(parent, "WorldRendererParticleDelegate.kt"), File(parent, "WorldRendererDiagnosticsDelegate.kt")).joinToString("\n") { it.readText() }
-        }
-        val glesRenderer = listOf(File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRenderer.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererLifecycle.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererSceneSync.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererGeometry.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererFramePass.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawItems.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesWorldRendererDrawBuckets.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesRendererColorAndLightingHelpers.kt"), File(root, "src/main/kotlin/app/linkpoint/viewer/world/gles/GlesRendererSkinningAndScalingHelpers.kt")).joinToString("\n") { it.readText() }
+        val worldRenderer = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world")
+        val glesRenderer = KotlinPackageSourceLookup.readPackageSource("world", "app.linkpoint.viewer.world.gles")
 
         for ((name, src) in listOf("WorldRenderer" to worldRenderer, "GlesWorldRenderer" to glesRenderer)) {
             assertTrue("$name must pass triangleLookup = attachmentTriangleLookup", src.contains("triangleLookup = attachmentTriangleLookup"))

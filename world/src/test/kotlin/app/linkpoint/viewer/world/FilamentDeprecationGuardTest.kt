@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -17,6 +18,8 @@ import java.io.File
  */
 class FilamentDeprecationGuardTest {
 
+    private fun loadSymbol(symbolName: String): String = KotlinPackageSourceLookup.readSymbolSource("world", "app.linkpoint.viewer.world", symbolName)
+
     private fun worldDir(): File {
         val candidates = listOf(
             File("src/main/kotlin/app/linkpoint/viewer/world"),
@@ -28,10 +31,7 @@ class FilamentDeprecationGuardTest {
 
     @Test
     fun worldRendererUsesLinearToneMapperAndDestroysColorGradingWithoutSetToneMapping() {
-        val src = (File(worldDir(), "WorldRenderer.kt")).let { f ->
-            val parent = f.parentFile
-            listOf(f, File(parent, "WorldRendererPolicies.kt"), File(parent, "WorldRendererHelpers.kt"), File(parent, "WorldRendererHudDelegate.kt"), File(parent, "WorldRendererFrameLoopDelegate.kt"), File(parent, "WorldRendererSceneSyncDelegate.kt"), File(parent, "WorldRendererAvatarEffectsDelegate.kt"), File(parent, "WorldRendererMaterialTextureDelegate.kt"), File(parent, "WorldRendererEnvironmentDelegate.kt"), File(parent, "WorldRendererParticleDelegate.kt"), File(parent, "WorldRendererDiagnosticsDelegate.kt")).joinToString("\n") { it.readText() }
-        }
+        val src = loadSymbol("WorldRenderer") + "\n" + loadSymbol("WorldRendererEnvironmentDelegate")
 
         assertTrue("WorldRenderer must use ToneMapper.Linear", src.contains("ToneMapper.Linear"))
         assertTrue("WorldRenderer must use ColorGrading.Builder.toneMapper", src.contains(".toneMapper("))
