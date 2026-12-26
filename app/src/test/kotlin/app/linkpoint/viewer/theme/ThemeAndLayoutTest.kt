@@ -2554,6 +2554,45 @@ class ThemeAndLayoutTest {
                     assertFalse("CYBERPUNK layout must disable LCARS sweep elbow bar", cpDa.sweep.showElbowBar)
                 }
 
+                LayoutPacks.WINAMP.key -> {
+                    val winampDa = pack.desktopAdaptation
+                    val canonicalWinampDa = requireNotNull(Palettes.byKey("winamp_classic").desktopAdaptation)
+                    assertEquals("WINAMP desktopAdaptation must match paletteWinampClassic()", canonicalWinampDa, winampDa)
+                    assertEquals(DesktopHeaderStyle.STANDARD, winampDa.windowChrome.headerStyle)
+                    assertEquals(28.dp, winampDa.windowChrome.titleBarHeight)
+                    assertEquals(DesktopCornerStyle.SHARP, winampDa.windowChrome.cornerStyle)
+                    assertEquals(0.dp, winampDa.windowChrome.panelRadius)
+                    assertEquals(0.dp, winampDa.windowChrome.controlRadius)
+                    assertEquals(2.dp, winampDa.windowChrome.borderWidth)
+                    assertTrue("WINAMP layout must enable windowChrome shadow", winampDa.windowChrome.shadow.enabled)
+                    assertEquals(3.dp, winampDa.windowChrome.shadow.offsetX)
+                    assertEquals(3.dp, winampDa.windowChrome.shadow.offsetY)
+                    assertEquals(0.dp, winampDa.windowChrome.shadow.blurRadius)
+                    assertEquals(28.dp, winampDa.menuBar.height)
+                    assertEquals(11.sp, winampDa.menuBar.fontSize)
+                    assertEquals(DesktopTextTransform.UPPERCASE, winampDa.menuBar.textTransform)
+                    assertEquals(0.06f, winampDa.menuBar.letterSpacingEm, 0.0001f)
+                    assertEquals(0.dp, winampDa.menuBar.dropdownRadius)
+                    assertTrue("WINAMP layout must enable menuBar dropdownShadow", winampDa.menuBar.dropdownShadow.enabled)
+                    assertEquals(2.dp, winampDa.menuBar.dropdownShadow.offsetX)
+                    assertEquals(2.dp, winampDa.menuBar.dropdownShadow.offsetY)
+                    assertEquals(0.dp, winampDa.menuBar.dropdownShadow.blurRadius)
+                    assertEquals(40.dp, winampDa.taskbar.height)
+                    assertEquals(0.dp, winampDa.taskbar.buttonRadius)
+                    assertEquals(DesktopDockAlignment.LEFT, winampDa.taskbar.dockAlignment)
+                    assertEquals(0.dp, winampDa.taskbar.quickChatBorderRadius)
+                    assertEquals(0.dp, winampDa.cameraHud.panelRadius)
+                    assertEquals(0.dp, winampDa.cameraHud.buttonRadius)
+                    assertTrue("WINAMP layout must enable cameraHud shadow", winampDa.cameraHud.shadow.enabled)
+                    assertEquals(2.dp, winampDa.cameraHud.shadow.offsetX)
+                    assertEquals(2.dp, winampDa.cameraHud.shadow.offsetY)
+                    assertEquals(0.dp, winampDa.cameraHud.shadow.blurRadius)
+                    assertEquals(30.dp, winampDa.sweep.elbowWidth)
+                    assertEquals(0.dp, winampDa.sweep.titleCapRadius)
+                    assertEquals(DesktopAccentBand.PRIMARY, winampDa.sweep.accentBand)
+                    assertFalse("WINAMP layout must disable LCARS sweep elbow bar", winampDa.sweep.showElbowBar)
+                }
+
                 else -> {
                     assertEquals("${pack.key} default desktopAdaptation", def, pack.desktopAdaptation)
                 }
@@ -2616,6 +2655,86 @@ class ThemeAndLayoutTest {
                 resolvedMetro.desktopAdaptation,
             )
         }
+    }
+
+    @Test
+    fun winampDesktopAdaptationAndBevelFloaterChromeRemainOrthogonalAcrossAll64Palettes() {
+        assertEquals("Expected 64 canonical palettes", 64, Palettes.ALL.size)
+        assertEquals(LayoutPacks.WINAMP, LayoutPacks.byKey("winamp"))
+        val expectedWinampDa = requireNotNull(Palettes.byKey("winamp_classic").desktopAdaptation)
+        assertEquals(expectedWinampDa, LayoutPacks.WINAMP.desktopAdaptation)
+
+        for (palette in Palettes.ALL) {
+            val scheme = buildLinkpointColorScheme(palette, LayoutPacks.WINAMP)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.WINAMP, scheme)
+            for (highContrast in listOf(false, true)) {
+                val resolved = LookResolver.resolve(
+                    layout = LayoutPacks.WINAMP,
+                    colorScheme = scheme,
+                    extra = extra,
+                    paletteEffects = palette.effects,
+                    paletteDesktopAdaptation = palette.desktopAdaptation,
+                    highContrast = highContrast,
+                )
+                val tag = "winamp × ${palette.key} (highContrast=$highContrast)"
+                assertEquals("$tag desktopAdaptation must match canonical Winamp tokens", expectedWinampDa, resolved.desktopAdaptation)
+                assertEquals("$tag headerStyle", DesktopHeaderStyle.STANDARD, resolved.desktopAdaptation.windowChrome.headerStyle)
+                assertEquals("$tag titleBarHeight", 28.dp, resolved.desktopAdaptation.windowChrome.titleBarHeight)
+                assertEquals("$tag panelRadius", 0.dp, resolved.desktopAdaptation.windowChrome.panelRadius)
+                assertEquals("$tag menuBar textTransform", DesktopTextTransform.UPPERCASE, resolved.desktopAdaptation.menuBar.textTransform)
+                assertEquals("$tag taskbar dockAlignment", DesktopDockAlignment.LEFT, resolved.desktopAdaptation.taskbar.dockAlignment)
+
+                for (isActive in listOf(true, false)) {
+                    for (isShaded in listOf(false, true)) {
+                        val chrome = resolved.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                        val stateTag = "$tag active=$isActive shaded=$isShaded"
+                        assertTrue("$stateTag isBevelFrame", chrome.isBevelFrame)
+                        assertEquals("$stateTag headerStyle", DesktopHeaderStyle.STANDARD, chrome.headerStyle)
+                        assertEquals("$stateTag titleBarHeight", 28.dp, chrome.titleBarHeight)
+                        assertEquals("$stateTag panelRadius", 0.dp, chrome.panelRadius)
+                        assertEquals("$stateTag shadow blurRadius", 0.dp, chrome.shadow.blurRadius)
+                        assertTrue("$stateTag shadow enabled", chrome.shadow.enabled)
+                        if (isActive) {
+                            assertTrue("$stateTag active offsetX in 3.dp..4.dp (was ${chrome.shadow.offsetX})", chrome.shadow.offsetX in 3.dp..4.dp)
+                            assertTrue("$stateTag active offsetY in 3.dp..4.dp (was ${chrome.shadow.offsetY})", chrome.shadow.offsetY in 3.dp..4.dp)
+                        } else {
+                            assertTrue("$stateTag inactive offsetX in 1.dp..2.dp (was ${chrome.shadow.offsetX})", chrome.shadow.offsetX in 1.dp..2.dp)
+                            assertTrue("$stateTag inactive offsetY in 1.dp..2.dp (was ${chrome.shadow.offsetY})", chrome.shadow.offsetY in 1.dp..2.dp)
+                        }
+                        assertEquals("$stateTag actionButtonStyle", FloaterActionButtonStyle.BEVEL, chrome.actionButtonStyle)
+                        assertEquals("$stateTag actionButtonSize", 28.dp, chrome.actionButtonSize)
+                        assertEquals("$stateTag actionButtonBackground", chrome.windowSurface, chrome.actionButtonBackground)
+                        assertEquals("$stateTag actionButtonBorderWidth", 0.dp, chrome.actionButtonBorderWidth)
+                        assertTrue("$stateTag actionButtonUseBevel", chrome.actionButtonUseBevel)
+                        assertEquals("$stateTag actionButtonAlpha", 1f, chrome.actionButtonAlpha, 0.0001f)
+                        assertContrast(
+                            "$stateTag actionButtonForeground vs actionButtonBackground",
+                            chrome.actionButtonForeground,
+                            chrome.actionButtonBackground,
+                            if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT,
+                        )
+                    }
+                }
+            }
+        }
+
+        // Verify upper clamp on active bevel shadow offsets even when a bevel-frame pack inherits
+        // a foreign palette's oversized shadow offsets (e.g., 12dp..16dp).
+        val largeShadowPalette = Palettes.ALL.first {
+            val shadow = it.desktopAdaptation?.windowChrome?.shadow
+            shadow != null && shadow.enabled && shadow.offsetY >= 12.dp
+        }
+        val win95Scheme = buildLinkpointColorScheme(largeShadowPalette, LayoutPacks.WIN95)
+        val win95Chrome = LookResolver.resolveFloaterChrome(
+            layout = LayoutPacks.WIN95,
+            colorScheme = win95Scheme,
+            isActive = true,
+            isShaded = false,
+            desktopAdaptation = requireNotNull(largeShadowPalette.desktopAdaptation),
+        )
+        assertTrue("WIN95 active bevel offsetX must be clamped to 3.dp..4.dp", win95Chrome.shadow.offsetX in 3.dp..4.dp)
+        assertTrue("WIN95 active bevel offsetY must be clamped to 3.dp..4.dp", win95Chrome.shadow.offsetY in 3.dp..4.dp)
+        assertEquals("WIN95 active bevel blurRadius must be 0.dp", 0.dp, win95Chrome.shadow.blurRadius)
     }
 
     @Test
