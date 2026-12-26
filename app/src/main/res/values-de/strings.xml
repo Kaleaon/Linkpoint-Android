@@ -360,7 +360,10 @@
     <string name="avatar_render_settings_filter_all">Alle (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Immer rendern (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">%1$d von %2$d Ausnahmen verwendet</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="one">%1$d von %2$d Ausnahme verwendet</item>
+        <item quantity="other">%1$d von %2$d Ausnahmen verwendet</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">Freund</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Freund · %1$s</string>
     <string name="avatar_render_settings_open_button">Avatar-Render-Einstellungen</string>
@@ -1050,7 +1053,7 @@
     <string name="commerce_balance_refresh_disconnected">Verbindung zum Simulator getrennt. Neu verbinden und auf Aktualisieren tippen.</string>
     <string name="commerce_balance_refresh_timeout">Zeitüberschreitung beim Warten auf die Guthabenantwort. Zum erneuten Versuch auf Aktualisieren tippen.</string>
     <string name="commerce_balance_refreshing">Wird aktualisiert…</string>
-    <string name="commerce_buy_land_balance_unavailable">Live L$-Guthaben ist derzeit nicht verfügbar.</string>
+    <string name="commerce_buy_land_balance_unavailable">Das Live-L$-Guthaben ist derzeit nicht verfügbar. Aktualisieren Sie, um das Guthaben zu prüfen.</string>
     <string name="commerce_buy_land_confirm_price">Kauf bestätigen · L$ %1$s</string>
     <string name="commerce_buy_land_covenant_accept">Ich akzeptiere den Estate Covenant</string>
     <string name="commerce_buy_land_covenant_empty">Die Notecard des Estate Covenant ist leer.</string>
@@ -4526,7 +4529,7 @@
     <string name="notif_dialog_message_fallback">Skriptmenü wartet auf Antwort</string>
     <string name="notif_direct_reply_blocked_text">Antwort nicht gesendet — durch Privacy Shield oder RLVa blockiert.</string>
     <string name="notif_direct_reply_disconnected_action">Erneut verbinden</string>
-    <string name="notif_direct_reply_disconnected_text">Antwortet nicht gesendet — getrennt; Tippen Sie auf Wiederverbindung.</string>
+    <string name="notif_direct_reply_disconnected_text">Antwort nicht gesendet — getrennt. Zum erneuten Verbinden tippen.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">In Warteschlange · wird nach Wiederverbindung gesendet</string>
     <string name="notif_direct_reply_session_changed_text">Antwort nicht gesendet — aktives Grid oder Konto geändert.</string>
@@ -5044,7 +5047,7 @@
     <string name="offline_outbox_status_failed">Fehlgeschlagen</string>
     <string name="offline_outbox_status_pending">Ausstehend</string>
     <string name="offline_outbox_status_syncing">Synchronisierung…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Änderungen in-world stehen im Konflikt zu diesem Bau.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Externe Änderungen in der Welt stehen im Konflikt mit diesem Bau. Bearbeiten Sie das Element oder gleichen Sie es manuell ab.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Upload-Gebühren übersteigen dein genehmigtes L$-Limit. Bearbeite den Eintrag zum Freigeben.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Die Upload-Gebühren (L$%1$d) überschreiten Ihr genehmigtes L$-Limit. Bearbeiten Sie den Eintrag zur Freigabe.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Die vorgemerkte .pfs-Datei konnte nicht gelesen werden.</string>
@@ -6059,6 +6062,14 @@
     <string name="roleplay_persona_titler_command_hint">z. B. title Kapitänin Lyra</string>
     <string name="roleplay_persona_titler_command_label">Titler-Befehl</string>
     <string name="roleplay_strip_toggle_cd">Rollenspiel-Werkzeuge ein-/ausblenden</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Makro %1$s abgeschlossen (%2$d Schritt).</item>
+        <item quantity="other">Makro %1$s abgeschlossen (%2$d Schritte).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Makro wird aufgezeichnet: %1$d / %2$d Schritt</item>
+        <item quantity="other">Makro wird aufgezeichnet: %1$d / %2$d Schritte</item>
+    </plurals>
     <string name="service_action_disconnect">Trennen</string>
     <string name="service_action_evacuate">Evakuieren</string>
     <string name="service_action_mute_audio">Weltaudio stummschalten</string>
@@ -6241,7 +6252,7 @@
     <string name="settings_background_battery_opt_restricted">Eingeschränkt — Android blockiert Hintergrundsitzungen und Dienstneustarts. Tippen Sie, um die Batterieeinstellungen zu öffnen und Optimiert oder Unbeschränkt zu wählen.</string>
     <string name="settings_background_battery_opt_title">Android Batterie Optimierung</string>
     <string name="settings_background_battery_opt_unavailable">Die Batterieeinstellungen des Systems konnten nicht automatisch geöffnet werden. Öffnen Sie die Android-Einstellungen, gehen Sie zu Apps, wählen Sie Linkpoint und tippen Sie auf Akku.</string>
-    <string name="settings_background_battery_opt_unrestricted">Uneingeschränkt — Android pausiert Linkpoint nicht im Hintergrund.</string>
+    <string name="settings_background_battery_opt_unrestricted">Uneingeschränkt — Android pausiert Linkpoint nicht im Hintergrund. Tippen, um die Systemeinstellungen zu prüfen.</string>
     <string name="settings_background_exact_alarm_allowed">Erlaubt — Linkpoint kann im Doze-Modus genaue 25-Sekunden-Keepalive-Alarme im Hintergrund planen. Zum Überprüfen der Systemeinstellungen tippen.</string>
     <string name="settings_background_exact_alarm_badge_allowed">Erlaubt</string>
     <string name="settings_background_exact_alarm_badge_restricted">Eingeschränkt</string>
@@ -6727,7 +6738,7 @@
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">Hardware-Tastatur (SL-Standard)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">X-Blick invertieren (Drehung)</string>
     <string name="settings_controls_settings_invert_look_y_pitch">Y-Blick invertieren (Neigung)</string>
-    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s ist bereits \"%2$s\" zugewiesen.</string>
+    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s ist bereits “%2$s” zugewiesen. Neu zuweisen?</string>
     <string name="settings_controls_settings_keyboard_stick_turn_speed">Tastatur-/Stick-Drehgeschwindigkeit: %1$s</string>
     <string name="settings_controls_settings_left_stick_moves_right_stick">Links-Stick bewegt sich, Rechts-Stick dreht Kamera, A Jump, B Crouch, Y fly, LT/RT Zoom</string>
     <string name="settings_controls_settings_listening_for_hardware_input">Hören Sie auf Hardware-Eingaben…</string>
@@ -7527,7 +7538,7 @@
         <item quantity="other">Entfernt dauerhaft alle %1$d aufgezeichneten MCP Tool-Call-Audit-Einträge.</item>
     </plurals>
     <string name="settings_mcp_confirm_clear_audit_title">MCP Audit Log?</string>
-    <string name="settings_mcp_confirm_rotate_token_message">Verbindete MCP-Clients benötigen das neue Token, um sich wieder zu verbinden.</string>
+    <string name="settings_mcp_confirm_rotate_token_message">Macht das aktuelle Bearer-Token sofort ungültig. Verbundene MCP-Clients benötigen das neue Token, um sich erneut zu verbinden.</string>
     <string name="settings_mcp_confirm_rotate_token_title">MCP Bearer Token drehen?</string>
     <string name="settings_mcp_control_center_applied_preset">Voreinstellung angewendet: %1$s</string>
     <string name="settings_mcp_control_center_apply_public_url">Öffentliche URL anwenden</string>
@@ -7554,7 +7565,7 @@
     <string name="settings_mcp_control_center_local_loopback">Lokales Loopback: %1$s</string>
     <string name="settings_mcp_control_center_mcp_server_internet_bridge">MCP Server und Internet Bridge</string>
     <string name="settings_mcp_control_center_network_access_scope">Netzzugangsbereich</string>
-    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">Sobald ein externer MCP-Client lokal oder über das Internet eine Verbindung herstellt, erscheint hier jeder Lese-, Eingabeaufforderungs- und Toolaufruf.</string>
+    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">Noch keine Agent-Tool-Aufrufe aufgezeichnet. Sobald ein externer MCP-Client lokal oder über das Internet eine Verbindung herstellt, erscheint hier jeder Lese-, Prompt- und Tool-Aufruf.</string>
     <string name="settings_mcp_control_center_public_https_endpoint_updated_notice">Öffentlicher HTTPS-Endpunkt aktualisiert</string>
     <string name="settings_mcp_control_center_public_https_url_tunnel_reverse">Öffentliche HTTPS URL (Tunnel / Reverse Proxy)</string>
     <string name="settings_mcp_control_center_quick_permission_profiles">Quick Permission Profile</string>
@@ -7786,9 +7797,13 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">Auf Entwurf anwenden (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Abbrechen</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d geändert)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="one">%1$d geändert</item>
+        <item quantity="other">%1$d geändert</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">Importvorschau schließen</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">%1$s einklappen</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d geändert · %2$d unveränderte Regler</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">XML-Fehler verwerfen</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Die ausgewählte XML-Datei ist leer.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Die ausgewählte XML-Datei enthält keine erkannten Formparameter.</string>
@@ -7802,6 +7817,10 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Dieses XML ändert das Avatar-Geschlecht von Männlich zu Weiblich und aktualisiert geschlechtsspezifische Regler.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Dieses XML ändert das Avatar-Geschlecht von Weiblich zu Männlich und aktualisiert geschlechtsspezifische Regler.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Die ausgewählte XML-Datei überschreitet das Sicherheitslimit von 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="one">%1$d unveränderter Regler</item>
+        <item quantity="other">%1$d unveränderte Regler</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">Nicht unterstützte linden_genepool-XML-Version. Erwartet wird Version 1.0.</string>
     <string name="settings_outfits_default_shape_name">Meine Gestalt</string>
     <string name="settings_outfits_discard_slot_undo">Ungespeicherte Änderungen für %1$s verworfen</string>
@@ -7919,9 +7938,9 @@
     <string name="settings_parcel_admin_brush_radius">Pinselradius</string>
     <string name="settings_parcel_admin_brush_size">Pinselgröße: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Klein</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">Gibt alle gruppeneigenen oder gruppeneigenen Objekte auf diesem Paket zurück in die Inventare ihrer Besitzer.</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">Gibt alle gruppen-eigenen oder der Gruppe zugewiesenen Objekte auf dieser Parzelle in das Inventar ihrer Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Gruppenobjekte zurückgeben?</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">Gibt alle Objekte auf diesem Grundstück, die anderen Bewohnern gehören, zurück in die Bestände ihrer Besitzer.</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">Gibt alle Objekte auf dieser Parzelle, die anderen Einwohnern gehören, in das Inventar ihrer Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">Nicht-Eigentümer-Objekte zurückgeben?</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">Auswahl zurückgeben</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Gibt alle Objekte auf dieser Parzelle, die den ausgewählten Einwohnern oder Gruppen gehören (ausgewählt: %1$d), in deren Inventar zurück. Dies kann nicht rückgängig gemacht werden.</string>
@@ -8091,7 +8110,7 @@
     <string name="settings_rlva_remove_trusted_owner_cd">vertrauenswürdigen Besitzer %1$s entfernen</string>
     <string name="settings_rlva_trust_policy_summary">Vertrauensrichtlinie: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">Additiv</string>
-    <string name="settings_rlva_trusted_owner_empty">Fügen Sie einen Avatar UUID oben ein, um ihre Objekte zuzulassen.</string>
+    <string name="settings_rlva_trusted_owner_empty">Noch keine vertrauenswürdigen Eigentümer hinzugefügt. Fügen Sie oben eine Avatar-UUID ein, um deren Objekte zuzulassen.</string>
     <string name="settings_rlva_trusted_owner_invalid">Geben Sie eine gültige UUID-Nullzahl an (z. B. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">Vertrauenswürdiger Eigentümer UUID</string>
     <string name="settings_rlva_trusted_owners_header">UUIDs für vertrauenswürdige Eigentümer (%1$d)</string>
@@ -8401,7 +8420,7 @@
     </plurals>
     <string name="shell_biometric_launch_failed">Biometrische Eingabeaufforderung kann nicht gestartet werden.</string>
     <string name="shell_brand_linkpoint_viewer">Linkpoint Viewer</string>
-    <string name="shell_bug_report_a_sanitized_crash_report_is">Ein bereinigter Crash-Report ist fertig und sendet ihn an den Reporting-Endpunkt, GitHub-Probleme, Downloads oder Details.</string>
+    <string name="shell_bug_report_a_sanitized_crash_report_is">Ein bereinigter Absturzbericht ist bereit. Senden Sie ihn an den Berichts-Endpunkt, GitHub Issues, Downloads oder prüfen Sie die Details.</string>
     <string name="shell_bug_report_all_count">Alle (%1$d)</string>
     <string name="shell_bug_report_attach_scene_summary">Enthält alle Regionsobjekte, Anhänge, Flächen, aktiven Renderfilter, Shader und Mesh-Anomalien.</string>
     <string name="shell_bug_report_attach_scene_title">Vollständigen 3D-Szenenbericht anhängen</string>
@@ -8540,7 +8559,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_mobile_shaders_subtitle">filamat-android %1$s · Cache %2$d KB</string>
     <string name="shell_bug_report_mobile_shaders_title">Mobile Filament-Shader (.filamat)</string>
     <string name="shell_bug_report_no_3d_assets_matched_the">Keine 3D-Assets passten zum aktiven Filter (%1$s).</string>
-    <string name="shell_bug_report_no_bug_reports_captured_yet">Jeder Absturz, ANR, Shader-Fehler oder Netzwerkausfall wird hier automatisch angezeigt.</string>
+    <string name="shell_bug_report_no_bug_reports_captured_yet">Noch keine Fehlerberichte erfasst. Jeder Absturz, ANR, Shader-Fehler oder Netzwerkausfall erscheint hier automatisch.</string>
     <string name="shell_bug_report_no_region">Keine Region</string>
     <string name="shell_bug_report_none_loaded">keine geladen</string>
     <string name="shell_bug_report_not_now">Nicht jetzt</string>
@@ -8804,6 +8823,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Fenster &amp; Bereiche wechseln</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Fenster &amp; Bereiche rückwärts wechseln</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnose &amp; Statistiken</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Menüleiste fokussieren</string>
     <string name="shell_desktop_shortcut_friends">Freunde</string>
     <string name="shell_desktop_shortcut_group_build_mode">Baumodus</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Desktop-Menü</string>
@@ -9258,12 +9278,12 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Nicht verfügbar</string>
     <string name="shell_rail_scroll_down">Navigationsleiste nach unten scrollen</string>
     <string name="shell_rail_scroll_up">Navigationsleiste nach oben scrollen</string>
-    <string name="shell_reconnecting_action_unavailable">Bitte warten Sie, bis der Simulator angeschlossen ist.</string>
-    <string name="shell_reconnecting_simulator_notice">Wiederanschließen an den Simulator: Die Simulator-Aktionen halten an, bis sie angeschlossen sind.</string>
+    <string name="shell_reconnecting_action_unavailable">Verbindung zum Simulator wird wiederhergestellt. Bitte warten Sie, bis die Verbindung besteht.</string>
+    <string name="shell_reconnecting_simulator_notice">Verbindung zum Simulator wird wiederhergestellt. Simulator-Aktionen pausieren, bis die Verbindung besteht.</string>
     <string name="shell_redo_action">Wiederholen</string>
     <string name="shell_root_47_ok">47-OK</string>
     <string name="shell_root_account_menu">Kontomenü (%1$s)</string>
-    <string name="shell_root_an_external_link_requested_an">Ein externer Link verlangte eine In-World-Teleportierung in diese Region und koordinierte sie.</string>
+    <string name="shell_root_an_external_link_requested_an">Ein externer Link hat einen In-World-Teleport zu dieser Region und diesen Koordinaten angefordert. Bestätigen Sie, um jetzt zu teleportieren.</string>
     <string name="shell_root_auto_reply">Auto-Antwort</string>
     <string name="shell_root_by">von %1$s</string>
     <string name="shell_root_collapse_bottom_cockpit">Unteres Cockpit einklappen</string>
@@ -10237,7 +10257,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_presence_and_logs_chat_im_logs">Chat- &amp; IM-Protokolle</string>
     <string name="social_presence_and_logs_clear">klar</string>
     <string name="social_presence_and_logs_clear_chat_logs">Chat Logs löschen?</string>
-    <string name="social_presence_and_logs_delete_all_stored_local_chat">Löschen Sie alle gespeicherten lokalen Chat-, IM- und Gruppentranskripte für %1$s?</string>
+    <string name="social_presence_and_logs_delete_all_stored_local_chat">Alle gespeicherten lokalen Chat-, IM- und Gruppentranskripte für %1$s löschen? Dies kann nicht rückgängig gemacht werden.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Filtern nach Resident, Channel oder Keyword…</string>
     <string name="social_presence_and_logs_monitor">Überwachen</string>
     <string name="social_presence_and_logs_monitoring">Aktiv</string>
@@ -10798,7 +10818,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT bereit</string>
     <string name="social_voice_chat_bar_mode_speaking">Spricht</string>
     <string name="social_voice_hardware_ptt_headset_hook">Headset-Taste</string>
-    <string name="social_voice_hardware_ptt_hint">Aktiv bei Raumklang-Sprache, wenn Zum-Sprechen-drücken aktiviert ist. Die andere Lautstärketaste steuert weiterhin die normale Systemlautstärke.</string>
+    <string name="social_voice_hardware_ptt_hint">Aktiv bei Raumklang-Sprache, wenn Zum-Sprechen-drücken aktiviert ist. Die Headset-Taste funktioniert im Hintergrund; Leiser und Lauter funktionieren nur im Vordergrund, und die andere Lautstärketaste steuert weiterhin die normale Systemlautstärke.</string>
     <string name="social_voice_hardware_ptt_off">Aus</string>
     <string name="social_voice_hardware_ptt_title">Hardware-PTT-Taste</string>
     <string name="social_voice_hardware_ptt_volume_down">Leiser</string>
@@ -12822,7 +12842,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_section_selected_actions">Aktionen für ausgewähltes Objekt</string>
     <string name="world_build_section_target_face">Zielfläche</string>
     <string name="world_build_studio_add_item">Artikel hinzufügen</string>
-    <string name="world_build_studio_add_item_empty">Keine geladenen Inventarelemente stimmen überein, öffnen Sie Ordner im Inventar, um Elemente zu laden.</string>
+    <string name="world_build_studio_add_item_empty">Keine geladenen Inventarelemente stimmen überein. Öffnen Sie Ordner im Inventar, um Elemente zu laden.</string>
     <string name="world_build_studio_add_item_empty_transferable">Keine geladenen übertragbaren Inventarelemente stimmen überein. Öffne Ordner im Inventar, um Elemente zu laden.</string>
     <string name="world_build_studio_add_item_search">Gefilterte beladene Lagerbestände</string>
     <string name="world_build_studio_add_item_title">Hinzufügen von Inventarelement zu Objekt</string>
@@ -13283,7 +13303,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_perms_owner_summary">Deine Erlaubnisse</string>
     <string name="world_build_studio_perms_rule_hint">Next Owner kann Ihre Berechtigungen nicht überschreiten und muss Kopieren oder Übertragen aufbewahren.</string>
     <string name="world_build_studio_perms_share_group">Teilen mit der Gruppe</string>
-    <string name="world_build_studio_picker_empty">Keine übereinstimmenden Assets in diesem Ordner öffnen Sie einen Unterordner oder suchen Sie ein geladenes Inventar.</string>
+    <string name="world_build_studio_picker_empty">Keine passenden Assets in diesem Ordner. Öffnen Sie einen Unterordner oder durchsuchen Sie das geladene Inventar.</string>
     <string name="world_build_studio_picker_loading">Inhalt des Ordners laden…</string>
     <string name="world_build_studio_picker_refresh">Aktualisierter Ordner</string>
     <string name="world_build_studio_picker_root">Inventar</string>
@@ -13509,6 +13529,10 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_status_updated_sale_settings">Verkaufseinstellungen aktualisiert</string>
     <string name="world_build_studio_status_updated_texture">Textur &amp; Aussehen aktualisiert</string>
     <string name="world_build_studio_surface_reflectance">Oberflächenreflexion</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d Farbfeld</item>
+        <item quantity="other">%1$d / %2$d Farbfelder</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">Mit Diffus-UV synchronisieren</string>
     <string name="world_build_studio_tab_align">Ausrichten</string>
     <string name="world_build_studio_tab_contents">Inhalt</string>
@@ -13665,7 +13689,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_confirm_delete_action">Löschen</string>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" ist gesperrt, um versehentliche Änderungen zu verhindern. Möchtest du es wirklich aus der Region löschen?</string>
     <string name="world_confirm_delete_locked_object_title">Gesperrtes Objekt löschen?</string>
-    <string name="world_confirm_delete_object_message">Löscht \"%1$s\" aus der Region und sendet es an Trash, wenn Sie die Erlaubnis haben.</string>
+    <string name="world_confirm_delete_object_message">Löscht \"%1$s\" aus der Region und sendet es in den Papierkorb, sofern Sie die Berechtigung haben. Diese Aktion wird auf dem Simulator ausgeführt.</string>
     <string name="world_confirm_delete_object_title">In-World-Objekt löschen?</string>
     <string name="world_confirm_derender_perm_action">Ausblenden (Dauerh.)</string>
     <string name="world_confirm_derender_perm_message">Blendet \"%1$s\" dauerhaft aus deiner 3D-Ansicht aus und fügt es deiner lokalen Asset-Sperrliste hinzu, bis du es entfernst.</string>
@@ -14220,7 +14244,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_joystick_mode_strafe">Seitwärts</string>
     <string name="world_joystick_mode_strafe_cd">Joystick-Horizontalmodus: Strafe. Tippen Sie auf Turn</string>
     <string name="world_joystick_mode_turn">Wendel</string>
-    <string name="world_joystick_mode_turn_cd">Joystick-Horizontalmodus: Tippen Sie auf Strafe</string>
+    <string name="world_joystick_mode_turn_cd">Joystick-Horizontalmodus: Drehen. Tippen, um auf Seitwärts zu wechseln</string>
     <string name="world_lag_meter_age_days">vor %1$d T.</string>
     <string name="world_lag_meter_age_hours">vor %1$d Std.</string>
     <string name="world_lag_meter_age_minutes">vor %1$d min</string>
@@ -14366,7 +14390,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_lsl_script_editor_dictate_listening_muted">Hört zu… (Raum-Sprachchat stummgeschaltet)</string>
     <string name="world_lsl_script_editor_dictate_start">Sprachdiktat starten</string>
     <string name="world_lsl_script_editor_dictate_stop">Sprachdiktat beenden</string>
-    <string name="world_lsl_script_editor_discard_body">Ihre Änderungen zu \"%1$s\" wurden noch nicht gespeichert und kompiliert.</string>
+    <string name="world_lsl_script_editor_discard_body">Ihre Änderungen an \"%1$s\" wurden noch nicht gespeichert und kompiliert. Beim Schließen werden sie verworfen.</string>
     <string name="world_lsl_script_editor_discard_confirm">Rückwurf</string>
     <string name="world_lsl_script_editor_discard_keep">Bearbeiten</string>
     <string name="world_lsl_script_editor_discard_title">Ungespeicherte Änderungen verwerfen?</string>
@@ -14969,6 +14993,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_action_inspect">Prüfen</string>
     <string name="world_parcel_budget_action_return">Zurückgeben</string>
     <string name="world_parcel_budget_badge_cd">%1$s, %2$s, Schweregrad %3$s, tippen zum Prüfen im Parzellenbudget</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
     <string name="world_parcel_budget_empty">Auf dieser Parzelle wurden noch keine gerezzten Objekte gefunden.</string>
@@ -14981,17 +15006,32 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_refresh">Aktualisieren</string>
     <string name="world_parcel_budget_return_confirm_message">„%1$s“ in den Fundsachen-Ordner des Eigentümers zurückgeben?</string>
     <string name="world_parcel_budget_return_confirm_title">Objekt zurückgeben?</string>
-    <string name="world_parcel_budget_row_li_prims">Land-Impact %1$s · %2$d Prims</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">Land-Impact %1$s · %2$d Prim</item>
+        <item quantity="other">Land-Impact %1$s · %2$d Prims</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Skripte %1$s · URLs %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (residenter GPU-Schätzwert)</string>
     <string name="world_parcel_budget_scan_progress">Objektkosten werden gescannt… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Fortschritt des Parzellen-Objektkostenscans</string>
+    <string name="world_parcel_budget_severity_critical">Krit.</string>
+    <string name="world_parcel_budget_severity_high">Hoch</string>
+    <string name="world_parcel_budget_severity_low">Niedrig</string>
+    <string name="world_parcel_budget_severity_medium">Mittel</string>
     <string name="world_parcel_budget_subtitle_vram_note">VRAM umfasst nur deduplizierte residente GPU-Texturen (residenter GPU-Schätzwert).</string>
     <string name="world_parcel_budget_summary_li">Land-Impact %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d Objektverbünde</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d Objektverbund</item>
+        <item quantity="other">%1$d Objektverbünde</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Skripte %1$s · %2$s URLs</string>
     <string name="world_parcel_budget_summary_vram">Residenter GPU-Schätzwert %1$s</string>
     <string name="world_parcel_budget_title">Parzellenbudget-Inspektor</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s KB</string>
+    <string name="world_parcel_budget_unit_li">%1$s LI</string>
+    <string name="world_parcel_budget_unit_mb">%1$s MB</string>
+    <string name="world_parcel_budget_unit_prim">%1$s Prim</string>
     <string name="world_parcel_budget_unnamed_object">Unbenanntes Objekt</string>
     <string name="world_parcel_budget_xray_chip_cd">Budget-Röntgen-Metrik %1$s, tippen zum Wechseln der Metrik</string>
     <string name="world_parcel_budget_xray_chip_label">Kontingent: %1$s</string>

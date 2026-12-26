@@ -355,7 +355,9 @@
     <string name="avatar_render_settings_filter_all">全部（%1$d）</string>
     <string name="avatar_render_settings_filter_always_render">始终渲染（%1$d）</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll（%1$d）</string>
-    <string name="avatar_render_settings_footer_count">已使用 %1$d / %2$d 条覆盖设置</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="other">已使用 %1$d / %2$d 条覆盖设置</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">好友</string>
     <string name="avatar_render_settings_meta_friend_and_updated">好友 · %1$s</string>
     <string name="avatar_render_settings_open_button">化身渲染设置</string>
@@ -4892,7 +4894,7 @@
     <string name="offline_outbox_status_failed">失败</string>
     <string name="offline_outbox_status_pending">待处理</string>
     <string name="offline_outbox_status_syncing">正在同步…</string>
-    <string name="offline_outbox_sync_error_build_conflict">远程世界内修改与此建筑冲突。</string>
+    <string name="offline_outbox_sync_error_build_conflict">世界内的远程编辑与此建筑发生冲突。请编辑该项目或手动协调。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">上传费用超过已批准的 L$ 上限。请编辑条目以批准。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">上传费用（L$%1$d）超出你批准的 L$ 上限。请编辑队列项以批准。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">无法读取队列中的 .pfs 建筑文件。</string>
@@ -5880,6 +5882,12 @@
     <string name="roleplay_persona_titler_command_hint">例如 title 船长莉拉</string>
     <string name="roleplay_persona_titler_command_label">称号器命令</string>
     <string name="roleplay_strip_toggle_cd">切换角色扮演工具栏</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="other">宏 %1$s 已完成（%2$d 步）。</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="other">正在录制宏：%1$d / %2$d 步</item>
+    </plurals>
     <string name="service_action_disconnect">断开连接</string>
     <string name="service_action_evacuate">撤离</string>
     <string name="service_action_mute_audio">静音世界音频</string>
@@ -6528,7 +6536,7 @@
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">硬件键盘( SL 标准)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">倒转 Look X (Yaw)</string>
     <string name="settings_controls_settings_invert_look_y_pitch">反向 Look Y (Pitch) (中文(简体) ).</string>
-    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s已经被分配到“%2$s”。</string>
+    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s 已分配给“%2$s”。要重新分配吗？</string>
     <string name="settings_controls_settings_keyboard_stick_turn_speed">键盘 / 杆转速: %1$s</string>
     <string name="settings_controls_settings_left_stick_moves_right_stick">左起杆动,右起杆旋转相机,一起跳出,一起蹲出,一起Y起飞出,一起LT/RT缩放</string>
     <string name="settings_controls_settings_listening_for_hardware_input">正在收听硬件输入…</string>
@@ -7556,9 +7564,12 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">应用到草稿 (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">取消</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s（已更改 %2$d 项）</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="other">%1$d 项已更改</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">关闭导入预览</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">折叠 %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d 项已更改 · %2$d 个滑块未更改</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">关闭 XML 错误</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">所选 XML 文件为空。</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">所选 XML 文件不包含可识别的体型参数。</string>
@@ -7572,6 +7583,9 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">此 XML 会将虚拟形象性别从男性更改为女性，并更新与性别相关的滑块。</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">此 XML 会将虚拟形象性别从女性更改为男性，并更新与性别相关的滑块。</string>
     <string name="settings_outfits_appearance_xml_import_too_large">所选 XML 文件超出了 512 KB 的安全限制。</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="other">%1$d 个滑块未更改</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">不支持的 linden_genepool XML 版本。需要版本 1.0。</string>
     <string name="settings_outfits_default_shape_name">我的体型</string>
     <string name="settings_outfits_discard_slot_undo">已放弃未保存的%1$s更改</string>
@@ -8407,7 +8421,7 @@
     </plurals>
     <string name="shell_bug_report_upload_test_blocked">测试环境中已禁用远程错误报告上传。</string>
     <string name="shell_bug_report_viewer">查看器：%1$s %2$s (%3$s)</string>
-    <string name="shell_bug_report_what_were_you_doing_optional">你刚才在干嘛?</string>
+    <string name="shell_bug_report_what_were_you_doing_optional">您当时正在做什么？（可选）</string>
     <string name="shell_cancel_action">取消</string>
     <string name="shell_chrome_audio_off">音频关</string>
     <string name="shell_chrome_audio_on">音频开</string>
@@ -8549,6 +8563,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">反向切换窗口与窗格</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">诊断与统计</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">聚焦菜单栏</string>
     <string name="shell_desktop_shortcut_friends">好友</string>
     <string name="shell_desktop_shortcut_group_build_mode">建造模式</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">桌面菜单</string>
@@ -10483,7 +10498,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT 就绪</string>
     <string name="social_voice_chat_bar_mode_speaking">正在说话</string>
     <string name="social_voice_hardware_ptt_headset_hook">耳机按键</string>
-    <string name="social_voice_hardware_ptt_hint">启用按键通话时在空间语音中生效。另一个音量键保持正常的系统音量控制。</string>
+    <string name="social_voice_hardware_ptt_hint">启用按键通话时在空间语音中生效。耳机按键在后台也可用；音量减和音量加仅在前台生效，另一个音量键保持正常的系统音量控制。</string>
     <string name="social_voice_hardware_ptt_off">关闭</string>
     <string name="social_voice_hardware_ptt_title">硬件 PTT 按键</string>
     <string name="social_voice_hardware_ptt_volume_down">音量减</string>
@@ -11836,7 +11851,7 @@
     <string name="world_action_unblock_particle_owner">取消屏蔽粒子所有者</string>
     <string name="world_action_unpack_chip">解包</string>
     <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
-    <string name="world_always_run_off_cd">总是禁用运行 。</string>
+    <string name="world_always_run_off_cd">始终奔跑已禁用。点击以奔跑</string>
     <string name="world_always_run_on_cd">总是启用运行。 磁带可走</string>
     <string name="world_always_run_state_locked">已被 RLVa 锁定</string>
     <string name="world_always_run_state_off">关闭</string>
@@ -13066,6 +13081,9 @@
     <string name="world_build_studio_status_updated_sale_settings">已更新出售设置</string>
     <string name="world_build_studio_status_updated_texture">已更新纹理和外观</string>
     <string name="world_build_studio_surface_reflectance">表面反射</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="other">%1$d / %2$d 个样本</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">同步漫反射 UV</string>
     <string name="world_build_studio_tab_align">对齐</string>
     <string name="world_build_studio_tab_contents">目录</string>
@@ -14478,6 +14496,7 @@
     <string name="world_parcel_budget_action_inspect">查看</string>
     <string name="world_parcel_budget_action_return">退回</string>
     <string name="world_parcel_budget_badge_cd">%1$s，%2$s，严重级别 %3$s，点按以在地块预算中查看</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">此区域不支持 LandResources — 仅显示图元数量和常驻 GPU 显存估算值。</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">此区域不支持 GetObjectCost — 仅显示图元数量和常驻 GPU 显存估算值。</string>
     <string name="world_parcel_budget_empty">此地块上尚未发现已放置的物体。</string>
@@ -14490,17 +14509,30 @@
     <string name="world_parcel_budget_refresh">刷新</string>
     <string name="world_parcel_budget_return_confirm_message">将“%1$s”退回至其所有者的失物招领文件夹吗？</string>
     <string name="world_parcel_budget_return_confirm_title">退回物体吗？</string>
-    <string name="world_parcel_budget_row_li_prims">土地影响 %1$s · %2$d 个图元</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="other">土地影响 %1$s · %2$d 个图元</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">脚本 %1$s · URL %2$s</string>
     <string name="world_parcel_budget_row_vram">显存 %1$s（常驻 GPU 估算）</string>
     <string name="world_parcel_budget_scan_progress">正在扫描物体开销… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">地块物体开销扫描进度</string>
+    <string name="world_parcel_budget_severity_critical">严重</string>
+    <string name="world_parcel_budget_severity_high">高</string>
+    <string name="world_parcel_budget_severity_low">低</string>
+    <string name="world_parcel_budget_severity_medium">中</string>
     <string name="world_parcel_budget_subtitle_vram_note">显存仅反映去重后的常驻 GPU 纹理（常驻 GPU 估算）。</string>
     <string name="world_parcel_budget_summary_li">土地影响 %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d 个链接组</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="other">%1$d 个链接组</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">脚本 %1$s · %2$s 个 URL</string>
     <string name="world_parcel_budget_summary_vram">常驻 GPU 估算 %1$s</string>
     <string name="world_parcel_budget_title">地块预算检查器</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s KB</string>
+    <string name="world_parcel_budget_unit_li">%1$s 土地影响</string>
+    <string name="world_parcel_budget_unit_mb">%1$s MB</string>
+    <string name="world_parcel_budget_unit_prim">%1$s 图元</string>
     <string name="world_parcel_budget_unnamed_object">未命名物体</string>
     <string name="world_parcel_budget_xray_chip_cd">预算透视指标 %1$s，点按以切换指标</string>
     <string name="world_parcel_budget_xray_chip_label">预算：%1$s</string>

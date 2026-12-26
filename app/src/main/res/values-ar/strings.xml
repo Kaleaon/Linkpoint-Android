@@ -43,12 +43,12 @@
     <string name="alt_monitor_topbar_badge">البدائل · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">فتح مراقب الحسابات البديلة</string>
     <plurals name="alt_monitor_unread_count">
-        <item quantity="zero">%1$d غير مقروءة</item>
-        <item quantity="one">%1$d غير مقروءة</item>
-        <item quantity="two">%1$d غير مقروءتين</item>
-        <item quantity="few">%1$d غير مقروءة</item>
-        <item quantity="many">%1$d غير مقروءة</item>
-        <item quantity="other">%1$d غير مقروءة</item>
+        <item quantity="zero">%1$d رسالة غير مقروءة</item>
+        <item quantity="one">رسالة واحدة غير مقروءة (%1$d)</item>
+        <item quantity="two">رسالتان غير مقروءتين (%1$d)</item>
+        <item quantity="few">%1$d رسائل غير مقروءة</item>
+        <item quantity="many">%1$d رسالة غير مقروءة</item>
+        <item quantity="other">%1$d رسالة غير مقروءة</item>
     </plurals>
     <string name="alt_monitor_you_label">أنت</string>
     <string name="app_functions_error_cancelled">تم إلغاء تنفيذ AppFunction.</string>
@@ -380,7 +380,14 @@
     <string name="avatar_render_settings_filter_all">الكل (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">العرض الدائم (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">جيلي دول (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">تم استخدام %1$d من %2$d استثناء</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="zero">تم استخدام %1$d من %2$d استثناء</item>
+        <item quantity="one">تم استخدام استثناء واحد (%1$d من %2$d)</item>
+        <item quantity="two">تم استخدام استثناءين (%1$d من %2$d)</item>
+        <item quantity="few">تم استخدام %1$d من %2$d استثناءات</item>
+        <item quantity="many">تم استخدام %1$d من %2$d استثناءً</item>
+        <item quantity="other">تم استخدام %1$d من %2$d استثناء</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">صديق</string>
     <string name="avatar_render_settings_meta_friend_and_updated">صديق · %1$s</string>
     <string name="avatar_render_settings_open_button">إعدادات عرض الأفاتار</string>
@@ -5034,7 +5041,7 @@
     <string name="notif_dialog_message_fallback">قائمة برنامج نصي بانتظار الرد</string>
     <string name="notif_direct_reply_blocked_text">لم يُرسَل الرد — محظور بواسطة درع الخصوصية أو RLVa.</string>
     <string name="notif_direct_reply_disconnected_action">إعادة الاتصال</string>
-    <string name="notif_direct_reply_disconnected_text">الرد لم يُرسَل - مُنقطع -</string>
+    <string name="notif_direct_reply_disconnected_text">لم يُرسَل الرد — غير متصل. انقر لإعادة الاتصال.</string>
     <string name="notif_direct_reply_queued_message">%1$s (%2$s)</string>
     <string name="notif_direct_reply_queued_status">في قائمة الانتظار · سيتم الإرسال عند إعادة الاتصال</string>
     <string name="notif_direct_reply_session_changed_text">لم يُرسَل الرد — تغيّرت الشبكة أو الحساب النشط.</string>
@@ -5652,7 +5659,7 @@
     <string name="offline_outbox_status_failed">فشل</string>
     <string name="offline_outbox_status_pending">قيد الانتظار</string>
     <string name="offline_outbox_status_syncing">جارٍ المزامنة…</string>
-    <string name="offline_outbox_sync_error_build_conflict">تعارضت التعديلات البعيدة داخل العالم مع هذا البناء.</string>
+    <string name="offline_outbox_sync_error_build_conflict">تعارضت التعديلات البعيدة داخل العالم مع هذا البناء. عدّل العنصر أو سوِّ التعارض يدويًا.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">تتجاوز رسوم الرفع الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (⁦L$%1$d⁩) الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">تعذرت قراءة ملف البناء ‎.pfs المؤجل.</string>
@@ -6775,6 +6782,22 @@
     <string name="roleplay_persona_titler_command_hint">مثال: title الكابتن ليرا</string>
     <string name="roleplay_persona_titler_command_label">أمر اللقب</string>
     <string name="roleplay_strip_toggle_cd">تبديل أدوات تقمص الأدوار</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="zero">اكتمل الماكرو %1$s (%2$d خطوة).</item>
+        <item quantity="one">اكتمل الماكرو %1$s (خطوة واحدة: %2$d).</item>
+        <item quantity="two">اكتمل الماكرو %1$s (خطوتان: %2$d).</item>
+        <item quantity="few">اكتمل الماكرو %1$s (%2$d خطوات).</item>
+        <item quantity="many">اكتمل الماكرو %1$s (%2$d خطوة).</item>
+        <item quantity="other">اكتمل الماكرو %1$s (%2$d خطوة).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="zero">تسجيل الماكرو: %1$d / %2$d خطوة</item>
+        <item quantity="one">تسجيل الماكرو: خطوة واحدة (%1$d / %2$d)</item>
+        <item quantity="two">تسجيل الماكرو: خطوتان (%1$d / %2$d)</item>
+        <item quantity="few">تسجيل الماكرو: %1$d / %2$d خطوات</item>
+        <item quantity="many">تسجيل الماكرو: %1$d / %2$d خطوة</item>
+        <item quantity="other">تسجيل الماكرو: %1$d / %2$d خطوة</item>
+    </plurals>
     <string name="service_action_disconnect">قطع الاتصال</string>
     <string name="service_action_evacuate">إخلاء</string>
     <string name="service_action_mute_audio">كتم صوت العالم</string>
@@ -6973,7 +6996,7 @@
     <string name="settings_background_battery_opt_restricted">مقيّد — يمنع نظام أندرويد جلسات الخلفية وإعادة تشغيل الخدمة. انقر لفتح إعدادات البطارية واختر محسّن أو غير مقيدة.</string>
     <string name="settings_background_battery_opt_title">كتيبة أندرويد</string>
     <string name="settings_background_battery_opt_unavailable">تعذر فتح إعدادات بطارية النظام تلقائيًا. افتح إعدادات أندرويد ثم التطبيقات ثم اختر Linkpoint ثم البطارية.</string>
-    <string name="settings_background_battery_opt_unrestricted">غير مقيدة - لن يوقف (أندرويد) (لينك بوينت) في الخلفية -</string>
+    <string name="settings_background_battery_opt_unrestricted">غير مقيد — لن يُوقف Android تطبيق Linkpoint في الخلفية. انقر لمراجعة إعدادات النظام.</string>
     <string name="settings_background_exact_alarm_allowed">مسموح — يمكن لـ Linkpoint جدولة تنبيهات إبقاء الاتصال الدقيقة في الخلفية كل 25 ثانية أثناء وضع السكون. انقر لمراجعة إعدادات النظام.</string>
     <string name="settings_background_exact_alarm_badge_allowed">مسموح</string>
     <string name="settings_background_exact_alarm_badge_restricted">مقيّد</string>
@@ -8261,7 +8284,7 @@
     <string name="settings_lovense_revoke">إلغاء الإذن</string>
     <string name="settings_lovense_save_endpoint">إنقاذ نقطة النهاية</string>
     <string name="settings_lovense_sending_pulse">جارٍ إرسال نبضة اختبار…</string>
-    <string name="settings_lovense_sheet_disabled_body">دمج \"اللوفينز\" الموحد معوق بالفشل، وتمكن من إرسال الأوامر المكتوبة إلى \"لوفينس ريموت\" أو \"لوفنسي\"</string>
+    <string name="settings_lovense_sheet_disabled_body">تكامل Lovense Standard API معطّل افتراضيًا. فعّله في الإعدادات ← لمسيات Lovense لتمرير الأوامر البرمجية إلى Lovense Remote أو Lovense Connect.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="zero">لا توجد جلسات نشطة (%1$d) · الحد الأقصى %2$d/20</item>
         <item quantity="one">جلسة نشطة واحدة (%1$d) · الحد الأقصى %2$d/20</item>
@@ -8706,9 +8729,17 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">تطبيق على المسودة (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">إلغاء</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d تم تغييره)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="zero">%1$d متغيّر</item>
+        <item quantity="one">منزلق واحد متغيّر (%1$d)</item>
+        <item quantity="two">منزلقان متغيّران (%1$d)</item>
+        <item quantity="few">%1$d منزلقات متغيّرة</item>
+        <item quantity="many">%1$d منزلقًا متغيّرًا</item>
+        <item quantity="other">%1$d متغيّر</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">إغلاق معاينة الاستيراد</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">طيّ %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d متغيّر · %2$d دون تغيير</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">تجاهل خطأ XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">ملف XML المحدد فارغ.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">لا يحتوي ملف XML المحدد على معاملات شكل معروفة.</string>
@@ -8722,6 +8753,14 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">يغيّر ملف XML هذا جنس الأفاتار من ذكر إلى أنثى ويحدّث المنزلقات الخاصة بالجنس.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">يغيّر ملف XML هذا جنس الأفاتار من أنثى إلى ذكر ويحدّث المنزلقات الخاصة بالجنس.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">يتجاوز ملف XML المحدد حد الأمان البالغ 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="zero">%1$d منزلق دون تغيير</item>
+        <item quantity="one">منزلق واحد دون تغيير (%1$d)</item>
+        <item quantity="two">منزلقان دون تغيير (%1$d)</item>
+        <item quantity="few">%1$d منزلقات دون تغيير</item>
+        <item quantity="many">%1$d منزلقًا دون تغيير</item>
+        <item quantity="other">%1$d منزلق دون تغيير</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">إصدار linden_genepool XML غير مدعوم. الإصدار المتوقع هو 1.0.</string>
     <string name="settings_outfits_default_shape_name">شكلي</string>
     <string name="settings_outfits_discard_slot_undo">تم تجاهل تغييرات %1$s غير المحفوظة</string>
@@ -8853,7 +8892,7 @@
     <string name="settings_parcel_admin_brush_small">صغير</string>
     <string name="settings_parcel_admin_confirm_return_group_message">يُعيد جميع العناصر المملوكة للمجموعة أو المعيّنة لها في قطعة الأرض هذه إلى مخزون مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">مجموعة العودة؟</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">يعيدون كل الأشياء التي يملكها سكان آخرون إلى سجلات مالكيهم، لا يمكن أن يكون هذا غير صحيح.</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">يُعيد جميع الكائنات على هذه القطعة المملوكة لمقيمين آخرين إلى مخازن مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">إعادة الأجسام غير المتفجرة؟</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">إرجاع المحدد</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">يُعيد جميع الكائنات على هذه القطعة المملوكة للمقيمين أو المجموعات المحددة (المحدد: %1$d) إلى مخازنهم. لا يمكن التراجع عن هذا الإجراء.</string>
@@ -9682,7 +9721,7 @@
     </plurals>
     <string name="shell_bug_report_upload_test_blocked">تم تعطيل تحميل تقارير الأخطاء عن بُعد في بيئة الاختبار.</string>
     <string name="shell_bug_report_viewer">العارض: %1$s %2$s (%3$s)</string>
-    <string name="shell_bug_report_what_were_you_doing_optional">ماذا كنت تفعل؟</string>
+    <string name="shell_bug_report_what_were_you_doing_optional">ماذا كنت تفعل؟ (اختياري)</string>
     <string name="shell_cancel_action">إلغاء</string>
     <string name="shell_chrome_audio_off">الصوت متوقف</string>
     <string name="shell_chrome_audio_on">الصوت يعمل</string>
@@ -9824,6 +9863,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">التنقل بين النوافذ والأجزاء</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">التنقل بين النوافذ والأجزاء (عكسي)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">التشخيص والإحصائيات</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">التركيز على شريط القوائم</string>
     <string name="shell_desktop_shortcut_friends">الأصدقاء</string>
     <string name="shell_desktop_shortcut_group_build_mode">وضع البناء</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">قائمة سطح المكتب</string>
@@ -11214,7 +11254,7 @@
         <item quantity="many">يتم ارتداء %1$d عنصر زي من \"%2$s\".</item>
         <item quantity="other">يتم ارتداء %1$d عنصر زي من \"%2$s\".</item>
     </plurals>
-    <string name="social_info_permanently_delete_all_folders_and">دائماً تحذف كل الملفات و المواد داخل ملفك؟</string>
+    <string name="social_info_permanently_delete_all_folders_and">هل تريد حذف جميع المجلدات والعناصر داخل مجلد سلة المهملات نهائيًا؟</string>
     <string name="social_info_permanently_delete_all_lost_and_found">هل تريد حذف جميع المجلدات والعناصر داخل مجلد المفقودات والموجودات نهائياً؟</string>
     <string name="social_info_permanently_delete_named">حذف \"%1$s\" نهائياً؟ لا يمكن التراجع عن ذلك.</string>
     <string name="social_info_play_gesture">شغلي الأثاث</string>
@@ -11461,7 +11501,7 @@
     <string name="social_presence_and_logs_chat_im_logs">سلاسل IM Logs</string>
     <string name="social_presence_and_logs_clear">خالي</string>
     <string name="social_presence_and_logs_clear_chat_logs">تطهير لغز الشاسعة؟</string>
-    <string name="social_presence_and_logs_delete_all_stored_local_chat">تحذف جميع الدردشة المحلية المخزنة، IM، والمحاضر الجماعية ل %1$s؟ لا يمكن أن يكون هذا غير مقصود.</string>
+    <string name="social_presence_and_logs_delete_all_stored_local_chat">هل تريد حذف جميع سجلات الدردشة المحلية والرسائل الفورية والمجموعات المخزنة لـ %1$s؟ لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">مُصور من قِبل مُقيم، أو قناة، أو كلمة مفاتيح…</string>
     <string name="social_presence_and_logs_monitor">مراقبة</string>
     <string name="social_presence_and_logs_monitoring">قيد المراقبة</string>
@@ -12058,7 +12098,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT جاهز</string>
     <string name="social_voice_chat_bar_mode_speaking">يتحدث</string>
     <string name="social_voice_hardware_ptt_headset_hook">زر سماعة الرأس</string>
-    <string name="social_voice_hardware_ptt_hint">نشط أثناء الصوت المكاني عند تفعيل الضغط للتحدث. يحتفظ زر الصوت الآخر بمستوى صوت النظام العادي.</string>
+    <string name="social_voice_hardware_ptt_hint">نشط أثناء الصوت المكاني عند تفعيل الضغط للتحدث. يعمل زر سماعة الرأس في الخلفية؛ بينما يعمل زرا خفض الصوت ورفع الصوت في المقدمة فقط، ويحتفظ زر الصوت الآخر بمستوى صوت النظام العادي.</string>
     <string name="social_voice_hardware_ptt_off">إيقاف</string>
     <string name="social_voice_hardware_ptt_title">زر PTT الفعلي</string>
     <string name="social_voice_hardware_ptt_volume_down">خفض الصوت</string>
@@ -13631,8 +13671,8 @@
     <string name="world_action_unblock_particle_owner">إلغاء حظر مالك الجسيمات</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
     <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
-    <string name="world_always_run_off_cd">دائماً أركضوا مُعاقين</string>
-    <string name="world_always_run_on_cd">اركضوا مُمكناً دائماً</string>
+    <string name="world_always_run_off_cd">الركض الدائم معطّل. انقر للركض</string>
+    <string name="world_always_run_on_cd">الركض الدائم مفعّل. انقر للمشي</string>
     <string name="world_always_run_state_locked">مقفل بواسطة RLVa</string>
     <string name="world_always_run_state_off">قبالة</string>
     <string name="world_always_run_state_on">على</string>
@@ -15281,6 +15321,14 @@
     <string name="world_build_studio_status_updated_sale_settings">تم تحديث إعدادات البيع</string>
     <string name="world_build_studio_status_updated_texture">تم تحديث النسيج والمظهر</string>
     <string name="world_build_studio_surface_reflectance">انعكاس السطح</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="zero">%1$d / %2$d عينة</item>
+        <item quantity="one">عينة واحدة (%1$d / %2$d)</item>
+        <item quantity="two">عينتان (%1$d / %2$d)</item>
+        <item quantity="few">%1$d / %2$d عينات</item>
+        <item quantity="many">%1$d / %2$d عينة</item>
+        <item quantity="other">%1$d / %2$d عينة</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">مزامنة مع UV المنتشر</string>
     <string name="world_build_studio_tab_align">محاذاة</string>
     <string name="world_build_studio_tab_contents">المحتويات</string>
@@ -16074,7 +16122,7 @@
     <string name="world_inventory_rez_in_world">إظهار في العالم</string>
     <string name="world_inventory_rez_in_world_desc">مكان الجسم أمام خفرتك</string>
     <string name="world_joystick_mode_strafe">حركة جانبية</string>
-    <string name="world_joystick_mode_strafe_cd">طريقة (جوستيك) الأفقية: (سترايف)</string>
+    <string name="world_joystick_mode_strafe_cd">الوضع الأفقي لعصا التحكم: حركة جانبية. انقر للتبديل إلى الدوران</string>
     <string name="world_joystick_mode_turn">استدر</string>
     <string name="world_joystick_mode_turn_cd">\"الطريقة الأفقية لـ \"جوستيك استدر، قفز إلى \"ستراف</string>
     <string name="world_lag_meter_age_days">منذ %1$d ي</string>
@@ -16933,6 +16981,7 @@
     <string name="world_parcel_budget_action_inspect">فحص</string>
     <string name="world_parcel_budget_action_return">إرجاع</string>
     <string name="world_parcel_budget_badge_cd">%1$s، %2$s، مستوى الخطورة %3$s، انقر للفحص في ميزانية قطعة الأرض</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">إمكانية LandResources غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">إمكانية GetObjectCost غير متاحة في هذه المنطقة — يتم عرض عدد الأجسام الأولية وتقديرات ذاكرة VRAM المقيمة على وحدة معالجة الرسوميات.</string>
     <string name="world_parcel_budget_empty">لم يتم العثور على كائنات مُنشأة في قطعة الأرض هذه بعد.</string>
@@ -16945,17 +16994,40 @@
     <string name="world_parcel_budget_refresh">تحديث</string>
     <string name="world_parcel_budget_return_confirm_message">إرجاع \"%1$s\" إلى مجلد المفقودات والموجودات الخاص بمالكه؟</string>
     <string name="world_parcel_budget_return_confirm_title">إرجاع الكائن؟</string>
-    <string name="world_parcel_budget_row_li_prims">تأثير الأرض %1$s · %2$d أجسام أولية</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="zero">تأثير الأرض %1$s · %2$d جسم أولي</item>
+        <item quantity="one">تأثير الأرض %1$s · جسم أولي واحد (%2$d)</item>
+        <item quantity="two">تأثير الأرض %1$s · جسمان أوليان (%2$d)</item>
+        <item quantity="few">تأثير الأرض %1$s · %2$d أجسام أولية</item>
+        <item quantity="many">تأثير الأرض %1$s · %2$d جسمًا أوليًا</item>
+        <item quantity="other">تأثير الأرض %1$s · %2$d جسم أولي</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">البرامج النصية %1$s · عناوين URL %2$s</string>
     <string name="world_parcel_budget_row_vram">ذاكرة VRAM %1$s (تقدير وحدة الرسوميات المقيم)</string>
     <string name="world_parcel_budget_scan_progress">جارٍ فحص تكاليف الكائنات… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">تقدم فحص تكلفة كائنات قطعة الأرض</string>
+    <string name="world_parcel_budget_severity_critical">حرج</string>
+    <string name="world_parcel_budget_severity_high">مرتفع</string>
+    <string name="world_parcel_budget_severity_low">منخفض</string>
+    <string name="world_parcel_budget_severity_medium">متوسط</string>
     <string name="world_parcel_budget_subtitle_vram_note">تعكس ذاكرة VRAM خامات وحدة معالجة الرسوميات المقيمة بعد إزالة التكرار فقط (تقدير وحدة الرسوميات المقيم).</string>
     <string name="world_parcel_budget_summary_li">تأثير الأرض %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d مجموعات مرتبطة</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="zero">%1$d مجموعة مرتبطة</item>
+        <item quantity="one">مجموعة مرتبطة واحدة (%1$d)</item>
+        <item quantity="two">مجموعتان مرتبطتان (%1$d)</item>
+        <item quantity="few">%1$d مجموعات مرتبطة</item>
+        <item quantity="many">%1$d مجموعة مرتبطة</item>
+        <item quantity="other">%1$d مجموعة مرتبطة</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">البرامج النصية %1$s · %2$s عناوين URL</string>
     <string name="world_parcel_budget_summary_vram">تقدير وحدة الرسوميات المقيم %1$s</string>
     <string name="world_parcel_budget_title">فاحص ميزانية قطعة الأرض</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s ك.ب</string>
+    <string name="world_parcel_budget_unit_li">%1$s تأثير أرض</string>
+    <string name="world_parcel_budget_unit_mb">%1$s م.ب</string>
+    <string name="world_parcel_budget_unit_prim">%1$s جسم أولي</string>
     <string name="world_parcel_budget_unnamed_object">كائن بلا اسم</string>
     <string name="world_parcel_budget_xray_chip_cd">مقياس الأشعة السينية للميزانية %1$s، انقر للتبديل بين المقاييس</string>
     <string name="world_parcel_budget_xray_chip_label">الميزانية: %1$s</string>

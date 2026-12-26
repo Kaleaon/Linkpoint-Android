@@ -365,7 +365,11 @@
     <string name="avatar_render_settings_filter_all">Tous (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Toujours afficher (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">%1$d sur %2$d exceptions utilisées</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="one">%1$d sur %2$d exception utilisée</item>
+        <item quantity="many">%1$d sur %2$d exceptions utilisées</item>
+        <item quantity="other">%1$d sur %2$d exceptions utilisées</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">Ami</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Ami · %1$s</string>
     <string name="avatar_render_settings_open_button">Paramètres de rendu d\'avatar</string>
@@ -1077,7 +1081,7 @@
     <string name="commerce_balance_refresh_disconnected">Déconnecté du simulateur. Reconnectez-vous et touchez Actualiser pour réessayer.</string>
     <string name="commerce_balance_refresh_timeout">Délai dépassé en attente de la réponse du solde. Touchez Actualiser pour réessayer.</string>
     <string name="commerce_balance_refreshing">Actualisation…</string>
-    <string name="commerce_buy_land_balance_unavailable">Le solde L$ en direct n\'est pas disponible actuellement.</string>
+    <string name="commerce_buy_land_balance_unavailable">Le solde L$ en direct n\'est pas disponible actuellement. Actualisez pour vérifier les fonds.</string>
     <string name="commerce_buy_land_confirm_price">Confirmer l\'achat · L$ %1$s</string>
     <string name="commerce_buy_land_covenant_accept">J\'accepte l\'alliance successorale</string>
     <string name="commerce_buy_land_covenant_empty">La carte de l\'alliance successorale est vide.</string>
@@ -5196,7 +5200,7 @@
     <string name="offline_outbox_status_failed">Échec</string>
     <string name="offline_outbox_status_pending">En attente</string>
     <string name="offline_outbox_status_syncing">Synchronisation…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Des modifications en monde entrent en conflit avec cette construction.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Des modifications distantes dans le monde entrent en conflit avec cette construction. Modifiez l\'élément ou réconciliez-le manuellement.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Les frais dépassent votre plafond L$ approuvé. Modifiez l\'élément pour approuver.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Les frais d\'envoi (L$%1$d) dépassent votre plafond L$ approuvé. Modifiez l\'élément en file d\'attente pour approuver.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Impossible de lire le fichier .pfs en file.</string>
@@ -6238,6 +6242,16 @@
     <string name="roleplay_persona_titler_command_hint">ex. title Capitaine Lyra</string>
     <string name="roleplay_persona_titler_command_label">Commande du titreur</string>
     <string name="roleplay_strip_toggle_cd">Afficher ou masquer les outils de jeu de rôle</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Macro %1$s terminée (%2$d étape).</item>
+        <item quantity="many">Macro %1$s terminée (%2$d étapes).</item>
+        <item quantity="other">Macro %1$s terminée (%2$d étapes).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Enregistrement de la macro : %1$d / %2$d étape</item>
+        <item quantity="many">Enregistrement de la macro : %1$d / %2$d étapes</item>
+        <item quantity="other">Enregistrement de la macro : %1$d / %2$d étapes</item>
+    </plurals>
     <string name="service_action_disconnect">Déconnecter</string>
     <string name="service_action_evacuate">Évacuer</string>
     <string name="service_action_mute_audio">Couper l\'audio du monde</string>
@@ -8016,9 +8030,14 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">Appliquer au brouillon (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Annuler</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d modifiés)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="one">%1$d modifié</item>
+        <item quantity="many">%1$d modifiés</item>
+        <item quantity="other">%1$d modifiés</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">Fermer l\'aperçu d\'importation</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Réduire %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d modifiés · %2$d curseurs inchangés</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Fermer l\'erreur XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Le fichier XML sélectionné est vide.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Le fichier XML sélectionné ne contient aucun paramètre de forme reconnu.</string>
@@ -8032,6 +8051,11 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Ce fichier XML change le sexe de l\'avatar de Masculin à Féminin et met à jour les curseurs liés au sexe.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Ce fichier XML change le sexe de l\'avatar de Féminin à Masculin et met à jour les curseurs liés au sexe.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Le fichier XML sélectionné dépasse la limite de sécurité de 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="one">%1$d curseur inchangé</item>
+        <item quantity="many">%1$d curseurs inchangés</item>
+        <item quantity="other">%1$d curseurs inchangés</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">Version XML linden_genepool non prise en charge. Version 1.0 attendue.</string>
     <string name="settings_outfits_default_shape_name">Ma silhouette</string>
     <string name="settings_outfits_discard_slot_undo">Modifications non enregistrées de %1$s ignorées</string>
@@ -8152,9 +8176,9 @@
     <string name="settings_parcel_admin_brush_radius">Rayon du pinceau</string>
     <string name="settings_parcel_admin_brush_size">Taille de la brosse: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Petit</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">Retourne tous les objets appartenant à un groupe ou à un groupe sur ce colis aux inventaires de leurs propriétaires.</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">Renvoie tous les objets appartenant ou affectés à un groupe sur cette parcelle dans l\'inventaire de leurs propriétaires. Cette action est irréversible.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Retour d\'objets de groupe ?</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">Retourne tous les objets de cette parcelle appartenant à d\'autres résidents à l\'inventaire de leurs propriétaires.</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">Renvoie tous les objets de cette parcelle appartenant à d\'autres résidents dans l\'inventaire de leurs propriétaires. Cette action est irréversible.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">Retour d\'objets non-propriétaires?</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">Renvoyer la sélection</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Renvoie tous les objets sur cette parcelle appartenant aux résidents ou groupes sélectionnés (sélectionnés : %1$d) dans leurs inventaires. Cette action est irréversible.</string>
@@ -8917,7 +8941,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     </plurals>
     <string name="shell_bug_report_upload_test_blocked">Envoi à distance des rapports de bug désactivé dans l’environnement de test.</string>
     <string name="shell_bug_report_viewer">Affichage: %1$s %2$s (%3$s)</string>
-    <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ?</string>
+    <string name="shell_bug_report_what_were_you_doing_optional">Que faisiez-vous ? (facultatif)</string>
     <string name="shell_cancel_action">Annuler</string>
     <string name="shell_chrome_audio_off">Audio désactivé</string>
     <string name="shell_chrome_audio_on">Audio activé</string>
@@ -9059,6 +9083,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Basculer entre fenêtres et panneaux</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Basculer entre fenêtres et panneaux (inversé)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics et statistiques</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Activer la barre de menus</string>
     <string name="shell_desktop_shortcut_friends">Amis</string>
     <string name="shell_desktop_shortcut_group_build_mode">Mode construction</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Menu du bureau</string>
@@ -9408,7 +9433,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="shell_mcp_reveal_token">Afficher le jeton</string>
     <string name="shell_mcp_safety_active_cd">Sécurité MCP active</string>
     <string name="shell_mcp_state_halted">Arrêté</string>
-    <string name="shell_more_a_compact_single_region_opensim">Un bac à sable compact et compatible OpenSim avec le terrain, les objets, le chat local et un inventaire de démarrage. Les noms de résidents et les identités d\'inventaire sont enregistrés sur cet appareil. Après le démarrage, choisissez Région locale sur l\'écran de connexion.</string>
+    <string name="shell_more_a_compact_single_region_opensim">Un bac à sable compact d\'une seule région compatible OpenSim avec terrain, objets, chat local et inventaire de démarrage. Les noms de résidents et identités d\'inventaire sont enregistrés sur cet appareil. Après le démarrage, choisissez Région locale sur l\'appareil sur l\'écran de connexion. L\'hébergement sur Internet public, les scripts et la physique ne sont pas disponibles dans cette première version.</string>
     <string name="shell_more_access">Accès</string>
     <string name="shell_more_add_link">Ajouter un lien</string>
     <string name="shell_more_add_this_login_url_as">Ajoutez cette URL de connexion comme une grille personnalisée sur le Linkpoint en visite, puis utilisez le code invite comme mot de passe. Toute personne ayant le code partagé peut choisir un nom résident. Utilisez uniquement Wi-Fi de confiance; le trafic n\'est pas chiffré.</string>
@@ -10543,7 +10568,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="social_presence_and_logs_chat_im_logs">Chats et journaux IM</string>
     <string name="social_presence_and_logs_clear">Effacer</string>
     <string name="social_presence_and_logs_clear_chat_logs">Effacer les journaux de discussion ?</string>
-    <string name="social_presence_and_logs_delete_all_stored_local_chat">Supprimer toutes les transcriptions locales de chat, de IM et de groupe enregistrées pour %1$s?</string>
+    <string name="social_presence_and_logs_delete_all_stored_local_chat">Supprimer toutes les transcriptions locales de chat, de MI et de groupe enregistrées pour %1$s ? Cette action est irréversible.</string>
     <string name="social_presence_and_logs_filter_by_resident_channel_or">Filtrer par résident, canal ou mot-clé…</string>
     <string name="social_presence_and_logs_monitor">Suivre</string>
     <string name="social_presence_and_logs_monitoring">Suivi</string>
@@ -11113,7 +11138,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT prêt</string>
     <string name="social_voice_chat_bar_mode_speaking">En parole</string>
     <string name="social_voice_hardware_ptt_headset_hook">Bouton du casque</string>
-    <string name="social_voice_hardware_ptt_hint">Actif pendant la voix spatiale lorsque Pousser pour parler est activé. L\'autre bouton de volume conserve le volume normal du système.</string>
+    <string name="social_voice_hardware_ptt_hint">Actif pendant la voix spatiale lorsque Pousser pour parler est activé. Le bouton du casque fonctionne en arrière-plan ; Volume bas et Volume haut fonctionnent uniquement au premier plan, et l\'autre bouton de volume conserve le volume normal du système.</string>
     <string name="social_voice_hardware_ptt_off">Désactivé</string>
     <string name="social_voice_hardware_ptt_title">Bouton PTT matériel</string>
     <string name="social_voice_hardware_ptt_volume_down">Volume bas</string>
@@ -13952,6 +13977,11 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_build_studio_status_updated_sale_settings">Paramètres de vente mis à jour</string>
     <string name="world_build_studio_status_updated_texture">Texture et apparence mises à jour</string>
     <string name="world_build_studio_surface_reflectance">Réflectance de surface</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d échantillon</item>
+        <item quantity="many">%1$d / %2$d échantillons</item>
+        <item quantity="other">%1$d / %2$d échantillons</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">Synchroniser avec UV diffus</string>
     <string name="world_build_studio_tab_align">Aligner</string>
     <string name="world_build_studio_tab_contents">Table des matières</string>
@@ -15460,6 +15490,7 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_parcel_budget_action_inspect">Inspecter</string>
     <string name="world_parcel_budget_action_return">Renvoyer</string>
     <string name="world_parcel_budget_badge_cd">%1$s, %2$s, gravité %3$s, appuyez pour inspecter dans Budget de parcelle</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources indisponible sur cette région — affichage du nombre de prims et des estimations de VRAM GPU résidente.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost indisponible sur cette région — affichage du nombre de prims et des estimations de VRAM GPU résidente.</string>
     <string name="world_parcel_budget_empty">Aucun objet rezzé trouvé sur cette parcelle pour le moment.</string>
@@ -15472,17 +15503,34 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="world_parcel_budget_refresh">Actualiser</string>
     <string name="world_parcel_budget_return_confirm_message">Renvoyer « %1$s » dans le dossier Objets trouvés de son propriétaire ?</string>
     <string name="world_parcel_budget_return_confirm_title">Renvoyer l\'objet ?</string>
-    <string name="world_parcel_budget_row_li_prims">IS %1$s · %2$d prims</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">IS %1$s · %2$d prim</item>
+        <item quantity="many">IS %1$s · %2$d prims</item>
+        <item quantity="other">IS %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Scripts %1$s · URL %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (est. GPU résidente)</string>
     <string name="world_parcel_budget_scan_progress">Analyse des coûts d\'objets… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Progression de l\'analyse des coûts d\'objets de la parcelle</string>
+    <string name="world_parcel_budget_severity_critical">Critique</string>
+    <string name="world_parcel_budget_severity_high">Élevé</string>
+    <string name="world_parcel_budget_severity_low">Faible</string>
+    <string name="world_parcel_budget_severity_medium">Moyen</string>
     <string name="world_parcel_budget_subtitle_vram_note">La VRAM reflète uniquement les textures GPU résidentes dédupliquées (est. GPU résidente).</string>
     <string name="world_parcel_budget_summary_li">Impact %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d ensembles liés</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d ensemble lié</item>
+        <item quantity="many">%1$d ensembles liés</item>
+        <item quantity="other">%1$d ensembles liés</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Scripts %1$s · %2$s URL</string>
     <string name="world_parcel_budget_summary_vram">Est. GPU résidente %1$s</string>
     <string name="world_parcel_budget_title">Inspecteur de budget de parcelle</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s Ko</string>
+    <string name="world_parcel_budget_unit_li">%1$s IS</string>
+    <string name="world_parcel_budget_unit_mb">%1$s Mo</string>
+    <string name="world_parcel_budget_unit_prim">%1$s prims</string>
     <string name="world_parcel_budget_unnamed_object">Objet sans nom</string>
     <string name="world_parcel_budget_xray_chip_cd">Métrique rayons X du budget %1$s, appuyez pour changer de métrique</string>
     <string name="world_parcel_budget_xray_chip_label">Quotas : %1$s</string>

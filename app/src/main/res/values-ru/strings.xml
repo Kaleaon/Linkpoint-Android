@@ -370,7 +370,12 @@
     <string name="avatar_render_settings_filter_all">Все (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Всегда отрисовывать (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">Использовано %1$d из %2$d переопределений</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="one">Использовано %1$d из %2$d переопределения</item>
+        <item quantity="few">Использовано %1$d из %2$d переопределений</item>
+        <item quantity="many">Использовано %1$d из %2$d переопределений</item>
+        <item quantity="other">Использовано %1$d из %2$d переопределения</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">Друг</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Друг · %1$s</string>
     <string name="avatar_render_settings_open_button">Настройки отрисовки аватаров</string>
@@ -5348,7 +5353,7 @@
     <string name="offline_outbox_status_failed">Ошибка</string>
     <string name="offline_outbox_status_pending">Ожидает</string>
     <string name="offline_outbox_status_syncing">Синхронизация…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Удалённые правки в мире конфликтуют с этой постройкой.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Удалённые правки в мире конфликтуют с этой постройкой. Отредактируйте объект или согласуйте изменения вручную.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Плата за загрузку превышает одобренный лимит L$. Измените запись для подтверждения.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Стоимость загрузки (L$%1$d) превышает одобренный лимит L$. Отредактируйте элемент очереди для подтверждения.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Не удалось прочитать отложенный файл .pfs.</string>
@@ -6417,6 +6422,18 @@
     <string name="roleplay_persona_titler_command_hint">напр. title Капитан Лира</string>
     <string name="roleplay_persona_titler_command_label">Команда титлера</string>
     <string name="roleplay_strip_toggle_cd">Показать или скрыть инструменты ролевой игры</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Макрос %1$s завершён (%2$d шаг).</item>
+        <item quantity="few">Макрос %1$s завершён (%2$d шага).</item>
+        <item quantity="many">Макрос %1$s завершён (%2$d шагов).</item>
+        <item quantity="other">Макрос %1$s завершён (%2$d шага).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Запись макроса: %1$d / %2$d шаг</item>
+        <item quantity="few">Запись макроса: %1$d / %2$d шага</item>
+        <item quantity="many">Запись макроса: %1$d / %2$d шагов</item>
+        <item quantity="other">Запись макроса: %1$d / %2$d шага</item>
+    </plurals>
     <string name="service_action_disconnect">Отключиться</string>
     <string name="service_action_evacuate">Эвакуация</string>
     <string name="service_action_mute_audio">Отключить звук мира</string>
@@ -8246,9 +8263,15 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">Применить к черновику (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Отмена</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (изменено: %2$d)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="one">Изменён %1$d</item>
+        <item quantity="few">Изменено %1$d</item>
+        <item quantity="many">Изменено %1$d</item>
+        <item quantity="other">Изменено %1$d</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">Закрыть предпросмотр импорта</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Свернуть %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">Изменено: %1$d · без изменений: %2$d</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Скрыть ошибку XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Выбранный XML-файл пуст.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Выбранный XML-файл не содержит распознанных параметров формы.</string>
@@ -8262,6 +8285,12 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Этот XML меняет пол аватара с мужского на женский и обновляет ползунки, зависящие от пола.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Этот XML меняет пол аватара с женского на мужской и обновляет ползунки, зависящие от пола.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Выбранный XML-файл превышает ограничение безопасности 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="one">%1$d ползунок без изменений</item>
+        <item quantity="few">%1$d ползунка без изменений</item>
+        <item quantity="many">%1$d ползунков без изменений</item>
+        <item quantity="other">%1$d ползунка без изменений</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">Неподдерживаемая версия XML linden_genepool. Ожидается версия 1.0.</string>
     <string name="settings_outfits_default_shape_name">Моя форма</string>
     <string name="settings_outfits_discard_slot_undo">Несохранённые изменения %1$s отменены</string>
@@ -9314,6 +9343,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">Переключить окна и панели</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Переключить окна и панели (назад)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Диагностика и статистика</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Фокус на строку меню</string>
     <string name="shell_desktop_shortcut_friends">Друзья</string>
     <string name="shell_desktop_shortcut_group_build_mode">Режим строительства</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Меню рабочего стола</string>
@@ -11428,7 +11458,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT готов</string>
     <string name="social_voice_chat_bar_mode_speaking">Передача</string>
     <string name="social_voice_hardware_ptt_headset_hook">Кнопка гарнитуры</string>
-    <string name="social_voice_hardware_ptt_hint">Активно при пространственной голосовой связи, когда включена рация (PTT). Другая кнопка громкости сохраняет обычную громкость системы.</string>
+    <string name="social_voice_hardware_ptt_hint">Активно при пространственной голосовой связи, когда включена рация (PTT). Кнопка гарнитуры работает в фоновом режиме; кнопки уменьшения и увеличения громкости работают только на переднем плане, а другая кнопка громкости сохраняет обычную громкость системы.</string>
     <string name="social_voice_hardware_ptt_off">Выкл.</string>
     <string name="social_voice_hardware_ptt_title">Аппаратная кнопка PTT</string>
     <string name="social_voice_hardware_ptt_volume_down">Уменьшить громкость</string>
@@ -14395,6 +14425,12 @@
     <string name="world_build_studio_status_updated_sale_settings">Настройки продажи обновлены</string>
     <string name="world_build_studio_status_updated_texture">Текстура и внешний вид обновлены</string>
     <string name="world_build_studio_surface_reflectance">Отражение поверхности</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d образец</item>
+        <item quantity="few">%1$d / %2$d образца</item>
+        <item quantity="many">%1$d / %2$d образцов</item>
+        <item quantity="other">%1$d / %2$d образца</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">Синхр. с диффузным UV</string>
     <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>
@@ -15951,6 +15987,7 @@
     <string name="world_parcel_budget_action_inspect">Осмотреть</string>
     <string name="world_parcel_budget_action_return">Вернуть</string>
     <string name="world_parcel_budget_badge_cd">%1$s, %2$s, уровень %3$s, нажмите, чтобы открыть в бюджете участка</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">Функция LandResources недоступна в этом регионе — показаны число примов и оценка резидентной VRAM GPU.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">Функция GetObjectCost недоступна в этом регионе — показаны число примов и оценка резидентной VRAM GPU.</string>
     <string name="world_parcel_budget_empty">На этом участке пока не найдено размещённых объектов.</string>
@@ -15963,17 +16000,36 @@
     <string name="world_parcel_budget_refresh">Обновить</string>
     <string name="world_parcel_budget_return_confirm_message">Вернуть «%1$s» в папку «Потерянное и найденное» владельца?</string>
     <string name="world_parcel_budget_return_confirm_title">Вернуть объект?</string>
-    <string name="world_parcel_budget_row_li_prims">ВНЗ %1$s · %2$d прим.</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">ВНЗ %1$s · %2$d прим</item>
+        <item quantity="few">ВНЗ %1$s · %2$d прима</item>
+        <item quantity="many">ВНЗ %1$s · %2$d примов</item>
+        <item quantity="other">ВНЗ %1$s · %2$d прима</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Скрипты %1$s · URL %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (оценка резидентной GPU)</string>
     <string name="world_parcel_budget_scan_progress">Сканирование стоимости объектов… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Ход сканирования стоимости объектов участка</string>
+    <string name="world_parcel_budget_severity_critical">Крит.</string>
+    <string name="world_parcel_budget_severity_high">Выс.</string>
+    <string name="world_parcel_budget_severity_low">Низк.</string>
+    <string name="world_parcel_budget_severity_medium">Сред.</string>
     <string name="world_parcel_budget_subtitle_vram_note">VRAM отражает только дедуплицированные резидентные текстуры GPU (оценка резидентной GPU).</string>
     <string name="world_parcel_budget_summary_li">ВНЗ %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d наборов</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d набор</item>
+        <item quantity="few">%1$d набора</item>
+        <item quantity="many">%1$d наборов</item>
+        <item quantity="other">%1$d набора</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Скрипты %1$s · %2$s URL</string>
     <string name="world_parcel_budget_summary_vram">Оценка резидентной GPU %1$s</string>
     <string name="world_parcel_budget_title">Инспектор бюджета участка</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s КБ</string>
+    <string name="world_parcel_budget_unit_li">%1$s ВНЗ</string>
+    <string name="world_parcel_budget_unit_mb">%1$s МБ</string>
+    <string name="world_parcel_budget_unit_prim">%1$s прим.</string>
     <string name="world_parcel_budget_unnamed_object">Безымянный объект</string>
     <string name="world_parcel_budget_xray_chip_cd">Показатель рентгена бюджета: %1$s, нажмите для переключения</string>
     <string name="world_parcel_budget_xray_chip_label">Бюджет: %1$s</string>

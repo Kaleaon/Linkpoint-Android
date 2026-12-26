@@ -355,7 +355,9 @@
     <string name="avatar_render_settings_filter_all">전체 (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">항상 렌더링 (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">%2$d개 중 %1$d개 재정의 사용 중</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="other">%2$d개 중 %1$d개 재정의 사용 중</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">친구</string>
     <string name="avatar_render_settings_meta_friend_and_updated">친구 · %1$s</string>
     <string name="avatar_render_settings_open_button">아바타 렌더링 설정</string>
@@ -4892,7 +4894,7 @@
     <string name="offline_outbox_status_failed">실패</string>
     <string name="offline_outbox_status_pending">대기 중</string>
     <string name="offline_outbox_status_syncing">동기화 중…</string>
-    <string name="offline_outbox_sync_error_build_conflict">원격 인월드 편집 내용과 이 빌드가 충돌했습니다.</string>
+    <string name="offline_outbox_sync_error_build_conflict">원격 인월드 편집 내용과 이 빌드가 충돌했습니다. 항목을 편집하거나 수동으로 조정하세요.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">업로드 요금이 승인된 L$ 한도를 초과합니다. 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">업로드 수수료(L$%1$d)가 승인된 L$ 한도를 초과합니다. 대기 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">대기 중인 .pfs 빌드 파일을 읽을 수 없습니다.</string>
@@ -5880,6 +5882,12 @@
     <string name="roleplay_persona_titler_command_hint">예: title 캡틴 리라</string>
     <string name="roleplay_persona_titler_command_label">타이틀러 명령</string>
     <string name="roleplay_strip_toggle_cd">롤플레이 도구 전환</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="other">매크로 %1$s 완료(%2$d단계).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="other">매크로 기록 중: %1$d / %2$d단계</item>
+    </plurals>
     <string name="service_action_disconnect">연결 해제</string>
     <string name="service_action_evacuate">대피</string>
     <string name="service_action_mute_audio">월드 오디오 음소거</string>
@@ -7272,7 +7280,7 @@
     <string name="settings_maturity_error_update_failed_detail">계정 등급을 업데이트하지 못했습니다: %1$s</string>
     <string name="settings_maturity_ineligible">이 계정에서는 사용할 수 없습니다(최대 %1$s 허용).</string>
     <string name="settings_maturity_notice_disconnected">서버와 동기화된 계정 등급을 보거나 변경하려면 그리드에 연결하세요.</string>
-    <string name="settings_maturity_notice_unsupported">이 그리드는 등급 설정 변경을 지원하지 않습니다.</string>
+    <string name="settings_maturity_notice_unsupported">이 그리드는 등급 설정 제어를 제공하지 않았습니다. 여기서는 등급을 변경할 수 없습니다.</string>
     <string name="settings_maturity_option_adult">성인 (A)</string>
     <string name="settings_maturity_option_general">전체 이용가 (G)</string>
     <string name="settings_maturity_option_moderate">보통 (M)</string>
@@ -7337,7 +7345,7 @@
     <string name="settings_mcp_control_center_local_loopback">국부적으로 루프백: %1$s</string>
     <string name="settings_mcp_control_center_mcp_server_internet_bridge">MCP 서버 및 인터넷 브리지</string>
     <string name="settings_mcp_control_center_network_access_scope">네트워크 액세스 범위</string>
-    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">외장 MCP 클라이언트가 로컬 또는 인터넷을 통해 연결되면, 모든 읽기, 프롬프트, 도구 호출이 나타납니다.</string>
+    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">아직 기록된 에이전트 도구 호출이 없습니다. 외부 MCP 클라이언트가 로컬 또는 인터넷으로 연결되면 모든 읽기, 프롬프트 및 도구 호출이 여기에 표시됩니다.</string>
     <string name="settings_mcp_control_center_public_https_endpoint_updated_notice">공개 HTTPS 엔드포인트가 업데이트되었습니다</string>
     <string name="settings_mcp_control_center_public_https_url_tunnel_reverse">공공 HTTPS URL (Tunnel / 역 프록시)</string>
     <string name="settings_mcp_control_center_quick_permission_profiles">빠른 권한 프로필</string>
@@ -7556,9 +7564,12 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">초안에 적용 (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">취소</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d개 변경됨)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="other">%1$d개 변경됨</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">가져오기 미리보기 닫기</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">%1$s 접기</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d개 변경됨 · %2$d개 변경 없음</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">XML 오류 닫기</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">선택한 XML 파일이 비어 있습니다.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">선택한 XML 파일에 인식할 수 있는 모양 매개변수가 없습니다.</string>
@@ -7572,6 +7583,9 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">이 XML은 아바타 성별을 남성에서 여성으로 변경하고 성별별 슬라이더를 업데이트합니다.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">이 XML은 아바타 성별을 여성에서 남성으로 변경하고 성별별 슬라이더를 업데이트합니다.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">선택한 XML 파일이 512 KB 안전 제한을 초과합니다.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="other">변경 없는 슬라이더 %1$d개</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">지원되지 않는 linden_genepool XML 버전입니다. 버전 1.0이 필요합니다.</string>
     <string name="settings_outfits_default_shape_name">내 체형</string>
     <string name="settings_outfits_discard_slot_undo">저장되지 않은 %1$s 변경 사항을 취소했습니다</string>
@@ -8549,6 +8563,7 @@
     <string name="shell_desktop_shortcut_cycle_side_pane">창 및 패널 전환</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">창 및 패널 역순 전환</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">진단 및 통계</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">메뉴 모음 포커스</string>
     <string name="shell_desktop_shortcut_friends">친구</string>
     <string name="shell_desktop_shortcut_group_build_mode">빌드 모드</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">데스크톱 메뉴</string>
@@ -10483,7 +10498,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT 준비됨</string>
     <string name="social_voice_chat_bar_mode_speaking">말하는 중</string>
     <string name="social_voice_hardware_ptt_headset_hook">헤드셋 버튼</string>
-    <string name="social_voice_hardware_ptt_hint">푸시-투-토크가 활성화된 공간 음성 중에 작동합니다. 다른 볼륨 버튼은 일반 시스템 볼륨을 유지합니다.</string>
+    <string name="social_voice_hardware_ptt_hint">푸시-투-토크가 활성화된 공간 음성 중에 작동합니다. 헤드셋 버튼은 백그라운드에서도 작동하며, 볼륨 내리기와 볼륨 올리기는 포그라운드에서만 작동하고 다른 볼륨 버튼은 일반 시스템 볼륨을 유지합니다.</string>
     <string name="social_voice_hardware_ptt_off">끄기</string>
     <string name="social_voice_hardware_ptt_title">하드웨어 PTT 버튼</string>
     <string name="social_voice_hardware_ptt_volume_down">볼륨 낮추기</string>
@@ -13066,6 +13081,9 @@
     <string name="world_build_studio_status_updated_sale_settings">판매 설정 업데이트됨</string>
     <string name="world_build_studio_status_updated_texture">텍스처 및 외형 업데이트됨</string>
     <string name="world_build_studio_surface_reflectance">표면 반사율</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="other">%1$d / %2$d 견본</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">디퓨즈 UV와 동기화</string>
     <string name="world_build_studio_tab_align">정렬</string>
     <string name="world_build_studio_tab_contents">의논하기</string>
@@ -14478,6 +14496,7 @@
     <string name="world_parcel_budget_action_inspect">살펴보기</string>
     <string name="world_parcel_budget_action_return">반환</string>
     <string name="world_parcel_budget_badge_cd">%1$s, %2$s, 심각도 %3$s, 탭하여 토지 구획 예산에서 확인</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">이 리전에서는 LandResources를 사용할 수 없습니다 — 프림 수와 상주 GPU VRAM 추정치를 표시합니다.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">이 리전에서는 GetObjectCost를 사용할 수 없습니다 — 프림 수와 상주 GPU VRAM 추정치를 표시합니다.</string>
     <string name="world_parcel_budget_empty">이 토지 구획에서 아직 배치된 오브젝트가 발견되지 않았습니다.</string>
@@ -14490,17 +14509,30 @@
     <string name="world_parcel_budget_refresh">새로고침</string>
     <string name="world_parcel_budget_return_confirm_message">“%1$s”을(를) 소유자의 분실물 보관함으로 반환하시겠습니까?</string>
     <string name="world_parcel_budget_return_confirm_title">오브젝트를 반환하시겠습니까?</string>
-    <string name="world_parcel_budget_row_li_prims">LI %1$s · %2$d 프림</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="other">LI %1$s · %2$d 프림</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">스크립트 %1$s · URL %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (상주 GPU 추정)</string>
     <string name="world_parcel_budget_scan_progress">오브젝트 비용 스캔 중… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">토지 구획 오브젝트 비용 스캔 진행률</string>
+    <string name="world_parcel_budget_severity_critical">심각</string>
+    <string name="world_parcel_budget_severity_high">높음</string>
+    <string name="world_parcel_budget_severity_low">낮음</string>
+    <string name="world_parcel_budget_severity_medium">보통</string>
     <string name="world_parcel_budget_subtitle_vram_note">VRAM은 중복 제거된 상주 GPU 텍스처만 반영합니다(상주 GPU 추정).</string>
     <string name="world_parcel_budget_summary_li">랜드 임팩트 %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d 링크셋</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="other">%1$d 링크셋</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">스크립트 %1$s · %2$s URL</string>
     <string name="world_parcel_budget_summary_vram">상주 GPU 추정 %1$s</string>
     <string name="world_parcel_budget_title">토지 구획 예산 검사기</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s KB</string>
+    <string name="world_parcel_budget_unit_li">%1$s LI</string>
+    <string name="world_parcel_budget_unit_mb">%1$s MB</string>
+    <string name="world_parcel_budget_unit_prim">%1$s 프림</string>
     <string name="world_parcel_budget_unnamed_object">이름 없는 오브젝트</string>
     <string name="world_parcel_budget_xray_chip_cd">예산 X-레이 지표 %1$s, 탭하여 지표 전환</string>
     <string name="world_parcel_budget_xray_chip_label">예산: %1$s</string>

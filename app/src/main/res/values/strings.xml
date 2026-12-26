@@ -362,7 +362,10 @@
     <string name="avatar_render_settings_filter_all">All (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Always Render (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count" tools:ignore="PluralsCandidate">%1$d of %2$d overrides used</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="one">%1$d of %2$d override used</item>
+        <item quantity="other">%1$d of %2$d overrides used</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">Friend</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Friend · %1$s</string>
     <string name="avatar_render_settings_open_button">Avatar Render Settings</string>
@@ -6208,7 +6211,10 @@
         <item quantity="one">%1$s · %2$d step</item>
         <item quantity="other">%1$s · %2$d steps</item>
     </plurals>
-    <string name="script_dialog_macro_completed">Macro %1$s finished (%2$d steps).</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Macro %1$s finished (%2$d step).</item>
+        <item quantity="other">Macro %1$s finished (%2$d steps).</item>
+    </plurals>
     <string name="script_dialog_macro_halted_cancelled">Macro %1$s stopped.</string>
     <string name="script_dialog_macro_halted_different_object">Macro %1$s paused: another object opened a dialog.</string>
     <string name="script_dialog_macro_halted_disconnected">Macro %1$s paused: simulator disconnected.</string>
@@ -6224,7 +6230,10 @@
     <string name="script_dialog_pin_action_cd">Pin %1$s</string>
     <string name="script_dialog_pinned_indicator_cd">Pinned</string>
     <string name="script_dialog_record_macro">Record Macro</string>
-    <string name="script_dialog_recording_banner">Recording macro: %1$d / %2$d steps</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Recording macro: %1$d / %2$d step</item>
+        <item quantity="other">Recording macro: %1$d / %2$d steps</item>
+    </plurals>
     <string name="script_dialog_recording_empty_hint">Tap buttons on this object to capture steps.</string>
     <string name="script_dialog_recording_stop_save">Stop &amp; Save (%1$d)</string>
     <string name="script_dialog_shortcuts_heading">Shortcuts for this object</string>
@@ -8016,9 +8025,13 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">Apply to Draft (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Cancel</string>
     <string name="settings_outfits_appearance_xml_import_category_header" tools:ignore="PluralsCandidate">%1$s (%2$d changed)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="one">%1$d changed</item>
+        <item quantity="other">%1$d changed</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">Close import preview</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Collapse %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts" tools:ignore="PluralsCandidate">%1$d changed · %2$d unchanged sliders</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Dismiss XML error</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Selected XML file is empty.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Selected XML file contains no recognized shape parameters.</string>
@@ -8032,6 +8045,10 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">This XML changes avatar sex from Male to Female and updates sex-specific sliders.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">This XML changes avatar sex from Female to Male and updates sex-specific sliders.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Selected XML file exceeds the 512 KB safety limit.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="one">%1$d unchanged slider</item>
+        <item quantity="other">%1$d unchanged sliders</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">Unsupported linden_genepool XML version. Expected version 1.0.</string>
     <string name="settings_outfits_default_shape_name">My Shape</string>
     <string name="settings_outfits_discard_slot_undo">Discarded unsaved %1$s changes</string>
@@ -9034,6 +9051,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cycle Windows &amp; Panes</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cycle Windows &amp; Panes (Reverse)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostics &amp; Stats</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Focus Menu Bar</string>
     <string name="shell_desktop_shortcut_friends">Friends</string>
     <string name="shell_desktop_shortcut_group_build_mode">Build Mode</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Desktop Menu</string>
@@ -13785,7 +13803,10 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_swatch_channel_pbr">PBR Material</string>
     <string name="world_build_studio_swatch_channel_uv_scale">UV / Scale</string>
     <string name="world_build_studio_swatch_clear">Clear</string>
-    <string name="world_build_studio_swatch_count_format">%1$d / %2$d swatches</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d swatch</item>
+        <item quantity="other">%1$d / %2$d swatches</item>
+    </plurals>
     <string name="world_build_studio_swatch_default_face_label">Face %1$d</string>
     <string name="world_build_studio_swatch_delete_cd">Delete swatch</string>
     <string name="world_build_studio_swatch_empty_hint">Tap Pick Face or Save to store up to 12 reusable materials</string>
@@ -15266,6 +15287,7 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_action_inspect">Inspect</string>
     <string name="world_parcel_budget_action_return">Return</string>
     <string name="world_parcel_budget_badge_cd">%1$s, %2$s, %3$s severity, tap to inspect in Parcel Budget</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources unavailable on this region — showing prim counts and resident GPU VRAM estimates.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost unavailable on this region — showing prim counts and resident GPU VRAM estimates.</string>
     <string name="world_parcel_budget_empty">No rezzed objects found on this parcel yet.</string>
@@ -15278,17 +15300,32 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_refresh">Refresh</string>
     <string name="world_parcel_budget_return_confirm_message">Return \"%1$s\" to its owner\'s Lost and Found folder?</string>
     <string name="world_parcel_budget_return_confirm_title">Return object?</string>
-    <string name="world_parcel_budget_row_li_prims">LI %1$s · %2$d prims</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">LI %1$s · %2$d prim</item>
+        <item quantity="other">LI %1$s · %2$d prims</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Scripts %1$s · URLs %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (Resident GPU est.)</string>
     <string name="world_parcel_budget_scan_progress">Scanning object costs… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Parcel object cost scan progress</string>
+    <string name="world_parcel_budget_severity_critical">Crit</string>
+    <string name="world_parcel_budget_severity_high">High</string>
+    <string name="world_parcel_budget_severity_low">Low</string>
+    <string name="world_parcel_budget_severity_medium">Med</string>
     <string name="world_parcel_budget_subtitle_vram_note">VRAM reflects deduplicated resident GPU textures only (Resident GPU est.).</string>
     <string name="world_parcel_budget_summary_li">LI %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d linksets</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d linkset</item>
+        <item quantity="other">%1$d linksets</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Scripts %1$s · %2$s URLs</string>
     <string name="world_parcel_budget_summary_vram">Resident GPU est. %1$s</string>
     <string name="world_parcel_budget_title">Parcel Budget Inspector</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s KB</string>
+    <string name="world_parcel_budget_unit_li">%1$s LI</string>
+    <string name="world_parcel_budget_unit_mb">%1$s MB</string>
+    <string name="world_parcel_budget_unit_prim">%1$s prim</string>
     <string name="world_parcel_budget_unnamed_object">Unnamed object</string>
     <string name="world_parcel_budget_xray_chip_cd">Budget X-Ray metric %1$s, tap to cycle metric</string>
     <string name="world_parcel_budget_xray_chip_label">Budget: %1$s</string>

@@ -365,7 +365,11 @@
     <string name="avatar_render_settings_filter_all">Tutti (%1$d)</string>
     <string name="avatar_render_settings_filter_always_render">Renderizza sempre (%1$d)</string>
     <string name="avatar_render_settings_filter_jellydoll">JellyDoll (%1$d)</string>
-    <string name="avatar_render_settings_footer_count">%1$d di %2$d eccezioni usate</string>
+    <plurals name="avatar_render_settings_footer_count">
+        <item quantity="one">%1$d di %2$d eccezione usata</item>
+        <item quantity="many">%1$d di %2$d eccezioni usate</item>
+        <item quantity="other">%1$d di %2$d eccezioni usate</item>
+    </plurals>
     <string name="avatar_render_settings_friend_label">Amico</string>
     <string name="avatar_render_settings_meta_friend_and_updated">Amico · %1$s</string>
     <string name="avatar_render_settings_open_button">Impostazioni rendering avatar</string>
@@ -5196,7 +5200,7 @@
     <string name="offline_outbox_status_failed">Non riuscito</string>
     <string name="offline_outbox_status_pending">In attesa</string>
     <string name="offline_outbox_status_syncing">Sincronizzazione…</string>
-    <string name="offline_outbox_sync_error_build_conflict">Le modifiche remote nel mondo sono in conflitto con questa costruzione.</string>
+    <string name="offline_outbox_sync_error_build_conflict">Le modifiche remote nel mondo sono in conflitto con questa costruzione. Modifica l\'elemento o riconcilialo manualmente.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">Le tariffe superano il limite L$ approvato. Modifica l\'elemento per approvare.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">Le tariffe di caricamento (L$%1$d) superano il limite L$ approvato. Modifica l\'elemento in coda per approvare.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">Impossibile leggere il file .pfs in coda.</string>
@@ -6238,6 +6242,16 @@
     <string name="roleplay_persona_titler_command_hint">es. title Capitana Lyra</string>
     <string name="roleplay_persona_titler_command_label">Comando titler</string>
     <string name="roleplay_strip_toggle_cd">Mostra o nascondi strumenti roleplay</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Macro %1$s completata (%2$d passaggio).</item>
+        <item quantity="many">Macro %1$s completata (%2$d passaggi).</item>
+        <item quantity="other">Macro %1$s completata (%2$d passaggi).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Registrazione macro: %1$d / %2$d passaggio</item>
+        <item quantity="many">Registrazione macro: %1$d / %2$d passaggi</item>
+        <item quantity="other">Registrazione macro: %1$d / %2$d passaggi</item>
+    </plurals>
     <string name="service_action_disconnect">Disconnetti</string>
     <string name="service_action_evacuate">Evacua</string>
     <string name="service_action_mute_audio">Silenzia audio del mondo</string>
@@ -8016,9 +8030,14 @@
     <string name="settings_outfits_appearance_xml_import_apply_button">Applica alla bozza (%1$d)</string>
     <string name="settings_outfits_appearance_xml_import_cancel">Annulla</string>
     <string name="settings_outfits_appearance_xml_import_category_header">%1$s (%2$d modificati)</string>
+    <plurals name="settings_outfits_appearance_xml_import_changed_count">
+        <item quantity="one">%1$d modificato</item>
+        <item quantity="many">%1$d modificati</item>
+        <item quantity="other">%1$d modificati</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_close_cd">Chiudi anteprima di importazione</string>
     <string name="settings_outfits_appearance_xml_import_collapse_cat_cd">Comprimi %1$s</string>
-    <string name="settings_outfits_appearance_xml_import_counts">%1$d modificati · %2$d cursori invariati</string>
+    <string name="settings_outfits_appearance_xml_import_counts">%1$s · %2$s</string>
     <string name="settings_outfits_appearance_xml_import_dismiss_error_cd">Ignora errore XML</string>
     <string name="settings_outfits_appearance_xml_import_empty_input">Il file XML selezionato è vuoto.</string>
     <string name="settings_outfits_appearance_xml_import_empty_params">Il file XML selezionato non contiene parametri di forma riconosciuti.</string>
@@ -8032,6 +8051,11 @@
     <string name="settings_outfits_appearance_xml_import_sex_change_to_female">Questo XML cambia il sesso dell\'avatar da Maschio a Femmina e aggiorna i cursori specifici per il sesso.</string>
     <string name="settings_outfits_appearance_xml_import_sex_change_to_male">Questo XML cambia il sesso dell\'avatar da Femmina a Maschio e aggiorna i cursori specifici per il sesso.</string>
     <string name="settings_outfits_appearance_xml_import_too_large">Il file XML selezionato supera il limite di sicurezza di 512 KB.</string>
+    <plurals name="settings_outfits_appearance_xml_import_unchanged_count">
+        <item quantity="one">%1$d cursore invariato</item>
+        <item quantity="many">%1$d cursori invariati</item>
+        <item quantity="other">%1$d cursori invariati</item>
+    </plurals>
     <string name="settings_outfits_appearance_xml_import_unsupported_version">Versione XML linden_genepool non supportata. È attesa la versione 1.0.</string>
     <string name="settings_outfits_default_shape_name">La mia forma</string>
     <string name="settings_outfits_discard_slot_undo">Modifiche non salvate a %1$s scartate</string>
@@ -9059,6 +9083,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_desktop_shortcut_cycle_side_pane">Cambia finestre e pannelli</string>
     <string name="shell_desktop_shortcut_cycle_windows_panes_reverse">Cambia finestre e pannelli (indietro)</string>
     <string name="shell_desktop_shortcut_diagnostics_stats">Diagnostica e statistiche</string>
+    <string name="shell_desktop_shortcut_focus_menu_bar">Attiva barra dei menu</string>
     <string name="shell_desktop_shortcut_friends">Amici</string>
     <string name="shell_desktop_shortcut_group_build_mode">Modalità costruzione</string>
     <string name="shell_desktop_shortcut_group_desktop_menu">Menu desktop</string>
@@ -11113,7 +11138,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT pronto</string>
     <string name="social_voice_chat_bar_mode_speaking">In trasmissione</string>
     <string name="social_voice_hardware_ptt_headset_hook">Pulsante auricolare</string>
-    <string name="social_voice_hardware_ptt_hint">Attivo durante la voce spaziale quando Premi per parlare è abilitato. L\'altro pulsante del volume mantiene il normale volume di sistema.</string>
+    <string name="social_voice_hardware_ptt_hint">Attivo durante la voce spaziale quando Premi per parlare è abilitato. Il pulsante dell\'auricolare funziona in background; Volume giù e Volume su funzionano solo in primo piano, e l\'altro pulsante del volume mantiene il normale volume di sistema.</string>
     <string name="social_voice_hardware_ptt_off">Disattivato</string>
     <string name="social_voice_hardware_ptt_title">Pulsante PTT fisico</string>
     <string name="social_voice_hardware_ptt_volume_down">Volume giù</string>
@@ -13952,6 +13977,11 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_build_studio_status_updated_sale_settings">Impostazioni di vendita aggiornate</string>
     <string name="world_build_studio_status_updated_texture">Texture e aspetto aggiornati</string>
     <string name="world_build_studio_surface_reflectance">Riflettanza superficie</string>
+    <plurals name="world_build_studio_swatch_count_format">
+        <item quantity="one">%1$d / %2$d campione</item>
+        <item quantity="many">%1$d / %2$d campioni</item>
+        <item quantity="other">%1$d / %2$d campioni</item>
+    </plurals>
     <string name="world_build_studio_sync_with_diffuse_uv">Sincronizza con UV diffuso</string>
     <string name="world_build_studio_tab_align">Allinea</string>
     <string name="world_build_studio_tab_contents">Contenuti</string>
@@ -15460,6 +15490,7 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_action_inspect">Ispeziona</string>
     <string name="world_parcel_budget_action_return">Restituisci</string>
     <string name="world_parcel_budget_badge_cd">%1$s, %2$s, gravità %3$s, tocca per ispezionare in Budget particella</string>
+    <string name="world_parcel_budget_badge_format">%1$s · %2$s</string>
     <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources non disponibile in questa regione — visualizzazione del conteggio prim e delle stime VRAM GPU residente.</string>
     <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost non disponibile in questa regione — visualizzazione del conteggio prim e delle stime VRAM GPU residente.</string>
     <string name="world_parcel_budget_empty">Nessun oggetto rezzato trovato su questa particella finora.</string>
@@ -15472,17 +15503,34 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="world_parcel_budget_refresh">Aggiorna</string>
     <string name="world_parcel_budget_return_confirm_message">Restituire «%1$s» alla cartella Oggetti smarriti del proprietario?</string>
     <string name="world_parcel_budget_return_confirm_title">Restituire l\'oggetto?</string>
-    <string name="world_parcel_budget_row_li_prims">IT %1$s · %2$d prim</string>
+    <plurals name="world_parcel_budget_row_li_prims">
+        <item quantity="one">IT %1$s · %2$d prim</item>
+        <item quantity="many">IT %1$s · %2$d prim</item>
+        <item quantity="other">IT %1$s · %2$d prim</item>
+    </plurals>
     <string name="world_parcel_budget_row_scripts">Script %1$s · URL %2$s</string>
     <string name="world_parcel_budget_row_vram">VRAM %1$s (stima GPU residente)</string>
     <string name="world_parcel_budget_scan_progress">Scansione costi oggetti… %1$d/%2$d</string>
     <string name="world_parcel_budget_scan_progress_cd">Avanzamento scansione costi oggetti della particella</string>
+    <string name="world_parcel_budget_severity_critical">Critico</string>
+    <string name="world_parcel_budget_severity_high">Alto</string>
+    <string name="world_parcel_budget_severity_low">Basso</string>
+    <string name="world_parcel_budget_severity_medium">Medio</string>
     <string name="world_parcel_budget_subtitle_vram_note">La VRAM riflette solo le texture GPU residenti deduplicate (stima GPU residente).</string>
     <string name="world_parcel_budget_summary_li">Impatto %1$s / %2$s</string>
-    <string name="world_parcel_budget_summary_objects">%1$d linkset collegati</string>
+    <plurals name="world_parcel_budget_summary_objects">
+        <item quantity="one">%1$d linkset collegato</item>
+        <item quantity="many">%1$d linkset collegati</item>
+        <item quantity="other">%1$d linkset collegati</item>
+    </plurals>
     <string name="world_parcel_budget_summary_scripts">Script %1$s · %2$s URL</string>
     <string name="world_parcel_budget_summary_vram">Stima GPU residente %1$s</string>
     <string name="world_parcel_budget_title">Ispettore budget particella</string>
+    <string name="world_parcel_budget_unit_combined">%1$s×</string>
+    <string name="world_parcel_budget_unit_kb">%1$s KB</string>
+    <string name="world_parcel_budget_unit_li">%1$s IT</string>
+    <string name="world_parcel_budget_unit_mb">%1$s MB</string>
+    <string name="world_parcel_budget_unit_prim">%1$s prim</string>
     <string name="world_parcel_budget_unnamed_object">Oggetto senza nome</string>
     <string name="world_parcel_budget_xray_chip_cd">Metrica raggi X budget %1$s, tocca per cambiare metrica</string>
     <string name="world_parcel_budget_xray_chip_label">Budget particella: %1$s</string>
