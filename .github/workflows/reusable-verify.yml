@@ -449,6 +449,7 @@ jobs:
             :world:compileDebugKotlin \
             :viewer-data:compileDebugKotlin \
             :media-audio:compileDebugKotlin \
+            :viewer-host:compileDebugKotlin \
             :app:compileDebugKotlin \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
@@ -622,6 +623,7 @@ jobs:
             :world:testDebugUnitTest \
             :viewer-data:testDebugUnitTest \
             :media-audio:testDebugUnitTest \
+            :viewer-host:testDebugUnitTest \
             :app:compileDebugAndroidTestKotlin \
             :app:checkDebugAarMetadata \
             -Plinkpoint.enableSpotless=false \
@@ -650,6 +652,7 @@ jobs:
             --results-dir world/build/test-results/testDebugUnitTest \
             --results-dir viewer-data/build/test-results/testDebugUnitTest \
             --results-dir media-audio/build/test-results/testDebugUnitTest \
+            --results-dir viewer-host/build/test-results/testDebugUnitTest \
             --step-outcome "$STEP_OUTCOME"
 
       - name: Upload library JUnit XML reports
@@ -666,6 +669,8 @@ jobs:
             viewer-data/build/reports/tests/testDebugUnitTest/**
             media-audio/build/test-results/testDebugUnitTest/**/*.xml
             media-audio/build/reports/tests/testDebugUnitTest/**
+            viewer-host/build/test-results/testDebugUnitTest/**/*.xml
+            viewer-host/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-checks)
@@ -1038,6 +1043,7 @@ jobs:
             :world:lintDebug \
             :viewer-data:lintDebug \
             :media-audio:lintDebug \
+            :viewer-host:lintDebug \
             :app:lintDebug \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.maxConcurrentLibraryLintModules=2 \
@@ -1066,6 +1072,7 @@ jobs:
             world/build/reports/lint-results-*.*
             viewer-data/build/reports/lint-results-*.*
             media-audio/build/reports/lint-results-*.*
+            viewer-host/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-lint-debug)
@@ -1147,6 +1154,7 @@ jobs:
             :world:lintRelease \
             :viewer-data:lintRelease \
             :media-audio:lintRelease \
+            :viewer-host:lintRelease \
             :app:lintRelease \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
@@ -1174,6 +1182,7 @@ jobs:
             world/build/reports/lint-results-*.*
             viewer-data/build/reports/lint-results-*.*
             media-audio/build/reports/lint-results-*.*
+            viewer-host/build/reports/lint-results-*.*
           if-no-files-found: ignore
 
       - name: Save Gradle configuration cache (app-lint-release)
