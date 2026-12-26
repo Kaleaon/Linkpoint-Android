@@ -24,6 +24,7 @@ import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.parcel.BanLineMode
 import app.linkpoint.core.scene.AdaptiveExposure
+import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AssetBlacklistSnapshot
 import app.linkpoint.core.scene.AvatarComplexity
@@ -183,6 +184,8 @@ class GlesWorldRenderer(
     internal var shaders: GlesShaderLibrary? = null
     internal val uniformBuffers = GlesUniformBuffers()
     internal val drawShadowState = GlesDrawShadowState()
+
+    @Volatile
     internal var textures: GlesTextureCache? = null
     internal var envPasses: GlesEnvironmentPasses? = null
     internal var skyIblManager: GlesSkyIblManager? = null
@@ -197,6 +200,10 @@ class GlesWorldRenderer(
     internal var activeLocalProbeUniforms: LocalBoxProbeBindingLogic.BoxProbeUniforms? = null
     internal val filteredOpaqueBatchScratch = GlesOpaqueBatchScratch<GlesMeshBuffer>()
     internal val sceneCullerScratch = SharedSceneCuller.Scratch()
+    internal val occlusionViewProj = FloatArray(16)
+    internal var occlusionViewProjValid: Boolean = false
+    internal val occlusionPbrAlphaResolver: (SimObject, Int) -> AlphaMode? = ::resolvePbrAlphaModeNoFetch
+    internal val occlusionTextureAlphaResolver: (UUID) -> Boolean? = { id -> textures?.peekHasAlpha(id) }
     internal var offscreenReflectionPassActive: Boolean = false
     internal var lastFrameDtSeconds: Float = 0f
     internal var lastItemMirrorActive: Boolean = false
