@@ -166,6 +166,32 @@ class HardwareInputUiAudioTest {
     }
 
     @Test
+    fun inlineWorldChatFocusOnlyConfirmsAcceptedFocusAndDelegatesRejectedRequests() {
+        val requests: List<Pair<Boolean, () -> Boolean>> = listOf(
+            true to { true },
+            false to { false },
+            false to { error("Focus target unavailable") },
+        )
+        for ((expectedFocusedInline, requestFocus) in requests) {
+            var fallbackCalls = 0
+            val focusedInline = focusInlineWorldChatOrFallback(
+                requestFocus = requestFocus,
+                openChatDestination = { fallbackCalls++ },
+            )
+            assertEquals(expectedFocusedInline, focusedInline)
+            assertEquals(if (expectedFocusedInline) 0 else 1, fallbackCalls)
+            assertEquals(
+                if (expectedFocusedInline) UiInteractionSound.BUTTON_TAP else null,
+                resolveDiscreteWorldActionSound(
+                    action = WorldAction.FOCUS_CHAT,
+                    executed = true,
+                    opensDrawer = !focusedInline,
+                ),
+            )
+        }
+    }
+
+    @Test
     fun toggleMasterMuteWithUiAudioTogglesFirstAndPlaysToggleOnOnlyWhenUnmuting() {
         var muted = true
         val events = mutableListOf<String>()
