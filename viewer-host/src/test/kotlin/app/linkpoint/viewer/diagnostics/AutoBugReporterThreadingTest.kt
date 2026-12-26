@@ -231,9 +231,20 @@ class AutoBugReporterThreadingTest {
                 assertEquals(2, snapshot.reports.size)
                 reporter.clearAllAsync()
                 assertTrue(reporter.reports.value.isEmpty())
-                assertTrue(reportsDir.listFiles()?.isEmpty() != false)
+                assertTrue(
+                    reportsDir
+                        .listFiles()
+                        .orEmpty()
+                        .none { it.isFile && it.name != ".session_context" },
+                )
 
                 reporter.restoreReportsAsync(snapshot)
+                assertEquals(2, reporter.reports.value.size)
+
+                val undoHandle = reporter.clearAllForUndoAsync()
+                assertEquals(2, undoHandle.clearedCount)
+                assertTrue(reporter.reports.value.isEmpty())
+                reporter.restoreClearedReportsAsync(undoHandle)
                 assertEquals(2, reporter.reports.value.size)
 
                 reporter.deleteReport(extra.id)

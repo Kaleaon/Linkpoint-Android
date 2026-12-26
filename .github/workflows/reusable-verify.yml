@@ -277,7 +277,7 @@ jobs:
             GRADLE_ARGS+=(-Plinkpoint.enableSpotless=false)
           fi
           if [ "${RUN_CORE}" = "true" ]; then
-            GRADLE_ARGS+=(:build-logic:test :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
+            GRADLE_ARGS+=(:build-logic:test :wear-contract:test :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
           fi
           OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
           if [ "${RUN_MOCKGRID}" = "true" ]; then
@@ -326,6 +326,7 @@ jobs:
           python3 tools/ci/report_junit.py \
             --title "Core & MockGrid JVM Tests" \
             --results-dir build-logic/build/test-results/test \
+            --results-dir wear-contract/build/test-results/test \
             --results-dir core/build/test-results/test \
             --results-dir core/build/test-results/settingsTest \
             --results-dir mockgrid/build/test-results/test \
@@ -339,6 +340,8 @@ jobs:
           path: |
             build-logic/build/test-results/test/**/*.xml
             build-logic/build/reports/tests/test/**
+            wear-contract/build/test-results/test/**/*.xml
+            wear-contract/build/reports/tests/test/**
             core/build/test-results/test/**/*.xml
             core/build/reports/tests/test/**
             core/build/test-results/settingsTest/**/*.xml
@@ -1117,6 +1120,7 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Restore Gradle configuration cache (app-lint-release)
@@ -1245,10 +1249,7 @@ jobs:
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-
+          profile: release-arm
 
       - name: Run release AAR metadata check and assemble release APK
         id: app-build-gradle
@@ -1347,7 +1348,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-build-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   app-instrumentation:
     name: Android App Instrumentation & JNI Tests
@@ -1404,6 +1405,23 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
+      - name: Download PR Gradle build-cache delta artifact (app-instrumentation)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-debug-build-cache-delta-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-cache-delta
+
+      - name: Merge PR Gradle build-cache delta into local cache (app-instrumentation)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.gradle/caches/build-cache-1"
+          if [ -d "${RUNNER_TEMP}/build-cache-delta" ]; then
+            find "${RUNNER_TEMP}/build-cache-delta" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
+            rm -rf "${RUNNER_TEMP}/build-cache-delta"
+          fi
+
       - name: Restore Gradle configuration cache (app-instrumentation)
         id: restore-config-cache
         uses: ./.github/actions/setup-gradle-config-cache
@@ -1418,10 +1436,8 @@ jobs:
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+          profile: debug-x86_64
+          fallback_profiles: benchmark-x86_64
 
       # The step timeout must fire before the 60-minute job timeout: a
       # job-level timeout cancels the whole job, which continue-on-error
@@ -1600,15 +1616,16 @@ jobs:
 
       - name: Save ccache (app-instrumentation)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   app-macrobenchmark:
     name: Android App Macrobenchmarks
-    needs: [detect-changes, repo-guardrails, app-build]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
+    needs: [detect-changes, repo-guardrails, app-compile-debug, app-build]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     outputs:
@@ -1657,7 +1674,25 @@ jobs:
           key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
             gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Download PR Gradle build-cache delta artifact (app-macrobenchmark)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-debug-build-cache-delta-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-cache-delta
+
+      - name: Merge PR Gradle build-cache delta into local cache (app-macrobenchmark)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.gradle/caches/build-cache-1"
+          if [ -d "${RUNNER_TEMP}/build-cache-delta" ]; then
+            find "${RUNNER_TEMP}/build-cache-delta" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
+            rm -rf "${RUNNER_TEMP}/build-cache-delta"
+          fi
 
       - name: Restore Gradle configuration cache (app-macrobenchmark)
         id: restore-config-cache
@@ -1674,10 +1709,8 @@ jobs:
         id: restore-ccache
         uses: ./.github/actions/setup-ccache
         with:
-          key: ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
+          profile: benchmark-x86_64
+          fallback_profiles: debug-x86_64
 
       # Only needed as a separate step on manual Publish override runs so AAR
       # metadata and APK assembly failures remain blocking even when
@@ -1903,7 +1936,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   wear-test-and-lint:
     name: Wear OS Unit Tests & Lint
@@ -2109,6 +2142,23 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
+      - name: Download PR Gradle build-cache delta artifact (import-build-compile)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-debug-build-cache-delta-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-cache-delta
+
+      - name: Merge PR Gradle build-cache delta into local cache (import-build-compile)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.gradle/caches/build-cache-1"
+          if [ -d "${RUNNER_TEMP}/build-cache-delta" ]; then
+            find "${RUNNER_TEMP}/build-cache-delta" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
+            rm -rf "${RUNNER_TEMP}/build-cache-delta"
+          fi
+
       - name: Export slim import-build tree
         env:
           SOURCE_SHA: ${{ github.sha }}
@@ -2139,11 +2189,8 @@ jobs:
         uses: ./.github/actions/setup-ccache
         with:
           base_dir: ${{ runner.temp }}/import-build-verify/import-build
-          key: ccache-v2-${{ runner.os }}-import-build-compile-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
-          restore_keys: |
-            ccache-v2-${{ runner.os }}-import-build-compile-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-instrumentation-ndk-28.2.13676358-
-            ccache-v2-${{ runner.os }}-app-macrobenchmark-ndk-28.2.13676358-
+          profile: debug-x86_64
+          fallback_profiles: benchmark-x86_64
 
       - name: Assemble exported import-build debug APK
         id: import-build-gradle
@@ -2233,10 +2280,11 @@ jobs:
 
       - name: Save ccache (import-build-compile)
         if: always() && !cancelled() && github.event_name != 'pull_request' && steps.restore-ccache.outcome == 'success' && steps.restore-ccache.outputs.cache-hit != 'true' && steps.check-ccache.outputs.has_entries == 'true'
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ccache
-          key: ccache-v2-${{ runner.os }}-import-build-compile-ndk-28.2.13676358-${{ hashFiles('app/src/main/cpp/**') }}
+          key: ${{ steps.restore-ccache.outputs.cache-key }}
 
   benchmarks:
     name: JVM Benchmarks
@@ -2283,6 +2331,23 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
+
+      - name: Download PR Gradle build-cache delta artifact (benchmarks)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: app-debug-build-cache-delta-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/build-cache-delta
+
+      - name: Merge PR Gradle build-cache delta into local cache (benchmarks)
+        if: github.event_name == 'pull_request' && needs.app-compile-debug.outputs.has_build_cache_delta == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "${HOME}/.gradle/caches/build-cache-1"
+          if [ -d "${RUNNER_TEMP}/build-cache-delta" ]; then
+            find "${RUNNER_TEMP}/build-cache-delta" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -exec mv -n {} "${HOME}/.gradle/caches/build-cache-1/" \;
+            rm -rf "${RUNNER_TEMP}/build-cache-delta"
+          fi
 
       - name: Restore Gradle configuration cache (benchmarks)
         id: restore-config-cache
@@ -2443,22 +2508,24 @@ jobs:
 
           GRADLE_ARGS=()
           if [ "${#CORE_TESTS[@]}" -gt 0 ]; then
-            GRADLE_ARGS+=(:core:benchmarkTest "${CORE_TESTS[@]}")
+            GRADLE_ARGS+=(:core:benchmarkTest "${CORE_TESTS[@]}" --rerun)
           fi
           if [ "${#WORLD_TESTS[@]}" -gt 0 ]; then
-            GRADLE_ARGS+=(:world:benchmarkTest "${WORLD_TESTS[@]}")
+            GRADLE_ARGS+=(:world:benchmarkTest "${WORLD_TESTS[@]}" --rerun)
           fi
           if [ "${#VIEWER_DATA_TESTS[@]}" -gt 0 ]; then
-            GRADLE_ARGS+=(:viewer-data:benchmarkTest "${VIEWER_DATA_TESTS[@]}")
+            GRADLE_ARGS+=(:viewer-data:benchmarkTest "${VIEWER_DATA_TESTS[@]}" --rerun)
           fi
           if [ "${#MEDIA_AUDIO_TESTS[@]}" -gt 0 ]; then
-            GRADLE_ARGS+=(:media-audio:benchmarkTest "${MEDIA_AUDIO_TESTS[@]}")
+            GRADLE_ARGS+=(:media-audio:benchmarkTest "${MEDIA_AUDIO_TESTS[@]}" --rerun)
           fi
           if [ "${#APP_TESTS[@]}" -gt 0 ]; then
-            GRADLE_ARGS+=(:app:benchmarkTest "${APP_TESTS[@]}")
+            GRADLE_ARGS+=(:app:benchmarkTest "${APP_TESTS[@]}" --rerun)
           fi
           if [ "${#NATIVE_TASKS[@]}" -gt 0 ]; then
-            GRADLE_ARGS+=("${NATIVE_TASKS[@]}")
+            for native_task in "${NATIVE_TASKS[@]}"; do
+              GRADLE_ARGS+=("${native_task}" --rerun)
+            done
           fi
 
           ./gradlew \
@@ -2466,7 +2533,6 @@ jobs:
             "${GRADLE_ARGS[@]}" \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
-            --rerun-tasks \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \

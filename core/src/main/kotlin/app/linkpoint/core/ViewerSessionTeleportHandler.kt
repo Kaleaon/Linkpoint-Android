@@ -1085,6 +1085,7 @@ internal class ViewerSessionTeleportHandler(
                 scene.clear()
                 _selfAnimationSources.value = emptyList()
                 _selfActiveAnimations.value = emptySet()
+                localOneShotAnimationCoordinator.reset()
                 advanceSimulatorAnimationEpoch()
                 resetNavigationAndSitState(clearFlight = clearFlight, clearSeatedState = clearFlight)
                 keepFollowCamIds to keepPromptIds
@@ -1101,6 +1102,7 @@ internal class ViewerSessionTeleportHandler(
             _terrainVersion.value = heightmap.version
             clearParcelOverlayState()
             _nearby.value = emptyList()
+            clearLocalTypingPeers()
             coarse = null
             radarPresenceTracker.reset()
             lastFetchedMediaVersion.clear()

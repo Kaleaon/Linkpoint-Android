@@ -51,6 +51,7 @@ import app.linkpoint.viewer.world.shared.OcclusionViewProj
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
@@ -718,6 +719,7 @@ internal class WorldRendererSceneSyncDelegate(
                                 session.scene,
                                 d.isRiggedAttachment,
                                 isAnimesh = d.isAnimesh && d.riggedSkin != null,
+                                nowNanos = nowNanos,
                             ) ?: continue
                             applyTransformAndMarkProjectorShadow(
                                 d,
@@ -923,6 +925,7 @@ internal class WorldRendererSceneSyncDelegate(
                     readyAttachmentsVersion = readyAttachmentsVersion,
                     materialVersion = materialVersionBeforeSync,
                     baseColorResolver = ::resolveBaseColorNoFetch,
+                    pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
                     triangleLookup = attachmentTriangleLookup,
                     meshDecodeVersion = meshes.decodeCompletionVersion,
                     frustumCuller = frustumCuller,
@@ -932,12 +935,14 @@ internal class WorldRendererSceneSyncDelegate(
                     nameLookup = attachmentNameLookup,
                     effectiveMaxAvatarComplexity = effectiveMaxArc,
                     faceCountLookup = attachmentFaceCountLookup,
+                    isRiggedLookup = attachmentIsRiggedLookup,
                     maxNonImpostorAvatars = crowdBudget.maxNonImpostorAvatars,
                     maxActiveWorldAnimesh = crowdBudget.maxActiveWorldAnimesh,
                     exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
                     maxMorphedRemoteAvatars = crowdBudget.maxMorphedRemoteAvatars,
                     avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
                     gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
+                    animeshCullRadiusLookup = refreshAnimeshCullRadii(),
                 )
             }
             val keep = HashSet<Long>()
@@ -1708,6 +1713,8 @@ internal class WorldRendererSceneSyncDelegate(
                     materialVersion = currentMaterialVersion,
                     baseColorResolver = ::resolveBaseColorNoFetch,
                     faceCountLookup = attachmentFaceCountLookup,
+                    pbrFaceVisibleResolver = ::isPbrFaceVisibleNoFetch,
+                    isRiggedLookup = attachmentIsRiggedLookup,
                 )
                 for (avId in hiddenChangedAvatars) {
                     val avDrawn = drawn[avId] ?: continue
@@ -3248,6 +3255,17 @@ internal class WorldRendererSceneSyncDelegate(
         }
     }
 
+    fun isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean {
+        with(host) {
+            if (!pbrMaterialsEnabled) return true
+            val matOverride = session.scene.overridesFor(o.localId)?.get(faceIndex)
+            val id = o.materialIds.getOrNull(faceIndex)?.takeUnless { it == FaceAppearance.NULL_ID }
+            if (matOverride == null && id == null) return true
+            val base = id?.let { materialFetcher.peek(it) }
+            return AvatarAppearanceResolver.isPbrFaceVisible(base, matOverride)
+        }
+    }
+
     private fun computeLocalHalfExtents(faces: List<GpuFace>): Vec3 {
         with(host) {
             var minX = Float.MAX_VALUE
@@ -4145,6 +4163,29 @@ internal class WorldRendererSceneSyncDelegate(
                 d.primaryFaceIndices = splitPlan.primaryFaceIndices
                 d.blendFaceIndices = splitPlan.blendFaceIndices
                 d.localBoundingBox = localBoundingBox
+                if (isAnimesh && riggedSkin != null) {
+                    if (initialPosedBounds != null && initialPosedBounds.size >= MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE) {
+                        d.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
+                            initialPosedBounds[0],
+                            initialPosedBounds[1],
+                            initialPosedBounds[2],
+                            initialPosedBounds[3],
+                            initialPosedBounds[4],
+                            initialPosedBounds[5],
+                        )
+                    } else if (!isGpuSkinned) {
+                        val ctr = localBoundingBox.center
+                        val he = localBoundingBox.halfExtent
+                        d.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
+                            ctr[0],
+                            ctr[1],
+                            ctr[2],
+                            he[0],
+                            he[1],
+                            he[2],
+                        )
+                    }
+                }
                 val initialLitBlendAllowed = isLitBlendAllowed()
                 val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed(initialLitBlendAllowed)
                 val initialCoreLitGeneration = materials.coreLitMaterialGeneration

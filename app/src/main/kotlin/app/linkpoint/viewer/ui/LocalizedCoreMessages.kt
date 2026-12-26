@@ -1944,6 +1944,34 @@ private fun StudioPlanCompatibilityWarning.toSpec(): LocalizedPluralSpec = when 
             affectedPrimCount,
             listOf(affectedPrimCount),
         )
+
+    StudioPlanCompatibilityWarningKind.STAGED_CONTENTS ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_staged_contents,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.MISSING_MODIFY_MATERIAL_PARAMS_CAPABILITY ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_missing_pbr_cap,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.MISSING_RENDER_MATERIALS_CAPABILITY ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_missing_legacy_mat_cap,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
+
+    StudioPlanCompatibilityWarningKind.MISSING_OBJECT_MEDIA_CAPABILITY ->
+        LocalizedPluralSpec(
+            R.plurals.world_build_rez_studio_plan_compat_missing_media_cap,
+            affectedPrimCount,
+            listOf(affectedPrimCount),
+        )
 }
 
 internal fun StudioPlanCompatibilityWarning.formatLocalized(context: Context): String = toSpec().resolve(context)
