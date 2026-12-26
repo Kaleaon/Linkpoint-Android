@@ -187,31 +187,38 @@ def run_git(
     )
 
 
-def _git_auth_config_args(remote: str, token: str | None, cwd: Path | None = None) -> list[str]:
-    """Return ephemeral ``-c http.<host>.extraheader=...`` args for HTTPS GitHub remotes.
+def _git_auth_environment(remote: str, token: str | None, cwd: Path | None = None) -> dict[str, str] | None:
+    """Pass scoped HTTPS authentication through child environment, never argv or disk.
 
-    Resets any inherited ``extraheader`` entries (such as credentials persisted by
-    ``actions/checkout``) before setting the explicit token header to avoid sending
-    duplicate ``Authorization`` headers.
+    Preserve existing configuration while overriding inherited authentication for
+    an explicit token. No extraheader is added for non-HTTPS or missing remotes.
     """
     if not token:
-        return []
+        return None
     proc = run_git(["remote", "get-url", remote], cwd=cwd)
     if proc.returncode != 0:
-        return []
+        return None
     remote_url = proc.stdout.strip()
     if not remote_url.startswith("https://"):
-        return []
+        return None
     parsed = urllib.parse.urlsplit(remote_url)
     if not parsed.netloc:
-        return []
+        return None
     basic = base64.b64encode(f"x-access-token:{token}".encode("utf-8")).decode("ascii")
-    return [
-        "-c",
-        f"http.https://{parsed.netloc}/.extraheader=",
-        "-c",
-        f"http.https://{parsed.netloc}/.extraheader=AUTHORIZATION: basic {basic}",
-    ]
+    env = dict(os.environ)
+    count = int(env.get("GIT_CONFIG_COUNT", "0"))
+    for key, value in (
+        (f"http.https://{parsed.netloc}/.extraheader", ""),
+        (f"http.https://{parsed.netloc}/.extraheader", f"AUTHORIZATION: basic {basic}"),
+    ):
+        env[f"GIT_CONFIG_KEY_{count}"] = key
+        env[f"GIT_CONFIG_VALUE_{count}"] = value
+        count += 1
+    env["GIT_CONFIG_COUNT"] = str(count)
+    # Git's trace diagnostics can expose headers; do not inherit trace settings.
+    for name in ("GIT_TRACE", "GIT_TRACE_CURL", "GIT_CURL_VERBOSE", "GIT_TRACE_PACKET", "GIT_TRACE2", "GIT_TRACE2_EVENT", "GIT_TRACE2_PERF"):
+        env.pop(name, None)
+    return env
 
 
 def evaluate_tree_equivalence(
@@ -1311,15 +1318,16 @@ def fetch_refs_for_tree_check(
     cwd: Path | None = None,
 ) -> bool:
     """Fetch ``base_branch`` and ``pushed_sha`` (unshallowing if needed) so ``git merge-tree`` has a merge-base."""
-    auth_args = _git_auth_config_args(remote, token, cwd=cwd)
+    auth_env = _git_auth_environment(remote, token, cwd=cwd)
     shallow_proc = run_git(["rev-parse", "--is-shallow-repository"], cwd=cwd)
     if shallow_proc.returncode == 0 and shallow_proc.stdout.strip().lower() == "true":
-        unshallow = run_git([*auth_args, "fetch", "--no-tags", "--unshallow", remote], cwd=cwd)
+        unshallow = run_git(["fetch", "--no-tags", "--unshallow", remote], cwd=cwd, env=auth_env)
         if unshallow.returncode != 0:
             return False
     fetch_proc = run_git(
-        [*auth_args, "fetch", "--no-tags", remote, base_branch, pushed_sha],
+        ["fetch", "--no-tags", remote, base_branch, pushed_sha],
         cwd=cwd,
+        env=auth_env,
     )
     return fetch_proc.returncode == 0
 
@@ -1368,10 +1376,11 @@ def push_recovery_branch(
     cwd: Path | None = None,
 ) -> None:
     """Non-force push ``commit_sha`` to ``refs/heads/<target_branch>`` on ``remote``."""
-    auth_args = _git_auth_config_args(remote, token, cwd=cwd)
+    auth_env = _git_auth_environment(remote, token, cwd=cwd)
     proc = run_git(
-        [*auth_args, "push", remote, f"{commit_sha}:refs/heads/{target_branch}"],
+        ["push", remote, f"{commit_sha}:refs/heads/{target_branch}"],
         cwd=cwd,
+        env=auth_env,
     )
     if proc.returncode != 0:
         detail = proc.stderr.strip() or proc.stdout.strip()
@@ -1421,10 +1430,11 @@ def create_archive_ref(
 ) -> str:
     """Push a lightweight archive ref/tag pointing to ``sha`` on ``remote`` before deleting ``branch``."""
     archive_ref = normalize_archive_ref(branch, archive_prefix)
-    auth_args = _git_auth_config_args(remote, token, cwd=cwd)
+    auth_env = _git_auth_environment(remote, token, cwd=cwd)
     proc = run_git(
-        [*auth_args, "push", remote, f"{sha}:{archive_ref}"],
+        ["push", remote, f"{sha}:{archive_ref}"],
         cwd=cwd,
+        env=auth_env,
     )
     if proc.returncode != 0:
         detail = proc.stderr.strip() or proc.stdout.strip()

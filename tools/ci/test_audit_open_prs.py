@@ -8058,6 +8058,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                     "GITHUB_EVENT_NAME": event_name,
                     "GITHUB_STEP_SUMMARY": str(summary_file),
                     "GH_TOKEN": "gh-default-token",
+                    "APP_CONFIGURED": "true" if app_token else "false",
                     "APP_BRANCH_UPDATE_TOKEN": app_token,
                     "SECRET_BRANCH_UPDATE_TOKEN": "",
                     "SECRET_PR_AUTOMATION_TOKEN": "",
@@ -8169,7 +8170,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             def verify_repository_access(self) -> dict[str, Any]:
                 recorded_requests.append(("GET", f"{self.api_base}/repos/{self.owner}/{self.name}", self.token))
                 if self.token == "bad-token":
-                    raise RuntimeError("GitHub API GET ... failed (401): Bad credentials")
+                    raise RuntimeError("GitHub API GET ... failed (401): synthetic-response-body")
                 return {"full_name": self.repo, "permissions": {"push": True}}
 
         # 1. Valid non-GITHUB_TOKEN succeeds with a single read-only GET.
@@ -8245,7 +8246,8 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         ):
             rc = audit.main(["--repo", "Kaleaon/Linkpoint-Android", "--verify-refresh-token"])
         self.assertEqual(rc, 1)
-        self.assertIn("401", err.getvalue())
+        self.assertIn("unable to verify exact repository and explicit write permission", err.getvalue())
+        self.assertNotIn("synthetic-response-body", err.getvalue())
         self.assertNotIn("bad-token", err.getvalue())
 
         # 5. Real GitHubClient.verify_repository_access rejects permissions.push == False.
@@ -8378,18 +8380,95 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         app_step = app_token_steps[0]
         app_uses = str(app_step["uses"]).split("#", 1)[0].strip()
         self.assertRegex(app_uses, r"^actions/create-github-app-token@[0-9a-f]{40}$")
-        self.assertTrue(app_step.get("continue-on-error"))
+        self.assertFalse(app_step.get("continue-on-error", False))
         self.assertEqual(app_step["with"]["owner"], "${{ github.repository_owner }}")
         self.assertEqual(app_step["with"]["repositories"], "${{ github.event.repository.name }}")
         self.assertEqual(app_step["with"]["permission-contents"], "write")
         self.assertEqual(app_step["with"]["permission-pull-requests"], "write")
 
+        job = wf["jobs"]["prune-branches"]
+        self.assertIn("github.ref == format('refs/heads/{0}', github.event.repository.default_branch)", job["if"])
+        checkout = steps[0]
+        self.assertEqual(checkout["with"]["ref"], "${{ github.event.repository.default_branch }}")
+        self.assertFalse(checkout["with"]["persist-credentials"])
         prune_step = steps[-1]
-        self.assertEqual(
-            prune_step["env"]["PR_CREATE_TOKEN"],
-            "${{ steps.app-token.outputs.token || secrets.PR_AUTOMATION_TOKEN }}",
-        )
-        self.assertNotIn("github.token", str(prune_step["env"]["PR_CREATE_TOKEN"]))
+        self.assertEqual(prune_step["env"]["APP_CONFIGURED"], "${{ steps.app-creds.outputs.configured }}")
+        self.assertEqual(prune_step["env"]["APP_PR_CREATE_TOKEN"], "${{ steps.app-token.outputs.token }}")
+        self.assertEqual(prune_step["env"]["SECRET_PR_AUTOMATION_TOKEN"], "${{ secrets.PR_AUTOMATION_TOKEN }}")
+        self.assertNotIn("PR_CREATE_TOKEN", prune_step["env"])
+        self.assertIn("--verify-refresh-token", prune_step["run"])
+
+
+class RefreshCredentialVerificationTest(unittest.TestCase):
+    def test_configured_app_cannot_silently_fallback_in_either_workflow(self) -> None:
+        for workflow, begin, finish, selected, app_var in (
+            ("branch-hygiene.yml", 'PR_CREATE_TOKEN=""', "unset APP_PR_CREATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "PR_CREATE_TOKEN", "APP_PR_CREATE_TOKEN"),
+            ("pr-audit.yml", 'BRANCH_UPDATE_TOKEN=""', "unset APP_BRANCH_UPDATE_TOKEN SECRET_BRANCH_UPDATE_TOKEN SECRET_PR_AUTOMATION_TOKEN", "BRANCH_UPDATE_TOKEN", "APP_BRANCH_UPDATE_TOKEN"),
+        ):
+            source = (REPO_ROOT / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
+            self.assertNotIn("continue-on-error: true", source)
+            self.assertIn("Incomplete GitHub App configuration", source)
+            start = source.index("          " + begin)
+            end = source.index("          " + finish, start) + len("          " + finish)
+            selection = "\n".join(line[10:] for line in source[start:end].splitlines())
+            script = "set -euo pipefail\n" + selection + f'\nprintf "%s" "${{{selected}}}"\n'
+            for configured, app_token, expected, status in (
+                ("true", "", "", 1),
+                ("true", "dummy-app", "dummy-app", 0),
+                ("false", "", "dummy-pat", 0),
+            ):
+                with self.subTest(workflow=workflow, configured=configured, status=status):
+                    proc = subprocess.run(
+                        ["bash", "-c", script],
+                        env={
+                            "PATH": audit.os.environ.get("PATH", "/usr/bin:/bin"),
+                            "APP_CONFIGURED": configured,
+                            app_var: app_token,
+                            "SECRET_PR_AUTOMATION_TOKEN": "dummy-pat",
+                            "SECRET_BRANCH_UPDATE_TOKEN": "",
+                        },
+                        capture_output=True, text=True, check=False,
+                    )
+                    self.assertEqual(proc.returncode, status, proc.stderr)
+                    if status == 0:
+                        self.assertEqual(proc.stdout, expected)
+                    else:
+                        self.assertNotIn("dummy-pat", proc.stdout + proc.stderr)
+
+    def test_exact_repository_positive_write_permission_is_required(self) -> None:
+        client = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="dummy-token")
+        valid = {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": True}}
+        with mock.patch.object(client, "_request_json", return_value=valid) as request:
+            client.verify_repository_access()
+            request.assert_called_once_with("GET", "https://api.github.com/repos/Kaleaon/Linkpoint-Android")
+        for payload in (
+            {"full_name": "Other/Linkpoint-Android", "permissions": {"push": True}},
+            {"full_name": "Kaleaon/Other", "permissions": {"push": True}},
+            {"full_name": "Kaleaon/Linkpoint-Android"},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": False}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": None}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": "true"}},
+            {"full_name": "Kaleaon/Linkpoint-Android", "permissions": {"push": 1}},
+        ):
+            with self.subTest(payload=payload), mock.patch.object(client, "_request_json", return_value=payload):
+                with self.assertRaises(RuntimeError):
+                    client.verify_repository_access()
+
+    def test_preflight_never_uses_job_credential_or_logs_api_response(self) -> None:
+        args = ["--repo", "Kaleaon/Linkpoint-Android", "--verify-refresh-token"]
+        for env in ({"GH_TOKEN": "dummy-job"}, {"GH_TOKEN": "dummy-job", "BRANCH_UPDATE_TOKEN": "dummy-job"}):
+            with mock.patch.dict(audit.os.environ, env, clear=True), mock.patch.object(audit, "GitHubClient") as client:
+                self.assertEqual(audit.main(args), 1)
+                client.assert_not_called()
+        with (
+            mock.patch.dict(audit.os.environ, {"GH_TOKEN": "dummy-job", "BRANCH_UPDATE_TOKEN": "dummy-distinct"}, clear=True),
+            mock.patch.object(audit.GitHubClient, "verify_repository_access", side_effect=RuntimeError("dummy-response-body")),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            self.assertEqual(audit.main(args), 1)
+            self.assertNotIn("dummy-response-body", err.getvalue())
+            self.assertNotIn("dummy-distinct", err.getvalue())
 
 
 if __name__ == "__main__":
