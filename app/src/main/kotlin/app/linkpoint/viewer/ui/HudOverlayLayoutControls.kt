@@ -2209,8 +2209,25 @@ internal fun BoxScope.Hud2dClusterSlotBox(
             }
 
             val dragModifier = Modifier.pointerInput(clusterId, density) {
-                var lastCandidate: Hud2dClusterPosition? = null
-                var lastPreview: WorldHudSlotLayout.Hud2dDragPreviewResult? = null
+                data class PreviewInputs(
+                    val candidate: Hud2dClusterPosition,
+                    val context: WorldHudSlotLayout.Hud2dDragPreviewContext?,
+                    val widthDp: Float,
+                    val heightDp: Float,
+                    val safeArea: HudRect,
+                    val protectedTopEndBounds: HudRect?,
+                )
+
+                fun previewInputs(candidate: Hud2dClusterPosition): PreviewInputs = PreviewInputs(
+                    candidate = candidate,
+                    context = latestDragPreviewContext,
+                    widthDp = latestWidthDp,
+                    heightDp = latestHeightDp,
+                    safeArea = latestSafeArea,
+                    protectedTopEndBounds = latestProtectedTopEndBounds,
+                )
+
+                var lastInputs: PreviewInputs? = null
                 detectDragGestures(
                     onDragStart = {
                         isDragging = true
@@ -2225,8 +2242,7 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             snapToGrid = true,
                         )
                         val preview = resolveCandidatePreview(candidate)
-                        lastCandidate = candidate
-                        lastPreview = preview
+                        lastInputs = previewInputs(candidate)
                         latestOnDragGuide(
                             Hud2dActiveDragGuide(
                                 clusterId = clusterId,
@@ -2251,10 +2267,10 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             safeArea = latestSafeArea,
                             snapToGrid = true,
                         )
-                        if (candidate != lastCandidate || lastPreview == null) {
+                        val inputs = previewInputs(candidate)
+                        if (inputs != lastInputs) {
                             val preview = resolveCandidatePreview(candidate)
-                            lastCandidate = candidate
-                            lastPreview = preview
+                            lastInputs = inputs
                             latestOnDragGuide(
                                 Hud2dActiveDragGuide(
                                     clusterId = clusterId,
@@ -2277,20 +2293,15 @@ internal fun BoxScope.Hud2dClusterSlotBox(
                             safeArea = latestSafeArea,
                             snapToGrid = true,
                         )
-                        val preview = if (candidate == lastCandidate && lastPreview != null) {
-                            lastPreview!!
-                        } else {
-                            resolveCandidatePreview(candidate)
-                        }
-                        lastCandidate = null
-                        lastPreview = null
+                        // Obstacles and measured geometry can change even within the same grid cell.
+                        val preview = resolveCandidatePreview(candidate)
+                        lastInputs = null
                         isDragging = false
                         latestOnDragGuide(null)
                         latestOnCommit(clusterId, preview.placement.snappedPosition)
                     },
                     onDragCancel = {
-                        lastCandidate = null
-                        lastPreview = null
+                        lastInputs = null
                         isDragging = false
                         latestOnDragGuide(null)
                     },

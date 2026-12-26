@@ -3848,7 +3848,7 @@ object WorldHudSlotLayout {
 
             // If all single-axis shifts around blocking rects were obstructed (e.g. shorter landscape viewports),
             // deterministically select the nearest open safe-area grid slot clearing protectedTopEndBounds and placedRects.
-            if (placedRects.any { rect.overlaps(it) }) {
+            if ((protectedTopEndBounds != null && rect.overlaps(protectedTopEndBounds)) || placedRects.any { rect.overlaps(it) }) {
                 val bestFallback = findNearestOpenGridRect(
                     targetLeft = rect.left,
                     targetTop = rect.top,
@@ -3917,6 +3917,7 @@ object WorldHudSlotLayout {
         )
 
         fun isBlocked(candidate: HudRect): Boolean {
+            if (context.protectedTopEndBounds?.overlaps(candidate) == true) return true
             for (i in context.fixedObstacles.indices) {
                 if (context.fixedObstacles[i].overlaps(candidate)) return true
             }
