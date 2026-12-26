@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Point
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
@@ -123,6 +124,7 @@ internal object BenchmarkConfig {
     const val EXTRA_BENCHMARK_AVATAR_NAME = "benchmark_avatar_name"
     const val EXTRA_BENCHMARK_AVATAR_PASSWORD = "benchmark_avatar_password"
     const val EXTRA_BENCHMARK_TELEPORT_REGION = "benchmark_teleport_region"
+    const val EXTRA_BENCHMARK_TELEPORT_REGION_ENCODED = "benchmark_teleport_region_encoded"
 
     private const val ARG_ITERATIONS = "linkpoint.benchmark.iterations"
     private const val ARG_AVATAR_NAME = "linkpoint.benchmark.avatarName"
@@ -675,8 +677,11 @@ internal object BenchmarkConfig {
             }
             device.waitForIdle()
         }
-        // No field content, credential length, or hierarchy is attached to failures.
-        throw AssertionError("Could not set and verify benchmark input $resourceTag after 3 attempts")
+        // captureDiagnosticSummary reports only fixed foreground/category/resource-ID presence.
+        throw AssertionError(
+            "Could not set and verify benchmark input $resourceTag after 3 attempts " +
+                "(${captureDiagnosticSummary(device)})",
+        )
     }
 
     /**
@@ -776,6 +781,7 @@ internal object BenchmarkConfig {
 
         ensureLocalGridSelected(device)
         setTextSafely(device, TAG_LOGIN_NAME_INPUT, resolveAvatarName())
+        dismissImeIfOpen(device)
         setTextSafely(device, TAG_LOGIN_PASSWORD_INPUT, resolveAvatarPassword())
         dismissImeIfOpen(device)
         dismissUpdateDialogIfPresent(device)
@@ -809,6 +815,13 @@ internal object BenchmarkConfig {
         else -> "unavailable"
     }
 
+    internal fun buildBenchmarkTeleportCommand(regionName: String): String {
+        val encodedRegion = Uri.encode(regionName)
+        return "am start -n $TARGET_PACKAGE/$TARGET_ACTIVITY " +
+            "-f 0x20000000 " +
+            "--es $EXTRA_BENCHMARK_TELEPORT_REGION_ENCODED $encodedRegion"
+    }
+
     /**
      * Delivers a single-top benchmark teleport intent to `MainActivity` so
      * `teleport-churn` workloads exercise cross-region asset/cache turnover,
@@ -821,13 +834,8 @@ internal object BenchmarkConfig {
         transitionFailureDetails: (() -> String)? = null,
         waitForTransition: (() -> Boolean)? = null,
     ) {
-        val escapedRegion = regionName.replace("\"", "\\\"")
         val output = try {
-            device.executeShellCommand(
-                "am start -n $TARGET_PACKAGE/$TARGET_ACTIVITY " +
-                    "-f 0x20000000 " +
-                    "--es $EXTRA_BENCHMARK_TELEPORT_REGION \"$escapedRegion\"",
-            ).trim()
+            device.executeShellCommand(buildBenchmarkTeleportCommand(regionName)).trim()
         } catch (t: Throwable) {
             throw AssertionError(
                 "Failed to dispatch benchmark teleport intent to region '$regionName' " +

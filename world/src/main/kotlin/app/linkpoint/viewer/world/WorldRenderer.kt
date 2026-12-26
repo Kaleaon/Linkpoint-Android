@@ -1488,6 +1488,20 @@ class WorldRenderer(
             projectedLabels.showComplexityXRay = value
         }
 
+    override var showObjectBudgetXRay: Boolean
+        get() = projectedLabels.showObjectBudgetXRay
+        set(value) {
+            projectedLabels.showObjectBudgetXRay = value
+        }
+
+    override var objectBudgetBadges: Map<Long, app.linkpoint.viewer.world.shared.ObjectBudgetBadgeData>
+        get() = projectedLabels.objectBudgetBadges
+        set(value) {
+            projectedLabels.objectBudgetBadges = value
+        }
+
+    override fun residentBytesForTexture(id: UUID): Long? = gpuTextures.residentBytesForTexture(id)
+
     override var showLookAtCrosshairs: Boolean
         get() = projectedLabels.showLookAtCrosshairs
         set(value) {
@@ -1580,6 +1594,38 @@ class WorldRenderer(
 
     /** Callback invoked on the main thread with front-to-back diagnostic ray hits when [diagnosticPickMode] is true. */
     @Volatile override var onDiagnosticPick: ((List<DiagnosticPickHit>) -> Unit)? = null
+
+    internal val physicsOverlayRenderer = FilamentPhysicsOverlayRenderer(session, meshes)
+    internal var lastAppliedWireframeMode: Boolean = false
+
+    /** Binds either lazy LINES wireframe geometry or standard TRIANGLES geometry to a Filament RenderableManager.Builder. */
+    internal fun bindFaceGeometry(
+        builder: RenderableManager.Builder,
+        primIdx: Int,
+        face: GpuFace,
+        wireframe: Boolean,
+    ) {
+        if (wireframe) {
+            val wib = face.ensureWireframeIndexBuffer(engine)
+            if (wib != null && face.wireframeIndexCount > 0) {
+                builder.geometry(primIdx, RenderableManager.PrimitiveType.LINES, face.vb, wib, 0, face.wireframeIndexCount)
+                return
+            }
+        }
+        builder.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, face.vb, face.ib, face.indexOffset, face.indexCount)
+    }
+
+    /** Releases lazily-allocated wireframe IndexBuffers across all active drawn objects and caches. */
+    internal fun evictWireframeIndexBuffers() {
+        val activeFaces: MutableSet<GpuFace> = java.util.Collections.newSetFromMap(java.util.IdentityHashMap())
+        for (d in drawn.values) {
+            activeFaces.addAll(d.faces)
+        }
+        staticInstancePool.collectActiveFaces(activeFaces)
+        for (face in activeFaces) {
+            face.destroyWireframeIndexBuffer(engine)
+        }
+    }
 
     override fun updateRenderDebugFilter(transform: (RenderDebugFilter) -> RenderDebugFilter) {
         renderDebugFilter = transform(renderDebugFilter)
@@ -3444,10 +3490,11 @@ class WorldRenderer(
                 .build(engine)
             val entity = EntityManager.get().create()
             tm.create(entity)
+            val wireframe = renderDebugFilter.showWireframe
             val b = RenderableManager.Builder(splitPlan.primaryFaceIndices.size)
             for ((primIdx, faceIdx) in splitPlan.primaryFaceIndices.withIndex()) {
                 val f = faces[faceIdx]
-                b.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
+                bindFaceGeometry(b, primIdx, f, wireframe)
                 b.material(primIdx, boundMaterialInstances[faceIdx])
             }
             b.instances(count, instanceBuffer)
@@ -3473,7 +3520,7 @@ class WorldRenderer(
                 val bb = RenderableManager.Builder(splitPlan.blendFaceIndices.size)
                 for ((primIdx, faceIdx) in splitPlan.blendFaceIndices.withIndex()) {
                     val f = faces[faceIdx]
-                    bb.geometry(primIdx, RenderableManager.PrimitiveType.TRIANGLES, f.vb, f.ib, f.indexOffset, f.indexCount)
+                    bindFaceGeometry(bb, primIdx, f, wireframe)
                     bb.material(primIdx, boundMaterialInstances[faceIdx])
                 }
                 bb.instances(count, bBuf)
@@ -3913,6 +3960,7 @@ class WorldRenderer(
                     beaconEntity = 0
                 }
                 destroyCategoryBeaconResources()
+                physicsOverlayRenderer.destroy(engine, scene)
                 beaconFace?.destroy(engine)
                 beaconFace = null
                 if (beaconUsesCustomFilamat) {

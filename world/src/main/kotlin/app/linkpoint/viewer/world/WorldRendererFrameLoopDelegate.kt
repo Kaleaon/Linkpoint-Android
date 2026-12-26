@@ -485,12 +485,13 @@ internal class WorldRendererFrameLoopDelegate(
                     drainedGpuDurationsScratch = drainedGpuDurationsScratch,
                     swapPhaseNanos = frameSwapPhaseNs,
                 )
-                val externalPacingGpuNanos = resolveFilamentPacingGpuDurationNanos(
-                    useNativeCompletionCallback = useNativeCompletionCallback,
-                    drainedGpuCount = externalDrainedGpuCount,
-                    freshGpuDurationNanos = externalFreshGpuNanos,
-                    latestNativeGpuDurationNanos = { gpuCompletionTracker.latestGpuExecutionNanos(externalSubmitEndNs) },
-                )
+                val externalPacingGpuNanos = if (externalDrainedGpuCount > 0) {
+                    externalFreshGpuNanos
+                } else if (useNativeCompletionCallback) {
+                    gpuCompletionTracker.latestGpuExecutionNanos(externalSubmitEndNs)
+                } else {
+                    externalFreshGpuNanos
+                }
                 if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
@@ -516,6 +517,7 @@ internal class WorldRendererFrameLoopDelegate(
                     swapWaitNanos = frameSwapPhaseNs,
                     telemetryGpuExecutionNanos = externalFreshGpuNanos,
                     freshGpuExecutionNanos = externalFreshGpuNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
@@ -543,6 +545,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,
@@ -2406,6 +2409,7 @@ internal class WorldRendererFrameLoopDelegate(
                     swapWaitNanos = frameSwapPhaseNs,
                     telemetryGpuExecutionNanos = freshTelemetryGpuDurationNanos,
                     freshGpuExecutionNanos = freshTelemetryGpuDurationNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
                     gpuTimingMode = GpuTimingMode.SWAP_COMPLETION_WALL_TIME,
                 )
                 recordRenderedFrameTelemetry(
@@ -2436,6 +2440,7 @@ internal class WorldRendererFrameLoopDelegate(
                     capturingCubemap = capturingCubemap,
                     targetFps = decision.targetFps,
                     workNanos = skippedWorkNanos,
+                    isSoftwareGlRenderer = !postProcessingSupported,
                 )
                 recordSkippedFrameTelemetry(
                     targetFps = decision.targetFps,

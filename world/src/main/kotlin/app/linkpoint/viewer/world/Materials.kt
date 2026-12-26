@@ -1925,6 +1925,109 @@ internal object TextureBindingIndexLogic {
 }
 
 /**
+ * Pure-Kotlin pool scoping helpers for [Materials] environment broadcasts.
+ *
+ * Environment uniform broadcasts (`relight`, `refog`, `reaerialFog`, `reprojectInternal`,
+ * `reamblit`, `rebindIblDiffuseSh`) only iterate active caches and live static-batch instances,
+ * skipping retired eviction pools that await frame-gated reclamation. Texture-safety and teardown
+ * sweeps continue to visit both active and retired pools so no live GPU draw ever references a
+ * destroyed texture handle.
+ */
+internal object MaterialBroadcastScopeLogic {
+    inline fun <K, MI> forEachRelightTarget(
+        activeUnlitEntries: Iterable<Map.Entry<K, MI>>,
+        isHud: (K) -> Boolean,
+        staticBatchUnlit: Iterable<MI>,
+        unlitTerrain: MI?,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        for ((key, mi) in activeUnlitEntries) {
+            if (!isHud(key)) {
+                action(mi)
+            }
+        }
+        for (mi in staticBatchUnlit) {
+            if (isAlive(mi)) {
+                action(mi)
+            }
+        }
+        if (unlitTerrain != null && isAlive(unlitTerrain)) {
+            action(unlitTerrain)
+        }
+    }
+
+    inline fun <K, MI> forEachRefogUnlitTarget(
+        activeUnlitEntries: Iterable<Map.Entry<K, MI>>,
+        isWorldBlend: (K) -> Boolean,
+        staticBatchUnlitBlend: Iterable<MI>,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        for ((key, mi) in activeUnlitEntries) {
+            if (isWorldBlend(key)) {
+                action(mi)
+            }
+        }
+        for (mi in staticBatchUnlitBlend) {
+            if (isAlive(mi)) {
+                action(mi)
+            }
+        }
+    }
+
+    inline fun <MI> forEachActiveLitPrimTarget(
+        lit: Iterable<MI>,
+        litMasked: Iterable<MI>,
+        litBlend: Iterable<MI>,
+        litRefract: Iterable<MI>,
+        avatarSkinSss: Iterable<MI>,
+        avatarSkinSssMask: Iterable<MI>,
+        staticBatchLit: Iterable<MI>,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        for (mi in lit) action(mi)
+        for (mi in litMasked) action(mi)
+        for (mi in litBlend) action(mi)
+        for (mi in litRefract) action(mi)
+        for (mi in avatarSkinSss) action(mi)
+        for (mi in avatarSkinSssMask) action(mi)
+        for (mi in staticBatchLit) {
+            if (isAlive(mi)) action(mi)
+        }
+    }
+
+    inline fun <MI> forEachActiveLitAndMaskedTarget(
+        lit: Iterable<MI>,
+        litMasked: Iterable<MI>,
+        litBlend: Iterable<MI>,
+        litRefract: Iterable<MI>,
+        avatarSkinSss: Iterable<MI>,
+        avatarSkinSssMask: Iterable<MI>,
+        staticBatchLit: Iterable<MI>,
+        terrain: MI?,
+        isAlive: (MI) -> Boolean,
+        action: (MI) -> Unit,
+    ) {
+        forEachActiveLitPrimTarget(
+            lit = lit,
+            litMasked = litMasked,
+            litBlend = litBlend,
+            litRefract = litRefract,
+            avatarSkinSss = avatarSkinSss,
+            avatarSkinSssMask = avatarSkinSssMask,
+            staticBatchLit = staticBatchLit,
+            isAlive = isAlive,
+            action = action,
+        )
+        if (terrain != null && isAlive(terrain)) {
+            action(terrain)
+        }
+    }
+}
+
+/**
  * Pure-Kotlin lifecycle coordinator for duplicated static-batch [MaterialInstance] clones.
  *
  * Ensures every static batch clone is duplicated, enabled for per-instance tinting, indexed in
@@ -2363,9 +2466,13 @@ internal class MaterialVariantWarmupCoordinator {
             val vsmBit = if (vsmEnabled && allowShadows) Material.UserVariantFilterBit.VSM else 0
             val baseMask = when (name) {
                 "prim_lit",
+                "prim_lit_instanced",
                 "prim_lit_mask",
+                "prim_lit_mask_instanced",
                 "prim_lit_blend",
+                "prim_lit_blend_instanced",
                 "prim_lit_blend_2pass",
+                "prim_lit_blend_2pass_instanced",
                 "prim_lit_ext",
                 "prim_lit_ext_mask",
                 "prim_lit_ext_blend",
@@ -2378,7 +2485,9 @@ internal class MaterialVariantWarmupCoordinator {
                 -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
 
                 "prim_lit_low",
+                "prim_lit_low_instanced",
                 "prim_lit_mask_low",
+                "prim_lit_mask_low_instanced",
                 -> SKINNED_SCENE_VARIANT_MASK or vsmBit
 
                 "terrain",
@@ -2390,9 +2499,13 @@ internal class MaterialVariantWarmupCoordinator {
                 -> SCENE_VARIANT_MASK or vsmBit
 
                 "prim",
+                "prim_instanced",
                 "prim_mask",
+                "prim_mask_instanced",
                 "prim_blend",
+                "prim_blend_instanced",
                 "prim_blend_2pass",
+                "prim_blend_2pass_instanced",
                 "avatar_silhouette",
                 // Unlit mesh paths may cast shadows even though they do not receive lighting.
                 // VSM includes the moments-depth permutation needed by Filament's shadow pass.
@@ -3285,6 +3398,38 @@ class Materials(
     private val mirrorParamCapsCache = IdentityHashMap<Material, MirrorBindingLogic.MirrorParamCaps>()
     private val mirrorBindingState = PlanarMirrorBindingState<Texture>()
     private val retiredMaterials: MutableSet<Material> = Collections.newSetFromMap(IdentityHashMap())
+    private val instancedTintMaterials = HashMap<String, Material>()
+    private val failedInstancedTintMaterials = HashSet<String>()
+
+    /**
+     * Lazily loads a dedicated `*_instanced.filamat` bundle via [MobileMaterialCompiler.loadOrCompile]
+     * when a multi-tint static hardware instancing batch needs `uUseInstanceColors` /
+     * `uInstanceColors[64]`. Returns `null` if [Materials] is destroyed or the bundle is unavailable.
+     */
+    private fun ensureInstancedTintMaterial(assetName: String): Material? {
+        if (destroyed) return null
+        instancedTintMaterials[assetName]?.let { return it }
+        if (assetName in failedInstancedTintMaterials) return null
+        val loaded = MobileMaterialCompiler.loadOrCompile(
+            engine = engine,
+            context = context,
+            name = assetName,
+            targetApi = targetApi,
+        )
+        if (loaded != null) {
+            instancedTintMaterials[assetName] = loaded
+        } else {
+            val _ = failedInstancedTintMaterials.add(assetName)
+        }
+        return loaded
+    }
+
+    private fun retireInstancedTintMaterial(assetName: String) {
+        instancedTintMaterials.remove(assetName)?.let { mat ->
+            val _ = retiredMaterials.add(mat)
+        }
+        val _ = failedInstancedTintMaterials.remove(assetName)
+    }
 
     /** True when a valid planar mirror reflection texture, matrix, and active mirror ID are currently bound. */
     val hasBoundPlanarMirror: Boolean get() = mirrorBindingState.hasBoundMirror
@@ -3497,6 +3642,20 @@ class Materials(
                 val _ = retiredMaterials.add(outgoing)
             },
             onSwapped = { nextUsesLowTier, nextGeneration, nextPrimLit, nextPrimLitMask, nextTerrain ->
+                if (nextUsesLowTier != usesLowTierLitMaterials) {
+                    val outgoingPrimLitInstanced = if (usesLowTierLitMaterials) {
+                        MATERIAL_PRIM_LIT_LOW_INSTANCED
+                    } else {
+                        MATERIAL_PRIM_LIT_INSTANCED
+                    }
+                    val outgoingPrimLitMaskInstanced = if (usesLowTierLitMaterials) {
+                        MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED
+                    } else {
+                        MATERIAL_PRIM_LIT_MASK_INSTANCED
+                    }
+                    retireInstancedTintMaterial(outgoingPrimLitInstanced)
+                    retireInstancedTintMaterial(outgoingPrimLitMaskInstanced)
+                }
                 primLit = nextPrimLit
                 primLitMask = nextPrimLitMask
                 terrain = nextTerrain
@@ -3530,14 +3689,17 @@ class Materials(
         if (RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS in disabledNames) {
             primBlend2Pass?.let { retiredMaterials.add(it) }
             primBlend2Pass = null
+            retireInstancedTintMaterial(MATERIAL_PRIM_BLEND_2PASS_INSTANCED)
         }
         if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND in disabledNames) {
             primLitBlend?.let { retiredMaterials.add(it) }
             primLitBlend = null
+            retireInstancedTintMaterial(MATERIAL_PRIM_LIT_BLEND_INSTANCED)
         }
         if (RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS in disabledNames) {
             primLitBlend2Pass?.let { retiredMaterials.add(it) }
             primLitBlend2Pass = null
+            retireInstancedTintMaterial(MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED)
         }
         if (RenderTierPolicy.MATERIAL_PRIM_LIT_EXT in disabledNames) {
             val _ = litInstances.evictWhere { it.useExtendedPbr }
@@ -3736,6 +3898,8 @@ class Materials(
                     avatarSkinSssInstances.size +
                     avatarSkinSssMaskInstances.size +
                     mirrorInstances.size +
+                    staticBatchLitInstances.size +
+                    staticBatchUnlitInstances.size +
                     retiredInstances.size +
                     staticBatchLitInstances.size +
                     staticBatchUnlitInstances.size +
@@ -3749,6 +3913,8 @@ class Materials(
             allKnownInstances.addAll(avatarSkinSssInstances.values)
             allKnownInstances.addAll(avatarSkinSssMaskInstances.values)
             allKnownInstances.addAll(mirrorInstances.values)
+            allKnownInstances.addAll(staticBatchLitInstances)
+            allKnownInstances.addAll(staticBatchUnlitInstances)
             allKnownInstances.addAll(retiredInstances)
             allKnownInstances.addAll(staticBatchLitInstances)
             allKnownInstances.addAll(staticBatchUnlitInstances)
@@ -4151,15 +4317,32 @@ class Materials(
     }
 
     private inline fun forEachActiveLitPrimInstance(action: (MaterialInstance) -> Unit) {
-        for (mi in litInstances.values) action(mi)
-        for (mi in litMaskedInstances.values) action(mi)
-        for (mi in litBlendInstances.values) action(mi)
-        for (mi in litRefractInstances.values) action(mi)
-        for (mi in avatarSkinSssInstances.values) action(mi)
-        for (mi in avatarSkinSssMaskInstances.values) action(mi)
-        for (mi in staticBatchLitInstances) {
-            if (safeMaterialNativeObject(mi) != 0L) action(mi)
-        }
+        MaterialBroadcastScopeLogic.forEachActiveLitPrimTarget(
+            lit = litInstances.values,
+            litMasked = litMaskedInstances.values,
+            litBlend = litBlendInstances.values,
+            litRefract = litRefractInstances.values,
+            avatarSkinSss = avatarSkinSssInstances.values,
+            avatarSkinSssMask = avatarSkinSssMaskInstances.values,
+            staticBatchLit = staticBatchLitInstances,
+            isAlive = { safeMaterialNativeObject(it) != 0L },
+            action = action,
+        )
+    }
+
+    private inline fun forEachActiveLitAndMaskedInstance(action: (MaterialInstance) -> Unit) {
+        MaterialBroadcastScopeLogic.forEachActiveLitAndMaskedTarget(
+            lit = litInstances.values,
+            litMasked = litMaskedInstances.values,
+            litBlend = litBlendInstances.values,
+            litRefract = litRefractInstances.values,
+            avatarSkinSss = avatarSkinSssInstances.values,
+            avatarSkinSssMask = avatarSkinSssMaskInstances.values,
+            staticBatchLit = staticBatchLitInstances,
+            terrain = terrainInstance,
+            isAlive = { safeMaterialNativeObject(it) != 0L },
+            action = action,
+        )
     }
 
     private inline fun forEachRetiredLitPrimInstance(action: (MaterialInstance) -> Unit) {
@@ -4244,6 +4427,26 @@ class Materials(
         val ke = emissiveKhr ?: TextureTransform()
         val twoPassMaterial = primBlend2Pass
         val useTwoPass = blend && !masked && !hud && doubleSided && allowTwoPassBlend && twoPassMaterial != null
+        val standardMaterial = when {
+            masked -> primMask
+            useTwoPass -> twoPassMaterial
+            blend -> primBlend
+            else -> prim
+        }
+        val instancedBaseName = when {
+            masked -> "prim_mask"
+            useTwoPass -> RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS
+            blend -> "prim_blend"
+            else -> "prim"
+        }
+        val instancedMaterial = if (stripTint && !hud) {
+            resolveInstancedTintMaterialName(instancedBaseName, activeDeviceTier)?.let { ensureInstancedTintMaterial(it) }
+        } else {
+            null
+        }
+        val useInstancedTint = instancedMaterial != null
+        val effectiveStripTint = stripTint && useInstancedTint
+        val baseMaterial = instancedMaterial ?: standardMaterial
         val key = UnlitMaterialKey.of(
             app = app,
             textureNative = safeTextureNativeObject(validTex),
@@ -4261,15 +4464,10 @@ class Materials(
             emissiveTextureNative = safeTextureNativeObject(validEmissive),
             khrEmissive = ke,
             emissiveTextureRequiresShaderSrgbDecode = emissiveNeedsSrgbDecode,
-            stripTint = stripTint,
+            stripTint = effectiveStripTint,
+            instancedTint = useInstancedTint,
         )
         return instances.getOrPut(key) {
-            val baseMaterial = when {
-                masked -> primMask
-                useTwoPass -> twoPassMaterial
-                blend -> primBlend
-                else -> prim
-            }
             baseMaterial.createInstance().also { mi ->
                 mi.setParameter("uColor", key.colorR, key.colorG, key.colorB, key.colorA)
                 mi.setParameter(
@@ -4403,6 +4601,7 @@ class Materials(
         material = primLit,
         extendedMaterial = primLitExt,
         extendedProbeMaterial = primLitExtProbe,
+        instancedTintBaseName = MATERIAL_PRIM_LIT,
         cache = litInstances,
         cacheKind = CacheKind.LIT,
         app = app,
@@ -4496,6 +4695,7 @@ class Materials(
         material = primLitMask,
         extendedMaterial = primLitExtMask,
         extendedProbeMaterial = primLitExtProbeMask,
+        instancedTintBaseName = MATERIAL_PRIM_LIT_MASK,
         cache = litMaskedInstances,
         cacheKind = CacheKind.LIT_MASKED,
         app = app,
@@ -4625,6 +4825,11 @@ class Materials(
             material = baseMaterial,
             extendedMaterial = primLitExtBlend,
             extendedProbeMaterial = primLitExtProbeBlend,
+            instancedTintBaseName = if (useTwoPass) {
+                RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS
+            } else {
+                RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND
+            },
             cache = litBlendInstances,
             cacheKind = CacheKind.LIT_BLEND,
             app = app,
@@ -4949,6 +5154,7 @@ class Materials(
         material: Material,
         extendedMaterial: Material? = null,
         extendedProbeMaterial: Material? = null,
+        instancedTintBaseName: String? = null,
         cache: BoundedMaterialCache<LitMaterialKey, MaterialInstance>,
         cacheKind: CacheKind,
         app: FaceAppearance,
@@ -5013,9 +5219,17 @@ class Materials(
             )
         val useExtendedPbrProbe = wantsExtendedPbr && validAnisotropy == null && extendedProbeMaterial != null
         val useExtendedPbr = useExtendedPbrProbe || (wantsExtendedPbr && extendedMaterial != null)
+        val instancedTintMaterial = if (stripTint && !useExtendedPbr && instancedTintBaseName != null) {
+            resolveInstancedTintMaterialName(instancedTintBaseName, activeDeviceTier)?.let { ensureInstancedTintMaterial(it) }
+        } else {
+            null
+        }
+        val useInstancedTint = instancedTintMaterial != null
+        val effectiveStripTint = stripTint && useInstancedTint
         val activeMaterial = when {
             useExtendedPbrProbe -> checkNotNull(extendedProbeMaterial)
             useExtendedPbr -> checkNotNull(extendedMaterial)
+            useInstancedTint -> checkNotNull(instancedTintMaterial)
             else -> material
         }
         val effectiveLocalProbeId = if (useExtendedPbr && !useExtendedPbrProbe) 0L else localProbeId
@@ -5093,7 +5307,8 @@ class Materials(
                 sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
                 anisotropyNative = anisotropyNative,
                 khrAnisotropy = kan,
-                stripTint = stripTint && !useExtendedPbr,
+                stripTint = effectiveStripTint,
+                instancedTint = useInstancedTint,
                 localProbeId = effectiveLocalProbeId,
             )
 
@@ -5135,7 +5350,8 @@ class Materials(
                 sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
                 anisotropyNative = anisotropyNative,
                 khrAnisotropy = kan,
-                stripTint = stripTint && !useExtendedPbr,
+                stripTint = effectiveStripTint,
+                instancedTint = useInstancedTint,
                 localProbeId = effectiveLocalProbeId,
             )
 
@@ -5177,7 +5393,8 @@ class Materials(
                 sheenTextureRequiresShaderSrgbDecode = sheenNeedsSrgbDecode,
                 anisotropyNative = anisotropyNative,
                 khrAnisotropy = kan,
-                stripTint = stripTint && !useExtendedPbr,
+                stripTint = effectiveStripTint,
+                instancedTint = useInstancedTint,
                 localProbeId = effectiveLocalProbeId,
             )
 
@@ -5312,7 +5529,7 @@ class Materials(
                     ktr = ktr,
                     kth = kth,
                     transmissionThicknessChannelMask = effectiveTransmissionThicknessMask,
-                    stripTint = stripTint && !useExtendedPbr,
+                    stripTint = effectiveStripTint,
                 )
                 mi.setParameter("uGlow", app.glow)
                 if (cacheKind == CacheKind.LIT_MASKED || cacheKind == CacheKind.AVATAR_SKIN_SSS_MASK) {
@@ -5605,13 +5822,12 @@ class Materials(
         mi.setParameter("uAmbientColor", l.ambient[0], l.ambient[1], l.ambient[2])
     }
 
-    /** Re-apply the lighting to every cached world face instance (when the environment changes). */
+    /** Re-apply the lighting to active world face instances and static batches (when the environment changes). */
     fun relight(l: Lighting) {
         lastLighting = l
         for ((key, mi) in instances.entries) {
             if (!key.hud) applyLight(mi, l)
         }
-        for (mi in retiredUnlitInstances) applyLight(mi, l)
         for (mi in staticBatchUnlitInstances) {
             if (safeMaterialNativeObject(mi) != 0L) applyLight(mi, l)
         }
@@ -5695,18 +5911,15 @@ class Materials(
         UnlitAndParticleFogBindingLogic.broadcastWaterFogToUnlitAndParticles(
             activeUnlitEntries = emptyList<Map.Entry<UnlitMaterialKey, MaterialInstance>>(),
             isHud = { it.hud },
-            retiredUnlitInstances = retiredUnlitInstances,
+            retiredUnlitInstances = emptyList(),
             staticBatchUnlitInstances = staticBatchUnlitInstances,
             unlitTerrainInstance = unlitTerrainInstance,
             particleInstances = particleInstances,
             isAlive = { safeMaterialNativeObject(it) != 0L },
             applyWaterFog = { applyFogParams(it, l) },
         )
-        forEachLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
+        forEachActiveLitAndMaskedInstance { mi -> applyFogParams(mi, l) }
         for (mi in mirrorInstances.values) {
-            if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
-        }
-        for (mi in retiredMirrorInstances) {
             if (safeMaterialNativeObject(mi) != 0L) applyFogParams(mi, l)
         }
     }
@@ -5716,9 +5929,9 @@ class Materials(
     }
 
     /**
-     * Broadcast Z-up above-water aerial perspective uniforms to all active and retired world
-     * unlit prim, particle, water-prim wall, lit prim, terrain, and mirror material instances
-     * whenever any parameter changes beyond epsilon. HUD instances are skipped.
+     * Broadcast Z-up above-water aerial perspective uniforms to active world unlit prim,
+     * particle, water-prim wall, static-batch, lit prim, terrain, and mirror material instances
+     * whenever any parameter changes beyond epsilon. HUD instances and retired pools are skipped.
      */
     fun reaerialFog(plan: FilamentAerialFogPlan, activeLightDir: FloatArray) {
         if (!aerialFogStateCache.updateIfChanged(plan, activeLightDir)) {
@@ -5727,7 +5940,7 @@ class Materials(
         UnlitAndParticleFogBindingLogic.broadcastAerialFogToUnlitAndParticles(
             activeUnlitEntries = instances.entries,
             isHud = { it.hud },
-            retiredUnlitInstances = retiredUnlitInstances,
+            retiredUnlitInstances = emptyList(),
             staticBatchUnlitInstances = staticBatchUnlitInstances,
             unlitTerrainInstance = unlitTerrainInstance,
             particleInstances = particleInstances,
@@ -5735,11 +5948,8 @@ class Materials(
             isAlive = { safeMaterialNativeObject(it) != 0L },
             applyAerialFog = ::applyAerialFogParams,
         )
-        forEachLitAndMaskedInstance { mi -> applyAerialFogParams(mi) }
+        forEachActiveLitAndMaskedInstance { mi -> applyAerialFogParams(mi) }
         for (mi in mirrorInstances.values) {
-            if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
-        }
-        for (mi in retiredMirrorInstances) {
             if (safeMaterialNativeObject(mi) != 0L) applyAerialFogParams(mi)
         }
     }
@@ -5991,7 +6201,7 @@ class Materials(
                 val boundProjector1 = projectorState.lastAppliedProjector1
                 val boundTexture1 = projectorState.currentProjectorTexture1
                 val boundSrgb1 = projectorState.currentProjectorRequiresShaderSrgbDecode1
-                forEachLitAndMaskedInstance { mi ->
+                forEachActiveLitAndMaskedInstance { mi ->
                     applyProjectorToInstance(
                         mi = mi,
                         projector = boundProjector0,
@@ -6022,7 +6232,7 @@ class Materials(
                 if (disableShadowInline) {
                     projectorShadowScope.clear()
                 }
-                forEachLitAndMaskedInstance { mi ->
+                forEachActiveLitAndMaskedInstance { mi ->
                     applyProjectorToInstance(
                         mi = mi,
                         projector = boundProjector0,
@@ -6036,6 +6246,18 @@ class Materials(
                         requiresShaderSrgbDecode = boundSrgb0,
                         requiresShaderSrgbDecode1 = boundSrgb1,
                     )
+                }
+                if (disableShadowInline) {
+                    forEachRetiredLitPrimInstance { mi ->
+                        if (safeMaterialNativeObject(mi) != 0L) {
+                            applyProjectorShadowToInstance(
+                                mi = mi,
+                                shadowTexture = null,
+                                lightSpaceMatrix = null,
+                                delta = ProjectorShadowBindingLogic.ShadowUpdateDelta.DISABLE,
+                            )
+                        }
+                    }
                 }
                 if (boundShadow != null && shadowDelta.hasChanges) {
                     val _ = projectorShadowScope.onActiveShadowUpdated(
@@ -6786,7 +7008,7 @@ class Materials(
         lastAmblitDir[1] = lightDir[1]
         lastAmblitDir[2] = lightDir[2]
         lastAmblitWeight = weight
-        forEachLitAndMaskedInstance { mi ->
+        forEachActiveLitAndMaskedInstance { mi ->
             mi.setParameter("uAmblitGrey", grey)
             mi.setParameter("uAmblitLightDir", lightDir[0], lightDir[1], lightDir[2])
             mi.setParameter("uAmblitWeight", weight)
@@ -6808,23 +7030,18 @@ class Materials(
 
     /**
      * Broadcasts 2-band diffuse spherical harmonics irradiance (`uIblDiffuseSh0..3`, pre-multiplied
-     * by `IndirectLight.intensity * PI`) across all cached and retired lit prim and planar mirror
+     * by `IndirectLight.intensity * PI`) across active lit prim, static-batch, and planar mirror
      * [MaterialInstance]s. Newly created lit prim and mirror instances inherit the cached state
      * automatically.
      */
     fun rebindIblDiffuseSh(sh12: FloatArray) {
         if (!iblDiffuseShState.updateIfChanged(sh12)) return
-        forEachLitPrimInstance { mi ->
+        forEachActiveLitPrimInstance { mi ->
             if (safeMaterialNativeObject(mi) != 0L) {
                 applyIblDiffuseShToInstance(mi)
             }
         }
         for (mi in mirrorInstances.values) {
-            if (safeMaterialNativeObject(mi) != 0L) {
-                applyIblDiffuseShToInstance(mi)
-            }
-        }
-        for (mi in retiredMirrorInstances) {
             if (safeMaterialNativeObject(mi) != 0L) {
                 applyIblDiffuseShToInstance(mi)
             }
@@ -6958,12 +7175,15 @@ class Materials(
         primLitRefract?.let { optionalAndRetired.add(it) }
         avatarSkinSss?.let { optionalAndRetired.add(it) }
         avatarSkinSssMask?.let { optionalAndRetired.add(it) }
+        optionalAndRetired.addAll(instancedTintMaterials.values)
         optionalAndRetired.addAll(retiredMaterials)
         for (mat in optionalAndRetired) {
             if (safeMaterialObjectNativeHandle(mat) != 0L) {
                 engine.destroyMaterial(mat)
             }
         }
+        instancedTintMaterials.clear()
+        failedInstancedTintMaterials.clear()
         retiredMaterials.clear()
         primBlend2Pass = null
         primLitBlend = null
@@ -6994,6 +7214,53 @@ class Materials(
         const val MATERIAL_PRIM_LIT_MASK_LOW: String = "prim_lit_mask_low"
         const val MATERIAL_TERRAIN: String = "terrain"
         const val MATERIAL_TERRAIN_LOW: String = "terrain_low"
+        const val MATERIAL_PRIM_INSTANCED: String = "prim_instanced"
+        const val MATERIAL_PRIM_MASK_INSTANCED: String = "prim_mask_instanced"
+        const val MATERIAL_PRIM_BLEND_INSTANCED: String = "prim_blend_instanced"
+        const val MATERIAL_PRIM_BLEND_2PASS_INSTANCED: String = "prim_blend_2pass_instanced"
+        const val MATERIAL_PRIM_LIT_INSTANCED: String = "prim_lit_instanced"
+        const val MATERIAL_PRIM_LIT_LOW_INSTANCED: String = "prim_lit_low_instanced"
+        const val MATERIAL_PRIM_LIT_MASK_INSTANCED: String = "prim_lit_mask_instanced"
+        const val MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED: String = "prim_lit_mask_low_instanced"
+        const val MATERIAL_PRIM_LIT_BLEND_INSTANCED: String = "prim_lit_blend_instanced"
+        const val MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED: String = "prim_lit_blend_2pass_instanced"
+
+        /**
+         * Resolve the dedicated lazy-loaded `*_instanced` asset name for a canonical core prim
+         * material name and [deviceTier], or `null` when [baseName] does not have an instanced-tint
+         * variant (e.g., extended PBR, refractive, mirror, or avatar subsurface shaders).
+         */
+        fun resolveInstancedTintMaterialName(baseName: String, deviceTier: DeviceTier): String? = when (baseName) {
+            "prim" -> MATERIAL_PRIM_INSTANCED
+
+            "prim_mask" -> MATERIAL_PRIM_MASK_INSTANCED
+
+            "prim_blend" -> MATERIAL_PRIM_BLEND_INSTANCED
+
+            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> MATERIAL_PRIM_BLEND_2PASS_INSTANCED
+
+            MATERIAL_PRIM_LIT -> if (usesLowTierLitMaterials(deviceTier)) {
+                MATERIAL_PRIM_LIT_LOW_INSTANCED
+            } else {
+                MATERIAL_PRIM_LIT_INSTANCED
+            }
+
+            MATERIAL_PRIM_LIT_LOW -> MATERIAL_PRIM_LIT_LOW_INSTANCED
+
+            MATERIAL_PRIM_LIT_MASK -> if (usesLowTierLitMaterials(deviceTier)) {
+                MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED
+            } else {
+                MATERIAL_PRIM_LIT_MASK_INSTANCED
+            }
+
+            MATERIAL_PRIM_LIT_MASK_LOW -> MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> MATERIAL_PRIM_LIT_BLEND_INSTANCED
+
+            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED
+
+            else -> null
+        }
 
         /** Returns whether [deviceTier] should load the stripped low-tier lit material bundles. */
         fun usesLowTierLitMaterials(deviceTier: DeviceTier): Boolean = deviceTier == DeviceTier.CONSTRAINED

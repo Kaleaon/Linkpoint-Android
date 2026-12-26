@@ -1235,7 +1235,7 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         host.worldInput.worldActive = true
         host.worldInput.viewportFocused = true
         host.worldInput.overlayOpen = false
-        host.worldInput.textInputFocused = false
+        assertFalse(host.worldInput.textInputFocused)
 
         try {
             composeRule.setContent {
@@ -1317,7 +1317,6 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         } finally {
             host.worldInput.clearHeld()
             host.worldInput.overlayOpen = false
-            host.worldInput.textInputFocused = false
         }
     }
 
@@ -1364,7 +1363,7 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         host.worldInput.worldActive = true
         host.worldInput.viewportFocused = true
         host.worldInput.overlayOpen = false
-        host.worldInput.textInputFocused = false
+        assertFalse(host.worldInput.textInputFocused)
 
         try {
             composeRule.setContent {
@@ -1431,7 +1430,6 @@ class HudLoupeAndMacrosComposeRobolectricTest {
         } finally {
             host.worldInput.clearHeld()
             host.worldInput.overlayOpen = false
-            host.worldInput.textInputFocused = false
         }
     }
 

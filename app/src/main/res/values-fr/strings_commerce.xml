@@ -686,6 +686,9 @@
     <string name="upload_bulk_edit_done">Terminé</string>
     <string name="upload_bulk_edit_name_label">Nom de la ressource</string>
     <string name="upload_bulk_empty_queue">Aucune ressource dans la file de téléversement</string>
+    <string name="upload_bulk_error_fee_increased">Les frais de téléversement ont changé après l\'expiration du devis. Demandez un nouveau devis pour confirmer les nouveaux frais.</string>
+    <string name="upload_bulk_error_insufficient_balance">Solde L$ insuffisant pour les frais de téléversement mis à jour.</string>
+    <string name="upload_bulk_error_quote_missing">Le devis de téléversement est manquant. Demandez un devis avant de téléverser.</string>
     <string name="upload_bulk_error_spool_missing">Les données en cache pour le téléversement sont introuvables. Rajoutez le fichier.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="one">%1$d élément · Solde %2$s</item>
