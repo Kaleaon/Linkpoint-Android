@@ -215,11 +215,22 @@ internal fun computeSegmentedBarWidthsPx(
     }
     val baseEqual = contentAvailablePx / count
     val equalRemainder = contentAvailablePx % count
-    val equalWidths = List(count) { index ->
-        baseEqual + if (index < equalRemainder) 1 else 0
-    }
-    if (intrinsicWidthsPx.indices.all { index -> intrinsicWidthsPx[index] <= equalWidths[index] }) {
-        return equalWidths
+    val maxEqual = baseEqual + if (equalRemainder > 0) 1 else 0
+    val requiredRemainder = intrinsicWidthsPx.count { it > baseEqual }
+    if (requiredRemainder <= equalRemainder && intrinsicWidthsPx.all { it <= maxEqual }) {
+        // Reserve the remainder pixels for labels that cannot fit in baseEqual first.
+        // Spend any discretionary remainder on leading slots to retain stable ordering.
+        var discretionaryRemainder = equalRemainder - requiredRemainder
+        return intrinsicWidthsPx.map { intrinsic ->
+            if (intrinsic > baseEqual) {
+                baseEqual + 1
+            } else if (discretionaryRemainder > 0) {
+                discretionaryRemainder--
+                baseEqual + 1
+            } else {
+                baseEqual
+            }
+        }
     }
     val extraPx = contentAvailablePx - totalIntrinsicPx
     val extraPerItem = extraPx / count
