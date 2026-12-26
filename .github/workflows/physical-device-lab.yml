@@ -156,6 +156,7 @@ jobs:
           :app:assembleDebugAndroidTest
           -Plinkpoint.debugAbis=arm64-v8a
           "-Plinkpoint.ccachePath=$(command -v ccache)"
+          -Plinkpoint.enableSpotless=false
           --dependency-verification=strict
           --build-cache
           --no-daemon
@@ -264,6 +265,7 @@ jobs:
           :macrobenchmark:assembleBenchmark
           -Plinkpoint.benchmarkAbis=arm64-v8a
           "-Plinkpoint.ccachePath=$(command -v ccache)"
+          -Plinkpoint.enableSpotless=false
           --dependency-verification=strict
           --build-cache
           --no-daemon
