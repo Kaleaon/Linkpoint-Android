@@ -3132,7 +3132,44 @@ internal fun ShellVerticalRailItemContent(
     } else {
         Arrangement.Center
     },
+    useRowWhenCompressed: Boolean = false,
 ) {
+    if (isCompressed && useRowWhenCompressed) {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            leadingChrome?.invoke()
+            ShellBadgedTabIcon(
+                destination = destination,
+                badgeCount = badgeCount,
+                tint = iconTint,
+                modifier = iconModifier,
+                iconSize = iconSize,
+                active = active,
+                activeTabContainerColor = activeTabContainerColor,
+            )
+            Spacer(
+                Modifier.width(
+                    LocalLinkpointDensity.current.microSpacing.coerceAtMost(4.dp), // guardrail-allow-literal-padding: compressed row icon-to-label gap capped at 4dp so the label keeps its width budget
+                ),
+            )
+            Text(
+                text = labelText,
+                style = labelStyle,
+                fontWeight = labelFontWeight,
+                color = labelColor,
+                textAlign = TextAlign.Start,
+                softWrap = labelSoftWrap,
+                maxLines = 1,
+                overflow = labelOverflow,
+                modifier = labelModifier.weight(1f),
+            )
+            trailingChrome?.invoke()
+        }
+        return
+    }
     ShellVerticalRailItemColumn(
         isCompressed = isCompressed,
         modifier = modifier,

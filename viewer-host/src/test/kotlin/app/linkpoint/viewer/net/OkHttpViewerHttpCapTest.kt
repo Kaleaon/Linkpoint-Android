@@ -205,6 +205,7 @@ class OkHttpViewerHttpCapTest {
 
             withTimeout(3_000L) { queuedGate.await() }
             withTimeout(3_000L) { serverReceived.await() }
+            assertTrue("POST must still be pending until the response is released", !postDeferred.isCompleted)
             assertEquals(1, queuedCount.get())
 
             releaseResponse.countDown()

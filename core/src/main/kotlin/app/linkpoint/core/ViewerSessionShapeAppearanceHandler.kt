@@ -2858,42 +2858,7 @@ internal class ViewerSessionShapeAppearanceHandler(
      * - When `AgentPreferences` is absent (e.g. legacy OpenSimulator regions), falls back to
      *   sending `AgentSetAppearance` with the trailing `AppearanceHover` block.
      */
-    fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) {
-        with(session) {
-            val clamped = clampAvatarHoverZ(zMeters)
-            synchronized(hoverOverrideLock) {
-                localHoverHeightOverride = clamped
-                localHoverHeightOverrideSetAtMs = hoverClockMs()
-            }
-            val myId = selfId ?: return
-            scene.setAvatarHoverHeight(myId, clamped)
-            if (!syncToGrid || _state.value != ConnectionState.CONNECTED) return
-            val capUrl = _capabilities.value["AgentPreferences"]?.takeIf { it.isNotBlank() }
-            if (capUrl == null) {
-                hoverPreferencesJob?.cancel()
-                hoverPreferencesJob = null
-                sendAgentSetAppearance()
-                return
-            }
-            val payload = Llsd.toXml(mapOf("hover_height" to clamped.toDouble())).toByteArray()
-            hoverPreferencesJob?.cancel()
-            hoverPreferencesJob = scope.launch(Dispatchers.IO) {
-                try {
-                    http.post(
-                        url = capUrl,
-                        body = payload,
-                        contentType = "application/llsd+xml",
-                        headers = mapOf("Accept" to "application/llsd+xml"),
-                        timeoutMs = 15_000,
-                    )
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    // Best-effort AgentPreferences sync; local scene hover offset remains active.
-                }
-            }
-        }
-    }
+    fun setLocalHoverHeight(zMeters: Float, syncToGrid: Boolean = true) = session.hoverHeightSync.setLocalHoverHeight(zMeters, syncToGrid)
 
     /**
      * Best-effort sync of the active viewer language and script-visibility flag to the simulator
@@ -2936,7 +2901,9 @@ internal class ViewerSessionShapeAppearanceHandler(
                             if (_state.value != ConnectionState.CONNECTED ||
                                 capsGeneration.get() != next.generation ||
                                 _capabilities.value["UpdateAgentLanguage"] != next.capUrl
-                            ) continue
+                            ) {
+                                continue
+                            }
                             try {
                                 val _ = http.post(
                                     url = next.capUrl,
@@ -4837,62 +4804,10 @@ internal class ViewerSessionShapeAppearanceHandler(
         originalPointId: Int,
         originalPointName: String,
         copiedItem: InventoryItem,
-    ): HypergridSuitcaseRemediationItemResult = with(session) {
-        val oldItemId = finding.resolvedItem.id
-        val attachResult = attachInventoryItemResultInternal(
-            item = copiedItem,
-            attachmentPt = originalPointId,
-            add = true,
-        )
-        if (!attachResult.isSuccess) {
-            return@with HypergridSuitcaseRemediationItemResult(
-                sourceItemId = oldItemId,
-                displayName = finding.displayName,
-                copiedItemId = copiedItem.id,
-                succeeded = false,
-                skippedByRlva = attachResult is OutfitActionResult.BlockedByRlva,
-                errorMessage = (attachResult as? OutfitActionResult.Failed)?.reason
-                    ?: (attachResult as? OutfitActionResult.BlockedByRlva)?.reason
-                    ?: "Could not attach \"${copiedItem.name}\".",
-            )
-        }
-        val detachResult = detachInventoryItemInternal(
-            itemId = oldItemId,
-            attachmentPointName = originalPointName,
-            syncCof = false,
-        )
-        if (!detachResult.isSuccess) {
-            return@with HypergridSuitcaseRemediationItemResult(
-                sourceItemId = oldItemId,
-                displayName = finding.displayName,
-                copiedItemId = copiedItem.id,
-                succeeded = false,
-                skippedByRlva = detachResult is OutfitActionResult.BlockedByRlva,
-                errorMessage = (detachResult as? OutfitActionResult.Failed)?.reason
-                    ?: (detachResult as? OutfitActionResult.BlockedByRlva)?.reason
-                    ?: "Could not detach \"${finding.displayName}\".",
-            )
-        }
-        val cofSynced = appearanceBakeCoordinator.runCofMutationAndSync(triggerSync = true) {
-            cofCoordinator.syncAddItems(
-                itemsToLink = listOf(copiedItem),
-                replacedItemIds = setOf(oldItemId, finding.cofEntry.id),
-            )
-        }
-        if (!cofSynced) {
-            return@with HypergridSuitcaseRemediationItemResult(
-                sourceItemId = oldItemId,
-                displayName = finding.displayName,
-                copiedItemId = copiedItem.id,
-                succeeded = false,
-                errorMessage = "Failed to update Current Outfit Folder links for \"${copiedItem.name}\".",
-            )
-        }
-        HypergridSuitcaseRemediationItemResult(
-            sourceItemId = oldItemId,
-            displayName = finding.displayName,
-            copiedItemId = copiedItem.id,
-            succeeded = true,
-        )
-    }
+    ): HypergridSuitcaseRemediationItemResult = session.remediateCopiedAttachmentInPlace(
+        finding = finding,
+        originalPointId = originalPointId,
+        originalPointName = originalPointName,
+        copiedItem = copiedItem,
+    )
 }

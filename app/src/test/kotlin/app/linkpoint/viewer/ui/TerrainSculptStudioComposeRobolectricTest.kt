@@ -2,9 +2,12 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -14,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -31,6 +35,7 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -46,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SliderThumbStyle
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -53,12 +59,18 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 class TerrainSculptStudioComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @After
+    fun resetFontScale() {
+        RuntimeEnvironment.setFontScale(1.0f)
+    }
 
     @Test
     fun dockedPanelExposesAllSixActionsAndMeets48dpTouchTargets() {
@@ -628,5 +640,111 @@ class TerrainSculptStudioComposeRobolectricTest {
     ) {
         val hasRing = modifiers.any { it.modifier.javaClass.simpleName == "LinkpointFocusRingElement" }
         assertTrue("Control '$tag' must attach Modifier.linkpointFocusRingIndicator", hasRing)
+    }
+
+    private fun assertTerrainSculptPhoneInvariants(
+        configName: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        fontScales: List<Float>,
+    ) {
+        var activeFontScale by mutableFloatStateOf(fontScales.first())
+        RuntimeEnvironment.setFontScale(activeFontScale)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density,
+                    fontScale = activeFontScale,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState()),
+                    ) {
+                        TerrainSculptTopStatusPill(
+                            elevationMeters = 24.5f,
+                            lockedHeightMeters = null,
+                            stylusPressure = 0.75f,
+                            strengthFraction = 0.5f,
+                            canTerraform = true,
+                            regionBlocksTerraform = false,
+                            isConnected = true,
+                            undoFeedback = null,
+                            onUndo = {},
+                            onClose = {},
+                        )
+                        TerrainSculptDockedPanel(
+                            action = TerraformAction.RAISE,
+                            brushSize = 1,
+                            radiusMeters = 4f,
+                            strengthFraction = 0.25f,
+                            cameraMode = false,
+                            sampleMode = false,
+                            lockedHeightMeters = null,
+                            canTerraform = true,
+                            regionBlocksTerraform = false,
+                            onSelectAction = {},
+                            onSelectBrushSize = {},
+                            onRadiusChange = {},
+                            onStrengthChange = {},
+                            onCameraModeChange = {},
+                            onToggleSampleMode = {},
+                            onClearLockedHeight = {},
+                            onHaptic = {},
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+            }
+        }
+
+        for (scale in fontScales) {
+            composeRule.runOnUiThread {
+                activeFontScale = scale
+            }
+            composeRule.waitForIdle()
+
+            val violations = LayoutInvariantChecker.collectSurfaceViolations(
+                composeRule = composeRule,
+                surfaceId = "terrain_sculpt_studio",
+                surfaceDisplayName = "Terrain Sculpt Studio",
+                configName = "${configName}_font_${scale}x",
+                viewportWidthDp = viewportWidthDp,
+                viewportHeightDp = viewportHeightDp,
+                fontScale = scale,
+            )
+            assertTrue(
+                "Unexpected layout invariant violations on Terrain Sculpt Studio " +
+                    "(${viewportWidthDp.toInt()}x${viewportHeightDp.toInt()}dp, ${scale}x): " +
+                    violations.joinToString("\n") { it.formatMessage() },
+                violations.isEmpty(),
+            )
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun phone320dpTerrainSculptControlsPassLayoutInvariants() {
+        assertTerrainSculptPhoneInvariants(
+            configName = "terrain_sculpt_phone_320dp",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            fontScales = listOf(1.0f),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun phone360dpScaledFontTerrainSculptControlsPassLayoutInvariants() {
+        assertTerrainSculptPhoneInvariants(
+            configName = "terrain_sculpt_phone_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            fontScales = listOf(1.0f, 1.5f, 2.0f),
+        )
     }
 }
