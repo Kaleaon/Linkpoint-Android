@@ -36,8 +36,10 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderProgramId
 import app.linkpoint.viewer.world.gles.GlesSkyIblManager
 import app.linkpoint.viewer.world.gles.GlesSkyIblShaderSnippets
+import app.linkpoint.viewer.world.gles.buildGlesLocalProbeUniforms
 import app.linkpoint.viewer.world.gles.filterDrawItemsForMainPass
 import app.linkpoint.viewer.world.gles.handleGlesPlanarMirrorDisabled
+import app.linkpoint.viewer.world.gles.isGlesLocalProbeReadyToBind
 import app.linkpoint.viewer.world.gles.isGlesTerrainChunkVisible
 import app.linkpoint.viewer.world.gles.resolveGlesClearColor
 import app.linkpoint.viewer.world.gles.resolveGlesOffscreenReflectionCaptureColorSpace
@@ -3128,5 +3130,67 @@ class GlesLocalProbeAndPlanarMirrorTest {
             assertArrayEquals(refSkyViewProj, skyViewProj, 0f)
             assertArrayEquals(refCamPos, camPos, 0f)
         }
+    }
+
+    @Test
+    fun localProbeProjectionSnippetIncludesSphereEllipsoidBranchAndDegeneracyGuards() {
+        val snippet = GlesSkyIblShaderSnippets.localProbeBoxProjectionSnippet("")
+        assertTrue("Snippet must branch on uLocalProbeParams.z > 0.5", snippet.contains("uLocalProbeParams.z > 0.5"))
+        assertTrue("Snippet must compute ellipsoid falloff via length()", snippet.contains("length(probeSignedNormPos)"))
+        assertTrue("Snippet must guard quadratic denominator and discriminant", snippet.contains("probeA > 1e-6 && probeDisc >= 0.0"))
+        assertTrue("Snippet must guard hit offset normalization with reflDir fallback", snippet.contains("probeHitLenSq > 1e-8"))
+        assertTrue("Snippet must fall back to reflDir on degenerate hit", snippet.contains(": reflDir;"))
+
+        for (id in listOf(GlesShaderProgramId.PRIM_LIT, GlesShaderProgramId.RIGGED_MESH)) {
+            val es3 = GlesShaderCatalog.shaderPair(id, useEs3 = true)
+            assertTrue(
+                "ES 3.0 $id fragment shader must include sphere/ellipsoid probe projection branch",
+                es3.fragmentSource.contains("uLocalProbeParams.z > 0.5"),
+            )
+        }
+    }
+
+    @Test
+    fun glesLocalProbeBindingAcceptsSphereAndBoxNonMirrorProbesAndRejectsMirrors() {
+        val sphereProbe = ReflectionProbeParams(ambiance = 0.25f, clipDistance = 0.2f, isBox = false, isMirror = false)
+        val boxProbe = ReflectionProbeParams(ambiance = 0.25f, clipDistance = 0.2f, isBox = true, isMirror = false)
+        val mirrorProbe = ReflectionProbeParams(ambiance = 0f, clipDistance = 0.1f, isBox = true, isMirror = true)
+        val sphereMirrorProbe = ReflectionProbeParams(ambiance = 0f, clipDistance = 0.1f, isBox = false, isMirror = true)
+
+        assertTrue(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = sphereProbe, hasProbeTransform = true))
+        assertTrue(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = boxProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = mirrorProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = sphereMirrorProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 0, probeParams = sphereProbe, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = null, hasProbeTransform = true))
+        assertFalse(isGlesLocalProbeReadyToBind(readyProbeTex = 42, probeParams = sphereProbe, hasProbeTransform = false))
+
+        val center = Vec3(128f, 128f, 25f)
+        val scale = Vec3(12f, 8f, 6f)
+        val sphereUniforms = buildGlesLocalProbeUniforms(
+            probeParams = sphereProbe,
+            center = center,
+            rotation = Quat.IDENTITY,
+            scale = scale,
+            cubemapLevels = 7,
+            reflectionProbeAmbiance = 1.0,
+            weight = 0.8f,
+        )
+        assertTrue("Sphere probe must set isSphere = true", sphereUniforms.isSphere)
+        assertEquals(Vec3(6f, 4f, 3f), sphereUniforms.halfExtents)
+        assertEquals(6f, sphereUniforms.maxMipLevel, 1e-5f)
+        assertEquals(0.8f, sphereUniforms.weight, 1e-5f)
+
+        val boxUniforms = buildGlesLocalProbeUniforms(
+            probeParams = boxProbe,
+            center = center,
+            rotation = Quat.IDENTITY,
+            scale = scale,
+            cubemapLevels = 7,
+            reflectionProbeAmbiance = 1.0,
+            weight = 0.8f,
+        )
+        assertFalse("Box probe must set isSphere = false", boxUniforms.isSphere)
+        assertEquals(Vec3(6f, 4f, 3f), boxUniforms.halfExtents)
     }
 }

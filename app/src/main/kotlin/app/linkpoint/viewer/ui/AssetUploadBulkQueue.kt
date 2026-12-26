@@ -539,8 +539,12 @@ internal object BulkUploadRunner {
         onItemUpdated: (itemId: Int, status: BulkUploadItemStatus, quote: AssetUploadQuote?, assetId: UUID?, error: String?) -> Unit = { _, _, _, _, _ -> },
         onProgress: (completed: Int, total: Int, currentName: String?, succeeded: Int, failed: Int) -> Unit = { _, _, _, _, _ -> },
         onItemUploaded: (BulkUploadItem, AssetUploadResult) -> Unit = { _, _ -> },
+        currentBalanceProvider: (() -> Int?)? = null,
         defaultFailureMessage: String = "Upload failed.",
         missingPayloadMessage: String = "Encoded payload is missing or empty.",
+        missingQuoteMessage: String = "Upload quote is missing. Request a quote before uploading.",
+        feeIncreasedMessage: String = "Upload fee changed after the quote expired. Re-quote to confirm the new fee.",
+        insufficientBalanceMessage: String = "Insufficient L\$ balance for the updated upload fee.",
         maxConcurrency: Int = 1,
     ): BulkUploadRunResult {
         val uploadable = items.filter { it.isUploadableNow }
@@ -589,7 +593,24 @@ internal object BulkUploadRunner {
                                 }
                                 return@withPermit
                             }
-                            var activeQuote = initialQuotes[item.id] ?: item.quote ?: requestFreshQuote(item)
+                            val approvedQuote = initialQuotes[item.id] ?: item.quote
+                            if (approvedQuote == null) {
+                                mutex.withLock {
+                                    failedByIndex[index] = item.id to missingQuoteMessage
+                                    failedCount++
+                                    completedCount++
+                                    onItemUpdated(
+                                        item.id,
+                                        BulkUploadItemStatus.FAILED,
+                                        null,
+                                        null,
+                                        missingQuoteMessage,
+                                    )
+                                    onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                                }
+                                return@withPermit
+                            }
+                            var activeQuote = approvedQuote
                             val result = try {
                                 confirmUpload(activeQuote, payload)
                             } catch (ce: CancellationException) {
@@ -599,7 +620,46 @@ internal object BulkUploadRunner {
                                     mutex.withLock {
                                         requotedCount++
                                     }
-                                    activeQuote = requestFreshQuote(item)
+                                    val refreshedQuote = requestFreshQuote(item)
+                                    if (refreshedQuote.uploadPrice < 0 || refreshedQuote.uploadPrice > approvedQuote.uploadPrice) {
+                                        mutex.withLock {
+                                            failedByIndex[index] = item.id to feeIncreasedMessage
+                                            failedCount++
+                                            completedCount++
+                                            onItemUpdated(
+                                                item.id,
+                                                BulkUploadItemStatus.FAILED,
+                                                approvedQuote,
+                                                null,
+                                                feeIncreasedMessage,
+                                            )
+                                            onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                                        }
+                                        return@withPermit
+                                    }
+                                    if (currentBalanceProvider != null) {
+                                        val balanceValidation = AssetUploadLogic.validateUploadFeeBalance(
+                                            quotedFeeLinden = refreshedQuote.uploadPrice,
+                                            currentBalance = currentBalanceProvider(),
+                                        )
+                                        if (balanceValidation !is PaymentValidationResult.Valid) {
+                                            mutex.withLock {
+                                                failedByIndex[index] = item.id to insufficientBalanceMessage
+                                                failedCount++
+                                                completedCount++
+                                                onItemUpdated(
+                                                    item.id,
+                                                    BulkUploadItemStatus.FAILED,
+                                                    approvedQuote,
+                                                    null,
+                                                    insufficientBalanceMessage,
+                                                )
+                                                onProgress(completedCount, total, item.assetName, succeededCount, failedCount)
+                                            }
+                                            return@withPermit
+                                        }
+                                    }
+                                    activeQuote = refreshedQuote
                                     mutex.withLock {
                                         onItemUpdated(item.id, BulkUploadItemStatus.UPLOADING, activeQuote, null, null)
                                     }
@@ -1952,7 +2012,11 @@ internal class BulkUploadController(
                                 }
                             }
                         },
+                        currentBalanceProvider = { host.session.balance.value ?: balanceLinden },
                         missingPayloadMessage = ctx.getString(R.string.upload_bulk_error_spool_missing),
+                        missingQuoteMessage = ctx.getString(R.string.upload_bulk_error_quote_missing),
+                        feeIncreasedMessage = ctx.getString(R.string.upload_bulk_error_fee_increased),
+                        insufficientBalanceMessage = ctx.getString(R.string.upload_bulk_error_insufficient_balance),
                         maxConcurrency = maxConcurrency,
                         onItemUpdated = { itemId, newStatus, updatedQuote, assetId, errMsg ->
                             queue = queue.map { entry ->

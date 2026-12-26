@@ -19,6 +19,7 @@ import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.ParcelBudgetPreset
 import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TransformAxis
 import app.linkpoint.core.scene.Vec3
@@ -546,14 +547,26 @@ class OfflineBuildStudioStateTest {
         val _ = state.updateFaceAppearance(prim.localId) { it.copy(fullbright = true) }
         assertEquals(4, state.sceneGeometryVersion)
 
+        val sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 1 or 0x40)
+        assertTrue(
+            state.commitMutation(
+                kind = OfflineSceneEditKind.PRIM_PARAMS,
+                affectedLocalIds = listOf(prim.localId),
+            ) {
+                state.scene.updateObjectLocal(prim.localId) { it.copy(sculpt = sculpt) }
+            },
+        )
+        assertEquals(5, state.sceneGeometryVersion)
+        assertEquals(4, state.sceneTransformVersion)
+
         // Undo & Redo bump geometry version so any reverted shape/texture/membership change rebuilds cleanly.
         val _ = state.undo()
-        assertEquals(5, state.sceneGeometryVersion)
-        val _ = state.redo()
         assertEquals(6, state.sceneGeometryVersion)
+        val _ = state.redo()
+        assertEquals(7, state.sceneGeometryVersion)
 
         val _ = state.deleteSelectedPrims()
-        assertEquals(7, state.sceneGeometryVersion)
+        assertEquals(8, state.sceneGeometryVersion)
     }
 
     @Test
