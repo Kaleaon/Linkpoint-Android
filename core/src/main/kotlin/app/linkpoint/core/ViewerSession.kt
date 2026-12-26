@@ -3718,12 +3718,6 @@ class ViewerSession(
         objectName: String = "",
         objectId: UUID? = null,
     ): BuyObjectResult = inventoryRlvaHandler.buyObjectAsync(localId, saleType, salePrice, objectName, objectId)
-
-    @Deprecated(
-        message = "Use buyObjectAsync so Contents subfolder creation runs asynchronously without blocking.",
-        replaceWith = ReplaceWith("buyObjectAsync(localId, saleType, salePrice, objectName, objectId)"),
-    )
-    fun buyObject(localId: Long, saleType: Int, salePrice: Int, objectName: String = "", objectId: UUID? = null): BuyObjectResult = inventoryRlvaHandler.buyObject(localId, saleType, salePrice, objectName, objectId)
     fun renameObject(localId: Long, name: String, description: String) = inventoryRlvaHandler.renameObject(localId, name, description)
     // ---- Outfits (COF), Shape Sync, Notecards, & Groups ---------------------------------------
 
@@ -4138,6 +4132,7 @@ class ViewerSession(
 
     internal val agentLanguageLock = Any()
     internal var agentLanguagePending: AgentLanguageRequest? = null
+
     @Volatile internal var agentLanguageJob: Job? = null
 
     @JvmName("selfAvatarBoundingSize")
