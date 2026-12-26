@@ -701,6 +701,9 @@ class WorkloadProfileHarnessTest(unittest.TestCase):
             self.assertEqual(len(spec["regions"]), tier["regionCount"])
             self.assertEqual(len(spec["accounts"]), tier["opensimAccountCount"])
             self.assertEqual(spec["tier"], tier)
+            self.assertEqual(tier["textureDimensions"], [256, 512])
+        self.assertEqual(live.EXECUTION_MODE_HEADLESS_JVM_PROTOCOL, "headless-jvm-protocol")
+        self.assertEqual(live.EXECUTION_MODE_ANDROID_DEVICE_FRAME_TIMING, "android-device-frame-timing")
 
         # Updating manifest counts dynamically updates resolve_profile_spec without hardcoded Python tables.
         mutated = {
