@@ -703,7 +703,7 @@ suspend fun executeInventoryFolderFetch(
     context?.let { ViewerHostBridge.formatExceptionUserFacing(it, e) } ?: fallbackError
 }
 
-internal const val SAVED_OUTFIT_PREFETCH_BATCH_SIZE = 8
+const val SAVED_OUTFIT_PREFETCH_BATCH_SIZE = 8
 
 /**
  * Selects expanded outfit folders that are not yet loaded, not already in-flight, and not
@@ -732,7 +732,7 @@ fun selectExpandedOutfitFoldersToReload(
  * Selects a bounded batch of unloaded saved outfit folders to prefetch in the background so
  * collapsed cards can show item count and summary metadata without flooding inventory sync.
  */
-internal fun selectSavedOutfitFoldersToPrefetch(
+fun selectSavedOutfitFoldersToPrefetch(
     savedOutfitIds: Collection<UUID>,
     loadedFolders: Set<UUID>,
     loadingOutfitIds: Set<UUID>,
