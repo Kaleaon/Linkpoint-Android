@@ -23,6 +23,12 @@ REUSABLE_VERIFY_YML = REPO_ROOT / ".github" / "workflows" / "reusable-verify.yml
 BENCHMARK_BASELINE_REFRESH_YML = (
     REPO_ROOT / ".github" / "workflows" / "benchmark-baseline-refresh.yml"
 )
+OPENSIM_WORKLOAD_BASELINE_REFRESH_YML = (
+    REPO_ROOT / ".github" / "workflows" / "opensim-workload-baseline-refresh.yml"
+)
+OPENSIM_LIVE_LATENCY_BASELINE_REFRESH_YML = (
+    REPO_ROOT / ".github" / "workflows" / "opensim-live-latency-baseline-refresh.yml"
+)
 PSS_SOAK_BASELINE_REFRESH_YML = (
     REPO_ROOT / ".github" / "workflows" / "pss-soak-baseline-refresh.yml"
 )
@@ -1192,6 +1198,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":world:compileDebugKotlin",
             ":viewer-data:compileDebugKotlin",
             ":media-audio:compileDebugKotlin",
+            ":viewer-host:compileDebugKotlin",
             ":app:compileDebugKotlin",
         ):
             self.assertIn(task, compile_run)
@@ -1237,6 +1244,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":world:testDebugUnitTest",
             ":viewer-data:testDebugUnitTest",
             ":media-audio:testDebugUnitTest",
+            ":viewer-host:testDebugUnitTest",
             ":app:compileDebugAndroidTestKotlin",
             ":app:checkDebugAarMetadata",
         ):
@@ -1335,6 +1343,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":world:lintDebug",
             ":viewer-data:lintDebug",
             ":media-audio:lintDebug",
+            ":viewer-host:lintDebug",
             ":app:lintDebug",
         ):
             self.assertIn(task, lint_run)
@@ -1381,6 +1390,7 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "world/build/reports/lint-results-*.*",
             "viewer-data/build/reports/lint-results-*.*",
             "media-audio/build/reports/lint-results-*.*",
+            "viewer-host/build/reports/lint-results-*.*",
         ):
             self.assertIn(expected_path, upload_steps[0]["with"]["path"])
 
@@ -3237,20 +3247,46 @@ fi
 
     def test_benchmark_baseline_refresh_validates_jvm_candidate_and_owns_opensim_refresh(self) -> None:
         refresh_wf = _load_workflow(BENCHMARK_BASELINE_REFRESH_YML)
+        opensim_refresh_wf = _load_workflow(OPENSIM_WORKLOAD_BASELINE_REFRESH_YML)
+        opensim_latency_wf = _load_workflow(OPENSIM_LIVE_LATENCY_BASELINE_REFRESH_YML)
         opensim_wf_path = REPO_ROOT / ".github" / "workflows" / "opensim-live.yml"
         opensim_wf = _load_workflow(opensim_wf_path)
 
         self.assertEqual(refresh_wf.get("permissions"), {"contents": "read"})
+        self.assertEqual(opensim_refresh_wf.get("permissions"), {"contents": "read"})
 
         refresh_triggers = refresh_wf.get("on") or refresh_wf.get("true") or refresh_wf.get(True) or {}
+        opensim_refresh_triggers = (
+            opensim_refresh_wf.get("on")
+            or opensim_refresh_wf.get("true")
+            or opensim_refresh_wf.get(True)
+            or {}
+        )
+        opensim_latency_triggers = (
+            opensim_latency_wf.get("on")
+            or opensim_latency_wf.get("true")
+            or opensim_latency_wf.get(True)
+            or {}
+        )
         opensim_triggers = opensim_wf.get("on") or opensim_wf.get("true") or opensim_wf.get(True) or {}
         refresh_crons = {item["cron"] for item in refresh_triggers.get("schedule", [])}
+        opensim_refresh_crons = {item["cron"] for item in opensim_refresh_triggers.get("schedule", [])}
+        opensim_latency_crons = {item["cron"] for item in opensim_latency_triggers.get("schedule", [])}
         opensim_crons = {item["cron"] for item in opensim_triggers.get("schedule", [])}
         self.assertTrue(refresh_crons, "benchmark-baseline-refresh.yml must define a cron schedule")
+        self.assertTrue(
+            opensim_refresh_crons,
+            "opensim-workload-baseline-refresh.yml must define a cron schedule",
+        )
         self.assertEqual(
             refresh_crons & opensim_crons,
             set(),
             f"benchmark-baseline-refresh.yml schedule {refresh_crons} collides with opensim-live.yml {opensim_crons}",
+        )
+        self.assertEqual(
+            opensim_refresh_crons & (opensim_crons | opensim_latency_crons | refresh_crons),
+            set(),
+            f"opensim-workload-baseline-refresh.yml schedule {opensim_refresh_crons} collides with existing OpenSim/JVM schedules",
         )
 
         dispatch_inputs = refresh_triggers["workflow_dispatch"]["inputs"]
@@ -3258,17 +3294,27 @@ fi
         self.assertEqual(dispatch_inputs["hard_threshold_pct"]["default"], "50")
         self.assertEqual(dispatch_inputs["p95_hard_threshold_pct"]["default"], "75")
         self.assertEqual(dispatch_inputs["min_samples"]["default"], "30")
-        self.assertEqual(dispatch_inputs["opensim_samples"]["default"], "5")
+        self.assertNotIn("opensim_samples", dispatch_inputs)
+        self.assertEqual(list(refresh_wf["jobs"].keys()), ["refresh-baseline"])
+        self.assertEqual(refresh_wf["jobs"]["refresh-baseline"]["timeout-minutes"], 75)
 
         jvm_steps = refresh_wf["jobs"]["refresh-baseline"]["steps"]
         jvm_runs = "\n".join(str(s.get("run") or "") for s in jvm_steps if isinstance(s, dict))
         self.assertIn(":world:benchmarkTest", jvm_runs)
         self.assertIn("--results-dir world/build/reports/benchmarks", jvm_runs)
+        self.assertIn("-Plinkpoint.enableSpotless=false", jvm_runs)
+        self.assertIn("--rerun", jvm_runs)
+        self.assertNotIn("--rerun-tasks", jvm_runs)
+        self.assertIn("MAX_SPREAD_RERUN_SECONDS=", jvm_runs)
         self.assertIn("--dependency-verification=strict", jvm_runs)
         self.assertIn("--write-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
         self.assertIn("--validate-baseline build/reports/benchmark_baseline_candidate.json", jvm_runs)
 
-        opensim_refresh_steps = refresh_wf["jobs"]["refresh-opensim-baseline"]["steps"]
+        opensim_dispatch_refresh_inputs = opensim_refresh_triggers["workflow_dispatch"]["inputs"]
+        self.assertEqual(opensim_dispatch_refresh_inputs["opensim_samples"]["default"], "5")
+        self.assertEqual(list(opensim_refresh_wf["jobs"].keys()), ["refresh-opensim-baseline"])
+
+        opensim_refresh_steps = opensim_refresh_wf["jobs"]["refresh-opensim-baseline"]["steps"]
         opensim_refresh_runs = "\n".join(
             str(s.get("run") or "") for s in opensim_refresh_steps if isinstance(s, dict)
         )
@@ -3276,6 +3322,10 @@ fi
         self.assertIn("--strict-budgets", opensim_refresh_runs)
         self.assertIn("--write-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
         self.assertIn("--validate-baseline build/reports/opensim_workload_baseline_candidate.json", opensim_refresh_runs)
+        self.assertIn(
+            "--check-refresh-workflow .github/workflows/opensim-workload-baseline-refresh.yml",
+            opensim_refresh_runs,
+        )
 
         # opensim-live.yml must not duplicate baseline refresh or PR opt-in workload jobs.
         opensim_dispatch_inputs = opensim_triggers.get("workflow_dispatch", {}).get("inputs", {})
