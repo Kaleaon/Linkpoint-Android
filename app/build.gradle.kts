@@ -840,7 +840,6 @@ dependencies {
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.crashlytics)
-    implementation(libs.firebase.crashlytics.ndk)
     implementation(libs.googleid)
     implementation(libs.androidx.fragment)
     implementation(libs.androidx.glance.appwidget)
@@ -865,7 +864,6 @@ dependencies {
         exclude(group = "com.google.mlkit", module = "language-id")
     }
     implementation(libs.mlkit.genai.summarization)
-    implementation(libs.mlkit.pose.detection)
     implementation(libs.play.services.mlkit.text.recognition)
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.camerax.core)

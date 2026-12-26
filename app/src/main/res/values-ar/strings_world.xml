@@ -5037,6 +5037,7 @@
     </plurals>
     <string name="world_poser_capture_mode_body">الجسم</string>
     <string name="world_poser_capture_mode_face">الوجه</string>
+    <string name="world_poser_capture_model_missing">نموذج الوضعية (pose_landmarker.task) غير متوفر. نزّله أو وفّره محليًا لتفعيل التقاط وضعية الجسم؛ يظل التحريك اليدوي للعظام متاحًا.</string>
     <string name="world_poser_capture_no_face">لم يتم اكتشاف تعبير وجه. جرب إضاءة أفضل وواجه الكاميرا مباشرة.</string>
     <string name="world_poser_capture_no_pose">لم يتم اكتشاف وضعية جسم واضحة. جرّب إضاءة أفضل أو منظوراً أوضح للشخص.</string>
     <string name="world_poser_capture_paused_low_memory">تم إيقاف التقاط الكاميرا المباشرة مؤقتًا بسبب انخفاض ذاكرة الجهاز.</string>
