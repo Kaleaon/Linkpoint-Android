@@ -33,7 +33,7 @@ class ForegroundLifecycleWiringTest {
     }
 
     private fun resolveAppFile(relative: String): File {
-        val candidates = listOf(File(relative), File("app/$relative"), File("../app/$relative"))
+        val candidates = listOf(File(relative), File("app/$relative"), File("../app/$relative"), File("../viewer-host/$relative"), File("viewer-host/$relative"))
         return candidates.firstOrNull { it.isFile }
             ?: error("Could not locate $relative from ${File(".").absolutePath}")
     }
