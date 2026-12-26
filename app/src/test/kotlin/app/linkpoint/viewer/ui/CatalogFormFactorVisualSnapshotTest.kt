@@ -148,12 +148,17 @@ object CatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
         BUCKET_TABLET_1024DP -> "tablet_1024dp_shell_chrome_wide_split"
         BUCKET_FONT_SCALE_1_5X -> "compact_phone_360dp_shell_chrome_font_scale_1.5x"
         BUCKET_FONT_SCALE_2_0X -> "compact_phone_360dp_shell_chrome_font_scale_2.0x"
+        BUCKET_DENSITY_COMPACT -> "compact_phone_360dp_density_compact"
+        BUCKET_FOLDABLE_BOOK_FONT_SCALE_1_5X -> "foldable_book_600dp_font_scale_1.5x"
+        BUCKET_FOLDABLE_TABLETOP_FONT_SCALE_1_5X -> "foldable_tabletop_600dp_font_scale_1.5x"
+        BUCKET_TABLET_DENSITY_COMPACT -> "tablet_1024dp_density_compact"
         BUCKET_COMPACT_PHONE_360DP_RTL -> "compact_phone_360dp_rtl"
         BUCKET_TABLET_1024DP_RTL -> "tablet_1024dp_wide_split_rtl"
         BUCKET_TABLET_1024DP_LIGHT -> "tablet_1024dp_light"
         BUCKET_FOLDABLE_BOOK_600DP_LIGHT -> "foldable_book_600dp_light"
         BUCKET_FOLDABLE_BOOK_600DP_RTL -> "foldable_book_600dp_rtl"
         BUCKET_FOLDABLE_TABLETOP_600DP_RTL -> "foldable_tabletop_600dp_rtl"
+        BUCKET_TABLET_1024DP_FONT_SCALE_2_0X -> "tablet_1024dp_font_scale_2.0x"
         else -> "catalog_snapshot_$bucket"
     }
 
