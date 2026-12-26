@@ -152,6 +152,10 @@ internal object LocalTextureBitmapHelper {
     /**
      * Resize [source] to power-of-two dimensions (`<= maxDimension` per axis) preserving aspect
      * ratio as closely as power-of-two allows, returning an ARGB_8888 bitmap.
+     *
+     * Returns [source] directly when it is already at target power-of-two dimensions and
+     * [Bitmap.Config.ARGB_8888]; callers must check reference equality (`result !== source`)
+     * before recycling the returned bitmap.
      */
     fun scaleToPowerOfTwo(
         source: Bitmap,
@@ -170,7 +174,7 @@ internal object LocalTextureBitmapHelper {
             source.scale(targetW, targetH, filter = true)
         }
         return if (scaled.config == Bitmap.Config.ARGB_8888) {
-            if (scaled === source) scaled.copy(Bitmap.Config.ARGB_8888, false) else scaled
+            scaled
         } else {
             scaled.copy(Bitmap.Config.ARGB_8888, false).also {
                 if (scaled !== source && !scaled.isRecycled) scaled.recycle()
@@ -190,15 +194,14 @@ internal object LocalTextureBitmapHelper {
         try {
             val w = potBitmap.width
             val h = potBitmap.height
-            val argb = IntArray(w * h)
-            potBitmap.getPixels(argb, 0, w, 0, 0, w, h)
+            val rowArgb = IntArray(w)
             val rgbaBottomUp = ByteArray(w * h * 4)
             var hasAlpha = false
             for (y in 0 until h) {
-                val srcRow = (h - 1 - y) * w
+                potBitmap.getPixels(rowArgb, 0, w, 0, h - 1 - y, w, 1)
                 val dstRow = y * w
                 for (x in 0 until w) {
-                    val p = argb[srcRow + x]
+                    val p = rowArgb[x]
                     val a = (p ushr 24) and 0xFF
                     if (a < 255) hasAlpha = true
                     val outIdx = (dstRow + x) * 4
@@ -215,7 +218,7 @@ internal object LocalTextureBitmapHelper {
                 hasAlpha = hasAlpha,
             )
         } finally {
-            if (!potBitmap.isRecycled) potBitmap.recycle()
+            if (potBitmap !== bitmap && !potBitmap.isRecycled) potBitmap.recycle()
         }
     }
 
@@ -499,21 +502,24 @@ internal object LocalTextureBitmapHelper {
         val decoded = BitmapFactory.decodeByteArray(pngBytes, 0, pngBytes.size, decodeOpts) ?: return null
         val potBitmap = try {
             scaleToPowerOfTwo(decoded, maxDimension = clampedCap)
-        } finally {
+        } catch (err: Throwable) {
             if (!decoded.isRecycled) decoded.recycle()
+            throw err
+        }
+        if (potBitmap !== decoded && !decoded.isRecycled) {
+            decoded.recycle()
         }
         try {
             val w = potBitmap.width
             val h = potBitmap.height
-            val argb = IntArray(w * h)
-            potBitmap.getPixels(argb, 0, w, 0, 0, w, h)
+            val rowArgb = IntArray(w)
             val rgbaBottomUp = ByteArray(w * h * 4)
             var hasAlpha = false
             for (y in 0 until h) {
-                val srcRow = (h - 1 - y) * w
+                potBitmap.getPixels(rowArgb, 0, w, 0, h - 1 - y, w, 1)
                 val dstRow = y * w
                 for (x in 0 until w) {
-                    val p = argb[srcRow + x]
+                    val p = rowArgb[x]
                     val a = (p ushr 24) and 0xFF
                     if (a < 255) hasAlpha = true
                     val outIdx = (dstRow + x) * 4
@@ -561,17 +567,25 @@ internal object LocalTextureBitmapHelper {
         source: Bitmap,
         maxDimension: Int = LocalTextureRegistry.MAX_DIMENSION,
     ): Pair<Int, ByteArray> {
-        val square = cropSquareAndScalePot(source, rotationDegrees = 0, maxDimension = maxDimension)
+        val clampedCap = maxDimension.coerceIn(1, LocalTextureRegistry.MAX_DIMENSION)
+        val alreadySquarePotArgb = source.width == source.height &&
+            source.width in 1..clampedCap &&
+            LocalTextureRegistry.isPowerOfTwo(source.width) &&
+            source.config == Bitmap.Config.ARGB_8888
+        val square = if (alreadySquarePotArgb) {
+            source
+        } else {
+            cropSquareAndScalePot(source, rotationDegrees = 0, maxDimension = clampedCap)
+        }
         try {
             val size = square.width
-            val argb = IntArray(size * size)
-            square.getPixels(argb, 0, size, 0, 0, size, size)
+            val rowArgb = IntArray(size)
             val rgbaBottomUp = ByteArray(size * size * 4)
             for (y in 0 until size) {
-                val srcRow = (size - 1 - y) * size
+                square.getPixels(rowArgb, 0, size, 0, size - 1 - y, size, 1)
                 val dstRow = y * size
                 for (x in 0 until size) {
-                    val p = argb[srcRow + x]
+                    val p = rowArgb[x]
                     val outIdx = (dstRow + x) * 4
                     rgbaBottomUp[outIdx] = ((p ushr 16) and 0xFF).toByte()
                     rgbaBottomUp[outIdx + 1] = ((p ushr 8) and 0xFF).toByte()
@@ -581,7 +595,7 @@ internal object LocalTextureBitmapHelper {
             }
             return size to rgbaBottomUp
         } finally {
-            if (!square.isRecycled) square.recycle()
+            if (square !== source && !square.isRecycled) square.recycle()
         }
     }
 
