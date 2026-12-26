@@ -306,7 +306,7 @@
     <string name="enum_build_studio_tab_permissions">パーム</string>
     <string name="enum_build_studio_tab_shape">形状</string>
     <string name="enum_build_studio_tab_texture">テクスチャ</string>
-    <string name="enum_camera_mode_focus">無料の軌道</string>
+    <string name="enum_camera_mode_focus">フリーオービット</string>
     <string name="enum_camera_mode_free_pan">カメラパン</string>
     <string name="enum_camera_mode_mouselook">マウスルック</string>
     <string name="enum_camera_mode_orbit">フォロー</string>

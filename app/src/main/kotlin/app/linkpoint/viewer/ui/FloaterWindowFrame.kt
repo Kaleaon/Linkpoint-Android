@@ -1227,11 +1227,10 @@ internal fun FloaterWindowFrame(
                             isFocused = isFocused,
                             surfaceBackground = chrome.windowSurface,
                         )
-                    } else if (chrome.headerStyle != DesktopHeaderStyle.FLAT &&
-                        chrome.headerStyle != DesktopHeaderStyle.RULE &&
-                        chrome.headerStyle != DesktopHeaderStyle.EDITORIAL
-                    ) {
-                        ThemedHorizontalDivider()
+                    } else if (shouldEmitFloaterHeaderDivider(chrome.headerStyle)) {
+                        ThemedHorizontalDivider(
+                            modifier = Modifier.testTag("floater_header_divider_$panelId"),
+                        )
                     }
                     Row(
                         modifier = Modifier
@@ -1745,3 +1744,13 @@ internal fun FloaterCaptionButton(
         }
     }
 }
+
+/**
+ * Returns whether an expanded desktop floater should emit a separate [ThemedHorizontalDivider]
+ * below its titlebar row. Headers that already draw their own bottom rule (`RULE`, `EDITORIAL`,
+ * `TERMINAL_BAR`) or omit header rules (`FLAT`) return `false` to prevent double dividers.
+ */
+internal fun shouldEmitFloaterHeaderDivider(headerStyle: DesktopHeaderStyle): Boolean = headerStyle != DesktopHeaderStyle.FLAT &&
+    headerStyle != DesktopHeaderStyle.RULE &&
+    headerStyle != DesktopHeaderStyle.EDITORIAL &&
+    headerStyle != DesktopHeaderStyle.TERMINAL_BAR

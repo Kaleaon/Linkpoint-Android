@@ -85,7 +85,7 @@
     <string name="autopilot_following_status">%1$s を追従中 · %2$s</string>
     <string name="autopilot_walking_status">%1$s へ移動中 · %2$s</string>
     <string name="camera_mode_follow">フォロー</string>
-    <string name="camera_mode_free_orbit">無料の軌道</string>
+    <string name="camera_mode_free_orbit">フリーオービット</string>
     <string name="camera_mode_mouselook">マウスルック</string>
     <string name="camera_mode_pan_only">パンのみ</string>
     <string name="camera_snap_my_angle">私の角度</string>

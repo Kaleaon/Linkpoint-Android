@@ -601,6 +601,13 @@
     <string name="notif_offer_lure_fallback">Ha offerto un teletrasporto</string>
     <string name="notif_offer_teleport_request">Richiesta di teletrasporto da %1$s: %2$s</string>
     <string name="notif_offer_teleport_request_fallback">Ha richiesto un teletrasporto</string>
+    <string name="notif_payment_paid">%1$s pagati a %2$s</string>
+    <string name="notif_payment_paid_detail">%1$s pagati a %2$s — %3$s</string>
+    <string name="notif_payment_received">%1$s ricevuti da %2$s</string>
+    <string name="notif_payment_received_detail">%1$s ricevuti da %2$s — %3$s</string>
+    <string name="notif_payment_system">Aggiornamento pagamento (%1$s)</string>
+    <string name="notif_payment_system_detail">Aggiornamento pagamento (%1$s) — %2$s</string>
+    <string name="notif_payment_system_fallback">Aggiornamento pagamento</string>
     <plurals name="notif_pending_alerts_count">
         <item quantity="one">%1$d avviso in sospeso</item>
         <item quantity="many">%1$d avvisi in sospeso</item>
