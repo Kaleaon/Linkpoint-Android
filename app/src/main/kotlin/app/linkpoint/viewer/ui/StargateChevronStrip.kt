@@ -23,6 +23,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.R
@@ -66,6 +67,36 @@ internal fun resolveStargateChevronStripColors(
         engagedHighlight = engagedHighlight,
     )
 }
+
+private val STARGATE_CHEVRON_NARROW_WIDTH_THRESHOLD: Dp = 140.dp
+private val STARGATE_CHEVRON_FULL_PREFERRED_GAP: Dp = 6.dp
+private const val STARGATE_CHEVRON_NARROW_MIN_GAP_DP: Float = 2f
+private const val STARGATE_CHEVRON_NARROW_MAX_GAP_DP: Float = 3f
+private const val STARGATE_CHEVRON_TIP_MAX_WIDTH_RATIO: Float = 0.22f
+private const val STARGATE_CHEVRON_TIP_MAX_HEIGHT_RATIO: Float = 0.4f
+
+internal fun resolveStargateChevronPreferredGapDp(totalWidthDp: Dp): Dp {
+    val safeWidthDp = totalWidthDp.coerceAtLeast(0.dp)
+    if (safeWidthDp >= STARGATE_CHEVRON_NARROW_WIDTH_THRESHOLD) {
+        return STARGATE_CHEVRON_FULL_PREFERRED_GAP
+    }
+    val scaledGapDp = (safeWidthDp.value / STARGATE_CHEVRON_NARROW_WIDTH_THRESHOLD.value) *
+        STARGATE_CHEVRON_NARROW_MAX_GAP_DP
+    return scaledGapDp.coerceIn(
+        STARGATE_CHEVRON_NARROW_MIN_GAP_DP,
+        STARGATE_CHEVRON_NARROW_MAX_GAP_DP,
+    ).dp
+}
+
+internal fun resolveStargateChevronTipPx(
+    segmentWidthPx: Float,
+    stripHeightPx: Float,
+    maxTipPx: Float,
+): Float = minOf(
+    maxTipPx.coerceAtLeast(0f),
+    segmentWidthPx.coerceAtLeast(0f) * STARGATE_CHEVRON_TIP_MAX_WIDTH_RATIO,
+    stripHeightPx.coerceAtLeast(0f) * STARGATE_CHEVRON_TIP_MAX_HEIGHT_RATIO,
+)
 
 @Composable
 internal fun StargateChevronStrip(
@@ -138,20 +169,26 @@ internal fun StargateChevronStrip(
         Canvas(modifier = Modifier.matchParentSize()) {
             val count = StargateChevronSector.CHEVRON_COUNT
             if (count <= 0 || size.width <= 0f || size.height <= 0f) return@Canvas
+            val preferredGapPx = resolveStargateChevronPreferredGapDp(size.width.toDp()).toPx()
             val segments = segmentCache.getOrCompute(
                 totalWidth = size.width,
                 count = count,
-                preferredGapPx = 6.dp.toPx(),
+                preferredGapPx = preferredGapPx,
                 isRtl = layoutDirection == LayoutDirection.Rtl,
             )
             if (segments.isEmpty()) return@Canvas
+            val maxTipPx = 4.dp.toPx()
             for (segment in segments) {
                 val i = segment.logicalIndex
                 val left = segment.left
                 val segWidth = segment.width
                 val color = chevronColors[i]
                 val progress = chevronProgress[i].coerceIn(0f, 1f)
-                val tip = 4.dp.toPx().coerceAtMost(segWidth * 0.25f)
+                val tip = resolveStargateChevronTipPx(
+                    segmentWidthPx = segWidth,
+                    stripHeightPx = size.height,
+                    maxTipPx = maxTipPx,
+                )
                 chevronPath.rewind()
                 chevronPath.moveTo(left + tip, 0f)
                 chevronPath.lineTo(left + segWidth - tip, 0f)
