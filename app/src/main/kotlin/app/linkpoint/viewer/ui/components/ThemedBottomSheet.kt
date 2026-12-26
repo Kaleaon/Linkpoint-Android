@@ -1068,6 +1068,7 @@ private fun ThemedBottomSheetImpl(
                     }
                 }
         }
+        // ui-audio-primitive: ThemedBottomSheet wraps Material3 ModalBottomSheet with sheet open/close audio
         ModalBottomSheet(
             onDismissRequest = {
                 if (dpadCaptureCoordinator.tryExitActiveCapture()) {
@@ -1289,6 +1290,7 @@ private fun ThemedBottomSheetImpl(
                     ) {
                         Box(
                             modifier = innerBoxModifier.pointerInput(Unit) {
+                                // ui-audio-quiet: consumes interior sheet taps so backdrop scrim does not dismiss
                                 detectTapGestures {}
                             },
                         ) {

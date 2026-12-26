@@ -498,6 +498,27 @@
     <string name="quick_routine_stealth_away_step_1">حالة بعيد</string>
     <string name="quick_routine_stealth_away_step_2">إعادة ضبط الوضعية</string>
     <string name="quick_routine_stealth_away_summary">إيقاف الحركة، تعيين الحالة إلى بعيد، وإعادة ضبط وضعية الأفاتار</string>
+    <string name="region_debug_console_capability_unavailable">غير متاح</string>
+    <string name="region_debug_console_clear_cd">مسح وحدة التحكم</string>
+    <string name="region_debug_console_clipboard_label">وحدة تحكم تصحيح المنطقة</string>
+    <string name="region_debug_console_copied_feedback">تم نسخ مخرجات وحدة التحكم إلى الحافظة.</string>
+    <string name="region_debug_console_copy_cd">نسخ مخرجات وحدة التحكم</string>
+    <string name="region_debug_console_empty_hint">اختر أمرًا سريعًا أعلاه أو أدخل أمر المحاكي أدناه.</string>
+    <string name="region_debug_console_history_next_cd">الأمر التالي</string>
+    <string name="region_debug_console_history_prev_cd">الأمر السابق</string>
+    <string name="region_debug_console_input_cd">أمر وحدة تحكم المحاكي</string>
+    <string name="region_debug_console_input_placeholder">أدخل أمر المحاكي…</string>
+    <string name="region_debug_console_open_btn">وحدة تحكم تصحيح المنطقة</string>
+    <string name="region_debug_console_open_cd">فتح وحدة تحكم تصحيح المنطقة</string>
+    <string name="region_debug_console_quick_chip_cd">إدراج الأمر %1$s</string>
+    <string name="region_debug_console_region_divider">تم الدخول إلى %1$s</string>
+    <string name="region_debug_console_send">إرسال</string>
+    <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
+    <string name="region_debug_console_title">وحدة تحكم تصحيح المنطقة</string>
+    <string name="region_debug_console_unavailable_capability">لا تعلن هذه المنطقة عن إمكانية SimConsoleAsync أو SimConsole.</string>
+    <string name="region_debug_console_unavailable_disconnected">اتصل بمحاكي لاستخدام وحدة تحكم تصحيح المنطقة.</string>
+    <string name="region_debug_console_unavailable_permissions">يلزم الحصول على أذونات مدير العقار أو مالك المنطقة لتشغيل أوامر وحدة تحكم المحاكي.</string>
+    <string name="region_debug_console_unknown_region">—</string>
     <string name="render_engine_filament_subtitle">مواد مثبتة جسدياً من طراز PBR، السماء IBL، ظلال شمس مكبّتة، وزهرة</string>
     <string name="render_engine_gles_subtitle">محرك السحب من القائمة مصمم على طراز Lumiya</string>
     <string name="settings_abandon_land_confirm">التخلي عن الأرض</string>
@@ -715,7 +736,7 @@
     <string name="settings_cache_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="settings_cache_chart_active_grid_external_label">بيانات الشبكة النشطة</string>
     <string name="settings_cache_chart_inactive_grids_label">شبكات أخرى</string>
-    <string name="settings_cache_confirm_clear_bucket_message">تحذف جميع الملفات المخبأة في %1$s.</string>
+    <string name="settings_cache_confirm_clear_bucket_message">يحذف جميع الملفات المخزنة مؤقتاً في %1$s. سيتم إعادة تنزيل الأصول عند الحاجة.</string>
     <string name="settings_cache_confirm_clear_bucket_title">مسح ذاكرة التخزين المؤقت لـ %1$s؟</string>
     <string name="settings_cache_confirm_switch_root_action">تبديل ومسح</string>
     <string name="settings_cache_confirm_switch_root_message">يؤدي نقل ذاكرة التخزين المؤقت إلى %1$s إلى مسح مخازن البث النشطة وحذف مجلد الجذر السابق.</string>
@@ -779,7 +800,7 @@
         <item quantity="other">تم تنظيف %1$d من الأصول الأقدم (%2$s) تلقائياً في هذه الجلسة.</item>
     </plurals>
     <string name="settings_cache_settings_automatic_disk_space_purging">التنظيف التلقائي لمساحة القرص</string>
-    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">(أ) يُطرد تلقائياً من الملفات المخبأة القديمة عندما تهبط المخازن مجاناً إلى ما دون العتبة أو المخبأ تصل إلى 90 في المائة، مما يُبقي على نسيج (glTF) في الآونة الأخيرة أطول.</string>
+    <string name="settings_cache_settings_automatically_evicts_older_cached_files" formatted="false">يُزيل تلقائياً الملفات الأقدم من ذاكرة التخزين المؤقت عندما تنخفض مساحة التخزين المتاحة عن الحد الأدنى أو تصل الذاكرة المؤقتة إلى 90%، مما يحافظ على ملفات glTF وخامات الصورة الرمزية الحديثة لفترة أطول.</string>
     <string name="settings_cache_settings_cancel">إلغاء</string>
     <string name="settings_cache_settings_clear">مسح</string>
     <string name="settings_cache_settings_clear_all">مسح الكل</string>
@@ -1473,7 +1494,7 @@
     <string name="settings_graphics_aa_summary">ينعّم الحواف المتعرجة باستخدام FXAA أو TAA الزمني أو 4x MSAA على Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_aa_summary_constrained">يتم تعطيل TAA وMSAA 4x على الأجهزة المحدودة؛ بينما يظل خيار بلا وFXAA متاحين</string>
-    <string name="settings_graphics_aa_summary_gles">(أ) وسائل مكافحة التأشيرات تتطلب محرك Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles">تتطلب أوضاع تنعيم الحواف محرك Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_aa_title">تنعيم الحواف</string>
     <string name="settings_graphics_atmospheric_sky">إضاءة السماء الجوية / الديناميكية</string>
@@ -2184,7 +2205,7 @@
     <string name="settings_outfits_appearance_live_shape_morphs">تعديلات الشكل المباشرة</string>
     <string name="settings_outfits_appearance_live_shape_subtitle">يحدّث أحجام التصادم للشبكة المتلائمة محلياً ويزامن VisualParams مع الشبكة</string>
     <string name="settings_outfits_appearance_loading_wearable">التحمل قابل للارتداء</string>
-    <string name="settings_outfits_appearance_no_inventory_textures">لا يوجد نسيج محملة في المخزون بعد افتح ملفك أو المعجنات</string>
+    <string name="settings_outfits_appearance_no_inventory_textures">لم يتم تحميل أي خامات في المخزون بعد. افتح مجلد الخامات أو الصق معرّف UUID للخامة أدناه.</string>
     <string name="settings_outfits_appearance_no_modify_hint">بند عدم تعديل - استخدام نظام \" انقذوا \" كنسخة</string>
     <string name="settings_outfits_appearance_outfits">الأزياء</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">ارتداد البطن</string>
@@ -2437,7 +2458,7 @@
     <string name="settings_parcel_admin_brush_radius">نصف قطر الفرشاة</string>
     <string name="settings_parcel_admin_brush_size">حجم الفرشاة: %1$s</string>
     <string name="settings_parcel_admin_brush_small">صغير</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">يعيدون كل الأشياء التي تملكها المجموعة أو المجموعة على هذا الطرد إلى قوائم مالكيهم لا يمكن أن يكون هذا غير مقصود</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">يُعيد جميع العناصر المملوكة للمجموعة أو المعيّنة لها في قطعة الأرض هذه إلى مخزون مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">مجموعة العودة؟</string>
     <string name="settings_parcel_admin_confirm_return_others_message">يعيدون كل الأشياء التي يملكها سكان آخرون إلى سجلات مالكيهم، لا يمكن أن يكون هذا غير صحيح.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">إعادة الأجسام غير المتفجرة؟</string>
@@ -2483,7 +2504,7 @@
     <string name="settings_parcel_admin_media_texture_picker_title">اختيار نسيج الاستبدال</string>
     <string name="settings_parcel_admin_media_width">العرض (px)</string>
     <string name="settings_parcel_admin_no_object_owners">لم يتم الإبلاغ عن أي كائنات على هذه القطعة بعد.</string>
-    <string name="settings_parcel_admin_not_authorized">ليس لديك إذن لتحرير هذا الطرد</string>
+    <string name="settings_parcel_admin_not_authorized">ليس لديك إذن لتعديل قطعة الأرض هذه.</string>
     <string name="settings_parcel_admin_object_owners_title">مالكو الكائنات</string>
     <string name="settings_parcel_admin_objects_section_title">كائنات القطعة والإرجاع التلقائي</string>
     <string name="settings_parcel_admin_obscure_cap_unsupported">لا تدعم هذه المنطقة إخفاء روابط بث الموسيقى أو الوسائط.</string>
@@ -2507,7 +2528,7 @@
     <string name="settings_parcel_admin_pass_sell_summary">السماح للزوار بدفع رسوم دخول للحصول على وصول مؤقت إلى قطعة الأرض هذه.</string>
     <string name="settings_parcel_admin_pass_sell_switch">بيع تصاريح الدخول</string>
     <string name="settings_parcel_admin_permissions_confirmed">إذن بالقطعة التطبيقية (يؤكده المتحرك).</string>
-    <string name="settings_parcel_admin_readonly_notice">القراءة فقط: لا يجوز إلا لمالك الطرد أو لضباط المجموعات المأذون لهم تعديل أوضاع الطرود أو إعادة الأشياء.</string>
+    <string name="settings_parcel_admin_readonly_notice">للقراءة فقط: لا يمكن سوى لمالك قطعة الأرض أو مسؤولي المجموعة المصرّح لهم تعديل إعدادات قطعة الأرض أو إعادة العناصر.</string>
     <string name="settings_parcel_admin_refresh_owners">تحديث</string>
     <string name="settings_parcel_admin_reload_server_values">إعادة تحميل قيم الخادم</string>
     <string name="settings_parcel_admin_remove_allowed">إزالة من المسموح لهم</string>
@@ -2520,9 +2541,9 @@
     <string name="settings_parcel_admin_return_selected">إرجاع المحدد (%1$d)</string>
     <string name="settings_parcel_admin_return_selected_requested">تم طلب إرجاع كائنات المالكين المحددين.</string>
     <string name="settings_parcel_admin_save_parcel_changes">حفظ تغييرات القطعة</string>
-    <string name="settings_parcel_admin_save_timeout">المستجدات أرسلت، لكن لم يصل تأكيد المحفز بعد.</string>
-    <string name="settings_parcel_admin_saved_confirmed">(أ) الممتلكات المحتفظ بها في الطرود (يؤكدها المحفز).</string>
-    <string name="settings_parcel_admin_saving_changes">في انتظار تأكيد المحفز…</string>
+    <string name="settings_parcel_admin_save_timeout">تم إرسال التحديث، لكن لم يصل تأكيد المحاكي بعد.</string>
+    <string name="settings_parcel_admin_saved_confirmed">تم حفظ خصائص قطعة الأرض (بتأكيد من المحاكي).</string>
+    <string name="settings_parcel_admin_saving_changes">في انتظار تأكيد المحاكي…</string>
     <string name="settings_parcel_admin_search_category">فئة البحث</string>
     <string name="settings_parcel_admin_search_listing_title">بطاقة البحث</string>
     <string name="settings_parcel_admin_search_show_directory">إظهار المكان في البحث</string>
@@ -2542,7 +2563,7 @@
     <string name="settings_parcel_admin_undo_terrain_requested">تم طلب التراجع عن آخر تعديل للتضاريس.</string>
     <string name="settings_parcel_admin_voice_restrict_summary">يستخدم قناة صوتية خاصة بالقطعة بدلاً من صوت المقاطعة</string>
     <string name="settings_parcel_admin_voice_restrict_title">قصر الصوت التفاعلي على هذه القطعة</string>
-    <string name="settings_parcel_admin_waiting_for_parcel_data_from">في انتظار بيانات الطرد من المنطقة…</string>
+    <string name="settings_parcel_admin_waiting_for_parcel_data_from">في انتظار بيانات قطعة الأرض من المنطقة…</string>
     <string name="settings_parcel_bounds_area">المساحة المحددة: %1$s م²</string>
     <string name="settings_parcel_bounds_area_none">المساحة المحددة: —</string>
     <string name="settings_parcel_bounds_confirm_join_message">دمج جميع قطع الأرض المتجاورة لنفس المالك المتداخلة مع المساحة المحددة %1$s م² (غرب %2$dm، جنوب %3$dm، شرق %4$dm، شمال %5$dm) في قطعة أرض واحدة؟</string>
@@ -2601,16 +2622,17 @@
         <item quantity="many">نشط (%1$d قيدًا) — يمكن للأجسام التي ترتديها إصدار أوامر @</item>
         <item quantity="other">نشط (%1$d قيد) — يمكن للأجسام التي ترتديها إصدار أوامر @</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">إخفاء القيود النشطة</string>
-    <string name="settings_rlva_inspect_active_restrictions">فحص القيود النشطة (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">إخفاء مركز أمان RLVa</string>
     <string name="settings_rlva_mode_allow_all">اسمح للجميع</string>
     <string name="settings_rlva_mode_allow_all_desc">تحذير: يفحص المالك المعاقين - يمكن لأي جسم في المدى أن يصدر RLVa @commands.</string>
     <string name="settings_rlva_mode_owner_only">المالك فقط</string>
     <string name="settings_rlva_mode_owner_only_desc">فقط الأشياء التي تملكها الأفاتار الخاص بك يمكن أن تنفذ RLVa @commands.</string>
     <string name="settings_rlva_mode_trusted_owners">المالكون المشمولون بالوصاية</string>
     <string name="settings_rlva_mode_trusted_owners_desc">يسمح بأوامر RLVa @commands من كائناتك الخاصة ومن معرّفات UUID للمالكين الموثوقين المدرجين أدناه.</string>
+    <string name="settings_rlva_open_safety_hub">فتح مركز أمان RLVa (%1$d نشط)</string>
     <string name="settings_rlva_owner_verification_title">التحقق من هوية مالكي القيادة</string>
     <string name="settings_rlva_remove_trusted_owner_cd">إزالة المالك الموثوق %1$s</string>
+    <string name="settings_rlva_trust_policy_summary">سياسة الثقة: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">مضافا إليها</string>
     <string name="settings_rlva_trusted_owner_empty">لم يُضاف بعد أي مالكين موثوقين، قُدّموا إفاتار UUID فوق للسماح بأجسامهم.</string>
     <string name="settings_rlva_trusted_owner_invalid">أدخل معرّف UUID صالحاً غير صفري (مثال: a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

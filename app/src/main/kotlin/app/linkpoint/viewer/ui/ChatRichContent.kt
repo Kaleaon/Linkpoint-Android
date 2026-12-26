@@ -115,6 +115,7 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedOverflowActionMenu
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
@@ -123,6 +124,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.scaledAvatarSize
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
@@ -1891,7 +1893,7 @@ internal fun ImComposeResidentSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
+                        .adaptiveSheetListHeight(columnScope = this, phoneMaxHeight = 360.dp)
                         .testTag("im_compose_resident_list"),
                     verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
@@ -2042,47 +2044,30 @@ private fun ImComposeResidentCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            val avatarSize = scaledAvatarSize(40.dp)
             Box(
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.defaultMinSize(minWidth = avatarSize, minHeight = avatarSize),
                 contentAlignment = Alignment.Center,
             ) {
                 val avatarBorder = look.cardBorder
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(shapes.avatarShape)
-                        .background(cs.surfaceContainerHigh)
-                        .then(
-                            if (avatarBorder != null) {
-                                Modifier.themedBorder(
-                                    border = avatarBorder,
-                                    shape = shapes.avatarShape,
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .testTagForPersonId("im_compose_avatar", item.agentId),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (showMonogram) {
-                        Text(
-                            text = monogram,
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isOnline) cs.onSurface else cs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
+                ThemedInitialsBadge(
+                    text = if (showMonogram) monogram else "",
+                    baseSize = 40.dp,
+                    containerColor = cs.surfaceContainerHigh,
+                    contentColor = if (isOnline) cs.onSurface else cs.onSurfaceVariant,
+                    modifier = Modifier.testTagForPersonId("im_compose_avatar", item.agentId),
+                    shape = shapes.avatarShape,
+                    textStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    border = avatarBorder,
+                    fallbackContent = {
                         Icon(
                             imageVector = LinkpointIcons.Avatar.Profile,
                             contentDescription = null,
                             tint = cs.onSurfaceVariant,
                             modifier = Modifier.size(20.dp),
                         )
-                    }
-                }
+                    },
+                )
                 if (showStatusDot) {
                     val dotCd = stringResource(
                         if (isOnline) R.string.presence_status_online else R.string.presence_status_offline,
@@ -2491,8 +2476,7 @@ internal fun ConferenceParticipantPickerSheet(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .heightIn(max = 320.dp)
+                        .adaptiveSheetListHeight(this, phoneMaxHeight = 320.dp, useWeightOnBottomSheet = true)
                         .testTag("conference_picker_list"),
                 ) {
                     items(suggestions, key = { it.agentId }) { suggestion ->
@@ -2508,21 +2492,14 @@ internal fun ConferenceParticipantPickerSheet(
                             SafeListItem(
                                 containerColor = Color.Transparent,
                                 leadingContent = {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .clip(LocalLinkpointLook.current.chipShape)
-                                            .background(cs.surfaceContainerHighest),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        Text(
-                                            text = residentMonogramInitials(suggestion.name),
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (isSelected) cs.primary else cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
+                                    ThemedInitialsBadge(
+                                        text = residentMonogramInitials(suggestion.name),
+                                        baseSize = 40.dp,
+                                        containerColor = cs.surfaceContainerHighest,
+                                        contentColor = if (isSelected) cs.primary else cs.onSurfaceVariant,
+                                        shape = LocalLinkpointLook.current.chipShape,
+                                        textStyle = MaterialTheme.typography.labelLarge,
+                                    )
                                 },
                                 headlineContent = {
                                     Text(
