@@ -91,6 +91,7 @@ class AppearanceBakingPipelineTest {
         val agent: UUID = UUID.randomUUID()
         val sessionId: UUID = UUID.randomUUID()
         val receivedIds = CopyOnWriteArrayList<Int>()
+        val receivedPingIds = CopyOnWriteArrayList<Int>()
         val wearablesUpdatesSentByClient = CopyOnWriteArrayList<Int>()
         val nowWearing = CopyOnWriteArrayList<List<Pair<UUID, Int>>>()
         val cachedTextureQueries = CopyOnWriteArrayList<Pair<Int, List<Pair<Int, UUID>>>>()
@@ -151,6 +152,10 @@ class AppearanceBakingPipelineTest {
                 receivedIds += p.messageId
                 if (p.reliable) send(Messages.packetAck(listOf(p.sequence)))
                 when (p.messageId) {
+                    Msg.StartPingCheck -> {
+                        receivedPingIds += WireReader(p.body).u8()
+                    }
+
                     Msg.CompleteAgentMovement -> {
                         onCompleteAgentMovement?.invoke(this)
                         send(
@@ -5913,6 +5918,270 @@ class AppearanceBakingPipelineTest {
                     sceneState.visualParams[VisualParams.IDX_HEIGHT].toInt() and 0xFF,
                 )
             } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun suspendedLegacyBakeCannotPublishAfterNewerAuthoritativeAppearance() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shirtItemId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val staleTexture = UUID.randomUUID()
+        val freshTexture = UUID.randomUUID()
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val fetchStarted = CompletableDeferred<Unit>()
+        val releaseFetch = CompletableDeferred<Unit>()
+        val phase = AtomicInteger(0)
+        val shirtBytes = llWearableBytes(
+            name = "Fixture Shirt",
+            type = WearableType.SHIRT,
+            textures = emptyMap(),
+        )
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                if (url.contains("clothing_id=$shirtAssetId")) {
+                    val _ = fetchStarted.complete(Unit)
+                    releaseFetch.await()
+                    return HttpResponse(200, shirtBytes)
+                }
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val texture = if (phase.get() == 0) staleTexture else freshTexture
+                val response = items.map { (index, _) ->
+                    Incoming.CachedTextureEntry(textureIndex = index, textureId = texture, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, response))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = ViewerSession(
+                http, scope, appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialLegacyAppearancePacket(sim, session)
+                injectCaps(session, mapOf("ViewerAsset" to viewerAssetCap))
+
+                // A shirt does not own the mandatory SHAPE height parameter.
+                val original = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 75.toByte() }
+                val newer = original.copyOf().also { it[VisualParams.IDX_HEIGHT] = 205.toByte() }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent, textureEntryBytes = ByteArray(0),
+                    visualParams = original, appearanceVersion = 1, cofVersion = 1,
+                    hoverHeight = Vec3.ZERO, authoritative = true,
+                )
+                val beforePackets = sim.appearancePackets.size
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter().uuid(sim.agent).uuid(sim.sessionId)
+                            .u32(2L).u8(1).uuid(shirtItemId).uuid(shirtAssetId)
+                            .u8(WearableType.SHIRT.code).toByteArray(),
+                        true,
+                    ),
+                )
+                // Suspend the real old transaction after it has captured its baseline.
+                // Unlike the 1.2s AgentCachedTexture timeout this fixture gate has no
+                // independent timeout, so packet delivery cannot race a timed fallback.
+                withTimeout(5_000) { fetchStarted.await() }
+                val oldJob = checkNotNull(session.appearanceBakeJob.get())
+                val appearance = WireWriter().uuid(sim.agent)
+                    .bool(false).bin2(ByteArray(0)).u8(newer.size)
+                for (b in newer) appearance.u8(b.toInt() and 0xFF)
+                appearance.u8(1).u8(2).s32(3).u32(0L).u8(1).vec3(0f, 0f, 0f)
+                sim.inject(Outgoing(Msg.AvatarAppearance, appearance.toByteArray(), true))
+                val _ = session.scene.awaitSceneValue(what = "new authoritative appearance while legacy fetch suspended") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf {
+                        it.appearanceVersion == 2 && it.cofVersion == 3 &&
+                            it.persistedVisualParams[VisualParams.IDX_HEIGHT] == newer[VisualParams.IDX_HEIGHT]
+                    }
+                }
+                releaseFetch.complete(Unit)
+                withTimeout(5_000) { oldJob.join() }
+                checkNotNull(session.circuit).flushPendingSends()
+                // Loopback FIFO marker: the fake simulator has processed all datagrams
+                // enqueued before the old job completed when this ping arrives.
+                val beforeMarker = sim.receivedPingIds.count { it == 0xfe }
+                checkNotNull(session.circuit).send(Messages.startPingCheck(0xfe))
+                sim.activitySignal.awaitCondition(what = "outbound bake FIFO marker") {
+                    sim.receivedPingIds.count { it == 0xfe } > beforeMarker
+                }
+                val obsoletePackets = sim.appearancePackets.drop(beforePackets).filter {
+                    it.visualParams.getOrNull(VisualParams.IDX_HEIGHT) == original[VisualParams.IDX_HEIGHT]
+                }
+                val staleCachePublished = staleTexture in session.lastBakedTextures.values
+
+                // A new explicit transaction must be allowed to publish current bytes.
+                phase.set(1)
+                session.syncAppearanceToGrid()
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "fresh legacy appearance after supersession") {
+                    sim.appearancePackets.drop(beforePackets).any { packet ->
+                        packet.visualParams.getOrNull(VisualParams.IDX_HEIGHT) == newer[VisualParams.IDX_HEIGHT] &&
+                            TextureEntry.parse(packet.textureEntry)?.face(AvatarTextureSlots.UPPER_BAKED)?.textureId == freshTexture
+                    }
+                }
+                assertTrue("Superseded legacy bake must not publish old visual bytes", obsoletePackets.isEmpty())
+                assertFalse("Superseded legacy bake must not commit stale cached texture", staleCachePublished)
+            } finally {
+                val _ = releaseFetch.complete(Unit)
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun legacyBakeSuspendedDuringUploadCannotPublishSupersededCacheOrAppearance() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val shirtItemId = UUID.randomUUID()
+        val shirtAssetId = UUID.randomUUID()
+        val staleTexture = UUID.randomUUID()
+        val freshTexture = UUID.randomUUID()
+        val shirtTexId = UUID.randomUUID()
+        val viewerAssetCap = "https://sim.legacy.test/cap/viewer-asset"
+        val textureCap = "https://sim.legacy.test/cap/get-texture"
+        val uploadCap = "https://sim.legacy.test/cap/upload-baked"
+        val uploader = "https://sim.legacy.test/cap/uploader"
+        val uploadStarted = CompletableDeferred<Unit>()
+        val releaseUpload = CompletableDeferred<Unit>()
+        val phase = AtomicInteger(0)
+        val shirtBytes = llWearableBytes(
+            name = "Fixture Shirt",
+            type = WearableType.SHIRT,
+            textures = mapOf(AvatarTextureSlots.UPPER_SHIRT to shirtTexId),
+        )
+
+        val shirtJ2k = solidRgbaJ2k(30, 80, 120, 255)
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse {
+                if (url.contains("clothing_id=$shirtAssetId")) {
+                    return HttpResponse(200, shirtBytes)
+                }
+                if (url.contains("texture_id=$shirtTexId")) return HttpResponse(200, shirtJ2k)
+                return HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                uploadCap -> {
+                    val _ = uploadStarted.complete(Unit)
+                    releaseUpload.await()
+                    HttpResponse(200, Llsd.toXml(mapOf("state" to "upload", "uploader" to uploader)).toByteArray())
+                }
+
+                uploader -> HttpResponse(200, Llsd.toXml(mapOf("state" to "complete", "new_asset" to staleTexture)).toByteArray())
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        BakingFakeSim(
+            onCachedTexture = { sim, serial, items ->
+                val texture = if (phase.get() == 0) staleTexture else freshTexture
+                val response = items.map { (index, _) ->
+                    val cachedId = if (phase.get() == 0 && index == BakedTextureLayer.UPPER.bakeIndex) Messages.NULL_UUID else texture
+                    Incoming.CachedTextureEntry(textureIndex = index, textureId = cachedId, hostName = "sim.legacy.test")
+                }
+                sim.inject(Messages.agentCachedTextureResponse(sim.agent, sim.sessionId, serial, response))
+            },
+        ).use { sim ->
+            val scope = CoroutineScope(coroutineContext + SupervisorJob())
+            val session = ViewerSession(
+                http, scope, appearanceBakeDebounceMs = 10L,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            try {
+                session.connect(loginResult(sim, rootId, cofId))
+                awaitInitialLegacyAppearancePacket(sim, session)
+                injectCaps(session, mapOf("ViewerAsset" to viewerAssetCap, "GetTexture" to textureCap, "UploadBakedTexture" to uploadCap))
+
+                // A shirt does not own the mandatory SHAPE height parameter.
+                val original = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 75.toByte() }
+                val newer = original.copyOf().also { it[VisualParams.IDX_HEIGHT] = 205.toByte() }
+                val _ = session.scene.applyAvatarAppearance(
+                    avatarId = sim.agent, textureEntryBytes = ByteArray(0),
+                    visualParams = original, appearanceVersion = 1, cofVersion = 1,
+                    hoverHeight = Vec3.ZERO, authoritative = true,
+                )
+                val beforePackets = sim.appearancePackets.size
+                sim.inject(
+                    Outgoing(
+                        Msg.AgentWearablesUpdate,
+                        WireWriter().uuid(sim.agent).uuid(sim.sessionId)
+                            .u32(2L).u8(1).uuid(shirtItemId).uuid(shirtAssetId)
+                            .u8(WearableType.SHIRT.code).toByteArray(),
+                        true,
+                    ),
+                )
+                // Gate the real HTTP handshake after persisted commit, cache resolution,
+                // and compositing. This specifically exercises the final publication fence.
+                withTimeout(5_000) { uploadStarted.await() }
+                val oldJob = checkNotNull(session.appearanceBakeJob.get())
+                val appearance = WireWriter().uuid(sim.agent)
+                    .bool(false).bin2(ByteArray(0)).u8(newer.size)
+                for (b in newer) appearance.u8(b.toInt() and 0xFF)
+                appearance.u8(1).u8(2).s32(3).u32(0L).u8(1).vec3(0f, 0f, 0f)
+                sim.inject(Outgoing(Msg.AvatarAppearance, appearance.toByteArray(), true))
+                val _ = session.scene.awaitSceneValue(what = "new authoritative appearance while legacy upload suspended") { sc ->
+                    sc.avatarAppearance(sim.agent)?.takeIf {
+                        it.appearanceVersion == 2 && it.cofVersion == 3 &&
+                            it.persistedVisualParams[VisualParams.IDX_HEIGHT] == newer[VisualParams.IDX_HEIGHT]
+                    }
+                }
+                releaseUpload.complete(Unit)
+                withTimeout(5_000) { oldJob.join() }
+                checkNotNull(session.circuit).flushPendingSends()
+                // Loopback FIFO marker: the fake simulator has processed all datagrams
+                // enqueued before the old job completed when this ping arrives.
+                val beforeMarker = sim.receivedPingIds.count { it == 0xfe }
+                checkNotNull(session.circuit).send(Messages.startPingCheck(0xfe))
+                sim.activitySignal.awaitCondition(what = "outbound bake FIFO marker") {
+                    sim.receivedPingIds.count { it == 0xfe } > beforeMarker
+                }
+                val obsoletePackets = sim.appearancePackets.drop(beforePackets).filter {
+                    it.visualParams.getOrNull(VisualParams.IDX_HEIGHT) == original[VisualParams.IDX_HEIGHT]
+                }
+                val staleCachePublished = staleTexture in session.lastBakedTextures.values
+
+                // A new explicit transaction must be allowed to publish current bytes.
+                phase.set(1)
+                session.syncAppearanceToGrid()
+                sim.activitySignal.awaitCondition(timeoutMs = 5_000, what = "fresh legacy appearance after supersession") {
+                    sim.appearancePackets.drop(beforePackets).any { packet ->
+                        packet.visualParams.getOrNull(VisualParams.IDX_HEIGHT) == newer[VisualParams.IDX_HEIGHT] &&
+                            TextureEntry.parse(packet.textureEntry)?.face(AvatarTextureSlots.UPPER_BAKED)?.textureId == freshTexture
+                    }
+                }
+                assertTrue("Superseded legacy bake must not publish old visual bytes", obsoletePackets.isEmpty())
+                assertFalse("Superseded legacy bake must not commit stale cached texture", staleCachePublished)
+            } finally {
+                val _ = releaseUpload.complete(Unit)
                 session.logout()
                 scope.cancel()
             }
