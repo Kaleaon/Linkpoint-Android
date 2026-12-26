@@ -57,7 +57,7 @@ on:
         default: ''
         type: string
       opensim_workload_run_id:
-        description: 'Optional GitHub Actions run ID for Benchmark Baseline Refresh (OpenSim workload; defaults to latest successful main run)'
+        description: 'Optional GitHub Actions run ID for OpenSim Workload Baseline Refresh (defaults to latest successful main run)'
         required: false
         default: ''
         type: string
@@ -388,7 +388,7 @@ jobs:
 
           if [ "${SCOPE}" = "opensim" ] || [ "${SCOPE}" = "all" ]; then
             download_latest_artifact "opensim-live-latency-baseline-refresh.yml" "${OPENSIM_LATENCY_RUN_ID}" "opensim-live-latency-baseline-candidate-" "opensim-live-latency"
-            download_latest_artifact "benchmark-baseline-refresh.yml" "${OPENSIM_WORKLOAD_RUN_ID}" "opensim-workload-baseline-candidate-" "opensim-workload"
+            download_latest_artifact "opensim-workload-baseline-refresh.yml" "${OPENSIM_WORKLOAD_RUN_ID}" "opensim-workload-baseline-candidate-" "opensim-workload"
           fi
 
       - name: Strictly validate candidate artifacts (dry-run)
