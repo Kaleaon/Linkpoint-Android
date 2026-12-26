@@ -927,7 +927,7 @@ object Messages {
      */
     val BACKGROUND_THROTTLE = listOf(15_000f, 1_000f, 1_000f, 1_000f, 32_000f, 4_000f, 4_000f)
 
-    /** An AgentUpdate carrying camera position, facing orientation, camera basis axes, and movement control flags. */
+    /** An AgentUpdate carrying camera position, facing orientation, camera basis axes, movement control flags, and agent state bits. */
     fun agentUpdate(
         agentId: UUID,
         sessionId: UUID,
@@ -941,6 +941,7 @@ object Messages {
         atAxis: Vec3? = null,
         leftAxis: Vec3? = null,
         upAxis: Vec3? = null,
+        state: Int = 0,
     ): Outgoing {
         val yaw = wrapAngle(bodyYaw)
         val qz = kotlin.math.sin(yaw / 2f)
@@ -958,7 +959,7 @@ object Messages {
         val w = agentData(agentId, sessionId)
             .quat(0f, 0f, qz) // body rotation about Z; w is implied and positive in [-pi, pi]
             .quat(packedHead.x, packedHead.y, packedHead.z) // head rotation (pitch-aware when provided, yaw-aligned by default)
-            .u8(0) // state
+            .u8(state and 0xFF) // state
             .vec3(cameraX, cameraY, cameraZ) // camera centre: the simulator sends objects near here
             .vec3(camAt.x, camAt.y, camAt.z)
             .vec3(camLeft.x, camLeft.y, camLeft.z)

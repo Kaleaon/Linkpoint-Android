@@ -683,7 +683,7 @@ internal fun DesktopInlineChatInput(
     value: String,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    onFocusChanged: (Boolean) -> Unit,
+    onFocusChanged: (Boolean) -> Unit = {},
     minWidth: Dp,
     maxWidth: Dp,
     height: Dp,
@@ -839,6 +839,7 @@ internal fun DesktopInlineChatInput(
                     .semantics {
                         contentDescription = chatInputLabel
                     }
+                    .autoWorldTextInputFocus()
                     .onFocusChanged { focusState ->
                         onFocusChanged(focusState.isFocused)
                     }
