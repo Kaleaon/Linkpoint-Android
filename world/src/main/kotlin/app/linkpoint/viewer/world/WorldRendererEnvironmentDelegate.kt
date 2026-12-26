@@ -782,7 +782,7 @@ internal class WorldRendererEnvironmentDelegate(
                 },
                 destroySceneLayer = {
                     arCoreSceneLayer?.setVisible(false)
-                    arCoreSceneLayer?.destroy()
+                    val _ = arCoreSceneLayer?.destroy()
                     arCoreSceneLayer = null
                 },
                 resetTrackingStatus = {

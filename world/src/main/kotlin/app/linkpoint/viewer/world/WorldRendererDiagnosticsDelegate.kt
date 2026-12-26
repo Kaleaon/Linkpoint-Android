@@ -98,7 +98,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 hasSceneLayer = arCoreSceneLayer != null,
                 deactivateActiveSession = ::teardownArCorePassthroughResources,
                 destroySceneLayer = {
-                    arCoreSceneLayer?.destroy()
+                    val _ = arCoreSceneLayer?.destroy()
                     arCoreSceneLayer = null
                 },
             )

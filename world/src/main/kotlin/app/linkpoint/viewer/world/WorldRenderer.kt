@@ -3910,7 +3910,7 @@ class WorldRenderer(
                 localProbeCapturePass.destroy()
                 reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
                 cubemapGgxPrefilterPass.destroy()
-                arCoreSceneLayer?.destroy()
+                val arLayerFlushed = arCoreSceneLayer?.destroy() ?: true
                 arCoreSceneLayer = null
                 arCoreEglBridge?.release()
                 arCoreEglBridge = null
@@ -3918,6 +3918,9 @@ class WorldRenderer(
                 arCoreConsecutiveTransferErrors = 0
                 arCoreCustomProjection = null
                 arCoreLightingOverrideActive = false
+                if (!arLayerFlushed) {
+                    return@destroyFilamentRendererBounded false
+                }
                 studioLightEntity?.let { entity ->
                     scene.remove(entity)
                     lm.destroy(entity)
@@ -4042,6 +4045,13 @@ class WorldRenderer(
             req.finish(null)
         }
         inFlightHdrResources.abandonAll()
+        arCoreSceneLayer = null
+        arCoreEglBridge?.release()
+        arCoreEglBridge = null
+        arCoreSessionActive = false
+        arCoreConsecutiveTransferErrors = 0
+        arCoreCustomProjection = null
+        arCoreLightingOverrideActive = false
     }
 
     internal companion object {

@@ -1186,12 +1186,15 @@ internal inline fun teardownArCorePassthroughLifecycle(
     resetTrackingStatus: () -> Unit,
     restoreLighting: () -> Unit,
 ) {
+    // Destroy and flush the Filament Stream before releasing ArCoreEglFrameBridge so Filament
+    // completes sampling and dispatches HardwareBuffer release callbacks while the EGL worker
+    // thread and ImageReader ring are still alive.
+    if (hasSceneLayer) {
+        destroySceneLayer()
+    }
     if (hasActiveSession) {
         pauseAndCloseSession()
         resetTrackingStatus()
-    }
-    if (hasSceneLayer) {
-        destroySceneLayer()
     }
     if (hasLightingOverride) {
         restoreLighting()
