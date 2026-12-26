@@ -1885,11 +1885,16 @@ class ViewerSession(
     /** One ExtEnvironment fetch per parcel id (plus one region fetch); reset on region change. */
     internal val environmentTracker = ParcelEnvironmentTracker()
 
-    /** In-flight ExtEnvironment fetch; cancelled when a newer request supersedes it. */
+    /** Bootstrap region environment; a parcel with no override needs this fallback. */
+    internal var regionEnvironmentJob: Job? = null
+
+    /** In-flight parcel fetch; cancelled when a newer parcel request supersedes it. */
     internal var environmentJob: Job? = null
 
     /** Region generation for ExtEnvironment fetches; a fetch applies only to the region it was requested from. */
-    internal var environmentGeneration = 0
+    @Volatile internal var environmentGeneration = 0
+
+    @Volatile internal var environmentParcelRequest = 0L
 
     internal fun resetEnvironmentState() = mediaVoiceHandler.resetEnvironmentState()
     internal fun cancelProfileWaits() = mediaVoiceHandler.cancelProfileWaits()
