@@ -169,6 +169,7 @@ import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
+import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
@@ -1452,10 +1453,13 @@ class GlesWorldRenderer(
     override fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
-    ): SceneDiagnosticsSnapshot {
+    ): SceneDiagnosticsSnapshot = MainThreadMarshal.runOnMainThreadBounded(
+        mainHandler = mainHandler,
+        operationName = "GlesWorldRenderer.captureSceneDiagnostics",
+    ) {
         val env = envPasses
         val pacingSnapshot = frameTelemetry.snapshot()
-        return GlesSceneDiagnostics.captureSnapshot(
+        GlesSceneDiagnostics.captureSnapshot(
             session = session,
             drawn = drawn,
             avatarTracker = avatarTracker,
