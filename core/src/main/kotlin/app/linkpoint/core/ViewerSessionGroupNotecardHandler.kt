@@ -2567,6 +2567,7 @@ internal class ViewerSessionGroupNotecardHandler(
         inv: InventoryState,
         recordOptimisticCofAdds: Boolean = false,
         attachmentPointByItemId: Map<UUID, Int> = emptyMap(),
+        forceRezTargetIds: Set<UUID> = emptySet(),
     ): Set<UUID> {
         with(session) {
             if (attachmentItems.isEmpty()) return emptySet()
@@ -2577,6 +2578,7 @@ internal class ViewerSessionGroupNotecardHandler(
                 selfId = agentId,
                 targetIdOf = { inv.linkTargetId(it) },
                 resolveTargetId = resolveTargetId,
+                forceRezTargetIds = forceRezTargetIds,
             )
             if (plan.itemsToRez.isEmpty()) return emptySet()
             val batchPendingIds = LinkedHashSet<UUID>()
