@@ -287,8 +287,13 @@ class CatalogScreenMatrixCompletenessTest {
         )
 
         assertEquals(
-            "Expected ALL_ENTRIES to equal 23 canonical + 22 extended = 45 screens",
+            "Expected CATALOG_ENTRIES to equal 23 canonical + 22 extended = 45 screens",
             45,
+            CatalogScreenRegistry.CATALOG_ENTRIES.size,
+        )
+        assertEquals(
+            "Expected ALL_ENTRIES to equal 23 canonical + 22 extended + 2 supplemental route states = 47 screens",
+            47,
             CatalogScreenRegistry.ALL_ENTRIES.size,
         )
 
@@ -463,6 +468,7 @@ class CatalogScreenMatrixCompletenessTest {
         )
 
         val NON_SCREEN_FILE_ALLOWLIST: Set<String> = setOf(
+            "ChatScreenTopBanners.kt",
             "LoginScreenLogic.kt",
             "MapScreenAccessibility.kt",
             "MapScreenDialogs.kt",
