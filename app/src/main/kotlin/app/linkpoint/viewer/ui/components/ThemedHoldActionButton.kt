@@ -7,6 +7,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.defaultMinSize
@@ -26,6 +27,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -70,11 +72,12 @@ fun ThemedHoldActionButton(
     pointerInputKey: Any? = Unit,
     clickLabel: String = contentDescription,
     playInteractionSound: Boolean = true,
+    interactionSource: MutableInteractionSource? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
     val performUiAudio = rememberUiAudioPerformer()
-    val interactionSource = remember { MutableInteractionSource() }
+    val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     var keyboardHeld by remember { mutableStateOf(false) }
     var pointerHeld by remember { mutableStateOf(false) }
 
@@ -124,7 +127,13 @@ fun ThemedHoldActionButton(
                     minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                     minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
                 )
-                .indication(interactionSource = interactionSource, indication = LocalIndication.current)
+                .themedEnabledState(enabled)
+                .themedInteractiveState(
+                    interactionSource = resolvedInteractionSource,
+                    enabled = enabled,
+                    shape = shape,
+                )
+                .indication(interactionSource = resolvedInteractionSource, indication = LocalIndication.current)
                 .onFocusChanged { focusState ->
                     HoldActionAccessibility.handleFocusChanged(
                         isFocused = focusState.isFocused,
@@ -135,7 +144,7 @@ fun ThemedHoldActionButton(
                         },
                     )
                 }
-                .focusable(enabled = enabled, interactionSource = interactionSource)
+                .focusable(enabled = enabled, interactionSource = resolvedInteractionSource)
                 .onKeyEvent { event ->
                     if (!currentEnabled) {
                         false
@@ -174,27 +183,41 @@ fun ThemedHoldActionButton(
                         clickLabel = clickLabel,
                     ),
                 )
-                .pointerInput(pointerInputKey) {
+                .pointerInput(pointerInputKey, resolvedInteractionSource) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         down.consume()
                         if (!currentEnabled) return@awaitEachGesture
+                        val press = PressInteraction.Press(down.position)
+                        resolvedInteractionSource.tryEmit(press)
                         pointerHeld = true
                         if (currentPlayInteractionSound) {
                             currentPerformUiAudio(UiInteractionSound.BUTTON_TAP)
                         }
                         currentOnHoldStart()
+                        var releasedNormally = false
                         try {
                             while (true) {
                                 val event = awaitPointerEvent()
                                 val change = event.changes.firstOrNull { it.id == down.id } ?: break
                                 change.consume()
+                                if (event.type == PointerEventType.Cancel) {
+                                    break
+                                }
                                 if (!change.pressed) {
+                                    releasedNormally = true
                                     break
                                 }
                             }
                         } finally {
                             pointerHeld = false
+                            resolvedInteractionSource.tryEmit(
+                                if (releasedNormally) {
+                                    PressInteraction.Release(press)
+                                } else {
+                                    PressInteraction.Cancel(press)
+                                },
+                            )
                             currentOnHoldEnd()
                         }
                     }

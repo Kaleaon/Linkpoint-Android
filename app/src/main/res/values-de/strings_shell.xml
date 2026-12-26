@@ -1086,10 +1086,9 @@
     <string name="shell_bug_report_circuit">Schaltung: %1$s</string>
     <string name="shell_bug_report_clear">klar</string>
     <string name="shell_bug_report_clear_all">Alles klar</string>
-    <string name="shell_bug_report_clear_staging_failed">Berichte konnten nicht sicher gelöscht werden. Wiederherstellbare Diagnosedateien wurden beibehalten.</string>
-    <string name="shell_bug_report_restore_staging_failed">Rückgängig konnte nicht alle Dateien wiederherstellen. Vorhandene und zwischengespeicherte Diagnosedateien wurden beibehalten.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Mobilen .filamat-Shader-Cache leeren</string>
     <string name="shell_bug_report_clear_snapshot_cd">Ausgewählten Schnappschuss entfernen</string>
+    <string name="shell_bug_report_clear_staging_failed">Berichte konnten nicht sicher gelöscht werden. Wiederherstellbare Diagnosedateien wurden beibehalten.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">%1$d zwischengespeicherte mobile .filamat-Datei gelöscht. Sie wird beim nächsten Laden der 3D-Ansicht neu kompiliert.</item>
         <item quantity="other">%1$d zwischengespeicherte mobile .filamat-Dateien gelöscht. Sie werden beim nächsten Laden der 3D-Ansicht neu kompiliert.</item>
@@ -1222,6 +1221,7 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_replace_snapshot">Aufnahme ersetzen</string>
     <string name="shell_bug_report_reporting">Berichterstattung: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">3D-Assets neu scannen</string>
+    <string name="shell_bug_report_restore_staging_failed">Rückgängig konnte nicht alle Dateien wiederherstellen. Vorhandene und zwischengespeicherte Diagnosedateien wurden beibehalten.</string>
     <string name="shell_bug_report_save">Speichern</string>
     <string name="shell_bug_report_save_all">Rettet alle</string>
     <string name="shell_bug_report_save_all_downloads_cd">Alle erfassten Fehlerberichte im Downloads-Ordner speichern</string>
@@ -1920,6 +1920,11 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">Nicht verfügbar</string>
     <string name="shell_rail_scroll_down">Navigationsleiste nach unten scrollen</string>
     <string name="shell_rail_scroll_up">Navigationsleiste nach oben scrollen</string>
+    <string name="shell_reader_typography_large">Aa GROSS</string>
+    <string name="shell_reader_typography_normal">Aa STANDARD</string>
+    <string name="shell_reader_typography_state_large">Großer Text</string>
+    <string name="shell_reader_typography_state_normal">Standardtext</string>
+    <string name="shell_reader_typography_toggle_cd">Textgröße im Lesebereich</string>
     <string name="shell_reconnecting_action_unavailable">Verbindung zum Simulator wird wiederhergestellt. Bitte warten Sie, bis die Verbindung besteht.</string>
     <string name="shell_reconnecting_simulator_notice">Verbindung zum Simulator wird wiederhergestellt. Simulator-Aktionen pausieren, bis die Verbindung besteht.</string>
     <string name="shell_redo_action">Wiederholen</string>

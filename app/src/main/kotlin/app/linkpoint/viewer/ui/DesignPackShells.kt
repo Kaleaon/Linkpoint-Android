@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -2293,7 +2292,6 @@ internal fun M3ExpressiveShell(
                 }
                 state.navLayout.wideItems.forEach { dest ->
                     val active = state.isDestinationActive(dest)
-                    val interactionSource = remember { MutableInteractionSource() }
                     AdaptiveM3NavigationRailItem(
                         selected = active,
                         destination = dest,
@@ -2331,9 +2329,7 @@ internal fun M3ExpressiveShell(
                         indicatorShape = navShape,
                         selectedTextColor = selectedRailTextColor,
                         unselectedTextColor = cs.onSurfaceVariant,
-                        interactionSource = interactionSource,
                         modifier = Modifier
-                            .shellTabFocusRing(interactionSource, navShape)
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     )
@@ -2457,7 +2453,6 @@ internal fun M3ExpressiveShell(
                     ) {
                         state.navLayout.compactItems.forEach { dest ->
                             val active = state.navLayout.compactSelectionFor(state.selectedDestination) == dest
-                            val interactionSource = remember { MutableInteractionSource() }
                             ThemedNavigationBarItem(
                                 selected = active,
                                 onClick = { state.onSelectDestination(dest) },
@@ -2485,10 +2480,8 @@ internal fun M3ExpressiveShell(
                                     unselectedIconColor = cs.onSurfaceVariant,
                                     unselectedTextColor = cs.onSurfaceVariant,
                                 ),
-                                interactionSource = interactionSource,
                                 playInteractionSound = false,
                                 modifier = Modifier
-                                    .shellTabFocusRing(interactionSource, navShape)
                                     .compactTabFullLabelSemantics(destination = dest, isScrollable = false)
                                     .semantics { selected = active }
                                     .testTag("nav_tab_${dest.testTagKey}"),

@@ -123,7 +123,10 @@ class MoreHubTaxonomyContractTest {
 
     private fun JsonArray.toStringList(): List<String> = map { it.jsonPrimitive.content }
 
-    private fun validateTaxonomyParity(taxonomyJson: String): List<String> {
+    private fun validateTaxonomyParity(
+        taxonomyJson: String,
+        visibleNavDestinations: List<NavDestination> = NavDestination.COMPACT_ITEMS,
+    ): List<String> {
         val violations = mutableListOf<String>()
         val root = Json.parseToJsonElement(taxonomyJson).jsonObject
 
@@ -170,6 +173,7 @@ class MoreHubTaxonomyContractTest {
             violations += "MoreSection order mismatch: expected $mappedSections from taxonomy, actual ${MoreSection.entries}"
         }
 
+        val inventoryVisibleInPrimaryNav = NavDestination.INVENTORY in visibleNavDestinations
         val destinations = root.getValue("moreHubDestinations").jsonArray
         val seenAndroidScreens = mutableSetOf<MoreScreen>()
         for (destElem in destinations) {
@@ -201,16 +205,20 @@ class MoreHubTaxonomyContractTest {
             }
 
             seenAndroidScreens += screen
+            val resolvedSection = resolveMoreScreenSection(screen, visibleNavDestinations)
             when {
-                screen in DEDUPLICATED_MORE_SCREENS -> {
+                screen in DEDUPLICATED_MORE_SCREENS && inventoryVisibleInPrimaryNav -> {
                     if (screen.section != null) {
-                        violations += "Deduplicated screen ${screen.name} ('$id') must have section=null"
+                        violations += "Deduplicated screen ${screen.name} ('$id') must have static section=null"
+                    }
+                    if (resolvedSection != null) {
+                        violations += "Deduplicated screen ${screen.name} ('$id') must resolve to null when visible in primary nav"
                     }
                 }
 
                 else -> {
-                    if (screen.section != expectedSection) {
-                        violations += "Destination '$id' (${screen.name}) assigned to ${screen.section}, expected $expectedSection ('$category')"
+                    if (resolvedSection != expectedSection) {
+                        violations += "Destination '$id' (${screen.name}) resolved to $resolvedSection, expected $expectedSection ('$category')"
                     }
                 }
             }
@@ -244,6 +252,36 @@ class MoreHubTaxonomyContractTest {
             "English strings_shell.xml More section titles must match canonical moreCategories in order",
             expectedCategoryTitles,
             actualCategoryTitles,
+        )
+    }
+
+    @Test
+    fun bundledNavigationTaxonomySurfacesInventoryUnderWorldAndAssetsWhenHiddenFromPrimaryNav() {
+        val rawJson = loadBundledTaxonomyJson()
+        val withoutInventory = NavDestination.COMPACT_ITEMS.filterNot { it == NavDestination.INVENTORY }
+        val violations = validateTaxonomyParity(
+            taxonomyJson = rawJson,
+            visibleNavDestinations = withoutInventory,
+        )
+        assertTrue(
+            "Dynamic overflow taxonomy parity violations found:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+        assertEquals(
+            MoreSection.WORLD_AND_ASSETS,
+            resolveMoreScreenSection(MoreScreen.INVENTORY, withoutInventory),
+        )
+        assertTrue(
+            "MoreScreen.INVENTORY must surface under WORLD_AND_ASSETS when hidden from primary nav",
+            MoreScreen.INVENTORY in resolveMoreSectionScreens(MoreSection.WORLD_AND_ASSETS, withoutInventory),
+        )
+        assertEquals(
+            null,
+            resolveMoreScreenSection(MoreScreen.INVENTORY, NavDestination.COMPACT_ITEMS),
+        )
+        assertFalse(
+            "MoreScreen.INVENTORY must remain deduplicated when visible in primary nav",
+            MoreScreen.INVENTORY in resolveMoreSectionScreens(MoreSection.WORLD_AND_ASSETS, NavDestination.COMPACT_ITEMS),
         )
     }
 

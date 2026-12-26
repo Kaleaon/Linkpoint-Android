@@ -1125,10 +1125,9 @@
     <string name="shell_bug_report_circuit">Circuito: %1$s</string>
     <string name="shell_bug_report_clear">Despejado</string>
     <string name="shell_bug_report_clear_all">Despejado todo</string>
-    <string name="shell_bug_report_clear_staging_failed">No se pudieron borrar los informes de forma segura. Se conservaron los archivos de diagnóstico recuperables.</string>
-    <string name="shell_bug_report_restore_staging_failed">No se pudieron restaurar todos los archivos. Se conservaron los archivos de diagnóstico existentes y preparados.</string>
     <string name="shell_bug_report_clear_mobile_filamat_shader_cache">Caché de afeitado móvil claro .filamat</string>
     <string name="shell_bug_report_clear_snapshot_cd">Quitar imagen de captura seleccionada</string>
+    <string name="shell_bug_report_clear_staging_failed">No se pudieron borrar los informes de forma segura. Se conservaron los archivos de diagnóstico recuperables.</string>
     <plurals name="shell_bug_report_cleared_filamat_cache">
         <item quantity="one">Se borró %1$d archivo .filamat móvil en caché. Se recompilará en la próxima carga de la vista 3D.</item>
         <item quantity="many">Se borraron %1$d archivos .filamat móviles en caché. Se recompilarán en la próxima carga de la vista 3D.</item>
@@ -1271,6 +1270,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_bug_report_replace_snapshot">Reemplazar captura</string>
     <string name="shell_bug_report_reporting">Presentación de informes: %1$s</string>
     <string name="shell_bug_report_rescan_3d_assets">Volver a escanear recursos 3D</string>
+    <string name="shell_bug_report_restore_staging_failed">No se pudieron restaurar todos los archivos. Se conservaron los archivos de diagnóstico existentes y preparados.</string>
     <string name="shell_bug_report_save">Guardar</string>
     <string name="shell_bug_report_save_all">Guardar todo</string>
     <string name="shell_bug_report_save_all_downloads_cd">Guardar todos los informes capturados en la carpeta Descargas</string>
@@ -1988,6 +1988,11 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_pipboy_telemetry_unavailable">No disponible</string>
     <string name="shell_rail_scroll_down">Desplazar la barra de navegación hacia abajo</string>
     <string name="shell_rail_scroll_up">Desplazar la barra de navegación hacia arriba</string>
+    <string name="shell_reader_typography_large">Aa GRANDE</string>
+    <string name="shell_reader_typography_normal">Aa ESTÁNDAR</string>
+    <string name="shell_reader_typography_state_large">Texto grande</string>
+    <string name="shell_reader_typography_state_normal">Texto estándar</string>
+    <string name="shell_reader_typography_toggle_cd">Tamaño de texto del lector</string>
     <string name="shell_reconnecting_action_unavailable">Reconectarse al simulador. Por favor, espere hasta que esté conectado.</string>
     <string name="shell_reconnecting_simulator_notice">Reconectarse al simulador. Las acciones del simulador pausan hasta que se conectan.</string>
     <string name="shell_redo_action">Rehacer</string>

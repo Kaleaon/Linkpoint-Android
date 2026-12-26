@@ -277,6 +277,7 @@ internal fun NotecardReaderBottomSheet(
         onClose = onDismiss,
         closeTestTag = "inventory_notecard_close_icon_button",
         closeContentDescription = stringResource(R.string.notecard_close_cd),
+        enableReaderTypographyToggle = true,
         scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
         modifier = Modifier.testTag("inventory_notecard_reader_modal"),
