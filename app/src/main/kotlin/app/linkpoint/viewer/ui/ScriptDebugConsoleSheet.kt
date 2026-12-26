@@ -196,19 +196,13 @@ fun ScriptDebugConsoleSheet(
         raw.asReversed()
     }
 
-    val codeStyle = MaterialTheme.typography.bodySmall.copy(
-        fontFamily = look.monoFontFamily,
-    )
-    val timestampBaseStyle = MaterialTheme.typography.labelSmall
-    val timestampFontSize = metadataFontSize(timestampBaseStyle.fontSize)
-    val timestampLineHeight = metadataLineHeight(timestampBaseStyle.fontSize, timestampBaseStyle.lineHeight)
-
     ThemedToolPanel(
         title = stringResource(R.string.world_script_debug_title),
         accentColor = lp.warn,
         onClose = onClose,
         closeTestTag = "script_debug_close_button",
         showBody = !collapsed,
+        enableReaderTypographyToggle = true,
         headerActions = {
             ThemedIconButton(
                 onClick = onClearAll,
@@ -237,6 +231,12 @@ fun ScriptDebugConsoleSheet(
         bodySpacingOverride = 0.dp,
         modifier = modifier.testTag("script_debug_console_sheet"),
     ) {
+        val codeStyle = MaterialTheme.typography.bodySmall.copy(
+            fontFamily = look.monoFontFamily,
+        )
+        val timestampBaseStyle = MaterialTheme.typography.labelSmall
+        val timestampFontSize = metadataFontSize(timestampBaseStyle.fontSize)
+        val timestampLineHeight = metadataLineHeight(timestampBaseStyle.fontSize, timestampBaseStyle.lineHeight)
         // Horizontal scrollable tab bar (LazyRow for reflow/overflow compliance)
         val density = look.densityTokens
         LazyRow(

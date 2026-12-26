@@ -146,6 +146,7 @@ internal fun InventoryLandmarkInspectorSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = stringResource(R.string.inventory_landmark_about_title),
+        enableReaderTypographyToggle = true,
         scrollableBody = true,
         modifier = Modifier.testTag("inventory_landmark_confirm_dialog"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,

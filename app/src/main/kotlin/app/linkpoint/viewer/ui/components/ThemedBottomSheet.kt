@@ -645,6 +645,7 @@ fun ThemedBottomSheet(
     closeTestTag: String? = null,
     closeContentDescription: String? = null,
     headerActions: (@Composable () -> Unit)? = null,
+    enableReaderTypographyToggle: Boolean = false,
     scrollableBody: Boolean = true,
     compactHeightScrollAdaptive: Boolean = true,
     compactMinBodyHeight: Dp = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
@@ -674,6 +675,7 @@ fun ThemedBottomSheet(
         closeTestTag = closeTestTag,
         closeContentDescription = closeContentDescription,
         headerActions = headerActions,
+        enableReaderTypographyToggle = enableReaderTypographyToggle,
         scrollableBody = scrollableBody,
         compactHeightScrollAdaptive = compactHeightScrollAdaptive,
         compactMinBodyHeight = compactMinBodyHeight,
@@ -736,6 +738,7 @@ fun ThemedBottomSheet(
         closeTestTag = null,
         closeContentDescription = null,
         headerActions = null,
+        enableReaderTypographyToggle = false,
         scrollableBody = scrollableBody,
         compactHeightScrollAdaptive = compactHeightScrollAdaptive,
         compactMinBodyHeight = COMPACT_CHROME_MIN_BODY_HEIGHT_DP,
@@ -788,6 +791,7 @@ private fun ThemedBottomSheetImpl(
     closeTestTag: String?,
     closeContentDescription: String?,
     headerActions: (@Composable () -> Unit)?,
+    enableReaderTypographyToggle: Boolean,
     scrollableBody: Boolean,
     compactHeightScrollAdaptive: Boolean,
     compactMinBodyHeight: Dp,
@@ -875,6 +879,7 @@ private fun ThemedBottomSheetImpl(
     val currentCloseTestTag by rememberUpdatedState(closeTestTag)
     val currentCloseContentDescription by rememberUpdatedState(closeContentDescription)
     val currentHeaderActions by rememberUpdatedState(headerActions)
+    val currentEnableReaderTypographyToggle by rememberUpdatedState(enableReaderTypographyToggle)
     val currentScrollableBody by rememberUpdatedState(scrollableBody)
     val currentCompactHeightScrollAdaptive by rememberUpdatedState(compactHeightScrollAdaptive)
     val currentCompactMinBodyHeight by rememberUpdatedState(compactMinBodyHeight)
@@ -975,6 +980,7 @@ private fun ThemedBottomSheetImpl(
                                 closeTestTag = currentCloseTestTag,
                                 closeContentDescription = currentCloseContentDescription,
                                 headerActions = currentHeaderActions,
+                                enableReaderTypographyToggle = currentEnableReaderTypographyToggle,
                                 headerFocusRequester = currentHeaderFocusRequester,
                                 scrollableBody = currentScrollableBody,
                                 compactHeightScrollAdaptive = currentCompactHeightScrollAdaptive,
