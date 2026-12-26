@@ -198,10 +198,9 @@ class CrashCaptureAndLoginPopupTest {
             .commit()
     }
 
-    private fun readAppFile(relativePath: String): String {
-        val direct = File(relativePath)
-        return (if (direct.exists()) direct else File("app/$relativePath")).readText()
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
+
+    private fun readAppFile(relativePath: String): String = resolveAppFile(relativePath).readText()
 
     @Test
     fun uncaughtHandlerSynchronouslyPersistsSanitizedCrashBeforeDelegatingAndSurvivesRestart() {
