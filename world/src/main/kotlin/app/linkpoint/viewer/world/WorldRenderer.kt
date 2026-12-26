@@ -3423,13 +3423,10 @@ class WorldRenderer(
                     safeMaterialNativeObject(templateMi) != 0L &&
                     templateMi.material.hasParameter("uInstanceColors")
                 ) {
-                    MaterialInstance.duplicate(templateMi).also { dup ->
-                        dup.setParameter("uUseInstanceColors", 1f)
-                        if (shaderPath.startsWith("prim_lit")) {
-                            materials.registerStaticBatchLitInstance(dup)
-                        } else {
-                            materials.registerStaticBatchUnlitInstance(dup)
-                        }
+                    materials.duplicateStaticBatchInstance(
+                        template = templateMi,
+                        isLit = shaderPath.startsWith("prim_lit"),
+                    ).also { dup ->
                         val _ = ownedMaterialInstances.add(dup)
                     }
                 } else {

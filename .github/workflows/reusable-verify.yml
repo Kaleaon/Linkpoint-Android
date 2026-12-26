@@ -277,7 +277,7 @@ jobs:
             GRADLE_ARGS+=(-Plinkpoint.enableSpotless=false)
           fi
           if [ "${RUN_CORE}" = "true" ]; then
-            GRADLE_ARGS+=(:build-logic:test :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
+            GRADLE_ARGS+=(:build-logic:test :wear-contract:test :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin)
           fi
           OAR_OUT="${RUNNER_TEMP:-/tmp}/linkpoint-test.oar"
           if [ "${RUN_MOCKGRID}" = "true" ]; then
@@ -326,6 +326,7 @@ jobs:
           python3 tools/ci/report_junit.py \
             --title "Core & MockGrid JVM Tests" \
             --results-dir build-logic/build/test-results/test \
+            --results-dir wear-contract/build/test-results/test \
             --results-dir core/build/test-results/test \
             --results-dir core/build/test-results/settingsTest \
             --results-dir mockgrid/build/test-results/test \
@@ -339,6 +340,8 @@ jobs:
           path: |
             build-logic/build/test-results/test/**/*.xml
             build-logic/build/reports/tests/test/**
+            wear-contract/build/test-results/test/**/*.xml
+            wear-contract/build/reports/tests/test/**
             core/build/test-results/test/**/*.xml
             core/build/reports/tests/test/**
             core/build/test-results/settingsTest/**/*.xml
