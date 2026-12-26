@@ -244,7 +244,11 @@ internal fun ArSpatialInspectorSheet(
 
     val activeRenderer: ArSpatialInspectorViewportRenderer? = remember(
         subject,
-        memoryBudgetProfile,
+        // Engine construction consumes only physical memory facts from the profile. Its
+        // tier-derived cache limits change with live tier selection but are not engine inputs.
+        memoryBudgetProfile.maxHeapBytes,
+        memoryBudgetProfile.totalDeviceRamBytes,
+        memoryBudgetProfile.isLowRamDevice,
         assetCacheManager,
         gridKey,
         preFlight,
