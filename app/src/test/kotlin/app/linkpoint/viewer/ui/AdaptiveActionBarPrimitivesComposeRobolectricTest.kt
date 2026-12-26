@@ -51,6 +51,7 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveCoordinateInputGroup
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
@@ -793,11 +794,15 @@ class AdaptiveActionBarPrimitivesComposeRobolectricTest {
                     headingBounds.right <= sheetBounds.right + 1f &&
                     headingBounds.width > 0f,
             )
-            val expectedInnerWidthPx = (widthDp - 32) * composeRule.density.density
+            val expectedOuterHeadingWidthPx = (widthDp - 32) * composeRule.density.density
+            val expectedTextInnerWidthPx =
+                (widthDp - 32 - 2f * AccessibleControlsDefaults.FOCUSABLE_HEADER_HORIZONTAL_PADDING.value) *
+                    composeRule.density.density
             assertTrue(
-                "Filters heading must receive full uncrushed inner width (>= $expectedInnerWidthPx) and stay single-line at $widthLabel/${fontScale}x",
-                headingLayouts.isNotEmpty() &&
-                    headingLayouts.first().layoutInput.constraints.maxWidth >= expectedInnerWidthPx - 1f &&
+                "Filters heading must receive full uncrushed inner width (>= $expectedTextInnerWidthPx) and stay single-line at $widthLabel/${fontScale}x",
+                headingBounds.width >= expectedOuterHeadingWidthPx - 1f &&
+                    headingLayouts.isNotEmpty() &&
+                    headingLayouts.first().layoutInput.constraints.maxWidth >= expectedTextInnerWidthPx - 1f &&
                     headingLayouts.first().lineCount == 1,
             )
 
