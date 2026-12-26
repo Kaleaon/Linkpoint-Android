@@ -75,7 +75,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -1345,25 +1345,13 @@ private fun MaterialAlphaRenderingCard(
                     modifier = Modifier.testTag("material_editor_alpha_cutoff_slider"),
                 )
             }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(R.string.material_editor_double_sided),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                )
-                ThemedSwitch(
-                    checked = draft.doubleSided,
-                    onCheckedChange = { onDraftChange(draft.copy(doubleSided = it)) },
-                    enabled = enabled,
-                    modifier = Modifier.testTag("material_editor_double_sided_switch"),
-                )
-            }
+            ThemedSwitchRow(
+                title = stringResource(R.string.material_editor_double_sided),
+                checked = draft.doubleSided,
+                onCheckedChange = { onDraftChange(draft.copy(doubleSided = it)) },
+                enabled = enabled,
+                modifier = Modifier.testTag("material_editor_double_sided_switch"),
+            )
         }
     }
 }

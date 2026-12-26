@@ -5613,6 +5613,8 @@
     <string name="world_terrain_sculpt_close_cd">إغلاق نحت التضاريس</string>
     <string name="world_terrain_sculpt_elevation_unknown">الارتفاع —</string>
     <string name="world_terrain_sculpt_elevation_z">الارتفاع %1$s م</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">تطبيق الضربة</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">عينة ارتفاع المركز</string>
     <string name="world_terrain_sculpt_mode_camera">الكاميرا</string>
     <string name="world_terrain_sculpt_mode_sculpt">نحت</string>
     <string name="world_terrain_sculpt_open_3d_button">النحت في منفذ العرض ثلاثي الأبعاد</string>
