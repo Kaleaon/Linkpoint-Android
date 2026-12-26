@@ -349,7 +349,27 @@ object DynamicCubemap {
         val hasWeights: Boolean,
     )
 
-    private val ggxTablesBySize = ConcurrentHashMap<Int, Array<GgxLevelTable?>>()
+    // Each build retains one cache generation. A trim replaces this holder rather than
+    // clearing a map that an already-running build can repopulate.
+    private class LookupTables(
+        val generation: Long,
+    ) {
+        val ggxTablesBySize = ConcurrentHashMap<Int, Array<GgxLevelTable?>>()
+        val baseLevel0TableRef = AtomicReference<BaseLevel0Table?>(null)
+        val baseLevel0TableLock = Any()
+        val baseTangentBasisRef = AtomicReference<Array<Array<FloatArray>>?>(null)
+        val baseTangentBasisLock = Any()
+    }
+
+    private val lookupTablesRef = AtomicReference(LookupTables(0L))
+
+    /** Capture before queuing a worker so a superseded request cannot warm the new cache. */
+    fun captureLookupGeneration(): Long = lookupTablesRef.get().generation
+
+    private fun lookupTablesFor(generation: Long): LookupTables {
+        val current = lookupTablesRef.get()
+        return if (current.generation == generation) current else LookupTables(generation)
+    }
 
     private const val SRGB_LUT_STEPS = 1024
 
@@ -379,19 +399,16 @@ object DynamicCubemap {
         val up: Array<BooleanArray>,
     )
 
-    private val baseLevel0TableRef = AtomicReference<BaseLevel0Table?>(null)
-    private val baseLevel0TableLock = Any()
-
     /**
      * Lazily cached immutable level-0 sky directions and elevation shaping tables (`|z|^0.6`,
      * `|z|^0.7`, `z >= 0.0`) for [BASE_SIZE] (64x64), 6 faces x 4,096 texels. Eliminates
      * 24,576 normalizations and 49,152 `Math.pow` calls on every rebuild while remaining
      * resettable under memory pressure or tier downgrades.
      */
-    private fun baseLevel0Table(): BaseLevel0Table {
-        baseLevel0TableRef.get()?.let { return it }
-        return synchronized(baseLevel0TableLock) {
-            baseLevel0TableRef.get() ?: buildBaseLevel0Table().also { baseLevel0TableRef.set(it) }
+    private fun baseLevel0Table(tables: LookupTables): BaseLevel0Table {
+        tables.baseLevel0TableRef.get()?.let { return it }
+        return synchronized(tables.baseLevel0TableLock) {
+            tables.baseLevel0TableRef.get() ?: buildBaseLevel0Table().also { tables.baseLevel0TableRef.set(it) }
         }
     }
 
@@ -430,72 +447,70 @@ object DynamicCubemap {
         return BaseLevel0Table(directions, tSky, tGround, up)
     }
 
-    private val baseTangentBasisRef = AtomicReference<Array<Array<FloatArray>>?>(null)
-    private val baseTangentBasisLock = Any()
-
     /**
      * Lazily cached immutable per-texel orthonormal tangent bases for [BASE_SIZE] (64x64),
      * levels 1..6 across all 6 faces (8,190 texels total, 9 floats per texel:
      * `[nx, ny, nz, tx, ty, tz, bx, by, bz]`). Avoids repeating 8,190 normalizations and
      * tangent-frame `sqrt` calls on every rebuild while remaining resettable.
      */
-    private fun baseTangentBasis(): Array<Array<FloatArray>> {
-        baseTangentBasisRef.get()?.let { return it }
-        return synchronized(baseTangentBasisLock) {
-            baseTangentBasisRef.get() ?: buildTangentBasisTable(BASE_SIZE).also { baseTangentBasisRef.set(it) }
+    private fun baseTangentBasis(tables: LookupTables): Array<Array<FloatArray>> {
+        tables.baseTangentBasisRef.get()?.let { return it }
+        return synchronized(tables.baseTangentBasisLock) {
+            tables.baseTangentBasisRef.get() ?: buildTangentBasisTable(BASE_SIZE).also { tables.baseTangentBasisRef.set(it) }
         }
     }
 
     /** Whether the 64x64 level-0 sky direction/elevation lookup table is currently resident. */
     val hasBaseLevel0Table: Boolean
-        get() = baseLevel0TableRef.get() != null
+        get() = lookupTablesRef.get().baseLevel0TableRef.get() != null
 
     /** Whether the 64x64 per-texel tangent basis table is currently resident. */
     val hasBaseTangentBasis: Boolean
-        get() = baseTangentBasisRef.get() != null
+        get() = lookupTablesRef.get().baseTangentBasisRef.get() != null
 
-    /** Snapshot of cubemap edge sizes currently cached in [ggxTablesBySize]. */
+    /** Snapshot of cubemap edge sizes currently cached.. */
     val cachedGgxTableSizes: Set<Int>
-        get() = ggxTablesBySize.keys.toSet()
+        get() =
+            lookupTablesRef
+                .get()
+                .ggxTablesBySize.keys
+                .toSet()
 
     /**
      * Releases lazily cached lookup tables under memory pressure.
      *
-     * When [aggressive] is `true`, clears [baseLevel0TableRef], [baseTangentBasisRef], and
-     * [ggxTablesBySize] while keeping the compact ~4 KiB [srgbToLinearFloatLut] intact.
+     * Aggressive trim replaces the holder, preventing an active build from repopulating
+     * the current cache. Active builds still own valid immutable lookup references.
      */
     fun trimMemory(aggressive: Boolean) {
         if (!aggressive) return
-        synchronized(baseLevel0TableLock) {
-            baseLevel0TableRef.set(null)
-        }
-        synchronized(baseTangentBasisLock) {
-            baseTangentBasisRef.set(null)
-        }
-        ggxTablesBySize.clear()
+        val _ = lookupTablesRef.updateAndGet { previous -> LookupTables(previous.generation + 1) }
     }
 
     /**
-     * Releases cached lookup tables for cubemap sizes larger than [maxSize] (for example when a
-     * runtime `DeviceTier` downgrade reduces sky cubemaps from 64x64 to 32x32).
+     * Releases cached lookup tables for cubemap sizes larger than [maxSize]. Existing
+     * smaller tables survive; superseded workers cannot restore oversized tables.
      */
     fun trimForMaxCubemapSize(maxSize: Int) {
-        if (maxSize < BASE_SIZE) {
-            synchronized(baseLevel0TableLock) {
-                baseLevel0TableRef.set(null)
+        val _ =
+            lookupTablesRef.updateAndGet { previous ->
+                LookupTables(previous.generation + 1).also { next ->
+                    if (maxSize >= BASE_SIZE) {
+                        next.baseLevel0TableRef.set(previous.baseLevel0TableRef.get())
+                        next.baseTangentBasisRef.set(previous.baseTangentBasisRef.get())
+                    }
+                    for ((size, table) in previous.ggxTablesBySize) {
+                        if (size <= maxSize) next.ggxTablesBySize[size] = table
+                    }
+                }
             }
-            synchronized(baseTangentBasisLock) {
-                baseTangentBasisRef.set(null)
-            }
-        }
-        for (size in ggxTablesBySize.keys.toList()) {
-            if (size > maxSize) {
-                val _ = ggxTablesBySize.remove(size)
-            }
-        }
     }
 
-    private fun ggxTablesFor(size: Int, levels: Int): Array<GgxLevelTable?> = ggxTablesBySize.computeIfAbsent(size) { buildGgxTables(size, levels) }
+    private fun ggxTablesFor(
+        tables: LookupTables,
+        size: Int,
+        levels: Int,
+    ): Array<GgxLevelTable?> = tables.ggxTablesBySize.computeIfAbsent(size) { buildGgxTables(size, levels) }
 
     private fun buildGgxTables(size: Int, levels: Int): Array<GgxLevelTable?> {
         val tables = arrayOfNulls<GgxLevelTable>(levels)
@@ -637,8 +652,20 @@ object DynamicCubemap {
      * skipping CPU box-pyramid generation and CPU GGX prefiltering. Returns [scratch]'s 1-level
      * [Cubemap] view backed by [scratch]'s level-0 buffers.
      */
-    fun generateLevel0(sky: Sky, state: SkyState, scratch: Scratch): Cubemap {
-        fillLevel0(sky, state, scratch)
+    fun generateLevel0(
+        sky: Sky,
+        state: SkyState,
+        scratch: Scratch,
+    ): Cubemap = generateLevel0(sky, state, scratch, captureLookupGeneration())
+
+    /** Builds for a previously captured worker request without warming a superseding cache. */
+    fun generateLevel0(
+        sky: Sky,
+        state: SkyState,
+        scratch: Scratch,
+        lookupGeneration: Long,
+    ): Cubemap {
+        fillLevel0(sky, state, scratch, lookupTablesFor(lookupGeneration))
         return scratch.level0Cubemap
     }
 
@@ -646,7 +673,19 @@ object DynamicCubemap {
      * Renders the resolved sky into [scratch]'s reusable buffers without allocating new float
      * arrays. Returns [scratch]'s [Cubemap] view backed by [scratch]'s buffers.
      */
-    fun generate(sky: Sky, state: SkyState, scratch: Scratch): Cubemap {
+    fun generate(
+        sky: Sky,
+        state: SkyState,
+        scratch: Scratch,
+    ): Cubemap = generate(sky, state, scratch, captureLookupGeneration())
+
+    /** Builds for a previously captured worker request without warming a superseding cache. */
+    fun generate(
+        sky: Sky,
+        state: SkyState,
+        scratch: Scratch,
+        lookupGeneration: Long,
+    ): Cubemap {
         require(!scratch.level0Only || scratch.levels == 1) {
             "DynamicCubemap.generate requires a full-mip Scratch (level0Only = false)"
         }
@@ -654,15 +693,16 @@ object DynamicCubemap {
         val levels = scratch.levels
         val data = scratch.outputData
         val dir = scratch.dir
-        fillLevel0(sky, state, scratch)
+        val tables = lookupTablesFor(lookupGeneration)
+        fillLevel0(sky, state, scratch, tables)
 
         // Mip chain: Float-precision GGX importance-sampled roughness prefiltering (split-sum,
         // filtered importance sampling over a reusable box-filtered pyramid of level 0).
         if (levels > 1) {
             val boxPyramid = scratch.boxPyramid
             fillBoxPyramid(boxPyramid, size, levels)
-            val ggxTables = ggxTablesFor(size, levels)
-            val cachedBasis = if (size == BASE_SIZE) baseTangentBasis() else null
+            val ggxTables = ggxTablesFor(tables, size, levels)
+            val cachedBasis = if (size == BASE_SIZE) baseTangentBasis(tables) else null
             val sampleRgb = scratch.sampleRgb
 
             for (level in 1 until levels) {
@@ -696,7 +736,7 @@ object DynamicCubemap {
         return scratch.cubemap
     }
 
-    private fun fillLevel0(sky: Sky, state: SkyState, scratch: Scratch) {
+    private fun fillLevel0(sky: Sky, state: SkyState, scratch: Scratch, tables: LookupTables) {
         val size = scratch.size
         val level0 = scratch.outputData[0]
         val dir = scratch.dir
@@ -719,7 +759,7 @@ object DynamicCubemap {
         // Level 0: the sky function, linearised through the precomputed float sRGB EOTF LUT
         // (zero Math.pow and at most 2 Math.sqrt calls per BASE_SIZE rebuild).
         if (size == BASE_SIZE) {
-            val table = baseLevel0Table()
+            val table = baseLevel0Table(tables)
             val cachedDirs = table.directions
             val cachedTSky = table.tSky
             val cachedTGround = table.tGround

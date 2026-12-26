@@ -1788,6 +1788,33 @@ class FilamentSharedCoreTest {
         assertSame(morphAfterVp2, st.shapeMorph)
         assertSame(scene.avatarAppearance(avatarId)!!.visualParams, st.cachedVisualParams)
         assertEquals(revAfterVp2, st.poseRevision)
+
+        // Adjacent signed bytes differing by -1 and +31 have the same polynomial hash.
+        // A collision still changes height and must invalidate the cached morph and pose.
+        val vpCollision = vp2.copyOf()
+        vpCollision[VisualParams.IDX_HEIGHT] = 239.toByte()
+        vpCollision[VisualParams.IDX_HEIGHT + 1] = 159.toByte()
+        assertEquals(vp2.contentHashCode(), vpCollision.contentHashCode())
+        assertFalse(vp2.contentEquals(vpCollision))
+        scene.applyAvatarAppearance(
+            avatarId = avatarId,
+            textureEntryBytes = ByteArray(0),
+            visualParams = vpCollision,
+            appearanceVersion = 4,
+            cofVersion = 4,
+            hoverHeight = Vec3.ZERO,
+        )
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_064_000_000L,
+            readyAttachmentIds = emptySet(),
+            readyAttachmentsVersion = 1L,
+            materialVersion = 0L,
+        )
+        assertNotEquals(morphAfterVp2.heightScale, st.shapeMorph.heightScale)
+        assertSame(scene.avatarAppearance(avatarId)!!.visualParams, st.cachedVisualParams)
+        assertEquals(revAfterVp2 + 1L, st.poseRevision)
     }
 
     @Test

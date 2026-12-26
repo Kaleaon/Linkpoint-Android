@@ -196,6 +196,7 @@ object NotificationToneUriValidator {
         uri: Uri,
     ): Boolean {
         if (!uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true)) return false
+        SafReadGrantOwnership.process.retainForOtherConsumer(uri.toString())
         return try {
             context.contentResolver.takePersistableUriPermission(
                 uri,
