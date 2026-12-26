@@ -2965,6 +2965,103 @@ class GlesLocalProbeAndPlanarMirrorTest {
     }
 
     @Test
+    fun resolveOpaqueInstanceBatchesForPassSharesScratchAcrossLocalProbePlanarMirrorAndMainPasses() {
+        val probeVolume = LocalProbeCullingVolume(
+            probeLocalId = 99L,
+            center = Vec3(128f, 128f, 25f),
+            radiusMeters = 20f,
+        )
+        val buckets = GlesDrawListPlanner.planDrawLists(
+            listOf(
+                drawItemAt(1L, "crate", Vec3(128f, 120f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(2L, "crate", Vec3(130f, 120f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(3L, "probe_wall", Vec3(124f, 128f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(4L, "probe_wall", Vec3(132f, 128f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(5L, "mirror_prim", Vec3(128f, 136f, 25f), radius = 2f, isMirror = true),
+                drawItemAt(6L, "far_pillar", Vec3(220f, 220f, 25f), radius = 2f, isMirror = false),
+                drawItemAt(7L, "far_pillar", Vec3(224f, 220f, 25f), radius = 2f, isMirror = false),
+            ),
+        )
+        val probeOnlyIds = setOf(3L, 4L)
+        val sharedBatchScratch = GlesOpaqueBatchScratch<String>()
+
+        // 1. Local probe pass filters out far pillars (6, 7) and replans into sharedBatchScratch.
+        val probeFilterOut = ArrayList<GlesDrawItem<String>>()
+        val probeOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForLocalProbePass(
+            opaqueItems = buckets.opaque,
+            out = probeFilterOut,
+            probeVolume = probeVolume,
+            allReflectionOnlyLocalIds = probeOnlyIds,
+            localProbeOnlyLocalIds = probeOnlyIds,
+        )
+        val probeBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = probeOpaque,
+            scratch = sharedBatchScratch,
+            instancingEnabled = true,
+        )
+        val probeInstancedIds = probeBatches.filter { it.isInstanced }.map { batch -> batch.items.map { it.localId } }.toSet()
+        assertEquals(setOf(listOf(1L, 2L), listOf(3L, 4L)), probeInstancedIds)
+        assertFalse(probeBatches.flatMap { it.items }.any { it.localId == 6L || it.localId == 7L })
+
+        // 2. Planar mirror pass excludes mirror prims (5) and probe-only items (3, 4), reusing sharedBatchScratch.
+        val mirrorFilterOut = ArrayList<GlesDrawItem<String>>()
+        val mirrorOpaque = GlesPlanarMirrorPass.filterOpaqueDrawItemsForMirrorPass(
+            opaqueItems = buckets.opaque,
+            out = mirrorFilterOut,
+            allReflectionOnlyLocalIds = probeOnlyIds,
+            planarMirrorOnlyLocalIds = emptySet(),
+        )
+        val mirrorBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = mirrorOpaque,
+            scratch = sharedBatchScratch,
+            instancingEnabled = true,
+        )
+        assertEquals(2, mirrorBatches.size)
+        assertTrue(mirrorBatches.all { it.isInstanced })
+        assertEquals(
+            setOf(listOf(1L, 2L), listOf(6L, 7L)),
+            mirrorBatches.map { batch -> batch.items.map { it.localId } }.toSet(),
+        )
+        assertFalse(mirrorBatches.flatMap { it.items }.any { it.isMirror || it.localId in probeOnlyIds })
+
+        // 3. Main opaque pass excludes probe-only items (3, 4), keeps mirror prim (5), and reuses sharedBatchScratch.
+        val mainFilterOut = ArrayList<GlesDrawItem<String>>()
+        val mainOpaque = filterDrawItemsForMainPass(
+            items = buckets.opaque,
+            reflectionOnlyLocalIds = probeOnlyIds,
+            out = mainFilterOut,
+        )
+        val mainBatches = GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+            sourceOpaque = buckets.opaque,
+            sourceBatches = buckets.opaqueBatches,
+            filteredOpaque = mainOpaque,
+            scratch = sharedBatchScratch,
+            instancingEnabled = true,
+        )
+        assertEquals(
+            setOf(listOf(1L, 2L), listOf(6L, 7L)),
+            mainBatches.filter { it.isInstanced }.map { batch -> batch.items.map { it.localId } }.toSet(),
+        )
+        assertTrue(mainBatches.flatMap { it.items }.any { it.localId == 5L })
+        assertFalse(mainBatches.flatMap { it.items }.any { it.localId in probeOnlyIds })
+
+        // 4. Disabling instancing (ES 2.0 / unready instance UBO) skips batching for filtered offscreen passes.
+        assertTrue(
+            GlesDrawListPlanner.resolveOpaqueInstanceBatchesForPass(
+                sourceOpaque = buckets.opaque,
+                sourceBatches = buckets.opaqueBatches,
+                filteredOpaque = probeOpaque,
+                scratch = sharedBatchScratch,
+                instancingEnabled = false,
+            ).isEmpty(),
+        )
+    }
+
+    @Test
     fun prepareMirrorPassMatricesReusesCallerScratchArraysAcrossCalls() {
         val mirror = testMirror(
             planePoint = Vec3(0f, 10f, 20f),

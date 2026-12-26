@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">サーフェスアンカーをリセットして対象を再配置</string>
     <string name="ar_inspector_action_reset_view">表示をリセット</string>
     <string name="ar_inspector_action_reset_view_cd">3Dオービットカメラ表示をリセット</string>
+    <string name="ar_inspector_action_retry_camera">カメラを有効化</string>
+    <string name="ar_inspector_action_retry_camera_cd">AR モードを有効にするためにカメラ権限をリクエスト</string>
     <string name="ar_inspector_close_cd">空間インスペクターを閉じる</string>
     <string name="ar_inspector_dimensions_format">%1$s × %2$s × %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s × %2$s × %3$s m · ランドインパクト %4$d</string>
@@ -2126,8 +2128,13 @@
     <string name="presence_widget_unread_im_cd_one">未読IM %1$s件</string>
     <string name="presence_widget_unread_im_cd_other">未読IM %1$s件</string>
     <string name="profile_classifieds_load_failed">グリッドからクラシファイドを読み込めませんでした。</string>
+    <string name="profile_im_disconnected_feedback">インスタントメッセージを送信する前にグリッドへ接続してください。</string>
+    <string name="profile_im_offline_queued_feedback">%1$sはオフラインです。メッセージは配信待ちキューに保存されます。</string>
     <string name="profile_load_failed">格子は答えませんでした。</string>
     <string name="profile_notes_load_failed">グリッドからメモを読み込めませんでした。</string>
+    <string name="profile_offer_tp_disconnected_feedback">テレポートの申し出を送信する前にグリッドへ接続してください。</string>
+    <string name="profile_offer_tp_offline_feedback">%1$sはオフラインです。テレポートの申し出を送信できません。</string>
+    <string name="profile_offer_tp_unavailable_state">オフライン中は利用不可</string>
     <string name="profile_open_editor">プロフィール編集画面を開く</string>
     <string name="profile_picks_empty">この住人のピックはまだ読み込まれていません。</string>
     <string name="profile_picks_load_failed">グリッドからピックを読み込めませんでした。</string>

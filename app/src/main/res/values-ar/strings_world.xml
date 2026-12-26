@@ -1844,6 +1844,30 @@
         <item quantity="many">%1$d كائنًا تحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
         <item quantity="other">%1$d كائن تحتوي على نص عائم لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم مواد تقليدية غير مدعومة عبر RenderMaterials في هذه المنطقة.</item>
+        <item quantity="one">كائن واحد (%1$d) يستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="two">كائنان (%1$d) يستخدمان مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="few">%1$d كائنات تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="many">%1$d كائنًا تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
+        <item quantity="other">%1$d كائن تستخدم مواد تقليدية، لكن هذه المنطقة لا تدعم RenderMaterials؛ سيتم تجاهل المواد التقليدية.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم وسائط غير مدعومة عبر ObjectMedia في هذه المنطقة.</item>
+        <item quantity="one">كائن واحد (%1$d) يستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="two">كائنان (%1$d) يستخدمان وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="few">%1$d كائنات تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="many">%1$d كائنًا تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
+        <item quantity="other">%1$d كائن تستخدم وسائط الكائن، لكن هذه المنطقة لا تدعم ObjectMedia؛ سيتم تجاهل الوسائط.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="zero">لا توجد كائنات (%1$d) تستخدم مواد PBR غير مدعومة عبر ModifyMaterialParams في هذه المنطقة.</item>
+        <item quantity="one">كائن واحد (%1$d) يستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="two">كائنان (%1$d) يستخدمان مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="few">%1$d كائنات تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="many">%1$d كائنًا تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
+        <item quantity="other">%1$d كائن تستخدم مواد أو تعديلات PBR، لكن هذه المنطقة لا تدعم ModifyMaterialParams؛ سيتم تجاهل مواد PBR.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول.</item>
         <item quantity="one">كائن واحد (%1$d) يحتوي على نظام جسيمات لا يمكن مزامنته عبر البروتوكول وسيتم تجاهله.</item>
@@ -1859,6 +1883,14 @@
         <item quantity="few">%1$d كائنات تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
         <item quantity="many">%1$d كائنًا تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
         <item quantity="other">%1$d كائن تستخدم هندسة منحوتة لا يمكن مزامنتها عبر البروتوكول وسيتم تجاهلها.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على محتويات محضّرة غير قابلة للرفع المباشر.</item>
+        <item quantity="one">كائن واحد (%1$d) يحتوي على محتويات محضّرة (نصوص برمجية أو بطاقات ملاحظات) لا يمكن رفعها مباشرة أثناء المزامنة وسيتم تجاهلها.</item>
+        <item quantity="two">كائنان (%1$d) يحتويان على محتويات محضّرة (نصوص برمجية أو بطاقات ملاحظات) لا يمكن رفعها مباشرة أثناء المزامنة وسيتم تجاهلها.</item>
+        <item quantity="few">%1$d كائنات تحتوي على محتويات محضّرة (نصوص برمجية أو بطاقات ملاحظات) لا يمكن رفعها مباشرة أثناء المزامنة وسيتم تجاهلها.</item>
+        <item quantity="many">%1$d كائنًا تحتوي على محتويات محضّرة (نصوص برمجية أو بطاقات ملاحظات) لا يمكن رفعها مباشرة أثناء المزامنة وسيتم تجاهلها.</item>
+        <item quantity="other">%1$d كائن تحتوي على محتويات محضّرة (نصوص برمجية أو بطاقات ملاحظات) لا يمكن رفعها مباشرة أثناء المزامنة وسيتم تجاهلها.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="zero">لا توجد كائنات (%1$d) تحتوي على حركة خامات لا يمكن مزامنتها عبر البروتوكول.</item>
@@ -1982,6 +2014,7 @@
         <item quantity="many">%1$d نسيجًا محليًا مشار إليها</item>
         <item quantity="other">%1$d نسيج محلي مشار إليه</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">تم مسح خطة الاستوديو المحمّلة لتحرير الذاكرة. اختر ملف .pfs مرة أخرى للمتابعة.</string>
     <string name="world_build_rez_studio_plan_parcel_label">القطعة: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">ملف خطة الاستوديو فارغ.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">أرشيف مشروع الاستوديو ‎.pfs غير صالح أو غير قابل للقراءة.</string>
@@ -2550,6 +2583,53 @@
     <string name="world_build_studio_position_local_section">الموضع (محلي)</string>
     <string name="world_build_studio_position_pasted">تم لصق الموضع</string>
     <string name="world_build_studio_position_reference_section">الموضع (مرجع)</string>
+    <string name="world_build_studio_preflight_collapse_cd">طي تدقيق الصلاحيات المسبق</string>
+    <string name="world_build_studio_preflight_expand_cd">توسيع تدقيق الصلاحيات المسبق</string>
+    <string name="world_build_studio_preflight_fix_all">إصلاح كل المؤهل</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="zero">تحديث صلاحيات المالك التالي لـ %1$d عنصر في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="one">تحديث صلاحيات المالك التالي لـ %1$d عنصر مؤهل في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="two">تحديث صلاحيات المالك التالي لعنصرين مؤهلين (%1$d) في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="few">تحديث صلاحيات المالك التالي لـ %1$d عناصر مؤهلة في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="many">تحديث صلاحيات المالك التالي لـ %1$d عنصراً مؤهلاً في \"%2$s\" لمطابقة %3$s؟</item>
+        <item quantity="other">تحديث صلاحيات المالك التالي لـ %1$d عنصر مؤهل في \"%2$s\" لمطابقة %3$s؟</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">إصلاح صلاحيات العناصر المؤهلة؟</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="zero">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
+        <item quantity="one">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
+        <item quantity="two">تم تحديث صلاحيات المالك التالي لعنصرين (%1$d) في %2$s</item>
+        <item quantity="few">تم تحديث صلاحيات المالك التالي لـ %1$d عناصر في %2$s</item>
+        <item quantity="many">تم تحديث صلاحيات المالك التالي لـ %1$d عنصراً في %2$s</item>
+        <item quantity="other">تم تحديث صلاحيات المالك التالي لـ %1$d عنصر في %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">إصلاح</string>
+    <string name="world_build_studio_preflight_fix_item_status">تم تحديث صلاحيات المالك التالي لـ %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">تسرب نسخ+تحويل</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">عدم تطابق الإعداد</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">للقراءة فقط</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="zero">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصر.</item>
+        <item quantity="one">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصر. قد يتمكن المشتري من نسخه وإعادة بيعه.</item>
+        <item quantity="two">تم اكتشاف تسرب نسخ+تحويل في عنصرين (%1$d). قد يتمكن المشتري من نسخهما وإعادة بيعهما.</item>
+        <item quantity="few">تم اكتشاف تسرب نسخ+تحويل في %1$d عناصر. قد يتمكن المشتري من نسخها وإعادة بيعها.</item>
+        <item quantity="many">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصراً. قد يتمكن المشتري من نسخها وإعادة بيعها.</item>
+        <item quantity="other">تم اكتشاف تسرب نسخ+تحويل في %1$d عنصر. قد يتمكن المشتري من نسخها وإعادة بيعها.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">صلاحيات المالك التالي: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">نسخ / بلا تحويل</string>
+    <string name="world_build_studio_preflight_preset_full_perm">صلاحيات كاملة</string>
+    <string name="world_build_studio_preflight_preset_label">سياسة المنشئ</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">تعديل / نسخ / بلا تحويل</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">تعديل / بلا نسخ / تحويل</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">بلا نسخ / تحويل</string>
+    <string name="world_build_studio_preflight_status_attention">يحتاج مراجعة</string>
+    <string name="world_build_studio_preflight_status_ready">جاهز</string>
+    <string name="world_build_studio_preflight_title">تدقيق الصلاحيات المسبق</string>
+    <string name="world_build_studio_preflight_warning_default_name">يستخدم الكائن الحاوي اسماً فارغاً أو الاسم الافتراضي \"Object\".</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">لا يوجد معلم في المحتويات.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">لا توجد بطاقة ملاحظات في المحتويات.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">لا يوجد سكربت فك الحزمة في المحتويات.</string>
     <string name="world_build_studio_prev_part">الجزء السابق</string>
     <string name="world_build_studio_price_l">السعر (&#x2066;L$&#x2069;)</string>
     <string name="world_build_studio_prim_number">شكل #%1$d</string>
@@ -3427,6 +3507,7 @@
     <string name="world_inspector_card_ownership">الملكية والإنشاء</string>
     <string name="world_inspector_card_permissions">مصفوفة الصلاحيات</string>
     <string name="world_inspector_card_scripts">محرك السكربت والتشغيل</string>
+    <string name="world_inspector_copy_uuid_cd">نسخ معرف الكائن %1$s</string>
     <string name="world_inspector_linkset_created_value">تاريخ الإنشاء: %1$s</string>
     <string name="world_inspector_linkset_creator_value">المنشئ: %1$s</string>
     <string name="world_inspector_linkset_empty">لا توجد أجزاء فرعية في المجموعة المرتبطة</string>
@@ -3461,6 +3542,7 @@
         <item quantity="many">تمت إعادة ضبط %1$d سكربتًا</item>
         <item quantity="other">تمت إعادة ضبط %1$d سكربت</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">تم نسخ معرف الكائن %1$s</string>
     <string name="world_inspector_uuid_label">معرف الكائن</string>
     <string name="world_inventory_restore_no_copy_blocked">تم حظر استعادة العنصر غير القابل للنسخ \"%1$s\" إلى آخر موقع له في Second Life لمنع فقدانه الدائم. استخدم الإظهار في العالم بدلاً من ذلك.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -4091,6 +4173,7 @@
     <string name="world_mouselook_click_to_recapture">انقر على منفذ العرض لاستعادة التقاط الماوس</string>
     <string name="world_movement_hide_cd">حركة الاختباء</string>
     <string name="world_movement_reveal_cd">محرك العرض</string>
+    <string name="world_nameplate_distance_typing">%1$s · يكتب…</string>
     <string name="world_nearby_resident">مقيم قريب</string>
     <string name="world_notecard_tp_chip">انتقال: %1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -4119,6 +4202,7 @@
     <string name="world_object_detail_not_for_sale">ليس للبيع</string>
     <string name="world_object_detail_owner">المالك</string>
     <string name="world_object_detail_position">الموضع</string>
+    <string name="world_object_detail_rotation">الدوران</string>
     <string name="world_object_detail_sale">البيع</string>
     <string name="world_object_detail_traits">السمات</string>
     <string name="world_object_detail_your_perms">صلاحياتك</string>
@@ -4153,6 +4237,8 @@
     <string name="world_one_handed_swap_to_right_cd">نقل قوس الإبهام إلى اليد اليمنى</string>
     <string name="world_outfit_lookbook_add">إضافة</string>
     <string name="world_outfit_lookbook_close_cd">إغلاق معرض الأزياء</string>
+    <string name="world_outfit_lookbook_current">الحالي</string>
+    <string name="world_outfit_lookbook_current_cd">الزي الحالي، %1$s</string>
     <string name="world_outfit_lookbook_empty_all">لا توجد أزياء محفوظة بعد.</string>
     <string name="world_outfit_lookbook_empty_pinned">لا توجد أزياء مثبتة بعد. اضغط على أيقونة التثبيت في بطاقة الزي لتثبيته.</string>
     <string name="world_outfit_lookbook_filter_all">الكل (%1$d)</string>
@@ -4165,6 +4251,7 @@
         <item quantity="many">%1$d عنصراً</item>
         <item quantity="other">%1$d عنصر</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">تثبيت الزي</string>
     <string name="world_outfit_lookbook_remove">إزالة</string>
     <string name="world_outfit_lookbook_search_cd">البحث في الأزياء</string>
