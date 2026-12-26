@@ -1,0 +1,67 @@
+package app.linkpoint.core
+
+import app.linkpoint.core.appearance.BakedTextureLayer
+import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.scene.TextureEntry
+import java.io.IOException
+import java.util.UUID
+
+internal class LegacyBakeSupersededException : IOException("Legacy appearance bake superseded; retry with current appearance inputs.")
+
+/**
+ * Resolves Stage 4 legacy bake outputs into `resolvedBaked`, updating [lastBakedTextures],
+ * [lastBakeCacheHashes], and [failedLayers] in deterministic [hashes] order.
+ */
+internal fun resolveLegacyBakedLayers(
+    hashes: List<Pair<Int, UUID>>,
+    preResolvedByIndex: Map<Int, UUID>,
+    bakedOutcomesByIndex: Map<Int, LegacyBakeLayerOutcome>,
+    existingTe: TextureEntry?,
+    lastBakedTextures: MutableMap<Int, UUID>,
+    lastBakeCacheHashes: MutableMap<Int, UUID>,
+    failedLayers: MutableList<BakedTextureLayer>,
+): LinkedHashMap<Int, UUID> {
+    val resolvedBaked = LinkedHashMap<Int, UUID>()
+
+    fun preservePriorBaked(layer: BakedTextureLayer) {
+        val priorValidId = lastBakedTextures[layer.bakeIndex]
+            ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
+            ?: existingTe
+                ?.takeIf { layer.textureEntrySlot in it.explicitFaces }
+                ?.face(layer.textureEntrySlot)
+                ?.textureId
+                ?.takeIf { it != Messages.NULL_UUID && !AvatarTextureSlots.isUnsetTexture(it) }
+        if (priorValidId != null) {
+            resolvedBaked[layer.bakeIndex] = priorValidId
+        }
+    }
+
+    for ((bakeIdx, hashId) in hashes) {
+        val layer = BakedTextureLayer.fromBakeIndex(bakeIdx) ?: continue
+        val preResolved = preResolvedByIndex[bakeIdx]
+        if (preResolved != null) {
+            resolvedBaked[bakeIdx] = preResolved
+            lastBakedTextures[bakeIdx] = preResolved
+            lastBakeCacheHashes[bakeIdx] = hashId
+            continue
+        }
+        val outcome = bakedOutcomesByIndex[bakeIdx] ?: continue
+        if (outcome.emptyBom) {
+            resolvedBaked[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
+            lastBakedTextures[bakeIdx] = AvatarTextureSlots.IMG_INVISIBLE
+            lastBakeCacheHashes[bakeIdx] = hashId
+        } else if (outcome.clearToDefault) {
+            lastBakedTextures.remove(bakeIdx)
+            lastBakeCacheHashes.remove(bakeIdx)
+        } else if (outcome.uploadedId != null) {
+            resolvedBaked[bakeIdx] = outcome.uploadedId
+            lastBakedTextures[bakeIdx] = outcome.uploadedId
+            lastBakeCacheHashes[bakeIdx] = hashId
+        } else {
+            failedLayers += layer
+            preservePriorBaked(layer)
+        }
+    }
+    return resolvedBaked
+}

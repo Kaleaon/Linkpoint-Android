@@ -1396,6 +1396,8 @@ internal fun resolveSubViewKey(
 
     NavDestination.RADAR -> ScreenSubViewRegistry.SCREEN_RADAR
 
+    NavDestination.GROUPS -> ScreenSubViewRegistry.SCREEN_GROUPS
+
     NavDestination.MAP -> ScreenSubViewRegistry.SCREEN_MAP
 
     // Self-managed 3D overlays (SCREEN_WORLD, SCREEN_BUILD) own their in-viewport chrome

@@ -1481,7 +1481,12 @@ internal fun Main(
                 .onPreviewKeyEvent(handleShellPreviewKeyEvent)
                 .onKeyEvent(handleShellBubbleKeyEvent),
         ) {
-            val navLayout = NavigationLayoutProjection.DEFAULT
+            val compactGroupsSlot by host.compactGroupsSlot.collectAsStateWithLifecycle()
+            val navLayout = remember(compactGroupsSlot) {
+                NavigationLayoutProjection(
+                    compactItems = NavDestination.resolveCompactItems(NavDestination.fromRouteName(compactGroupsSlot)),
+                )
+            }
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
                 // and Filament WorldRenderEngine via movableContentOf.
@@ -1718,6 +1723,7 @@ internal fun Main(
                             onLogout = host::logout,
                             selectedDestination = destination,
                             onSelectDestination = handleSelectDestination,
+                            compactItems = navLayout.compactItems,
                             onOpenSettings = {
                                 if (destination == NavDestination.WORLD) {
                                     openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
@@ -2384,6 +2390,10 @@ internal fun RootDestinationBody(
 
             NavDestination.RADAR -> {
                 RadarScreen(host)
+            }
+
+            NavDestination.GROUPS -> {
+                GroupsScreen(host)
             }
 
             NavDestination.MAP -> {

@@ -195,20 +195,7 @@ internal fun shouldUseCompactSingleRowLcarsRailItem(
     return itemHeight < minTwoRowHeight
 }
 
-internal fun lcarsCodeFor(destination: NavDestination): String = when (destination) {
-    NavDestination.CHAT -> "01-CHT"
-    NavDestination.FRIENDS -> "02-FRN"
-    NavDestination.RADAR -> "03-RDR"
-    NavDestination.MAP -> "04-MAP"
-    NavDestination.WORLD -> "05-WRL"
-    NavDestination.INVENTORY -> "06-INV"
-    NavDestination.OUTFITS -> "07-OTF"
-    NavDestination.OBJECTS -> "08-OBJ"
-    NavDestination.PARCEL -> "09-PRC"
-    NavDestination.TRANSACTIONS -> "10-L$"
-    NavDestination.MUTE_LIST -> "11-MUT"
-    NavDestination.MORE -> "12-SYS"
-}
+internal fun lcarsCodeFor(destination: NavDestination): String = LCARS_DESTINATION_CODES.getValue(destination)
 
 /**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void

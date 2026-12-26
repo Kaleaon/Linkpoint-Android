@@ -275,7 +275,11 @@ class LocalMeshRegistry(
                 jointCount = jointCount,
                 unknownJointCount = unknownJointCount,
                 boundsSize = boundsSize.copyOf(),
-                sourceUri = if (sourceFileName != null) sourceUri else existing.sourceUri,
+                sourceUri = if (sourceFileName != null) {
+                    sourceUri?.takeIf(String::isNotBlank)
+                } else {
+                    sourceUri?.takeIf(String::isNotBlank) ?: existing.sourceUri
+                },
                 lastModifiedMs = if (sourceFileName != null) lastModifiedMs else lastModifiedMs ?: existing.lastModifiedMs,
                 createdAtMs = existing.createdAtMs,
                 contentVersion = existing.contentVersion + 1L,
