@@ -25,7 +25,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.HealthAndSafety
 import androidx.compose.material.icons.filled.RemoveCircleOutline
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -103,7 +102,6 @@ import androidx.compose.foundation.lazy.grid.items as gridItems
  * - Tab 2 (`starters` / `STARTERS`): **Starters** (Read-only Library Starter Avatars picker with category filters, search, Grid/List toggle, and one-tap Wear)
  * - Tab 3 (`appearance` / `APP`): **Appearance** (Body Shape, Skin, Hair, Eyes, worn Clothing/BoM layers, and Live 3D Preview launcher to [BodyShapeStudioSheet])
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun OutfitsAppearanceScreen(
     host: ViewerHost,

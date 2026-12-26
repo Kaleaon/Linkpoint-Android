@@ -58,7 +58,6 @@ internal data class InventoryScrollHeaderItem(
     val content: @Composable () -> Unit,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ColumnScope.InventoryContentListSection(
     host: ViewerHost,
