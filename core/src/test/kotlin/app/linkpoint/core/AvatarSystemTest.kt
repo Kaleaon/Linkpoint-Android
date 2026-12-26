@@ -4339,4 +4339,269 @@ class AvatarSystemTest {
             assertEquals("AvatarBodyMesh posed bounds[$i] parity", fullOut[i], compactedOut[i], 1e-4f)
         }
     }
+
+    @Test
+    fun hiddenClassicSlotsSkipsTransparentLegacyBomFacesAndKeepsOpaqueFaces() {
+        fun faceWithAlpha(texId: UUID, alpha: Float) = FaceAppearance(
+            textureId = texId,
+            color = floatArrayOf(1f, 1f, 1f, alpha),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val transparentHeadMesh = SimObject(
+            localId = 701L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(
+                default = faceWithAlpha(AvatarTextureSlots.BOM_HEAD, 0f),
+                faces = mapOf(
+                    0 to faceWithAlpha(AvatarTextureSlots.BOM_HEAD, 0f),
+                    1 to faceWithAlpha(AvatarTextureSlots.BOM_EYES, AvatarAppearanceResolver.BOM_ALPHA_VISIBILITY_THRESHOLD),
+                ),
+            ),
+            attachmentPoint = 2, // Skull
+        )
+        assertEquals(
+            emptySet<Int>(),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(transparentHeadMesh),
+                faceCountLookup = { 2 },
+            ),
+        )
+
+        // An explicit transparent face still counts as covering that face so an opaque stale default does not leak.
+        val transparentExplicitOverOpaqueDefault = SimObject(
+            localId = 702L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(
+                default = faceWithAlpha(AvatarTextureSlots.BOM_HEAD, 1f),
+                faces = mapOf(0 to faceWithAlpha(AvatarTextureSlots.BOM_HEAD, 0f)),
+            ),
+            attachmentPoint = 2,
+        )
+        assertEquals(
+            emptySet<Int>(),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(transparentExplicitOverOpaqueDefault),
+                faceCountLookup = { 1 },
+            ),
+        )
+
+        // Visible legacy BoM face above threshold still hides its classic slot.
+        val visibleMeshBody = SimObject(
+            localId = 703L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(
+                default = faceWithAlpha(FaceAppearance.BLANK_ID, 1f),
+                faces = mapOf(
+                    0 to faceWithAlpha(AvatarTextureSlots.BOM_UPPER, 0.02f),
+                    1 to faceWithAlpha(AvatarTextureSlots.BOM_LOWER, 1f),
+                ),
+            ),
+            attachmentPoint = 1, // Chest
+        )
+        assertEquals(
+            setOf(AvatarTextureSlots.UPPER_BAKED, AvatarTextureSlots.LOWER_BAKED),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(visibleMeshBody),
+                faceCountLookup = { 2 },
+            ),
+        )
+    }
+
+    @Test
+    fun hiddenClassicSlotsFiltersTransparentPbrBlendAndMaskWhileHonoringOpaqueMode() {
+        val pbrAttachment = SimObject(
+            localId = 711L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(face(FaceAppearance.BLANK_ID), emptyMap()),
+            materialIds = listOf(
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+                UUID.randomUUID(),
+            ),
+            attachmentPoint = 2, // Skull
+        )
+
+        val blendTransparent = GltfMaterial(
+            baseColor = floatArrayOf(1f, 1f, 1f, 0f),
+            alphaMode = AlphaMode.BLEND,
+            textures = mapOf(TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_HEAD),
+        )
+        val maskBelowCutoff = GltfMaterial(
+            baseColor = floatArrayOf(1f, 1f, 1f, 0.49f),
+            alphaMode = AlphaMode.MASK,
+            alphaCutoff = 0.5f,
+            textures = mapOf(TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_EYES),
+        )
+        val opaqueLowAlpha = GltfMaterial(
+            baseColor = floatArrayOf(1f, 1f, 1f, 0f),
+            alphaMode = AlphaMode.OPAQUE,
+            textures = mapOf(TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_UPPER),
+        )
+        val maskAtCutoff = GltfMaterial(
+            baseColor = floatArrayOf(1f, 1f, 1f, 0.5f),
+            alphaMode = AlphaMode.MASK,
+            alphaCutoff = 0.5f,
+            textures = mapOf(TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_LOWER),
+        )
+        val blendVisible = GltfMaterial(
+            baseColor = floatArrayOf(1f, 1f, 1f, 0.25f),
+            alphaMode = AlphaMode.BLEND,
+            textures = mapOf(TextureSlot.BASE_COLOR to AvatarTextureSlots.BOM_SKIRT),
+        )
+        val materials = listOf(blendTransparent, maskBelowCutoff, opaqueLowAlpha, maskAtCutoff, blendVisible)
+        val expected = setOf(
+            AvatarTextureSlots.UPPER_BAKED,
+            AvatarTextureSlots.LOWER_BAKED,
+            AvatarTextureSlots.SKIRT_BAKED,
+        )
+
+        // ResolvedPbr path
+        assertEquals(
+            expected,
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(pbrAttachment),
+                pbrResolver = { _, faceIdx -> materials.getOrNull(faceIdx)?.let { ResolvedPbr.resolve(it, null) } },
+                faceCountLookup = { materials.size },
+            ),
+        )
+
+        // Allocation-free baseColorResolver + pbrFaceVisibleResolver path
+        assertEquals(
+            expected,
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(pbrAttachment),
+                baseColorResolver = { _, faceIdx -> materials.getOrNull(faceIdx)?.textures?.get(TextureSlot.BASE_COLOR) },
+                pbrFaceVisibleResolver = { _, faceIdx ->
+                    AvatarAppearanceResolver.isPbrFaceVisible(materials.getOrNull(faceIdx), null)
+                },
+                faceCountLookup = { materials.size },
+            ),
+        )
+    }
+
+    @Test
+    fun hiddenClassicSlotsSkipsUnriggedPeripheralAccessoriesButKeepsRiggedBodiesOnPeripheralPoints() {
+        val unriggedEar = SimObject(
+            localId = 721L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(face(AvatarTextureSlots.BOM_HEAD), emptyMap()),
+            attachmentPoint = 13, // Left Ear
+        )
+        val unriggedEarChildPrim = SimObject(
+            localId = 722L,
+            fullId = UUID.randomUUID(),
+            parentId = 721L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(face(AvatarTextureSlots.BOM_HEAD), emptyMap()),
+            attachmentPoint = 0, // Linked child prim inherits Left Ear from parent
+        )
+        val unriggedHandAccessory = SimObject(
+            localId = 723L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(face(AvatarTextureSlots.BOM_UPPER), emptyMap()),
+            attachmentPoint = 6, // Right Hand
+        )
+        val unriggedFootAccessory = SimObject(
+            localId = 724L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(face(AvatarTextureSlots.BOM_LOWER), emptyMap()),
+            attachmentPoint = 7, // Left Foot
+        )
+        val unriggedTailAccessory = SimObject(
+            localId = 725L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(face(AvatarTextureSlots.BOM_LOWER), emptyMap()),
+            attachmentPoint = 43, // Tail Base
+        )
+        val unriggedWingAccessory = SimObject(
+            localId = 726L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(face(AvatarTextureSlots.BOM_UPPER), emptyMap()),
+            attachmentPoint = 45, // Left Wing
+        )
+        val unriggedRingAccessory = SimObject(
+            localId = 727L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            textures = TextureEntry(face(AvatarTextureSlots.BOM_UPPER), emptyMap()),
+            attachmentPoint = 41, // Left Ring Finger
+        )
+        assertEquals(
+            emptySet<Int>(),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(
+                    unriggedEar,
+                    unriggedEarChildPrim,
+                    unriggedHandAccessory,
+                    unriggedFootAccessory,
+                    unriggedTailAccessory,
+                    unriggedWingAccessory,
+                    unriggedRingAccessory,
+                ),
+            ),
+        )
+
+        // Rigged mesh body worn on Right Hand (default SL wear point) and Avatar Center must still hide classic slots.
+        val riggedBodyOnRightHand = SimObject(
+            localId = 728L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(
+                face(FaceAppearance.BLANK_ID),
+                mapOf(0 to face(AvatarTextureSlots.BOM_UPPER), 1 to face(AvatarTextureSlots.BOM_LOWER)),
+            ),
+            attachmentPoint = 6, // Right Hand
+        )
+        val bodyOnAvatarCenter = SimObject(
+            localId = 729L,
+            fullId = UUID.randomUUID(),
+            parentId = 100L,
+            pcode = PCode.PRIM,
+            sculpt = SculptInfo(assetId = UUID.randomUUID(), type = 5),
+            textures = TextureEntry(face(AvatarTextureSlots.BOM_HEAD), emptyMap()),
+            attachmentPoint = 40, // Avatar Center
+        )
+        assertEquals(
+            setOf(
+                AvatarTextureSlots.HEAD_BAKED,
+                AvatarTextureSlots.UPPER_BAKED,
+                AvatarTextureSlots.LOWER_BAKED,
+            ),
+            AvatarAppearanceResolver.hiddenClassicSlots(
+                attachments = listOf(unriggedEar, riggedBodyOnRightHand, bodyOnAvatarCenter),
+                isRiggedLookup = { it.localId == 728L },
+            ),
+        )
+    }
 }

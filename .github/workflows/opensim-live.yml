@@ -25,7 +25,7 @@ name: OpenSim Live Tests
 #   `crowded-avatars`, `teleport-churn`) with multi-sample aggregation via
 #   `opensim-workload-benchmarks`.
 # - Multi-sample OpenSim workload baseline refreshes are owned solely by
-#   `.github/workflows/benchmark-baseline-refresh.yml`.
+#   `.github/workflows/opensim-workload-baseline-refresh.yml`.
 # - Nightly schedules and manual dispatches run all four deterministic self-contained
 #   OAR reference workload profiles (`sparse-baseline`, `dense-pbr`, `crowded-avatars`,
 #   `teleport-churn`) via `opensim-workload-benchmarks` without multi-GB downloads,
@@ -189,6 +189,7 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore OpenSim 0.9.3.0 distribution
         id: restore-opensim-dist
@@ -380,6 +381,7 @@ jobs:
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           cache-read-only: true
+          gradle-home-cache-excludes: caches/build-cache-1
 
       - name: Restore OpenSim 0.9.3.0 distribution
         id: restore-opensim-dist

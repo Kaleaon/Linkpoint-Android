@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -87,6 +88,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.BufferedInputStream
@@ -152,6 +154,7 @@ fun RezStudioPlanWizardDialog(
             onQueueOfflineBuild = onQueueOfflineBuild,
             initialTargetParcelBudget = initialTargetParcelBudget,
             deviceTierDefaults = deviceTierDefaults,
+            trimMemoryEvent = oxpBackupTrimEvent,
             onOpenOxpArchive = { archive, fileName ->
                 routedOxpState = archive to fileName
             },
@@ -174,6 +177,7 @@ internal fun RezStudioPlanWizardDialog(
     initialTargetParcelBudget: Int? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
     deviceTierDefaults: DeviceTierDefaults? = null,
+    trimMemoryEvent: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
     onOpenOxpArchive: ((OxpArchive, String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
@@ -185,12 +189,20 @@ internal fun RezStudioPlanWizardDialog(
     }
     val pfsReadLimits = resolvedTierDefaults.pfsReadLimits
     val oxpReadLimits = resolvedTierDefaults.oxpReadLimits
-    val coordinator = remember(rezSession, rezObjectTimeoutMs, manifestStore, accountScope) {
+    val assetBatchConcurrency = resolvedTierDefaults.assetBatchConcurrency
+    val coordinator = remember(
+        rezSession,
+        rezObjectTimeoutMs,
+        manifestStore,
+        accountScope,
+        assetBatchConcurrency,
+    ) {
         StudioPlanRezCoordinator(
             session = rezSession,
             rezObjectTimeoutMs = rezObjectTimeoutMs,
             manifestStore = manifestStore,
             accountScope = accountScope,
+            assetBatchConcurrency = assetBatchConcurrency,
         )
     }
 
@@ -200,6 +212,7 @@ internal fun RezStudioPlanWizardDialog(
     val sceneRevision by rezSession.scene.structuralRevision.collectAsStateWithLifecycle()
     val activeGroupId by rezSession.activeGroupId.collectAsStateWithLifecycle()
     val groups by rezSession.groups.collectAsStateWithLifecycle()
+    val capabilities by rezSession.capabilities.collectAsStateWithLifecycle()
 
     val resolvedInitialProject = remember(initialProject, initialPlan) {
         initialProject ?: initialPlan?.toPrimforgeProject()
@@ -207,8 +220,11 @@ internal fun RezStudioPlanWizardDialog(
     var selectedProject by remember(resolvedInitialProject) { mutableStateOf(resolvedInitialProject) }
     val targetParcelBudget = remember(initialTargetParcelBudget) { initialTargetParcelBudget?.takeIf { it > 0 } }
     var loadError by remember { mutableStateOf<String?>(null) }
+    var trimmedNotice by remember { mutableStateOf<String?>(null) }
     var uploadLocalTextures by remember { mutableStateOf(true) }
     var deleteRemovedPrims by remember { mutableStateOf(false) }
+    var quoteJob by remember { mutableStateOf<Job?>(null) }
+    var activeQuoteRequestToken by remember { mutableLongStateOf(0L) }
     var isQuoting by remember { mutableStateOf(false) }
     var quoteSummary by remember { mutableStateOf<StudioPlanTextureQuoteSummary?>(null) }
     var quoteError by remember { mutableStateOf<String?>(null) }
@@ -235,7 +251,9 @@ internal fun RezStudioPlanWizardDialog(
         }
     }
 
-    val supportsLegacyMaterials = rezSession.supportsLegacyMaterials
+    val hasRenderMaterialsCapability = remember(capabilities) {
+        rezSession.hasRenderMaterialsCapability
+    }
     val preflight = remember(
         selectedProject,
         reconcilePreview,
@@ -244,9 +262,9 @@ internal fun RezStudioPlanWizardDialog(
         region,
         activeGroupId,
         groups,
+        capabilities,
         rlvaAllowsRez,
         targetParcelBudget,
-        supportsLegacyMaterials,
     ) {
         selectedProject?.let { project ->
             evaluateStudioProjectPreflight(
@@ -259,15 +277,37 @@ internal fun RezStudioPlanWizardDialog(
                 project = project,
                 requiredNewPrims = reconcilePreview?.primsToRezCount ?: project.prims.size,
                 targetParcelBudget = targetParcelBudget,
-                supportsLegacyMaterials = supportsLegacyMaterials,
+                hasModifyMaterialParamsCapability = rezSession.hasModifyMaterialParamsCapability,
+                hasRenderMaterialsCapability = rezSession.hasRenderMaterialsCapability,
+                hasObjectMediaCapability = rezSession.hasObjectMediaCapability,
             )
         }
     }
 
+    fun cancelQuoteJob() {
+        quoteJob?.cancel()
+        quoteJob = null
+        activeQuoteRequestToken++
+        isQuoting = false
+    }
+
     LaunchedEffect(selectedProject) {
+        cancelQuoteJob()
         quoteSummary = null
         quoteError = null
         deleteRemovedPrims = false
+    }
+
+    LaunchedEffect(trimMemoryEvent) {
+        trimMemoryEvent?.drop(1)?.collect { event ->
+            if (event.tier.isAggressive && !isRunning && selectedProject != null) {
+                cancelQuoteJob()
+                selectedProject = null
+                quoteSummary = null
+                quoteError = null
+                trimmedNotice = resources.getString(R.string.world_build_rez_studio_plan_memory_trimmed_notice)
+            }
+        }
     }
 
     val filePicker = rememberLauncherForActivityResult(
@@ -275,6 +315,7 @@ internal fun RezStudioPlanWizardDialog(
     ) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         loadError = null
+        trimmedNotice = null
         outcome = null
         scope.launch {
             try {
@@ -436,6 +477,7 @@ internal fun RezStudioPlanWizardDialog(
         val project = selectedProject
         if (project != null && !isRunning) {
             isRunning = true
+            trimmedNotice = null
             outcome = null
             val projectTitle = project.manifest.projectName.ifBlank { project.regionName }
             progress = StudioPlanRezProgress(
@@ -672,6 +714,7 @@ internal fun RezStudioPlanWizardDialog(
                 RezStudioPlanPickerSection(
                     project = selectedProject,
                     loadError = loadError,
+                    trimmedNotice = trimmedNotice,
                     onPickPlan = {
                         val _ = filePicker.safeLaunch(arrayOf("*/*")) {
                             loadError = resources.getString(R.string.picker_file_unavailable)
@@ -701,9 +744,9 @@ internal fun RezStudioPlanWizardDialog(
                     )
                 }
 
-                val referencedLocalIds = remember(selectedProject, supportsLegacyMaterials) {
+                val referencedLocalIds = remember(selectedProject, hasRenderMaterialsCapability) {
                     selectedProject?.referencedUploadableTextureIds(
-                        includeLegacyMaterials = supportsLegacyMaterials,
+                        includeLegacyMaterials = hasRenderMaterialsCapability,
                     ).orEmpty()
                 }
                 val referencedMaterialIds = remember(selectedProject) {
@@ -722,20 +765,33 @@ internal fun RezStudioPlanWizardDialog(
                         canQuote = connectionState == ConnectionState.CONNECTED && !isQuoting,
                         onRequestQuote = {
                             val project = selectedProject ?: return@RezStudioPlanTexturesSection
+                            quoteJob?.cancel()
+                            val requestToken = ++activeQuoteRequestToken
                             isQuoting = true
                             quoteError = null
-                            scope.launch {
+                            quoteJob = scope.launch {
                                 try {
-                                    quoteSummary = coordinator.quoteAssetUploads(project)
+                                    val fresh = coordinator.quoteAssetUploads(project)
+                                    if (activeQuoteRequestToken != requestToken || selectedProject != project) {
+                                        return@launch
+                                    }
+                                    quoteSummary = fresh
                                 } catch (e: CancellationException) {
                                     throw e
                                 } catch (e: Exception) {
+                                    if (activeQuoteRequestToken != requestToken || selectedProject != project) {
+                                        return@launch
+                                    }
+                                    quoteSummary = null
                                     quoteError = resources.getString(
                                         R.string.world_build_rez_studio_plan_quote_error,
                                         e.toUserFacingError(context = context, logTag = "RezStudioPlanWizard"),
                                     )
                                 } finally {
-                                    isQuoting = false
+                                    if (activeQuoteRequestToken == requestToken) {
+                                        quoteJob = null
+                                        isQuoting = false
+                                    }
                                 }
                             }
                         },
@@ -750,6 +806,7 @@ internal fun RezStudioPlanWizardDialog(
 private fun RezStudioPlanPickerSection(
     project: PrimforgeProject?,
     loadError: String?,
+    trimmedNotice: String?,
     onPickPlan: () -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
@@ -821,6 +878,13 @@ private fun RezStudioPlanPickerSection(
                 )
             }
         }
+    }
+    if (trimmedNotice != null) {
+        ThemedInlineStatusBanner(
+            message = trimmedNotice,
+            tone = StatusBadgeTone.WARNING,
+            modifier = Modifier.testTag("rez_studio_plan_memory_trimmed_banner"),
+        )
     }
     if (loadError != null) {
         ThemedInlineStatusBanner(

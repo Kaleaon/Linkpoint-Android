@@ -731,11 +731,16 @@
     <string name="roleplay_export_ic_log_cd">ICチャットログをエクスポート</string>
     <string name="roleplay_ooc_placeholder">OOCメッセージ…</string>
     <string name="roleplay_persona_active_badge">使用中</string>
+    <string name="roleplay_persona_ao_picker_title">AOセットを選択</string>
     <string name="roleplay_persona_ao_section">AOセット</string>
     <string name="roleplay_persona_cancel_action">キャンセル</string>
     <string name="roleplay_persona_chip_ao">AOセット: %1$s</string>
     <string name="roleplay_persona_chip_outfit">衣装: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">%1$s の選択を解除</string>
+    <string name="roleplay_persona_confirm_delete_active_message">使用中のペルソナ「%1$s」を完全に削除しますか？アクティブなペルソナは解除されます。</string>
+    <string name="roleplay_persona_confirm_delete_message">ペルソナ「%1$s」を完全に削除しますか？</string>
+    <string name="roleplay_persona_confirm_delete_title">ペルソナを削除しますか？</string>
     <string name="roleplay_persona_delete_cd">ペルソナ %1$s を削除</string>
     <string name="roleplay_persona_edit_cd">ペルソナ %1$s を編集</string>
     <string name="roleplay_persona_empty_summary">ペルソナを作成すると、衣装・AOセット・タイトラーコマンド・チャット範囲をワンタップで切り替えられます。</string>
@@ -747,7 +752,10 @@
     <string name="roleplay_persona_new_action">新規</string>
     <string name="roleplay_persona_none_option">なし</string>
     <string name="roleplay_persona_ooc_style_section">OOC括弧スタイル</string>
+    <string name="roleplay_persona_outfit_picker_title">衣装フォルダを選択</string>
     <string name="roleplay_persona_outfit_section">衣装フォルダ</string>
+    <string name="roleplay_persona_picker_empty_search">一致する項目が見つかりません。</string>
+    <string name="roleplay_persona_picker_search_hint">名前で検索…</string>
     <string name="roleplay_persona_pill_cd">アクティブなペルソナ: %1$s。ペルソナスタジオを開く</string>
     <string name="roleplay_persona_range_section">デフォルトのチャット範囲</string>
     <string name="roleplay_persona_save_action">ペルソナを保存</string>
@@ -1531,14 +1539,23 @@
     <plurals name="world_build_rez_studio_plan_compat_hover_text">
         <item quantity="other">%1$d 個のプリムにホバーテキストがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>
-    <plurals name="world_build_rez_studio_plan_compat_legacy_materials">
-        <item quantity="other">%1$d 個のプリムに旧形式の法線・スペキュラマテリアルがありますが、このリージョンでは非対応のため省略されます。</item>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="other">%1$d 個のプリムがレガシーマテリアルを使用していますが、このリージョンは RenderMaterials を提供していないため省略されます。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="other">%1$d 個のプリムがプリムメディアを使用していますが、このリージョンは ObjectMedia を提供していないため省略されます。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="other">%1$d 個のプリムが PBR マテリアルまたはオーバーライドを使用していますが、このリージョンは ModifyMaterialParams を提供していないため省略されます。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="other">%1$d 個のプリムにパーティクルがありますが、プロトコル経由では同期できないため省略されます。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="other">%1$d 個のプリムにスカルプト形状がありますが、プロトコル経由では同期できないため省略されます。</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="other">%1$d 個のプリムにステージ済みコンテンツ（スクリプトまたはノートカード）が含まれていますが、グリッド同期では直接アップロードできないため省略されます。</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="other">%1$d 個のプリムにテクスチャアニメーションがありますが、プロトコル経由では同期できないため省略されます。</item>
@@ -1597,6 +1614,7 @@
     <plurals name="world_build_rez_studio_plan_local_texture_count">
         <item quantity="other">ローカルテクスチャ %1$d 件を参照</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">メモリを解放するため読み込み済みのスタジオプランをクリアしました。続行するには .pfs ファイルをもう一度選択してください。</string>
     <string name="world_build_rez_studio_plan_parcel_label">区画：%1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">スタジオプランファイルが空です。</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">.pfs スタジオプロジェクトアーカイブが無効または読み取り不可です。</string>
@@ -2103,6 +2121,38 @@
     <string name="world_build_studio_position_local_section">位置 (ローカル)</string>
     <string name="world_build_studio_position_pasted">位置を貼り付けました</string>
     <string name="world_build_studio_position_reference_section">位置 (参照)</string>
+    <string name="world_build_studio_preflight_collapse_cd">事前権限チェックを折りたたむ</string>
+    <string name="world_build_studio_preflight_expand_cd">事前権限チェックを展開</string>
+    <string name="world_build_studio_preflight_fix_all">対象をすべて修正</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="other">\"%2$s\" 内の対象アイテム %1$d 件の次所有者権限を %3$s に更新しますか？</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">対象アイテムの権限を修正しますか？</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="other">%2$s 内の %1$d 件のアイテムの次所有者権限を更新しました</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">修正</string>
+    <string name="world_build_studio_preflight_fix_item_status">%1$s の次所有者権限を更新しました</string>
+    <string name="world_build_studio_preflight_item_leak_tag">コピー+譲渡の漏洩</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">プリセット不一致</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">読み取り専用</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="other">%1$d 件のアイテムでコピー+譲渡の漏洩が検出されました。購入者が複製・再販できる状態です。</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">次所有者の権限: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">コピー可 / 譲渡不可</string>
+    <string name="world_build_studio_preflight_preset_full_perm">フルパーミッション</string>
+    <string name="world_build_studio_preflight_preset_label">クリエイターポリシー</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">修正 / コピー / 譲渡不可</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">修正 / コピー不可 / 譲渡</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">コピー不可 / 譲渡可</string>
+    <string name="world_build_studio_preflight_status_attention">要確認</string>
+    <string name="world_build_studio_preflight_status_ready">準備完了</string>
+    <string name="world_build_studio_preflight_title">事前権限チェック</string>
+    <string name="world_build_studio_preflight_warning_default_name">コンテナプリム名が空または既定の \"Object\" のままです。</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">コンテンツにランドマークがありません。</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">コンテンツに説明ノートカードがありません。</string>
+    <string name="world_build_studio_preflight_warning_missing_script">コンテンツにアンパックスクリプトがありません。</string>
     <string name="world_build_studio_prev_part">前のパーツ</string>
     <string name="world_build_studio_price_l">価格(L$)</string>
     <string name="world_build_studio_prim_number">プリム #%1$d</string>
@@ -2387,6 +2437,7 @@
     <string name="world_command_palette_category_routines">ルーティン</string>
     <string name="world_command_palette_category_settings">設定</string>
     <string name="world_command_palette_category_social">ソーシャル</string>
+    <string name="world_command_palette_chip_cd">コマンドパレットを開く</string>
     <string name="world_command_palette_chip_label">コマンド</string>
     <string name="world_command_palette_clear_cd">検索をクリア</string>
     <string name="world_command_palette_confirm_title">確認が必要: %1$s</string>
@@ -2850,6 +2901,7 @@
     <string name="world_inspector_card_ownership">所有権と作成情報</string>
     <string name="world_inspector_card_permissions">権限マトリクス</string>
     <string name="world_inspector_card_scripts">スクリプトと実行状態</string>
+    <string name="world_inspector_copy_uuid_cd">オブジェクト UUID %1$s をコピー</string>
     <string name="world_inspector_linkset_created_value">作成日時: %1$s</string>
     <string name="world_inspector_linkset_creator_value">作成者: %1$s</string>
     <string name="world_inspector_linkset_empty">リンクセットに子プリムはありません</string>
@@ -2874,6 +2926,7 @@
     <plurals name="world_inspector_status_scripts_reset">
         <item quantity="other">%1$d 件のスクリプトをリセットしました</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">オブジェクト UUID %1$s をコピーしました</string>
     <string name="world_inspector_uuid_label">オブジェクト UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">コピー不可アイテム「%1$s」の元の位置への復元は、永久消失を防ぐためSecond Lifeではブロックされています。代わりに「世界にレズ」を使用してください。</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3437,6 +3490,7 @@
     <string name="world_object_detail_not_for_sale">販売していません</string>
     <string name="world_object_detail_owner">所有者</string>
     <string name="world_object_detail_position">位置</string>
+    <string name="world_object_detail_rotation">回転</string>
     <string name="world_object_detail_sale">販売</string>
     <string name="world_object_detail_traits">特性</string>
     <string name="world_object_detail_your_perms">あなたの権限</string>
@@ -3471,6 +3525,8 @@
     <string name="world_one_handed_swap_to_right_cd">サムアークを右手側に切り替え</string>
     <string name="world_outfit_lookbook_add">追加</string>
     <string name="world_outfit_lookbook_close_cd">アウトフィット一覧を閉じる</string>
+    <string name="world_outfit_lookbook_current">着用中</string>
+    <string name="world_outfit_lookbook_current_cd">現在のアウトフィット、%1$s</string>
     <string name="world_outfit_lookbook_empty_all">保存されたアウトフィットはまだありません。</string>
     <string name="world_outfit_lookbook_empty_pinned">ピン留めされたアウトフィットはまだありません。カードのピンアイコンをタップして固定してください。</string>
     <string name="world_outfit_lookbook_filter_all">すべて (%1$d)</string>
@@ -3478,6 +3534,7 @@
     <plurals name="world_outfit_lookbook_item_count">
         <item quantity="other">%1$d アイテム</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">アウトフィットをピン留め</string>
     <string name="world_outfit_lookbook_remove">外す</string>
     <string name="world_outfit_lookbook_search_cd">アウトフィットを検索</string>
