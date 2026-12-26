@@ -24,6 +24,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -46,6 +52,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.LinkpointApp
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
@@ -1018,6 +1025,20 @@ class WorldHudTopEssentialsComposeRobolectricTest {
                     1.5f,
                 )
 
+                val releaseKeysBounds = composeRule.onNodeWithTag("world_release_keys_chip")
+                    .assertIsDisplayed()
+                    .assertHasClickAction()
+                    .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+                    .assertContentDescriptionEquals(app.getString(R.string.world_release_keys_cd))
+                    .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                    .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                    .getUnclippedBoundsInRoot()
+                assertTrue(
+                    "Release Keys must remain fully visible while regular chips overflow on $label",
+                    releaseKeysBounds.left >= barBounds.left - 1.dp &&
+                        releaseKeysBounds.right <= barBounds.right + 1.dp,
+                )
+
                 val rowTops = activeTags.map { tag ->
                     composeRule.onNodeWithTag(tag)
                         .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
@@ -1090,6 +1111,8 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             worldState.hudOverlayLayout = worldState.hudOverlayLayout.copy(topEssentialsScale = 1.40f)
         }
         composeRule.waitForIdle()
+        val releaseKeys = composeRule.onNodeWithTag("world_release_keys_chip")
+        val releaseBoundsBeforeScroll = releaseKeys.assertIsDisplayed().getUnclippedBoundsInRoot()
         val trailingChip = composeRule.onNodeWithTag("world_clear_overlays_chip")
         val _ = trailingChip.requestFocus()
         composeRule.waitForIdle()
@@ -1100,5 +1123,21 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             "Focused trailing chip (${trailingBoundsAfterFocus.right}) must scroll into bar bounds (${barBoundsAfterFocus.right})",
             trailingBoundsAfterFocus.right <= barBoundsAfterFocus.right + 2.dp,
         )
+        val releaseBoundsAfterScroll = releaseKeys.assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertEquals(
+            "Release Keys must not scroll away with the other chips",
+            releaseBoundsBeforeScroll.left.value,
+            releaseBoundsAfterScroll.left.value,
+            1f,
+        )
+        assertEquals(
+            "Release Keys must not be clipped by the overflowing strip",
+            releaseBoundsBeforeScroll.right.value,
+            releaseBoundsAfterScroll.right.value,
+            1f,
+        )
+        val _ = releaseKeys.requestFocus()
+        composeRule.waitForIdle()
+        val _ = releaseKeys.assertIsFocused().assertIsDisplayed().assertHasClickAction()
     }
 }
