@@ -48,9 +48,9 @@ import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.io.PushbackInputStream
 import java.time.Instant
-import java.util.Base64
 import java.util.UUID
 import java.util.logging.Logger
+import kotlin.io.encoding.Base64
 
 /** Physics and rendering flags applied to a rezzed prim via `ObjectFlagUpdate`. */
 data class StudioPlanFlags(
@@ -601,7 +601,7 @@ object StudioPlanCodec {
             ?: throw StudioPlanParseException(StudioPlanParseFailure.InvalidLocalTextureId)
         val name = obj["name"]?.jsonPrimitive?.content?.trim().orEmpty().ifBlank { "Studio Texture" }
         val encoded = obj["imageBytesBase64"]?.jsonPrimitive?.content.orEmpty()
-        val bytes = if (encoded.isBlank()) ByteArray(0) else Base64.getDecoder().decode(encoded)
+        val bytes = if (encoded.isBlank()) ByteArray(0) else Base64.Default.decode(encoded)
         return StudioPlanLocalTexture(localTextureId = id, name = name, imageBytes = bytes)
     }
 
