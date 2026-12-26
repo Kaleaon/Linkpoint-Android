@@ -1080,14 +1080,16 @@ object WorldRenderOptimization {
     /**
      * Resolve a single consistent Filament view dithering mode shared between `syncGlow()` and
      * `syncQualityPostOptions()` so a constrained or throttled `NONE` setting is never overwritten
-     * back to `TEMPORAL`.
+     * back to `TEMPORAL`. The current shared view policy is a hard cap, not a fallback for a missing grading profile.
      */
     fun resolveViewDithering(
         viewQualityDithering: FilamentDithering,
         colorGradingTemporalDitheringEnabled: Boolean,
         cubemapCaptureActive: Boolean = false,
+        sharedViewDithering: FilamentDithering = FilamentDithering.TEMPORAL,
     ): FilamentDithering = if (
         !cubemapCaptureActive &&
+        sharedViewDithering == FilamentDithering.TEMPORAL &&
         viewQualityDithering == FilamentDithering.TEMPORAL &&
         colorGradingTemporalDitheringEnabled
     ) {

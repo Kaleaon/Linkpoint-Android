@@ -1021,6 +1021,17 @@ internal class WorldRendererEnvironmentDelegate(
                 thermalTier = appliedThermalTier,
                 deviceTier = deviceTier,
             )
+            val sharedViewDithering = FilamentRenderPolicy.resolveViewBufferAndDithering(
+                deviceTier = deviceTier,
+                postProcessingSupported = postProcessingSupported,
+                reducedQuality = !powerPolicy.allowHighViewQuality,
+            ).dithering
+            val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
+                viewQualityDithering = tierPolicy.dithering,
+                colorGradingTemporalDitheringEnabled = colorGradingProfile.temporalDitheringEnabled,
+                cubemapCaptureActive = cubemapCaptureActive,
+                sharedViewDithering = sharedViewDithering,
+            )
             val qualityRequiresPost = WorldRenderOptimization.resolveQualityPostOptions(
                 antiAliasingMode = antiAliasingMode,
                 ssaoQuality = ssaoQuality,
@@ -1066,6 +1077,7 @@ internal class WorldRendererEnvironmentDelegate(
                 appliedPostProcessPlan == plan &&
                 appliedCinematicGrade == grade &&
                 appliedColorGradingProfile == colorGradingProfile &&
+                appliedViewDithering == resolvedDithering &&
                 appliedQualityPostRequiresPost == qualityRequiresPost &&
                 appliedPostFxCapped == capOptionalPostFx &&
                 appliedCubemapCaptureActive == cubemapCaptureActive &&
@@ -1201,11 +1213,6 @@ internal class WorldRendererEnvironmentDelegate(
                 buildColorGrading = ::buildColorGrading,
             )
 
-            val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
-                viewQualityDithering = tierPolicy.dithering,
-                colorGradingTemporalDitheringEnabled = effectiveColorGradingProfile.temporalDitheringEnabled,
-                cubemapCaptureActive = cubemapCaptureActive,
-            )
             if (appliedViewDithering != resolvedDithering) {
                 view.dithering = when (resolvedDithering) {
                     FilamentDithering.TEMPORAL -> View.Dithering.TEMPORAL
@@ -1358,9 +1365,9 @@ internal class WorldRendererEnvironmentDelegate(
             )
             val resolvedDithering = WorldRenderOptimization.resolveViewDithering(
                 viewQualityDithering = viewQuality.dithering,
-                colorGradingTemporalDitheringEnabled = appliedColorGradingProfile?.temporalDitheringEnabled
-                    ?: (viewBufferDitheringBaseline.dithering == FilamentDithering.TEMPORAL),
+                colorGradingTemporalDitheringEnabled = appliedColorGradingProfile?.temporalDitheringEnabled ?: true,
                 cubemapCaptureActive = cubemapCaptureActive,
+                sharedViewDithering = viewBufferDitheringBaseline.dithering,
             )
             if (
                 !qualityPostDirty &&
