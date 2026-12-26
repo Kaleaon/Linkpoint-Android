@@ -150,6 +150,9 @@ class SharedTextureCacheCoordinator<T : Any>(
     private val failedEventQueue = ConcurrentLinkedQueue<HintEventKey>()
     private val failedEventPending = ConcurrentHashMap.newKeySet<HintEventKey>()
 
+    // A pending fetch callback must finish its enqueue before teardown can clear the queues.
+    private val completionEventLock = Any()
+
     @Volatile
     private var destroyed = false
 
@@ -182,17 +185,23 @@ class SharedTextureCacheCoordinator<T : Any>(
 
     private fun enqueueReadyEvent(id: UUID, usage: TextureUsage) {
         if (isNonFetchableTextureId(id)) return
-        val event = HintEventKey(id, usage)
-        if (readyEventPending.add(event)) {
-            val _ = readyEventQueue.add(event)
+        synchronized(completionEventLock) {
+            if (destroyed) return
+            val event = HintEventKey(id, usage)
+            if (readyEventPending.add(event)) {
+                val _ = readyEventQueue.add(event)
+            }
         }
     }
 
     private fun enqueueFailedEvent(id: UUID, usage: TextureUsage) {
         if (isNonFetchableTextureId(id)) return
-        val event = HintEventKey(id, usage)
-        if (failedEventPending.add(event)) {
-            val _ = failedEventQueue.add(event)
+        synchronized(completionEventLock) {
+            if (destroyed) return
+            val event = HintEventKey(id, usage)
+            if (failedEventPending.add(event)) {
+                val _ = failedEventQueue.add(event)
+            }
         }
     }
 
@@ -1557,19 +1566,38 @@ class SharedTextureCacheCoordinator<T : Any>(
     }
 
     fun destroy() {
-        destroyed = true
+        teardown(destroyBackendResources = true)
+    }
+
+    /**
+     * Detaches the [TextureFetcher] completion listener and clears CPU-side queues and tracking
+     * maps after a graphics context loss, without invoking backend GPU deletion callbacks.
+     */
+    fun resetAfterContextLoss() {
+        teardown(destroyBackendResources = false)
+    }
+
+    private fun teardown(destroyBackendResources: Boolean) {
+        synchronized(completionEventLock) {
+            destroyed = true
+        }
         fetcher.removeCompletionListener(fetcherCompletionListener)
+        collectActiveTextureIds = null
         clearReadyEvents()
         clearFailedEvents()
         loadQueue.clear()
         queuedHints.clear()
-        for (t in textures.values) backend.destroyOnTeardown(t)
+        if (destroyBackendResources) {
+            for (t in textures.values) backend.destroyOnTeardown(t)
+        }
         textures.clear()
         assetBytes.clear()
         residentFullKeys.clear()
         residentFullIds.clear()
         lru.clear()
-        for (t in mediaTextures.values) backend.destroyOnTeardown(t)
+        if (destroyBackendResources) {
+            for (t in mediaTextures.values) backend.destroyOnTeardown(t)
+        }
         mediaTextures.clear()
         residentMediaKeys.clear()
         mediaSizes.clear()

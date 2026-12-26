@@ -4055,6 +4055,111 @@ class SharedTextureCacheCoordinatorTest {
     }
 
     @Test
+    fun `resetAfterContextLoss detaches completion listener and clears state without backend teardown`() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob())
+        try {
+            val failId = UUID.randomUUID()
+            val j2k = J2kEncoder.encodeCodestream(ByteArray(16 * 16 * 3) { 0x55 }, 16, 16, components = 3, levels = 1)
+            val http = object : Http {
+                override suspend fun get(
+                    url: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = if (url.contains(failId.toString())) {
+                    HttpResponse(404, ByteArray(0))
+                } else {
+                    HttpResponse(200, j2k)
+                }
+
+                override suspend fun post(
+                    url: String,
+                    body: ByteArray,
+                    contentType: String,
+                    headers: Map<String, String>,
+                    timeoutMs: Int,
+                    maxResponseBytes: Int,
+                ): HttpResponse = HttpResponse(404, ByteArray(0))
+            }
+            val fetcher = TextureFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://sim.example/GetTexture" },
+            )
+            val backend = FakeBackend()
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = null,
+                backend = backend,
+                maxUploadsPerFrame = 8,
+                clockNs = { 1_000_000L },
+                maxUploadTimeBudgetNs = 0L,
+            )
+
+            // Populate resident asset texture, resident media texture, queued hint, and pending ready event.
+            val assetId = UUID.randomUUID()
+            val mediaId = UUID.randomUUID()
+            val pendingId = UUID.randomUUID()
+            coordinator.collectActiveTextureIds = { setOf(assetId) }
+            coordinator.insertResidentAssetForTest(
+                id = assetId,
+                texture = FakeHandle(handleId = 10, isPreview = false, width = 16, height = 16),
+                byteSize = 1024L,
+            )
+            assertTrue(
+                coordinator.updateMediaFrame(mediaId, mediaFrame(16, 16), 0xFF000000.toInt(), clearFirst = true),
+            )
+            coordinator.recordHint(pendingId, TextureColorSpace.SRGB, allowCompactRgb565 = false, usage = TextureUsage.SRGB_COLOR)
+            assertTrue(fetcher.request(pendingId, usage = TextureUsage.SRGB_COLOR))
+            scope.awaitIdle(timeoutMs = 10_000L, what = "pre-reset decode")
+            assertTrue(coordinator.readyEventQueueSizeForTest >= 1)
+            assertTrue(coordinator.textureBytesUsed > 0L)
+            assertTrue(coordinator.mediaTextureBytesUsed > 0L)
+
+            // Context-loss reset clears CPU-side maps and detaches listener without calling destroyOnTeardown.
+            coordinator.resetAfterContextLoss()
+            assertNull("Reset must release renderer-owned active-texture callback", coordinator.collectActiveTextureIds)
+            assertTrue(
+                "resetAfterContextLoss must not invoke backend teardown callbacks",
+                backend.destroyEvents.isEmpty(),
+            )
+            assertEquals(0, coordinator.readyEventQueueSizeForTest)
+            assertEquals(0, coordinator.failedEventQueueSizeForTest)
+            assertEquals(0, coordinator.queuedHintCount)
+            assertNull(coordinator.peekResident(assetId))
+            assertNull(coordinator.getResidentMedia(mediaId))
+            assertEquals(0L, coordinator.textureBytesUsed)
+            assertEquals(0L, coordinator.mediaTextureBytesUsed)
+
+            // Trigger subsequent success and failure fetches and confirm listener was detached.
+            val postResetOkId = UUID.randomUUID()
+            assertTrue(fetcher.request(postResetOkId, usage = TextureUsage.SRGB_COLOR))
+            assertTrue(fetcher.request(failId, usage = TextureUsage.LINEAR_DATA))
+            scope.awaitIdle(timeoutMs = 10_000L, what = "post-reset fetches")
+            assertEquals(
+                "Reset coordinator must receive zero ready events",
+                0,
+                coordinator.readyEventQueueSizeForTest,
+            )
+            assertEquals(
+                "Reset coordinator must receive zero failed events",
+                0,
+                coordinator.failedEventQueueSizeForTest,
+            )
+
+            // Repeated resetAfterContextLoss and subsequent destroy remain idempotent with zero backend calls.
+            coordinator.resetAfterContextLoss()
+            coordinator.destroy()
+            assertTrue(
+                "Subsequent destroy after resetAfterContextLoss must not invoke backend teardown on cleared entries",
+                backend.destroyEvents.isEmpty(),
+            )
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun `evictInactiveOnRegionChange reclaims departed textures below budget and in usedLastFrame while preserving active textures`() {
         val scope = CoroutineScope(SupervisorJob())
         val pool = SharedRenderResourcePool()
