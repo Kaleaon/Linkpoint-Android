@@ -14,7 +14,10 @@ data class SigningCredentials(
     val storePassword: String,
     val keyAlias: String,
     val keyPassword: String,
-)
+) {
+    /** Never expose credential material through Gradle diagnostics or nested data classes. */
+    override fun toString(): String = "SigningCredentials(<redacted>)"
+}
 
 /**
  * Resolved debug and release signing credentials for an Android module.
