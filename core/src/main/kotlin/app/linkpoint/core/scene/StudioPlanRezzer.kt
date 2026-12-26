@@ -881,25 +881,14 @@ fun evaluateStudioProjectPreflight(
         val linksetsByRoot = LinksetRules.groupProjectPrimsByLinksetRoot(project.prims)
         for (members in linksetsByRoot.values) {
             if (members.size > LinksetRules.MAX_LINKSET_PRIMS) {
-                blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(
-                    primCount = members.size,
-                    maxPrims = LinksetRules.MAX_LINKSET_PRIMS,
-                )
-                // The count blocker is sufficient. An imported project can contain up to
-                // 16,384 prims, so measuring every pair of an oversized group would make
-                // interactive preflight perform hundreds of millions of comparisons.
+                blockers += StudioPlanPreflightBlocker.LinksetLimitExceeded(primCount = members.size, maxPrims = LinksetRules.MAX_LINKSET_PRIMS)
+                // Count blocker is sufficient; skip O(n^2) pairwise span check on oversized imported groups.
                 continue
             }
             if (members.size >= 2) {
-                val spanMeters = LinksetRules.measureProjectLinksetSpanMeters(
-                    members = members,
-                    primsByLocalId = primsByLocalId,
-                )
+                val spanMeters = LinksetRules.measureProjectLinksetSpanMeters(members = members, primsByLocalId = primsByLocalId)
                 if (!spanMeters.isFinite() || spanMeters > LinksetRules.MAX_LINK_DISTANCE_METERS) {
-                    blockers += StudioPlanPreflightBlocker.LinksetDistanceExceeded(
-                        maxDistanceMeters = spanMeters,
-                        maxAllowedMeters = LinksetRules.MAX_LINK_DISTANCE_METERS,
-                    )
+                    blockers += StudioPlanPreflightBlocker.LinksetDistanceExceeded(maxDistanceMeters = spanMeters, maxAllowedMeters = LinksetRules.MAX_LINK_DISTANCE_METERS)
                 }
             }
         }
