@@ -24,8 +24,8 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.audioClickable
@@ -131,7 +131,7 @@ internal fun WornAttachmentRowCard(
                     )
                 }
                 if (!showInlineTouch) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_info_detach),
                         icon = LinkpointIcons.Action.Decrease,
                         enabled = canDetach,
@@ -162,7 +162,7 @@ internal fun WornAttachmentRowCard(
                     horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                 ) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = touchLabel,
                         icon = LinkpointIcons.Avatar.GestureHand,
                         active = true,
@@ -176,7 +176,7 @@ internal fun WornAttachmentRowCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("cof_attachment_touch_${entry.testTagId}"),
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = stringResource(R.string.social_info_detach),
                         icon = LinkpointIcons.Action.Decrease,
                         enabled = canDetach,

@@ -90,7 +90,6 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusCard
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -2296,7 +2295,7 @@ private fun UploadCategorySelectorSection(
         horizontalSpacing = 6.dp,
     ) {
         for (assetKind in UploadAssetKind.entries) {
-            ThemedHudChip(
+            ThemedChip(
                 label = assetKind.shortLabelLocalized(),
                 icon = iconForKind(assetKind),
                 selected = selectedKind == assetKind,
@@ -2340,7 +2339,7 @@ private fun UploadStudioFolderAndMetadataFields(
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
             verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
         ) {
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.upload_folder_current),
                 selected = useCurrentFolder,
                 role = Role.RadioButton,
@@ -2350,7 +2349,7 @@ private fun UploadStudioFolderAndMetadataFields(
                 },
                 modifier = Modifier.testTag("upload_folder_current"),
             )
-            ThemedHudChip(
+            ThemedChip(
                 label = stringResource(R.string.upload_folder_default, kind.defaultFolderLabelLocalized()),
                 selected = !useCurrentFolder,
                 role = Role.RadioButton,
@@ -2581,19 +2580,19 @@ private fun UploadStudioNextOwnerPermissionsRow(
     ThemedFlowActionRow(
         horizontalSpacing = 6.dp,
     ) {
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.upload_perm_modify),
             checked = permModify,
             onClick = onToggleModify,
             modifier = Modifier.testTag("upload_perm_modify"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.upload_perm_copy),
             checked = permCopy,
             onClick = onToggleCopy,
             modifier = Modifier.testTag("upload_perm_copy"),
         )
-        ThemedHudChip(
+        ThemedChip(
             label = stringResource(R.string.upload_perm_transfer),
             checked = permTransfer,
             onClick = onToggleTransfer,

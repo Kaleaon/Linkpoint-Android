@@ -31,7 +31,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
@@ -452,18 +452,44 @@ object InventoryClipboardPolicy {
     }
 
     /**
-     * Clipboard after [deletedItemIds] are deleted: entries whose own item ID
-     * or link target (`assetId`) was deleted drop out; the rest stay pasteable.
+     * Clipboard after [deletedItemIds] are deleted: entries whose own item ID,
+     * direct link target (`assetId`), or (when [state] is provided) any hop or
+     * terminal target along their `AT_LINK` chain was deleted drop out; the
+     * rest stay pasteable.
      */
     fun pruneOnItemsDeleted(
         clipboard: List<InventoryClipboardItem>,
         deletedItemIds: Collection<UUID>,
+        state: InventoryState? = null,
     ): List<InventoryClipboardItem> {
         if (deletedItemIds.isEmpty()) return clipboard
         val deletedSet = deletedItemIds as? Set<UUID> ?: deletedItemIds.toSet()
         return clipboard.filterNot { entry ->
-            entry.itemId in deletedSet || (entry.isLink && entry.assetId != null && entry.assetId in deletedSet)
+            entry.itemId in deletedSet ||
+                (entry.isLink && entry.assetId != null && entry.assetId in deletedSet) ||
+                (state != null && linkChainReferencesAny(state, entry, deletedSet))
         }
+    }
+
+    private fun linkChainReferencesAny(
+        state: InventoryState,
+        entry: InventoryClipboardItem,
+        deletedSet: Set<UUID>,
+    ): Boolean {
+        if (entry.assetType != InventoryActionLogic.ASSET_LINK) return false
+        val visited = HashSet<UUID>()
+        visited.add(entry.itemId)
+        var nextId: UUID? = state.findItem(entry.itemId)
+            ?.takeIf { it.assetType == InventoryActionLogic.ASSET_LINK }
+            ?.assetId
+            ?: entry.assetId
+        while (nextId != null && visited.add(nextId)) {
+            if (nextId in deletedSet) return true
+            val nextItem = state.findItem(nextId) ?: break
+            if (nextItem.assetType != InventoryActionLogic.ASSET_LINK) break
+            nextId = nextItem.assetId
+        }
+        return false
     }
 
     /**
@@ -479,7 +505,10 @@ object InventoryClipboardPolicy {
 
     /**
      * Clipboard after a bulk delete/trash completes, pruning only the targets in
-     * [deletedItemIds] and [deletedFolderIds] that are not listed in [failedIds].
+     * [deletedItemIds] and [deletedFolderIds] (after mirroring
+     * [InventoryState.pruneSelectedDescendants] so descendants covered by a
+     * selected ancestor folder are never pruned independently if that ancestor
+     * failed) that are not listed in [failedIds].
      */
     fun pruneOnBulkDeleted(
         preDeleteState: InventoryState,
@@ -488,9 +517,13 @@ object InventoryClipboardPolicy {
         deletedFolderIds: Collection<UUID>,
         failedIds: Set<UUID> = emptySet(),
     ): List<InventoryClipboardItem> {
-        val succeededItemIds = deletedItemIds.filterNot { it in failedIds }
-        val succeededFolderIds = deletedFolderIds.filterNot { it in failedIds }
-        val afterItems = pruneOnItemsDeleted(clipboard, succeededItemIds)
+        val (prunedFolderIds, prunedItemIds) = preDeleteState.pruneSelectedDescendants(
+            folderIds = deletedFolderIds,
+            itemIds = deletedItemIds,
+        )
+        val succeededItemIds = prunedItemIds.filterNot { it in failedIds }
+        val succeededFolderIds = prunedFolderIds.filterNot { it in failedIds }
+        val afterItems = pruneOnItemsDeleted(clipboard, succeededItemIds, preDeleteState)
         return succeededFolderIds.fold(afterItems) { entries, folderId ->
             pruneOnFolderDeleted(preDeleteState, entries, folderId)
         }
@@ -540,13 +573,7 @@ object InventoryClipboardPolicy {
             }
         }
         val currentClipboard = clipboard()
-        val prunedClipboard = if (staleIds.isEmpty()) {
-            currentClipboard
-        } else {
-            currentClipboard.filterNot { entry ->
-                entry.itemId in staleIds || (entry.isLink && entry.assetId in staleIds)
-            }
-        }
+        val prunedClipboard = pruneOnItemsDeleted(currentClipboard, staleIds, latestInv)
         return InventoryClipboardBatchResult(
             succeeded = succeeded,
             failures = failures,
@@ -861,7 +888,7 @@ internal fun InventoryClipboardBar(
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 if (projection.canPaste) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = pasteLabel,
                         icon = Icons.Filled.ContentPaste,
                         active = true,
@@ -878,7 +905,7 @@ internal fun InventoryClipboardBar(
                     )
                 }
                 if (projection.canPasteAsLink) {
-                    ThemedHudChip(
+                    ThemedChip(
                         label = pasteLinkLabel,
                         icon = LinkpointIcons.Action.LinkSlurl,
                         active = !projection.canPaste,
@@ -895,7 +922,7 @@ internal fun InventoryClipboardBar(
                             .testTag("inventory_clipboard_paste_link"),
                     )
                 }
-                ThemedHudChip(
+                ThemedChip(
                     label = clearLabel,
                     icon = LinkpointIcons.Action.ClearInput,
                     enabled = clearEnabled,

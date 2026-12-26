@@ -88,8 +88,8 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
@@ -768,7 +768,7 @@ private fun DressingRoomViewport(
                             R.string.offline_dressing_room_show_2d
                         },
                     )
-                    ThemedHudChip(
+                    ThemedChip(
                         label = toggleLabel,
                         selected = !showing2DFallback,
                         role = Role.Switch,
@@ -804,7 +804,7 @@ private fun DressingRoomPoseSelector(
         ) {
             for (preset in DressingRoomPosePreset.entries) {
                 val label = stringResource(posePresetLabelRes(preset))
-                ThemedHudChip(
+                ThemedChip(
                     label = label,
                     selected = selected == preset,
                     role = Role.RadioButton,
@@ -838,7 +838,7 @@ private fun DressingRoomLightingSelector(
         ) {
             for (preset in DressingRoomLightingPreset.entries) {
                 val label = stringResource(lightingPresetLabelRes(preset))
-                ThemedHudChip(
+                ThemedChip(
                     label = label,
                     selected = selected == preset,
                     role = Role.RadioButton,

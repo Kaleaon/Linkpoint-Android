@@ -456,13 +456,14 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
 
     @Test
     fun projectedLookAtFrameStyleAdaptsToPacksAndMeetsWcagAaChromeContrastAcrossAllPalettes() {
-        val packs = listOf(
+        val expectedCornerStyles = mapOf(
             LayoutPacks.CYBERPUNK to HudOverlayCornerStyle.CHAMFER,
             LayoutPacks.STARGATE to HudOverlayCornerStyle.CHAMFER,
             LayoutPacks.METRO to HudOverlayCornerStyle.SHARP,
             LayoutPacks.POLISHED to HudOverlayCornerStyle.ROUNDED,
         )
-        for ((pack, expectedCornerStyle) in packs) {
+        for (pack in LayoutPacks.ALL) {
+            val expectedCornerStyle = expectedCornerStyles[pack]
             for (palette in Palettes.ALL) {
                 val cs = buildLinkpointColorScheme(palette, pack)
                 val extra = buildLinkpointExtraColors(palette, pack)
@@ -473,27 +474,33 @@ class WorldHudCyberpunkOverlaysComposeRobolectricTest {
                     colorScheme = cs,
                     extraColors = extra,
                 )
-                assertEquals(
-                    "${palette.key}/${pack.key}: unexpected LookAt corner style",
-                    expectedCornerStyle,
-                    style.cornerStyle,
-                )
-                if (expectedCornerStyle == HudOverlayCornerStyle.CHAMFER) {
-                    assertTrue(
-                        "${palette.key}/${pack.key}: chamferCutDp must be >= 4.dp",
-                        style.chamferCutDp >= 4.dp,
+                if (expectedCornerStyle != null) {
+                    assertEquals(
+                        "${palette.key}/${pack.key}: unexpected LookAt corner style",
+                        expectedCornerStyle,
+                        style.cornerStyle,
                     )
-                } else {
-                    assertEquals(0.dp, style.chamferCutDp)
+                    if (expectedCornerStyle == HudOverlayCornerStyle.CHAMFER) {
+                        assertTrue(
+                            "${palette.key}/${pack.key}: chamferCutDp must be >= 4.dp",
+                            style.chamferCutDp >= 4.dp,
+                        )
+                    } else {
+                        assertEquals(0.dp, style.chamferCutDp)
+                    }
                 }
-                val contrast = ColorContrast.contrastRatio(
-                    style.borderColor,
-                    style.fillColor.copy(alpha = 1f),
+                val backdrops = listOf(
+                    "opaque" to style.fillColor.copy(alpha = 1f),
+                    "over-black" to ColorContrast.compositeOver(style.fillColor, ColorContrast.BLACK),
+                    "over-white" to ColorContrast.compositeOver(style.fillColor, ColorContrast.WHITE),
                 )
-                assertTrue(
-                    "${palette.key}/${pack.key}: LookAt border contrast $contrast < ${ColorContrast.WCAG_AA_CHROME}",
-                    contrast >= ColorContrast.WCAG_AA_CHROME,
-                )
+                for ((backdropName, bg) in backdrops) {
+                    val contrast = ColorContrast.contrastRatio(style.borderColor, bg)
+                    assertTrue(
+                        "${palette.key}/${pack.key} ($backdropName): LookAt border contrast $contrast < ${ColorContrast.WCAG_AA_CHROME}",
+                        contrast >= ColorContrast.WCAG_AA_CHROME,
+                    )
+                }
             }
         }
     }
