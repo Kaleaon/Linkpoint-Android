@@ -1,4 +1,14 @@
-name: Benchmark Record
+# Diagnostic-only ad-hoc benchmark recorder.
+#
+# IMPORTANT:
+# - This workflow is strictly a read-only diagnostic tool for ad-hoc inspection of
+#   JVM benchmark timings (defaulting to ChatTailScanDeltaBenchmarkTest) and MUST
+#   NOT overwrite or promote tools/ci/benchmark_baseline.json.
+# - Official JVM benchmark baselines must only be generated from main by
+#   .github/workflows/benchmark-baseline-refresh.yml (with commit.workflow,
+#   commit.runId, and commit.benchmarksSha256 provenance) and promoted via
+#   tools/ci/promote_device_baselines.py --scope jvm.
+name: Benchmark Record (Diagnostic Only)
 
 on:
   workflow_dispatch:
@@ -23,7 +33,7 @@ concurrency:
 
 jobs:
   record-benchmark:
-    name: Benchmark Record
+    name: Benchmark Record (Diagnostic Only)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -53,7 +63,7 @@ jobs:
           cache-read-only: true
           gradle-home-cache-excludes: caches/build-cache-1
 
-      - name: Run benchmark task
+      - name: Run benchmark task (diagnostic only)
         env:
           BENCHMARK_GRADLE_TASK: ${{ inputs.gradle_task }}
           BENCHMARK_TEST_FILTER: ${{ inputs.test_filter }}
@@ -80,6 +90,9 @@ jobs:
             --stacktrace
           )
           ./gradlew "${gradle_args[@]}"
+          if [ -e .git ]; then
+            git diff --exit-code -- tools/ci/benchmark_baseline.json
+          fi
 
       - name: Upload benchmark reports
         if: success()

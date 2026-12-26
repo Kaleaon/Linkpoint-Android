@@ -31,6 +31,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.R
@@ -48,6 +49,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -960,5 +963,106 @@ class LocalTextureSketchpadComposeRobolectricTest {
         }
 
         val _ = host.session.localTextures.clear()
+    }
+
+    @Test
+    fun sketchpadCoalescesConcurrentHotReloadsAndTrimsMemoryOnCreativeToolTrimEvent() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val _ = host.session.localTextures.clear()
+
+        val copyAllocations = AtomicInteger(0)
+        val firstFlushStarted = CountDownLatch(1)
+        val allowFirstFlushFinish = CountDownLatch(1)
+        val reloadCalls = AtomicInteger(0)
+        val strokeEngine = StylusStrokeEngine(host.deviceTier)
+        val throttler = LocalTextureHotReloadThrottler(minIntervalMs = 0L)
+        val boundId = AtomicReference<UUID?>(null)
+
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    LocalTextureSketchpadDialog(
+                        host = host,
+                        displayName = "Coalesce & Trim Test",
+                        onBoundLocalTexture = { entry -> boundId.set(entry.id) },
+                        onPromoteToUpload = {},
+                        onDismiss = {},
+                        strokeEngine = strokeEngine,
+                        hotReloadThrottler = throttler,
+                        copySnapshot = { bitmap ->
+                            copyAllocations.incrementAndGet()
+                            bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                        },
+                        extractRgbaBottomUp = { bitmap, maxDim ->
+                            if (reloadCalls.incrementAndGet() == 1) {
+                                firstFlushStarted.countDown()
+                                val _ = allowFirstFlushFinish.await(5, TimeUnit.SECONDS)
+                            }
+                            LocalTextureBitmapHelper.extractRgbaBottomUp(bitmap = bitmap, maxDimension = maxDim)
+                        },
+                    )
+                }
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) { boundId.get() != null }
+
+            // Complete stroke 1 so flush #1 blocks in extractRgbaBottomUp while holding reloadMutex.
+            composeRule.onNodeWithTag("sketchpad_canvas").performTouchInput {
+                down(Offset(width * 0.2f, height * 0.2f))
+                moveTo(Offset(width * 0.4f, height * 0.2f))
+                up()
+            }
+            assertTrue("First flush did not start", firstFlushStarted.await(5, TimeUnit.SECONDS))
+            assertEquals("Stroke 1 must be committed", 1, strokeEngine.committedStrokes.size)
+            assertEquals("Only one snapshot copy should be allocated while flush #1 is in flight", 1, copyAllocations.get())
+
+            // Draw additional strokes while flush #1 is still blocked holding reloadMutex.
+            composeRule.onNodeWithTag("sketchpad_canvas").performTouchInput {
+                down(Offset(width * 0.2f, height * 0.4f))
+                moveTo(Offset(width * 0.5f, height * 0.4f))
+                moveTo(Offset(width * 0.7f, height * 0.4f))
+                up()
+            }
+            composeRule.onNodeWithTag("sketchpad_canvas").performTouchInput {
+                down(Offset(width * 0.2f, height * 0.6f))
+                moveTo(Offset(width * 0.6f, height * 0.6f))
+                up()
+            }
+            composeRule.waitForIdle()
+            assertEquals("Strokes drawn while flush #1 is blocked must be committed", 3, strokeEngine.committedStrokes.size)
+            assertEquals(
+                "Concurrent hot-reload requests while flush holds reloadMutex must coalesce instead of copying",
+                1,
+                copyAllocations.get(),
+            )
+
+            // Release flush #1 and verify exactly one coalesced follow-up flush executes.
+            allowFirstFlushFinish.countDown()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { reloadCalls.get() == 2 }
+            assertEquals("Expected exactly 2 total snapshot copies (initial + single coalesced follow-up)", 2, copyAllocations.get())
+
+            // Undo one stroke so redoStack is populated, then dispatch NORMAL trim.
+            composeRule.onNodeWithTag("sketchpad_undo_btn").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("sketchpad_redo_btn").performScrollTo().assertIsEnabled()
+
+            host.trimMemory(MemoryTrimTier.NORMAL)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                !strokeEngine.canRedo &&
+                    throttler.currentMinIntervalMs >= LocalTextureHotReloadThrottler.MEMORY_PRESSURE_MIN_INTERVAL_MS
+            }
+            composeRule.onNodeWithTag("sketchpad_redo_btn").performScrollTo().assertIsNotEnabled()
+            assertEquals("Active committed strokes must be preserved across memory trim", 2, strokeEngine.committedStrokes.size)
+
+            host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                throttler.currentMinIntervalMs >= LocalTextureHotReloadThrottler.AGGRESSIVE_MEMORY_PRESSURE_MIN_INTERVAL_MS
+            }
+            assertEquals("Active committed strokes must be preserved across aggressive trim", 2, strokeEngine.committedStrokes.size)
+        } finally {
+            allowFirstFlushFinish.countDown()
+            val _ = host.session.localTextures.clear()
+        }
     }
 }

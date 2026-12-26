@@ -66,6 +66,27 @@ data class ObjectPhysicsData(
             return parseEntry(entry)
         }
 
+        /**
+         * Parses a batched `GetObjectPhysicsData` LLSD response map containing multiple object UUIDs.
+         */
+        fun parseBatchFromLlsdResponse(root: Any?, requestedIds: Collection<UUID>): Map<UUID, ObjectPhysicsData> {
+            val map = root.asLlsdMap() ?: return emptyMap()
+            if (requestedIds.isEmpty()) return emptyMap()
+            val out = LinkedHashMap<UUID, ObjectPhysicsData>(requestedIds.size)
+            val lowercaseLookup = HashMap<String, Map<String, Any?>>(map.size)
+            for ((k, v) in map) {
+                val entry = v.asLlsdMap() ?: continue
+                lowercaseLookup[k.lowercase()] = entry
+            }
+            for (id in requestedIds) {
+                val entry = map[id.toString()].asLlsdMap()
+                    ?: lowercaseLookup[id.toString().lowercase()]
+                    ?: continue
+                parseEntry(entry)?.let { out[id] = it }
+            }
+            return out
+        }
+
         private fun hasPhysicsKeys(map: Map<String, Any?>): Boolean = map.containsKey("PhysicsShapeType") || map.containsKey("physics_shape_type")
 
         private fun parseEntry(entry: Map<String, Any?>): ObjectPhysicsData? {
