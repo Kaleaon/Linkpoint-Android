@@ -50,6 +50,30 @@ class PersonIdTestTagTest {
     }
 
     @Test
+    fun recentAndGridSearchTagsOmitNilUuid() {
+        assertNull(personIdTestTag("recent_person_row", UUID(0L, 0L)))
+        assertNull(personIdTestTag("recent_detail_block", UUID(0L, 0L)))
+        assertNull(personIdTestTag("grid_search_people_row", UUID(0L, 0L)))
+    }
+
+    @Test
+    fun recentAndGridSearchTagsKeepExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "recent_person_row_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("recent_person_row", id),
+        )
+        assertEquals(
+            "recent_detail_report_abuse_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("recent_detail_report_abuse", id),
+        )
+        assertEquals(
+            "grid_search_people_im_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("grid_search_people_im", id),
+        )
+    }
+
+    @Test
     fun partiallyZeroUuidIsNotNil() {
         assertEquals(
             "group_roster_block_00000000-0000-0000-0000-000000000001",
