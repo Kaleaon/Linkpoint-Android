@@ -811,12 +811,17 @@ dependencies {
     implementation(libs.media3.cast)
     implementation(libs.androidx.mediarouter)
     implementation(libs.okhttp)
-    implementation(libs.mlkit.language.id)
+    implementation(libs.play.services.mlkit.language.id)
     implementation(libs.mlkit.translate)
-    implementation(libs.mlkit.smart.reply)
+    implementation(libs.mlkit.smart.reply) {
+        // Smart Reply pulls bundled com.google.mlkit:language-id transitively; keep
+        // language-id-common resolved via play-services-mlkit-language-id so
+        // liblanguage_id_l2c_jni.so is not packaged into release APKs.
+        exclude(group = "com.google.mlkit", module = "language-id")
+    }
     implementation(libs.mlkit.genai.summarization)
     implementation(libs.mlkit.pose.detection)
-    implementation(libs.mlkit.text.recognition)
+    implementation(libs.play.services.mlkit.text.recognition)
     implementation(libs.mediapipe.tasks.vision)
     implementation(libs.camerax.core)
     implementation(libs.camerax.camera2)
