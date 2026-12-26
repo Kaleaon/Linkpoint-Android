@@ -41,6 +41,8 @@ internal object GlesAvatarSyncCoordinator {
         baseColorResolver: (SimObject, Int) -> UUID?,
         faceCountLookup: (SimObject) -> Int?,
         materialVersionChanged: Boolean = false,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
     ): Boolean {
         val avatarSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
         val animeshSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
@@ -72,6 +74,8 @@ internal object GlesAvatarSyncCoordinator {
             materialVersion = materialVersion,
             baseColorResolver = baseColorResolver,
             faceCountLookup = faceCountLookup,
+            pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+            isRiggedLookup = isRiggedLookup,
         ).isNotEmpty()
     }
 

@@ -2991,11 +2991,18 @@ class WorldRenderer(
             ?: obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekFaceCount(it.assetId) }
     }
 
+    internal val attachmentIsRiggedLookup: (SimObject) -> Boolean = { obj ->
+        drawn[obj.localId]?.isRiggedAttachment == true ||
+            (obj.sculpt?.takeIf { it.kind == SculptKind.MESH }?.let { meshes.peekIsRigged(it.assetId) } == true)
+    }
+
     internal val attachmentNameLookup: (SimObject) -> String? = { obj ->
         session.objectPropertiesFor(obj.localId, obj.fullId)?.name
     }
 
     internal fun resolveBaseColorNoFetch(o: SimObject, faceIndex: Int): UUID? = sceneSyncDelegate.resolveBaseColorNoFetch(o, faceIndex)
+
+    internal fun isPbrFaceVisibleNoFetch(o: SimObject, faceIndex: Int): Boolean = sceneSyncDelegate.isPbrFaceVisibleNoFetch(o, faceIndex)
     internal class CachedPreparedStaticCandidate(
         val faces: List<GpuFace>,
         val materialInstances: List<MaterialInstance>,
