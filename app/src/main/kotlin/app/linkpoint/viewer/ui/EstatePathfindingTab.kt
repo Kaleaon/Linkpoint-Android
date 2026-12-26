@@ -847,7 +847,7 @@ private fun PathfindingCharacterCard(
 }
 
 @Composable
-private fun PathfindingLinksetEditDialog(
+internal fun PathfindingLinksetEditDialog(
     linkset: PathfindingLinkset,
     worldInput: app.linkpoint.viewer.input.WorldInputController,
     onDismiss: () -> Unit,
@@ -962,7 +962,7 @@ private fun PathfindingLinksetEditDialog(
 }
 
 @Composable
-private fun PathfindingTerrainWalkabilityDialog(
+internal fun PathfindingTerrainWalkabilityDialog(
     initial: PathfindingWalkability,
     worldInput: app.linkpoint.viewer.input.WorldInputController,
     onDismiss: () -> Unit,

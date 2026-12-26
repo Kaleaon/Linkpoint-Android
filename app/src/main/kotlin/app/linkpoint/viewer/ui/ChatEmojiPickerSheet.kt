@@ -37,7 +37,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.linkpoint.core.chat.EmojiCategory
 import app.linkpoint.core.chat.EmojiDictionary
 import app.linkpoint.core.chat.EmojiEntry
@@ -118,13 +117,15 @@ internal fun ChatEmojiPickerSheet(
         title = stringResource(R.string.social_chat_emoji_picker_title),
         closeTestTag = "chat_emoji_picker_close",
         scrollableBody = false,
+        compactMinBodyHeight = 220.dp,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("chat_emoji_picker_sheet"),
     ) {
+        val isCompactHeight = rememberWindowHeightDp() < 480.dp
         ViewportBoundedSheetBody(
-            modifier = Modifier.padding(vertical = density.compactSpacing),
+            modifier = Modifier.padding(vertical = if (isCompactHeight) 0.dp else density.compactSpacing),
             horizontalPadding = density.cardPadding,
-            verticalSpacing = density.listSpacing,
+            verticalSpacing = if (isCompactHeight) density.microSpacing else density.listSpacing,
             header = {
                 // Search input
                 ThemedTextField(
@@ -352,7 +353,7 @@ private fun EmojiGridCell(
     ) {
         Text(
             text = entry.glyph,
-            fontSize = 22.sp,
+            style = MaterialTheme.typography.titleLarge,
             maxLines = 1,
         )
     }
