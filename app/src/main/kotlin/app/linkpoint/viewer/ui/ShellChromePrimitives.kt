@@ -2834,7 +2834,18 @@ internal fun ScrollableShellRail(
                                 }
                             }
                             return this
-                                .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                                .then(
+                                    if (!applyMinHeight) {
+                                        Modifier
+                                    } else if (fitMetrics.compressionPass > 0 && !fitMetrics.requiresScroll) {
+                                        // Solver says the rail fits at minHeight: enforce it
+                                        // exactly, or intrinsic tab content taller than the
+                                        // allocation pushes the last destinations off-rail.
+                                        Modifier.heightIn(min = minHeight, max = minHeight)
+                                    } else {
+                                        Modifier.defaultMinSize(minHeight = minHeight)
+                                    },
+                                )
                                 .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
                                 .bringIntoViewRequester(bringIntoViewRequester)
                                 .onFocusChanged { focusState ->
@@ -3028,7 +3039,18 @@ internal fun AdaptiveM3NavigationRail(
                                     }
                                 }
                                 return this
-                                    .then(if (applyMinHeight) Modifier.defaultMinSize(minHeight = minHeight) else Modifier)
+                                    .then(
+                                        if (!applyMinHeight) {
+                                            Modifier
+                                        } else if (fitMetrics.compressionPass > 0 && !fitMetrics.requiresScroll) {
+                                            // Solver says the rail fits at minHeight: enforce it
+                                            // exactly, or intrinsic tab content taller than the
+                                            // allocation pushes the last destinations off-rail.
+                                            Modifier.heightIn(min = minHeight, max = minHeight)
+                                        } else {
+                                            Modifier.defaultMinSize(minHeight = minHeight)
+                                        },
+                                    )
                                     .then(if (destination != null) Modifier.railTabFullLabelSemantics(destination = destination) else Modifier)
                                     .bringIntoViewRequester(bringIntoViewRequester)
                                     .onFocusChanged { focusState ->
