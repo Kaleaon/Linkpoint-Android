@@ -22,6 +22,8 @@ import app.linkpoint.viewer.theme.clampMetadataFontSize
 import app.linkpoint.viewer.theme.clampMetadataLineHeight
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.roundToInt
 
 internal val HUD_MIN_TOUCH_TARGET: Dp = 48.dp
 internal val HUD_SLOT_VERTICAL_GUTTER: Dp = 8.dp
@@ -510,6 +512,7 @@ internal fun computeNonCompactChatBarMinWidthDp(
     inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
     inlineChromeWidth: Dp = 0.dp,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+    layoutDensity: Float? = null,
 ): Dp {
     val resolvedTarget = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
     val resolvedButtonCount = buttonCount.coerceAtLeast(1)
@@ -519,6 +522,19 @@ internal fun computeNonCompactChatBarMinWidthDp(
     val resolvedInputRowPadding = inputRowHorizontalPadding.coerceAtLeast(0.dp)
     val resolvedInlineChrome = inlineChromeWidth.coerceAtLeast(0.dp)
     val resolvedMinInput = minInputWidth.coerceAtLeast(0.dp)
+
+    // Compose rounds each child, gap and padding edge independently to actual pixels.
+    // Add them in pixels instead of comparing an idealized dp sum near the cutoff.
+    val safeDensity = layoutDensity?.takeIf { it.isFinite() && it > 0f }
+    if (safeDensity != null) {
+        fun px(value: Dp): Int = (value.value * safeDensity).roundToInt()
+        val requiredPixels = px(resolvedOuterPadding) * 2 +
+            px(resolvedTarget) * (resolvedButtonCount - 1) + px(resolvedRangeWidth) +
+            px(resolvedItemSpacing) * resolvedButtonCount +
+            px(resolvedInputRowPadding) * 2 + px(resolvedInlineChrome) +
+            ceil(resolvedMinInput.value.toDouble() * safeDensity).toInt()
+        return (requiredPixels / safeDensity).dp
+    }
 
     val buttonsWidth = (resolvedTarget * (resolvedButtonCount - 1)) + resolvedRangeWidth
     val gapsWidth = resolvedItemSpacing * resolvedButtonCount
@@ -543,6 +559,7 @@ internal fun computeNonCompactChatBarRemainingInputWidthDp(
     itemSpacing: Dp = LookResolver.densityTokensFor(DensityProfile.STANDARD).microSpacing,
     inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
     inlineChromeWidth: Dp = 0.dp,
+    layoutDensity: Float? = null,
 ): Dp {
     val nonInputWidth = computeNonCompactChatBarMinWidthDp(
         targetSize = targetSize,
@@ -553,6 +570,7 @@ internal fun computeNonCompactChatBarRemainingInputWidthDp(
         inputRowHorizontalPadding = inputRowHorizontalPadding,
         inlineChromeWidth = inlineChromeWidth,
         minInputWidth = 0.dp,
+        layoutDensity = layoutDensity,
     )
     return (availableWidth - nonInputWidth).coerceAtLeast(0.dp)
 }
@@ -572,6 +590,7 @@ internal fun shouldUseCompactChatBarForWidthBudget(
     inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
     inlineChromeWidth: Dp = 0.dp,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+    layoutDensity: Float? = null,
 ): Boolean {
     if (availableWidth <= 0.dp) return false
     val requiredMinWidth = maxOf(
@@ -585,6 +604,7 @@ internal fun shouldUseCompactChatBarForWidthBudget(
             inputRowHorizontalPadding = inputRowHorizontalPadding,
             inlineChromeWidth = inlineChromeWidth,
             minInputWidth = minInputWidth,
+            layoutDensity = layoutDensity,
         ),
     )
     return availableWidth < requiredMinWidth
@@ -603,6 +623,7 @@ internal fun computeScaledChatBarCompactThresholdDp(
     fontScale: Float = 1f,
     buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
     minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+    layoutDensity: Float? = null,
 ): Dp {
     val safeFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(0.5f) ?: 1f
     val targetSize = computeScaledTouchTargetDp(scale = chatBarScale)
@@ -624,6 +645,7 @@ internal fun computeScaledChatBarCompactThresholdDp(
         inputRowHorizontalPadding = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
         inlineChromeWidth = channelBadgeChrome + commandPromptChrome + retroInputChrome + fontScaleSafetyBump,
         minInputWidth = minInputWidth,
+        layoutDensity = layoutDensity,
     )
     return maxOf(HUD_COMPACT_CHAT_BAR_MAX_WIDTH, budgetMinWidth)
 }

@@ -351,6 +351,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     isCommandPromptChrome = chatBarLook.isCommandPromptChrome,
                     hasRetroInputWell = chatBarLook.retroControlBevel.enabled,
                     fontScale = chatBarFontScale,
+                    layoutDensity = density.density,
                 )
                 val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < chatBarCompactThreshold
                 val joystickDiameter = computeJoystickDiameter(
