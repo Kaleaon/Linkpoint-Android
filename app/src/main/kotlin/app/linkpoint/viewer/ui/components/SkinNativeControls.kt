@@ -346,13 +346,14 @@ internal data class LcarsCheckboxColors(
 internal fun resolveLcarsCheckboxColors(
     colorScheme: ColorScheme,
     checked: Boolean,
+    highContrast: Boolean = false,
 ): LcarsCheckboxColors = LcarsCheckboxColors(
     boxFill = if (checked) colorScheme.primary else colorScheme.surfaceContainerHigh,
     checkTint = ColorContrast.bestOnColor(
         colorScheme.primary,
         colorScheme.onPrimary,
         colorScheme.onSurface,
-        ColorContrast.WCAG_AA_TEXT,
+        ColorContrast.textFloor(highContrast),
     ),
 )
 
@@ -571,7 +572,7 @@ private fun SkinSwitchIndicatorContent(
             // LCARS pill ON/OFF toggle matching approved Stitch design
             val pillShape = resolved.controlTrackShape
             val trackBg = if (checked) cs.primary else cs.surfaceContainerHigh
-            val trackFg = ColorContrast.bestOnColor(trackBg, cs.onPrimary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
+            val trackFg = ColorContrast.bestOnColor(trackBg, cs.onPrimary, cs.onSurface, resolved.textFloor)
             Row(
                 modifier = modifier
                     .testTag("skin_switch_lcars")
@@ -2016,7 +2017,7 @@ private fun SkinCheckboxIndicatorContent(
 
         CheckboxControlStyle.LCARS_PILL -> {
             val boxShape = resolved.checkboxShape
-            val lcarsCheckboxColors = resolveLcarsCheckboxColors(cs, checked)
+            val lcarsCheckboxColors = resolveLcarsCheckboxColors(cs, checked, highContrast = resolved.highContrast)
             Box(
                 modifier = modifier
                     .alpha(disabledAlpha)
@@ -2563,7 +2564,7 @@ private fun SkinRadioIndicatorContent(
                 contentAlignment = Alignment.Center,
             ) {
                 if (selected) {
-                    val indicatorFg = ColorContrast.bestOnColor(cs.primary, cs.onPrimary, cs.onSurface, ColorContrast.WCAG_AA_TEXT)
+                    val indicatorFg = ColorContrast.bestOnColor(cs.primary, cs.onPrimary, cs.onSurface, resolved.textFloor)
                     Box(
                         modifier = Modifier
                             .size(width = 10.dp, height = 6.dp)
