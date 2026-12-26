@@ -38,6 +38,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -374,6 +375,8 @@ class SoundScreenIncomingCallToneUiTest {
             registry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         }
         composeRule.waitForIdle()
+        // Compose idleness does not drain the serialized audio IPC worker.
+        runBlocking { withTimeout(5_000L) { host.uiSounds.awaitQueuedAudioWork() } }
         assertFalse(host.audioFocusCoordinator.isUiChimeFocusHeld)
         assertEquals(0, host.audioFocusCoordinator.activeUiChimeLeases)
         host.audioFocusCoordinator.releaseUiChimeLease(pauseLease!!)
@@ -390,6 +393,8 @@ class SoundScreenIncomingCallToneUiTest {
             showEffects = false
         }
         composeRule.waitForIdle()
+        // Compose idleness does not drain the serialized audio IPC worker.
+        runBlocking { withTimeout(5_000L) { host.uiSounds.awaitQueuedAudioWork() } }
         assertFalse(host.audioFocusCoordinator.isUiChimeFocusHeld)
         assertEquals(0, host.audioFocusCoordinator.activeUiChimeLeases)
         host.audioFocusCoordinator.releaseUiChimeLease(disposeLease!!)
