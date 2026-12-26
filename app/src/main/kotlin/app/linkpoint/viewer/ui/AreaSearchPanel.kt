@@ -97,6 +97,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.StateBlockKind
@@ -434,6 +435,9 @@ internal fun <T> rememberDebouncedValue(
     }
     return debounced
 }
+
+/** Fraction of the sheet width the embedded build studio uses. */
+internal fun areaSearchBuildStudioWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
 
 /**
  * Firestorm-style **Area Search** panel with live in-world 3D beacon toggling, focus camera,
@@ -1568,6 +1572,7 @@ fun AreaSearchPanel(
             modifier = Modifier.testTag("area_search_build_studio_sheet"),
             archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
         ) {
+            val adaptiveSpec = LocalAdaptiveSheetSpec.current
             BuildStudioSheet(
                 host = host,
                 selectedObject = primaryObj,
@@ -1583,7 +1588,9 @@ fun AreaSearchPanel(
                 onClearMultiSelect = { editStudioLocalIds = ids.take(1) },
                 onClose = { editStudioLocalIds = null },
                 embeddedInSheet = true,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .fillMaxWidth(areaSearchBuildStudioWidthFraction(adaptiveSpec.twoColumn)),
             )
         }
     }
