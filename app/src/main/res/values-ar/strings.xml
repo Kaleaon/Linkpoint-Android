@@ -9360,7 +9360,7 @@
     <plurals name="settings_rlva_open_safety_hub">
         <item quantity="zero">فتح مركز أمان RLVa (%1$d نشط)</item>
         <item quantity="one">فتح مركز أمان RLVa (%1$d نشط)</item>
-        <item quantity="two">فتح مركز أمان RLVa (%1$d نشط)</item>
+        <item quantity="two">فتح مركز أمان RLVa (قيدان نشطان، %1$d)</item>
         <item quantity="few">فتح مركز أمان RLVa (%1$d نشطة)</item>
         <item quantity="many">فتح مركز أمان RLVa (%1$d نشطًا)</item>
         <item quantity="other">فتح مركز أمان RLVa (%1$d نشط)</item>
