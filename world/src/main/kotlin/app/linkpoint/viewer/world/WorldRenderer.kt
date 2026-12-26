@@ -1378,6 +1378,8 @@ class WorldRenderer(
     /** Callback invoked on the main thread when a 3D viewport double-tap resolves to a world position. */
     @Volatile override var onWorldDoubleTap: ((Vec3) -> Unit)? = null
 
+    @Volatile override var onWorldTerrainTap: ((Vec3) -> Unit)? = null
+
     internal var activeTouchController: ViewportTouchController? = null
 
     @Volatile
@@ -2178,6 +2180,7 @@ class WorldRenderer(
         onWorldSecondaryPickProvider = { onWorldSecondaryPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
+        onWorldTerrainTapProvider = { onWorldTerrainTap },
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,

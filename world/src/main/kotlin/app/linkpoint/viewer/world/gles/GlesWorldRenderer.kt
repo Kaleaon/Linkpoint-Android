@@ -698,6 +698,8 @@ class GlesWorldRenderer(
     @Volatile override var doubleTapLandEnabled: Boolean = false
 
     @Volatile override var onWorldDoubleTap: ((Vec3) -> Unit)? = null
+
+    @Volatile override var onWorldTerrainTap: ((Vec3) -> Unit)? = null
     private var activeTouchController: ViewportTouchController? = null
 
     @Volatile
@@ -1216,6 +1218,7 @@ class GlesWorldRenderer(
         onWorldSecondaryPickProvider = { onWorldSecondaryPick },
         onDiagnosticPickProvider = { onDiagnosticPick },
         onWorldDoubleTapProvider = { onWorldDoubleTap },
+        onWorldTerrainTapProvider = { onWorldTerrainTap },
         mouselookSelfVisibilityProvider = { renderDebugFilter.mouselookSelfVisibility },
         mouselookSelfVisibilitySnapshotProvider = { mouselookSelfVisibilitySnapshot },
         isHeadRiggedMesh = meshes::peekIsHeadRigged,

@@ -56,6 +56,7 @@ import app.linkpoint.viewer.BoundedBitmapDecoder
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.GizmoHandleId
+import app.linkpoint.viewer.world.shared.GizmoMode
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
@@ -1428,6 +1429,9 @@ class OfflineBuildStudioSession(
                 onPoserBoneDrag = { bone, rot, isFinal ->
                     externalGizmoCallbacks.onPoserBoneDrag(bone, rot, isFinal)
                 },
+                onMeasurePinDrag = { pin, worldPoint, isFinal ->
+                    externalGizmoCallbacks.onMeasurePinDrag(pin, worldPoint, isFinal)
+                },
                 onHapticEvent = { haptic ->
                     externalGizmoCallbacks.onHapticEvent(haptic)
                 },
@@ -1479,17 +1483,23 @@ class OfflineBuildStudioSession(
 
     fun onGizmoGrabMove(xPx: Float, yPx: Float) {
         gizmoController.onGizmoGrabMove(xPx, yPx)
-        onSceneMutated()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            onSceneMutated()
+        }
     }
 
     fun onGizmoGrabUp(xPx: Float, yPx: Float) {
         gizmoController.onGizmoGrabUp(xPx, yPx)
-        onSceneMutated()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            onSceneMutated()
+        }
     }
 
     fun onGizmoGrabCancel() {
         gizmoController.onGizmoGrabCancel()
-        onSceneMutated()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            onSceneMutated()
+        }
     }
 
     fun pickAtNormalized(
@@ -1963,6 +1973,9 @@ class OfflineBuildStudioRenderer(
                 onPoserBoneDrag = { bone, rot, isFinal ->
                     callbacks?.onPoserBoneDrag?.invoke(bone, rot, isFinal)
                 },
+                onMeasurePinDrag = { pin, worldPoint, isFinal ->
+                    callbacks?.onMeasurePinDrag?.invoke(pin, worldPoint, isFinal)
+                },
                 onHapticEvent = { haptic ->
                     callbacks?.onHapticEvent?.invoke(haptic)
                 },
@@ -1980,17 +1993,23 @@ class OfflineBuildStudioRenderer(
 
     override fun onGizmoGrabMove(xPx: Float, yPx: Float) {
         session.onGizmoGrabMove(xPx, yPx)
-        markSceneTransformsDirty()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            markSceneTransformsDirty()
+        }
     }
 
     override fun onGizmoGrabUp(xPx: Float, yPx: Float) {
         session.onGizmoGrabUp(xPx, yPx)
-        markSceneTransformsDirty()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            markSceneTransformsDirty()
+        }
     }
 
     override fun onGizmoGrabCancel() {
         session.onGizmoGrabCancel()
-        markSceneTransformsDirty()
+        if (gizmoState.value.mode != GizmoMode.MEASURE) {
+            markSceneTransformsDirty()
+        }
     }
 
     override fun pickAtPixels(xPx: Float, yPx: Float): PickHit? = session.pickAtPixels(
