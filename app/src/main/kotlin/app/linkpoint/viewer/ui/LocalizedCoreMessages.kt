@@ -69,20 +69,20 @@ import java.util.Locale
 import java.util.concurrent.TimeoutException
 import javax.net.ssl.SSLException
 
-private sealed interface LocalizedMessageSpec
+internal sealed interface LocalizedMessageSpec
 
-private data class LocalizedStringSpec(
+internal data class LocalizedStringSpec(
     @param:StringRes val resId: Int,
     val args: List<Any> = emptyList(),
 ) : LocalizedMessageSpec
 
-private data class LocalizedPluralSpec(
+internal data class LocalizedPluralSpec(
     @param:PluralsRes val resId: Int,
     val quantity: Int,
     val args: List<Any> = listOf(quantity),
 ) : LocalizedMessageSpec
 
-private fun LocalizedMessageSpec.resolve(context: Context): String = when (this) {
+internal fun LocalizedMessageSpec.resolve(context: Context): String = when (this) {
     is LocalizedStringSpec ->
         if (args.isEmpty()) {
             context.getString(resId)
@@ -98,7 +98,7 @@ private fun LocalizedMessageSpec.resolve(context: Context): String = when (this)
 }
 
 @Composable
-private fun LocalizedMessageSpec.resolveComposable(): String = when (this) {
+internal fun LocalizedMessageSpec.resolveComposable(): String = when (this) {
     is LocalizedStringSpec ->
         if (args.isEmpty()) {
             stringResource(resId)
