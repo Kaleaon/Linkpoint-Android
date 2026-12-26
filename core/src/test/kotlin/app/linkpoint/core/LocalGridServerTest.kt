@@ -6539,4 +6539,183 @@ class LocalGridServerTest {
             val _ = dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun standingAvatarWalksUpFlatCurbAndMultiStepStairs() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+
+        // 1. Walking up a 0.20m flat curb while standing grounded succeeds without jumping.
+        val curb = LocalSimPhysics.PrimCollider(
+            localId = 301L,
+            x = 131.0f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 0.10f,
+            sx = 2.0f,
+            sy = 4.0f,
+            sz = 0.20f,
+        )
+        var state = LocalSimPhysics.AvatarPhysicsState(
+            x = curb.minX - LocalSimPhysics.AVATAR_RADIUS - 0.10f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            supportHeight = terrain,
+        )
+        val walkForward = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+        repeat(10) {
+            state = LocalSimPhysics.step(state, walkForward, listOf(curb), terrain)
+        }
+        assertTrue("Standing avatar should walk onto 0.20m flat curb", state.x > curb.minX + 0.5f)
+        assertTrue("Avatar should remain grounded on 0.20m flat curb", state.grounded)
+        assertEquals(curb.maxZ, state.supportHeight, 1e-4f)
+        assertEquals(curb.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, state.z, 1e-4f)
+
+        // 2. Climbing a 4-step staircase of 0.25m flat risers reaches the top smoothly.
+        val stairs = List(4) { idx ->
+            val topZ = terrain + (idx + 1) * 0.25f
+            LocalSimPhysics.PrimCollider(
+                localId = 310L + idx,
+                x = 130.5f + idx * 1.0f,
+                y = LocalGridServer.SPAWN_Y,
+                z = (terrain + topZ) * 0.5f,
+                sx = 1.0f,
+                sy = 4.0f,
+                sz = topZ - terrain,
+            )
+        }
+        var stairState = LocalSimPhysics.AvatarPhysicsState(
+            x = stairs.first().minX - LocalSimPhysics.AVATAR_RADIUS - 0.10f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            supportHeight = terrain,
+        )
+        repeat(24) {
+            stairState = LocalSimPhysics.step(stairState, walkForward, stairs, terrain)
+            assertTrue("Avatar should stay grounded while climbing 0.25m flat stairs", stairState.grounded)
+        }
+        val topStep = stairs.last()
+        assertTrue("Avatar should reach the top step of the flat staircase", stairState.x > topStep.minX)
+        assertEquals(topStep.maxZ, stairState.supportHeight, 1e-4f)
+        assertEquals(topStep.maxZ + LocalSimPhysics.STANDING_HALF_HEIGHT, stairState.z, 1e-4f)
+    }
+
+    @Test
+    fun flatStepUpBlocksOnTallWallLowCeilingAndCrouchOrAirborne() {
+        val terrain = LocalGridServer.TERRAIN_HEIGHT
+        val walkForward = LocalSimPhysics.AvatarControlInput(app.linkpoint.core.net.AgentControl.AT_POS)
+
+        // 1. Standing avatar is blocked horizontally by a 0.35m flat wall (> MAX_FLAT_STEP_HEIGHT).
+        val wall = LocalSimPhysics.PrimCollider(
+            localId = 320L,
+            x = 131.0f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 0.175f,
+            sx = 2.0f,
+            sy = 4.0f,
+            sz = 0.35f,
+        )
+        val expectedWallStopX = wall.minX - LocalSimPhysics.AVATAR_RADIUS
+        var wallState = LocalSimPhysics.AvatarPhysicsState(
+            x = expectedWallStopX - 0.05f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            supportHeight = terrain,
+        )
+        repeat(5) {
+            wallState = LocalSimPhysics.step(wallState, walkForward, listOf(wall), terrain)
+        }
+        assertEquals(expectedWallStopX, wallState.x, 1e-4f)
+        assertEquals(0f, wallState.vx, 1e-4f)
+        assertEquals(terrain, wallState.supportHeight, 1e-4f)
+
+        // 2. Standing avatar is blocked horizontally on a 0.25m flat step under a low ceiling overhang.
+        val stepWithCeiling = LocalSimPhysics.PrimCollider(
+            localId = 321L,
+            x = 131.0f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 0.125f,
+            sx = 2.0f,
+            sy = 4.0f,
+            sz = 0.25f,
+        )
+        // Ceiling bottom at terrain + 2.15m: fits standing avatar on terrain (2.0m), not on 0.25m step (2.25m).
+        val lowCeiling = LocalSimPhysics.PrimCollider(
+            localId = 322L,
+            x = 131.0f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 2.65f,
+            sx = 4.0f,
+            sy = 4.0f,
+            sz = 1.0f,
+        )
+        val expectedStepStopX = stepWithCeiling.minX - LocalSimPhysics.AVATAR_RADIUS
+        var ceilingState = LocalSimPhysics.AvatarPhysicsState(
+            x = expectedStepStopX - 0.05f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            supportHeight = terrain,
+        )
+        repeat(5) {
+            ceilingState = LocalSimPhysics.step(ceilingState, walkForward, listOf(stepWithCeiling, lowCeiling), terrain)
+        }
+        assertEquals(expectedStepStopX, ceilingState.x, 1e-4f)
+        assertEquals(0f, ceilingState.vx, 1e-4f)
+        assertEquals(terrain, ceilingState.supportHeight, 1e-4f)
+        assertEquals(terrain + LocalSimPhysics.STANDING_HALF_HEIGHT, ceilingState.z, 1e-4f)
+
+        // 3. Crouching avatar is blocked horizontally on a 0.20m flat curb.
+        val curb = LocalSimPhysics.PrimCollider(
+            localId = 323L,
+            x = 131.0f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + 0.10f,
+            sx = 2.0f,
+            sy = 4.0f,
+            sz = 0.20f,
+        )
+        val expectedCurbStopX = curb.minX - LocalSimPhysics.AVATAR_RADIUS
+        val crouchStart = LocalSimPhysics.AvatarPhysicsState(
+            x = expectedCurbStopX - 0.02f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.CROUCH_HALF_HEIGHT,
+            yaw = 0f,
+            grounded = true,
+            crouching = true,
+            supportHeight = terrain,
+        )
+        val crouchStep = LocalSimPhysics.step(
+            crouchStart,
+            LocalSimPhysics.AvatarControlInput(
+                app.linkpoint.core.net.AgentControl.UP_NEG or app.linkpoint.core.net.AgentControl.AT_POS,
+            ),
+            listOf(curb),
+            terrain,
+        )
+        assertTrue("Avatar should remain crouched", crouchStep.crouching)
+        assertEquals(expectedCurbStopX, crouchStep.x, 1e-4f)
+        assertEquals(0f, crouchStep.vx, 1e-4f)
+        assertEquals(terrain, crouchStep.supportHeight, 1e-4f)
+
+        // 4. Airborne avatar hitting the side of a 0.20m flat curb does not snap upward onto it.
+        val airborneStart = LocalSimPhysics.AvatarPhysicsState(
+            x = expectedCurbStopX - 0.02f,
+            y = LocalGridServer.SPAWN_Y,
+            z = terrain + LocalSimPhysics.STANDING_HALF_HEIGHT + 0.05f,
+            yaw = 0f,
+            vz = 1.0f,
+            grounded = false,
+            supportHeight = terrain,
+        )
+        val airborneStep = LocalSimPhysics.step(airborneStart, walkForward, listOf(curb), terrain)
+        assertFalse("Airborne avatar should remain airborne", airborneStep.grounded)
+        assertEquals(expectedCurbStopX, airborneStep.x, 1e-4f)
+        assertEquals(0f, airborneStep.vx, 1e-4f)
+    }
 }
