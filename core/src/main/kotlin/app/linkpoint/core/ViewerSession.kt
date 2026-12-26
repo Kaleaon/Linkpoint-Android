@@ -3798,6 +3798,10 @@ class ViewerSession(
 
     @Volatile internal var hoverPreferencesJob: Job? = null
 
+    internal data class AgentLanguageRequest(val generation: Long, val capUrl: String, val payload: ByteArray)
+
+    internal val agentLanguageLock = Any()
+    internal var agentLanguagePending: AgentLanguageRequest? = null
     @Volatile internal var agentLanguageJob: Job? = null
 
     @JvmName("selfAvatarBoundingSize")
