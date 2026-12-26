@@ -40,6 +40,7 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.Typography
@@ -79,6 +80,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -4330,6 +4332,86 @@ fun ThemedHudChip(
     val inFrostedBackdropHost = LocalFrostedBackdropHost.current
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
+    val densityTokens = resolvedLook.densityTokens
+    val displayLabel = when {
+        resolvedLook.isCommandPromptChrome && isActive -> "> ${label.uppercase()}"
+        pack.uppercaseHeaders -> label.uppercase()
+        else -> label
+    }
+    val effectiveContentDescription = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
+    val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
+        Modifier.semantics(mergeDescendants = true) {
+            if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription
+            if (stateDescription != null) this.stateDescription = stateDescription
+        }
+    } else {
+        Modifier
+    }
+    val stateTokens = rememberThemedControlStateTokens()
+    if (!resolvedLook.chipsEnabled && !recessed && role == Role.Tab) {
+        val hairlineTokens = resolveHairlineChipTabTokens(
+            selected = isActive,
+            enabled = enabled,
+            look = resolvedLook,
+            colorScheme = cs,
+            stateTokens = stateTokens,
+        )
+        val interactionSource = remember { MutableInteractionSource() }
+        ThemedHairlineChipTab(
+            onClick = onClick,
+            label = {
+                Text(
+                    text = displayLabel,
+                    style = LocalTextStyle.current.copy(
+                        fontFamily = resolvedLook.hudChipLabelFontFamily,
+                        fontWeight = if (isActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+                            FontWeight.Bold
+                        } else {
+                            FontWeight.Medium
+                        },
+                        letterSpacing = resolvedLook.hudChipLabelLetterSpacing,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = if (!accessibilityLabel.isNullOrBlank()) Modifier.clearAndSetSemantics {} else Modifier,
+                )
+            },
+            modifier = modifier
+                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
+                .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
+                .themedInteractiveState(
+                    interactionSource = interactionSource,
+                    enabled = enabled,
+                    shape = hairlineTokens.shape,
+                    pointerIcon = PointerIcon.Hand,
+                    stateTokens = stateTokens,
+                    drawBorder = false,
+                ),
+            selected = isActive,
+            enabled = enabled,
+            playInteractionSound = playInteractionSound,
+            leadingIcon = icon?.let { iconVector ->
+                {
+                    Icon(
+                        imageVector = iconVector,
+                        contentDescription = null,
+                        tint = hairlineTokens.contentColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            },
+            interactionSource = interactionSource,
+            tokens = hairlineTokens,
+            minTouchTarget = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
+            horizontalPadding = densityTokens.hudChipHorizontalPadding,
+            verticalPadding = densityTokens.menuItemVerticalPadding,
+            trailingContent = trailingContent,
+            sound = UiInteractionSound.TAB_SWITCH,
+            suppressSoundWhenSelected = true,
+            semanticsModifier = semanticsModifier,
+        )
+        return
+    }
     val showStatefulActiveCue = isStateful && isActive
     val resolvedShape: Shape = shape ?: resolvedLook.chipShape
     val recessedColors = if (recessed) cs.hudRecessedOverlayColors(resolvedLook) else null
@@ -4408,7 +4490,6 @@ fun ThemedHudChip(
             activeCueColor = activeCueColor,
         )
     }
-    val densityTokens = resolvedLook.densityTokens
     val effectiveBorderColor = if (showStatefulActiveCue && pack.navChrome != NavChrome.TOP_PIVOT) {
         activeCueColor
     } else {
@@ -4436,11 +4517,6 @@ fun ThemedHudChip(
         }
     } else {
         Modifier
-    }
-    val displayLabel = when {
-        resolvedLook.isCommandPromptChrome && isActive -> "> ${label.uppercase()}"
-        pack.uppercaseHeaders -> label.uppercase()
-        else -> label
     }
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
@@ -4488,15 +4564,6 @@ fun ThemedHudChip(
             role = role,
         )
     }
-    val effectiveContentDescription = contentDescription ?: accessibilityLabel?.takeIf { it.isNotBlank() }
-    val semanticsModifier = if (effectiveContentDescription != null || stateDescription != null) {
-        Modifier.semantics(mergeDescendants = true) {
-            if (effectiveContentDescription != null) this.contentDescription = effectiveContentDescription
-            if (stateDescription != null) this.stateDescription = stateDescription
-        }
-    } else {
-        Modifier
-    }
     val macAquaChipGel = if (!recessed && pack.navChrome == NavChrome.MAC_AQUA && isActive) {
         resolveMacAquaHudChipGel(
             accent = accent,
@@ -4508,7 +4575,6 @@ fun ThemedHudChip(
     } else {
         null
     }
-    val stateTokens = rememberThemedControlStateTokens()
     val effectiveFg = macAquaChipGel?.contentColor
         ?: if (enabled) {
             fg

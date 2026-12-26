@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -1233,6 +1234,10 @@ internal fun ThemedHairlineChipTab(
     minTouchTarget: Dp,
     horizontalPadding: Dp,
     verticalPadding: Dp,
+    trailingContent: (@Composable RowScope.() -> Unit)? = null,
+    sound: UiInteractionSound? = if (selected != null) UiInteractionSound.SELECTION_TICK else UiInteractionSound.BUTTON_TAP,
+    suppressSoundWhenSelected: Boolean = false,
+    semanticsModifier: Modifier = Modifier,
 ) {
     val indication = LocalIndication.current
     val interactionModifier = if (selected != null) {
@@ -1242,8 +1247,8 @@ internal fun ThemedHairlineChipTab(
             indication = indication,
             enabled = enabled,
             role = Role.Tab,
-            sound = if (playInteractionSound) UiInteractionSound.SELECTION_TICK else null,
-            suppressWhenSelected = false,
+            sound = if (playInteractionSound) sound else null,
+            suppressWhenSelected = suppressSoundWhenSelected,
             hapticEffect = HapticEffect.SELECTION_TICK,
             onClick = onClick,
         )
@@ -1253,7 +1258,7 @@ internal fun ThemedHairlineChipTab(
             indication = indication,
             enabled = enabled,
             role = Role.Button,
-            sound = if (playInteractionSound) UiInteractionSound.BUTTON_TAP else null,
+            sound = if (playInteractionSound) sound else null,
             hapticEffect = HapticEffect.CHIP_TAP,
             onClick = onClick,
         )
@@ -1276,6 +1281,7 @@ internal fun ThemedHairlineChipTab(
     CompositionLocalProvider(LocalFocusRingShape provides tokens.shape) {
         Box(
             modifier = modifier
+                .then(semanticsModifier)
                 .minimumInteractiveComponentSize()
                 .defaultMinSize(minHeight = minTouchTarget)
                 .linkpointFocusRingIndicator(interactionSource, shape = tokens.shape)
@@ -1296,6 +1302,7 @@ internal fun ThemedHairlineChipTab(
                 ) {
                     leadingIcon?.invoke()
                     label()
+                    trailingContent?.invoke(this)
                 }
             }
         }
