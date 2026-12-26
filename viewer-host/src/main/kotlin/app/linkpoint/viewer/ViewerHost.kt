@@ -370,6 +370,7 @@ import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
 import app.linkpoint.viewer.data.TelemetryVerbosity
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.TrackJournalStore
+import app.linkpoint.viewer.data.compactGroupsSlot
 import app.linkpoint.viewer.data.loadBuildGridSettings
 import app.linkpoint.viewer.data.loadDefaultCreationPermissions
 import app.linkpoint.viewer.data.navigationLayoutSettings
@@ -5643,6 +5644,9 @@ class ViewerHost(
 
     /** Independent Compact Density Mode override applying tighter spacing while keeping 48dp touch targets. */
     val compactDensityEnabled = MutableStateFlow(prefs.compactDensityEnabled)
+
+    /** Optional compact bottom-bar slot replaced by Groups ("" = default 6-item compact bar). */
+    val compactGroupsSlot = MutableStateFlow(prefs.compactGroupsSlot)
     val desktopFloatersEnabled = MutableStateFlow(prefs.desktopFloatersEnabled)
 
     /** Debug builds only: a tab to switch to (set by an intent extra). */
@@ -12925,6 +12929,12 @@ class ViewerHost(
     fun setCompactDensityEnabled(enabled: Boolean) {
         prefs.compactDensityEnabled = enabled
         compactDensityEnabled.value = enabled
+    }
+
+    fun setCompactGroupsSlot(slotKey: String) {
+        val normalized = slotKey.trim().uppercase()
+        prefs.compactGroupsSlot = normalized
+        compactGroupsSlot.value = normalized
     }
 
     fun setAppLanguage(tag: String) {
