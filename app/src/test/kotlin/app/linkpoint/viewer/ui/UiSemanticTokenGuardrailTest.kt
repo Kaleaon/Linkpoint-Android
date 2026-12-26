@@ -394,7 +394,6 @@ class UiSemanticTokenGuardrailTest {
         "BuildStudioTextureTab.kt" to 4,
         "BuyLandModal.kt" to 2,
         "CalendarScreen.kt" to 1,
-        "CanonicalPackShells.kt" to 12,
         "ChatAutoReplaceUi.kt" to 1,
         "ChatComposer.kt" to 2,
         "ChatComposerAssistUi.kt" to 3,
@@ -411,9 +410,7 @@ class UiSemanticTokenGuardrailTest {
         "ContactSetsUi.kt" to 5,
         "ControllerMappingDiagram.kt" to 4,
         "ControlsSettingsScreen.kt" to 1,
-        "DesignPackShells.kt" to 16,
         "DesktopCameraHud.kt" to 2,
-        "DesktopChrome.kt" to 3,
         "DestinationScreens.kt" to 2,
         "EepEditorDialog.kt" to 5,
         "EstateAdminTabs.kt" to 1,
@@ -499,7 +496,6 @@ class UiSemanticTokenGuardrailTest {
         "SettingsThemeStyle.kt" to 2,
         "ShapeXmlImportPreviewSheet.kt" to 1,
         "SharedMediaSheet.kt" to 2,
-        "ShellChromePrimitives.kt" to 5,
         "SnapshotPreviewSheet.kt" to 1,
         "SocialAndRlvaUi.kt" to 1,
         "SoftKeyHost.kt" to 1,
@@ -532,19 +528,13 @@ class UiSemanticTokenGuardrailTest {
         "WorldViewportSurface.kt" to 1,
         "WorldWornHudSheets.kt" to 1,
         "WornAttachmentRowCard.kt" to 1,
-        "components/AccessibleControls.kt" to 4,
         "components/BlockKeypad.kt" to 1,
-        "components/DesktopChromeControls.kt" to 4,
         "components/KeywordAlertBadge.kt" to 1,
         "components/LcarsPrimitives.kt" to 1,
         "components/LinkpointBadge.kt" to 1,
         "components/LiquidGlassShaders.kt" to 1,
         "components/ParcelAudioBar.kt" to 1,
         "components/QuickReplyToastHost.kt" to 1,
-        "components/SkinNativeControls.kt" to 6,
-        "components/ThemedBottomSheet.kt" to 2,
-        "components/ThemedDialog.kt" to 1,
-        "components/ThemedToolChrome.kt" to 1,
         "components/TranscriptSearch.kt" to 7,
         "components/UndoSnackbar.kt" to 1,
         "logo/LinkpointLogo.kt" to 1,
@@ -567,15 +557,12 @@ class UiSemanticTokenGuardrailTest {
      */
     private val legacyLiteralContentPaddingAllowlist = mapOf(
         "BodyShapeStudio.kt" to 7,
-        "CanonicalPackShells.kt" to 5,
         "ChatAutoReplaceUi.kt" to 1,
         "ChatComposer.kt" to 1,
         "ChatRichContent.kt" to 7,
         "ChatTranslationComponents.kt" to 2,
         "CommandPaletteSheet.kt" to 2,
         "ContactSetsUi.kt" to 2,
-        "DesignPackShells.kt" to 3,
-        "DesktopChrome.kt" to 1,
         "ErrorRecoveryComponents.kt" to 1,
         "FavoritesBar.kt" to 1,
         "GridSplashPanel.kt" to 1,
@@ -742,11 +729,9 @@ class UiSemanticTokenGuardrailTest {
         "WorldTouchCockpit.kt" to 7,
         "WorldWornHudSheets.kt" to 2,
         "WornHudPanel.kt" to 12,
-        "components/AccessibleControls.kt" to 1,
         "components/AdaptiveActionBarPrimitives.kt" to 1,
         "components/BlockKeypad.kt" to 1,
         "components/StatePrimitives.kt" to 1,
-        "components/ThemedToolChrome.kt" to 3,
         "components/TranscriptAutoScroll.kt" to 1,
         "crystal/TeleportModalSheet.kt" to 7,
         "logo/LinkpointLogo.kt" to 1,
@@ -877,8 +862,7 @@ class UiSemanticTokenGuardrailTest {
      * skin-native controls only. Zero non-shell UI screens may appear here.
      */
     private val circularBoxAllowlist = mapOf(
-        // Geometric viewport optics (3 files)
-        "VirtualTouchJoystick.kt" to 1,
+        // Geometric viewport optics (2 files)
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
@@ -1702,11 +1686,11 @@ class UiSemanticTokenGuardrailTest {
             rejectedMapPinViolations.size,
         )
         val allowedOpticsBoxViolations = findAdHocCircleShapeViolations(
-            relPath = "VirtualTouchJoystick.kt",
+            relPath = "WorldRadialPieMenu.kt",
             lines = listOf("Box(modifier = Modifier.clip(CircleShape)) {}"),
         )
         assertTrue(
-            "Expected geometric optics CircleShape in VirtualTouchJoystick.kt to remain allowlisted, got: $allowedOpticsBoxViolations",
+            "Expected geometric optics CircleShape in WorldRadialPieMenu.kt to remain allowlisted, got: $allowedOpticsBoxViolations",
             allowedOpticsBoxViolations.isEmpty(),
         )
         val helperExpressionViolations = findNonShellCircleShapeExpressionViolations(
