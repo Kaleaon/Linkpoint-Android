@@ -170,7 +170,7 @@ if [ "$has_local_sdk_dir" = false ] && [ -z "${ANDROID_HOME:-}" ] && [ -z "${AND
     exit 1
 fi
 
-echo "[pre-commit] Running Kotlin style check (Spotless), design token parity, native texcomp, J2K & Vorbis tests, unit tests, instrumentation test compilation, AAR metadata, and Android Lint guardrails..."
+echo "[pre-commit] Running Kotlin style check (Spotless), design token parity, native texcomp, occlusion, J2K & Vorbis tests, unit tests, instrumentation test compilation, AAR metadata, and Android Lint guardrails..."
 PRECOMMIT_GRADLE_TASKS=(
     spotlessCheck
     :build-logic:test
@@ -182,6 +182,7 @@ PRECOMMIT_GRADLE_TASKS=(
     :mockgrid:test
     :app:verifyDesignTokensParity
     :app:testNativeTexcomp
+    :app:testNativeOcclusion
     :app:testNativeJ2k
     :app:testNativeVorbis
     :viewer-contracts:testDebugUnitTest

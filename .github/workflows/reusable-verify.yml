@@ -630,7 +630,7 @@ jobs:
             .gradle/configuration-cache
             ~/.gradle/caches/*/dependencies-accessors
 
-      - name: Run design token parity check, native texcomp, J2K & Vorbis tests, library unit tests, androidTest Kotlin compilation, and debug AAR metadata check
+      - name: Run design token parity check, native texcomp, occlusion, J2K & Vorbis tests, library unit tests, androidTest Kotlin compilation, and debug AAR metadata check
         id: app-checks
         if: needs.detect-changes.outputs.app == 'true'
         run: |
@@ -646,6 +646,7 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:verifyDesignTokensParity \
             :app:testNativeTexcomp \
+            :app:testNativeOcclusion \
             :app:testNativeJ2k \
             :app:testNativeVorbis \
             :viewer-contracts:testDebugUnitTest \
@@ -2331,6 +2332,7 @@ jobs:
             :media-audio:benchmarkTest \
             :app:benchmarkTest \
             :app:benchmarkNativeJ2k \
+            :app:benchmarkNativeOcclusion \
             :app:benchmarkNativeTexcomp \
             :app:benchmarkNativeVorbis \
             -Plinkpoint.enableSpotless=false \
@@ -2422,6 +2424,10 @@ jobs:
             case "${suite}" in
               NativeJ2kBenchmark)
                 NATIVE_TASKS+=(:app:benchmarkNativeJ2k)
+                continue
+                ;;
+              NativeOcclusionBenchmark)
+                NATIVE_TASKS+=(:app:benchmarkNativeOcclusion)
                 continue
                 ;;
               NativeTexcompBenchmark)
