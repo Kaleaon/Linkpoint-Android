@@ -36,6 +36,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
@@ -52,11 +53,15 @@ import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.mcp.McpToolCategory
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.FriendRights
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.scene.AlphaMode
+import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.tools.HopItinerary
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
@@ -109,10 +114,12 @@ import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorder
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.world.HudStableKey
 import app.linkpoint.viewer.world.HudTapMacro
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -1924,6 +1931,274 @@ class BrutalistLayoutContractRobolectricTest {
         assertTrue(
             "Liquid Glass Account Hub sheet presence dot must preserve 1.5.dp border, got $lgSheetWidths",
             1.5.dp in lgSheetWidths,
+        )
+    }
+
+    @Test
+    fun buildStudioFaceDropperAndSwatchTray_renderBrutalistOpaqueSharp1dpBordersAndPreserveLiquidGlass() {
+        val swatchA = MaterialSwatch(
+            label = "Brushed Brass",
+            pinned = true,
+            faceAppearance = CopiedFaceParameters(
+                textureId = FaceAppearance.BLANK_ID,
+                color = floatArrayOf(0.8f, 0.6f, 0.2f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                offsetU = 0f,
+                offsetV = 0f,
+                rotation = 0f,
+                glow = 0f,
+                fullbright = false,
+                bumpiness = 0,
+                shininess = 0,
+                texGen = FaceAppearance.TEX_GEN_DEFAULT,
+            ),
+            pbrOverride = GltfMaterial(
+                baseColor = floatArrayOf(0.8f, 0.6f, 0.2f, 1f),
+                metallicFactor = 0.85f,
+                roughnessFactor = 0.2f,
+            ),
+        )
+        val swatchB = swatchA.copy(
+            id = UUID.randomUUID(),
+            label = "Oak Plank",
+            pinned = false,
+            pbrOverride = null,
+        )
+        var activePack by mutableStateOf(brutalistPack)
+        var cancelled = 0
+        var observedLook: ResolvedLook? = null
+        var observedScheme: ColorScheme? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = activePack,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                observedScheme = MaterialTheme.colorScheme
+                Column {
+                    BuildStudioFaceDropperBar(onCancel = { cancelled++ })
+                    BuildStudioMaterialSwatchTray(
+                        swatches = listOf(swatchA, swatchB),
+                        selectedSwatchId = swatchA.id,
+                        channels = MaterialSwatchApplyChannels(),
+                        canPickFace = true,
+                        applyEnabled = true,
+                        onPickFace = {},
+                        onSaveCurrentFace = {},
+                        onApplySwatch = {},
+                        onTogglePin = {},
+                        onRemoveSwatch = {},
+                        onClearUnpinned = {},
+                        onChannelsChange = {},
+                    )
+                }
+            }
+        }
+
+        val brutalistLook = requireNotNull(observedLook)
+        val brutalistScheme = requireNotNull(observedScheme)
+
+        // Verify Brutalist VIEWPORT_OVERLAY style for BuildStudioFaceDropperBar: 0dp corners, 0dp shadow, opaque fill & border
+        val dropperFill = brutalistScheme.hudOverlaySurface(brutalistLook)
+        val dropperStyle = resolveThemedSurfaceStyle(
+            look = brutalistLook,
+            colorScheme = brutalistScheme,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
+            shape = brutalistLook.chipShape,
+            containerColor = dropperFill,
+            borderColor = brutalistScheme.hudOverlayBorderColor(
+                look = brutalistLook,
+                surfaceBackground = dropperFill,
+            ),
+        )
+        assertEquals(RectangleShape, dropperStyle.shape)
+        assertEquals(0.dp, dropperStyle.shadowElevation)
+        assertEquals(0.dp, dropperStyle.tonalElevation)
+        assertEquals(1.0f, dropperStyle.containerColor.alpha, 0.0001f)
+        assertEquals(1.dp, dropperStyle.border?.width)
+        assertEquals(1.0f, (dropperStyle.border?.brush as? SolidColor)?.value?.alpha ?: 0f, 0.0001f)
+
+        // Verify Brutalist BADGE style for MaterialSwatchTile pin and PBR/LEGACY badges
+        val badgeStyle = resolveThemedSurfaceStyle(
+            look = brutalistLook,
+            colorScheme = brutalistScheme,
+            role = ThemedSurfaceRole.BADGE,
+            shape = brutalistLook.badgeShape,
+            containerColor = brutalistScheme.hudOverlaySurface(brutalistLook, baseColor = brutalistScheme.surface),
+        )
+        assertEquals(RectangleShape, badgeStyle.shape)
+        assertEquals(0.dp, badgeStyle.shadowElevation)
+        assertEquals(1.0f, badgeStyle.containerColor.alpha, 0.0001f)
+
+        // Verify rendered face dropper bar borders and >= 48dp cancel target
+        val dropperBar = composeRule.onNodeWithTag("build_face_dropper_bar")
+        val _ = dropperBar.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val dropperBorders = extractSubtreeBorderWidthsDp(dropperBar.fetchSemanticsNode().layoutInfo)
+        assertTrue(
+            "Brutalist BuildStudioFaceDropperBar must lock borders to 1.dp, got $dropperBorders",
+            1.dp in dropperBorders && dropperBorders.all { it <= 1.dp },
+        )
+        val _ = composeRule.onNodeWithTag("build_face_dropper_cancel")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, cancelled)
+
+        // Verify rendered swatch tray and selected/unselected tile borders in Brutalist
+        val _ = composeRule.onNodeWithTag("build_material_swatch_tray").assertIsDisplayed()
+        val selectedTile = composeRule.onNodeWithTag("build_swatch_tile_0")
+        val _ = selectedTile.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val brutalistSelectedTileBorders = extractSubtreeBorderWidthsDp(
+            selectedTile.fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Brutalist selected MaterialSwatchTile must lock borders to 1.dp, got $brutalistSelectedTileBorders",
+            1.dp in brutalistSelectedTileBorders && brutalistSelectedTileBorders.all { it <= 1.dp },
+        )
+
+        // Non-Brutalist pack preserves 2dp emphasis border on selected swatch tile
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        val lgSelectedTileBorders = extractSubtreeBorderWidthsDp(
+            composeRule.onNodeWithTag("build_swatch_tile_0").fetchSemanticsNode().layoutInfo,
+        )
+        assertTrue(
+            "Liquid Glass selected MaterialSwatchTile must preserve 2.dp emphasis border, got $lgSelectedTileBorders",
+            2.dp in lgSelectedTileBorders,
+        )
+    }
+
+    @Test
+    fun materialEditorDialog_rendersBrutalistSharpBadgesSwatchesAndBlockSwitch() {
+        val materialItem = InventoryItem(
+            id = UUID.fromString("10000000-0000-4000-8000-000000000057"),
+            parentId = UUID.fromString("00000000-0000-4000-8000-000000000057"),
+            name = "Brushed Brass",
+            assetType = InventoryActionLogic.ASSET_MATERIAL,
+            invType = 26,
+            description = "Metallic PBR material",
+            assetId = UUID.fromString("20000000-0000-4000-8000-000000000057"),
+            baseMask = InventoryItem.PERM_ALL,
+            ownerMask = InventoryItem.PERM_ALL,
+        )
+        val baseline = MaterialEditorDraft()
+        var draft by mutableStateOf(baseline.copy(alphaMode = AlphaMode.MASK))
+        var readOnlyReason by mutableStateOf<MaterialReadOnlyReason?>(null)
+        var observedLook: ResolvedLook? = null
+        var observedScheme: ColorScheme? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = brutalistPack,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                observedScheme = MaterialTheme.colorScheme
+                MaterialEditorContent(
+                    mode = MaterialEditMode.Edit(materialItem),
+                    materialName = materialItem.name,
+                    onMaterialNameChange = {},
+                    draft = draft,
+                    baselineDraft = baseline,
+                    onDraftChange = { draft = it },
+                    readOnlyReason = readOnlyReason,
+                    canSaveAs = true,
+                    loading = false,
+                    loadError = null,
+                    onRetryLoad = {},
+                    saving = false,
+                    saveError = null,
+                    textureNames = emptyMap(),
+                    onBrowseTexture = {},
+                    onSave = {},
+                    onSaveAs = {},
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val look = requireNotNull(observedLook)
+        val cs = requireNotNull(observedScheme)
+        assertEquals(RectangleShape, look.badgeShape)
+        assertEquals(RectangleShape, look.swatchShape)
+        assertEquals(1.0f, look.hudOverlaySurfaceAlpha, 0.0001f)
+
+        // Verify preview status badges render with sharp 0dp badgeShape, 0dp shadow, opaque alpha, and 1dp borders
+        val previewBadgeStyle = resolveThemedSurfaceStyle(
+            look = look,
+            colorScheme = cs,
+            role = ThemedSurfaceRole.BADGE,
+            shape = look.badgeShape,
+            containerColor = cs.hudOverlaySurface(look),
+            borderColor = cs.outlineVariant,
+        )
+        assertEquals(RectangleShape, previewBadgeStyle.shape)
+        assertEquals(0.dp, previewBadgeStyle.shadowElevation)
+        assertEquals(1.0f, previewBadgeStyle.containerColor.alpha, 0.0001f)
+        assertEquals(1.dp, previewBadgeStyle.border?.width)
+
+        val _ = composeRule.onNodeWithTag("material_editor_dialog").assertIsDisplayed()
+        val previewBadge = composeRule.onNodeWithTag("material_editor_preview_badge")
+        val _ = previewBadge.assertIsDisplayed()
+        val previewBadgeBorders = extractSubtreeBorderWidthsDp(previewBadge.fetchSemanticsNode().layoutInfo)
+        assertTrue(
+            "Brutalist preview badge must use 1.dp border, got $previewBadgeBorders",
+            1.dp in previewBadgeBorders && previewBadgeBorders.all { it <= 1.dp },
+        )
+
+        val modifiedBadge = composeRule.onNodeWithTag("material_editor_modified_badge")
+        val _ = modifiedBadge.assertIsDisplayed()
+        val modifiedBadgeBorders = extractSubtreeBorderWidthsDp(modifiedBadge.fetchSemanticsNode().layoutInfo)
+        assertTrue(
+            "Brutalist modified badge must use 1.dp border, got $modifiedBadgeBorders",
+            1.dp in modifiedBadgeBorders && modifiedBadgeBorders.all { it <= 1.dp },
+        )
+
+        // Verify color swatches have >= 48dp height and 1dp borders, and color picker preview opens cleanly
+        val baseColorSwatch = composeRule.onNodeWithTag("material_editor_base_color_swatch")
+        val _ = baseColorSwatch.performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val swatchBorders = extractSubtreeBorderWidthsDp(baseColorSwatch.fetchSemanticsNode().layoutInfo)
+        assertTrue(
+            "Brutalist color swatch button must use 1.dp borders, got $swatchBorders",
+            1.dp in swatchBorders && swatchBorders.all { it <= 1.dp },
+        )
+        val _ = baseColorSwatch.performClick()
+        composeRule.waitForIdle()
+        val pickerPreview = composeRule.onNodeWithTag("material_editor_color_picker_preview")
+        val _ = pickerPreview.assertIsDisplayed()
+        val pickerPreviewBorders = extractSubtreeBorderWidthsDp(pickerPreview.fetchSemanticsNode().layoutInfo)
+        assertTrue(
+            "Brutalist color picker preview swatch must use 1.dp border, got $pickerPreviewBorders",
+            1.dp in pickerPreviewBorders && pickerPreviewBorders.all { it <= 1.dp },
+        )
+        val _ = composeRule.onNodeWithTag("material_editor_color_picker_confirm").performClick()
+        composeRule.waitForIdle()
+
+        // Verify double-sided toggle renders Brutalist block switch (skin_switch_brutalist) with >= 48dp target
+        val doubleSidedSwitch = composeRule.onNodeWithTag("material_editor_double_sided_switch")
+        val _ = doubleSidedSwitch.performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("skin_switch_brutalist", useUnmergedTree = true).assertIsDisplayed()
+        val _ = doubleSidedSwitch.performClick()
+        composeRule.waitForIdle()
+        assertTrue("Expected Brutalist ThemedSwitch click to toggle doubleSided", draft.doubleSided)
+
+        // Verify read-only badge renders with 1dp border when editor is read-only
+        readOnlyReason = MaterialReadOnlyReason.NO_MODIFY
+        composeRule.waitForIdle()
+        val readOnlyBadge = composeRule.onNodeWithTag("material_editor_readonly_badge")
+        val _ = readOnlyBadge.performScrollTo().assertIsDisplayed()
+        val readOnlyBadgeBorders = extractSubtreeBorderWidthsDp(readOnlyBadge.fetchSemanticsNode().layoutInfo)
+        assertTrue(
+            "Brutalist read-only badge must use 1.dp border, got $readOnlyBadgeBorders",
+            1.dp in readOnlyBadgeBorders && readOnlyBadgeBorders.all { it <= 1.dp },
         )
     }
 }
