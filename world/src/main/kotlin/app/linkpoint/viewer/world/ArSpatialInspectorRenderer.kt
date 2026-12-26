@@ -30,6 +30,7 @@ import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.composeTrsMatrix
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import com.google.android.filament.Box
 import com.google.android.filament.Camera
 import com.google.android.filament.ColorGrading
@@ -398,6 +399,8 @@ class ArSpatialInspectorRenderer(
     )
     private val displayPowerMonitor = DevicePowerDisplayMonitor(context)
     private val pacingCoordinator = SharedFramePacingCoordinator(deviceTier = deviceTier)
+    private val surfaceFrameRateApplier = SharedSurfaceFrameRateApplier()
+    private val performanceHintController = RenderPerformanceHintController.create(context)
 
     private val engineInitResult: FilamentEngineInitResult<Engine> = createFilamentEngineWithFallback(
         requestedApi = requestedFilamentApi,
@@ -545,6 +548,7 @@ class ArSpatialInspectorRenderer(
             removeCallback = { it.removeCallback(this) },
             addCallback = { it.addCallback(this) },
             onReplaceSurface = {
+                surfaceFrameRateApplier.reset()
                 swapChainCoordinator.onSurfaceDestroyed()
             },
             onAttachSurface = { nextSurfaceView ->
@@ -690,6 +694,7 @@ class ArSpatialInspectorRenderer(
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.start(attachedSurface?.display)
+        surfaceFrameRateApplier.reset()
         vsyncDirty = true
         viewQualityDirty = true
         recreateSwapChain(holder)
@@ -713,6 +718,7 @@ class ArSpatialInspectorRenderer(
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         displayPowerMonitor.stop()
+        surfaceFrameRateApplier.reset()
         swapChainCoordinator.onSurfaceDestroyed()
         trimDispatcher.onStopped()
         if (pendingGpuCacheFlush.isPending && !(started && !paused && frameScheduled)) {
@@ -790,6 +796,13 @@ class ArSpatialInspectorRenderer(
                 activeRenderer.render(activeView)
                 activeRenderer.endFrame()
                 val workNanos = (System.nanoTime() - workStartNs).coerceAtLeast(1L)
+                performanceHintController.reportActualWorkDuration(
+                    totalDurationNanos = workNanos,
+                    cpuDurationNanos = workNanos,
+                    gpuDurationNanos = 0L,
+                    workPeriodStartTimestampNanos = workStartNs,
+                    targetFps = pacingCoordinator.currentVSyncDecision.targetFps,
+                )
                 val completion = pacingCoordinator.recordRenderedFrame(
                     frameTimeNanos = frameTimeNanos,
                     workNanos = workNanos,
@@ -813,6 +826,8 @@ class ArSpatialInspectorRenderer(
         destroyed = true
         started = false
         displayPowerMonitor.stop()
+        performanceHintController.close()
+        surfaceFrameRateApplier.reset()
         cancelScheduledFrame()
         trimDispatcher.cancel()
         mainHandler.removeCallbacks(pendingGpuCacheFlushDrainRunnable)
@@ -2011,12 +2026,13 @@ class ArSpatialInspectorRenderer(
             profile = renderProfile,
             powerState = telemetry.powerState,
         )
+        val forceSync = vsyncDirty
         val sync = pacingCoordinator.syncDisplayTelemetry(
             telemetry = telemetry,
             vsyncMode = VSyncMode.ADAPTIVE,
             frameRateCap = effectiveFrameRateCap,
             batterySaverEnabled = telemetry.powerState.effectiveBatterySaver,
-            forceSync = vsyncDirty,
+            forceSync = forceSync,
         )
         vsyncDirty = false
         if (sync.displayInfoDirty) {
@@ -2034,6 +2050,11 @@ class ArSpatialInspectorRenderer(
                 decision.historySize,
                 decision.vsyncInterval,
             )
+            surfaceFrameRateApplier.apply(attachedHolder?.surface, decision)
+            performanceHintController.updateTargetFps(decision.targetFps)
+        }
+        if (sync.preferPowerEfficiencyChanged || forceSync) {
+            performanceHintController.setPreferPowerEfficiency(sync.preferPowerEfficiency)
         }
     }
 
