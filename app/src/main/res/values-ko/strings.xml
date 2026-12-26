@@ -2128,8 +2128,13 @@
     <string name="presence_widget_unread_im_cd_one">읽지 않은 IM %1$s건</string>
     <string name="presence_widget_unread_im_cd_other">읽지 않은 IM %1$s건</string>
     <string name="profile_classifieds_load_failed">그리드에서 광고를 불러올 수 없습니다.</string>
+    <string name="profile_im_disconnected_feedback">인스턴트 메시지를 보내기 전에 그리드에 연결하세요.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s님이 오프라인입니다. 메시지는 전달 대기열에 저장됩니다.</string>
     <string name="profile_load_failed">그리드는 대답하지 않았다.</string>
     <string name="profile_notes_load_failed">그리드에서 메모를 불러올 수 없습니다.</string>
+    <string name="profile_offer_tp_disconnected_feedback">텔레포트 제안을 보내기 전에 그리드에 연결하세요.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s님이 오프라인입니다. 텔레포트 제안을 보낼 수 없습니다.</string>
+    <string name="profile_offer_tp_unavailable_state">오프라인 상태에서는 사용할 수 없음</string>
     <string name="profile_open_editor">전체 프로필 편집기 열기</string>
     <string name="profile_picks_empty">이 거주민의 추천 장소가 아직 로드되지 않았습니다.</string>
     <string name="profile_picks_load_failed">그리드에서 추천 항목을 불러올 수 없습니다.</string>
