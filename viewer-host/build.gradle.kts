@@ -1,24 +1,8 @@
-import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY
-import app.linkpoint.buildlogic.DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE
-import app.linkpoint.buildlogic.RobolectricOfflineArgProvider
-import app.linkpoint.buildlogic.configureAdaptiveMaxParallelForks
-import app.linkpoint.buildlogic.configureTestWorkerIsolation
-import app.linkpoint.buildlogic.createSharedRobolectricDependenciesConfiguration
 import app.linkpoint.buildlogic.isImportBuild
-import app.linkpoint.buildlogic.resolveConfiguredMaxTestForks
-import app.linkpoint.buildlogic.resolveConfiguredTestForkEvery
-import app.linkpoint.buildlogic.resolveConfiguredUnitTestTimeoutMinutes
-import org.gradle.api.tasks.testing.logging.TestExceptionFormat
-import org.gradle.api.tasks.testing.logging.TestLogEvent
-import java.time.Duration
 
 plugins {
-    id("linkpoint.build-logic")
-    id("linkpoint.verification-dependencies")
-    id("linkpoint.git-hooks")
-    id("linkpoint.lint-limiter")
+    id("linkpoint.android-library")
     id("linkpoint.kotlin-compile-limiter")
-    id("linkpoint.robolectric-test-limiter")
     alias(libs.plugins.android.library)
     // AGP 9 has built-in Kotlin support; do NOT apply org.jetbrains.kotlin.android.
     // Intentionally omits alias(libs.plugins.kotlin.compose) so ViewerHost and non-Compose
@@ -35,106 +19,8 @@ val hasWorldTestFixtures =
 val hasViewerHostTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 
-val sharedRobolectricDependencies =
-    if (hasViewerHostTestSources) {
-        createSharedRobolectricDependenciesConfiguration(project)
-    } else {
-        null
-    }
-
 android {
     namespace = "app.linkpoint.viewer.host"
-    compileSdk = 37
-
-    defaultConfig {
-        minSdk = 29
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-
-    buildFeatures {
-        compose = false
-        buildConfig = false
-    }
-
-    val viewerHostTestDefaultMaxForksCap = 2
-    val configuredViewerHostTestMaxParallelForks =
-        resolveConfiguredMaxTestForks(
-            providers = providers,
-            moduleProp = "linkpoint.viewerHostTestMaxParallelForks",
-            globalProp = "linkpoint.maxTestForks",
-        )
-    val viewerHostUnitTestTimeoutMinutes = resolveConfiguredUnitTestTimeoutMinutes(providers, defaultMinutes = 10L)
-    val viewerHostTestMaxHeapSize =
-        providers
-            .gradleProperty("linkpoint.viewerHostTestMaxHeapSize")
-            .orNull
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: providers
-                .gradleProperty("linkpoint.appTestMaxHeapSize")
-                .orNull
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
-            ?: "1536m"
-
-    val configuredViewerHostTestForkEvery =
-        resolveConfiguredTestForkEvery(
-            providers = providers,
-            moduleProp = "linkpoint.viewerHostTestForkEvery",
-            defaultForkEvery = DEFAULT_ANDROID_UNIT_TEST_FORK_EVERY,
-        )
-
-    testOptions {
-        unitTests.isReturnDefaultValues = true
-        unitTests.isIncludeAndroidResources = true
-        unitTests.all { test ->
-            test.enabled = hasViewerHostTestSources
-            test.maxHeapSize = viewerHostTestMaxHeapSize
-            test.timeout.set(Duration.ofMinutes(viewerHostUnitTestTimeoutMinutes))
-            configureAdaptiveMaxParallelForks(
-                test,
-                configuredViewerHostTestMaxParallelForks,
-                viewerHostTestDefaultMaxForksCap,
-            )
-            configureTestWorkerIsolation(
-                test = test,
-                forkEvery = configuredViewerHostTestForkEvery,
-                maxMetaspaceSize = DEFAULT_ANDROID_UNIT_TEST_MAX_METASPACE_SIZE,
-            )
-            sharedRobolectricDependencies?.let { robolectricDeps ->
-                test.jvmArgumentProviders.add(
-                    RobolectricOfflineArgProvider(robolectricDeps),
-                )
-            }
-            test.testLogging {
-                events(TestLogEvent.FAILED, TestLogEvent.SKIPPED)
-                exceptionFormat = TestExceptionFormat.FULL
-                showExceptions = true
-                showCauses = true
-                showStackTraces = true
-            }
-        }
-    }
-
-    lint {
-        abortOnError = true
-        warningsAsErrors = true
-        checkReleaseBuilds = true
-        ignoreTestSources = true
-        informational += "LintBaseline"
-        informational += "ObsoleteLintCustomCheck"
-        error += "LintBaselineFixed"
-    }
-}
-
-if (isImportBuild) {
-    tasks.matching { it.name.startsWith("lint") }.configureEach {
-        enabled = false
-    }
 }
 
 // Align transitive AndroidX artifacts pulled by fragment/core/lifecycle to the
@@ -210,13 +96,5 @@ dependencies {
         testImplementation(libs.robolectric)
         testImplementation(libs.androidx.test.core.ktx)
         testImplementation(libs.androidx.test.ext.junit)
-    }
-}
-
-kotlin {
-    compilerOptions {
-        jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
-        allWarningsAsErrors.set(true)
-        freeCompilerArgs.add("-Xreturn-value-checker=check")
     }
 }
