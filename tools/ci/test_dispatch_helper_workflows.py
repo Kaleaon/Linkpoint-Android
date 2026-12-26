@@ -299,19 +299,34 @@ class DispatchHelperWorkflowContractsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
             args_log = tmp / "gradlew_args.json"
+            # A real local repository exercises the diagnostic baseline immutability guard.
+            subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
+            subprocess.run(["git", "config", "user.name", "Synthetic benchmark test"], cwd=tmp, check=True)
+            subprocess.run(["git", "config", "user.email", "benchmark-test@example.invalid"], cwd=tmp, check=True)
+            baseline = tmp / "tools/ci/benchmark_baseline.json"
+            baseline.parent.mkdir(parents=True)
+            baseline.write_text("{\"baseline\": 1}\n", encoding="utf-8")
+            subprocess.run(["git", "add", "tools/ci/benchmark_baseline.json"], cwd=tmp, check=True)
+            subprocess.run(["git", "commit", "-qm", "Synthetic baseline"], cwd=tmp, check=True)
+            baseline_commit = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=tmp, text=True).strip()
             # Create a dummy file matching *ChatTailScanDeltaBenchmarkTest to verify no shell glob expansion.
             (tmp / "FakeChatTailScanDeltaBenchmarkTest").write_text("glob-trap\n", encoding="utf-8")
 
             fake_gradlew = tmp / "gradlew"
             fake_gradlew.write_text(
                 "#!/usr/bin/env python3\n"
-                "import json, os, sys\n"
+                "import json, os, subprocess, sys\n"
                 "from pathlib import Path\n"
                 "Path(os.environ['ARGS_LOG']).write_text(json.dumps(sys.argv[1:]), encoding='utf-8')\n"
                 "dest = Path(next(arg.split('=', 1)[1] for arg in sys.argv[1:] if arg.startswith('-Plinkpoint.benchmark.reportDir=')))\n"
                 "mode = os.environ.get('REPORT_MODE', 'fresh')\n"
-                "if mode == 'fresh': (dest / 'fresh.json').write_text('{}')\n"
-                "if mode == 'symlink': (dest / 'bad.json').symlink_to(Path(os.environ['ARGS_LOG']))\n",
+                "if mode in ('fresh', 'stage-baseline', 'commit-baseline'): (dest / 'fresh.json').write_text('{}')\n"
+                "if mode == 'symlink': (dest / 'bad.json').symlink_to(Path(os.environ['ARGS_LOG']))\n"
+                "if mode in ('stage-baseline', 'commit-baseline'):\n"
+                "    baseline = Path('tools/ci/benchmark_baseline.json')\n"
+                "    baseline.write_text('{\"baseline\": 2}\\n')\n"
+                "    subprocess.run(['git', 'add', str(baseline)], check=True)\n"
+                "    if mode == 'commit-baseline': subprocess.run(['git', 'commit', '-qm', 'Unexpected mutation'], check=True)\n",
                 encoding="utf-8",
             )
             fake_gradlew.chmod(fake_gradlew.stat().st_mode | stat.S_IXUSR)
@@ -405,6 +420,14 @@ class DispatchHelperWorkflowContractsTest(unittest.TestCase):
             run_with_env(":app:benchmarkTest", "", expected=1, report_mode="none")
             run_with_env(":app:benchmarkTest", "", expected=1, report_mode="symlink")
             self.assertTrue(stale.is_file(), "Do not need to delete unrelated checkout files")
+
+            # 7. Even a fresh diagnostic report cannot be exposed if Gradle stages or commits
+            # a baseline edit. Compare to the pre-run checkout, not merely working tree vs index.
+            for mutation in ("stage-baseline", "commit-baseline"):
+                with self.subTest(mutation=mutation):
+                    run_with_env(":app:benchmarkTest", "", expected=1, report_mode=mutation)
+                    subprocess.run(["git", "reset", "--hard", baseline_commit], cwd=tmp, check=True, capture_output=True)
+                    self.assertEqual(baseline.read_text(encoding="utf-8"), "{\"baseline\": 1}\n")
 
 
 if __name__ == "__main__":
