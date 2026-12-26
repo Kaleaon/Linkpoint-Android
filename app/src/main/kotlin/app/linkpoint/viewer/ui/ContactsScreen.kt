@@ -835,7 +835,7 @@ private fun AddContactDialog(
                                     nameError = null
                                     uuidError = null
                                 }
-                                .testTag("add_contact_candidate_${candidate.id}"),
+                                .testTagForPersonId("add_contact_candidate", candidate.id),
                         ) {
                             Row(
                                 modifier = Modifier

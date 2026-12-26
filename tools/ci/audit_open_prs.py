@@ -134,6 +134,7 @@ DEFAULT_MAX_UNKNOWN_MERGEABLE_RECHECKS = 15
 DEFAULT_AUTO_RECOVER_STALLED_MAX_PER_RUN = 3
 DEFAULT_AUTO_RECOVER_STALLED_GRACE_MINUTES = 15.0
 MAX_PAGINATION_PAGES = 20
+DEFAULT_MERGED_PR_LOOKUP_MAX_PAGES = 3
 
 OPEN_PRS_GRAPHQL_QUERY = """
 query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
@@ -449,6 +450,32 @@ query($owner: String!, $name: String!, $number: Int!) {
 }
 """
 
+RECENT_MERGED_PRS_GRAPHQL_QUERY = """
+query($owner: String!, $name: String!, $baseRefName: String!, $cursor: String) {
+  repository(owner: $owner, name: $name) {
+    pullRequests(
+      states: MERGED
+      baseRefName: $baseRefName
+      first: 100
+      after: $cursor
+      orderBy: { field: UPDATED_AT, direction: DESC }
+    ) {
+      pageInfo {
+        hasNextPage
+        endCursor
+      }
+      nodes {
+        number
+        title
+        baseRefName
+        merged
+        mergedAt
+      }
+    }
+  }
+}
+"""
+
 PR_MERGEABILITY_QUERY = """
 query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) {
@@ -544,6 +571,21 @@ class PullRequestMergeState:
     merged: bool
     base_ref_name: str
     merged_at: str = ""
+    title: str = ""
+    replaces_pr_number: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.replaces_pr_number is None and self.title:
+            parsed = extract_replaces_pr_number(self.title)
+            if parsed is not None and parsed != self.number:
+                object.__setattr__(self, "replaces_pr_number", parsed)
+
+
+@dataclass(frozen=True)
+class PropagatedMergedReplacement:
+    merged_pr: PullRequestMergeState
+    chain: tuple[int, ...]
+    via_explicit_chain: bool = True
 
 
 @dataclass(frozen=True)
@@ -618,6 +660,7 @@ class DuplicatePrInfo:
     matched_by_replaces: bool = False
     replaces_target_number: int | None = None
     explicitly_superseded: bool = False
+    canonical_is_viable: bool = True
 
 
 @dataclass(frozen=True)
@@ -1550,9 +1593,184 @@ def detect_duplicate_prs(
                     matched_by_replaces=matched_by_replaces,
                     replaces_target_number=replaces_target,
                     explicitly_superseded=member.number in explicitly_superseded_by_canonical,
+                    canonical_is_viable=_is_viable(canonical),
                 )
 
     return duplicate_map
+
+
+def build_inbound_merged_replacements(
+    merged_prs: Sequence[PullRequestMergeState] | None,
+    *,
+    base_branch: str,
+) -> dict[int, PullRequestMergeState]:
+    """Map target PR numbers to the latest merged PR that explicitly replaces/supersedes them on base_branch."""
+    if not merged_prs or not base_branch:
+        return {}
+
+    inbound: dict[int, PullRequestMergeState] = {}
+
+    def _replacement_rank(item: PullRequestMergeState) -> tuple[float, int]:
+        ts = _parse_iso_timestamp(item.merged_at)
+        return (ts.timestamp() if ts is not None else 0.0, item.number)
+
+    for merged_pr in merged_prs:
+        if not merged_pr.merged or merged_pr.state.upper() != "MERGED":
+            continue
+        if merged_pr.base_ref_name != base_branch:
+            continue
+        target = (
+            merged_pr.replaces_pr_number
+            if merged_pr.replaces_pr_number is not None
+            else extract_replaces_pr_number(merged_pr.title)
+        )
+        if target is None or target <= 0 or target == merged_pr.number:
+            continue
+        existing = inbound.get(target)
+        if existing is None or _replacement_rank(merged_pr) > _replacement_rank(existing):
+            inbound[target] = merged_pr
+    return inbound
+
+
+def propagate_merged_replacements(
+    pull_requests: Sequence[PullRequestSnapshot | DuplicatePrCandidate],
+    duplicate_map: dict[int, DuplicatePrInfo],
+    inbound_merged_by_base: dict[str, dict[int, PullRequestMergeState]],
+    *,
+    lookup_merge_state: Any = None,
+) -> dict[int, PropagatedMergedReplacement]:
+    """Propagate merged replacement status along explicit supersession chains and empty-diff duplicate siblings."""
+    open_by_number: dict[int, PullRequestSnapshot | DuplicatePrCandidate] = {}
+    for pr in pull_requests:
+        if pr.is_draft:
+            continue
+        existing = open_by_number.get(pr.number)
+        if existing is None or (
+            isinstance(pr, PullRequestSnapshot) and not isinstance(existing, PullRequestSnapshot)
+        ):
+            open_by_number[pr.number] = pr
+
+    if not open_by_number:
+        return {}
+
+    propagated: dict[int, PropagatedMergedReplacement] = {}
+    queue: list[int] = []
+
+    # 1. Seed direct explicit inbound merged replacements on the same base branch.
+    for number in sorted(open_by_number):
+        pr = open_by_number[number]
+        inbound = inbound_merged_by_base.get(pr.base_ref_name) or {}
+        direct = inbound.get(number)
+        if (
+            direct is not None
+            and direct.number != number
+            and direct.merged
+            and direct.state.upper() == "MERGED"
+            and direct.base_ref_name == pr.base_ref_name
+        ):
+            propagated[number] = PropagatedMergedReplacement(
+                merged_pr=direct,
+                chain=(direct.number,),
+                via_explicit_chain=True,
+            )
+            queue.append(number)
+
+    # 2. Propagate along explicit Replaces/Supersedes chains among open PRs on the same base branch.
+    idx = 0
+    while idx < len(queue):
+        current_num = queue[idx]
+        idx += 1
+        current_pr = open_by_number.get(current_num)
+        current_prop = propagated.get(current_num)
+        if current_pr is None or current_prop is None or not current_prop.via_explicit_chain:
+            continue
+        if current_pr.in_merge_queue:
+            continue
+        target_num = (
+            current_pr.replaces_pr_number
+            if current_pr.replaces_pr_number is not None
+            else extract_replaces_pr_number(current_pr.title)
+        )
+        if target_num is None or target_num == current_num or target_num in propagated:
+            continue
+        target_pr = open_by_number.get(target_num)
+        if target_pr is None or target_pr.base_ref_name != current_pr.base_ref_name:
+            continue
+        if target_num == current_prop.merged_pr.number or target_num in current_prop.chain:
+            continue
+        propagated[target_num] = PropagatedMergedReplacement(
+            merged_pr=current_prop.merged_pr,
+            chain=current_prop.chain + (current_num,),
+            via_explicit_chain=True,
+        )
+        queue.append(target_num)
+
+    # 3. Propagate merged replacement status to non-canonical empty-diff siblings in duplicate groups
+    #    whose canonical PR is replaced by a merged PR or whose canonical PR's explicit replacement
+    #    target merged into the same base branch.
+    canonical_merged_sources: dict[int, tuple[PullRequestMergeState, tuple[int, ...]]] = {}
+    for number, prop in propagated.items():
+        pr_item = open_by_number.get(number)
+        if pr_item is not None and not pr_item.in_merge_queue:
+            canonical_merged_sources[number] = (prop.merged_pr, prop.chain + (number,))
+
+    if callable(lookup_merge_state):
+        canonical_numbers = sorted(
+            {
+                info.canonical_pr_number
+                for info in duplicate_map.values()
+                if info.canonical_pr_number is not None
+            }
+        )
+        for canonical_num in canonical_numbers:
+            if canonical_num in canonical_merged_sources:
+                continue
+            canonical_pr = open_by_number.get(canonical_num)
+            if canonical_pr is None or canonical_pr.in_merge_queue:
+                continue
+            if not (canonical_pr.files_complete and not canonical_pr.changed_files):
+                continue
+            replaces_target = (
+                canonical_pr.replaces_pr_number
+                if canonical_pr.replaces_pr_number is not None
+                else extract_replaces_pr_number(canonical_pr.title)
+            )
+            if replaces_target is None or replaces_target == canonical_num:
+                continue
+            target_state = lookup_merge_state(replaces_target)
+            if (
+                target_state is not None
+                and target_state.merged
+                and target_state.state.upper() == "MERGED"
+                and target_state.base_ref_name == canonical_pr.base_ref_name
+            ):
+                canonical_merged_sources[canonical_num] = (
+                    target_state,
+                    (target_state.number, canonical_num),
+                )
+
+    for number in sorted(open_by_number):
+        if number in propagated:
+            continue
+        pr = open_by_number[number]
+        if not (pr.files_complete and not pr.changed_files):
+            continue
+        dup_info = duplicate_map.get(number)
+        if dup_info is None or dup_info.canonical_pr_number is None:
+            continue
+        source = canonical_merged_sources.get(dup_info.canonical_pr_number)
+        if source is None:
+            continue
+        merged_pr, chain = source
+        if merged_pr.base_ref_name != pr.base_ref_name or merged_pr.number == number:
+            continue
+        propagated[number] = PropagatedMergedReplacement(
+            merged_pr=merged_pr,
+            chain=chain,
+            via_explicit_chain=False,
+        )
+
+    return propagated
 
 
 def extract_recorded_canonical_pr_number(
@@ -1585,12 +1803,72 @@ def evaluate_superseded_closure(
     close_superseded: bool = True,
     allowed_bot_logins: Iterable[str] | None = None,
     preserve_duplicate_state: bool = False,
+    inbound_merged_replacements: dict[int, PullRequestMergeState] | None = None,
+    propagated_merged_replacement: PropagatedMergedReplacement | None = None,
 ) -> str | None:
     """Return a closure reason if an open non-draft PR is provably superseded, else None (fail closed)."""
     if not close_superseded or pr.is_draft or pr.in_merge_queue or preserve_duplicate_state:
         return None
+
+    # Condition 0a: An explicit inbound replacement PR (Replaces/Supersedes #<pr.number>)
+    # merged into the same base branch (closes even when changed_files is non-empty).
+    direct_replacement = (
+        inbound_merged_replacements.get(pr.number)
+        if inbound_merged_replacements
+        else None
+    )
+    if (
+        direct_replacement is not None
+        and direct_replacement.number != pr.number
+        and direct_replacement.merged
+        and direct_replacement.state.upper() == "MERGED"
+        and direct_replacement.base_ref_name == pr.base_ref_name
+    ):
+        direct_target = (
+            direct_replacement.replaces_pr_number
+            if direct_replacement.replaces_pr_number is not None
+            else extract_replaces_pr_number(direct_replacement.title)
+        )
+        if direct_target == pr.number:
+            return (
+                f"Explicitly replaced by merged PR #{direct_replacement.number} "
+                f"on `{pr.base_ref_name}`"
+            )
+
+    # Condition 0b: Propagated merged replacement along an explicit supersession chain
+    # (closes even when changed_files is non-empty) or to an empty-diff duplicate sibling.
+    if propagated_merged_replacement is not None:
+        merged_pr = propagated_merged_replacement.merged_pr
+        if (
+            merged_pr.number != pr.number
+            and merged_pr.merged
+            and merged_pr.state.upper() == "MERGED"
+            and merged_pr.base_ref_name == pr.base_ref_name
+        ):
+            if propagated_merged_replacement.via_explicit_chain:
+                if len(propagated_merged_replacement.chain) <= 1:
+                    return (
+                        f"Explicitly replaced by merged PR #{merged_pr.number} "
+                        f"on `{pr.base_ref_name}`"
+                    )
+                via_text = " -> ".join(f"#{n}" for n in propagated_merged_replacement.chain)
+                return (
+                    f"Superseded by merged PR #{merged_pr.number} via explicit "
+                    f"replacement chain ({via_text}) on `{pr.base_ref_name}`"
+                )
+            if pr.files_complete and not pr.changed_files:
+                canonical_num = (
+                    propagated_merged_replacement.chain[-1]
+                    if propagated_merged_replacement.chain
+                    else merged_pr.number
+                )
+                return (
+                    f"Empty-diff duplicate of canonical PR #{canonical_num} "
+                    f"superseded by merged PR #{merged_pr.number} on `{pr.base_ref_name}`"
+                )
+
     # Titles and merged siblings identify candidates, never prove their work landed.
-    # A complete empty PR diff is required before any automatic closure.
+    # A complete empty PR diff is required before any remaining automatic closure.
     if not pr.files_complete or pr.changed_files:
         return None
     # Never close a pull request whose canonical sibling is still open.
@@ -1764,8 +2042,17 @@ def classify_pr(
         desired_labels.add(LABEL_STALE_BRANCH)
     if is_excluded:
         desired_labels.add(LABEL_AUTO_MERGE_EXCLUDED)
-    # Heuristics pause auto-merge for review but must not starve a potentially unique PR of CI.
-    if is_duplicate and (is_empty_diff or manual_duplicate_label or duplicate_info.preserved_without_siblings):
+    has_open_viable_canonical = (
+        duplicate_info is not None
+        and duplicate_info.canonical_pr_number is not None
+        and duplicate_info.canonical_is_viable
+    )
+    if is_duplicate and (
+        has_open_viable_canonical
+        or is_empty_diff
+        or manual_duplicate_label
+        or duplicate_info.preserved_without_siblings
+    ):
         desired_labels.add(LABEL_DUPLICATE_PR)
 
     waiting_reasons: list[str] = []
@@ -2646,16 +2933,20 @@ def plan_actions(
         and decision.duplicate_info.explicitly_superseded
         and not pr.in_merge_queue
     )
+    has_duplicate_label_gate = (
+        LABEL_DUPLICATE_PR in decision.desired_labels
+        and not pr.in_merge_queue
+    )
     cancel_workflow_runs = bool(pr.head_ref_oid) and (
-        is_explicitly_superseded
+        decision.should_close
+        or (LABEL_DUPLICATE_PR in labels_to_add and not pr.in_merge_queue)
+        or is_explicitly_superseded
+        or (has_duplicate_label_gate and _has_active_checks(pr.check_contexts))
         or (
             pr.files_complete
             and not pr.changed_files
-            and (
-                decision.should_close
-                or LABEL_DUPLICATE_PR in labels_to_add
-                or (decision.is_duplicate and _has_active_checks(pr.check_contexts))
-            )
+            and decision.is_duplicate
+            and _has_active_checks(pr.check_contexts)
         )
     )
 
@@ -3106,6 +3397,102 @@ class GitHubClient:
                 "expectedHeadOid": expected_head_oid,
             },
         )
+
+    def fetch_recent_merged_pull_requests(
+        self,
+        base_branch: str,
+        *,
+        max_pages: int = DEFAULT_MERGED_PR_LOOKUP_MAX_PAGES,
+    ) -> list[PullRequestMergeState] | None:
+        """Bounded GraphQL lookup for recently merged PRs targeting base_branch; returns None on failure/truncation."""
+        if not base_branch or max_pages <= 0:
+            return None
+        merged_prs: list[PullRequestMergeState] = []
+        cursor: str | None = None
+        pages = 0
+        while pages < max_pages:
+            try:
+                data = self.graphql(
+                    RECENT_MERGED_PRS_GRAPHQL_QUERY,
+                    {
+                        "owner": self.owner,
+                        "name": self.name,
+                        "baseRefName": base_branch,
+                        "cursor": cursor,
+                    },
+                )
+            except RuntimeError as exc:
+                print(
+                    f"[audit_open_prs] warning: failed to query recently merged PRs for base `{base_branch}`: {exc}",
+                    file=sys.stderr,
+                )
+                return None
+            if not isinstance(data, dict):
+                print(
+                    f"[audit_open_prs] warning: malformed GraphQL response querying recently merged PRs for `{base_branch}`; failing closed.",
+                    file=sys.stderr,
+                )
+                return None
+            repo_node = data.get("repository")
+            pr_conn = repo_node.get("pullRequests") if isinstance(repo_node, dict) else None
+            if not isinstance(pr_conn, dict):
+                print(
+                    f"[audit_open_prs] warning: missing pullRequests connection querying recently merged PRs for `{base_branch}`; failing closed.",
+                    file=sys.stderr,
+                )
+                return None
+            nodes = pr_conn.get("nodes")
+            if not isinstance(nodes, list):
+                print(
+                    f"[audit_open_prs] warning: missing nodes list querying recently merged PRs for `{base_branch}`; failing closed.",
+                    file=sys.stderr,
+                )
+                return None
+            for node in nodes:
+                if not isinstance(node, dict) or node.get("number") is None:
+                    continue
+                number = int(node["number"])
+                if number <= 0 or not bool(node.get("merged")):
+                    continue
+                node_base = str(node.get("baseRefName") or "")
+                if node_base != base_branch:
+                    continue
+                title = str(node.get("title") or "")
+                parsed_replaces = extract_replaces_pr_number(title)
+                if parsed_replaces == number:
+                    parsed_replaces = None
+                merged_prs.append(
+                    PullRequestMergeState(
+                        number=number,
+                        state="MERGED",
+                        merged=True,
+                        base_ref_name=node_base,
+                        merged_at=str(node.get("mergedAt") or ""),
+                        title=title,
+                        replaces_pr_number=parsed_replaces,
+                    )
+                )
+            pages += 1
+            page_info = pr_conn.get("pageInfo")
+            if not isinstance(page_info, dict):
+                print(
+                    f"[audit_open_prs] warning: missing pageInfo querying recently merged PRs for `{base_branch}`; failing closed.",
+                    file=sys.stderr,
+                )
+                return None
+            has_next = bool(page_info.get("hasNextPage"))
+            end_cursor = page_info.get("endCursor")
+            if not has_next:
+                break
+            if pages < max_pages:
+                if not end_cursor:
+                    print(
+                        f"[audit_open_prs] warning: truncated pagination (missing endCursor) querying recently merged PRs for `{base_branch}`; failing closed.",
+                        file=sys.stderr,
+                    )
+                    return None
+                cursor = str(end_cursor)
+        return merged_prs
 
     def fetch_pull_request_merge_state(self, pr_number: int) -> PullRequestMergeState | None:
         """Query GraphQL for a PR's merge state; return None on lookup failure (fail closed)."""
@@ -3668,6 +4055,7 @@ def audit_pull_requests(
     auto_recover_stalled_max: int = 0,
     auto_recover_stalled_grace_minutes: float = DEFAULT_AUTO_RECOVER_STALLED_GRACE_MINUTES,
     audit_stats: dict[str, int] | None = None,
+    recent_merged_prs: Sequence[PullRequestMergeState] | None = None,
 ) -> list[dict[str, Any]]:
     """Audit a sequence of open non-draft PRs deterministically using a two-pass fair refresh scheduler."""
     effective_max_updates = (
@@ -3717,6 +4105,7 @@ def audit_pull_requests(
     merge_state_cache: dict[int, PullRequestMergeState | None] = {}
     fetch_merge_state = getattr(client, "fetch_pull_request_merge_state", None)
     fetch_mergeability = getattr(client, "fetch_pull_request_mergeability", None)
+    fetch_recent_merged = getattr(client, "fetch_recent_merged_pull_requests", None)
 
     def lookup_merge_state(target_number: int) -> PullRequestMergeState | None:
         if target_number in merge_state_cache:
@@ -3727,6 +4116,43 @@ def audit_pull_requests(
         state = fetch_merge_state(target_number)
         merge_state_cache[target_number] = state
         return state
+
+    effective_preserve_duplicate = preserve_duplicate_state and not all_open_prs
+    inbound_merged_by_base: dict[str, dict[int, PullRequestMergeState]] = {}
+    if close_superseded and not effective_preserve_duplicate:
+        base_branches = sorted(
+            {pr.base_ref_name for pr in duplicate_pool if not pr.is_draft and pr.base_ref_name}
+        )
+        for base_branch in base_branches:
+            if recent_merged_prs is not None:
+                merged_for_base: Sequence[PullRequestMergeState] | None = recent_merged_prs
+            elif callable(fetch_recent_merged):
+                try:
+                    merged_for_base = fetch_recent_merged(base_branch)
+                except Exception as exc:
+                    print(
+                        f"[audit_open_prs] warning: failed to fetch recently merged PRs for `{base_branch}`: {exc}",
+                        file=sys.stderr,
+                    )
+                    merged_for_base = None
+            else:
+                merged_for_base = None
+            if merged_for_base is not None:
+                inbound_merged_by_base[base_branch] = build_inbound_merged_replacements(
+                    merged_for_base,
+                    base_branch=base_branch,
+                )
+
+    propagated_merged_map = (
+        propagate_merged_replacements(
+            duplicate_pool,
+            duplicate_map,
+            inbound_merged_by_base,
+            lookup_merge_state=lookup_merge_state,
+        )
+        if close_superseded and not effective_preserve_duplicate
+        else {}
+    )
 
     # Pass 1: Enrich and classify all open PRs before allocating branch-refresh budget.
     evaluated: list[dict[str, Any]] = []
@@ -3798,9 +4224,9 @@ def audit_pull_requests(
             lookup_merge_state,
             close_superseded=close_superseded,
             allowed_bot_logins=allowed_bot_logins,
-            preserve_duplicate_state=(
-                preserve_duplicate_state and not all_open_prs
-            ),
+            preserve_duplicate_state=effective_preserve_duplicate,
+            inbound_merged_replacements=inbound_merged_by_base.get(enriched.base_ref_name),
+            propagated_merged_replacement=propagated_merged_map.get(enriched.number),
         )
 
         decision = classify_pr(

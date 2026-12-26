@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -1535,6 +1536,86 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 val _ = composeRule.onNodeWithTag(tag)
                     .assertIsDisplayed()
                     .assertWidthIsAtLeast(48.dp)
+            }
+        }
+    }
+
+    @Test
+    fun artDecoFloaterOmitsDuplicateTitlebarStrokesAcrossExpandedShadedAndFocusStates() {
+        val decoPalette = Palettes.byKey("deco")
+        var isFocused by mutableStateOf(true)
+        var isShaded by mutableStateOf(false)
+        var capturedChrome: ResolvedFloaterChrome? = null
+        var capturedRootView: View? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = decoPalette,
+                layout = LayoutPacks.RULE_RAIL,
+            ) {
+                capturedRootView = LocalView.current
+                capturedChrome = LocalLinkpointLook.current.resolveFloaterChrome(
+                    isActive = isFocused,
+                    isShaded = isShaded,
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    FloaterWindowFrame(
+                        panelId = "art_deco_states",
+                        title = "Chat",
+                        rect = LpRect(40, 40, 380, 300),
+                        viewport = LpViewport(1280, 800),
+                        stackIndex = 1,
+                        isFocused = isFocused,
+                        shaded = isShaded,
+                        canMinimise = true,
+                        canClose = true,
+                        onFocus = { isFocused = true },
+                        onRectChange = {},
+                        onToggleShade = { isShaded = !isShaded },
+                        onMinimise = {},
+                        onClose = {},
+                    ) {
+                        Text(text = "Art Deco Body", modifier = Modifier.testTag("art_deco_states_body"))
+                    }
+                }
+            }
+        }
+
+        val rootView = requireNotNull(capturedRootView)
+        for ((focusedState, shadedState) in listOf(
+            true to false,
+            false to false,
+            true to true,
+            false to true,
+        )) {
+            composeRule.runOnIdle {
+                isFocused = focusedState
+                isShaded = shadedState
+            }
+            composeRule.waitForIdle()
+
+            val chrome = requireNotNull(capturedChrome)
+            assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+            assertTrue(chrome.isGeometricStepped)
+            val _ = composeRule.onNodeWithTag("floater_art_deco_frame_art_deco_states").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("floater_titlebar_art_deco_states").assertIsDisplayed()
+
+            if (shadedState) {
+                composeRule.onNodeWithTag("floater_art_deco_divider_art_deco_states").assertDoesNotExist()
+                composeRule.onNodeWithTag("floater_body_art_deco_states").assertDoesNotExist()
+            } else {
+                val _ = composeRule.onNodeWithTag("floater_art_deco_divider_art_deco_states").assertIsDisplayed()
+                val _ = composeRule.onNodeWithTag("floater_body_art_deco_states").assertIsDisplayed()
+
+                // Expanded titlebar must not paint a duplicate 2dp bottom rule above ArtDecoRuleHeaderDivider.
+                val titlebarBitmap = captureNodeBitmap(rootView, "floater_titlebar_art_deco_states")
+                val midX = titlebarBitmap.width / 2
+                val bottomPx = titlebarBitmap.getPixel(midX, titlebarBitmap.height - 1)
+                assertEquals(
+                    "Expanded Art Deco titlebar (focused=$focusedState) must not draw a duplicate bottom stroke",
+                    chrome.titleBarBackground.toArgb(),
+                    bottomPx,
+                )
             }
         }
     }

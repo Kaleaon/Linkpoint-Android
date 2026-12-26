@@ -105,9 +105,10 @@ import kotlin.math.sqrt
 /**
  * Pure-Kotlin sky color selection policy for [GlesEnvironmentPasses]:
  * - Offscreen post-processing passes (`directToneMap == false`) receive raw linear radiance from
- *   [Env.atmosphereColor] so `POST_BLOOM` performs tone mapping exactly once.
- * - Direct-to-screen passes (`directToneMap == true`) receive pre-tone-mapped sky colors via
- *   [Env.toneMapSky].
+ *   [Env.atmosphereColor] and linear `st.sunDiffuse` so `POST_BLOOM` performs tone mapping exactly
+ *   once.
+ * - Direct-to-screen passes (`directToneMap == true`) receive pre-tone-mapped sky and sun colors
+ *   via [Env.toneMapSky] (clamping negative sun channels to `0.0` before gamma encoding).
  * - The sun disc/halo color uses `st.sunDiffuse` rather than `st.lightDiffuse` so night-time
  *   moonlight never tints the sun disc.
  */
@@ -122,19 +123,28 @@ internal object GlesSkyColorPolicy {
         val sceneLightColor: FloatArray,
     )
 
+    fun toneMapSunColor(sunDiffuse: DoubleArray): DoubleArray = Env.toneMapSky(
+        doubleArrayOf(
+            sunDiffuse[0].coerceAtLeast(0.0),
+            sunDiffuse[1].coerceAtLeast(0.0),
+            sunDiffuse[2].coerceAtLeast(0.0),
+        ),
+    )
+
     fun resolve(
         sample: EnvSample,
         directToneMap: Boolean,
     ): ResolvedSkyColors {
         val rawHorizon = Env.atmosphereColor(sample.sky, sample.state, HORIZON_DIR)
         val rawZenith = Env.atmosphereColor(sample.sky, sample.state, ZENITH_DIR)
+        val st = sample.state
         val horizon = if (directToneMap) Env.toneMapSky(rawHorizon) else rawHorizon
         val zenith = if (directToneMap) Env.toneMapSky(rawZenith) else rawZenith
-        val st = sample.state
+        val sun = if (directToneMap) toneMapSunColor(st.sunDiffuse) else st.sunDiffuse
         return ResolvedSkyColors(
             horizon = floatArrayOf(horizon[0].toFloat(), horizon[1].toFloat(), horizon[2].toFloat()),
             zenith = floatArrayOf(zenith[0].toFloat(), zenith[1].toFloat(), zenith[2].toFloat()),
-            sunColor = floatArrayOf(st.sunDiffuse[0].toFloat(), st.sunDiffuse[1].toFloat(), st.sunDiffuse[2].toFloat()),
+            sunColor = floatArrayOf(sun[0].toFloat(), sun[1].toFloat(), sun[2].toFloat()),
             sceneLightColor =
             floatArrayOf(st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat()),
         )
@@ -606,6 +616,7 @@ class GlesEnvironmentPasses(
     private var zenithLinearColor = floatArrayOf(0.18f, 0.36f, 0.74f)
     private var sunDir = floatArrayOf(0.4f, 0.3f, 0.85f)
     private var sunColor = floatArrayOf(1.0f, 0.95f, 0.85f)
+    private var sunLinearColor = floatArrayOf(1.0f, 0.95f, 0.85f)
     private var sceneLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
     private var moonDir = floatArrayOf(-0.4f, -0.3f, -0.85f)
     private var cloudTint = floatArrayOf(0.95f, 0.96f, 0.98f, 0.45f)
@@ -1308,13 +1319,16 @@ class GlesEnvironmentPasses(
         val rawZenith = Env.atmosphereColor(sky, st, doubleArrayOf(0.0, 0.0, 1.0))
         val horizon = Env.toneMapSky(rawHorizon)
         val zenith = Env.toneMapSky(rawZenith)
+        val mappedSun = GlesSkyColorPolicy.toneMapSunColor(st.sunDiffuse)
         horizonLinearColor = floatArrayOf(rawHorizon[0].toFloat(), rawHorizon[1].toFloat(), rawHorizon[2].toFloat())
         zenithLinearColor = floatArrayOf(rawZenith[0].toFloat(), rawZenith[1].toFloat(), rawZenith[2].toFloat())
         horizonColor = floatArrayOf(horizon[0].toFloat(), horizon[1].toFloat(), horizon[2].toFloat())
         zenithColor = floatArrayOf(zenith[0].toFloat(), zenith[1].toFloat(), zenith[2].toFloat())
         sunDir = floatArrayOf(st.sunDirection[0].toFloat(), st.sunDirection[1].toFloat(), st.sunDirection[2].toFloat())
-        sunColor =
+        sunLinearColor =
             floatArrayOf(st.sunDiffuse[0].toFloat(), st.sunDiffuse[1].toFloat(), st.sunDiffuse[2].toFloat())
+        sunColor =
+            floatArrayOf(mappedSun[0].toFloat(), mappedSun[1].toFloat(), mappedSun[2].toFloat())
         sceneLightColor =
             floatArrayOf(st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat())
         moonDir =
@@ -1537,6 +1551,8 @@ class GlesEnvironmentPasses(
             GlesSkyColorPolicy.selectHorizonZenith(horizonLinearColor, horizonColor, directToneMap)
         val activeZenith =
             GlesSkyColorPolicy.selectHorizonZenith(zenithLinearColor, zenithColor, directToneMap)
+        val activeSun =
+            GlesSkyColorPolicy.selectHorizonZenith(sunLinearColor, sunColor, directToneMap)
         GLES20.glDepthMask(false)
         GLES20.glDepthFunc(GLES20.GL_LEQUAL)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
@@ -1545,7 +1561,7 @@ class GlesEnvironmentPasses(
         GLES20.glUniform3fv(program.uniform("uHorizonColor"), 1, activeHorizon, 0)
         GLES20.glUniform3fv(program.uniform("uZenithColor"), 1, activeZenith, 0)
         GLES20.glUniform3fv(program.uniform("uSunDir"), 1, sunDir, 0)
-        GLES20.glUniform3fv(program.uniform("uSunColor"), 1, sunColor, 0)
+        GLES20.glUniform3fv(program.uniform("uSunColor"), 1, activeSun, 0)
         GLES20.glUniform3fv(program.uniform("uMoonDir"), 1, moonDir, 0)
         GLES20.glUniform4fv(program.uniform("uCloudTint"), 1, cloudTint, 0)
         GLES20.glUniform1f(program.uniform("uStarIntensity"), starIntensity)
@@ -2337,11 +2353,12 @@ class GlesEnvironmentPasses(
         uploadDisplacers(regionDisplacers)
         val waterSkyColor = if (linearOutput) horizonLinearColor else lighting.sky
         val waterZenithColor = if (linearOutput) zenithLinearColor else zenithColor
+        val waterSunColor = if (linearOutput) sunLinearColor else sunColor
         GLES20.glUniform3fv(program.uniform("uSkyColor"), 1, waterSkyColor, 0)
         val uZenithLoc = program.uniform("uZenithColor")
         if (uZenithLoc >= 0) GLES20.glUniform3fv(uZenithLoc, 1, waterZenithColor, 0)
         val uSunLoc = program.uniform("uSunColor")
-        if (uSunLoc >= 0) GLES20.glUniform3fv(uSunLoc, 1, sunColor, 0)
+        if (uSunLoc >= 0) GLES20.glUniform3fv(uSunLoc, 1, waterSunColor, 0)
         GLES20.glUniform3fv(program.uniform("uLightDir"), 1, lighting.lightDir, 0)
         GLES20.glUniform3fv(program.uniform("uLightColor"), 1, lighting.lightColor, 0)
         GLES20.glUniform2fv(uFresnelLoc, 1, waterFresnel, 0)
@@ -3756,6 +3773,7 @@ internal class GlesHudPass(
     private class GlesHudSlot(
         val hudId: Long,
         val members: ArrayList<HudMember> = ArrayList(),
+        val spinningMembers: ArrayList<HudMember> = ArrayList(),
         val layoutState: HudSlotLayoutState = HudSlotLayoutState(),
         var placements: List<HudPrimPlacement> = emptyList(),
         var extents: HudExtents? = null,
@@ -3794,12 +3812,17 @@ internal class GlesHudPass(
     private val scratchDrawSlotRebuilt = ArrayList<Boolean>()
     private val scratchCandidates = ArrayList<GlesHudFaceCandidate<GlesMeshBuffer>>()
     private val scratchSyntheticMediaIds = HashSet<UUID>()
+    private val angularTransformScratch = FloatArray(7)
 
     internal var planBuildCount: Int = 0
         private set
     internal var planReuseCount: Int = 0
         private set
     internal var textureAnimRefreshCount: Int = 0
+        private set
+    internal var angularStepCount: Int = 0
+        private set
+    internal var slotRebuildCount: Int = 0
         private set
     internal var resolvePbrCallCount: Int = 0
         private set
@@ -3950,12 +3973,14 @@ internal class GlesHudPass(
             anyMotionHit = anyMotionHit,
         )
         val existingPlan = cachedPlan
+        val effectiveNowNanos = if (nowNanos > 0L) nowNanos else session.scene.currentTimeNanos()
         if (!shouldRun && existingPlan != null) {
             if (program != null) {
                 if (existingPlan.hasTextureAnim) {
                     GlesHudDrawPlanner.refreshAnimatedUvs(existingPlan, elapsedSeconds, nowNanos = nowNanos)
                     textureAnimRefreshCount++
                 }
+                stepSpinningSlots(effectiveNowNanos)
                 planReuseCount++
                 if (existingPlan.opaque.isNotEmpty() || existingPlan.blended.isNotEmpty()) {
                     executeDrawPlan(program, existingPlan, drawOps, counters)
@@ -4075,12 +4100,15 @@ internal class GlesHudPass(
             val fit = slot.layoutState.fitMatrixScratch
             val needMatrixUpdate = updatedFit != null || slotRebuilt
             var slotHasPending = slot.incomplete
+            if (slot.spinningMembers.isNotEmpty()) {
+                stepSpinningSlotMembers(slot, rootObj, effectiveNowNanos)
+            }
 
             for (mIdx in slot.members.indices) {
                 val m = slot.members[mIdx]
                 val liveObj = session.scene.get(m.obj.localId) ?: m.obj
                 if (needMatrixUpdate) {
-                    Matrix.multiplyMM(m.modelMatrix, 0, fit, 0, m.localMatrix, 0)
+                    multiplyMat4Into(m.modelMatrix, fit, m.localMatrix)
                 }
                 val viewZ = m.modelMatrix[14]
                 for (fIdx in m.faces.indices) {
@@ -4321,8 +4349,69 @@ internal class GlesHudPass(
         viewHeight = viewHeight,
     )
 
+    private fun stepSpinningSlots(nowNanos: Long) {
+        for (slot in slots.values) {
+            if (slot.spinningMembers.isEmpty() || slot.extents == null) continue
+            val rootObj = session.scene.get(slot.hudId) ?: continue
+            stepSpinningSlotMembers(slot, rootObj, nowNanos)
+        }
+    }
+
+    private fun stepSpinningSlotMembers(slot: GlesHudSlot, rootObj: SimObject, nowNanos: Long) {
+        val fit = slot.layoutState.fitMatrixScratch
+        val spinning = slot.spinningMembers
+        var updatedAny = false
+        for (i in spinning.indices) {
+            val m = spinning[i]
+            val liveObj = session.scene.get(m.obj.localId) ?: m.obj
+            if (!session.scene.interpolatedRelativeTransformInto(
+                    o = liveObj,
+                    root = rootObj,
+                    out = angularTransformScratch,
+                    offset = 0,
+                    nowNanos = nowNanos,
+                )
+            ) {
+                continue
+            }
+            val _ = Geometry.transform(
+                angularTransformScratch[0],
+                angularTransformScratch[1],
+                angularTransformScratch[2],
+                angularTransformScratch[3],
+                angularTransformScratch[4],
+                angularTransformScratch[5],
+                angularTransformScratch[6],
+                kotlin.math.abs(liveObj.scale.x),
+                kotlin.math.abs(liveObj.scale.y),
+                kotlin.math.abs(liveObj.scale.z),
+                out = m.localMatrix,
+            )
+            multiplyMat4Into(m.modelMatrix, fit, m.localMatrix)
+            updatedAny = true
+        }
+        if (updatedAny) {
+            angularStepCount++
+        }
+    }
+
+    private fun multiplyMat4Into(out: FloatArray, lhs: FloatArray, rhs: FloatArray) {
+        for (col in 0 until 4) {
+            val c4 = col * 4
+            val r0 = rhs[c4]
+            val r1 = rhs[c4 + 1]
+            val r2 = rhs[c4 + 2]
+            val r3 = rhs[c4 + 3]
+            out[c4] = lhs[0] * r0 + lhs[4] * r1 + lhs[8] * r2 + lhs[12] * r3
+            out[c4 + 1] = lhs[1] * r0 + lhs[5] * r1 + lhs[9] * r2 + lhs[13] * r3
+            out[c4 + 2] = lhs[2] * r0 + lhs[6] * r1 + lhs[10] * r2 + lhs[14] * r3
+            out[c4 + 3] = lhs[3] * r0 + lhs[7] * r1 + lhs[11] * r2 + lhs[15] * r3
+        }
+    }
+
     private fun rebuildSlot(slot: GlesHudSlot, rootObj: SimObject, ms: List<SimObject>, fp: Int) {
         destroySlotMembers(slot)
+        slotRebuildCount++
         slot.fingerprint = fp
         slot.incomplete = false
         val pls = ms.mapNotNull { o ->
@@ -4343,13 +4432,17 @@ internal class GlesHudPass(
                 p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w,
                 kotlin.math.abs(p.obj.scale.x), kotlin.math.abs(p.obj.scale.y), kotlin.math.abs(p.obj.scale.z),
             )
-            slot.members += HudMember(
+            val member = HudMember(
                 obj = p.obj,
                 placement = p,
                 faces = uploaded,
                 apps = uploaded.map { p.obj.textures?.face(it.faceIndex) },
                 localMatrix = m,
             )
+            val _ = slot.members.add(member)
+            if (session.scene.hasActiveRelativeKinematics(p.obj, rootObj)) {
+                val _ = slot.spinningMembers.add(member)
+            }
             for (f in uploaded) {
                 estimatedGeometryBytes += f.estimatedGpuBytes()
             }
@@ -4371,6 +4464,7 @@ internal class GlesHudPass(
             }
         }
         slot.members.clear()
+        slot.spinningMembers.clear()
         slot.placements = emptyList()
         slot.extents = null
         slot.incomplete = false

@@ -443,6 +443,7 @@ internal fun computeChatBarMaxWidthDp(
     extraHorizontalInsetDp: Dp = 0.dp,
     hasDesktopTaskbar: Boolean = false,
     safePaneWidthDp: Dp = Dp.Unspecified,
+    desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ): Dp {
     val effectiveWidthDp = if (safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp) {
         minOf(viewportWidthDp, safePaneWidthDp)
@@ -455,7 +456,13 @@ internal fun computeChatBarMaxWidthDp(
             viewportHeightDp = viewportHeightDp,
         )
     val horizontalReservePerSide = if (isDesktopViewport && !hasDesktopTaskbar) {
-        HUD_BOTTOM_CLUSTER_EDGE_PADDING + extraHorizontalInsetDp + DESKTOP_TASKBAR_TOGGLE_RESERVED_WIDTH + HUD_SLOT_HORIZONTAL_GUTTER
+        val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
+            desktopCameraHudScale = desktopCameraHudScale,
+        )
+        HUD_BOTTOM_CLUSTER_EDGE_PADDING +
+            extraHorizontalInsetDp +
+            desktopCameraHudFallback.taskbarToggleReservedWidthDp +
+            HUD_SLOT_HORIZONTAL_GUTTER
     } else {
         8.dp + extraHorizontalInsetDp
     }
@@ -473,6 +480,159 @@ internal fun computeChatBarMaxWidthDp(
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
     val minWidth = minOf(HUD_CHAT_BAR_MIN_WIDTH, available)
     return (base.value * clampedScale).dp.coerceIn(minWidth, available)
+}
+
+internal const val WORLD_CHAT_BAR_BASE_NON_COMPACT_BUTTON_COUNT: Int = 5
+internal const val WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT: Int = 6
+internal val WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING: Dp = 4.dp
+internal val WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING: Dp = 4.dp
+internal val WORLD_CHAT_BAR_ESTIMATED_CHANNEL_BADGE_BASE_WIDTH: Dp = 44.dp
+internal val WORLD_CHAT_BAR_COMMAND_PROMPT_ESTIMATED_WIDTH: Dp = 16.dp
+internal val WORLD_CHAT_BAR_RETRO_INPUT_WELL_CHROME_WIDTH: Dp = 12.dp
+
+/**
+ * Returns the number of interactive buttons rendered directly in the non-compact single-row
+ * [WorldChatBar] layout (5 base buttons: history, range, translate, roleplay, send; plus optional
+ * voice dictation and sent-history recall triggers).
+ */
+internal fun computeNonCompactChatBarButtonCount(
+    speechRecognitionAvailable: Boolean,
+    showHistoryRecallTrigger: Boolean,
+): Int = WORLD_CHAT_BAR_BASE_NON_COMPACT_BUTTON_COUNT +
+    (if (speechRecognitionAvailable) 1 else 0) +
+    (if (showHistoryRecallTrigger) 1 else 0)
+
+/**
+ * Computes the minimum container width required for the non-compact single-row [WorldChatBar]
+ * layout to preserve at least [minInputWidth] (`160.dp`) for the text input after reserving
+ * space for [buttonCount] scaled buttons, outer/input-row padding, inter-item spacing, and
+ * inline input chrome (channel badge, optional command-prompt prefix, and retro input well).
+ */
+internal fun computeNonCompactChatBarMinWidthDp(
+    targetSize: Dp,
+    buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
+    rangeButtonWidth: Dp = targetSize,
+    outerHorizontalPadding: Dp = WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING,
+    itemSpacing: Dp = LookResolver.densityTokensFor(DensityProfile.STANDARD).microSpacing,
+    inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
+    inlineChromeWidth: Dp = 0.dp,
+    minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+): Dp {
+    val resolvedTarget = targetSize.coerceAtLeast(HUD_MIN_TOUCH_TARGET)
+    val resolvedButtonCount = buttonCount.coerceAtLeast(1)
+    val resolvedRangeWidth = rangeButtonWidth.coerceAtLeast(resolvedTarget)
+    val resolvedOuterPadding = outerHorizontalPadding.coerceAtLeast(0.dp)
+    val resolvedItemSpacing = itemSpacing.coerceAtLeast(0.dp)
+    val resolvedInputRowPadding = inputRowHorizontalPadding.coerceAtLeast(0.dp)
+    val resolvedInlineChrome = inlineChromeWidth.coerceAtLeast(0.dp)
+    val resolvedMinInput = minInputWidth.coerceAtLeast(0.dp)
+
+    val buttonsWidth = (resolvedTarget * (resolvedButtonCount - 1)) + resolvedRangeWidth
+    val gapsWidth = resolvedItemSpacing * resolvedButtonCount
+    return (resolvedOuterPadding * 2) +
+        buttonsWidth +
+        gapsWidth +
+        (resolvedInputRowPadding * 2) +
+        resolvedInlineChrome +
+        resolvedMinInput
+}
+
+/**
+ * Computes the remaining width available for the text input inside the non-compact single-row
+ * [WorldChatBar] layout for a given [availableWidth].
+ */
+internal fun computeNonCompactChatBarRemainingInputWidthDp(
+    availableWidth: Dp,
+    targetSize: Dp,
+    buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
+    rangeButtonWidth: Dp = targetSize,
+    outerHorizontalPadding: Dp = WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING,
+    itemSpacing: Dp = LookResolver.densityTokensFor(DensityProfile.STANDARD).microSpacing,
+    inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
+    inlineChromeWidth: Dp = 0.dp,
+): Dp {
+    val nonInputWidth = computeNonCompactChatBarMinWidthDp(
+        targetSize = targetSize,
+        buttonCount = buttonCount,
+        rangeButtonWidth = rangeButtonWidth,
+        outerHorizontalPadding = outerHorizontalPadding,
+        itemSpacing = itemSpacing,
+        inputRowHorizontalPadding = inputRowHorizontalPadding,
+        inlineChromeWidth = inlineChromeWidth,
+        minInputWidth = 0.dp,
+    )
+    return (availableWidth - nonInputWidth).coerceAtLeast(0.dp)
+}
+
+/**
+ * Returns `true` when [availableWidth] is too narrow for the non-compact single-row [WorldChatBar]
+ * layout to leave at least [minInputWidth] (`160.dp`) for text entry (or falls below the baseline
+ * [HUD_COMPACT_CHAT_BAR_MAX_WIDTH] floor), requiring compact mode fallback.
+ */
+internal fun shouldUseCompactChatBarForWidthBudget(
+    availableWidth: Dp,
+    targetSize: Dp,
+    buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
+    rangeButtonWidth: Dp = targetSize,
+    outerHorizontalPadding: Dp = WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING,
+    itemSpacing: Dp = LookResolver.densityTokensFor(DensityProfile.STANDARD).microSpacing,
+    inputRowHorizontalPadding: Dp = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
+    inlineChromeWidth: Dp = 0.dp,
+    minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+): Boolean {
+    if (availableWidth <= 0.dp) return false
+    val requiredMinWidth = maxOf(
+        HUD_COMPACT_CHAT_BAR_MAX_WIDTH,
+        computeNonCompactChatBarMinWidthDp(
+            targetSize = targetSize,
+            buttonCount = buttonCount,
+            rangeButtonWidth = rangeButtonWidth,
+            outerHorizontalPadding = outerHorizontalPadding,
+            itemSpacing = itemSpacing,
+            inputRowHorizontalPadding = inputRowHorizontalPadding,
+            inlineChromeWidth = inlineChromeWidth,
+            minInputWidth = minInputWidth,
+        ),
+    )
+    return availableWidth < requiredMinWidth
+}
+
+/**
+ * Computes the scale-aware compact-mode width threshold for [WorldViewportAndOverlayHost] so
+ * enlarging [chatBarScale] (up to `1.40x`) or increasing font scale/density never lets the
+ * single-row non-compact layout crush the chat input below [minInputWidth] (`160.dp`).
+ */
+internal fun computeScaledChatBarCompactThresholdDp(
+    chatBarScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
+    isCommandPromptChrome: Boolean = false,
+    hasRetroInputWell: Boolean = false,
+    fontScale: Float = 1f,
+    buttonCount: Int = WORLD_CHAT_BAR_DEFAULT_NON_COMPACT_BUTTON_COUNT,
+    minInputWidth: Dp = COMPACT_CHAT_BAR_MIN_INPUT_WIDTH,
+): Dp {
+    val safeFontScale = fontScale.takeIf { it.isFinite() }?.coerceAtLeast(0.5f) ?: 1f
+    val targetSize = computeScaledTouchTargetDp(scale = chatBarScale)
+    val channelBadgeChrome = (WORLD_CHAT_BAR_ESTIMATED_CHANNEL_BADGE_BASE_WIDTH.value * safeFontScale).dp +
+        densityTokens.compactSpacing
+    val commandPromptChrome = if (isCommandPromptChrome) {
+        (WORLD_CHAT_BAR_COMMAND_PROMPT_ESTIMATED_WIDTH.value * safeFontScale).dp +
+            densityTokens.compactSpacing
+    } else {
+        0.dp
+    }
+    val retroInputChrome = if (hasRetroInputWell) WORLD_CHAT_BAR_RETRO_INPUT_WELL_CHROME_WIDTH else 0.dp
+    val fontScaleSafetyBump = if (safeFontScale > 1.25f) ((safeFontScale - 1f) * 60f).dp else 0.dp
+    val budgetMinWidth = computeNonCompactChatBarMinWidthDp(
+        targetSize = targetSize,
+        buttonCount = buttonCount,
+        outerHorizontalPadding = WORLD_CHAT_BAR_OUTER_HORIZONTAL_PADDING,
+        itemSpacing = densityTokens.microSpacing,
+        inputRowHorizontalPadding = WORLD_CHAT_BAR_INPUT_ROW_HORIZONTAL_PADDING,
+        inlineChromeWidth = channelBadgeChrome + commandPromptChrome + retroInputChrome + fontScaleSafetyBump,
+        minInputWidth = minInputWidth,
+    )
+    return maxOf(HUD_COMPACT_CHAT_BAR_MAX_WIDTH, budgetMinWidth)
 }
 
 /**
@@ -1400,6 +1560,7 @@ internal fun computeMinimapAndBannerClearance(
         imeVisible = imeVisible,
     ),
     topSafePaneWidthDp: Dp = Dp.Unspecified,
+    desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ): WorldMinimapAndBannerClearance {
     val minimapTopClearance = computeMinimapTopClearance(
         hudTopClearance = hudTopClearance,
@@ -1462,17 +1623,23 @@ internal fun computeMinimapAndBannerClearance(
     }
     val effectiveBaseBottomReserved = maxOf(baseBottomReserved, utilityRailBottomReserved)
     val bottomReservedForMinimap = if (desktopCameraHudActive) {
+        val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
+            desktopCameraHudScale = desktopCameraHudScale,
+        )
         val aboveTaskbarBottom = if (hasDesktopTaskbar) {
             6.dp + extraBottomInsetDp
         } else {
-            6.dp + extraBottomInsetDp + DESKTOP_TASKBAR_HEIGHT + HUD_SLOT_VERTICAL_GUTTER
+            6.dp + extraBottomInsetDp + desktopCameraHudFallback.taskbarToggleHeightDp + HUD_SLOT_VERTICAL_GUTTER
         }
         val panelBaseBottom = if (bottomEndClusterAtBottomEnd) {
             maxOf(effectiveBaseBottomReserved, aboveTaskbarBottom)
         } else {
             aboveTaskbarBottom
         }
-        val effectiveCameraHudHeight = maxOf(measuredDesktopCameraHudHeight, DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT)
+        val effectiveCameraHudHeight = maxOf(
+            measuredDesktopCameraHudHeight,
+            desktopCameraHudFallback.panelHeightDp,
+        )
         panelBaseBottom + effectiveCameraHudHeight + HUD_SLOT_VERTICAL_GUTTER
     } else {
         effectiveBaseBottomReserved
@@ -2483,6 +2650,7 @@ object WorldHudSlotLayout {
                 scale = normalizedLayout.chatBarScale,
                 extraHorizontalInsetDp = extraH.dp,
                 hasDesktopTaskbar = hasDesktopTaskbar,
+                desktopCameraHudScale = normalizedLayout.desktopCameraHudScale,
             ).value
             val chatLeft = ((viewportWidthDp - chatWidth) * 0.5f).coerceAtLeast(0f)
             val chatBottom = (viewportHeightDp - (6f + extraBottom)).coerceAtLeast(chatBarHeight)
@@ -2769,6 +2937,7 @@ object WorldHudSlotLayout {
                 viewportHeightDp = viewportHeightDp.dp,
                 scale = normalizedLayout.chatBarScale,
                 extraHorizontalInsetDp = extraH.dp,
+                desktopCameraHudScale = normalizedLayout.desktopCameraHudScale,
             ).value
             val chatLeft = ((viewportWidthDp - chatWidth) * 0.5f).coerceAtLeast(edgePadding)
             val chatBottom = (usableBottomY - (6f + extraBottom)).coerceAtLeast(chatBarHeight)
@@ -2980,6 +3149,7 @@ object WorldHudSlotLayout {
         inlineCamGfxOverlayVisible: Boolean = false,
         densityProfile: DensityProfile = DensityProfile.STANDARD,
         fontScale: Float = 1f,
+        desktopCameraHudScale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
     ): Float {
         if (viewportWidthDp <= 0f || viewportHeightDp <= 0f) return 1f
         val viewportArea = viewportWidthDp * viewportHeightDp
@@ -2992,6 +3162,9 @@ object WorldHudSlotLayout {
         val bottom = solveBottomSlots(
             viewportWidthDp = viewportWidthDp,
             viewportHeightDp = viewportHeightDp,
+            layoutSettings = HudOverlayLayoutSettings(
+                desktopCameraHudScale = desktopCameraHudScale,
+            ),
             hasDesktopTaskbar = hasDesktopTaskbar,
         )
         val topStartArea = top.topStartBounds?.let { top.topStartContentWidthDp * it.height } ?: 0f
@@ -3012,13 +3185,16 @@ object WorldHudSlotLayout {
         val actionClusterArea = bottom.actionClusterBounds.width * bottom.actionClusterBounds.height
         val chatBarArea = bottom.chatBarBounds?.let { it.width * it.height } ?: 0f
         val desktopChromeArea = if (isDesktopHudViewport(viewportWidthDp.dp, viewportHeightDp.dp)) {
+            val desktopCameraHudFallback = resolveDesktopCameraHudScaledFallbackDimensions(
+                desktopCameraHudScale = desktopCameraHudScale,
+            )
             val toggleArea = if (hasDesktopTaskbar) {
                 0f
             } else {
-                DESKTOP_TASKBAR_TOGGLE_DEFAULT_WIDTH.value * DESKTOP_TASKBAR_HEIGHT.value
+                desktopCameraHudFallback.taskbarToggleWidthDp.value * desktopCameraHudFallback.taskbarToggleHeightDp.value
             }
             val panelArea = if (desktopCameraHudVisible) {
-                DESKTOP_CAMERA_HUD_WIDTH.value * DESKTOP_CAMERA_HUD_DEFAULT_HEIGHT.value
+                desktopCameraHudFallback.panelWidthDp.value * desktopCameraHudFallback.panelHeightDp.value
             } else {
                 0f
             }
