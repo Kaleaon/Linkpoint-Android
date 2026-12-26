@@ -23,6 +23,8 @@
     <string name="ar_inspector_action_reanchor_cd">Reset surface anchor and re-place subject</string>
     <string name="ar_inspector_action_reset_view">Reset View</string>
     <string name="ar_inspector_action_reset_view_cd">Reset 3D orbit camera view</string>
+    <string name="ar_inspector_action_retry_camera">Enable Camera</string>
+    <string name="ar_inspector_action_retry_camera_cd">Request camera permission to enable AR mode</string>
     <string name="ar_inspector_close_cd">Close Spatial Inspector</string>
     <string name="ar_inspector_dimensions_format">%1$s x %2$s x %3$s m</string>
     <string name="ar_inspector_dimensions_with_li_format">%1$s x %2$s x %3$s m · Land Impact %4$d</string>
@@ -327,6 +329,7 @@
     <string name="core_notice_inv_rename_folder_failed">Could not rename inventory folder.</string>
     <string name="core_notice_inv_rename_item_failed">Could not rename inventory item.</string>
     <string name="core_notice_inv_unpin_favorite_failed">Could not unpin favorite landmark.</string>
+    <string name="core_notice_inv_update_item_permissions_failed">Could not apply default sharing permissions to the new inventory item.</string>
     <string name="core_notice_inventory_root_unavailable">Inventory root folder is not available yet.</string>
     <string name="core_notice_item_already_rezzing">%1$s is already being rezzed.</string>
     <string name="core_notice_item_cannot_be_rezzed">%1$s cannot be rezzed in-world.</string>
@@ -1114,6 +1117,11 @@
         <item quantity="one">Move %1$d item</item>
         <item quantity="other">Move %1$d items</item>
     </plurals>
+    <plurals name="inventory_bulk_new_folder_subtitle">
+        <item quantity="one">Inside %1$s · %2$d selected item</item>
+        <item quantity="other">Inside %1$s · %2$d selected items</item>
+    </plurals>
+    <string name="inventory_bulk_new_folder_title">New Folder from Selection</string>
     <string name="inventory_bulk_past_copied">Copied</string>
     <string name="inventory_bulk_past_deleted">Deleted permanently</string>
     <string name="inventory_bulk_past_detached">Detached</string>
@@ -1511,6 +1519,12 @@
     <string name="inventory_undo_renamed">Renamed to %1$s</string>
     <string name="inventory_undo_target_missing">Cannot undo: item or folder no longer exists.</string>
     <string name="inventory_undo_trashed">Moved %1$s to Trash</string>
+    <string name="inventory_ungroup_folder">Ungroup Folder</string>
+    <string name="inventory_ungroup_folder_body">Move direct contents of %1$s into %2$s and move %1$s to Trash?</string>
+    <string name="inventory_ungroup_folder_confirm">Ungroup</string>
+    <string name="inventory_ungroup_folder_empty_notice">%1$s is empty and has nothing to ungroup.</string>
+    <string name="inventory_ungroup_folder_past">Ungrouped</string>
+    <string name="inventory_ungroup_folder_verb">ungrouping</string>
     <string name="inventory_unprotect_folder">Unprotect folder</string>
     <string name="inventory_window_numbered_title">Inventory #%1$d</string>
     <string name="link_manager_action_clean_up">Clean Up</string>
@@ -2218,8 +2232,13 @@
     <string name="presence_widget_unread_im_cd_one">%1$s unread IM</string>
     <string name="presence_widget_unread_im_cd_other">%1$s unread IMs</string>
     <string name="profile_classifieds_load_failed">Could not load classifieds from the grid.</string>
+    <string name="profile_im_disconnected_feedback">Connect to a grid before sending an instant message.</string>
+    <string name="profile_im_offline_queued_feedback">%1$s is offline. Your message will be queued for delivery.</string>
     <string name="profile_load_failed">The grid did not answer.</string>
     <string name="profile_notes_load_failed">Could not load notes from the grid.</string>
+    <string name="profile_offer_tp_disconnected_feedback">Connect to a grid before sending a teleport offer.</string>
+    <string name="profile_offer_tp_offline_feedback">%1$s is offline. Cannot send teleport offer.</string>
+    <string name="profile_offer_tp_unavailable_state">Unavailable while offline</string>
     <string name="profile_open_editor">Open Full Profile Editor</string>
     <string name="profile_picks_empty">No picks loaded for this resident yet.</string>
     <string name="profile_picks_load_failed">Could not load picks from the grid.</string>

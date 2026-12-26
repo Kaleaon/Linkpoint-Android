@@ -7,6 +7,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.platform.LocalDensity
@@ -612,6 +614,54 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
         assertTrue(formattedVersionError.contains("Versión de tema no compatible"))
         assertTrue(formattedMissingTokenError.contains("Falta el token de color obligatorio"))
         assertTrue(formattedMissingTokenError.contains("Primario"))
+    }
+
+    @Test
+    fun appearanceStudioLauncherCardGatesCrtBadgeToPipBoyAndShowsPausedState() {
+        var layoutKey by mutableStateOf(LayoutPacks.DEFAULT.key)
+        var paletteKey by mutableStateOf("ink")
+        var crtEnabled by mutableStateOf(true)
+        var crtPaused by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey(paletteKey),
+                layout = LayoutPacks.byKey(layoutKey),
+            ) {
+                AppearanceStudioLauncherCard(
+                    currentLayoutKey = layoutKey,
+                    currentPaletteKey = paletteKey,
+                    crtEffectsEnabled = crtEnabled,
+                    crtPausedByPowerPolicy = crtPaused,
+                    onOpenStudio = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Non-Pip-Boy layout must omit CRT badge and subtitle segment even when crtEffectsEnabled is true
+        composeRule.onNodeWithTag("settings_appearance_crt_badge").assertDoesNotExist()
+        composeRule.onNodeWithText("CRT", substring = true).assertDoesNotExist()
+
+        // Switching to Pip-Boy shows CRT ON badge and subtitle segment
+        layoutKey = LayoutPacks.PIP_BOY.key
+        paletteKey = "pipboy_green"
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_appearance_crt_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("CRT ON").assertIsDisplayed()
+
+        // Power pause shows CRT PAUSED badge
+        crtEnabled = false
+        crtPaused = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_appearance_crt_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("CRT PAUSED").assertIsDisplayed()
+
+        // Disabled without power pause shows CRT OFF badge
+        crtPaused = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("settings_appearance_crt_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("CRT OFF").assertIsDisplayed()
     }
 
     @Test

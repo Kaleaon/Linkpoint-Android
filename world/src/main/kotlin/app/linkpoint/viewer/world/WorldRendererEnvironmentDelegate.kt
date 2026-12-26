@@ -782,7 +782,7 @@ internal class WorldRendererEnvironmentDelegate(
                 },
                 destroySceneLayer = {
                     arCoreSceneLayer?.setVisible(false)
-                    arCoreSceneLayer?.destroy()
+                    val _ = arCoreSceneLayer?.destroy()
                     arCoreSceneLayer = null
                 },
                 resetTrackingStatus = {
@@ -1471,6 +1471,7 @@ internal class WorldRendererEnvironmentDelegate(
                 fadeStartMeters = profile.terrainTriplanarFadeStartMeters,
                 fadeEndMeters = profile.terrainTriplanarFadeEndMeters,
             )
+            environmentRenderer.setCloudShadingTier(profile.cloudShadingTier)
         }
     }
 

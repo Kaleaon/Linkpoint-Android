@@ -18,6 +18,7 @@ import app.linkpoint.core.cache.ExternalStorageClearLifecycle
 import app.linkpoint.core.cache.ExternalStorageContributor
 import app.linkpoint.core.cache.PurgeResult
 import app.linkpoint.core.image.LocalTextureStore
+import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LocalScenePrimMapper
 import app.linkpoint.core.sim.IarImportSummary
@@ -30,9 +31,11 @@ import app.linkpoint.core.sim.LocalGridOarCodec
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.sim.LocalGridServerConfig
 import app.linkpoint.core.sim.LocalScenePrim
+import app.linkpoint.core.sim.OarArchiveAsset
 import app.linkpoint.core.sim.OarExportResult
 import app.linkpoint.core.sim.OarImportResult
 import app.linkpoint.core.sim.OarReadLimits
+import app.linkpoint.core.sim.PfsAssetKind
 import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsExportResult
 import app.linkpoint.core.sim.PfsImportResult
@@ -165,15 +168,84 @@ object LocalGridRuntime {
 
     fun exportOar(output: OutputStream): OarExportResult {
         val running = activeServer
+        val prims = running?.sceneObjectsSnapshot().orEmpty()
+        val retainedOarAssets = collectRetainedOarAssets(prims)
         return if (running != null) {
-            running.exportOar(output)
+            running.exportOar(output, additionalAssets = retainedOarAssets)
         } else {
             LocalGridOarCodec.exportOar(
                 regionName = LocalGridServer.REGION_NAME,
                 prims = emptyList(),
                 output = output,
+                assets = retainedOarAssets,
             )
         }
+    }
+
+    private fun collectRetainedOarAssets(prims: List<LocalScenePrim>): Map<UUID, OarArchiveAsset> {
+        val currentAssets = retainedAssets
+        val currentMaterials = retainedPbrMaterials
+        if (currentAssets.isEmpty() && currentMaterials.isEmpty()) return emptyMap()
+
+        val referencedTypes = LocalGridOarCodec.collectReferencedAssetTypes(prims)
+        val out = LinkedHashMap<UUID, OarArchiveAsset>()
+
+        for ((id, assetType) in referencedTypes) {
+            val mat = currentMaterials[id]
+            if (mat != null) {
+                val payload = LlsdBinary.encode(
+                    mapOf(
+                        "version" to "1.1",
+                        "type" to GltfMaterial.ASSET_TYPE,
+                        "data" to mat.toGltfJson(),
+                    ),
+                )
+                val suffix = LocalGridOarCodec.assetFileSuffixForType(LocalGridOarCodec.ASSET_TYPE_MATERIAL)
+                out[id] = OarArchiveAsset(
+                    assetId = id,
+                    assetType = LocalGridOarCodec.ASSET_TYPE_MATERIAL,
+                    extension = suffix,
+                    path = "assets/${id}_$suffix",
+                    data = payload,
+                )
+                for (texId in mat.textures.values) {
+                    val texAsset = currentAssets[texId] ?: continue
+                    if (texAsset.bytes.isNotEmpty() && texId !in out) {
+                        out[texId] = texAsset.toOarArchiveAsset(LocalGridOarCodec.ASSET_TYPE_TEXTURE)
+                    }
+                }
+                continue
+            }
+            val retained = currentAssets[id]
+            if (retained != null && retained.bytes.isNotEmpty()) {
+                out[id] = retained.toOarArchiveAsset(assetType)
+            }
+        }
+        return out
+    }
+
+    private fun PfsBundledAsset.toOarArchiveAsset(fallbackAssetType: Int): OarArchiveAsset {
+        val assetType = when (kind) {
+            PfsAssetKind.TEXTURE, PfsAssetKind.SCULPT -> LocalGridOarCodec.ASSET_TYPE_TEXTURE
+            PfsAssetKind.MESH -> LocalGridOarCodec.ASSET_TYPE_MESH
+            PfsAssetKind.GLTF_MATERIAL -> LocalGridOarCodec.ASSET_TYPE_MATERIAL
+            PfsAssetKind.BINARY -> fallbackAssetType
+        }
+        val suffix = when {
+            extension.equals("jp2", ignoreCase = true) || extension.equals("j2k", ignoreCase = true) -> "texture.jp2"
+            extension.equals("png", ignoreCase = true) -> "texture.png"
+            extension.equals("llmesh", ignoreCase = true) -> "mesh.llmesh"
+            extension.equals("gltf", ignoreCase = true) -> "prmat.dat"
+            extension.isNotBlank() -> extension
+            else -> LocalGridOarCodec.assetFileSuffixForType(assetType)
+        }
+        return OarArchiveAsset(
+            assetId = id,
+            assetType = assetType,
+            extension = suffix,
+            path = "assets/${id}_$suffix",
+            data = bytes.copyOf(),
+        )
     }
 
     fun importOar(

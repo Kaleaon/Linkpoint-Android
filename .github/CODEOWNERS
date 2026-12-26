@@ -42,7 +42,6 @@
 /gradle/verification-metadata.xml @Kaleaon
 /gradle/verification-keyring.keys @Kaleaon
 /gradle/libs.versions.toml @Kaleaon
-/gradle/signing.gradle.kts @Kaleaon
 /gradle.properties @Kaleaon
 /app/build.gradle.kts @Kaleaon
 /viewer-contracts/build.gradle.kts @Kaleaon
@@ -50,6 +49,7 @@
 /viewer-data/build.gradle.kts @Kaleaon
 /media-audio/build.gradle.kts @Kaleaon
 /viewer-host/build.gradle.kts @Kaleaon
+/wear-contract/build.gradle.kts @Kaleaon
 /core/build.gradle.kts @Kaleaon
 /mockgrid/build.gradle.kts @Kaleaon
 /wear/build.gradle.kts @Kaleaon
