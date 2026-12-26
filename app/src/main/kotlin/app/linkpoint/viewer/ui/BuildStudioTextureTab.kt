@@ -436,8 +436,8 @@ internal fun BuildStudioTextureTab(
             onSaveCurrentFace = {
                 val sampleFaceIdx = faceIdx.coerceAtLeast(0)
                 val basePbrId = BuildStudioTextureLogic.resolveFaceMaterialId(liveObject.materialIds, sampleFaceIdx)
-                val label = basePbrId?.let { assetDisplayNames[it] }
-                    ?: assetDisplayNames[curFace.textureId]
+                val label = basePbrId?.let { assetDisplayNames[it] }?.takeIf { it.isNotBlank() }
+                    ?: assetDisplayNames[curFace.textureId]?.takeIf { it.isNotBlank() }
                     ?: resources.getString(R.string.world_build_studio_swatch_default_face_label, sampleFaceIdx)
                 val sampled = BuildStudioMaterialSwatchLogic.sampleFaceToSwatch(
                     obj = liveObject,
@@ -450,8 +450,14 @@ internal fun BuildStudioTextureTab(
                 when (val result = BuildStudioMaterialSwatchSession.add(sampled)) {
                     is SwatchAddResult.Added -> {
                         selectedSwatchId = result.added.id
+                        val addedLabel = result.added.label.ifBlank {
+                            resources.getString(
+                                R.string.world_build_studio_swatch_default_face_label,
+                                (result.added.sourceFaceIndex ?: sampleFaceIdx).coerceAtLeast(0),
+                            )
+                        }
                         onStatus(
-                            resources.getString(R.string.world_build_studio_swatch_saved_status, result.added.label),
+                            resources.getString(R.string.world_build_studio_swatch_saved_status, addedLabel),
                             false,
                         )
                     }
@@ -500,6 +506,14 @@ internal fun BuildStudioTextureTab(
                                         outcome.missingCapabilities.joinToString(", "),
                                     )
 
+                                    outcome.reason == SwatchApplyBlockReason.NO_CHANNELS_SELECTED -> resources.getString(
+                                        R.string.world_build_studio_swatch_no_channels_selected,
+                                    )
+
+                                    outcome.reason == SwatchApplyBlockReason.OBJECT_UUID_UNAVAILABLE -> resources.getString(
+                                        R.string.world_build_studio_swatch_object_uuid_unavailable,
+                                    )
+
                                     !outcome.errorMessage.isNullOrBlank() -> outcome.errorMessage
 
                                     else -> resources.getString(R.string.world_build_studio_swatch_apply_failed)
@@ -532,8 +546,14 @@ internal fun BuildStudioTextureTab(
                                 }
                                 sceneVersion = backend.sceneVersion
                                 onSceneVersionRefresh?.invoke()
+                                val appliedLabel = swatch.label.ifBlank {
+                                    resources.getString(
+                                        R.string.world_build_studio_swatch_default_face_label,
+                                        (swatch.sourceFaceIndex ?: 0).coerceAtLeast(0),
+                                    )
+                                }
                                 onStatus(
-                                    resources.getString(R.string.world_build_studio_swatch_applied_status, swatch.label),
+                                    resources.getString(R.string.world_build_studio_swatch_applied_status, appliedLabel),
                                     false,
                                 )
                             }
