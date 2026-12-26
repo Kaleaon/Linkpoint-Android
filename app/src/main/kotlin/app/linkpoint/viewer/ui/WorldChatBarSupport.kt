@@ -182,10 +182,10 @@ internal fun nearbyChatToastChromeDelegatesToSurfaceTreatment(
     toastChromeStyle: NearbyChatToastChromeStyle,
 ): Boolean = when (toastChromeStyle) {
     NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS,
+    NearbyChatToastChromeStyle.BEVEL_3D,
     NearbyChatToastChromeStyle.STANDARD,
     -> true
 
-    NearbyChatToastChromeStyle.BEVEL_3D,
     NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL,
     NearbyChatToastChromeStyle.PSP_XMB_FROSTED,
     NearbyChatToastChromeStyle.MAC_AQUA_GEL,
