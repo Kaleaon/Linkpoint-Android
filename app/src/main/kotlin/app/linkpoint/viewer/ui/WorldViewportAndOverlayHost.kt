@@ -344,9 +344,14 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     desktopCameraHudScale = hudOverlayLayout.desktopCameraHudScale,
                 )
                 val chatBarFontScale = currentEffectiveFontScale()
-                val chatBarCompactThreshold = HUD_COMPACT_CHAT_BAR_MAX_WIDTH +
-                    (if (LocalLinkpointLook.current.isCommandPromptChrome) 48.dp else 0.dp) +
-                    (if (chatBarFontScale > 1.25f) ((chatBarFontScale - 1f) * 120f).dp else 0.dp)
+                val chatBarLook = LocalLinkpointLook.current
+                val chatBarCompactThreshold = computeScaledChatBarCompactThresholdDp(
+                    chatBarScale = hudOverlayLayout.chatBarScale,
+                    densityTokens = chatBarLook.densityTokens,
+                    isCommandPromptChrome = chatBarLook.isCommandPromptChrome,
+                    hasRetroInputWell = chatBarLook.retroControlBevel.enabled,
+                    fontScale = chatBarFontScale,
+                )
                 val isCompactChatBar = minOf(maxWidth, chatBarMaxWidth) < chatBarCompactThreshold
                 val joystickDiameter = computeJoystickDiameter(
                     viewportWidthDp = maxWidth,
