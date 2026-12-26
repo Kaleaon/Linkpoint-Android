@@ -86,6 +86,7 @@ internal class WorldRendererParticleDelegate(
                     }
                     if (inactiveIdx < 0) break
                     val evicted = particleBatches.removeAt(inactiveIdx)
+                    materials.unregisterParticleInstance(evicted.materialInstance)
                     evicted.batch.destroy()
                     engine.destroyMaterialInstance(evicted.materialInstance)
                     if (evicted.boundTexture != null) {
@@ -104,6 +105,7 @@ internal class WorldRendererParticleDelegate(
                 mi.setParameter("uDepthNear", CAMERA_NEAR)
                 mi.setParameter("uDepthFar", CAMERA_FAR)
                 mi.setParameter("uSoftFadeDistance", ParticleBatch.DEFAULT_SOFT_FADE_DISTANCE_METERS)
+                materials.registerParticleInstance(mi)
                 val slot = FilamentParticleBatchSlot(
                     textureId = texId,
                     blendMode = blendMode,
@@ -190,6 +192,7 @@ internal class WorldRendererParticleDelegate(
                 if (touchTextures && slot.boundTexture != null) {
                     gpuTextures.touch(slot.textureId)
                 }
+                materials.unregisterParticleInstance(slot.materialInstance)
                 slot.batch.destroy()
                 engine.destroyMaterialInstance(slot.materialInstance)
             }
