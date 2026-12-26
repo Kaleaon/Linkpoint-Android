@@ -28,7 +28,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -275,7 +274,8 @@ internal fun SoftKeyBar(
     val leftLabel = activeEntry?.left?.label.orEmpty()
     val centerLabel = activeEntry?.center?.label.orEmpty()
     val rightLabel = activeEntry?.right?.label.orEmpty()
-    val slotSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    val slotSpacing = densityTokens.listSpacing
 
     // No bar-level stateDescription: the three label Texts below already expose
     // each soft-key label to TalkBack, so a joined description here would make
@@ -286,8 +286,10 @@ internal fun SoftKeyBar(
             .testTag("${tagPrefix}_bar"),
         containerColor = containerColor,
         contentColor = foregroundColor,
+        useDefaultBorder = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
+        applySurfaceTreatment = false,
     ) {
         Column(
             modifier = Modifier
@@ -331,7 +333,7 @@ internal fun SoftKeyBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = SOFT_KEY_BAR_HEIGHT_DP.dp)
-                    .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    .padding(horizontal = densityTokens.textButtonHorizontalPadding, vertical = 4.dp),
             ) { measurables, constraints ->
                 val hasLeft = leftLabel.isNotBlank()
                 val hasCenter = centerLabel.isNotBlank()

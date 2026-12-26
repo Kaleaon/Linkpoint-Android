@@ -97,6 +97,7 @@ import app.linkpoint.core.sim.PfsBundledAsset
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.BuildShapeClipboard
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.OfflineBuildStudioController
@@ -543,6 +544,7 @@ internal fun OfflineBuildStudioScreen(
     var stagedExportWarningsText by rememberSaveable { mutableStateOf("") }
     var statusBanner by remember { mutableStateOf<BuildStudioStatus?>(null) }
     var copiedFace by remember { mutableStateOf<CopiedFaceParameters?>(null) }
+    var copiedShape by remember { mutableStateOf(BuildShapeClipboard()) }
     var pfsWorking by remember { mutableStateOf(false) }
     var pendingPfsOverwriteAction by rememberSaveable { mutableStateOf<PendingPfsOverwriteAction?>(null) }
     var showOutboxQueueDialog by rememberSaveable { mutableStateOf(false) }
@@ -2246,6 +2248,8 @@ internal fun OfflineBuildStudioScreen(
                         onShapeParamsChange = { offlineShapeParams = it },
                         sculptInfo = offlineSculptInfo,
                         onSculptInfoChange = { offlineSculptInfo = it },
+                        shapeClipboard = copiedShape,
+                        onShapeClipboardChange = { copiedShape = it },
                         canModifyObject = true,
                         assetDisplayNames = assetDisplayNames,
                         historyRevision = state.revision.toInt(),

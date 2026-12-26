@@ -579,6 +579,7 @@ class SharedAvatarPoseCoordinator(
         readyAttachmentsVersion: Long = UNVERSIONED,
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
         triangleLookup: ((SimObject) -> Int)? = null,
         meshDecodeVersion: Long = UNVERSIONED,
         frustumCuller: FrustumCuller? = null,
@@ -588,6 +589,7 @@ class SharedAvatarPoseCoordinator(
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
@@ -657,6 +659,7 @@ class SharedAvatarPoseCoordinator(
                 readyAttachmentsVersion = readyAttachmentsVersion,
                 materialVersion = materialVersion,
                 baseColorResolver = baseColorResolver,
+                pbrFaceVisibleResolver = pbrFaceVisibleResolver,
                 triangleLookup = triangleLookup,
                 meshDecodeVersion = meshDecodeVersion,
                 frustumCuller = frustumCuller,
@@ -667,6 +670,7 @@ class SharedAvatarPoseCoordinator(
                 effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
                 exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
                 faceCountLookup = faceCountLookup,
+                isRiggedLookup = isRiggedLookup,
                 crowdCapDemoted = o.localId in crowdDemotedAvatarIds,
                 morphCapDemoted = o.localId in morphCapDemotedAvatarIds,
                 avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
@@ -717,6 +721,7 @@ class SharedAvatarPoseCoordinator(
         readyAttachmentsVersion: Long = UNVERSIONED,
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
         triangleLookup: ((SimObject) -> Int)? = null,
         meshDecodeVersion: Long = UNVERSIONED,
         frustumCuller: FrustumCuller? = null,
@@ -726,6 +731,7 @@ class SharedAvatarPoseCoordinator(
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
         maxNonImpostorAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS,
         maxActiveWorldAnimesh: Int = RenderTierPolicy.UNRESTRICTED_MAX_ACTIVE_WORLD_ANIMESH,
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
@@ -776,6 +782,7 @@ class SharedAvatarPoseCoordinator(
                 readyAttachmentsVersion = readyAttachmentsVersion,
                 materialVersion = materialVersion,
                 baseColorResolver = baseColorResolver,
+                pbrFaceVisibleResolver = pbrFaceVisibleResolver,
                 triangleLookup = triangleLookup,
                 meshDecodeVersion = meshDecodeVersion,
                 frustumCuller = frustumCuller,
@@ -786,6 +793,7 @@ class SharedAvatarPoseCoordinator(
                 effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
                 exemptMaxAvatarComplexity = exemptMaxAvatarComplexity,
                 faceCountLookup = faceCountLookup,
+                isRiggedLookup = isRiggedLookup,
                 crowdCapDemoted = av.localId in crowdDemotedAvatarIds,
                 morphCapDemoted = av.localId in morphCapDemotedAvatarIds,
                 avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
@@ -1211,6 +1219,7 @@ class SharedAvatarPoseCoordinator(
         readyAttachmentsVersion: Long = UNVERSIONED,
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
         triangleLookup: ((SimObject) -> Int)? = null,
         meshDecodeVersion: Long = UNVERSIONED,
         frustumCuller: FrustumCuller? = null,
@@ -1221,6 +1230,7 @@ class SharedAvatarPoseCoordinator(
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
         exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
         crowdCapDemoted: Boolean = false,
         morphCapDemoted: Boolean = false,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
@@ -1246,7 +1256,7 @@ class SharedAvatarPoseCoordinator(
         val effectiveReadyVer = if (readyAttachmentIds == null) NO_READY_FILTER_VERSION else readyAttachmentsVersion
         val effectiveMatVer = if (!hasPbr) NO_PBR_VERSION else materialVersion
         val effectiveMeshDecodeVer = if (triangleLookup == null) NO_MESH_TRIANGLE_VERSION else meshDecodeVersion
-        val effectiveBomMeshDecodeVer = if (faceCountLookup == null) NO_MESH_FACE_COUNT_VERSION else meshDecodeVersion
+        val effectiveBomMeshDecodeVer = if (faceCountLookup == null && isRiggedLookup == null) NO_MESH_FACE_COUNT_VERSION else meshDecodeVersion
         val effectiveTriangleLookup = triangleLookup ?: DEFAULT_TRIANGLE_LOOKUP
         val inFrustum = if (isSelf || frustumCuller == null) {
             true
@@ -1266,6 +1276,8 @@ class SharedAvatarPoseCoordinator(
                 baseColorResolver = baseColorResolver,
                 hasPbrOverrides = if (baseColorResolver != null) { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() } else null,
                 faceCountLookup = faceCountLookup,
+                pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+                isRiggedLookup = isRiggedLookup,
             )
             val override = o.fullId?.let { avatarOverrides[it] } ?: AvatarRenderOverride.AUTO
             val isFriend = o.fullId != null && o.fullId in friendAvatarIds
@@ -1324,7 +1336,7 @@ class SharedAvatarPoseCoordinator(
                 0f
             }
             val motionHysteresis = PhysicsLocomotionResolver.RemoteMotionHysteresis()
-            val motion = PhysicsLocomotionResolver.classifyRemoteMotion(
+            val rawMotion = PhysicsLocomotionResolver.classifyRemoteMotion(
                 activeAnimations = activeAnimIds,
                 horizontalSpeedMps = initialSpeed,
                 collisionPlane = o.collisionPlane,
@@ -1336,6 +1348,7 @@ class SharedAvatarPoseCoordinator(
                 hysteresis = motionHysteresis,
                 isInitial = true,
             )
+            val motion = resolveSeatedMotion(o, rawMotion, activeAnimIds)
             val vpBytes = appState?.visualParams ?: EMPTY_BYTES
             val morph = VisualParams.decode(vpBytes)
             val player = AnimationPlayer()
@@ -1460,7 +1473,7 @@ class SharedAvatarPoseCoordinator(
                     effectiveMeshDecodeVer != existing.cachedMeshDecodeVersion
                 )
             val bomMeshDecodeDirty = existing.hasMeshAttachments && (
-                (faceCountLookup != null && meshDecodeVersion < 0L) ||
+                ((faceCountLookup != null || isRiggedLookup != null) && meshDecodeVersion < 0L) ||
                     effectiveBomMeshDecodeVer != existing.cachedBomMeshDecodeVersion
                 )
             val bomDirty = structuralVer != existing.cachedBomStructuralVersion ||
@@ -1485,6 +1498,8 @@ class SharedAvatarPoseCoordinator(
                         baseColorResolver = baseColorResolver,
                         hasPbrOverrides = if (baseColorResolver != null) { obj -> !scene.overridesFor(obj.localId).isNullOrEmpty() } else null,
                         faceCountLookup = faceCountLookup,
+                        pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+                        isRiggedLookup = isRiggedLookup,
                     )
                     existing.cachedBomStructuralVersion = structuralVer
                     existing.cachedReadyAttachmentsVersion = effectiveReadyVer
@@ -1601,7 +1616,7 @@ class SharedAvatarPoseCoordinator(
             val activeAnimIds = appState?.animations.orEmpty()
             val activeAnimSequences = appState?.animationSequences.orEmpty()
             val plane = o.collisionPlane
-            val motion = PhysicsLocomotionResolver.classifyRemoteMotion(
+            val rawMotion = PhysicsLocomotionResolver.classifyRemoteMotion(
                 activeAnimations = activeAnimIds,
                 horizontalSpeedMps = existing.speedMps,
                 collisionPlane = plane,
@@ -1613,6 +1628,7 @@ class SharedAvatarPoseCoordinator(
                 hysteresis = existing.motionHysteresis,
                 isInitial = false,
             )
+            val motion = resolveSeatedMotion(o, rawMotion, activeAnimIds)
             val motionChanged = motion != existing.motion
             val planeChanged = plane != existing.lastCollisionPlane
             val isSlopedPlane = plane != null && (abs(plane.x) > 1e-4f || abs(plane.y) > 1e-4f)
@@ -1996,6 +2012,8 @@ class SharedAvatarPoseCoordinator(
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
     ): Set<Long> {
         val changed = HashSet<Long>()
         val structuralVer = scene.structuralVersion
@@ -2014,6 +2032,8 @@ class SharedAvatarPoseCoordinator(
                 baseColorResolver = baseColorResolver,
                 hasPbrOverrides = hasOverrides,
                 faceCountLookup = faceCountLookup,
+                pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+                isRiggedLookup = isRiggedLookup,
             )
             st.cachedBomStructuralVersion = structuralVer
             st.cachedReadyAttachmentsVersion = readyAttachmentsVersion
@@ -2039,6 +2059,8 @@ class SharedAvatarPoseCoordinator(
         materialVersion: Long = UNVERSIONED,
         baseColorResolver: ((SimObject, Int) -> UUID?)? = null,
         faceCountLookup: ((SimObject) -> Int?)? = null,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
     ): Set<Long> {
         val bodyAttachments = HashMap<Long, ArrayList<SimObject>>()
         for (o in all) {
@@ -2066,6 +2088,8 @@ class SharedAvatarPoseCoordinator(
                 baseColorResolver = baseColorResolver,
                 hasPbrOverrides = hasOverrides,
                 faceCountLookup = faceCountLookup,
+                pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+                isRiggedLookup = isRiggedLookup,
             )
             st.cachedBomStructuralVersion = structuralVer
             st.cachedReadyAttachmentsVersion = readyAttachmentsVersion
@@ -2341,6 +2365,35 @@ class SharedAvatarPoseCoordinator(
             out.sz = abs(member.scale.z)
         }
         return true
+    }
+
+    private fun resolveSeatedMotion(
+        avatar: SimObject,
+        raw: AvatarMotionPose,
+        activeAnimIds: List<UUID>,
+    ): AvatarMotionPose {
+        if (avatar.parentId == 0L) return raw
+        return when (raw) {
+            AvatarMotionPose.SIT -> {
+                if (AvatarAnimations.classifyBuiltInOrNull(activeAnimIds, 0f) == AvatarMotionPose.SIT) {
+                    AvatarMotionPose.SIT
+                } else {
+                    val hasCustomAnim = activeAnimIds.any {
+                        (it.mostSignificantBits != 0L || it.leastSignificantBits != 0L) && !BundledAnims.contains(it)
+                    }
+                    if (hasCustomAnim) AvatarMotionPose.STAND else AvatarMotionPose.SIT
+                }
+            }
+
+            AvatarMotionPose.STAND, AvatarMotionPose.WALK, AvatarMotionPose.RUN -> {
+                val hasCustomAnim = activeAnimIds.any {
+                    (it.mostSignificantBits != 0L || it.leastSignificantBits != 0L) && !BundledAnims.contains(it)
+                }
+                if (hasCustomAnim) AvatarMotionPose.STAND else AvatarMotionPose.SIT
+            }
+
+            else -> raw
+        }
     }
 
     /**

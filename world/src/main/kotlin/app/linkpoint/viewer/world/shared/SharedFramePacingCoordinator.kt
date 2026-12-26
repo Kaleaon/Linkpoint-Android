@@ -62,6 +62,7 @@ class SharedFramePacingCoordinator(
         val adpfCpuDurationNanos: Long = 0L,
         val adpfGpuDurationNanos: Long = 0L,
         val adpfTotalDurationNanos: Long = 0L,
+        val measuredGpuDurationNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
         val deadlineMissed: Boolean,
         val vsyncDirty: Boolean,
         val renderScaleDirty: Boolean,
@@ -69,7 +70,6 @@ class SharedFramePacingCoordinator(
         val postProcessingDirty: Boolean,
         val budgetTierChanged: Boolean,
         val budget: AdaptiveFrameGovernor.BudgetSnapshot,
-        val measuredGpuDurationNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
     )
 
     @Volatile var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
@@ -321,7 +321,8 @@ class SharedFramePacingCoordinator(
         swapInterval: Int = 1,
         gpuExecutionNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
         swapWaitNanos: Long = gpuWaitNanos,
-        freshGpuExecutionNanos: Long = gpuExecutionNanos,
+        telemetryGpuExecutionNanos: Long = gpuExecutionNanos,
+        freshGpuExecutionNanos: Long = telemetryGpuExecutionNanos,
         isSoftwareGlRenderer: Boolean = false,
         gpuTimingMode: GpuTimingMode = GpuTimingMode.ACTIVE_GPU_EXECUTION,
     ): FrameCompletionResult {
@@ -371,7 +372,8 @@ class SharedFramePacingCoordinator(
         val deadlineMissed =
             adjustedPresentedIntervalNanos > presentedDeadlineThresholdNanos ||
                 effectiveWorkNanos > workDeadlineThresholdNanos
-        val backpressureActive = (explicitGpuFallenBehind == true) || deadlineMissed
+        val effectiveExplicitGpuFallenBehind = !isSoftwareGlRenderer && (explicitGpuFallenBehind == true)
+        val backpressureActive = effectiveExplicitGpuFallenBehind || deadlineMissed
 
         val effectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
         val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap) {
@@ -446,6 +448,7 @@ class SharedFramePacingCoordinator(
             adpfCpuDurationNanos = adpfCpuDurationNanos,
             adpfGpuDurationNanos = adpfGpuDurationNanos,
             adpfTotalDurationNanos = adpfTotalDurationNanos,
+            measuredGpuDurationNanos = measuredGpuDurationNanos,
             deadlineMissed = deadlineMissed,
             vsyncDirty = vsyncTransitioned,
             renderScaleDirty = budgetTierChanged,
@@ -453,12 +456,16 @@ class SharedFramePacingCoordinator(
             postProcessingDirty = vsyncTransitioned || budgetTierChanged,
             budgetTierChanged = budgetTierChanged,
             budget = nextBudget,
-            measuredGpuDurationNanos = measuredGpuDurationNanos,
         )
     }
 
     /**
      * Records a skipped frame when the backend declines `beginFrame` due to GPU backpressure.
+     *
+     * When [isSoftwareGlRenderer] is `true` and [AdaptiveFrameGovernor] frame EMA is below the
+     * active target interval, transient SwiftShader `beginFrame` skips reset the presented
+     * timestamp without latching [AdaptiveVSyncController.isSteppedDownForLoad] or resetting
+     * governor recovery progress.
      */
     fun recordSkippedFrame(
         batterySaverEnabled: Boolean,
@@ -466,6 +473,7 @@ class SharedFramePacingCoordinator(
         capturingCubemap: Boolean = false,
         targetFps: Float = currentVSyncDecision.targetFps,
         workNanos: Long = 0L,
+        isSoftwareGlRenderer: Boolean = false,
     ): FrameCompletionResult {
         if (capturingCubemap) {
             resetPresentedTimestamp()
@@ -483,7 +491,14 @@ class SharedFramePacingCoordinator(
         val adpfGpuDurationNanos = (adpfTotalDurationNanos - safeWorkNanos).coerceAtLeast(1L)
 
         val effectiveBatterySaver = resolveEffectiveBatterySaver(batterySaverEnabled, appliedDisplayTelemetry)
-        val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap) {
+        val targetFrameMs = 1_000f / safeTargetFps
+        val softwareSkipGraceActive = isSoftwareGlRenderer &&
+            !capturingCubemap &&
+            currentBudget.emaFrameTimeMs < targetFrameMs
+        if (softwareSkipGraceActive) {
+            resetPresentedTimestamp()
+        }
+        val vsyncTransitioned = if (!effectiveBatterySaver && !capturingCubemap && !softwareSkipGraceActive) {
             vsyncController.recordFrameHealth(true)
         } else {
             false
@@ -495,7 +510,7 @@ class SharedFramePacingCoordinator(
             batterySaverEnabled = effectiveBatterySaver,
             thermalPressure = thermalPressure,
             gpuOverloaded = vsyncController.isSteppedDownForLoad,
-            frameSkipped = !capturingCubemap,
+            frameSkipped = !capturingCubemap && !softwareSkipGraceActive,
         )
         currentBudget = nextBudget
         val budgetTierChanged = nextBudget.tier != previousTier
@@ -506,7 +521,7 @@ class SharedFramePacingCoordinator(
             adpfCpuDurationNanos = adpfCpuDurationNanos,
             adpfGpuDurationNanos = adpfGpuDurationNanos,
             adpfTotalDurationNanos = adpfTotalDurationNanos,
-            deadlineMissed = true,
+            deadlineMissed = !softwareSkipGraceActive,
             vsyncDirty = vsyncTransitioned,
             renderScaleDirty = budgetTierChanged,
             shadowsDirty = vsyncTransitioned || budgetTierChanged,

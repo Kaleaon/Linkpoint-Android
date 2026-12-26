@@ -750,6 +750,7 @@ class PreCommitMatcTriggerTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ui/ExampleScreen.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/theme/Colors.kt",
             "app/src/main/kotlin/app/linkpoint/viewer/layout/HudLayout.kt",
+            "app/src/main/design-tokens/canonical-tokens.json",
             "app/src/main/res/values/colors.xml",
             "app/src/test/kotlin/app/linkpoint/viewer/ui/ExampleSnapshotTest.kt",
             "app/src/test/snapshots/example_snapshot.png",

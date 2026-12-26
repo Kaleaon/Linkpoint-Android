@@ -2572,6 +2572,31 @@ internal fun macAquaWireframeTrafficLightColors(
     linkpointColors: LinkpointColors,
 ): List<Color> = listOf(colorScheme.error, linkpointColors.warn, linkpointColors.ok)
 
+internal data class LcarsWireframeElbowColors(
+    val topElbow: Color,
+    val lowerElbow: Color,
+)
+
+internal fun lcarsWireframeElbowColors(
+    colorScheme: ColorScheme,
+    selected: Boolean,
+    frameBg: Color = colorScheme.scrim,
+): LcarsWireframeElbowColors {
+    val rawTopElbow = if (selected) colorScheme.primary else colorScheme.secondary
+    return LcarsWireframeElbowColors(
+        topElbow = ColorContrast.ensureMinContrast(
+            rawTopElbow,
+            frameBg,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+        lowerElbow = ColorContrast.ensureMinContrast(
+            colorScheme.tertiary,
+            frameBg,
+            ColorContrast.WCAG_AA_CHROME,
+        ),
+    )
+}
+
 /** Populates [this] [Path] with a closed 45-degree chamfered rectangle polygon. */
 internal fun Path.setChamferedRect(
     left: Float,
@@ -2888,6 +2913,11 @@ internal fun LayoutWireframePreview(
 
             NavChrome.LCARS_SPLIT_FRAME -> {
                 val isRtl = layoutDirection == LayoutDirection.Rtl
+                val elbowColors = lcarsWireframeElbowColors(
+                    colorScheme = cs,
+                    selected = selected,
+                    frameBg = frameBg,
+                )
                 val pad = 2f
                 val elbowW = (w - pad * 2f).coerceAtLeast(0f)
                 val elbowH = (h * 0.48f).coerceAtLeast(0f)
@@ -2905,7 +2935,7 @@ internal fun LayoutWireframePreview(
                     mirrorHorizontal = isRtl,
                 )
                 translate(left = pad, top = pad) {
-                    drawPath(topElbow, color = accent)
+                    drawPath(topElbow, color = elbowColors.topElbow)
                 }
                 val lowerTop = pad + elbowH + 2f
                 val lowerH = (h - lowerTop - pad).coerceAtLeast(0f)
@@ -2923,7 +2953,7 @@ internal fun LayoutWireframePreview(
                     )
                     val lowerLeft = if (isRtl) (w - pad - lowerW).coerceAtLeast(pad) else pad
                     translate(left = lowerLeft, top = lowerTop) {
-                        drawPath(lowerElbow, color = cs.tertiary)
+                        drawPath(lowerElbow, color = elbowColors.lowerElbow)
                     }
                 }
                 val surfaceWidth = (w - pad * 2f - spineW - 3f).coerceAtLeast(0f)
@@ -3148,7 +3178,6 @@ internal fun LayoutWireframePreview(
                         color = if (i == 0) accent else surface,
                         topLeft = Offset(4.5f + i * (segW + segGap), h - 6.5f),
                         size = Size(segW, 3.5f),
-                        cornerRadius = CornerRadius(2.5f, 2.5f),
                     )
                 }
             }

@@ -12,6 +12,7 @@ import app.linkpoint.core.env.DynamicSH
 import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvSample
 import app.linkpoint.core.env.WaterFog
+import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.WaterRippleTierConfig
 import app.linkpoint.core.env.WaterTransitionEvaluator
 import app.linkpoint.core.env.WeatherFrame
@@ -105,9 +106,10 @@ import kotlin.math.sqrt
 /**
  * Pure-Kotlin sky color selection policy for [GlesEnvironmentPasses]:
  * - Offscreen post-processing passes (`directToneMap == false`) receive raw linear radiance from
- *   [Env.atmosphereColor] so `POST_BLOOM` performs tone mapping exactly once.
- * - Direct-to-screen passes (`directToneMap == true`) receive pre-tone-mapped sky colors via
- *   [Env.toneMapSky].
+ *   [Env.atmosphereColor] and linear `st.sunDiffuse` so `POST_BLOOM` performs tone mapping exactly
+ *   once.
+ * - Direct-to-screen passes (`directToneMap == true`) receive pre-tone-mapped sky and sun colors
+ *   via [Env.toneMapSky] (clamping negative sun channels to `0.0` before gamma encoding).
  * - The sun disc/halo color uses `st.sunDiffuse` rather than `st.lightDiffuse` so night-time
  *   moonlight never tints the sun disc.
  */
@@ -122,19 +124,28 @@ internal object GlesSkyColorPolicy {
         val sceneLightColor: FloatArray,
     )
 
+    fun toneMapSunColor(sunDiffuse: DoubleArray): DoubleArray = Env.toneMapSky(
+        doubleArrayOf(
+            sunDiffuse[0].coerceAtLeast(0.0),
+            sunDiffuse[1].coerceAtLeast(0.0),
+            sunDiffuse[2].coerceAtLeast(0.0),
+        ),
+    )
+
     fun resolve(
         sample: EnvSample,
         directToneMap: Boolean,
     ): ResolvedSkyColors {
         val rawHorizon = Env.atmosphereColor(sample.sky, sample.state, HORIZON_DIR)
         val rawZenith = Env.atmosphereColor(sample.sky, sample.state, ZENITH_DIR)
+        val st = sample.state
         val horizon = if (directToneMap) Env.toneMapSky(rawHorizon) else rawHorizon
         val zenith = if (directToneMap) Env.toneMapSky(rawZenith) else rawZenith
-        val st = sample.state
+        val sun = if (directToneMap) toneMapSunColor(st.sunDiffuse) else st.sunDiffuse
         return ResolvedSkyColors(
             horizon = floatArrayOf(horizon[0].toFloat(), horizon[1].toFloat(), horizon[2].toFloat()),
             zenith = floatArrayOf(zenith[0].toFloat(), zenith[1].toFloat(), zenith[2].toFloat()),
-            sunColor = floatArrayOf(st.sunDiffuse[0].toFloat(), st.sunDiffuse[1].toFloat(), st.sunDiffuse[2].toFloat()),
+            sunColor = floatArrayOf(sun[0].toFloat(), sun[1].toFloat(), sun[2].toFloat()),
             sceneLightColor =
             floatArrayOf(st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat()),
         )
@@ -606,6 +617,7 @@ class GlesEnvironmentPasses(
     private var zenithLinearColor = floatArrayOf(0.18f, 0.36f, 0.74f)
     private var sunDir = floatArrayOf(0.4f, 0.3f, 0.85f)
     private var sunColor = floatArrayOf(1.0f, 0.95f, 0.85f)
+    private var sunLinearColor = floatArrayOf(1.0f, 0.95f, 0.85f)
     private var sceneLightColor = floatArrayOf(1.0f, 0.95f, 0.85f)
     private var moonDir = floatArrayOf(-0.4f, -0.3f, -0.85f)
     private var cloudTint = floatArrayOf(0.95f, 0.96f, 0.98f, 0.45f)
@@ -615,6 +627,7 @@ class GlesEnvironmentPasses(
     private var waterNormalFlipY = false
     private var waterFresnel = floatArrayOf(0.4f, 0.25f)
     private var waterWaveDirs = floatArrayOf(1.0f, 0.3f, 0.4f, 0.75f)
+    private var waterRoughness = WaterGlint.glintRoughness(Env.DEFAULT_WATER.blurMultiplier).toFloat()
 
     // ---- Terrain ----
     private var terrainCompTex = 0
@@ -1308,13 +1321,16 @@ class GlesEnvironmentPasses(
         val rawZenith = Env.atmosphereColor(sky, st, doubleArrayOf(0.0, 0.0, 1.0))
         val horizon = Env.toneMapSky(rawHorizon)
         val zenith = Env.toneMapSky(rawZenith)
+        val mappedSun = GlesSkyColorPolicy.toneMapSunColor(st.sunDiffuse)
         horizonLinearColor = floatArrayOf(rawHorizon[0].toFloat(), rawHorizon[1].toFloat(), rawHorizon[2].toFloat())
         zenithLinearColor = floatArrayOf(rawZenith[0].toFloat(), rawZenith[1].toFloat(), rawZenith[2].toFloat())
         horizonColor = floatArrayOf(horizon[0].toFloat(), horizon[1].toFloat(), horizon[2].toFloat())
         zenithColor = floatArrayOf(zenith[0].toFloat(), zenith[1].toFloat(), zenith[2].toFloat())
         sunDir = floatArrayOf(st.sunDirection[0].toFloat(), st.sunDirection[1].toFloat(), st.sunDirection[2].toFloat())
-        sunColor =
+        sunLinearColor =
             floatArrayOf(st.sunDiffuse[0].toFloat(), st.sunDiffuse[1].toFloat(), st.sunDiffuse[2].toFloat())
+        sunColor =
+            floatArrayOf(mappedSun[0].toFloat(), mappedSun[1].toFloat(), mappedSun[2].toFloat())
         sceneLightColor =
             floatArrayOf(st.lightDiffuse[0].toFloat(), st.lightDiffuse[1].toFloat(), st.lightDiffuse[2].toFloat())
         moonDir =
@@ -1338,6 +1354,7 @@ class GlesEnvironmentPasses(
         waterWaveDirs[3] = w.wave2Direction[1].toFloat()
         waterScaleAbove = w.scaleAbove.toFloat()
         waterScaleBelow = w.scaleBelow.toFloat()
+        waterRoughness = WaterGlint.glintRoughness(w.blurMultiplier).toFloat()
         waterRawFogDensity = w.fogDensity.toFloat()
         waterFogModifier = w.fogMod
         hasEnvironmentWaterFog = true
@@ -1537,6 +1554,8 @@ class GlesEnvironmentPasses(
             GlesSkyColorPolicy.selectHorizonZenith(horizonLinearColor, horizonColor, directToneMap)
         val activeZenith =
             GlesSkyColorPolicy.selectHorizonZenith(zenithLinearColor, zenithColor, directToneMap)
+        val activeSun =
+            GlesSkyColorPolicy.selectHorizonZenith(sunLinearColor, sunColor, directToneMap)
         GLES20.glDepthMask(false)
         GLES20.glDepthFunc(GLES20.GL_LEQUAL)
         GLES20.glDisable(GLES20.GL_CULL_FACE)
@@ -1545,7 +1564,7 @@ class GlesEnvironmentPasses(
         GLES20.glUniform3fv(program.uniform("uHorizonColor"), 1, activeHorizon, 0)
         GLES20.glUniform3fv(program.uniform("uZenithColor"), 1, activeZenith, 0)
         GLES20.glUniform3fv(program.uniform("uSunDir"), 1, sunDir, 0)
-        GLES20.glUniform3fv(program.uniform("uSunColor"), 1, sunColor, 0)
+        GLES20.glUniform3fv(program.uniform("uSunColor"), 1, activeSun, 0)
         GLES20.glUniform3fv(program.uniform("uMoonDir"), 1, moonDir, 0)
         GLES20.glUniform4fv(program.uniform("uCloudTint"), 1, cloudTint, 0)
         GLES20.glUniform1f(program.uniform("uStarIntensity"), starIntensity)
@@ -2238,6 +2257,8 @@ class GlesEnvironmentPasses(
         refractColorTexId: Int = 0,
         refractDepthTexId: Int = 0,
         planarReflectionTexId: Int = 0,
+        planarReflectionMatrix: FloatArray? = null,
+        planarReflectionMaxLod: Float = 0f,
         regionDisplacers: List<WaterPrimRender.DisplacerCutGeometry> = emptyList(),
         counters: GlesFrameCounters? = null,
     ) {
@@ -2337,11 +2358,12 @@ class GlesEnvironmentPasses(
         uploadDisplacers(regionDisplacers)
         val waterSkyColor = if (linearOutput) horizonLinearColor else lighting.sky
         val waterZenithColor = if (linearOutput) zenithLinearColor else zenithColor
+        val waterSunColor = if (linearOutput) sunLinearColor else sunColor
         GLES20.glUniform3fv(program.uniform("uSkyColor"), 1, waterSkyColor, 0)
         val uZenithLoc = program.uniform("uZenithColor")
         if (uZenithLoc >= 0) GLES20.glUniform3fv(uZenithLoc, 1, waterZenithColor, 0)
         val uSunLoc = program.uniform("uSunColor")
-        if (uSunLoc >= 0) GLES20.glUniform3fv(uSunLoc, 1, sunColor, 0)
+        if (uSunLoc >= 0) GLES20.glUniform3fv(uSunLoc, 1, waterSunColor, 0)
         GLES20.glUniform3fv(program.uniform("uLightDir"), 1, lighting.lightDir, 0)
         GLES20.glUniform3fv(program.uniform("uLightColor"), 1, lighting.lightColor, 0)
         GLES20.glUniform2fv(uFresnelLoc, 1, waterFresnel, 0)
@@ -2428,6 +2450,20 @@ class GlesEnvironmentPasses(
             val uViewMatLoc = program.uniform("uViewMatrix")
             if (uViewMatLoc >= 0) {
                 GLES20.glUniformMatrix4fv(uViewMatLoc, 1, false, viewMatrix ?: terrainIdentity, 0)
+            }
+            val uPlanarReflMatLoc = program.uniform("uPlanarReflectionMatrix")
+            if (uPlanarReflMatLoc >= 0) {
+                GLES20.glUniformMatrix4fv(uPlanarReflMatLoc, 1, false, planarReflectionMatrix ?: viewProj, 0)
+            }
+            val uPlanarReflParamsLoc = program.uniform("uPlanarReflectionParams")
+            if (uPlanarReflParamsLoc >= 0) {
+                GLES20.glUniform4f(
+                    uPlanarReflParamsLoc,
+                    waterRoughness,
+                    if (usePlanarRefl) planarReflectionMaxLod.coerceAtLeast(0f) else 0f,
+                    WaterMaterialDriver.DEFAULT_SHORE_FOAM_DEPTH_METERS,
+                    WaterMaterialDriver.DEFAULT_SHORE_FOAM_STRENGTH,
+                )
             }
             if (uWaterPassFlagsLoc >= 0) {
                 GLES20.glUniform4f(

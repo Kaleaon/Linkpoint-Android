@@ -24,6 +24,11 @@ import java.util.UUID
  * render-thread ownership.
  */
 internal object GlesAvatarSyncCoordinator {
+    /** Minimum local posed-center displacement (meters) that marks transparent sort order dirty. */
+    internal const val TRANSPARENT_SORT_CENTER_MOVE_THRESHOLD_METERS = 0.05f
+    private const val TRANSPARENT_SORT_CENTER_MOVE_THRESHOLD_SQ =
+        TRANSPARENT_SORT_CENTER_MOVE_THRESHOLD_METERS * TRANSPARENT_SORT_CENTER_MOVE_THRESHOLD_METERS
+
     /**
      * Keeps `alt_inverse_bind_matrix` joint overrides, `pelvis_offset` shifts, and progressive
      * BoM classic-slot hiding in sync across all drawn rigged avatars, attachments, and animesh.
@@ -41,6 +46,8 @@ internal object GlesAvatarSyncCoordinator {
         baseColorResolver: (SimObject, Int) -> UUID?,
         faceCountLookup: (SimObject) -> Int?,
         materialVersionChanged: Boolean = false,
+        pbrFaceVisibleResolver: ((SimObject, Int) -> Boolean)? = null,
+        isRiggedLookup: ((SimObject) -> Boolean)? = null,
     ): Boolean {
         val avatarSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
         val animeshSkins = HashMap<Long, ArrayList<SharedAvatarPoseCoordinator.RiggedSkinCandidate>>()
@@ -72,6 +79,8 @@ internal object GlesAvatarSyncCoordinator {
             materialVersion = materialVersion,
             baseColorResolver = baseColorResolver,
             faceCountLookup = faceCountLookup,
+            pbrFaceVisibleResolver = pbrFaceVisibleResolver,
+            isRiggedLookup = isRiggedLookup,
         ).isNotEmpty()
     }
 
@@ -104,6 +113,7 @@ internal object GlesAvatarSyncCoordinator {
         updateStaticVerticesRaw: GlesWorldRenderer.GlesDynamicGeometryStepper.FlexiVertexUploader? = null,
         ownerTransformCache: SharedAvatarPoseCoordinator.OwnerTransformCache? = null,
         onDynamicShadowMotion: (() -> Unit)? = null,
+        onTransparentSortDirty: (() -> Unit)? = null,
         windDir: Vec3 = FlexibleParams.DEFAULT_WIND_DIR,
         cpuSkinScratch: MeshSkinner.CpuSkinScratch? = null,
         posedBoundsScratch: FloatArray? = null,
@@ -127,6 +137,22 @@ internal object GlesAvatarSyncCoordinator {
             return dx * dx + dy * dy + dz * dz <= limitD2
         }
 
+        fun notifyTransparentSortIfPosedCenterMoved(
+            d: GlesDrawnObject,
+            hadPosedCenter: Boolean,
+            prevCx: Float,
+            prevCy: Float,
+            prevCz: Float,
+        ) {
+            if (!d.hasTransparentFace || !d.hasLocalPosedCenter) return
+            val dcx = d.localPosedCenter[0] - prevCx
+            val dcy = d.localPosedCenter[1] - prevCy
+            val dcz = d.localPosedCenter[2] - prevCz
+            if (!hadPosedCenter || dcx * dcx + dcy * dcy + dcz * dcz > TRANSPARENT_SORT_CENTER_MOVE_THRESHOLD_SQ) {
+                onTransparentSortDirty?.invoke()
+            }
+        }
+
         fun reskinRiggedIfNeeded(
             d: GlesDrawnObject,
             ownerLocalId: Long,
@@ -148,9 +174,14 @@ internal object GlesAvatarSyncCoordinator {
                 poseRevision = st.poseRevision
             }
             if (d.appliedPoseRevision != poseRevision) {
+                val hadPosedCenter = d.hasLocalPosedCenter
+                val prevCx = d.localPosedCenter[0]
+                val prevCy = d.localPosedCenter[1]
+                val prevCz = d.localPosedCenter[2]
                 if (updateRiggedPose(d, skin, pose, d.cpuSkinningFaces)) {
                     drawCacheInvalidated = true
                 }
+                notifyTransparentSortIfPosedCenterMoved(d, hadPosedCenter, prevCx, prevCy, prevCz)
                 d.appliedPoseRevision = poseRevision
                 onDynamicShadowMotion?.invoke()
             }
@@ -179,6 +210,10 @@ internal object GlesAvatarSyncCoordinator {
                 val morphChanged = d.appliedVertexMorphRevision != st.vertexMorphRevision
                 val poseChanged = d.appliedPoseRevision != st.poseRevision
                 if (poseChanged || morphChanged) {
+                    val hadPosedCenter = d.hasLocalPosedCenter
+                    val prevCx = d.localPosedCenter[0]
+                    val prevCy = d.localPosedCenter[1]
+                    val prevCz = d.localPosedCenter[2]
                     if (d.isGpuSkinned) {
                         if (morphChanged && d.hasOwnedFaces && updateRiggedVertices != null) {
                             val activeMorphs = st.effectiveVertexMorphs
@@ -262,6 +297,7 @@ internal object GlesAvatarSyncCoordinator {
                         d.appliedVertexMorphRevision = st.vertexMorphRevision
                         d.appliedVertexMorphs = st.shapeMorph.vertexMorphs
                     }
+                    notifyTransparentSortIfPosedCenterMoved(d, hadPosedCenter, prevCx, prevCy, prevCz)
                     d.appliedPoseRevision = st.poseRevision
                     onDynamicShadowMotion?.invoke()
                 }

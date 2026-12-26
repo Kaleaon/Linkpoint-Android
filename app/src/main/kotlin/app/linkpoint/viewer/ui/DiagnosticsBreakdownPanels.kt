@@ -15,7 +15,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import app.linkpoint.core.diagnostics.AssetPipelineTelemetry
 import app.linkpoint.core.diagnostics.NetworkTelemetry
 import app.linkpoint.core.model.RegionInfo
@@ -29,7 +28,6 @@ import app.linkpoint.viewer.ui.components.SegmentedMeter
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlin.math.roundToInt
 
-private val BREAKDOWN_TWO_COLUMN_MIN_WIDTH = 600.dp
 private const val PRIM_METER_SEGMENTS = 20
 private const val PHYSICS_FPS_WARN_THRESHOLD = 35f
 private const val PHYSICS_FPS_CRITICAL_THRESHOLD = 20f
@@ -51,8 +49,11 @@ internal fun DiagnosticsTelemetryBreakdownSection(
     val density = LocalLinkpointLook.current.densityTokens
     val isLive = simTelemetry.freshness(nowMs) == SimStatsFreshness.LIVE
 
+    val layoutClass = LocalWindowLayoutClass.current
+    val splitSelection = LocalNonWorldSplitSelection.current
+
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val useTwoColumn = maxWidth >= BREAKDOWN_TWO_COLUMN_MIN_WIDTH
+        val useTwoColumn = layoutClass.canUseInternalTwoPaneSplit(maxWidth, splitSelection)
         if (useTwoColumn) {
             Row(
                 modifier = Modifier
