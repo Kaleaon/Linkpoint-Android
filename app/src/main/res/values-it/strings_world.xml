@@ -253,6 +253,7 @@
         <item quantity="other">Rimuoverà %1$d oggetti con script · Risparmio stim.: %2$s KB</item>
     </plurals>
     <string name="crowd_diet_restore_button">Ripristina completo (%1$d)</string>
+    <string name="crowd_diet_rlva_detach_restricted">La rimozione è limitata da RLVa</string>
     <string name="crowd_diet_row_rlva_locked">Bloccato da RLVa</string>
     <string name="crowd_diet_row_shed">Rimosso</string>
     <string name="crowd_diet_shed_row_metrics">%1$s · Complessità %2$s · %3$s KB</string>
@@ -831,6 +832,12 @@
     <string name="roleplay_persona_studio_title">Studio Persona</string>
     <string name="roleplay_persona_switch_action">Attiva</string>
     <string name="roleplay_persona_switch_done">Passato alla persona %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">Set AO \"%1$s\" non trovato</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Impossibile indossare l\'outfit</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Non connesso per indossare l\'outfit</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Comando titler non riuscito</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Non connesso per inviare il comando titler</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">Il comando titler deve usare un canale diverso da zero</string>
     <string name="roleplay_persona_switch_partial">Passato a %1$s con avvisi: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Canale titler</string>
     <string name="roleplay_persona_titler_command_hint">es. title Capitana Lyra</string>
@@ -2652,7 +2659,9 @@
     <string name="world_build_studio_swatch_delete_cd">Elimina campione</string>
     <string name="world_build_studio_swatch_empty_hint">Tocca Scegli faccia o Salva per memorizzare fino a 12 materiali riutilizzabili</string>
     <string name="world_build_studio_swatch_missing_caps_status">La regione non supporta le funzionalità richieste: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">Seleziona almeno un canale materiale da applicare</string>
     <string name="world_build_studio_swatch_object_face_label">%1$s (Faccia %2$d)</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID dell\'oggetto non disponibile</string>
     <string name="world_build_studio_swatch_pick_face">Scegli faccia</string>
     <string name="world_build_studio_swatch_pin_cd">Fissa campione</string>
     <string name="world_build_studio_swatch_sampled_status">%1$s campionato</string>

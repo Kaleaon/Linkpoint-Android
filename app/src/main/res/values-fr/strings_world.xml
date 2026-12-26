@@ -253,6 +253,7 @@
         <item quantity="other">Retirera %1$d objets scriptés · Env. %2$s Ko économisés</item>
     </plurals>
     <string name="crowd_diet_restore_button">Restaurer la tenue (%1$d)</string>
+    <string name="crowd_diet_rlva_detach_restricted">Le détachement est restreint par RLVa</string>
     <string name="crowd_diet_row_rlva_locked">Verrouillé par RLVa</string>
     <string name="crowd_diet_row_shed">Retiré</string>
     <string name="crowd_diet_shed_row_metrics">%1$s · ARC %2$s · %3$s Ko</string>
@@ -831,6 +832,12 @@
     <string name="roleplay_persona_studio_title">Studio de personas</string>
     <string name="roleplay_persona_switch_action">Activer</string>
     <string name="roleplay_persona_switch_done">Passage au persona %1$s effectué</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">Ensemble AO \"%1$s\" introuvable</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Impossible de porter la tenue</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Non connecté pour porter la tenue</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Échec de la commande de titre</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Non connecté pour envoyer la commande de titre</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">La commande de titre doit utiliser un canal différent de zéro</string>
     <string name="roleplay_persona_switch_partial">Passage à %1$s avec avertissements : %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Canal du titreur</string>
     <string name="roleplay_persona_titler_command_hint">ex. title Capitaine Lyra</string>
@@ -2652,7 +2659,9 @@
     <string name="world_build_studio_swatch_delete_cd">Supprimer le nuancier</string>
     <string name="world_build_studio_swatch_empty_hint">Touchez Choisir une face ou Enregistrer pour stocker jusqu\'à 12 matériaux réutilisables</string>
     <string name="world_build_studio_swatch_missing_caps_status">La région ne prend pas en charge les capacités requises : %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">Sélectionnez au moins un canal de matériau à appliquer</string>
     <string name="world_build_studio_swatch_object_face_label">%1$s (Face n° %2$d)</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID de l\'objet indisponible</string>
     <string name="world_build_studio_swatch_pick_face">Choisir une face</string>
     <string name="world_build_studio_swatch_pin_cd">Épingler le nuancier</string>
     <string name="world_build_studio_swatch_sampled_status">%1$s échantillonné</string>

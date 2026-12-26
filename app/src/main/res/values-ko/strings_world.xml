@@ -241,6 +241,7 @@
         <item quantity="other">스크립트 아이템 %1$d개 분리 예정 · 약 %2$s KB 절감</item>
     </plurals>
     <string name="crowd_diet_restore_button">의상 복원 (%1$d)</string>
+    <string name="crowd_diet_rlva_detach_restricted">RLVa에 의해 분리가 제한되어 있습니다</string>
     <string name="crowd_diet_row_rlva_locked">RLVa 잠김</string>
     <string name="crowd_diet_row_shed">분리됨</string>
     <string name="crowd_diet_shed_row_metrics">%1$s · 복잡도 %2$s · %3$s KB</string>
@@ -811,6 +812,12 @@
     <string name="roleplay_persona_studio_title">페르소나 스튜디오</string>
     <string name="roleplay_persona_switch_action">전환</string>
     <string name="roleplay_persona_switch_done">페르소나 %1$s(으)로 전환됨</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">AO 세트 \"%1$s\"을(를) 찾을 수 없습니다</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">의상을 착용하지 못했습니다</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">연결되지 않아 의상을 착용할 수 없습니다</string>
+    <string name="roleplay_persona_switch_error_titler_failed">타이틀러 명령에 실패했습니다</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">연결되지 않아 타이틀러 명령을 보낼 수 없습니다</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">타이틀러 명령은 0이 아닌 채널을 사용해야 합니다</string>
     <string name="roleplay_persona_switch_partial">%1$s(으)로 전환됨(경고: %2$s)</string>
     <string name="roleplay_persona_titler_channel_label">타이틀러 채널</string>
     <string name="roleplay_persona_titler_command_hint">예: title 캡틴 리라</string>
@@ -2424,7 +2431,9 @@
     <string name="world_build_studio_swatch_delete_cd">견본 삭제</string>
     <string name="world_build_studio_swatch_empty_hint">면 선택 또는 저장을 탭하여 재사용 가능한 머티리얼을 최대 12개까지 보관하세요</string>
     <string name="world_build_studio_swatch_missing_caps_status">리전이 필요한 기능을 지원하지 않습니다: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">적용할 머티리얼 채널을 하나 이상 선택하세요</string>
     <string name="world_build_studio_swatch_object_face_label">%1$s (면 %2$d)</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없습니다</string>
     <string name="world_build_studio_swatch_pick_face">면 선택</string>
     <string name="world_build_studio_swatch_pin_cd">견본 고정</string>
     <string name="world_build_studio_swatch_sampled_status">%1$s 샘플링됨</string>

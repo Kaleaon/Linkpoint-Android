@@ -241,6 +241,7 @@
         <item quantity="other">将卸下 %1$d 件含脚本物品 · 预计节省 %2$s KB</item>
     </plurals>
     <string name="crowd_diet_restore_button">恢复装扮（%1$d）</string>
+    <string name="crowd_diet_rlva_detach_restricted">RLVa 限制了卸下附件</string>
     <string name="crowd_diet_row_rlva_locked">RLVa 已锁定</string>
     <string name="crowd_diet_row_shed">已卸下</string>
     <string name="crowd_diet_shed_row_metrics">%1$s · 复杂度 %2$s · %3$s KB</string>
@@ -811,6 +812,12 @@
     <string name="roleplay_persona_studio_title">角色工作室</string>
     <string name="roleplay_persona_switch_action">切换</string>
     <string name="roleplay_persona_switch_done">已切换至角色 %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">未找到 AO 组合“%1$s”</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">穿戴服装失败</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">未连接，无法穿戴服装</string>
+    <string name="roleplay_persona_switch_error_titler_failed">头衔命令失败</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">未连接，无法发送头衔命令</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">头衔命令必须使用非零频道</string>
     <string name="roleplay_persona_switch_partial">已切换至 %1$s，但有警告：%2$s</string>
     <string name="roleplay_persona_titler_channel_label">称号器频道</string>
     <string name="roleplay_persona_titler_command_hint">例如 title 船长莉拉</string>
@@ -2424,7 +2431,9 @@
     <string name="world_build_studio_swatch_delete_cd">删除色板</string>
     <string name="world_build_studio_swatch_empty_hint">点击“选择面”或“保存”，最多可存储 12 个可复用材质</string>
     <string name="world_build_studio_swatch_missing_caps_status">区域不支持所需功能：%1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">请至少选择一个要应用的材质通道</string>
     <string name="world_build_studio_swatch_object_face_label">%1$s（面 %2$d）</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">对象 UUID 不可用</string>
     <string name="world_build_studio_swatch_pick_face">选择面</string>
     <string name="world_build_studio_swatch_pin_cd">置顶色板</string>
     <string name="world_build_studio_swatch_sampled_status">已采样 %1$s</string>

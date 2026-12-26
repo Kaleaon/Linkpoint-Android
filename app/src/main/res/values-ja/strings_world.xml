@@ -241,6 +241,7 @@
         <item quantity="other">スクリプト付きアイテム %1$d 個を取り外し予定 · 約 %2$s KB 削減</item>
     </plurals>
     <string name="crowd_diet_restore_button">アウトフィットを復元（%1$d）</string>
+    <string name="crowd_diet_rlva_detach_restricted">RLVaにより取り外しが制限されています</string>
     <string name="crowd_diet_row_rlva_locked">RLVa ロック中</string>
     <string name="crowd_diet_row_shed">取り外し済み</string>
     <string name="crowd_diet_shed_row_metrics">%1$s · 複雑度 %2$s · %3$s KB</string>
@@ -811,6 +812,12 @@
     <string name="roleplay_persona_studio_title">ペルソナスタジオ</string>
     <string name="roleplay_persona_switch_action">切替</string>
     <string name="roleplay_persona_switch_done">ペルソナ「%1$s」に切り替えました</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">AOセット「%1$s」が見つかりません</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">アウトフィットの着用に失敗しました</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">未接続のためアウトフィットを着用できません</string>
+    <string name="roleplay_persona_switch_error_titler_failed">タイトルコマンドの送信に失敗しました</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">未接続のためタイトルコマンドを送信できません</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">タイトルコマンドには0以外のチャンネルを指定してください</string>
     <string name="roleplay_persona_switch_partial">「%1$s」に切り替えました（警告: %2$s）</string>
     <string name="roleplay_persona_titler_channel_label">タイトラーチャンネル</string>
     <string name="roleplay_persona_titler_command_hint">例: title キャプテン・リラ</string>
@@ -2424,7 +2431,9 @@
     <string name="world_build_studio_swatch_delete_cd">スウォッチを削除</string>
     <string name="world_build_studio_swatch_empty_hint">「面を選択」または「保存」をタップして最大 12 個の再利用可能なマテリアルを保存できます</string>
     <string name="world_build_studio_swatch_missing_caps_status">リージョンが必要な機能に対応していません: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">適用するマテリアルチャンネルを1つ以上選択してください</string>
     <string name="world_build_studio_swatch_object_face_label">%1$s（面 %2$d）</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
     <string name="world_build_studio_swatch_pick_face">面を選択</string>
     <string name="world_build_studio_swatch_pin_cd">スウォッチをピン留め</string>
     <string name="world_build_studio_swatch_sampled_status">%1$s をサンプリングしました</string>

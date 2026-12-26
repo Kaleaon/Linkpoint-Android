@@ -259,6 +259,7 @@
         <item quantity="other">Будет снято %1$d предмета со скриптами · Оценка экономии: %2$s КБ</item>
     </plurals>
     <string name="crowd_diet_restore_button">Восстановить образ (%1$d)</string>
+    <string name="crowd_diet_rlva_detach_restricted">Снятие ограничено правилами RLVa</string>
     <string name="crowd_diet_row_rlva_locked">Заблокировано RLVa</string>
     <string name="crowd_diet_row_shed">Снято</string>
     <string name="crowd_diet_shed_row_metrics">%1$s · ARC %2$s · %3$s КБ</string>
@@ -841,6 +842,12 @@
     <string name="roleplay_persona_studio_title">Студия персонажей</string>
     <string name="roleplay_persona_switch_action">Выбрать</string>
     <string name="roleplay_persona_switch_done">Переключено на персонажа %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">Набор AO «%1$s» не найден</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Не удалось надеть наряд</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Нет подключения для смены наряда</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Ошибка команды титлера</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Нет подключения для отправки команды титлера</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">Команда титлера должна использовать ненулевой канал</string>
     <string name="roleplay_persona_switch_partial">Переключено на %1$s с предупреждениями: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Канал титлера</string>
     <string name="roleplay_persona_titler_command_hint">напр. title Капитан Лира</string>
@@ -2766,7 +2773,9 @@
     <string name="world_build_studio_swatch_delete_cd">Удалить образец</string>
     <string name="world_build_studio_swatch_empty_hint">Нажмите «Выбрать грань» или «Сохранить», чтобы сохранить до 12 повторно используемых материалов</string>
     <string name="world_build_studio_swatch_missing_caps_status">Регион не поддерживает необходимые возможности: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">Выберите хотя бы один канал материала для применения</string>
     <string name="world_build_studio_swatch_object_face_label">%1$s (грань %2$d)</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_swatch_pick_face">Выбрать грань</string>
     <string name="world_build_studio_swatch_pin_cd">Закрепить образец</string>
     <string name="world_build_studio_swatch_sampled_status">Взят образец: %1$s</string>

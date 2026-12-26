@@ -253,6 +253,7 @@
         <item quantity="other">Retirará %1$d objetos con scripts · Ahorro est.: %2$s KB</item>
     </plurals>
     <string name="crowd_diet_restore_button">Restaurar atuendo (%1$d)</string>
+    <string name="crowd_diet_rlva_detach_restricted">Desacoplar está restringido por RLVa</string>
     <string name="crowd_diet_row_rlva_locked">Bloqueado por RLVa</string>
     <string name="crowd_diet_row_shed">Retirado</string>
     <string name="crowd_diet_shed_row_metrics">%1$s · Complejidad %2$s · %3$s KB</string>
@@ -831,6 +832,12 @@
     <string name="roleplay_persona_studio_title">Estudio de personajes</string>
     <string name="roleplay_persona_switch_action">Cambiar</string>
     <string name="roleplay_persona_switch_done">Cambiado al personaje %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">No se encontró el conjunto de AO \"%1$s\"</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">No se pudo vestir el atuendo</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Sin conexión para vestir el atuendo</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Error al enviar el comando de título</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Sin conexión para enviar el comando de título</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">El comando de título debe usar un canal distinto de cero</string>
     <string name="roleplay_persona_switch_partial">Cambiado a %1$s con avisos: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Canal del título</string>
     <string name="roleplay_persona_titler_command_hint">ej. title Capitana Lyra</string>
@@ -2652,7 +2659,9 @@
     <string name="world_build_studio_swatch_delete_cd">Eliminar muestra</string>
     <string name="world_build_studio_swatch_empty_hint">Toca Elegir cara o Guardar para almacenar hasta 12 materiales reutilizables</string>
     <string name="world_build_studio_swatch_missing_caps_status">La región no admite las capacidades requeridas: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">Selecciona al menos un canal de material para aplicar</string>
     <string name="world_build_studio_swatch_object_face_label">%1$s (Cara %2$d)</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID del objeto no disponible</string>
     <string name="world_build_studio_swatch_pick_face">Elegir cara</string>
     <string name="world_build_studio_swatch_pin_cd">Fijar muestra</string>
     <string name="world_build_studio_swatch_sampled_status">%1$s muestreado</string>

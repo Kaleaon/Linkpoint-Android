@@ -253,6 +253,7 @@
         <item quantity="other">Removerá %1$d itens com scripts · Est. %2$s KB economizados</item>
     </plurals>
     <string name="crowd_diet_restore_button">Restaurar traje (%1$d)</string>
+    <string name="crowd_diet_rlva_detach_restricted">A remoção é restrita pelo RLVa</string>
     <string name="crowd_diet_row_rlva_locked">Bloqueado por RLVa</string>
     <string name="crowd_diet_row_shed">Removido</string>
     <string name="crowd_diet_shed_row_metrics">%1$s · Complexidade %2$s · %3$s KB</string>
@@ -831,6 +832,12 @@
     <string name="roleplay_persona_studio_title">Estúdio de Personas</string>
     <string name="roleplay_persona_switch_action">Trocar</string>
     <string name="roleplay_persona_switch_done">Alternado para a persona %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">Conjunto de AO \"%1$s\" não encontrado</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Falha ao vestir o traje</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Sem conexão para vestir o traje</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Falha no comando de título</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Sem conexão para enviar o comando de título</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">O comando de título deve usar um canal diferente de zero</string>
     <string name="roleplay_persona_switch_partial">Alternado para %1$s com avisos: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Canal do titler</string>
     <string name="roleplay_persona_titler_command_hint">ex.: title Capitã Lyra</string>
@@ -2652,7 +2659,9 @@
     <string name="world_build_studio_swatch_delete_cd">Excluir amostra</string>
     <string name="world_build_studio_swatch_empty_hint">Toque em Escolher face ou Salvar para armazenar até 12 materiais reutilizáveis</string>
     <string name="world_build_studio_swatch_missing_caps_status">A região não oferece suporte aos recursos necessários: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">Selecione pelo menos um canal de material para aplicar</string>
     <string name="world_build_studio_swatch_object_face_label">%1$s (Face n.º %2$d)</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID do objeto indisponível</string>
     <string name="world_build_studio_swatch_pick_face">Escolher face</string>
     <string name="world_build_studio_swatch_pin_cd">Fixar amostra</string>
     <string name="world_build_studio_swatch_sampled_status">%1$s amostrado</string>

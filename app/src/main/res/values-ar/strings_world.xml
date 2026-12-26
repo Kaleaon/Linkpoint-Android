@@ -271,6 +271,7 @@
         <item quantity="other">سيُزال %1$d عنصر بسكربتات · التوفير التقديري %2$s كيلوبايت</item>
     </plurals>
     <string name="crowd_diet_restore_button">استعادة المظهر (%1$d)</string>
+    <string name="crowd_diet_rlva_detach_restricted">الفصل مقيّد بواسطة RLVa</string>
     <string name="crowd_diet_row_rlva_locked">مقفل عبر RLVa</string>
     <string name="crowd_diet_row_shed">مُزال مؤقتاً</string>
     <string name="crowd_diet_shed_row_metrics">%1$s · ARC %2$s · %3$s كيلوبايت</string>
@@ -861,6 +862,12 @@
     <string name="roleplay_persona_studio_title">استوديو الشخصيات</string>
     <string name="roleplay_persona_switch_action">تبديل</string>
     <string name="roleplay_persona_switch_done">تم التبديل إلى الشخصية %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">لم يتم العثور على مجموعة AO \"%1$s\"</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">تعذر ارتداء الزي</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">غير متصل لارتداء الزي</string>
+    <string name="roleplay_persona_switch_error_titler_failed">فشل أمر العنوان</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">غير متصل لإرسال أمر العنوان</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">يجب أن يستخدم أمر العنوان قناة غير صفرية</string>
     <string name="roleplay_persona_switch_partial">تم التبديل إلى %1$s مع تحذيرات: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">قناة اللقب</string>
     <string name="roleplay_persona_titler_command_hint">مثال: title الكابتن ليرا</string>
@@ -2994,7 +3001,9 @@
     <string name="world_build_studio_swatch_delete_cd">حذف العينة</string>
     <string name="world_build_studio_swatch_empty_hint">اضغط على اختيار وجه أو حفظ لتخزين ما يصل إلى 12 مادة قابلة لإعادة الاستخدام</string>
     <string name="world_build_studio_swatch_missing_caps_status">لا تدعم المنطقة القدرات المطلوبة: %1$s</string>
+    <string name="world_build_studio_swatch_no_channels_selected">اختر قناة مادة واحدة على الأقل للتطبيق</string>
     <string name="world_build_studio_swatch_object_face_label">%1$s (الوجه %2$d)</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
     <string name="world_build_studio_swatch_pick_face">اختيار وجه</string>
     <string name="world_build_studio_swatch_pin_cd">تثبيت العينة</string>
     <string name="world_build_studio_swatch_sampled_status">تم أخذ عينة %1$s</string>
