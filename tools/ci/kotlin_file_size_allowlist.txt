@@ -82,7 +82,7 @@ core/src/main/kotlin/app/linkpoint/core/ViewerSessionMessageSyncHandler.kt 4518
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionNotificationMuteHandler.kt 2427
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionOutfitAppearanceHandler.kt 4917
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionProfileLandMapHandler.kt 2804
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionShapeAppearanceHandler.kt 4889
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionShapeAppearanceHandler.kt 4886
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionTeleportHandler.kt 3284
 core/src/main/kotlin/app/linkpoint/core/cache/DiskByteCache.kt 2496
 core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics.kt 2473
