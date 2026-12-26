@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -32,6 +33,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -51,6 +53,24 @@ import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.voice.AndroidSpeechRecognizerClient
 import app.linkpoint.viewer.voice.ChatVoiceDictationController
 import app.linkpoint.viewer.voice.DictationState
+
+/**
+ * Lower bound for full-width chat's inline controls. The existing compact layout moves the
+ * optional leading action and secondary actions into its overflow menu before they starve input.
+ * Actual label-sized controls can be wider than the minimum touch-target slots.
+ */
+internal fun chatComposerCompactWidthThreshold(
+    secondaryActionCount: Int,
+    hasLeadingControl: Boolean,
+    horizontalPadding: Dp,
+    horizontalSpacing: Dp,
+): Dp {
+    val fixedSlotCount = 1 + secondaryActionCount.coerceAtLeast(0) + if (hasLeadingControl) 1 else 0
+    val minimumInlineWidth = AdaptiveActionBarDefaults.MIN_COMPOSER_INPUT_WIDTH +
+        (AdaptiveActionBarDefaults.MIN_TOUCH_TARGET + horizontalSpacing) * fixedSlotCount +
+        horizontalPadding * 2
+    return maxOf(AdaptiveActionBarDefaults.COMPACT_WIDTH_THRESHOLD, minimumInlineWidth)
+}
 
 @Composable
 internal fun Composer(
@@ -357,9 +377,17 @@ internal fun Composer(
                         )
                     }
                 }
+                val composerHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
+                val composerHorizontalSpacing = 6.dp
                 AdaptiveComposerInputBar(
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 6.dp),
-                    horizontalSpacing = 6.dp,
+                    contentPadding = PaddingValues(horizontal = composerHorizontalPadding, vertical = 6.dp),
+                    horizontalSpacing = composerHorizontalSpacing,
+                    compactWidthThreshold = chatComposerCompactWidthThreshold(
+                        secondaryActionCount = composerSecondaryActions.size,
+                        hasLeadingControl = leadingControl != null,
+                        horizontalPadding = composerHorizontalPadding,
+                        horizontalSpacing = composerHorizontalSpacing,
+                    ),
                     leadingContent = leadingControl,
                     leadingOverflowActions = leadingOverflowActions,
                     secondaryActions = composerSecondaryActions,
