@@ -318,6 +318,7 @@ internal fun PreTeleportReadinessSheetContent(
 @Composable
 private fun SafeArrivalProtectionBullet(text: String) {
     val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
