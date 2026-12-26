@@ -128,6 +128,33 @@ data class PathfindingCharacter(
         get() = cpuTimeUs / 1000.0
 }
 
+/** Typed failure reason for Second Life Pathfinding capability operations (pure JVM, localized in `:app`). */
+sealed interface PathfindingError {
+    data object UnavailableInRegion : PathfindingError
+    data object PermissionDeniedNavMesh : PathfindingError
+    data object PermissionDeniedTerrain : PathfindingError
+    data class CapabilityUnavailable(val capabilityName: String) : PathfindingError
+    data object InvalidLinksetUseType : PathfindingError
+    data class HttpError(val capabilityName: String, val statusCode: Int) : PathfindingError
+    data object AgentStateLoadFailed : PathfindingError
+    data object NavMeshStatusLoadFailed : PathfindingError
+    data object RefreshFailed : PathfindingError
+    data object RebakeFailed : PathfindingError
+    data object LinksetUpdateFailed : PathfindingError
+    data object TerrainWalkabilityUpdateFailed : PathfindingError
+}
+
+/**
+ * Typed exception raised by Pathfinding capability actions.
+ *
+ * [message] carries an English diagnostic trace for logs; UI surfaces must localize [error] instead.
+ */
+class PathfindingException(
+    val error: PathfindingError,
+    override val message: String,
+    cause: Throwable? = null,
+) : Exception(message, cause)
+
 /** Reactive Pathfinding state for the current region exposed by [app.linkpoint.core.ViewerSession]. */
 data class PathfindingState(
     val isAvailable: Boolean = false,
@@ -138,6 +165,8 @@ data class PathfindingState(
     val characters: List<PathfindingCharacter> = emptyList(),
     val loading: Boolean = false,
     val rebaking: Boolean = false,
+    /** Non-UI diagnostic error message; UI surfaces must localize [lastErrorReason] instead. */
     val lastError: String? = null,
+    val lastErrorReason: PathfindingError? = null,
     val loaded: Boolean = false,
 )

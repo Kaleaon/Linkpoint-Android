@@ -369,6 +369,8 @@ internal fun BuildStudioFeaturesTab(
     val animeshEnabledMsg = stringResource(R.string.world_build_studio_features_animesh_enabled)
     val animeshDisabledMsg = stringResource(R.string.world_build_studio_features_animesh_disabled)
     val pathfindingUpdatedMsg = stringResource(R.string.world_build_studio_features_pathfinding_updated)
+    val pathfindingUpdateFailedMsg = stringResource(R.string.settings_estate_pathfinding_linkset_update_failed)
+    val pathfindingContext = LocalContext.current
     val pathfindingScope = rememberCoroutineScope()
 
     var localFeedback by remember(selectedObject.localId) {
@@ -610,7 +612,12 @@ internal fun BuildStudioFeaturesTab(
                     objectId = fullId,
                     useType = nextType,
                     walkability = fetchedPathfinding?.walkability,
-                    onError = { reportFeedback(it, isError = true) },
+                    onError = { msg ->
+                        val resolved = msg.takeIf { it.isNotBlank() }
+                            ?: host?.session?.pathfindingState?.value?.lastErrorReason?.formatLocalized(pathfindingContext)
+                            ?: pathfindingUpdateFailedMsg
+                        reportFeedback(resolved, isError = true)
+                    },
                 )
                 if (ok) {
                     fetchedPathfinding = (fetchedPathfinding ?: PathfindingLinkset(objectId = fullId))

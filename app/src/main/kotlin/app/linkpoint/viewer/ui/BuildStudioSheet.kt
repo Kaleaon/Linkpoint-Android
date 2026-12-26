@@ -537,17 +537,24 @@ fun BuildStudioSheet(
 ) {
     val session = host.session
     val cs = MaterialTheme.colorScheme
-    val resources = LocalContext.current.resources
+    val context = LocalContext.current
+    val resources = context.resources
     val scope = rememberCoroutineScope()
     val performHaptic = rememberHapticPerformer()
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val backend = remember(session, disconnectedMsg, host.legacyMaterials) {
+    val backend = remember(session, disconnectedMsg, host.legacyMaterials, context) {
         LiveSessionBuildBackend(
             session = session,
             disconnectedMessage = disconnectedMsg,
             legacyMaterialFetcher = host.legacyMaterials,
+            formatPathfindingError = { err ->
+                err.formatLocalizedPathfindingError(
+                    context = context,
+                    fallbackResId = R.string.settings_estate_pathfinding_linkset_update_failed,
+                )
+            },
         )
     }
     val (editKindLabels, undoAppliedByKind, redoAppliedByKind) = buildStudioEditKindLabels()

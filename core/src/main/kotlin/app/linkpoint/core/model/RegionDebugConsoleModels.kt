@@ -17,6 +17,16 @@ enum class RegionDebugConsoleEntryKind {
     REGION_DIVIDER,
 }
 
+/** Typed failure reason for Region Debug Console command execution (pure JVM, localized in `:app`). */
+sealed interface RegionDebugConsoleError {
+    data object NotConnected : RegionDebugConsoleError
+    data object PermissionDenied : RegionDebugConsoleError
+    data object CapabilityUnavailable : RegionDebugConsoleError
+    data class HttpError(val capabilityName: String, val statusCode: Int) : RegionDebugConsoleError
+    data class RequestFailed(val detail: String? = null) : RegionDebugConsoleError
+    data object Unknown : RegionDebugConsoleError
+}
+
 /** Single entry in the bounded Region Debug Console transcript. */
 data class RegionDebugConsoleEntry(
     val id: Long,
@@ -24,6 +34,7 @@ data class RegionDebugConsoleEntry(
     val text: String,
     val timestampMs: Long,
     val regionName: String? = null,
+    val errorReason: RegionDebugConsoleError? = null,
 )
 
 /** Immutable snapshot of session-scoped Region Debug Console state exposed by [app.linkpoint.core.ViewerSession]. */
@@ -101,6 +112,7 @@ class RegionDebugConsoleStore(
         errorText: String,
         timestampMs: Long,
         regionName: String? = currentRegionName,
+        errorReason: RegionDebugConsoleError? = null,
     ): RegionDebugConsoleState = synchronized(lock) {
         if (!regionName.isNullOrBlank()) {
             currentRegionName = regionName
@@ -111,6 +123,7 @@ class RegionDebugConsoleStore(
             text = errorText,
             timestampMs = timestampMs,
             regionName = currentRegionName,
+            errorReason = errorReason,
         )
         snapshotLocked()
     }
@@ -165,6 +178,7 @@ class RegionDebugConsoleStore(
         text: String,
         timestampMs: Long,
         regionName: String?,
+        errorReason: RegionDebugConsoleError? = null,
     ) {
         entries.addLast(
             RegionDebugConsoleEntry(
@@ -173,6 +187,7 @@ class RegionDebugConsoleStore(
                 text = text,
                 timestampMs = timestampMs,
                 regionName = regionName,
+                errorReason = errorReason,
             ),
         )
         while (entries.size > maxEntries) {

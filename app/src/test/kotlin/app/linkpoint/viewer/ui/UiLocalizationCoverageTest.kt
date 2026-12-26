@@ -5533,4 +5533,120 @@ class UiLocalizationCoverageTest {
             violations,
         )
     }
+
+    @Test
+    fun materialPathfindingAndRegionDebugConsoleErrorsHaveFullCatalogAndMapperCoverage() {
+        val requiredCatalogKeys = mapOf(
+            "strings_social.xml" to listOf(
+                "material_editor_save_failed",
+                "material_editor_error_unresolved_item",
+                "material_editor_error_not_a_material",
+                "material_editor_error_not_a_material_named",
+                "material_editor_error_library_read_only",
+                "material_editor_error_in_trash",
+                "material_editor_error_no_modify",
+                "material_editor_error_no_modify_named",
+                "material_editor_error_library_folder_read_only",
+                "material_editor_error_trash_folder_read_only",
+                "material_editor_error_capability_unavailable",
+                "material_editor_error_update_request_http",
+                "material_editor_error_update_request_http_status",
+                "material_editor_error_malformed_response",
+                "material_editor_error_upload_denied",
+                "material_editor_error_upload_denied_detail",
+                "material_editor_error_upload_http",
+                "material_editor_error_upload_http_status",
+                "material_editor_error_save_failed_state",
+                "material_editor_error_save_failed_state_detail",
+                "material_editor_error_invalid_asset_id",
+                "material_editor_error_create_timeout",
+                "material_editor_error_create_timeout_named",
+            ),
+            "strings_settings.xml" to listOf(
+                "settings_estate_pathfinding_error_unavailable_in_region",
+                "settings_estate_pathfinding_error_permission_denied_navmesh",
+                "settings_estate_pathfinding_error_permission_denied_terrain",
+                "settings_estate_pathfinding_error_capability_unavailable",
+                "settings_estate_pathfinding_error_invalid_linkset_use_type",
+                "settings_estate_pathfinding_error_http",
+                "settings_estate_pathfinding_error_agent_state_load_failed",
+                "settings_estate_pathfinding_error_navmesh_status_load_failed",
+                "settings_estate_pathfinding_error_refresh_failed",
+                "settings_estate_pathfinding_error_rebake_failed",
+                "settings_estate_pathfinding_error_linkset_update_failed",
+                "settings_estate_pathfinding_error_terrain_walkability_update_failed",
+                "region_debug_console_error_not_connected",
+                "region_debug_console_error_permission_denied",
+                "region_debug_console_error_capability_unavailable",
+                "region_debug_console_error_http",
+                "region_debug_console_error_request_failed",
+                "region_debug_console_error_request_failed_detail",
+                "region_debug_console_error_unknown",
+                "region_debug_console_copy_error_line",
+                "region_debug_console_copy_region_divider",
+            ),
+        )
+
+        val resDir = resolveAppFile("src/main/res")
+        val allLocaleDirs = listOf(
+            "values",
+            "values-ar",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-ja",
+            "values-ko",
+            "values-pt-rBR",
+            "values-ru",
+            "values-zh-rCN",
+        )
+        val factory = DocumentBuilderFactory.newInstance()
+        val missing = mutableListOf<String>()
+        for (dirName in allLocaleDirs) {
+            for ((xmlName, expectedKeys) in requiredCatalogKeys) {
+                val xmlFile = resolveLocaleCatalogFile(resDir, dirName, xmlName)
+                assertTrue("Missing XML catalog ${xmlFile.path}", xmlFile.isFile)
+                val doc = factory.newDocumentBuilder().parse(xmlFile)
+                val children = doc.documentElement.childNodes
+                val present = mutableMapOf<String, String>()
+                for (i in 0 until children.length) {
+                    val node = children.item(i) as? Element ?: continue
+                    if (node.tagName == "string") {
+                        present[node.getAttribute("name")] = (node.textContent ?: "").trim()
+                    }
+                }
+                for (key in expectedKeys) {
+                    if (present[key].isNullOrBlank()) {
+                        missing += "$dirName/$xmlName missing or blank <string name=\"$key\">"
+                    }
+                }
+            }
+        }
+        assertEquals(
+            "All material, pathfinding, and region debug console error keys must exist across all 11 locales",
+            emptyList<String>(),
+            missing,
+        )
+
+        assertEquals(
+            "MaterialAuthoringError must declare all 15 enum entries",
+            15,
+            app.linkpoint.core.MaterialAuthoringError.entries.size,
+        )
+        val pathfindingVariants = app.linkpoint.core.model.PathfindingError::class.java.declaredClasses
+            .filter { app.linkpoint.core.model.PathfindingError::class.java.isAssignableFrom(it) }
+        assertEquals(
+            "PathfindingError must declare all 12 sealed subtypes",
+            12,
+            pathfindingVariants.size,
+        )
+        val consoleErrorVariants = app.linkpoint.core.model.RegionDebugConsoleError::class.java.declaredClasses
+            .filter { app.linkpoint.core.model.RegionDebugConsoleError::class.java.isAssignableFrom(it) }
+        assertEquals(
+            "RegionDebugConsoleError must declare all 6 sealed subtypes",
+            6,
+            consoleErrorVariants.size,
+        )
+    }
 }

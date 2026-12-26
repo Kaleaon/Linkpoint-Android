@@ -209,7 +209,10 @@ internal fun EstatePathfindingTabContent(
                         report(context.getString(R.string.settings_estate_pathfinding_rebake_started))
                     }.onFailure { err ->
                         report(
-                            err.message ?: context.getString(R.string.settings_estate_pathfinding_rebake_failed),
+                            err.formatLocalizedPathfindingError(
+                                context = context,
+                                fallbackResId = R.string.settings_estate_pathfinding_rebake_failed,
+                            ),
                             isError = true,
                         )
                     }
@@ -481,7 +484,10 @@ internal fun EstatePathfindingTabContent(
                         report(context.getString(R.string.settings_estate_pathfinding_refreshed))
                     }.onFailure { err ->
                         report(
-                            err.message ?: context.getString(R.string.settings_estate_pathfinding_refresh_failed),
+                            err.formatLocalizedPathfindingError(
+                                context = context,
+                                fallbackResId = R.string.settings_estate_pathfinding_refresh_failed,
+                            ),
                             isError = true,
                         )
                     }
@@ -520,7 +526,10 @@ internal fun EstatePathfindingTabContent(
                         )
                     }.onFailure { err ->
                         report(
-                            err.message ?: context.getString(R.string.settings_estate_pathfinding_linkset_update_failed),
+                            err.formatLocalizedPathfindingError(
+                                context = context,
+                                fallbackResId = R.string.settings_estate_pathfinding_linkset_update_failed,
+                            ),
                             isError = true,
                         )
                     }
@@ -542,7 +551,10 @@ internal fun EstatePathfindingTabContent(
                         report(context.getString(R.string.settings_estate_pathfinding_terrain_updated))
                     }.onFailure { err ->
                         report(
-                            err.message ?: context.getString(R.string.settings_estate_pathfinding_terrain_update_failed),
+                            err.formatLocalizedPathfindingError(
+                                context = context,
+                                fallbackResId = R.string.settings_estate_pathfinding_terrain_update_failed,
+                            ),
                             isError = true,
                         )
                     }
