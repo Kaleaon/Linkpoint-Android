@@ -4626,6 +4626,333 @@ class WorldHudCoordinatorTest {
     }
 
     @Test
+    fun compactPhoneMinimapShiftsBelowDefaultHopItineraryAndActiveTopBanner() {
+        val hudTopClearance = 70.dp
+        val measuredBannerHeight = 64.dp
+        val measuredHopHeight = 82.dp
+
+        val hopOnlyClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 360.dp,
+            viewportMaxHeightDp = 740.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = 72.dp,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 96.dp,
+            measuredMovementPadHeight = 120.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = 96.dp,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            hopItineraryInDefaultSlot = true,
+            measuredHopItineraryHeight = measuredHopHeight,
+        )
+        assertEquals(
+            (hudTopClearance + measuredHopHeight + HUD_SLOT_VERTICAL_GUTTER).value,
+            hopOnlyClearance.minimapTopClearance.value,
+            0.01f,
+        )
+
+        val bannerAndHopClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 360.dp,
+            viewportMaxHeightDp = 740.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = 72.dp,
+            measuredBannerHeight = measuredBannerHeight,
+            isCompactPhone = true,
+            bannerActive = true,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 96.dp,
+            measuredMovementPadHeight = 120.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = 96.dp,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            hopItineraryInDefaultSlot = true,
+            measuredHopItineraryHeight = measuredHopHeight,
+        )
+        val expectedStackedMinimapTop = hudTopClearance +
+            measuredBannerHeight +
+            HUD_SLOT_VERTICAL_GUTTER +
+            measuredHopHeight +
+            HUD_SLOT_VERTICAL_GUTTER
+        assertEquals(
+            expectedStackedMinimapTop.value,
+            bannerAndHopClearance.minimapTopClearance.value,
+            0.01f,
+        )
+
+        // Custom-positioned HOP_ITINERARY (hopItineraryInDefaultSlot = false) must not shift minimap.
+        val customPositionClearance = computeMinimapAndBannerClearance(
+            viewportWidthDp = 360.dp,
+            viewportMaxHeightDp = 740.dp,
+            hudTopClearance = hudTopClearance,
+            hudBottomClearance = 72.dp,
+            measuredBannerHeight = 0.dp,
+            isCompactPhone = true,
+            bannerActive = false,
+            camFlyOnTrailingEdge = true,
+            measuredActionClusterHeight = 96.dp,
+            measuredMovementPadHeight = 120.dp,
+            isNarrowActionStack = true,
+            useDpad = false,
+            autoHideWhenIdle = false,
+            movementPadRevealed = true,
+            joystickDiameterDp = 96.dp,
+            zenMode = false,
+            imeVisible = false,
+            minimapScale = 1f,
+            extraHorizontalInsetDp = 0.dp,
+            minimapVisible = true,
+            minimapPanned = false,
+            anyBottomSheetExpanded = false,
+            trailingDrawerClearance = 0.dp,
+            hopItineraryInDefaultSlot = false,
+            measuredHopItineraryHeight = measuredHopHeight,
+        )
+        assertEquals(hudTopClearance.value, customPositionClearance.minimapTopClearance.value, 0.01f)
+    }
+
+    @Test
+    fun wideViewportHopItineraryClampsWidthAtMaxScaleAndAvoidsMinimapAndDrawerOverlap() {
+        val viewports = listOf(
+            Triple(640.dp, 360.dp, 0.dp),
+            Triple(840.dp, 600.dp, 0.dp),
+            Triple(1024.dp, 720.dp, 352.dp),
+        )
+        for ((widthDp, heightDp, trailingDrawerDp) in viewports) {
+            val hudTopClearance = 66.dp
+            val clearance = computeMinimapAndBannerClearance(
+                viewportWidthDp = widthDp,
+                viewportMaxHeightDp = heightDp,
+                hudTopClearance = hudTopClearance,
+                hudBottomClearance = 72.dp,
+                measuredBannerHeight = 0.dp,
+                isCompactPhone = false,
+                bannerActive = false,
+                camFlyOnTrailingEdge = true,
+                measuredActionClusterHeight = 96.dp,
+                measuredMovementPadHeight = 120.dp,
+                isNarrowActionStack = false,
+                useDpad = false,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameterDp = 136.dp,
+                zenMode = false,
+                imeVisible = false,
+                minimapScale = 1f,
+                extraHorizontalInsetDp = 0.dp,
+                minimapVisible = trailingDrawerDp == 0.dp,
+                minimapPanned = false,
+                anyBottomSheetExpanded = false,
+                trailingDrawerClearance = trailingDrawerDp,
+                hopItineraryInDefaultSlot = true,
+                measuredHopItineraryHeight = 76.dp,
+            )
+            // Wide viewport must not shift minimap vertically for default HOP_ITINERARY.
+            assertEquals(hudTopClearance.value, clearance.minimapTopClearance.value, 0.01f)
+
+            val clampedMaxScaleWidth = computeHopItineraryPillMaxWidth(
+                maxWidth = clearance.topBannerLayout.maxWidthDp,
+                scale = HudOverlayLayoutSettings.MAX_CLUSTER_SCALE,
+            )
+            assertEquals(
+                "1.40x scale must clamp pill width to topBannerLayout.maxWidthDp on ${widthDp}x$heightDp",
+                clearance.topBannerLayout.maxWidthDp.value,
+                clampedMaxScaleWidth.value,
+                0.01f,
+            )
+            val scaledDownWidth = computeHopItineraryPillMaxWidth(
+                maxWidth = clearance.topBannerLayout.maxWidthDp,
+                scale = HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+            )
+            assertEquals(
+                clearance.topBannerLayout.maxWidthDp.value * HudOverlayLayoutSettings.MIN_CLUSTER_SCALE,
+                scaledDownWidth.value,
+                0.01f,
+            )
+
+            val hopBounds = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.HOP_ITINERARY,
+                viewportWidthDp = widthDp.value,
+                viewportHeightDp = heightDp.value,
+                clusterWidthDp = clampedMaxScaleWidth.value,
+                clusterHeightDp = 76f,
+                hudTopClearanceDp = hudTopClearance.value,
+                activeTopBanner = false,
+                topBannerLayout = clearance.topBannerLayout,
+                trailingDrawerClearanceDp = trailingDrawerDp.value,
+            )
+            if (trailingDrawerDp == 0.dp) {
+                val minimapBounds = computeDefaultMinimapBounds(
+                    viewportWidthDp = widthDp,
+                    viewportHeightDp = heightDp,
+                    minimapTopClearance = clearance.minimapTopClearance,
+                    minimapBudget = clearance.minimapBudget,
+                    extraHorizontalInsetDp = 0.dp,
+                )
+                assertFalse(
+                    "Scaled HOP_ITINERARY ($hopBounds) must not overlap minimap ($minimapBounds) on ${widthDp}x$heightDp",
+                    hopBounds.overlaps(minimapBounds),
+                )
+            } else {
+                assertTrue(
+                    "Scaled HOP_ITINERARY right (${hopBounds.right}) must stay left of docked drawer (${widthDp.value - trailingDrawerDp.value})",
+                    hopBounds.right <= widthDp.value - trailingDrawerDp.value + 0.01f,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun hopItineraryActiveBannerStackingAndSingleExtraTopPadding() {
+        val extraHudPadTop = 14.dp
+        val hudTopClearance = computeHudTopClearance(measuredTopHudHeight = 56.dp + extraHudPadTop)
+
+        // Without an active top banner, top offset equals hudTopClearance directly (no double extraHudPadTop).
+        assertEquals(
+            hudTopClearance.value,
+            computeHopItineraryTopClearance(
+                hudTopClearance = hudTopClearance,
+                bannerActive = false,
+                measuredBannerHeight = 0.dp,
+            ).value,
+            0.01f,
+        )
+
+        // With an active top banner before first measurement, floors banner height to HUD_MIN_TOP_BANNER_HEIGHT.
+        assertEquals(
+            (hudTopClearance + HUD_MIN_TOP_BANNER_HEIGHT + HUD_SLOT_VERTICAL_GUTTER).value,
+            computeHopItineraryTopClearance(
+                hudTopClearance = hudTopClearance,
+                bannerActive = true,
+                measuredBannerHeight = 0.dp,
+            ).value,
+            0.01f,
+        )
+
+        // With a measured active top banner, stacks cleanly below with an 8dp gutter and zero overlap.
+        val measuredBannerHeight = 72.dp
+        val topBannerLayout = TopBannerSlotLayout(maxWidthDp = 336.dp, endPaddingDp = 12.dp)
+        val bannerBounds = WorldHudSlotLayout.computeTopBannerBounds(
+            viewportWidthDp = 360f,
+            viewportHeightDp = 740f,
+            hudTopClearanceDp = hudTopClearance.value,
+            topBannerLayout = topBannerLayout,
+            measuredBannerHeightDp = measuredBannerHeight.value,
+        )
+        val hopBounds = WorldHudSlotLayout.computeDefaultClusterBounds(
+            clusterId = Hud2dClusterId.HOP_ITINERARY,
+            viewportWidthDp = 360f,
+            viewportHeightDp = 740f,
+            clusterWidthDp = 320f,
+            clusterHeightDp = 80f,
+            hudTopClearanceDp = hudTopClearance.value,
+            activeTopBanner = true,
+            measuredBannerHeightDp = measuredBannerHeight.value,
+            topBannerLayout = topBannerLayout,
+        )
+        assertFalse(bannerBounds.overlaps(hopBounds))
+        assertEquals(HUD_SLOT_VERTICAL_GUTTER.value, bannerBounds.verticalGapTo(hopBounds), 0.01f)
+    }
+
+    @Test
+    fun computeDefaultClusterBoundsMatchesLiveHopItineraryPlacementAcrossViewports() {
+        val cases = listOf(
+            // Compact phone with active top banner and extra horizontal padding
+            Triple(360f to 740f, true, 6f),
+            // Wide tablet with minimap clear-span occlusion and no top banner
+            Triple(900f to 640f, false, 4f),
+        )
+        for ((viewport, bannerActive, extraH) in cases) {
+            val (w, h) = viewport
+            val isCompact = w < HUD_COMPACT_PHONE_MAX_WIDTH.value
+            val hudTop = 68f
+            val measuredBannerH = if (bannerActive) 60f else 0f
+            val pillW = 300f
+            val pillH = 74f
+            val clearance = computeMinimapAndBannerClearance(
+                viewportWidthDp = w.dp,
+                viewportMaxHeightDp = h.dp,
+                hudTopClearance = hudTop.dp,
+                hudBottomClearance = 72.dp,
+                measuredBannerHeight = measuredBannerH.dp,
+                isCompactPhone = isCompact,
+                bannerActive = bannerActive,
+                camFlyOnTrailingEdge = true,
+                measuredActionClusterHeight = 96.dp,
+                measuredMovementPadHeight = 120.dp,
+                isNarrowActionStack = isCompact,
+                useDpad = false,
+                autoHideWhenIdle = false,
+                movementPadRevealed = true,
+                joystickDiameterDp = if (isCompact) 96.dp else 136.dp,
+                zenMode = false,
+                imeVisible = false,
+                minimapScale = 1f,
+                extraHorizontalInsetDp = extraH.dp,
+                minimapVisible = true,
+                minimapPanned = false,
+                anyBottomSheetExpanded = false,
+                trailingDrawerClearance = 0.dp,
+                hopItineraryInDefaultSlot = true,
+                measuredHopItineraryHeight = pillH.dp,
+            )
+
+            val bounds = WorldHudSlotLayout.computeDefaultClusterBounds(
+                clusterId = Hud2dClusterId.HOP_ITINERARY,
+                viewportWidthDp = w,
+                viewportHeightDp = h,
+                clusterWidthDp = pillW,
+                clusterHeightDp = pillH,
+                minimapTopClearanceDp = clearance.minimapTopClearance.value,
+                hudBottomClearanceDp = 72f,
+                extraHudPadHDp = extraH,
+                hudTopClearanceDp = hudTop,
+                activeTopBanner = bannerActive,
+                measuredBannerHeightDp = measuredBannerH,
+                topBannerLayout = clearance.topBannerLayout,
+            )
+
+            val expectedTop = computeHopItineraryTopClearance(
+                hudTopClearance = hudTop.dp,
+                bannerActive = bannerActive,
+                measuredBannerHeight = measuredBannerH.dp,
+            ).value
+            val expectedStartPad = HUD_BOTTOM_CLUSTER_EDGE_PADDING.value + extraH
+            val expectedEndPad = maxOf(expectedStartPad, clearance.topBannerLayout.endPaddingDp.value)
+            val expectedAvailW = (w - expectedStartPad - expectedEndPad).coerceAtLeast(0f)
+            val expectedW = pillW.coerceIn(0f, minOf(expectedAvailW, clearance.topBannerLayout.maxWidthDp.value))
+            val expectedLeft = expectedStartPad + ((expectedAvailW - expectedW) * 0.5f)
+
+            assertEquals(expectedTop, bounds.top, 0.01f)
+            assertEquals(expectedTop + pillH, bounds.bottom, 0.01f)
+            assertEquals(expectedLeft, bounds.left, 0.01f)
+            assertEquals(expectedLeft + expectedW, bounds.right, 0.01f)
+        }
+    }
+
+    @Test
     fun resolveTopBannerFixedObstacleExcludesHud2dLayoutEditWhileReservingRuntimeBanners() {
         val viewportWidth = 412f
         val viewportHeight = 915f
