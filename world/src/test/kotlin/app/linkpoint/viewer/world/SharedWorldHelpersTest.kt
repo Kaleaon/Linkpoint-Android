@@ -67,6 +67,18 @@ class SharedWorldHelpersTest {
                 File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
             )
 
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
+            )
+
             else -> listOf(file)
         }
         return files.joinToString("\n") { it.readText() }
@@ -1470,7 +1482,6 @@ class SharedWorldHelpersTest {
             assertTrue("$name must use SharedWorldPickingSupport", src.contains("SharedWorldPickingSupport("))
             assertTrue("$name must use SharedViewportPickCoordinator", src.contains("SharedViewportPickCoordinator("))
             assertTrue("$name must use SharedHudControlCoordinator", src.contains("SharedHudControlCoordinator("))
-            assertTrue("$name must use SharedSurfaceFrameRateApplier", src.contains("SharedSurfaceFrameRateApplier("))
             assertTrue("$name must use SharedPredictivePreloadCoordinator", src.contains("SharedPredictivePreloadCoordinator("))
             assertTrue("$name must delegate isRiggedMeshObject", src.contains("= pickingSupport.isRiggedMeshObject(o)"))
             assertTrue("$name must delegate pickTransformForObject", src.contains("= pickingSupport.pickTransformForObject(o)"))
@@ -1481,6 +1492,25 @@ class SharedWorldHelpersTest {
             assertTrue("$name must delegate pick executor teardown to SharedViewportPickCoordinator", src.contains("viewportPicker.shutdown()"))
             assertFalse("$name must not keep a local pickExecutor field", src.contains("private val pickExecutor"))
             assertFalse("$name must not keep a local pickGeneration field", src.contains("private val pickGeneration"))
+        }
+
+        val allSurfaceRenderers = listOf(
+            "WorldRenderer" to filament,
+            "GlesWorldRenderer" to gles,
+            "PlanetRenderer" to readAppSource("src/main/kotlin/app/linkpoint/viewer/world/PlanetRenderer.kt"),
+            "GlesPlanetRenderer" to readAppSource("src/main/kotlin/app/linkpoint/viewer/world/gles/GlesPlanetRenderer.kt"),
+            "OfflineDressingRoomRenderer" to readAppSource("src/main/kotlin/app/linkpoint/viewer/world/OfflineDressingRoomRenderer.kt"),
+            "OfflineBuildStudioRenderer" to readAppSource("src/main/kotlin/app/linkpoint/viewer/world/OfflineBuildStudioRenderer.kt"),
+            "ArSpatialInspectorRenderer" to readAppSource("src/main/kotlin/app/linkpoint/viewer/world/ArSpatialInspectorRenderer.kt"),
+        )
+        val requiredPacingTokens = listOf(
+            "SharedSurfaceFrameRateApplier(" to "SharedSurfaceFrameRateApplier",
+            "RenderPerformanceHintController.create(" to "RenderPerformanceHintController",
+        )
+        for ((name, src) in allSurfaceRenderers) {
+            for ((token, label) in requiredPacingTokens) {
+                assertTrue("$name must use $label", src.contains(token))
+            }
         }
 
         assertTrue(

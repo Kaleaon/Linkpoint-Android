@@ -320,6 +320,10 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.NOTIF_CHANNEL_LOCAL_CHAT_NAME -> R.string.notif_channel_local_chat_name
         ViewerHostStringKey.NOTIF_CHANNEL_RADAR_ALERTS_NAME -> R.string.notif_channel_radar_alerts_name
         ViewerHostStringKey.NOTIF_CHANNEL_WORLD_ALERTS_NAME -> R.string.notif_channel_world_alerts_name
+        ViewerHostStringKey.NOTIF_COMPANION_DISCONNECTED_KICKED -> R.string.notif_companion_disconnected_kicked
+        ViewerHostStringKey.NOTIF_COMPANION_RECONNECT_AUTH_REFUSED -> R.string.notif_companion_reconnect_auth_refused
+        ViewerHostStringKey.NOTIF_COMPANION_RECONNECT_EXHAUSTED -> R.string.notif_companion_reconnect_exhausted
+        ViewerHostStringKey.NOTIF_COMPANION_RECONNECT_MFA_REQUIRED -> R.string.notif_companion_reconnect_mfa_required
         ViewerHostStringKey.NOTIF_DIALOG_MESSAGE_FALLBACK -> R.string.notif_dialog_message_fallback
         ViewerHostStringKey.NOTIF_DIRECT_REPLY_BLOCKED_TEXT -> R.string.notif_direct_reply_blocked_text
         ViewerHostStringKey.NOTIF_DIRECT_REPLY_DISCONNECTED_ACTION -> R.string.notif_direct_reply_disconnected_action
@@ -788,6 +792,12 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.TRY_ON_NOTICE_RLVA_BLOCKED_REVERT -> R.string.try_on_notice_rlva_blocked_revert
         ViewerHostStringKey.TRY_ON_NOTICE_SLOT_LIST_PAIR -> R.string.try_on_notice_slot_list_pair
         ViewerHostStringKey.TRY_ON_NOTICE_UNRESOLVED_REVERT -> R.string.try_on_notice_unresolved_revert
+        ViewerHostStringKey.CROWD_DIET_NOTICE_ALREADY_LIGHT -> R.string.crowd_diet_notice_already_light
+        ViewerHostStringKey.CROWD_DIET_NOTICE_NOT_CONNECTED -> R.string.crowd_diet_notice_not_connected
+        ViewerHostStringKey.CROWD_DIET_NOTICE_RESTORED -> R.string.crowd_diet_notice_restored
+        ViewerHostStringKey.CROWD_DIET_NOTICE_RLVA_BLOCKED_RESTORE -> R.string.crowd_diet_notice_rlva_blocked_restore
+        ViewerHostStringKey.CROWD_DIET_NOTICE_RLVA_BLOCKED_SHED -> R.string.crowd_diet_notice_rlva_blocked_shed
+        ViewerHostStringKey.CROWD_DIET_NOTICE_TRY_ON_ACTIVE -> R.string.crowd_diet_notice_try_on_active
         ViewerHostStringKey.QS_TILE_POCKET_MODE_LABEL -> R.string.qs_tile_pocket_mode_label
         ViewerHostStringKey.QS_TILE_POCKET_MODE_OFF -> R.string.qs_tile_pocket_mode_off
         ViewerHostStringKey.QS_TILE_POCKET_MODE_ON -> R.string.qs_tile_pocket_mode_on

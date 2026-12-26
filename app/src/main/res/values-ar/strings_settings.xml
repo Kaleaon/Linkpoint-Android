@@ -498,6 +498,27 @@
     <string name="quick_routine_stealth_away_step_1">حالة بعيد</string>
     <string name="quick_routine_stealth_away_step_2">إعادة ضبط الوضعية</string>
     <string name="quick_routine_stealth_away_summary">إيقاف الحركة، تعيين الحالة إلى بعيد، وإعادة ضبط وضعية الأفاتار</string>
+    <string name="region_debug_console_capability_unavailable">غير متاح</string>
+    <string name="region_debug_console_clear_cd">مسح وحدة التحكم</string>
+    <string name="region_debug_console_clipboard_label">وحدة تحكم تصحيح المنطقة</string>
+    <string name="region_debug_console_copied_feedback">تم نسخ مخرجات وحدة التحكم إلى الحافظة.</string>
+    <string name="region_debug_console_copy_cd">نسخ مخرجات وحدة التحكم</string>
+    <string name="region_debug_console_empty_hint">اختر أمرًا سريعًا أعلاه أو أدخل أمر المحاكي أدناه.</string>
+    <string name="region_debug_console_history_next_cd">الأمر التالي</string>
+    <string name="region_debug_console_history_prev_cd">الأمر السابق</string>
+    <string name="region_debug_console_input_cd">أمر وحدة تحكم المحاكي</string>
+    <string name="region_debug_console_input_placeholder">أدخل أمر المحاكي…</string>
+    <string name="region_debug_console_open_btn">وحدة تحكم تصحيح المنطقة</string>
+    <string name="region_debug_console_open_cd">فتح وحدة تحكم تصحيح المنطقة</string>
+    <string name="region_debug_console_quick_chip_cd">إدراج الأمر %1$s</string>
+    <string name="region_debug_console_region_divider">تم الدخول إلى %1$s</string>
+    <string name="region_debug_console_send">إرسال</string>
+    <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
+    <string name="region_debug_console_title">وحدة تحكم تصحيح المنطقة</string>
+    <string name="region_debug_console_unavailable_capability">لا تعلن هذه المنطقة عن إمكانية SimConsoleAsync أو SimConsole.</string>
+    <string name="region_debug_console_unavailable_disconnected">اتصل بمحاكي لاستخدام وحدة تحكم تصحيح المنطقة.</string>
+    <string name="region_debug_console_unavailable_permissions">يلزم الحصول على أذونات مدير العقار أو مالك المنطقة لتشغيل أوامر وحدة تحكم المحاكي.</string>
+    <string name="region_debug_console_unknown_region">—</string>
     <string name="render_engine_filament_subtitle">مواد مثبتة جسدياً من طراز PBR، السماء IBL، ظلال شمس مكبّتة، وزهرة</string>
     <string name="render_engine_gles_subtitle">محرك السحب من القائمة مصمم على طراز Lumiya</string>
     <string name="settings_abandon_land_confirm">التخلي عن الأرض</string>
@@ -816,9 +837,11 @@
     <string name="settings_cache_shared_offline_outbox_label">قائمة انتظار الصادر دون اتصال</string>
     <string name="settings_cache_shared_offline_studio_project_label">مشروع الاستوديو دون اتصال</string>
     <string name="settings_cache_shared_outfit_lookbook_label">مصغرات كتاب الأزياء</string>
+    <string name="settings_cache_shared_performance_deck_label">لوحة الأداء</string>
     <string name="settings_cache_shared_rent_leases_label">عقود الإيجار</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">فهرس سجل السفر</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">صور سجل السفر المصغرة</string>
+    <string name="settings_cache_shared_spatial_pins_label">الدبابيس المكانية</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s مشتركة عبر جميع الشبكات</string>
     <string name="settings_cache_shared_storage_title">تخزين التطبيق المشترك</string>
     <string name="settings_cache_shared_studio_build_sync_label">بيانات مزامنة استوديو البناء</string>
@@ -1892,6 +1915,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">تحويل قراءات وتعيينات list[index] إلى استدعاءات قوائم LSL قياسية.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">القوائم الكسولة</string>
     <string name="settings_lsl_preproc_local_folder_not_set">غير محدد (الحل من المخزون فقط)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">تم إبطال الوصول إلى هذا المجلد. اختر المجلد مرة أخرى أو قم بمسحه.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">تعذّر الاحتفاظ بالوصول إلى المجلد المحدد. تم الإبقاء على إعداد المجلد السابق.</string>
     <string name="settings_lsl_preproc_local_folder_title">مجلد #include المحلي</string>
     <string name="settings_lsl_preproc_optimizer_summary">إزالة المتغيرات العامة والدوال غير المستخدمة قبل الرفع.</string>
     <string name="settings_lsl_preproc_optimizer_title">محسّن الشيفرة غير المستخدمة</string>
@@ -2409,6 +2434,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">تم تحديث مؤقت الإرجاع التلقائي للقطعة (بتأكيد المحاكي).</string>
     <string name="settings_parcel_admin_auto_return_invalid">أدخل 0 أو عدداً موجباً من الدقائق.</string>
     <string name="settings_parcel_admin_auto_return_label">دقائق الإرجاع التلقائي (0 = إيقاف)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">خصوصية الصور الرمزية</string>
     <string name="settings_parcel_admin_ban_duration_always">دائماً</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">حظر دائم حتى تتم إزالته يدوياً</string>
     <string name="settings_parcel_admin_ban_duration_expired">منتهي الصلاحية</string>
@@ -2523,6 +2549,10 @@
     <string name="settings_parcel_admin_search_show_directory">إظهار المكان في البحث</string>
     <string name="settings_parcel_admin_search_snapshot">لقطة المكان</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">اختيار لقطة المكان</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">قطعة أرض خاصة: مخفية عن الجيران</string>
+    <string name="settings_parcel_admin_see_avatars_summary">أوقف التشغيل لإخفاء الصور الرمزية والدردشة المحلية عن القطع المجاورة</string>
+    <string name="settings_parcel_admin_see_avatars_title">يمكن للصور الرمزية في القطع الأخرى رؤية الصور الرمزية في هذه القطعة والدردشة معها</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">لا تدعم هذه المنطقة خصوصية الصور الرمزية لقطع الأراضي.</string>
     <string name="settings_parcel_admin_selected_resident">المحدد: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
     <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>
@@ -2592,16 +2622,17 @@
         <item quantity="many">نشط (%1$d قيدًا) — يمكن للأجسام التي ترتديها إصدار أوامر @</item>
         <item quantity="other">نشط (%1$d قيد) — يمكن للأجسام التي ترتديها إصدار أوامر @</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">إخفاء القيود النشطة</string>
-    <string name="settings_rlva_inspect_active_restrictions">فحص القيود النشطة (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">إخفاء مركز أمان RLVa</string>
     <string name="settings_rlva_mode_allow_all">اسمح للجميع</string>
     <string name="settings_rlva_mode_allow_all_desc">تحذير: يفحص المالك المعاقين - يمكن لأي جسم في المدى أن يصدر RLVa @commands.</string>
     <string name="settings_rlva_mode_owner_only">المالك فقط</string>
     <string name="settings_rlva_mode_owner_only_desc">فقط الأشياء التي تملكها الأفاتار الخاص بك يمكن أن تنفذ RLVa @commands.</string>
     <string name="settings_rlva_mode_trusted_owners">المالكون المشمولون بالوصاية</string>
     <string name="settings_rlva_mode_trusted_owners_desc">يسمح بأوامر RLVa @commands من كائناتك الخاصة ومن معرّفات UUID للمالكين الموثوقين المدرجين أدناه.</string>
+    <string name="settings_rlva_open_safety_hub">فتح مركز أمان RLVa (%1$d نشط)</string>
     <string name="settings_rlva_owner_verification_title">التحقق من هوية مالكي القيادة</string>
     <string name="settings_rlva_remove_trusted_owner_cd">إزالة المالك الموثوق %1$s</string>
+    <string name="settings_rlva_trust_policy_summary">سياسة الثقة: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">مضافا إليها</string>
     <string name="settings_rlva_trusted_owner_empty">لم يُضاف بعد أي مالكين موثوقين، قُدّموا إفاتار UUID فوق للسماح بأجسامهم.</string>
     <string name="settings_rlva_trusted_owner_invalid">أدخل معرّف UUID صالحاً غير صفري (مثال: a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

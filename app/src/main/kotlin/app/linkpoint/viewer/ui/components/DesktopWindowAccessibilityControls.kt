@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
@@ -30,12 +31,31 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.layout.LayoutPackStateController
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 
 /** Default single-pointer and TalkBack custom-action step size in dp for desktop floaters. */
 internal const val DESKTOP_FLOATER_ACCESSIBLE_STEP_DP: Int = 24
+
+/**
+ * Resolves the border for the desktop floater geometry popover from [look].
+ * Uses [ResolvedLook.panelBorder] (`null` for borderless [CardStyle.TONAL] packs such as
+ * `M3_EXPRESSIVE`) and preserves the explicit `1.dp`-minimum [ResolvedLook.controlBorder] stroke
+ * for non-tonal packs.
+ */
+internal fun resolveFloaterGeometryPopoverBorder(
+    look: ResolvedLook,
+): BorderStroke? = if (look.look.card == CardStyle.TONAL) {
+    look.panelBorder
+} else {
+    look.borderStroke(
+        color = look.controlBorder,
+        width = look.controlBorderWidth.coerceAtLeast(1.dp),
+    )
+}
 
 /**
  * Pure step adjustment for desktop floating window geometry, clamping the resulting rectangle
@@ -254,13 +274,15 @@ internal fun DesktopWindowGeometryPopover(
             shape = look.panelShape,
             containerColor = look.panelSurface,
             contentColor = cs.onSurface,
-            border = LocalLinkpointLook.current.borderStroke(color = look.controlBorder, width = look.controlBorderWidth.coerceAtLeast(1.dp)),
+            border = resolveFloaterGeometryPopoverBorder(look),
             shadowElevation = look.cardElevation,
             modifier = Modifier
                 .widthIn(min = 240.dp, max = 320.dp)
                 .accessibleOverlayPane(popoverTitle)
                 .testTag("floater_geometry_popover_$panelId"),
         ) {
+            val densityTokens = look.densityTokens
+            val compactGap = (densityTokens.listSpacing / 2).coerceAtMost(4.dp)
             Column(
                 modifier = Modifier.padding(LocalLinkpointDensity.current.cardPadding),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

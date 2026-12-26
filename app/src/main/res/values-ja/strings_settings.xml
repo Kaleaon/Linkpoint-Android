@@ -463,6 +463,27 @@
     <string name="quick_routine_stealth_away_step_1">退席中ステータス</string>
     <string name="quick_routine_stealth_away_step_2">ポーズをリセット</string>
     <string name="quick_routine_stealth_away_summary">移動停止、退席中に設定、アバターポーズをリセット</string>
+    <string name="region_debug_console_capability_unavailable">利用不可</string>
+    <string name="region_debug_console_clear_cd">コンソールをクリア</string>
+    <string name="region_debug_console_clipboard_label">リージョンデバッグコンソール</string>
+    <string name="region_debug_console_copied_feedback">コンソール出力をクリップボードにコピーしました。</string>
+    <string name="region_debug_console_copy_cd">コンソール出力をコピー</string>
+    <string name="region_debug_console_empty_hint">上のクイックコマンドを選択するか、下にシミュレーターコマンドを入力してください。</string>
+    <string name="region_debug_console_history_next_cd">次のコマンド</string>
+    <string name="region_debug_console_history_prev_cd">前のコマンド</string>
+    <string name="region_debug_console_input_cd">シミュレーターコンソールコマンド</string>
+    <string name="region_debug_console_input_placeholder">シミュレーターコマンドを入力…</string>
+    <string name="region_debug_console_open_btn">リージョンデバッグコンソール</string>
+    <string name="region_debug_console_open_cd">リージョンデバッグコンソールを開く</string>
+    <string name="region_debug_console_quick_chip_cd">コマンド %1$s を挿入</string>
+    <string name="region_debug_console_region_divider">%1$s に移動しました</string>
+    <string name="region_debug_console_send">送信</string>
+    <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
+    <string name="region_debug_console_title">リージョンデバッグコンソール</string>
+    <string name="region_debug_console_unavailable_capability">このリージョンは SimConsoleAsync または SimConsole を提供していません。</string>
+    <string name="region_debug_console_unavailable_disconnected">リージョンデバッグコンソールを使用するにはシミュレーターに接続してください。</string>
+    <string name="region_debug_console_unavailable_permissions">シミュレーターコンソールコマンドを実行するには、エステート管理者またはリージョン所有者の権限が必要です。</string>
+    <string name="region_debug_console_unknown_region">—</string>
     <string name="render_engine_filament_subtitle">物理的に基づくPBR材料、空IBL、カスケード太陽の影、および花</string>
     <string name="render_engine_gles_subtitle">軽量GLES 3.0(ES 2.0フォールバック付き)シェーダー&amp;Lumiyaでモデル化されたドローリストエンジン</string>
     <string name="settings_abandon_land_confirm">土地を放棄</string>
@@ -721,9 +742,11 @@
     <string name="settings_cache_shared_offline_outbox_label">オフライン送信キュー</string>
     <string name="settings_cache_shared_offline_studio_project_label">オフラインスタジオプロジェクト</string>
     <string name="settings_cache_shared_outfit_lookbook_label">アウトフィットルックブックサムネイル</string>
+    <string name="settings_cache_shared_performance_deck_label">パフォーマンスデッキ</string>
     <string name="settings_cache_shared_rent_leases_label">レンタル契約</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行ジャーナル索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行ジャーナルのサムネイル</string>
+    <string name="settings_cache_shared_spatial_pins_label">空間ピン</string>
     <string name="settings_cache_shared_storage_subtitle">すべてのグリッドで %1$s を共有</string>
     <string name="settings_cache_shared_storage_title">共有アプリストレージ</string>
     <string name="settings_cache_shared_studio_build_sync_label">ビルドスタジオ同期マニフェスト</string>
@@ -1712,6 +1735,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">list[index] の読み取りと代入を標準LSLリスト呼び出しに変換します。</string>
     <string name="settings_lsl_preproc_lazy_lists_title">遅延リスト</string>
     <string name="settings_lsl_preproc_local_folder_not_set">未設定（インベントリのみから解決）</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">このフォルダへのアクセス権が取り消されました。フォルダを再選択するかクリアしてください。</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">選択したフォルダへのアクセス権を保持できませんでした。以前のフォルダ設定を維持します。</string>
     <string name="settings_lsl_preproc_local_folder_title">ローカル #include フォルダ</string>
     <string name="settings_lsl_preproc_optimizer_summary">アップロード前に未使用のグローバル変数とユーザー関数を除去します。</string>
     <string name="settings_lsl_preproc_optimizer_title">デッドコード最適化</string>
@@ -2124,6 +2149,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">区画の自動返却タイマーを更新しました（シミュレーター確認済み）。</string>
     <string name="settings_parcel_admin_auto_return_invalid">0 または正の分数を入力してください。</string>
     <string name="settings_parcel_admin_auto_return_label">自動返却時間（分、0 = オフ）</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">アバターのプライバシー</string>
     <string name="settings_parcel_admin_ban_duration_always">無期限</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">手動で解除するまで永久に禁止します</string>
     <string name="settings_parcel_admin_ban_duration_expired">期限切れ</string>
@@ -2238,6 +2264,10 @@
     <string name="settings_parcel_admin_search_show_directory">検索に場所を表示</string>
     <string name="settings_parcel_admin_search_snapshot">場所のスナップショット</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">場所のスナップショットを選択</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">プライベート区画：隣接区画から非表示</string>
+    <string name="settings_parcel_admin_see_avatars_summary">オフにすると、隣接する区画からアバターとローカルチャットが非表示になります</string>
+    <string name="settings_parcel_admin_see_avatars_title">他の区画のアバターがこの区画のアバターを見たりチャットしたりできる</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">このリージョンは区画のアバタープライバシーに対応していません。</string>
     <string name="settings_parcel_admin_selected_resident">選択: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">ジェスチャーやオブジェクトの音をパーセル境界内に限定します</string>
     <string name="settings_parcel_admin_sound_local_title">サウンドをこのパーセルに制限</string>
@@ -2302,16 +2332,17 @@
     <plurals name="settings_rlva_enabled_summary">
         <item quantity="other">有効 (制限%1$d件) — 装着中オブジェクトから@コマンドを発行できます</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">有効な制限を隠す</string>
-    <string name="settings_rlva_inspect_active_restrictions">有効な制限を確認 (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">RLVa セーフティハブを閉じる</string>
     <string name="settings_rlva_mode_allow_all">全てを許可する</string>
     <string name="settings_rlva_mode_allow_all_desc">警告: 所有者チェック無効 — 範囲内の任意のオブジェクトは、RLVa @commands を発行することができます。</string>
     <string name="settings_rlva_mode_owner_only">所有者のみ</string>
     <string name="settings_rlva_mode_owner_only_desc">アバターが所有するオブジェクトのみRLVa @commandsを実行できます。</string>
     <string name="settings_rlva_mode_trusted_owners">信頼できる所有者</string>
     <string name="settings_rlva_mode_trusted_owners_desc">RLVa@commands は、独自のオブジェクトから、以下の信頼できる所有者の UUID から許可します。</string>
+    <string name="settings_rlva_open_safety_hub">RLVa セーフティハブを開く（%1$d件有効）</string>
     <string name="settings_rlva_owner_verification_title">コマンド オーナー 検証</string>
     <string name="settings_rlva_remove_trusted_owner_cd">信頼できる所有者%1$sを削除します</string>
+    <string name="settings_rlva_trust_policy_summary">信頼ポリシー: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">追加する</string>
     <string name="settings_rlva_trusted_owner_empty">信頼できる所有者はまだ追加されていません。 オブジェクトを許可するために、上記のアバターUUIDを貼り付けます。</string>
     <string name="settings_rlva_trusted_owner_invalid">有効なゼロ以外の UUID（例: a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6）を入力してください。</string>

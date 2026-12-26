@@ -105,50 +105,67 @@ internal class ViewerSessionMessageSyncHandler(
                     // RLVa owner-say interception (sourceType 2 = object, chatType 8 = owner say).
                     val selfId = agentIdBacking
                     if (m.sourceType == 2 && m.chatType == 8 && rlva.enabled &&
-                        rlva.isRlvaCommand(m.message) && selfId != null && rlva.isAuthorizedOwner(m.ownerId, selfId)
+                        rlva.isRlvaCommand(m.message) && selfId != null
                     ) {
-                        val effects = rlva.processCommand(m.sourceId, m.fromName, m.message)
-                        var needsAgentUpdate = false
-                        if (!rlva.canFly() && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying)) {
-                            clearFlightState(clearPending = true)
-                            needsAgentUpdate = true
-                        }
-                        var runStateCleared = false
-                        if (!rlva.canAlwaysRun() && _alwaysRun.value) {
-                            _alwaysRun.value = false
-                            runStateCleared = true
-                        }
-                        if (!rlva.canTempRun() && transientRunActive) {
-                            transientRunActive = false
-                            runStateCleared = true
-                        }
-                        val effectiveRunAllowed = (_alwaysRun.value && rlva.canAlwaysRun()) || (transientRunActive && rlva.canTempRun())
-                        if (!effectiveRunAllowed) {
-                            val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
-                            synchronized(autoPilotLock) {
-                                if ((controlFlags and fastMask) != 0L) {
-                                    controlFlags = controlFlags and fastMask.inv()
-                                    needsAgentUpdate = true
-                                }
-                                if (_locomotion.value.isRunning) {
-                                    _locomotion.update { it.copy(isRunning = false) }
+                        val nowMs = clock()
+                        val ownerAuthorized = rlva.isAuthorizedOwner(m.ownerId, selfId)
+                        if (ownerAuthorized || rlva.trustPolicy.allowNonOwnerSafeCategories) {
+                            val effects = rlva.processCommand(
+                                objectId = m.sourceId,
+                                objectName = m.fromName,
+                                rawMessage = m.message,
+                                ownerId = m.ownerId,
+                                timestampMs = nowMs,
+                            )
+                            var needsAgentUpdate = false
+                            if (!rlva.canFly() && (_isFlying.value || (controlFlags and AgentControl.FLY) != 0L || _locomotion.value.isFlying)) {
+                                clearFlightState(clearPending = true)
+                                needsAgentUpdate = true
+                            }
+                            var runStateCleared = false
+                            if (!rlva.canAlwaysRun() && _alwaysRun.value) {
+                                _alwaysRun.value = false
+                                runStateCleared = true
+                            }
+                            if (!rlva.canTempRun() && transientRunActive) {
+                                transientRunActive = false
+                                runStateCleared = true
+                            }
+                            val effectiveRunAllowed = (_alwaysRun.value && rlva.canAlwaysRun()) || (transientRunActive && rlva.canTempRun())
+                            if (!effectiveRunAllowed) {
+                                val fastMask = AgentControl.FAST_AT or AgentControl.FAST_LEFT or AgentControl.FAST_UP
+                                synchronized(autoPilotLock) {
+                                    if ((controlFlags and fastMask) != 0L) {
+                                        controlFlags = controlFlags and fastMask.inv()
+                                        needsAgentUpdate = true
+                                    }
+                                    if (_locomotion.value.isRunning) {
+                                        _locomotion.update { it.copy(isRunning = false) }
+                                    }
                                 }
                             }
+                            _rlvaRestrictions.value = rlva.activeRestrictions()
+                            _rlvaVisionSphere.value = rlva.visionSphereState()
+                            _rlvaAuditLog.value = rlva.auditLog()
+                            if (!rlva.canReceiveChat()) {
+                                clearLocalTypingPeers()
+                            }
+                            if (runStateCleared || !effectiveRunAllowed) {
+                                syncSimulatorAlwaysRun()
+                            }
+                            if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) {
+                                sendAgentUpdate()
+                            }
+                            dispatchRlvaEffects(effects)
+                            return
                         }
-                        _rlvaRestrictions.value = rlva.activeRestrictions()
-                        _rlvaVisionSphere.value = rlva.visionSphereState()
-                        if (!rlva.canReceiveChat() && _localTypingPeers.value.isNotEmpty()) {
-                            localTypingPeerTracker.clear()
-                            _localTypingPeers.value = emptyMap()
-                        }
-                        if (runStateCleared || !effectiveRunAllowed) {
-                            syncSimulatorAlwaysRun()
-                        }
-                        if (needsAgentUpdate && _state.value == ConnectionState.CONNECTED) {
-                            sendAgentUpdate()
-                        }
-                        dispatchRlvaEffects(effects)
-                        return
+                        recordRlvaRejectedOwnerCommand(
+                            objectId = m.sourceId,
+                            objectName = m.fromName,
+                            ownerId = m.ownerId,
+                            rawMessage = m.message,
+                            timestampMs = nowMs,
+                        )
                     }
                     // Lovense OwnerSay interception (opt-in, disabled by default): a recognized
                     // command from a trusted/approved object is handled by the bridge and kept
@@ -369,6 +386,7 @@ internal class ViewerSessionMessageSyncHandler(
                         }
                     }
                     for (replaced in replacedDialogs) {
+                        recordDialogHistory(replaced, ScriptDialogHistoryOutcome.SUPERSEDED)
                         resolveNotificationsByReference(
                             referenceId = scriptDialogRefId(replaced),
                             status = NotificationStatus.EXPIRED,
@@ -376,6 +394,7 @@ internal class ViewerSessionMessageSyncHandler(
                         )
                     }
                     recordScriptDialogNotification(queuedDialog)
+                    handleScriptDialogMacroIncoming(queuedDialog)
                 }
 
                 is Incoming.AlertMessage -> {
@@ -476,6 +495,7 @@ internal class ViewerSessionMessageSyncHandler(
                         newRegionName = m.regionName,
                         newRegionId = m.regionId,
                     )
+                    onRegionDebugConsoleRegionChangedInternal(m.regionName)
                     refreshSwimmingState()
                     if (activeCircuit != null && selfId != null && sid != null) {
                         activeCircuit.send(Messages.requestRegionInfo(selfId, sid))
@@ -3167,28 +3187,40 @@ internal class ViewerSessionMessageSyncHandler(
                 if (!typing) {
                     synchronized(outgoingTypingLock) {
                         localTypingIndicatorSent = false
+                        updateTypingAgentStateLocked(false)
                         activeTypingAnimationId = null
                     }
                 }
                 return
             }
             if (!rlva.canSendChat(0)) {
-                if (!typing) {
-                    synchronized(outgoingTypingLock) {
+                var clearedTyping = false
+                synchronized(outgoingTypingLock) {
+                    if (localTypingIndicatorSent) {
                         localTypingIndicatorSent = false
+                        updateTypingAgentStateLocked(false)
+                        clearedTyping = true
+                    }
+                    if (!typing) {
                         activeTypingAnimationId = null
                     }
+                }
+                if (clearedTyping) {
+                    sendAgentUpdate()
                 }
                 return
             }
             var chatTypeToSend: Int? = null
             var animToSend: Pair<UUID, Boolean>? = null
+            var typingStateChanged = false
             synchronized(outgoingTypingLock) {
                 if (typing) {
                     val settings = typingSettingsBacking
                     if (settings.sendLocalTypingIndicators && !localTypingIndicatorSent) {
                         localTypingIndicatorSent = true
+                        updateTypingAgentStateLocked(true)
                         chatTypeToSend = ChatType.START_TYPING
+                        typingStateChanged = true
                     }
                     if (settings.playTypingAnimation && activeTypingAnimationId == null) {
                         val targetAnim = typingAnimationOverrideProvider?.invoke() ?: AvatarAnimations.TYPE_ANIM_ID
@@ -3198,7 +3230,9 @@ internal class ViewerSessionMessageSyncHandler(
                 } else {
                     if (localTypingIndicatorSent) {
                         localTypingIndicatorSent = false
+                        updateTypingAgentStateLocked(false)
                         chatTypeToSend = ChatType.STOP_TYPING
+                        typingStateChanged = true
                     }
                     activeTypingAnimationId?.let { prevAnim ->
                         activeTypingAnimationId = null
@@ -3211,6 +3245,9 @@ internal class ViewerSessionMessageSyncHandler(
             }
             animToSend?.let { anim ->
                 c.send(Messages.agentAnimations(agentId, sessionId, listOf(anim)))
+            }
+            if (typingStateChanged) {
+                sendAgentUpdate()
             }
         }
     }
@@ -3774,6 +3811,7 @@ internal class ViewerSessionMessageSyncHandler(
             val hasActiveInput = hasActiveAgentUpdateInput()
             return if (
                 (!_agentPaused.value && hasActiveInput) ||
+                agentUpdateCoordinator.hasPendingCameraPose() ||
                 (standUpUntil != 0L && now < standUpUntil) ||
                 (sitOnGroundUntil != 0L && now < sitOnGroundUntil)
             ) {

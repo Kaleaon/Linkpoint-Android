@@ -38,6 +38,7 @@ import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.util.Collections
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipInputStream
@@ -1349,6 +1350,331 @@ class OxpExportImportCoordinatorTest {
         assertTrue(
             "Expected warning naming affected prim, got ${completed.warnings}",
             completed.warnings.any { it.contains("Legacy Brick Prim") },
+        )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `import 255-prim archive batches legacy and PBR materials into minimal capability calls with proportional speedup`() = runTest {
+        val normTexId = UUID.fromString("88880000-0000-4000-8000-000000000001")
+        val legacyMatId = UUID.fromString("88880000-0000-4000-8000-000000000002")
+        val pbrMatId = UUID.fromString("88880000-0000-4000-8000-000000000003")
+        val legacyMat = LegacyMaterial(normMap = normTexId, specExp = 120, envIntensity = 32)
+        val primCount = OxpImportCoordinator.MAX_LINKSET_PRIMS
+
+        val prims = (0 until primCount).map { idx ->
+            OxpPrim(
+                linkNumber = idx + 1,
+                isRoot = idx == 0,
+                name = "Prim ${idx + 1}",
+                textures = TextureEntry(
+                    default = FaceAppearance(
+                        textureId = permittedTexId,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                        materialId = FaceAppearance.NULL_ID,
+                    ),
+                    faces = mapOf(
+                        0 to FaceAppearance(
+                            textureId = permittedTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = legacyMatId,
+                        ),
+                    ),
+                ),
+                pbrMaterialIds = listOf(pbrMatId),
+            )
+        }
+        val archive = OxpArchive(
+            name = "255 Prim Material Batch Benchmark",
+            linkset = prims,
+            legacyMaterials = mapOf(legacyMatId to legacyMat),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, supportsLegacyMaterials = true).apply {
+            onCommitLegacyBatch = {
+                delay(100L)
+                true
+            }
+            onFlushMaterialUpdates = {
+                delay(100L)
+                true
+            }
+        }
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val startMs = testScheduler.currentTime
+        val outcome = coordinator.importArchive(archive = archive, uploadBundledAssets = false)
+        val elapsedMs = testScheduler.currentTime - startMs
+
+        assertTrue("Expected Completed, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(primCount, completed.rezzedPrimsCount)
+        assertTrue(completed.linked)
+        assertTrue("Expected zero warnings, got ${completed.warnings}", completed.warnings.isEmpty())
+
+        // 255 prims * 1 face each -> 1 legacy PUT (<= 2) and 1 PBR POST (<= 2), taking 200 ms vs 51,000 ms serial.
+        assertEquals(1, importSession.committedLegacyMaterialBatches.size)
+        assertEquals(primCount, importSession.committedLegacyMaterialBatches.single().size)
+        assertEquals(1, importSession.flushCount)
+        assertEquals(listOf(primCount), importSession.flushedPbrBatchSizes)
+        assertEquals(primCount, importSession.queuedMaterialApplies.size)
+        assertEquals(200L, elapsedMs)
+    }
+
+    @Test
+    fun `import splits legacy and PBR material batches at 255-entry boundary and flushes before linking and deferred flags`() = runTest {
+        val normTexId = UUID.fromString("88880000-0000-4000-8000-000000000011")
+        val legacyMatId = UUID.fromString("88880000-0000-4000-8000-000000000012")
+        val pbrMatId = UUID.fromString("88880000-0000-4000-8000-000000000013")
+        val legacyMat = LegacyMaterial(normMap = normTexId, specExp = 110)
+
+        // 60 boxes * 6 legacy faces = 360 legacy entries ([255, 105])
+        // 60 boxes * 5 PBR faces = 300 PBR updates ([255, 45])
+        val primCount = 60
+        val prims = (0 until primCount).map { idx ->
+            OxpPrim(
+                linkNumber = idx + 1,
+                isRoot = idx == 0,
+                name = "ChunkPrim ${idx + 1}",
+                flags = StudioPlanFlags(usePhysics = idx == 0, isTemporary = false, isPhantom = false, castShadows = true),
+                textures = TextureEntry(
+                    default = FaceAppearance(
+                        textureId = permittedTexId,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                        materialId = legacyMatId,
+                    ),
+                    faces = emptyMap(),
+                ),
+                pbrMaterialIds = List(5) { pbrMatId },
+            )
+        }
+        val archive = OxpArchive(
+            name = "Chunk Boundary Build",
+            linkset = prims,
+            legacyMaterials = mapOf(legacyMatId to legacyMat),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, supportsLegacyMaterials = true)
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val outcome = coordinator.importArchive(archive = archive, uploadBundledAssets = false)
+
+        assertTrue("Expected Completed, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(primCount, completed.rezzedPrimsCount)
+        assertTrue(completed.warnings.isEmpty())
+
+        assertEquals(listOf(255, 105), importSession.committedLegacyMaterialBatches.map { it.size })
+        val appliedLegacyPairs = importSession.committedLegacyMaterialBatches
+            .flatten()
+            .map { it.localId to it.face }
+            .toSet()
+        assertEquals(360, appliedLegacyPairs.size)
+        for (localId in completed.localIds) {
+            for (face in 0 until 6) {
+                assertTrue("Missing legacy face ($localId, $face)", (localId to face) in appliedLegacyPairs)
+            }
+        }
+
+        assertEquals(listOf(255, 45), importSession.flushedPbrBatchSizes)
+        assertEquals(300, importSession.queuedMaterialApplies.size)
+
+        // All material flushes must occur before Phase 4 linking and Phase 5 deferred physics flag updates.
+        val linkIdx = importSession.materialOrderingLog.indexOfFirst { it.startsWith("link:") }
+        assertTrue("Expected link event in materialOrderingLog", linkIdx > 0)
+        val lastLegacyIdx = importSession.materialOrderingLog.indexOfLast { it.startsWith("legacyBatch:") }
+        val lastPbrIdx = importSession.materialOrderingLog.indexOfLast { it.startsWith("pbrFlush:") }
+        val firstPhysTrueIdx = importSession.materialOrderingLog.indexOfFirst { it.contains("phys=true") }
+        assertTrue("Legacy batches must flush before linking", lastLegacyIdx in 0 until linkIdx)
+        assertTrue("PBR batches must flush before linking", lastPbrIdx in 0 until linkIdx)
+        assertTrue("Deferred physics flags must apply after linking", firstPhysTrueIdx > linkIdx)
+    }
+
+    @Test
+    fun `import emits per-prim warnings naming every affected prim in failed legacy and PBR chunks`() = runTest {
+        val normTexId = UUID.fromString("88880000-0000-4000-8000-000000000021")
+        val legacyMatId = UUID.fromString("88880000-0000-4000-8000-000000000022")
+        val pbrMatId = UUID.fromString("88880000-0000-4000-8000-000000000023")
+        val legacyMat = LegacyMaterial(normMap = normTexId, specExp = 100)
+
+        val names = listOf("Alpha Prim", "Beta Prim", "Gamma Prim")
+        val archive = OxpArchive(
+            name = "Failed Batch Warnings",
+            linkset = names.mapIndexed { idx, name ->
+                OxpPrim(
+                    linkNumber = idx + 1,
+                    isRoot = idx == 0,
+                    name = name,
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = permittedTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = legacyMatId,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                    pbrMaterialIds = listOf(pbrMatId, pbrMatId),
+                )
+            },
+            legacyMaterials = mapOf(legacyMatId to legacyMat),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, supportsLegacyMaterials = true).apply {
+            commitLegacyMaterialsResult = false
+            flushResult = false
+        }
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val outcome = coordinator.importArchive(archive = archive, uploadBundledAssets = false)
+
+        assertTrue("Expected Completed, got $outcome", outcome is OxpImportOutcome.Completed)
+        val completed = outcome as OxpImportOutcome.Completed
+        assertEquals(3, completed.rezzedPrimsCount)
+        assertEquals(
+            listOf(
+                "Failed to apply legacy materials to prim 'Alpha Prim'.",
+                "Failed to apply legacy materials to prim 'Beta Prim'.",
+                "Failed to apply legacy materials to prim 'Gamma Prim'.",
+                "Failed to apply PBR materials to prim 'Alpha Prim'.",
+                "Failed to apply PBR materials to prim 'Beta Prim'.",
+                "Failed to apply PBR materials to prim 'Gamma Prim'.",
+            ),
+            completed.warnings,
+        )
+    }
+
+    @Test
+    fun `import cancellation halts before subsequent legacy material chunk flush and returns Cancelled`() = runTest {
+        val normTexId = UUID.fromString("88880000-0000-4000-8000-000000000031")
+        val legacyMatId = UUID.fromString("88880000-0000-4000-8000-000000000032")
+        val legacyMat = LegacyMaterial(normMap = normTexId, specExp = 100)
+
+        // 50 boxes * 6 faces = 300 legacy entries (chunk 1 = 255, chunk 2 = 45).
+        val archive = OxpArchive(
+            name = "Cancel Mid-Batch",
+            linkset = (0 until 50).map { idx ->
+                OxpPrim(
+                    linkNumber = idx + 1,
+                    isRoot = idx == 0,
+                    name = "CancelPrim ${idx + 1}",
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = permittedTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = legacyMatId,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                )
+            },
+            legacyMaterials = mapOf(legacyMatId to legacyMat),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, supportsLegacyMaterials = true)
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        var outcome: OxpImportOutcome? = null
+        val job = launch {
+            outcome = coordinator.importArchive(archive = archive, uploadBundledAssets = false)
+        }
+        importSession.onCommitLegacyBatch = {
+            job.cancel()
+            delay(1L)
+            true
+        }
+        job.join()
+
+        assertTrue("Expected Cancelled, got $outcome", outcome is OxpImportOutcome.Cancelled)
+        assertEquals(1, importSession.committedLegacyMaterialBatches.size)
+        assertEquals(255, importSession.committedLegacyMaterialBatches.single().size)
+    }
+
+    @Test
+    fun `import disconnect before material batch flush returns Interrupted`() = runTest {
+        val normTexId = UUID.fromString("88880000-0000-4000-8000-000000000041")
+        val legacyMatId = UUID.fromString("88880000-0000-4000-8000-000000000042")
+        val pbrMatId = UUID.fromString("88880000-0000-4000-8000-000000000043")
+        val legacyMat = LegacyMaterial(normMap = normTexId, specExp = 100)
+
+        val archive = OxpArchive(
+            name = "Disconnect Before PBR Flush",
+            linkset = listOf(
+                OxpPrim(
+                    linkNumber = 1,
+                    isRoot = true,
+                    name = "Root Prim",
+                    textures = TextureEntry(
+                        default = FaceAppearance(
+                            textureId = permittedTexId,
+                            color = floatArrayOf(1f, 1f, 1f, 1f),
+                            repeatU = 1f,
+                            repeatV = 1f,
+                            glow = 0f,
+                            materialId = legacyMatId,
+                        ),
+                        faces = emptyMap(),
+                    ),
+                    pbrMaterialIds = listOf(pbrMatId),
+                ),
+            ),
+            legacyMaterials = mapOf(legacyMatId to legacyMat),
+        )
+
+        val importSession = FakeOxpImportSession(selfId = creatorId, supportsLegacyMaterials = true)
+        importSession.onCommitLegacyBatch = {
+            // Simulate dropping connection right after legacy batch completes and before PBR batch flushes.
+            importSession.state.value = ConnectionState.DISCONNECTED
+            true
+        }
+        val coordinator = OxpImportCoordinator(importSession, rezObjectTimeoutMs = 500L)
+        val outcome = coordinator.importArchive(archive = archive, uploadBundledAssets = false)
+
+        assertTrue("Expected Interrupted, got $outcome", outcome is OxpImportOutcome.Interrupted)
+        assertEquals(1, importSession.committedLegacyMaterialBatches.size)
+        assertEquals(0, importSession.flushCount)
+    }
+
+    @Test
+    fun `OxpImportSession default commitLegacyFaceMaterialsBatch fallback groups by localId and material`() = runTest {
+        val matA = LegacyMaterial(normMap = UUID.randomUUID(), specExp = 80)
+        val matB = LegacyMaterial(normMap = UUID.randomUUID(), specExp = 160)
+        val delegate = FakeOxpImportSession(selfId = creatorId, supportsLegacyMaterials = true)
+        val fallbackSession = object : OxpImportSession by delegate {
+            override suspend fun commitLegacyFaceMaterialsBatch(
+                entries: List<LegacyMaterialPutEntry>,
+            ): Boolean {
+                // Delegate explicitly to OxpImportSession's default interface implementation.
+                return super.commitLegacyFaceMaterialsBatch(entries)
+            }
+        }
+
+        val ok = fallbackSession.commitLegacyFaceMaterialsBatch(
+            listOf(
+                LegacyMaterialPutEntry(localId = 10L, face = 0, material = matA),
+                LegacyMaterialPutEntry(localId = 10L, face = 2, material = matA),
+                LegacyMaterialPutEntry(localId = 10L, face = 1, material = matB),
+                LegacyMaterialPutEntry(localId = 11L, face = 0, material = matA),
+            ),
+        )
+        assertTrue(ok)
+        assertEquals(
+            listOf(
+                LegacyMaterialCommit(localId = 10L, faceIndices = listOf(0, 2), material = matA),
+                LegacyMaterialCommit(localId = 10L, faceIndices = listOf(1), material = matB),
+                LegacyMaterialCommit(localId = 11L, faceIndices = listOf(0), material = matA),
+            ),
+            delegate.committedLegacyMaterials,
         )
     }
 
@@ -3639,7 +3965,7 @@ class OxpExportImportCoordinatorTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `bounded parallel quoting and uploads match sequential quote summary and remapped asset ids`() = runTest {
-        val texIds = (1..4).map { UUID.fromString("30000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val texIds = (1..4).map { UUID.fromString("30000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", it)}") }
         val soundId = UUID.fromString("40000000-0000-4000-8000-000000000001")
         val animId = UUID.fromString("40000000-0000-4000-8000-000000000002")
         val scriptId = UUID.fromString("40000000-0000-4000-8000-000000000003")
@@ -3782,7 +4108,7 @@ class OxpExportImportCoordinatorTest {
 
     @Test
     fun `import halts bounded parallel asset uploads cleanly on disconnect`() = runTest {
-        val texIds = (1..8).map { UUID.fromString("50000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val texIds = (1..8).map { UUID.fromString("50000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", it)}") }
         val assets = texIds.mapIndexed { idx, id ->
             id to OxpBundledAsset(id, OxpArchiveCodec.ASSET_TYPE_TEXTURE, "Tex${idx + 1}", "j2c", byteArrayOf(1, 2))
         }.toMap(LinkedHashMap())
@@ -3859,12 +4185,12 @@ class OxpExportImportCoordinatorTest {
 
             for (i in 0 until primCount) {
                 val localId = rootLocalId + i
-                val fullId = UUID.fromString("b1000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val texId = UUID.fromString("b2000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val matId = UUID.fromString("b3000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val embTexId = UUID.fromString("b4000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val scriptItemId = UUID.fromString("b5000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val scriptId = UUID.fromString("b6000000-0000-4000-8000-${String.format("%012d", i + 1)}")
+                val fullId = UUID.fromString("b1000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val texId = UUID.fromString("b2000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val matId = UUID.fromString("b3000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val embTexId = UUID.fromString("b4000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val scriptItemId = UUID.fromString("b5000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val scriptId = UUID.fromString("b6000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
 
                 val material = GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to embTexId))
                 val matBytes = LlsdBinary.encode(
@@ -3927,7 +4253,7 @@ class OxpExportImportCoordinatorTest {
                 )
                 invItems += listOf(
                     InventoryItem(
-                        id = UUID.fromString("b7000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                        id = UUID.fromString("b7000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                         parentId = folderId,
                         name = "Tex_${i + 1}",
                         assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -3939,7 +4265,7 @@ class OxpExportImportCoordinatorTest {
                         ownerMask = ObjectPermissionsLogic.PERM_ALL,
                     ),
                     InventoryItem(
-                        id = UUID.fromString("b8000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                        id = UUID.fromString("b8000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                         parentId = folderId,
                         name = "Mat_${i + 1}",
                         assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
@@ -3951,7 +4277,7 @@ class OxpExportImportCoordinatorTest {
                         ownerMask = ObjectPermissionsLogic.PERM_ALL,
                     ),
                     InventoryItem(
-                        id = UUID.fromString("b9000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                        id = UUID.fromString("b9000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                         parentId = folderId,
                         name = "EmbTex_${i + 1}",
                         assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -3963,7 +4289,7 @@ class OxpExportImportCoordinatorTest {
                         ownerMask = ObjectPermissionsLogic.PERM_ALL,
                     ),
                     InventoryItem(
-                        id = UUID.fromString("ba000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                        id = UUID.fromString("ba000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                         parentId = folderId,
                         name = "Script_${i + 1}.lsl",
                         assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
@@ -4148,8 +4474,8 @@ class OxpExportImportCoordinatorTest {
             val taskBytes = LinkedHashMap<UUID, ByteArray>()
 
             val materialIds = (0 until pbrMaterialCount).map { m ->
-                val matId = UUID.fromString("c3000000-0000-4000-8000-${String.format("%012d", m + 1)}")
-                val embTexId = UUID.fromString("c4000000-0000-4000-8000-${String.format("%012d", m + 1)}")
+                val matId = UUID.fromString("c3000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", m + 1)}")
+                val embTexId = UUID.fromString("c4000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", m + 1)}")
                 val material = GltfMaterial(textures = mapOf(TextureSlot.BASE_COLOR to embTexId))
                 taskBytes[matId] = LlsdBinary.encode(
                     mapOf(
@@ -4160,7 +4486,7 @@ class OxpExportImportCoordinatorTest {
                 )
                 texBytes[embTexId] = ByteArray(16) { (m + 1).toByte() }
                 invItems += InventoryItem(
-                    id = UUID.fromString("c8000000-0000-4000-8000-${String.format("%012d", m + 1)}"),
+                    id = UUID.fromString("c8000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", m + 1)}"),
                     parentId = folderId,
                     name = "BenchMat_${m + 1}",
                     assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
@@ -4172,7 +4498,7 @@ class OxpExportImportCoordinatorTest {
                     ownerMask = ObjectPermissionsLogic.PERM_ALL,
                 )
                 invItems += InventoryItem(
-                    id = UUID.fromString("c9000000-0000-4000-8000-${String.format("%012d", m + 1)}"),
+                    id = UUID.fromString("c9000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", m + 1)}"),
                     parentId = folderId,
                     name = "BenchEmbTex_${m + 1}",
                     assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -4188,10 +4514,10 @@ class OxpExportImportCoordinatorTest {
 
             for (i in 0 until primCount) {
                 val localId = rootLocalId + i
-                val fullId = UUID.fromString("c2000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val texId = UUID.fromString("c5000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val scriptItemId = UUID.fromString("c6000000-0000-4000-8000-${String.format("%012d", i + 1)}")
-                val scriptId = UUID.fromString("c7000000-0000-4000-8000-${String.format("%012d", i + 1)}")
+                val fullId = UUID.fromString("c2000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val texId = UUID.fromString("c5000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val scriptItemId = UUID.fromString("c6000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
+                val scriptId = UUID.fromString("c7000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}")
 
                 texBytes[texId] = ByteArray(16) { (i + 1).toByte() }
                 taskBytes[scriptId] = "default { state_entry() {} } // $i".toByteArray(Charsets.UTF_8)
@@ -4242,7 +4568,7 @@ class OxpExportImportCoordinatorTest {
                     ),
                 )
                 invItems += InventoryItem(
-                    id = UUID.fromString("ca000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                    id = UUID.fromString("ca000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                     parentId = folderId,
                     name = "BenchTex_${i + 1}",
                     assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -4254,7 +4580,7 @@ class OxpExportImportCoordinatorTest {
                     ownerMask = ObjectPermissionsLogic.PERM_ALL,
                 )
                 invItems += InventoryItem(
-                    id = UUID.fromString("cb000000-0000-4000-8000-${String.format("%012d", i + 1)}"),
+                    id = UUID.fromString("cb000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", i + 1)}"),
                     parentId = folderId,
                     name = "BenchScript_${i + 1}.lsl",
                     assetType = OxpArchiveCodec.ASSET_TYPE_LSL_TEXT,
@@ -4426,7 +4752,7 @@ class OxpExportImportCoordinatorTest {
 
     @Test
     fun `export halts bounded parallel downloads cleanly on disconnect with monotonic progress`() = runTest {
-        val texIds = (1..12).map { UUID.fromString("d1000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val texIds = (1..12).map { UUID.fromString("d1000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", it)}") }
         val rootFullId = UUID.fromString("d2000000-0000-4000-8000-000000000001")
         val folderId = UUID.fromString("d3000000-0000-4000-8000-000000000001")
         val scene = SceneStore()
@@ -4468,7 +4794,7 @@ class OxpExportImportCoordinatorTest {
                     items = mapOf(
                         folderId to texIds.mapIndexed { idx, id ->
                             InventoryItem(
-                                id = UUID.fromString("d4000000-0000-4000-8000-${String.format("%012d", idx + 1)}"),
+                                id = UUID.fromString("d4000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", idx + 1)}"),
                                 parentId = folderId,
                                 name = "Tex${idx + 1}",
                                 assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -4514,7 +4840,7 @@ class OxpExportImportCoordinatorTest {
 
     @Test
     fun `export halts bounded parallel downloads cleanly on cancellation with monotonic progress`() = runTest {
-        val texIds = (1..12).map { UUID.fromString("e1000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val texIds = (1..12).map { UUID.fromString("e1000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", it)}") }
         val rootFullId = UUID.fromString("e2000000-0000-4000-8000-000000000001")
         val folderId = UUID.fromString("e3000000-0000-4000-8000-000000000001")
         val scene = SceneStore()
@@ -4556,7 +4882,7 @@ class OxpExportImportCoordinatorTest {
                     items = mapOf(
                         folderId to texIds.mapIndexed { idx, id ->
                             InventoryItem(
-                                id = UUID.fromString("e4000000-0000-4000-8000-${String.format("%012d", idx + 1)}"),
+                                id = UUID.fromString("e4000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", idx + 1)}"),
                                 parentId = folderId,
                                 name = "CancelTex${idx + 1}",
                                 assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -4609,7 +4935,7 @@ class OxpExportImportCoordinatorTest {
 
     @Test
     fun `export halts bounded parallel downloads cleanly on entry and total byte limits with monotonic progress`() = runTest {
-        val texIds = (1..12).map { UUID.fromString("f1000000-0000-4000-8000-${String.format("%012d", it)}") }
+        val texIds = (1..12).map { UUID.fromString("f1000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", it)}") }
         val rootFullId = UUID.fromString("f2000000-0000-4000-8000-000000000001")
         val folderId = UUID.fromString("f3000000-0000-4000-8000-000000000001")
         val scene = SceneStore()
@@ -4633,7 +4959,7 @@ class OxpExportImportCoordinatorTest {
             items = mapOf(
                 folderId to texIds.mapIndexed { idx, id ->
                     InventoryItem(
-                        id = UUID.fromString("f4000000-0000-4000-8000-${String.format("%012d", idx + 1)}"),
+                        id = UUID.fromString("f4000000-0000-4000-8000-${String.format(Locale.ROOT, "%012d", idx + 1)}"),
                         parentId = folderId,
                         name = "LimitTex${idx + 1}",
                         assetType = OxpArchiveCodec.ASSET_TYPE_TEXTURE,
@@ -4867,7 +5193,13 @@ class OxpExportImportCoordinatorTest {
         val uploadedAssetIdByName: MutableMap<String, UUID> = Collections.synchronizedMap(LinkedHashMap())
         val queuedMaterialApplies = mutableListOf<Triple<UUID, Int, UUID>>()
         val committedLegacyMaterials = mutableListOf<LegacyMaterialCommit>()
+        val committedLegacyMaterialBatches = mutableListOf<List<LegacyMaterialPutEntry>>()
+        val flushedPbrBatchSizes = mutableListOf<Int>()
+        val materialOrderingLog = mutableListOf<String>()
         var commitLegacyMaterialsResult = true
+        var onCommitLegacyBatch: (suspend (List<LegacyMaterialPutEntry>) -> Boolean)? = null
+        var onFlushMaterialUpdates: (suspend (Int) -> Boolean)? = null
+        private var pendingQueuedPbrCount = 0
         val uploadCount: Int get() = uploadCounter.get()
         var autoEmitObjectUpdate: Boolean = true
         var rezTargetOverride: Vec3? = null
@@ -5055,7 +5387,9 @@ class OxpExportImportCoordinatorTest {
 
         override fun updateObjectFlags(localId: Long, usePhysics: Boolean, isTemporary: Boolean, isPhantom: Boolean, castShadows: Boolean) {
             flagUpdates += FlagUpdate(localId, usePhysics, isTemporary, isPhantom, castShadows)
-            eventLog += "flags:$localId:phys=$usePhysics:temp=$isTemporary:phantom=$isPhantom:shadows=$castShadows"
+            val entry = "flags:$localId:phys=$usePhysics:temp=$isTemporary:phantom=$isPhantom:shadows=$castShadows"
+            eventLog += entry
+            materialOrderingLog += entry
         }
         override fun updateObjectClickAction(localId: Long, clickAction: Int) {
             clickActionUpdates += localId to clickAction
@@ -5070,6 +5404,7 @@ class OxpExportImportCoordinatorTest {
         override fun updateObjectPhysics(localId: Long, physics: ObjectPhysicsData) {}
         override fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {
             updatedTextureEntries += localId to textureEntry
+            materialOrderingLog += "texture:$localId"
         }
         override suspend fun commitLegacyFaceMaterials(
             localId: Long,
@@ -5079,13 +5414,32 @@ class OxpExportImportCoordinatorTest {
             committedLegacyMaterials += LegacyMaterialCommit(localId, faceIndices.toList(), material)
             return commitLegacyMaterialsResult
         }
+        override suspend fun commitLegacyFaceMaterialsBatch(
+            entries: List<LegacyMaterialPutEntry>,
+        ): Boolean {
+            committedLegacyMaterialBatches += entries.toList()
+            materialOrderingLog += "legacyBatch:${entries.size}"
+            val grouped = LinkedHashMap<Pair<Long, LegacyMaterial?>, MutableList<Int>>()
+            for (entry in entries) {
+                grouped.getOrPut(entry.localId to entry.material) { ArrayList() } += entry.face
+            }
+            for ((key, faces) in grouped) {
+                committedLegacyMaterials += LegacyMaterialCommit(key.first, faces, key.second)
+            }
+            return onCommitLegacyBatch?.invoke(entries) ?: commitLegacyMaterialsResult
+        }
         override fun queueFaceMaterialApply(objectId: UUID, side: Int, assetId: UUID): Boolean {
             queuedMaterialApplies += Triple(objectId, side, assetId)
+            pendingQueuedPbrCount++
             return true
         }
         override suspend fun flushMaterialUpdates(): Boolean {
             flushCount++
-            return flushResult
+            val batchSize = pendingQueuedPbrCount
+            pendingQueuedPbrCount = 0
+            flushedPbrBatchSizes += batchSize
+            materialOrderingLog += "pbrFlush:$batchSize"
+            return onFlushMaterialUpdates?.invoke(batchSize) ?: flushResult
         }
         override fun copyInventoryToTask(localId: Long, item: InventoryItem) {
             copiedTaskItems += localId to item
@@ -5093,7 +5447,9 @@ class OxpExportImportCoordinatorTest {
         }
         override fun linkObjects(localIds: List<Long>) {
             linkedLocalIds = localIds
-            eventLog += "link:${localIds.joinToString(",")}"
+            val entry = "link:${localIds.joinToString(",")}"
+            eventLog += entry
+            materialOrderingLog += entry
         }
     }
 }

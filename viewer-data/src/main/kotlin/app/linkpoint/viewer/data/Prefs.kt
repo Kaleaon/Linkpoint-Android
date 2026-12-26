@@ -23,8 +23,11 @@ import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.core.tools.Contacts
+import app.linkpoint.core.tools.RlvaCommandCategory
 import app.linkpoint.core.tools.RlvaEngine
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
+import app.linkpoint.core.tools.RlvaTrustPolicy
+import app.linkpoint.core.tools.RlvaTrustPreset
 import app.linkpoint.viewer.KeywordAlertConfig
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.theme.DeviceHardwareTier
@@ -535,6 +538,36 @@ class Prefs(
     fun saveChatAutoReplaceLists(lists: List<AutoReplaceList>) {
         chatAutoReplaceListsXml = AutoReplaceLlsdCodec.exportToXml(lists)
     }
+
+    fun loadChatRecentEmojis(): List<String> {
+        val raw = sp.getString(KEY_CHAT_RECENT_EMOJIS, null).orEmpty()
+        if (raw.isBlank()) return emptyList()
+        val seen = LinkedHashSet<String>(MAX_RECENT_EMOJIS)
+        for (token in raw.split(',')) {
+            val normalized = token.trim().removePrefix(":").removeSuffix(":")
+            if (normalized.isNotEmpty() && seen.size < MAX_RECENT_EMOJIS) {
+                val _ = seen.add(normalized)
+            }
+        }
+        return seen.toList()
+    }
+
+    fun saveChatRecentEmojis(shortcodes: List<String>) {
+        val normalized = LinkedHashSet<String>(MAX_RECENT_EMOJIS)
+        for (raw in shortcodes) {
+            val token = raw.trim().removePrefix(":").removeSuffix(":")
+            if (token.isNotEmpty() && normalized.size < MAX_RECENT_EMOJIS) {
+                val _ = normalized.add(token)
+            }
+        }
+        sp.edit {
+            if (normalized.isEmpty()) {
+                remove(KEY_CHAT_RECENT_EMOJIS)
+            } else {
+                putString(KEY_CHAT_RECENT_EMOJIS, normalized.joinToString(","))
+            }
+        }
+    }
     var customMusicUrl: String
         get() = sp.getString("custom_music_url", "") ?: ""
         set(v) = sp.edit { putString("custom_music_url", v.trim()) }
@@ -869,6 +902,8 @@ class Prefs(
         const val KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES = "chat_auto_split_long_messages"
         const val KEY_CHAT_AUTO_REPLACE_ENABLED = "chat_auto_replace_enabled"
         const val KEY_CHAT_AUTO_REPLACE_LISTS_XML = "chat_auto_replace_lists_xml"
+        const val KEY_CHAT_RECENT_EMOJIS = "chat_recent_emojis"
+        const val MAX_RECENT_EMOJIS = 24
         const val KEY_GRAPHICS_AUTO_TIER_APPLIED = "graphics_auto_tier_applied_v1"
         const val KEY_ACCOUNT_MATURITY_RATING = "account_maturity_rating"
         const val KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX = "account_maturity_rating_v2_"
@@ -883,6 +918,7 @@ class Prefs(
         const val KEY_CONTACTS_V2_PREFIX = "contacts_v2_"
         internal const val KEY_RLVA_TRUSTED_OWNERS_LEGACY = "rlva_trusted_owners"
         const val KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX = "rlva_trusted_owners_v2_"
+        const val KEY_RLVA_TRUST_POLICY_V1_PREFIX = "rlva_trust_policy_v1_"
         internal const val KEY_LOVENSE_TRUSTED_OWNERS_LEGACY = "lovense_trusted_owners"
         const val KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX = "lovense_trusted_owners_v2_"
         internal const val KEY_CHAT_TRANSLATION_TARGET_LANG = "chat_translation_target_lang"
@@ -1266,6 +1302,7 @@ class Prefs(
                     storedKey == "avatar_overrides_v2_$scope" ||
                     storedKey == "${KEY_CONTACTS_V2_PREFIX}$scope" ||
                     storedKey == "${KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
+                    storedKey == "${KEY_RLVA_TRUST_POLICY_V1_PREFIX}$scope" ||
                     storedKey == "${KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
                     storedKey == "${KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
                     storedKey == "${KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope" ||
@@ -1450,6 +1487,63 @@ class Prefs(
         .map { it.toString() }
         .sorted()
         .joinToString(",")
+
+    /**
+     * Load the grid-scoped [RlvaTrustPolicy], migrating cleanly from [rlvaOwnerVerificationMode]
+     * when no policy key has been saved yet for [gridScope].
+     */
+    fun loadRlvaTrustPolicy(gridScope: String = activeGridCacheKey): RlvaTrustPolicy {
+        val scope = resolveGridScope(gridScope)
+        val canonicalKey = "${KEY_RLVA_TRUST_POLICY_V1_PREFIX}$scope"
+        if (!sp.contains(canonicalKey)) {
+            return RlvaTrustPolicy.fromLegacyOwnerMode(rlvaOwnerVerificationMode)
+        }
+        return decodeRlvaTrustPolicy(sp.getString(canonicalKey, null))
+    }
+
+    /** Persist [policy] scoped to [gridScope]. */
+    fun saveRlvaTrustPolicy(
+        policy: RlvaTrustPolicy,
+        gridScope: String = activeGridCacheKey,
+    ) {
+        val scope = resolveGridScope(gridScope)
+        val canonicalKey = "${KEY_RLVA_TRUST_POLICY_V1_PREFIX}$scope"
+        sp.edit {
+            putString(canonicalKey, encodeRlvaTrustPolicy(policy))
+        }
+    }
+
+    private fun decodeRlvaTrustPolicy(raw: String?): RlvaTrustPolicy {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) {
+            return RlvaTrustPolicy.fromLegacyOwnerMode(rlvaOwnerVerificationMode)
+        }
+        val parts = text.split('|', limit = 3)
+        val preset = RlvaTrustPreset.fromKey(parts.getOrNull(0))
+        if (parts.size < 3) {
+            return RlvaTrustPolicy.forPreset(preset)
+        }
+        val allowNonOwner = parts[1].trim() == "1" || parts[1].trim().equals("true", ignoreCase = true)
+        val categoriesPart = parts[2].trim()
+        val categories = if (categoriesPart.isEmpty()) {
+            emptySet()
+        } else {
+            categoriesPart.split(',')
+                .mapNotNull { RlvaCommandCategory.fromKey(it) }
+                .toSet()
+        }
+        return RlvaTrustPolicy(
+            preset = preset,
+            allowedCategories = categories,
+            allowNonOwnerSafeCategories = allowNonOwner,
+        )
+    }
+
+    private fun encodeRlvaTrustPolicy(policy: RlvaTrustPolicy): String {
+        val allowFlag = if (policy.allowNonOwnerSafeCategories) "1" else "0"
+        val categories = policy.allowedCategories.map { it.name }.sorted().joinToString(",")
+        return "${policy.preset.name}|$allowFlag|$categories"
+    }
 
     // ---- Lovense Standard API local bridge (delegated to PrefsLovense.kt) ----
     var lovenseEnabled: Boolean

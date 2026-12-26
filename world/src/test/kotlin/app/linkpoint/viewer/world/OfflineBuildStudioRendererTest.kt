@@ -18,6 +18,8 @@ import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.LegacyAlphaMode
+import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
 import app.linkpoint.core.scene.LlMesh
@@ -40,9 +42,12 @@ import app.linkpoint.viewer.world.shared.GizmoAxis
 import app.linkpoint.viewer.world.shared.GizmoBuildTransformUpdate
 import app.linkpoint.viewer.world.shared.GizmoCoordFrame
 import app.linkpoint.viewer.world.shared.GizmoMode
+import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.shared.TextureColorSpace
 import app.linkpoint.viewer.world.shared.ViewportGizmoCallbacks
 import app.linkpoint.viewer.world.shared.ViewportGizmoConfig
+import app.linkpoint.viewer.world.shared.ViewportGizmoController
 import app.linkpoint.viewer.world.shared.ViewportGizmoKind
 import com.google.android.filament.Texture
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -843,6 +848,99 @@ class OfflineBuildStudioRendererTest {
         session.onGizmoGrabCancel()
 
         val restored = session.scene.get(300L)!!
+        assertEquals(originalPos.x, restored.position.x, 1e-4f)
+        assertEquals(originalPos.y, restored.position.y, 1e-4f)
+        assertEquals(originalPos.z, restored.position.z, 1e-4f)
+    }
+
+    @Test
+    fun offlineSessionGizmoThrottlesLiveCallbacksAtDefaultIntervalAndNotifiesOnCancel() {
+        var nowMs = 1_000L
+        val appliedUpdates = ArrayList<Pair<List<GizmoBuildTransformUpdate>, Boolean>>()
+        var cancelCallbacks = 0
+        val session = OfflineBuildStudioSession(
+            clockMs = { nowMs },
+        )
+        session.setGizmoCallbacks(
+            ViewportGizmoCallbacks(
+                onBuildTransformApply = { updates, isFinal, _ ->
+                    val _ = appliedUpdates.add(updates to isFinal)
+                },
+                onBuildTransformCancel = {
+                    cancelCallbacks++
+                },
+            ),
+        )
+        val originalPos = Vec3(0f, 0f, 0.5f)
+        session.scene.putObject(
+            SimObject(
+                localId = 201L,
+                fullId = UUID.randomUUID(),
+                pcode = PCode.PRIM,
+                position = originalPos,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(1f, 1f, 1f),
+                params = PrimParams(),
+            ),
+        )
+        val camera = BuildStudioCameraState(
+            yawDeg = 35f,
+            pitchDeg = 25f,
+            distanceMeters = 5f,
+            target = originalPos,
+        )
+        session.updateGizmoFrame(
+            cameraState = camera,
+            fovDegrees = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
+            nearPlane = OfflineBuildStudioRenderer.NEAR_PLANE_METERS,
+            farPlane = OfflineBuildStudioRenderer.FAR_PLANE_METERS,
+            viewportWidth = 1000,
+            viewportHeight = 800,
+            nowNanos = 1_000_000L,
+        )
+        session.configureGizmo(
+            ViewportGizmoConfig(
+                kind = ViewportGizmoKind.BUILD_STUDIO,
+                mode = GizmoMode.TRANSLATE,
+                coordFrame = GizmoCoordFrame.WORLD,
+                snapEnabled = false,
+                selectedLocalIds = listOf(201L),
+                density = 2f,
+            ),
+        )
+        val state = session.gizmoState.value
+        val zHandle = state.handles.first { it.axis == GizmoAxis.Z }
+        val dragDx = zHandle.tipX - state.pivotScreenX
+        val dragDy = zHandle.tipY - state.pivotScreenY
+
+        assertTrue(session.onGizmoGrabDown(zHandle.tipX, zHandle.tipY))
+
+        // First move emits immediately.
+        session.onGizmoGrabMove(zHandle.tipX + dragDx * 0.5f, zHandle.tipY + dragDy * 0.5f)
+        assertEquals(1, appliedUpdates.size)
+        assertFalse(appliedUpdates.last().second)
+        val zAfterMove1 = session.scene.get(201L)!!.position.z
+
+        // Second move within DEFAULT_NETWORK_THROTTLE_MS (50 ms) updates scene immediately but throttles callback.
+        nowMs += ViewportGizmoController.DEFAULT_NETWORK_THROTTLE_MS - 10L
+        session.onGizmoGrabMove(zHandle.tipX + dragDx, zHandle.tipY + dragDy)
+        assertEquals(1, appliedUpdates.size)
+        val zAfterMove2 = session.scene.get(201L)!!.position.z
+        assertTrue(
+            "Optimistic scene update must still apply immediately during throttled move ($zAfterMove2 > $zAfterMove1)",
+            zAfterMove2 > zAfterMove1,
+        )
+
+        // Third move at >= DEFAULT_NETWORK_THROTTLE_MS emits the throttled live callback.
+        nowMs += 10L
+        session.onGizmoGrabMove(zHandle.tipX + dragDx * 1.5f, zHandle.tipY + dragDy * 1.5f)
+        assertEquals(2, appliedUpdates.size)
+        assertFalse(appliedUpdates.last().second)
+
+        // Cancelling restores baseline scene transform and fires onBuildTransformCancel.
+        session.onGizmoGrabCancel()
+        assertEquals(1, cancelCallbacks)
+        val restored = session.scene.get(201L)!!
         assertEquals(originalPos.x, restored.position.x, 1e-4f)
         assertEquals(originalPos.y, restored.position.y, 1e-4f)
         assertEquals(originalPos.z, restored.position.z, 1e-4f)
@@ -3461,5 +3559,445 @@ class OfflineBuildStudioRendererTest {
         assertEquals(1, dirtyCalls)
         assertEquals(1, frameRequestCalls)
         assertTrue(coordinator.texturesEvictedByTrim)
+    }
+
+    @Test
+    fun buildStudioAdpfAndVrrHintsTrackTierPowerThermalWorkAndTeardown() {
+        val vsyncController = AdaptiveVSyncController()
+        val applier = SharedSurfaceFrameRateApplier()
+        val appliedRates = mutableListOf<Float>()
+        val targetDurations = mutableListOf<Long>()
+        val powerEfficiencyStates = mutableListOf<Boolean>()
+        val reportedWorkDurations = mutableListOf<Long>()
+        var sessionClosed = false
+
+        val fakeSession = object : PerformanceHintSessionAdapter {
+            override fun reportActualWorkDuration(actualDurationNanos: Long) {
+                val _ = reportedWorkDurations.add(actualDurationNanos)
+            }
+
+            override fun reportActualWorkDuration(
+                totalDurationNanos: Long,
+                cpuDurationNanos: Long,
+                gpuDurationNanos: Long,
+                workPeriodStartTimestampNanos: Long,
+            ) {
+                val _ = reportedWorkDurations.add(totalDurationNanos)
+            }
+
+            override fun updateTargetWorkDuration(targetDurationNanos: Long) {
+                val _ = targetDurations.add(targetDurationNanos)
+            }
+
+            override fun setPreferPowerEfficiency(enabled: Boolean) {
+                val _ = powerEfficiencyStates.add(enabled)
+            }
+
+            override fun close() {
+                sessionClosed = true
+            }
+        }
+        val hintController = RenderPerformanceHintController(
+            sdkInt = 35,
+            sessionFactory = { _, initialTarget ->
+                val _ = targetDurations.add(initialTarget)
+                fakeSession
+            },
+            tidProvider = { 42 },
+        )
+
+        var currentDecision = vsyncController.resolve(
+            mode = VSyncMode.ADAPTIVE,
+            displayRefreshHz = AdaptiveVSyncController.DEFAULT_REFRESH_HZ,
+            power = DevicePowerState(),
+            deviceTier = DeviceTier.STANDARD,
+        )
+
+        fun sync(
+            telemetry: DisplayPowerTelemetry,
+            deviceTier: DeviceTier,
+            forceSync: Boolean = false,
+        ): Pair<BuildStudioRenderProfile, VSyncDecision> {
+            val powerState = telemetry.powerState
+            val profile = resolveBuildStudioRenderProfile(
+                deviceTier = deviceTier,
+                postProcessingSupported = true,
+                batterySaverEnabled = powerState.effectiveBatterySaver,
+                thermalTier = powerState.thermalTier,
+                gameMode = powerState.gameMode,
+            )
+            val effectiveCap = PlanetRendererConfig.resolveEffectiveFrameRateCap(
+                userFrameRateCap = FrameRateCap.AUTO,
+                capTo30Fps = profile.capTo30Fps,
+            )
+            val decision = vsyncController.resolve(
+                mode = VSyncMode.ADAPTIVE,
+                displayRefreshHz = telemetry.refreshRateHz,
+                power = powerState,
+                userFrameRateCap = effectiveCap,
+                deviceTier = deviceTier,
+            )
+            if (decision != currentDecision || forceSync) {
+                currentDecision = decision
+                applier.applyInternal(
+                    surfaceValid = true,
+                    sdkInt = 35,
+                    decision = decision,
+                    onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+                    onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+                )
+                hintController.updateTargetFps(decision.targetFps)
+            }
+            val preferPowerEfficiency = SharedFramePacingCoordinator.resolvePreferPowerEfficiency(
+                effectiveBatterySaver = powerState.effectiveBatterySaver,
+                powerState = powerState,
+            )
+            hintController.setPreferPowerEfficiency(preferPowerEfficiency)
+            return profile to decision
+        }
+
+        val nominal120 = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(isCharging = true, batteryPercent = 90),
+        )
+        val (initialProfile, initialDecision) = sync(nominal120, DeviceTier.STANDARD, forceSync = true)
+        assertFalse(initialProfile.capTo30Fps)
+        assertTrue(initialDecision.targetFps > 30f)
+        assertEquals(initialDecision.surfaceFrameRateHint, appliedRates.last(), 0.01f)
+        assertTrue(powerEfficiencyStates.none { it })
+        assertTrue(targetDurations.isNotEmpty())
+
+        // 1. CONSTRAINED device tier enforces 30 FPS cap through BuildStudioRenderProfile -> VRR & ADPF target update.
+        val (constrainedProfile, constrainedDecision) = sync(nominal120, DeviceTier.CONSTRAINED, forceSync = true)
+        assertTrue(constrainedProfile.capTo30Fps)
+        assertEquals(30f, constrainedDecision.targetFps, 0.01f)
+        assertEquals(30f, appliedRates.last(), 0.01f)
+        assertEquals(
+            RenderPerformanceHintController.targetWorkDurationNanosForFps(30f),
+            targetDurations.last(),
+        )
+
+        // 2. OS Power Save Mode + thermal throttling activates ADPF preferPowerEfficiency and keeps 30 FPS cap.
+        val ecoTelemetry = DisplayPowerTelemetry(
+            refreshRateHz = 120f,
+            powerState = DevicePowerState(
+                osPowerSaveMode = true,
+                thermalHeadroom = 0.95f,
+                thermalThrottling = true,
+            ),
+        )
+        val (ecoProfile, ecoDecision) = sync(ecoTelemetry, DeviceTier.STANDARD, forceSync = true)
+        assertTrue(ecoProfile.capTo30Fps)
+        assertEquals(30f, ecoDecision.targetFps, 0.01f)
+        assertTrue(powerEfficiencyStates.last())
+
+        // 3. Per-frame work duration reporting forwards measured workNanos to ADPF.
+        hintController.reportActualWorkDuration(
+            totalDurationNanos = 6_500_000L,
+            cpuDurationNanos = 6_500_000L,
+            gpuDurationNanos = 0L,
+            workPeriodStartTimestampNanos = 123_456_789L,
+            targetFps = currentDecision.targetFps,
+        )
+        assertEquals(listOf(6_500_000L), reportedWorkDurations)
+
+        // 4. Resetting surface applier allows re-applying hint after surface recreation, and close() tears down ADPF.
+        val countBeforeReset = appliedRates.size
+        applier.reset()
+        applier.applyInternal(
+            surfaceValid = true,
+            sdkInt = 35,
+            decision = ecoDecision,
+            onApi30 = { rate, _ -> val _ = appliedRates.add(rate) },
+            onApi31 = { rate, _ -> val _ = appliedRates.add(rate) },
+        )
+        assertEquals(countBeforeReset + 1, appliedRates.size)
+
+        hintController.close()
+        assertTrue(sessionClosed)
+    }
+
+    @Test
+    fun collectActiveBuildStudioTextureColorSpacesCollectsLinearLegacyMapsAndEnforcesGltfPbrPrecedence() {
+        val diffuseTex = UUID.randomUUID()
+        val activeNormTex = UUID.randomUUID()
+        val activeSpecTex = UUID.randomUUID()
+        val shadowedByBaseNormTex = UUID.randomUUID()
+        val shadowedByBaseSpecTex = UUID.randomUUID()
+        val shadowedByOverrideNormTex = UUID.randomUUID()
+        val shadowedByOverrideSpecTex = UUID.randomUUID()
+        val pbrBaseMatId = UUID.randomUUID()
+        val pbrBaseNormalTex = UUID.randomUUID()
+        val pbrOverrideMrTex = UUID.randomUUID()
+
+        val scene = SceneStore()
+        val prim = SimObject(
+            localId = 77L,
+            fullId = UUID.randomUUID(),
+            pcode = PCode.PRIM,
+            position = Vec3.ZERO,
+            rotation = Quat.IDENTITY,
+            scale = Vec3(1f, 1f, 1f),
+            params = PrimParams(),
+            textures = TextureEntry(
+                default = FaceAppearance(
+                    textureId = diffuseTex,
+                    color = floatArrayOf(1f, 1f, 1f, 1f),
+                    repeatU = 1f,
+                    repeatV = 1f,
+                    glow = 0f,
+                ),
+                faces = emptyMap(),
+            ),
+            // Face 0: no PBR, Face 1: glTF PBR base material, Face 2: no base material (override below)
+            materialIds = listOf(FaceAppearance.NULL_ID, pbrBaseMatId, FaceAppearance.NULL_ID),
+        )
+        scene.putObject(prim)
+        scene.setLocalFaceOverride(
+            localId = 77L,
+            faceIndex = 2,
+            override = MaterialOverride(
+                textures = listOf(null, null, pbrOverrideMrTex),
+            ),
+        )
+        // Face 0: active legacy material (shares diffuseTex as specMap? Use distinct + also test dual use on face 3)
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 0,
+            material = LegacyMaterial(
+                normMap = activeNormTex,
+                specMap = activeSpecTex,
+                specExp = 128,
+            ),
+        )
+        // Face 1: shadowed by glTF PBR base material
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 1,
+            material = LegacyMaterial(
+                normMap = shadowedByBaseNormTex,
+                specMap = shadowedByBaseSpecTex,
+            ),
+        )
+        // Face 2: shadowed by glTF PBR override
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 2,
+            material = LegacyMaterial(
+                normMap = shadowedByOverrideNormTex,
+                specMap = shadowedByOverrideSpecTex,
+            ),
+        )
+        // Face 3: legacy normMap reuses diffuseTex UUID -> must request both SRGB and LINEAR
+        scene.setLocalLegacyMaterial(
+            localId = 77L,
+            faceIndex = 3,
+            material = LegacyMaterial(
+                normMap = diffuseTex,
+                specMap = null,
+            ),
+        )
+
+        val baseMaterials = mapOf(
+            pbrBaseMatId to GltfMaterial(
+                textures = mapOf(TextureSlot.NORMAL to pbrBaseNormalTex),
+            ),
+        )
+
+        val colorSpaces = collectActiveBuildStudioTextureColorSpaces(
+            objects = scene.snapshot(),
+            overridesForObject = scene::overridesFor,
+            baseMaterialLookup = baseMaterials::get,
+            legacyMaterialsForObject = scene::localLegacyMaterialsFor,
+        )
+
+        assertEquals(setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR), colorSpaces[diffuseTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[activeNormTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[activeSpecTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[pbrBaseNormalTex])
+        assertEquals(setOf(TextureColorSpace.LINEAR), colorSpaces[pbrOverrideMrTex])
+        assertNull(colorSpaces[shadowedByBaseNormTex])
+        assertNull(colorSpaces[shadowedByBaseSpecTex])
+        assertNull(colorSpaces[shadowedByOverrideNormTex])
+        assertNull(colorSpaces[shadowedByOverrideSpecTex])
+
+        val activeIds = collectActiveBuildStudioTextureIds(
+            objects = scene.snapshot(),
+            overridesForObject = scene::overridesFor,
+            baseMaterialLookup = baseMaterials::get,
+            legacyMaterialsForObject = scene::localLegacyMaterialsFor,
+        )
+        assertEquals(
+            setOf(diffuseTex, pbrBaseNormalTex, pbrOverrideMrTex, activeNormTex, activeSpecTex),
+            activeIds,
+        )
+    }
+
+    @Test
+    fun resolveBuildStudioFaceDecisionRoutesLegacyAlphaModesAndPreservesPbrPrecedence() {
+        val opaqueFace = FaceAppearance(
+            textureId = UUID.randomUUID(),
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+
+        val legacyNone = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = LegacyAlphaMode.NONE,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, legacyNone.shader)
+
+        val legacyBlend = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = LegacyAlphaMode.BLEND,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.BLEND_LIT, legacyBlend.shader)
+
+        val legacyMaskMat = LegacyMaterial(
+            diffuseAlphaMode = LegacyAlphaMode.MASK,
+            alphaMaskCutoff = 128,
+        )
+        val legacyMask = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = legacyMaskMat.diffuseAlphaMode,
+            legacyAlphaCutoff = legacyMaskMat.normalizedAlphaCutoff,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.MASKED_LIT, legacyMask.shader)
+        assertEquals(128f / 255f, legacyMask.resolvedAlpha.alphaCutoff, 1e-4f)
+
+        val legacyEmissive = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            legacyAlphaMode = LegacyAlphaMode.EMISSIVE,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, legacyEmissive.shader)
+
+        // Explicit glTF PBR alpha mode takes strict precedence over legacy alpha mode.
+        val pbrOverridesLegacy = resolveBuildStudioFaceDecision(
+            faceApp = opaqueFace,
+            textureHasAlpha = true,
+            textureFullyTransparent = false,
+            pbrAlphaMode = AlphaMode.OPAQUE,
+            legacyAlphaMode = LegacyAlphaMode.MASK,
+            legacyAlphaCutoff = 0.6f,
+        )
+        assertEquals(WorldRenderOptimization.FilamentFaceShader.OPAQUE_LIT, pbrOverridesLegacy.shader)
+    }
+
+    @Test
+    fun resolveBuildStudioFaceMaterialResolvesLegacyDielectricPbrOverridesAndFallback() {
+        val diffuseTex = UUID.randomUUID()
+        val legacyNormTex = UUID.randomUUID()
+        val legacySpecTex = UUID.randomUUID()
+        val normTransform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 3f, rotation = 0.5f)
+        val specTransform = TextureTransform(offsetU = 0.3f, offsetV = 0.4f, scaleU = 4f, scaleV = 5f, rotation = 0.25f)
+        val faceApp = FaceAppearance(
+            textureId = diffuseTex,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1f,
+            repeatV = 1f,
+            glow = 0f,
+        )
+        val legacyMat = LegacyMaterial(
+            normMap = legacyNormTex,
+            normTransform = normTransform,
+            specMap = legacySpecTex,
+            specTransform = specTransform,
+            specColorR = 0.8f,
+            specColorG = 0.6f,
+            specColorB = 0.4f,
+            specExp = 192,
+            envIntensity = 120,
+            diffuseAlphaMode = LegacyAlphaMode.EMISSIVE,
+            alphaMaskCutoff = 100,
+        )
+
+        // 1. Legacy material without glTF PBR converts to dielectric PBR and forwards maps, transforms, and flags.
+        val legacyResolved = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = null,
+            legacyMaterial = legacyMat,
+        )
+        assertEquals(diffuseTex, legacyResolved.baseTextureId)
+        assertEquals(legacyNormTex, legacyResolved.normalTextureId)
+        assertEquals(legacySpecTex, legacyResolved.mrOrSpecTextureId)
+        assertNull(legacyResolved.emissiveTextureId)
+        assertNull(legacyResolved.occlusionTextureId)
+        assertEquals(0f, legacyResolved.effectivePbr.metallic, 1e-6f)
+        assertNotNull(legacyResolved.effectivePbr.legacySpecular)
+        assertEquals(192, legacyResolved.effectivePbr.legacySpecular!!.specExp)
+        assertEquals(120, legacyResolved.effectivePbr.legacySpecular!!.envIntensity)
+        assertEquals(normTransform, legacyResolved.normalKhr)
+        assertEquals(specTransform, legacyResolved.mrKhr)
+        assertTrue(legacyResolved.emissiveMask)
+        assertTrue(legacyResolved.legacyNormalUv)
+        assertEquals(LegacyAlphaMode.EMISSIVE, legacyResolved.legacyAlphaMode)
+        assertEquals(legacyMat.normalizedAlphaCutoff, legacyResolved.legacyAlphaCutoff, 1e-6f)
+
+        // 2. Active glTF PBR overrides legacy material completely.
+        val pbrBaseTex = UUID.randomUUID()
+        val pbrNormTex = UUID.randomUUID()
+        val pbrMrTex = UUID.randomUUID()
+        val pbrNormTransform = TextureTransform(scaleU = 7f, scaleV = 7f)
+        val pbrMrTransform = TextureTransform(scaleU = 8f, scaleV = 8f)
+        val pbr = ResolvedPbr(
+            baseColor = floatArrayOf(1f, 1f, 1f, 1f),
+            metallic = 0.9f,
+            roughness = 0.25f,
+            emissive = floatArrayOf(0f, 0f, 0f),
+            alphaMode = AlphaMode.MASK,
+            alphaCutoff = 0.4f,
+            doubleSided = false,
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to pbrBaseTex,
+                TextureSlot.NORMAL to pbrNormTex,
+                TextureSlot.METALLIC_ROUGHNESS to pbrMrTex,
+            ),
+            transforms = mapOf(
+                TextureSlot.NORMAL to pbrNormTransform,
+                TextureSlot.METALLIC_ROUGHNESS to pbrMrTransform,
+            ),
+        )
+        val pbrResolved = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = pbr,
+            legacyMaterial = legacyMat,
+        )
+        assertSame(pbr, pbrResolved.effectivePbr)
+        assertEquals(pbrBaseTex, pbrResolved.baseTextureId)
+        assertEquals(pbrNormTex, pbrResolved.normalTextureId)
+        assertEquals(pbrMrTex, pbrResolved.mrOrSpecTextureId)
+        assertEquals(pbrNormTransform, pbrResolved.normalKhr)
+        assertEquals(pbrMrTransform, pbrResolved.mrKhr)
+        assertFalse(pbrResolved.emissiveMask)
+        assertFalse(pbrResolved.legacyNormalUv)
+        assertNull(pbrResolved.legacyAlphaMode)
+        assertEquals(0f, pbrResolved.legacyAlphaCutoff, 1e-6f)
+
+        // 3. Clearing legacy material returns matte dielectric fallback with no legacy flags or maps.
+        val fallbackResolved = resolveBuildStudioFaceMaterial(
+            faceApp = faceApp,
+            pbr = null,
+            legacyMaterial = null,
+        )
+        assertSame(LitMaterial.LEGACY_PRIM_PBR, fallbackResolved.effectivePbr)
+        assertEquals(diffuseTex, fallbackResolved.baseTextureId)
+        assertNull(fallbackResolved.normalTextureId)
+        assertNull(fallbackResolved.mrOrSpecTextureId)
+        assertNull(fallbackResolved.normalKhr)
+        assertNull(fallbackResolved.mrKhr)
+        assertFalse(fallbackResolved.emissiveMask)
+        assertFalse(fallbackResolved.legacyNormalUv)
+        assertNull(fallbackResolved.legacyAlphaMode)
+        assertEquals(0f, fallbackResolved.legacyAlphaCutoff, 1e-6f)
     }
 }

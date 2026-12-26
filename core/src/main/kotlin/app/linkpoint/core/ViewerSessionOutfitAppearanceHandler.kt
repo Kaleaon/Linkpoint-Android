@@ -212,73 +212,7 @@ internal class ViewerSessionOutfitAppearanceHandler(
         }
     }
 
-    private fun buildAppearanceTextureEntry(): TextureEntry {
-        with(session) {
-            var te = scene.avatarAppearance(selfId)?.textures ?: TextureEntry(
-                FaceAppearance(AvatarTextureSlots.IMG_DEFAULT_AVATAR, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
-                emptyMap(),
-            )
-            for ((bakeIdx, cachedTexId) in lastBakedTextures) {
-                val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: continue
-                if (cachedTexId == Messages.NULL_UUID ||
-                    AvatarTextureSlots.isUnsetTexture(cachedTexId) ||
-                    LocalTextureRegistry.isLocalTextureId(cachedTexId)
-                ) {
-                    continue
-                }
-                val currentTexId = if (slot in te.explicitFaces) te.face(slot).textureId else null
-                if (currentTexId != cachedTexId) {
-                    te = te.withFace(slot, FaceAppearance(cachedTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f))
-                }
-            }
-            return LocalTextureRegistry.sanitizeAvatarTextureEntry(te)
-        }
-    }
-
-    fun sendAgentSetAppearance(visualParams: ByteArray? = null) {
-        with(session) {
-            val c = circuit ?: return
-            val appearance = scene.avatarAppearance(selfId)
-            val existingParams = appearance?.persistedVisualParams
-            val params = when {
-                visualParams != null && visualParams.isNotEmpty() -> visualParams
-                existingParams != null && existingParams.isNotEmpty() -> existingParams
-                else -> VisualParams.defaultParams()
-            }
-            val size = selfAvatarBoundingSize(params)
-            val existingTe = appearance?.textures
-            val hasSyntheticExistingTe = existingTe != null && LocalTextureRegistry.containsSyntheticUuid(existingTe)
-            val hasNewCachedBake = lastBakedTextures.any { (bakeIdx, cachedTexId) ->
-                val slot = AvatarTextureSlots.bakedIndexToSlot(bakeIdx) ?: return@any false
-                cachedTexId != Messages.NULL_UUID &&
-                    !AvatarTextureSlots.isUnsetTexture(cachedTexId) &&
-                    !LocalTextureRegistry.isLocalTextureId(cachedTexId) &&
-                    (existingTe == null || slot !in existingTe.explicitFaces || existingTe.face(slot).textureId != cachedTexId)
-            }
-            val teBytes = if (!hasSyntheticExistingTe && !hasNewCachedBake && appearance?.textureEntryBytes?.isNotEmpty() == true) {
-                appearance.textureEntryBytes
-            } else {
-                buildAppearanceTextureEntry().serialize()
-            }
-            val wearableData = lastBakeCacheHashes.entries
-                .sortedBy { it.key }
-                .filterNot { (_, cacheId) -> LocalTextureRegistry.isLocalTextureId(cacheId) }
-                .map { (bakedIndex, cacheId) -> bakedIndex to cacheId }
-            val serial = appearanceSerial.getAndIncrement()
-            c.send(
-                Messages.agentSetAppearance(
-                    agentId = agentId,
-                    sessionId = sessionId,
-                    serialNum = serial,
-                    size = size,
-                    visualParams = params,
-                    textureEntry = teBytes,
-                    wearableData = wearableData,
-                    hoverZ = activeAvatarHoverZ(appearance),
-                ),
-            )
-        }
-    }
+    fun sendAgentSetAppearance(visualParams: ByteArray? = null) = session.sendLegacyAgentSetAppearance(visualParams)
 
     /** Clear any completed or failed appearance sync status back to [AppearanceSyncState.Idle]. */
     fun clearAppearanceSyncStatus() {
@@ -396,6 +330,7 @@ internal class ViewerSessionOutfitAppearanceHandler(
             _capabilities.value = profile.capabilities
             refreshAccountMaturityCapability(profile.capabilities)
             refreshExperienceCapabilities(profile.capabilities)
+            pathfindingHandler.syncCapabilityAvailability(profile.capabilities)
             configureRegionAppearanceSsa(profile.capabilities, inlineFeatures)
         }
     }
@@ -1829,6 +1764,15 @@ internal class ViewerSessionOutfitAppearanceHandler(
             return attachmentStateReconciler.resolvePointId(targetId, scene, selfId)
                 ?: if (targetId != itemId) attachmentStateReconciler.resolvePointId(itemId, scene, selfId) else null
         }
+    }
+
+    fun classifyAttachmentSlot(
+        itemId: UUID,
+        targetId: UUID = itemId,
+    ): AttachmentSlotKind {
+        val resolvedPointId = resolveAttachmentPointId(targetId)
+            ?: if (itemId != targetId) resolveAttachmentPointId(itemId) else null
+        return WornAttachmentTracker.classifyPointId(resolvedPointId)
     }
 
     fun parseCategoryVersionUuids(raw: Map<String, Int>): Map<UUID, Int> {
@@ -4929,4 +4873,13 @@ internal class ViewerSessionOutfitAppearanceHandler(
             "Skipped $skippedCount Library item${if (skippedCount == 1) "" else "s"} that cannot be linked in an outfit."
         }
     }
+}
+
+internal fun ViewerSession.classifyAttachmentSlot(
+    itemId: UUID,
+    targetId: UUID = itemId,
+): AttachmentSlotKind {
+    val resolvedPointId = resolveAttachmentPointId(targetId)
+        ?: if (itemId != targetId) resolveAttachmentPointId(itemId) else null
+    return WornAttachmentTracker.classifyPointId(resolvedPointId)
 }

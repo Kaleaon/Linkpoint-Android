@@ -114,6 +114,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_android_string_escapes.py"
     "tools/ci/check_android_string_escaping.py"
     "tools/ci/check_compose_stability_conf.py"
+    "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_module_abi_guardrails.py"
     "tools/ci/check_unused_kotlin_imports.py"
@@ -697,6 +698,7 @@ PY
 ./tools/ci/check_revyl_config.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_source_scraping_tests.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_kotlin_source_invariants.py --repo-root "$REPO_ROOT"
+./tools/ci/check_kotlin_file_size.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_compose_stability_conf.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_module_abi_guardrails.py --repo-root "$REPO_ROOT"
 ./tools/ci/check_unused_kotlin_imports.py --repo-root "$REPO_ROOT"
@@ -778,6 +780,35 @@ python3 ./tools/ci/report_benchmarks.py \
   --check-suites-root "$REPO_ROOT" \
   --require-static-benchmark-metrics \
   "${JVM_BENCHMARK_ARGS[@]}"
+
+if [ -f ".github/workflows/benchmark-record.yml" ]; then
+  python3 - ".github/workflows/benchmark-record.yml" <<'PY'
+import re
+import sys
+from pathlib import Path
+
+path = Path(sys.argv[1])
+text = path.read_text(encoding="utf-8")
+errors = []
+
+if re.search(r"^\s*contents\s*:\s*write\b", text, re.MULTILINE):
+    errors.append(f"{path}: diagnostic benchmark-record workflow must not request contents: write")
+if not re.search(r"^\s*contents\s*:\s*read\b", text, re.MULTILINE):
+    errors.append(f"{path}: diagnostic benchmark-record workflow must declare permissions: contents: read")
+if "--dependency-verification=strict" not in text:
+    errors.append(f"{path}: must pass --dependency-verification=strict to ./gradlew")
+if re.search(r"--write-baseline\b", text):
+    errors.append(
+        f"{path}: diagnostic benchmark-record workflow must not pass --write-baseline "
+        f"(only .github/workflows/benchmark-baseline-refresh.yml may generate candidate baselines)"
+    )
+
+if errors:
+    for err in errors:
+        print(f"ERROR: {err}", file=sys.stderr)
+    sys.exit(1)
+PY
+fi
 
 OPENSIM_WORKLOAD_ARGS=()
 if [ "$OPENSIM_WORKLOAD_STRICT" = "1" ] || baseline_has_calibrated_metadata tools/ci/opensim_workload_baseline.json commit_provenance; then
@@ -1768,7 +1799,7 @@ else
           gradle/wrapper/
           gradle/verification-metadata.xml
           gradle/verification-keyring.keys
-          gradle/signing.gradle.kts
+          build-logic/
           app/build.gradle.kts
           world/build.gradle.kts
           core/build.gradle.kts
@@ -2264,6 +2295,41 @@ else
     end
     unless has_lint_report_upload
       errors << "reusable-verify.yml (job app-lint-debug): must upload app and library lint-results-*.* reports on failure() so debug lint reports are collected even when lint fails"
+    end
+  end
+
+  fast_wave_jobs = %w[
+    ci-helper-tests
+    app-compile-debug
+    app-checks
+    app-unit-tests
+    app-roborazzi
+    app-lint-debug
+  ]
+  late_wave_jobs = %w[
+    app-build
+    app-lint-release
+    app-instrumentation
+    app-macrobenchmark
+    import-build-compile
+    benchmarks
+  ]
+  late_wave_jobs.each do |late_job_id|
+    late_job = reusable_jobs[late_job_id]
+    if !late_job.is_a?(Hash)
+      errors << "reusable-verify.yml: must define late-wave job #{late_job_id}"
+      next
+    end
+    late_needs = Array(late_job["needs"]).map(&:to_s)
+    late_if = late_job["if"].to_s
+    fast_wave_jobs.each do |fast_job_id|
+      unless late_needs.include?(fast_job_id)
+        errors << "reusable-verify.yml (job #{late_job_id}): must include fast-wave job #{fast_job_id} in needs for fail-fast stage gating (got #{late_needs.inspect})"
+      end
+      expected_gate = "(needs.#{fast_job_id}.result == 'success' || needs.#{fast_job_id}.result == 'skipped')"
+      unless late_if.include?(expected_gate)
+        errors << "reusable-verify.yml (job #{late_job_id}): \"if\" condition must gate on #{expected_gate} (got #{late_if.inspect})"
+      end
     end
   end
 end
@@ -3933,7 +3999,7 @@ if [ "$RULESET_ONLY" = true ]; then
     exit 0
 fi
 
-# Verify ci.yml non-cancelling main push concurrency and publish.yml verified-commit promotion contract.
+# Verify ci.yml cancellable main push concurrency, standalone prune-actions-caches.yml, and publish.yml verified-commit promotion contract.
 ruby -ryaml - "$REPO_ROOT" <<'RUBY'
 repo_root = ARGV[0]
 errors = []
@@ -3941,9 +4007,104 @@ errors = []
 ci_path = File.join(repo_root, ".github", "workflows", "ci.yml")
 ci_wf = YAML.safe_load(File.read(ci_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
 ci_conc = ci_wf.is_a?(Hash) ? ci_wf["concurrency"] : nil
+ci_group = ci_conc.is_a?(Hash) ? ci_conc["group"].to_s : ""
 ci_cancel = ci_conc.is_a?(Hash) ? ci_conc["cancel-in-progress"] : nil
-unless ci_cancel.is_a?(String) && ci_cancel.strip == "${{ github.event_name == 'pull_request' }}"
-  errors << "ci.yml: concurrency.cancel-in-progress must be \"${{ github.event_name == 'pull_request' }}\" so main pushes finish without self-cancellation while pull_request runs cancel superseded runs (got #{ci_cancel.inspect})"
+expected_ci_cancel = "${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}"
+unless ci_cancel.is_a?(String) && ci_cancel.strip == expected_ci_cancel
+  errors << "ci.yml: concurrency.cancel-in-progress must be #{expected_ci_cancel.inspect} so pull_request and main push runs cancel superseded runs while merge_group and workflow_dispatch stay non-cancelling (got #{ci_cancel.inspect})"
+end
+ci_perms = ci_wf.is_a?(Hash) ? ci_wf["permissions"] : nil
+unless ci_perms == { "contents" => "read" }
+  errors << "ci.yml: top-level permissions must be strictly { \"contents\" => \"read\" } (got #{ci_perms.inspect})"
+end
+ci_jobs = ci_wf.is_a?(Hash) && ci_wf["jobs"].is_a?(Hash) ? ci_wf["jobs"] : {}
+if ci_jobs.key?("prune-superseded-caches")
+  errors << "ci.yml: must not define prune-superseded-caches (extracted to standalone .github/workflows/prune-actions-caches.yml)"
+end
+ci_jobs.each do |job_id, job|
+  next unless job.is_a?(Hash)
+  job_perms = job["permissions"]
+  if job_perms.is_a?(Hash) && job_perms.key?("actions")
+    errors << "ci.yml (job #{job_id}): must not request actions permission (got #{job_perms.inspect})"
+  end
+end
+unless ci_group.include?("format('ci-noop-{0}', github.run_id)") &&
+       ci_group.include?("github.event.action == 'labeled'") &&
+       ci_group.include?("github.event.action == 'unlabeled'") &&
+       ci_group.include?("github.event.label.name != 'duplicate-pr'")
+  errors << "ci.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events to format('ci-noop-{0}', github.run_id) (got #{ci_group.inspect})"
+end
+ci_verify_if = ci_wf.is_a?(Hash) && ci_wf["jobs"].is_a?(Hash) && ci_wf["jobs"]["verify"].is_a?(Hash) ? ci_wf["jobs"]["verify"]["if"].to_s : ""
+unless ci_verify_if.include?("github.event.action != 'labeled'") &&
+       ci_verify_if.include?("github.event.action != 'unlabeled'") &&
+       ci_verify_if.include?("github.event.label.name == 'duplicate-pr'")
+  errors << "ci.yml (job verify): if guard must skip non-duplicate-pr pull_request labeled/unlabeled events (got #{ci_verify_if.inspect})"
+end
+
+prune_wf_path = File.join(repo_root, ".github", "workflows", "prune-actions-caches.yml")
+if !File.exist?(prune_wf_path)
+  errors << "prune-actions-caches.yml: standalone scheduled cache pruning workflow not found"
+else
+  prune_wf = YAML.safe_load(File.read(prune_wf_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+  if !prune_wf.is_a?(Hash)
+    errors << "prune-actions-caches.yml: workflow YAML must parse to a mapping"
+  else
+    prune_on = prune_wf["on"] || prune_wf[true]
+    if !prune_on.is_a?(Hash) || !prune_on.key?("schedule") || !prune_on.key?("workflow_dispatch")
+      errors << "prune-actions-caches.yml: must declare both schedule and workflow_dispatch triggers"
+    end
+    prune_perms = prune_wf["permissions"]
+    unless prune_perms == { "contents" => "read" }
+      errors << "prune-actions-caches.yml: top-level permissions must be { \"contents\" => \"read\" } (got #{prune_perms.inspect})"
+    end
+    prune_conc = prune_wf["concurrency"]
+    unless prune_conc.is_a?(Hash) && !prune_conc["group"].to_s.strip.empty? && prune_conc["cancel-in-progress"] == false
+      errors << "prune-actions-caches.yml: must set a non-empty concurrency.group with cancel-in-progress: false (got #{prune_conc.inspect})"
+    end
+    prune_jobs = prune_wf["jobs"].is_a?(Hash) ? prune_wf["jobs"] : {}
+    prune_job = prune_jobs["prune-superseded-caches"]
+    if !prune_job.is_a?(Hash)
+      errors << "prune-actions-caches.yml: must define job prune-superseded-caches"
+    else
+      unless prune_job["permissions"] == { "contents" => "read", "actions" => "write" }
+        errors << "prune-actions-caches.yml (job prune-superseded-caches): permissions must be { \"contents\" => \"read\", \"actions\" => \"write\" } (got #{prune_job["permissions"].inspect})"
+      end
+      prune_steps = prune_job["steps"].is_a?(Array) ? prune_job["steps"] : []
+      prune_scripts = prune_steps.map { |s| s.is_a?(Hash) ? s["run"].to_s : "" }.join("\n")
+      unless prune_scripts.include?('python3 tools/ci/prune_actions_caches.py --repo "${GITHUB_REPOSITORY}"')
+        errors << "prune-actions-caches.yml (job prune-superseded-caches): must run python3 tools/ci/prune_actions_caches.py --repo \"${GITHUB_REPOSITORY}\""
+      end
+    end
+  end
+end
+
+opensim_path = File.join(repo_root, ".github", "workflows", "opensim-live.yml")
+opensim_wf = YAML.safe_load(File.read(opensim_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+opensim_group = opensim_wf.is_a?(Hash) && opensim_wf["concurrency"].is_a?(Hash) ? opensim_wf["concurrency"]["group"].to_s : ""
+unless opensim_group.include?("format('opensim-live-noop-{0}', github.run_id)") &&
+       opensim_group.include?("github.event.action == 'labeled'") &&
+       opensim_group.include?("github.event.action == 'unlabeled'") &&
+       opensim_group.include?("github.event.label.name != 'duplicate-pr'") &&
+       opensim_group.include?("github.event.label.name != 'run-opensim-benchmarks'")
+  errors << "opensim-live.yml: concurrency.group must route unrelated pull_request labeled/unlabeled events to format('opensim-live-noop-{0}', github.run_id) while preserving duplicate-pr and run-opensim-benchmarks (got #{opensim_group.inspect})"
+end
+opensim_gate_if = opensim_wf.is_a?(Hash) && opensim_wf["jobs"].is_a?(Hash) && opensim_wf["jobs"]["opensim-live-gate"].is_a?(Hash) ? opensim_wf["jobs"]["opensim-live-gate"]["if"].to_s : ""
+if opensim_gate_if.include?("labeled") || opensim_gate_if.include?("duplicate-pr")
+  errors << "opensim-live.yml (job opensim-live-gate): single-job required check must not skip labeled/unlabeled/duplicate-pr events at job if (got #{opensim_gate_if.inspect})"
+end
+
+sensitive_path = File.join(repo_root, ".github", "workflows", "sensitive-path-gate.yml")
+sensitive_wf = YAML.safe_load(File.read(sensitive_path, encoding: "UTF-8"), permitted_classes: [Symbol], aliases: true)
+sensitive_group = sensitive_wf.is_a?(Hash) && sensitive_wf["concurrency"].is_a?(Hash) ? sensitive_wf["concurrency"]["group"].to_s : ""
+unless sensitive_group.include?("format('sensitive-path-gate-noop-{0}', github.run_id)") &&
+       sensitive_group.include?("github.event.action == 'labeled'") &&
+       sensitive_group.include?("github.event.action == 'unlabeled'") &&
+       sensitive_group.include?("github.event.label.name != 'duplicate-pr'")
+  errors << "sensitive-path-gate.yml: concurrency.group must route non-duplicate-pr pull_request labeled/unlabeled events to format('sensitive-path-gate-noop-{0}', github.run_id) (got #{sensitive_group.inspect})"
+end
+sensitive_gate_if = sensitive_wf.is_a?(Hash) && sensitive_wf["jobs"].is_a?(Hash) && sensitive_wf["jobs"]["sensitive-path-gate"].is_a?(Hash) ? sensitive_wf["jobs"]["sensitive-path-gate"]["if"].to_s : ""
+if sensitive_gate_if.include?("labeled") || sensitive_gate_if.include?("duplicate-pr")
+  errors << "sensitive-path-gate.yml (job sensitive-path-gate): single-job required check must not skip labeled/unlabeled/duplicate-pr events at job if (got #{sensitive_gate_if.inspect})"
 end
 
 publish_path = File.join(repo_root, ".github", "workflows", "publish.yml")

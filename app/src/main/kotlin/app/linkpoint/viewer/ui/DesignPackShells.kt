@@ -460,179 +460,160 @@ internal fun PipBoyConsoleShell(
                     }
                 },
                 bottomBar = {
-                    if (state.isWide) {
-                        ShellBottomBarContainer(
-                            minHeight = dockBarHeight,
-                            color = cs.surface,
-                            border = chromeBorder,
-                            tonalElevation = chromeElevation,
-                            shadowElevation = chromeElevation,
-                            modifier = Modifier.testTag("shell_pipboy_telemetry_bar"),
-                        ) {
-                            ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.8f))
-                            PipBoyTelemetryStrip(
-                                session = state.host.session,
-                                balance = state.balance,
-                                crtEnabled = crtEnabled,
-                                borderWidth = chromeRuleWidth,
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 5.dp),
-                            )
-                        }
+                    val borderColor = cs.primary
+                    val tabBg = cs.background
+                    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+                    val currentDestination by rememberUpdatedState(state.selectedDestination)
+                    val currentOnSelect by rememberUpdatedState(state.onSelectDestination)
+                    val swipeThresholdPx = with(density) { 48.dp.toPx() }
+                    val isCompactDockScrollable = rememberShouldScrollCompactNavBar()
+                    val compactDockMinHeight = if (isCompactWorldMode) {
+                        PIPBOY_COMPACT_WORLD_DOCK_MIN_HEIGHT
                     } else {
-                        val borderColor = cs.primary
-                        val tabBg = cs.background
-                        val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-                        val currentDestination by rememberUpdatedState(state.selectedDestination)
-                        val currentOnSelect by rememberUpdatedState(state.onSelectDestination)
-                        val swipeThresholdPx = with(density) { 48.dp.toPx() }
-                        val isCompactDockScrollable = rememberShouldScrollCompactNavBar()
-                        val compactDockMinHeight = if (isCompactWorldMode) {
-                            PIPBOY_COMPACT_WORLD_DOCK_MIN_HEIGHT
-                        } else {
-                            dockBarHeight
-                        }
-                        ShellBottomBarContainer(
-                            minHeight = compactDockMinHeight,
-                            color = cs.surface,
-                            border = chromeBorder,
-                            tonalElevation = chromeElevation,
-                            shadowElevation = chromeElevation,
-                            modifier = Modifier
-                                .semantics { isTraversalGroup = true }
-                                .linkpointFocusable()
-                                .onKeyEvent { event ->
-                                    if (event.type != KeyEventType.KeyDown) {
-                                        false
+                        dockBarHeight
+                    }
+                    ShellBottomBarContainer(
+                        minHeight = compactDockMinHeight,
+                        color = cs.surface,
+                        border = chromeBorder,
+                        tonalElevation = chromeElevation,
+                        shadowElevation = chromeElevation,
+                        modifier = Modifier
+                            .semantics { isTraversalGroup = true }
+                            .linkpointFocusable()
+                            // ui-audio-quiet: D-pad dock stepping delegates to destination selection callback
+                            .onKeyEvent { event ->
+                                if (event.type != KeyEventType.KeyDown) {
+                                    false
+                                } else {
+                                    val step = when (event.key) {
+                                        Key.DirectionRight -> if (isRtl) -1 else 1
+                                        Key.DirectionLeft -> if (isRtl) 1 else -1
+                                        else -> 0
+                                    }
+                                    if (step != 0) {
+                                        val compact = currentDestination.compactSelection()
+                                        val target = stepCompactDestination(compact, step)
+                                        if (target != compact) {
+                                            currentOnSelect(target)
+                                        }
+                                        true
                                     } else {
-                                        val step = when (event.key) {
-                                            Key.DirectionRight -> if (isRtl) -1 else 1
-                                            Key.DirectionLeft -> if (isRtl) 1 else -1
-                                            else -> 0
-                                        }
-                                        if (step != 0) {
-                                            val compact = currentDestination.compactSelection()
-                                            val target = stepCompactDestination(compact, step)
-                                            if (target != compact) {
-                                                currentOnSelect(target)
-                                            }
-                                            true
-                                        } else {
-                                            false
-                                        }
+                                        false
                                     }
                                 }
-                                .testTag("shell_pipboy_bottom_dock")
-                                .then(
-                                    if (isCompactDockScrollable) {
-                                        Modifier
-                                    } else {
-                                        Modifier.pointerInput(swipeThresholdPx, isRtl) {
-                                            var accumulatedDragX = 0f
-                                            var handledSwipe = false
-                                            detectHorizontalDragGestures(
-                                                onDragStart = {
-                                                    accumulatedDragX = 0f
-                                                    handledSwipe = false
-                                                },
-                                                onDragCancel = {
-                                                    accumulatedDragX = 0f
-                                                    handledSwipe = false
-                                                },
-                                                onDragEnd = {
-                                                    accumulatedDragX = 0f
-                                                    handledSwipe = false
-                                                },
-                                                onHorizontalDrag = { _, dragAmount ->
-                                                    if (handledSwipe) return@detectHorizontalDragGestures
-                                                    accumulatedDragX += dragAmount
-                                                    val step = when {
-                                                        accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
-                                                        accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
-                                                        else -> 0
+                            }
+                            .testTag("shell_pipboy_bottom_dock")
+                            .then(
+                                if (isCompactDockScrollable) {
+                                    Modifier
+                                } else {
+                                    Modifier.pointerInput(swipeThresholdPx, isRtl) {
+                                        var accumulatedDragX = 0f
+                                        var handledSwipe = false
+                                        detectHorizontalDragGestures(
+                                            onDragStart = {
+                                                accumulatedDragX = 0f
+                                                handledSwipe = false
+                                            },
+                                            onDragCancel = {
+                                                accumulatedDragX = 0f
+                                                handledSwipe = false
+                                            },
+                                            onDragEnd = {
+                                                accumulatedDragX = 0f
+                                                handledSwipe = false
+                                            },
+                                            onHorizontalDrag = { _, dragAmount ->
+                                                if (handledSwipe) return@detectHorizontalDragGestures
+                                                accumulatedDragX += dragAmount
+                                                val step = when {
+                                                    accumulatedDragX <= -swipeThresholdPx -> if (isRtl) -1 else 1
+                                                    accumulatedDragX >= swipeThresholdPx -> if (isRtl) 1 else -1
+                                                    else -> 0
+                                                }
+                                                if (step != 0) {
+                                                    handledSwipe = true
+                                                    val currentCompact = currentDestination.compactSelection()
+                                                    val target = stepCompactDestination(currentCompact, step)
+                                                    if (target != currentCompact) {
+                                                        currentOnSelect(target)
                                                     }
-                                                    if (step != 0) {
-                                                        handledSwipe = true
-                                                        val currentCompact = currentDestination.compactSelection()
-                                                        val target = stepCompactDestination(currentCompact, step)
-                                                        if (target != currentCompact) {
-                                                            currentOnSelect(target)
-                                                        }
-                                                    }
-                                                },
-                                            )
-                                        }
-                                    },
-                                ),
-                        ) {
-                            AdaptiveCompactNavBar(
-                                items = NavDestination.COMPACT_ITEMS,
-                                selectedItem = state.selectedDestination.compactSelection(),
-                                overflowFadeColor = cs.surface,
-                                modifier = Modifier.drawBehind {
-                                    val stroke = chromeRuleWidth.toPx()
-                                    drawLine(
-                                        color = borderColor.copy(alpha = 0.75f),
-                                        start = Offset(0f, stroke / 2f),
-                                        end = Offset(size.width, stroke / 2f),
-                                        strokeWidth = stroke,
-                                    )
-                                },
-                                // guardrail-allow-literal-content-padding: layout pack density clamp bounds
-                                contentPadding = PaddingValues(horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
-                                horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
-                                scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
-                                verticalAlignment = Alignment.Top,
-                                minScrollItemWidth = 56.dp,
-                            ) { dest, itemModifier, isScrollable ->
-                                val active = state.selectedDestination.compactSelection() == dest
-                                Box(
-                                    modifier = itemModifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .drawBehind {
-                                            if (active) {
-                                                val s = chromeRuleWidth.toPx()
-                                                val bottomY = size.height - 4.dp.toPx()
-                                                // Fill inverted notched tab opening upward into console screen
-                                                drawRect(
-                                                    color = tabBg,
-                                                    topLeft = Offset(0f, 0f),
-                                                    size = Size(size.width, bottomY),
-                                                )
-                                                // Left, bottom, and right descending notch borders
-                                                drawLine(borderColor, Offset(s / 2f, 0f), Offset(s / 2f, bottomY), s)
-                                                drawLine(borderColor, Offset(0f, bottomY), Offset(size.width, bottomY), s)
-                                                drawLine(borderColor, Offset(size.width - s / 2f, 0f), Offset(size.width - s / 2f, bottomY), s)
-                                            }
-                                        }
-                                        .shellTabSelectable(
-                                            selected = active,
-                                            shape = navShape,
-                                            onClick = { state.onSelectDestination(dest) },
+                                                }
+                                            },
                                         )
-                                        .padding(
-                                            horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
-                                            vertical = if (isCompactWorldMode) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
-                                        )
-                                        .testTag("nav_tab_${dest.testTagKey}"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(if (isScrollable) 4.dp else 2.dp),
-                                    ) {
-                                        Text(
-                                            text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
-                                            style = if (isScrollable) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
-                                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                            letterSpacing = if (isScrollable) 1.1.sp else 0.4.sp,
-                                            color = if (active) cs.primary else cs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
-                                            modifier = if (isScrollable) Modifier else Modifier.weight(1f, fill = false),
-                                        )
-                                        ShellTabBadge(count = state.badgeCount(dest), destination = dest, active = active)
                                     }
+                                },
+                            ),
+                    ) {
+                        AdaptiveCompactNavBar(
+                            items = NavDestination.COMPACT_ITEMS,
+                            selectedItem = state.selectedDestination.compactSelection(),
+                            overflowFadeColor = cs.surface,
+                            modifier = Modifier.drawBehind {
+                                val stroke = chromeRuleWidth.toPx()
+                                drawLine(
+                                    color = borderColor.copy(alpha = 0.75f),
+                                    start = Offset(0f, stroke / 2f),
+                                    end = Offset(size.width, stroke / 2f),
+                                    strokeWidth = stroke,
+                                )
+                            },
+                            // guardrail-allow-literal-content-padding: layout pack density clamp bounds
+                            contentPadding = PaddingValues(horizontal = (spacingUnit * 0.5f).coerceIn(4.dp, 8.dp)),
+                            horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
+                            scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
+                            verticalAlignment = Alignment.Top,
+                            minScrollItemWidth = 56.dp,
+                        ) { dest, itemModifier, isScrollable ->
+                            val active = state.selectedDestination.compactSelection() == dest
+                            Box(
+                                modifier = itemModifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .drawBehind {
+                                        if (active) {
+                                            val s = chromeRuleWidth.toPx()
+                                            val bottomY = size.height - 4.dp.toPx()
+                                            // Fill inverted notched tab opening upward into console screen
+                                            drawRect(
+                                                color = tabBg,
+                                                topLeft = Offset(0f, 0f),
+                                                size = Size(size.width, bottomY),
+                                            )
+                                            // Left, bottom, and right descending notch borders
+                                            drawLine(borderColor, Offset(s / 2f, 0f), Offset(s / 2f, bottomY), s)
+                                            drawLine(borderColor, Offset(0f, bottomY), Offset(size.width, bottomY), s)
+                                            drawLine(borderColor, Offset(size.width - s / 2f, 0f), Offset(size.width - s / 2f, bottomY), s)
+                                        }
+                                    }
+                                    .shellTabSelectable(
+                                        selected = active,
+                                        shape = navShape,
+                                        onClick = { state.onSelectDestination(dest) },
+                                    )
+                                    .padding(
+                                        horizontal = if (isScrollable) LocalLinkpointDensity.current.listSpacing else 2.dp,
+                                        vertical = if (isCompactWorldMode) 4.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                    )
+                                    .testTag("nav_tab_${dest.testTagKey}"),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(if (isScrollable) 4.dp else 2.dp),
+                                ) {
+                                    Text(
+                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE),
+                                        style = if (isScrollable) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                        letterSpacing = if (isScrollable) 1.1.sp else 0.4.sp,
+                                        color = if (active) cs.primary else cs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = if (isScrollable) TextOverflow.Clip else TextOverflow.Ellipsis,
+                                        modifier = if (isScrollable) Modifier else Modifier.weight(1f, fill = false),
+                                    )
+                                    ShellTabBadge(count = state.badgeCount(dest), destination = dest, active = active)
                                 }
                             }
                         }
@@ -738,12 +719,17 @@ private fun PipBoyWorldTelemetryToggleButton(
                 .themedBorder(color = cs.primary, width = borderWidth, shape = buttonShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = LinkpointIcons.Status.Activity,
-                contentDescription = null,
-                tint = if (expanded) activeColors.content else cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Activity,
+                    contentDescription = null,
+                    tint = if (expanded) activeColors.content else cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -1847,6 +1833,12 @@ internal fun LiquidGlassShell(
     val dockPillShape = RoundedCornerShape(dockPillRadius)
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val isWorldDestination = state.selectedDestination == NavDestination.WORLD
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
+    val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
+        windowWidthDp = bookDockWidthDp,
+        fontScale = currentEffectiveFontScale(),
+    )
 
     val mergedHeaderErrorBannerActive = if (compactPolicy.mergeHeaderIntoRail) {
         rememberErrorRecoveryBannerActive(state.host)
@@ -1941,7 +1933,10 @@ internal fun LiquidGlassShell(
                     },
                 ),
         ) {
-            CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+            CompositionLocalProvider(
+                LocalShellOverlayInsets provides overlayInsets,
+                LocalShellLeadingPaneBottomDock provides (showBottomDock && bookDockWidthDp != null),
+            ) {
                 content()
             }
         }
@@ -2090,18 +2085,30 @@ internal fun LiquidGlassShell(
                     ),
             ) {}
         } else {
+            val useBookLeadingTopChrome = bookLeadingPaneWidthDp != null
+            val bookRailCanopyMaxWidth = if (useBookLeadingTopChrome && compactPolicy.useStartRail) {
+                (bookLeadingPaneWidthDp - startOverlayInsetDp - panelGap * 2).coerceAtLeast(0.dp)
+            } else {
+                null
+            }
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = !compactPolicy.useStartRail,
+                applyStatusBarsPadding = !compactPolicy.useStartRail && !useBookLeadingTopChrome,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .then(if (compactPolicy.useStartRail) Modifier.padding(start = startOverlayInsetDp) else Modifier)
+                    .align(if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter)
+                    .then(
+                        when {
+                            compactPolicy.useStartRail -> Modifier.padding(start = startOverlayInsetDp)
+                            bookLeadingPaneWidthDp != null -> Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                            else -> Modifier
+                        },
+                    )
                     .onSizeChanged { topBarHeightPx = it.height }
                     .then(
-                        if (compactPolicy.useStartRail) {
-                            Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
-                        } else {
-                            Modifier
+                        when {
+                            compactPolicy.useStartRail -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                            useBookLeadingTopChrome -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Start)
+                            else -> Modifier
                         },
                     ),
             ) {
@@ -2112,12 +2119,21 @@ internal fun LiquidGlassShell(
                             horizontal = panelGap,
                             vertical = if (collapseHeader) 0.dp else 4.dp,
                         ),
-                    contentAlignment = Alignment.TopCenter,
+                    contentAlignment = if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter,
                 ) {
                     Box(
                         modifier = Modifier
                             .then(
                                 when {
+                                    bookRailCanopyMaxWidth != null -> {
+                                        val maxCanopyWidth = if (state.isWide) {
+                                            minOf(400.dp, bookRailCanopyMaxWidth)
+                                        } else {
+                                            bookRailCanopyMaxWidth
+                                        }
+                                        Modifier.widthIn(max = maxCanopyWidth).fillMaxWidth()
+                                    }
+
                                     state.isWide -> Modifier.widthIn(max = 400.dp).fillMaxWidth()
 
                                     state.isUltraCompactWidth && isWorldDestination -> {
@@ -2155,7 +2171,7 @@ internal fun LiquidGlassShell(
                                 trailingActions = {
                                     HeaderActionIcons(
                                         state = state,
-                                        forceCollapseSecondary = state.isWide,
+                                        forceCollapseSecondary = state.isWide || bookDockWidthDp != null,
                                     )
                                 },
                                 modifier = Modifier.padding(
@@ -2198,10 +2214,23 @@ internal fun LiquidGlassShell(
             }
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter)
+                    .then(
+                        if (bookDockWidthDp != null) {
+                            Modifier.widthIn(max = bookDockWidthDp)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .fillMaxWidth()
                     .onSizeChanged { bottomDockHeightPx = it.height }
-                    .safeBottomBarPadding()
+                    .then(
+                        if (bookDockWidthDp != null) {
+                            Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+                        } else {
+                            Modifier.safeBottomBarPadding()
+                        },
+                    )
                     .padding(horizontal = panelGap, vertical = dockOuterVerticalPadding),
             ) {
                 Box(
@@ -2235,6 +2264,7 @@ internal fun LiquidGlassShell(
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
+                            forceScroll = forceScrollBookDock,
                             overflowFadeColor = cs.surfaceContainerHigh,
                             surfaceTreatment = look.surfaceTreatment,
                             overflowChevronInset = LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET,
@@ -2515,7 +2545,10 @@ internal fun M3ExpressiveShell(
                 }
             },
             bottomBar = {
-                if (rememberShouldScrollCompactNavBar()) {
+                val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(
+                    viewportWidthDp = state.viewportWidthDp ?: rememberWindowWidthDp(),
+                )
+                if (rememberShouldScrollCompactNavBar() || bookLeadingPaneWidthDp != null) {
                     ShellBottomBarContainer(
                         minHeight = dockBarHeight,
                         color = cs.surfaceContainerHigh,

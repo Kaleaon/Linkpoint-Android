@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalDensity
@@ -1531,6 +1532,89 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w360dp-h800dp")
+    fun matrixScreenHostNonWorldWithShellChromeReservesBottomDockClearanceOnce() {
+        var reportedBottomInsetDp = 0f
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_non_world_shell_insets",
+            displayName = "Synthetic Non-World Shell Insets",
+            tier = "tooling",
+            composableName = "SyntheticNonWorldShellInsets",
+            primaryRootTag = "synthetic_non_world_root",
+            splitDestination = NavDestination.MAP,
+            content = {
+                reportedBottomInsetDp = LocalShellOverlayInsets.current.calculateBottomPadding().value
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("synthetic_non_world_root"),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .shellOverlayBottomPadding(),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = 120.dp, height = 48.dp)
+                                .testTag("synthetic_non_world_footer"),
+                        )
+                    }
+                }
+            },
+        )
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_non_world_shell_insets_360dp",
+            viewportWidthDp = 360f,
+            viewportHeightDp = 800f,
+            useShellChrome = true,
+            layoutPack = LayoutPacks.LIQUID_GLASS,
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames(
+            expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${syntheticEntry.id}",
+        )
+
+        assertTrue(
+            "Expected LiquidGlassShell to report non-zero bottom overlay inset; got ${reportedBottomInsetDp}dp",
+            reportedBottomInsetDp > 0f,
+        )
+        val hostBounds = composeRule
+            .onNodeWithTag("${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${syntheticEntry.id}", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val rootBounds = composeRule
+            .onNodeWithTag("synthetic_non_world_root", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val footerBounds = composeRule
+            .onNodeWithTag("synthetic_non_world_footer", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+        assertEquals(
+            "Expected non-World screen root bottom to reach host bottom without pre-applying bottom overlay inset; " +
+                "hostBounds=$hostBounds rootBounds=$rootBounds",
+            hostBounds.bottom.value,
+            rootBounds.bottom.value,
+            1.5f,
+        )
+        val actualBottomClearanceDp = hostBounds.bottom.value - footerBounds.bottom.value
+        assertEquals(
+            "Expected footer bottom clearance to equal one bottom dock inset (${reportedBottomInsetDp}dp), not twice; " +
+                "hostBounds=$hostBounds footerBounds=$footerBounds",
+            reportedBottomInsetDp,
+            actualBottomClearanceDp,
+            1.5f,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun matrixScreenHostDoesNotDoubleCountBottomDockOverlayInsetsOnNonWorldScreen() {
         val chatEntry = requireNotNull(CatalogScreenRegistry.BY_ID["chat"]) {
             "Expected 'chat' entry in CatalogScreenRegistry.BY_ID"
@@ -2232,6 +2316,219 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             "Expected zero layout invariant violations across all ${packs.size} NavChrome packs on 360dp phone shell chrome; got ${allViolations.size}:\n" +
                 allViolations.joinToString("\n"),
             allViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnFoldablePosture(
+            configNamePrefix = "foldable_book_600dp_shell_chrome_pack",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 900f,
+            postureKind = DevicePostureKind.BOOK,
+            screenIds = listOf("chat", "world"),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableTabletop840dpAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnFoldablePosture(
+            configNamePrefix = "foldable_tabletop_840dp_shell_chrome_pack",
+            viewportWidthDp = 840f,
+            viewportHeightDp = 1200f,
+            postureKind = DevicePostureKind.TABLETOP,
+            screenIds = listOf("chat", "world"),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun foldableBook600dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_book_600dp_shell_chrome_ime_open",
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                imeBottomDp = 280f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun foldableTabletop840dpShellChromeImeOpenAll23CanonicalScreensRenderWithoutOverflow() {
+        runMatrixAcrossAll23CanonicalScreens(
+            FormFactorMatrixConfig(
+                name = "foldable_tabletop_840dp_shell_chrome_ime_open",
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.0f,
+                useSplitHost = true,
+                useShellChrome = true,
+                sidePaneVisible = true,
+                imeBottomDp = 280f,
+            ),
+        )
+    }
+
+    private fun runAll21NavChromePacksOnFoldablePosture(
+        configNamePrefix: String,
+        viewportWidthDp: Float,
+        viewportHeightDp: Float,
+        postureKind: DevicePostureKind,
+        screenIds: List<String>,
+    ) {
+        val packs = LayoutPacks.ALL
+        assertEquals("Expected all 21 NavChrome layout packs in LayoutPacks.ALL", 21, packs.size)
+        assertEquals(
+            "Expected LayoutPacks.ALL to cover every NavChrome enum value",
+            NavChrome.entries.toSet(),
+            packs.map { it.navChrome }.toSet(),
+        )
+        val entries = screenIds.map { id ->
+            requireNotNull(CatalogScreenRegistry.BY_ID[id]) {
+                "Expected canonical '$id' screen in CatalogScreenRegistry.BY_ID"
+            }
+        }
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+
+        var activeEntry by mutableStateOf(entries.first())
+        var activePack by mutableStateOf(packs.first())
+        activeEntry.setup(app)
+
+        composeRule.setContent {
+            key("${activeEntry.id}_${activePack.key}") {
+                CatalogScreenRegistry.MatrixScreenHost(
+                    host = app.host,
+                    entry = activeEntry,
+                    config = FormFactorMatrixConfig(
+                        name = "${configNamePrefix}_${activePack.key}",
+                        viewportWidthDp = viewportWidthDp,
+                        viewportHeightDp = viewportHeightDp,
+                        postureKind = postureKind,
+                        fontScale = 1.0f,
+                        useSplitHost = true,
+                        useShellChrome = true,
+                        sidePaneVisible = true,
+                        layoutPack = activePack,
+                    ),
+                )
+            }
+        }
+
+        val allViolations = mutableListOf<String>()
+        var isFirst = true
+        for (entry in entries) {
+            for (pack in packs) {
+                if (!isFirst) {
+                    composeRule.runOnUiThread {
+                        entry.setup(app)
+                        activeEntry = entry
+                        activePack = pack
+                    }
+                }
+                isFirst = false
+                val config = FormFactorMatrixConfig(
+                    name = "${configNamePrefix}_${pack.key}",
+                    viewportWidthDp = viewportWidthDp,
+                    viewportHeightDp = viewportHeightDp,
+                    postureKind = postureKind,
+                    fontScale = 1.0f,
+                    useSplitHost = true,
+                    useShellChrome = true,
+                    sidePaneVisible = true,
+                    layoutPack = pack,
+                )
+                advanceDeterministicFrames(
+                    expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${entry.id}",
+                )
+                val violations = CatalogScreenRegistry.collectInvariantViolations(
+                    composeRule = composeRule,
+                    entry = entry,
+                    config = config,
+                )
+                for (v in violations) {
+                    allViolations += "[screen=${entry.id}, pack=${pack.key} (${pack.navChrome})] ${v.formatMessage()}"
+                }
+            }
+        }
+        assertTrue(
+            "Expected zero layout invariant violations across all ${packs.size} NavChrome packs on $postureKind " +
+                "(${viewportWidthDp.toInt()}x${viewportHeightDp.toInt()}dp, screens=$screenIds); " +
+                "got ${allViolations.size}:\n" + allViolations.joinToString("\n"),
+            allViolations.isEmpty(),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun layoutInvariantCheckerCatchesVerticalSplitPaneOverflowIntoHorizontalHinge() {
+        val syntheticEntry = CatalogScreenEntry(
+            id = "synthetic_vertical_pane_overflow",
+            displayName = "Synthetic Vertical Pane Overflow",
+            tier = "core",
+            composableName = "SyntheticVerticalPaneOverflow",
+            primaryRootTag = "world_split_primary_pane",
+            content = {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(380.dp)
+                            .testTag("world_split_primary_pane"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .offset(y = 350.dp)
+                                .size(width = 120.dp, height = 60.dp)
+                                .clickable(onClick = {})
+                                .testTag("overflowing_top_pane_control"),
+                        )
+                    }
+                }
+            },
+        )
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val config = FormFactorMatrixConfig(
+            name = "synthetic_tabletop_vertical_overflow",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 800f,
+            postureKind = DevicePostureKind.TABLETOP,
+            fontScale = 1.0f,
+            useSplitHost = false,
+            useShellChrome = false,
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            CatalogScreenRegistry.MatrixScreenHost(
+                host = app.host,
+                entry = syntheticEntry,
+                config = config,
+            )
+        }
+        advanceDeterministicFrames(
+            expectedHostTag = "${CatalogScreenRegistry.HOST_ROOT_TAG_PREFIX}${syntheticEntry.id}",
+        )
+        val violations = CatalogScreenRegistry.collectInvariantViolations(
+            composeRule = composeRule,
+            entry = syntheticEntry,
+            config = config,
+        )
+        assertTrue(
+            "Expected VERTICAL_CLIPPING violation when top split pane child overflows into horizontal hinge; " +
+                "got: ${violations.map { it.formatMessage() }}",
+            violations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.nodeDescriptor.contains("overflowing_top_pane_control")
+            },
         )
     }
 

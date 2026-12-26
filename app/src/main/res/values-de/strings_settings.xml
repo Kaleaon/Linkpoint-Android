@@ -470,6 +470,27 @@
     <string name="quick_routine_stealth_away_step_1">Abwesend-Status</string>
     <string name="quick_routine_stealth_away_step_2">Pose zurücksetzen</string>
     <string name="quick_routine_stealth_away_summary">Bewegung stoppen, Status auf Abwesend setzen und Avatar-Pose zurücksetzen</string>
+    <string name="region_debug_console_capability_unavailable">Nicht verfügbar</string>
+    <string name="region_debug_console_clear_cd">Konsole leeren</string>
+    <string name="region_debug_console_clipboard_label">Regions-Debug-Konsole</string>
+    <string name="region_debug_console_copied_feedback">Konsolenausgabe in die Zwischenablage kopiert.</string>
+    <string name="region_debug_console_copy_cd">Konsolenausgabe kopieren</string>
+    <string name="region_debug_console_empty_hint">Wähle oben einen Schnellbefehl oder gib unten einen Simulatorbefehl ein.</string>
+    <string name="region_debug_console_history_next_cd">Nächster Befehl</string>
+    <string name="region_debug_console_history_prev_cd">Vorheriger Befehl</string>
+    <string name="region_debug_console_input_cd">Simulator-Konsolenbefehl</string>
+    <string name="region_debug_console_input_placeholder">Simulatorbefehl eingeben…</string>
+    <string name="region_debug_console_open_btn">Regions-Debug-Konsole</string>
+    <string name="region_debug_console_open_cd">Regions-Debug-Konsole öffnen</string>
+    <string name="region_debug_console_quick_chip_cd">Befehl %1$s einfügen</string>
+    <string name="region_debug_console_region_divider">%1$s betreten</string>
+    <string name="region_debug_console_send">Senden</string>
+    <string name="region_debug_console_subtitle_format">%1$s · %2$s</string>
+    <string name="region_debug_console_title">Regions-Debug-Konsole</string>
+    <string name="region_debug_console_unavailable_capability">Diese Region bietet weder SimConsoleAsync noch SimConsole an.</string>
+    <string name="region_debug_console_unavailable_disconnected">Verbinde dich mit einem Simulator, um die Regions-Debug-Konsole zu verwenden.</string>
+    <string name="region_debug_console_unavailable_permissions">Zum Ausführen von Simulator-Konsolenbefehlen sind Berechtigungen als Estate-Verwalter oder Regionsbesitzer erforderlich.</string>
+    <string name="region_debug_console_unknown_region">—</string>
     <string name="render_engine_filament_subtitle">Physikalisch basierte PBR-Materialien, Himmel IBL, kaskadierte Sonnenschatten und Blüte</string>
     <string name="render_engine_gles_subtitle">Leichtgewichtiger GLES 3.0 (mit ES 2.0 Fallback) Shader &amp; Drawlist-Motor nach Lumiya</string>
     <string name="settings_abandon_land_confirm">Land aufgeben</string>
@@ -740,9 +761,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Offline-Postausgangswarteschlange</string>
     <string name="settings_cache_shared_offline_studio_project_label">Offline-Studio-Projekt</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit-Lookbook-Vorschaubilder</string>
+    <string name="settings_cache_shared_performance_deck_label">Performance-Deck</string>
     <string name="settings_cache_shared_rent_leases_label">Mietverträge</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Reisetagebuch-Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Reisetagebuch-Vorschaubilder</string>
+    <string name="settings_cache_shared_spatial_pins_label">Räumliche Pins</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s gemeinsam über alle Grids</string>
     <string name="settings_cache_shared_storage_title">Gemeinsamer App-Speicher</string>
     <string name="settings_cache_shared_studio_build_sync_label">Build-Studio-Synchronisierungsmanifeste</string>
@@ -1748,6 +1771,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">list[index]-Lese- und Schreibzugriffe in reguläre LSL-Listenaufrufe umwandeln.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Lazy-Listen</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Nicht festgelegt (Auflösung nur aus dem Inventar)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">Der Zugriff auf diesen Ordner wurde widerrufen. Wählen Sie den Ordner erneut aus oder leeren Sie ihn.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Der Zugriff auf den ausgewählten Ordner konnte nicht dauerhaft gespeichert werden. Die vorherige Ordnereinstellung wurde beibehalten.</string>
     <string name="settings_lsl_preproc_local_folder_title">Lokaler #include-Ordner</string>
     <string name="settings_lsl_preproc_optimizer_summary">Unbenutzte globale Variablen und Benutzerfunktionen vor dem Hochladen entfernen.</string>
     <string name="settings_lsl_preproc_optimizer_title">Totcode-Optimierer</string>
@@ -2181,6 +2206,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Timer für automatische Rückgabe aktualisiert (vom Simulator bestätigt).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Gib 0 oder eine positive Minutenzahl ein.</string>
     <string name="settings_parcel_admin_auto_return_label">Auto-Rückgabe in Minuten (0 = aus)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Avatar-Privatsphäre</string>
     <string name="settings_parcel_admin_ban_duration_always">Immer</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Dauerhafte Sperre bis zur manuellen Aufhebung</string>
     <string name="settings_parcel_admin_ban_duration_expired">Abgelaufen</string>
@@ -2295,6 +2321,10 @@
     <string name="settings_parcel_admin_search_show_directory">Ort in der Suche anzeigen</string>
     <string name="settings_parcel_admin_search_snapshot">Ortsfoto</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Ortsfoto auswählen</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Private Parzelle: vor Nachbarn verborgen</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Deaktivieren, um Avatare und den lokalen Chat vor benachbarten Parzellen zu verbergen</string>
+    <string name="settings_parcel_admin_see_avatars_title">Avatare auf anderen Parzellen können Avatare auf dieser Parzelle sehen und mit ihnen chatten</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Diese Region unterstützt die Avatar-Privatsphäre für Parzellen nicht.</string>
     <string name="settings_parcel_admin_selected_resident">Ausgewählt: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Hält Gesten- und Objektgeräusche innerhalb der Parzellengrenzen</string>
     <string name="settings_parcel_admin_sound_local_title">Ton auf diese Parzelle beschränken</string>
@@ -2360,16 +2390,17 @@
         <item quantity="one">Aktiv (%1$d Einschränkung) — getragene Objekte können @Befehle senden</item>
         <item quantity="other">Aktiv (%1$d Einschränkungen) — getragene Objekte können @Befehle senden</item>
     </plurals>
-    <string name="settings_rlva_hide_active_restrictions">Aktive Einschränkungen ausblenden</string>
-    <string name="settings_rlva_inspect_active_restrictions">Aktive Einschränkungen prüfen (%1$d)</string>
+    <string name="settings_rlva_hide_safety_hub">RLVa-Sicherheitszentrale ausblenden</string>
     <string name="settings_rlva_mode_allow_all">Lassen Sie alle</string>
     <string name="settings_rlva_mode_allow_all_desc">Warnung: Besitzer-Check deaktiviert – jedes Objekt in Reichweite kann RLVa @Befehle ausgeben.</string>
     <string name="settings_rlva_mode_owner_only">Nur Eigentümer</string>
     <string name="settings_rlva_mode_owner_only_desc">Nur Objekte, die Ihrem Avatar gehören, können RLVa @Befehle ausführen.</string>
     <string name="settings_rlva_mode_trusted_owners">Vertrauenswürdige Eigentümer</string>
     <string name="settings_rlva_mode_trusted_owners_desc">Ermöglicht RLVa @Befehle von Ihren eigenen Objekten und von den unten aufgeführten UUIDs des vertrauenswürdigen Besitzers.</string>
+    <string name="settings_rlva_open_safety_hub">RLVa-Sicherheitszentrale öffnen (%1$d aktiv)</string>
     <string name="settings_rlva_owner_verification_title">Verifizierung des Befehlseigners</string>
     <string name="settings_rlva_remove_trusted_owner_cd">vertrauenswürdigen Besitzer %1$s entfernen</string>
+    <string name="settings_rlva_trust_policy_summary">Vertrauensrichtlinie: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">Additiv</string>
     <string name="settings_rlva_trusted_owner_empty">Fügen Sie einen Avatar UUID oben ein, um ihre Objekte zuzulassen.</string>
     <string name="settings_rlva_trusted_owner_invalid">Geben Sie eine gültige UUID-Nullzahl an (z. B. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>

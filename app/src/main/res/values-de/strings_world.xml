@@ -1076,6 +1076,7 @@
     <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
     <string name="world_action_attached_object">%1$s angelegt</string>
     <string name="world_action_backup_object_chip">Objekt sichern</string>
+    <string name="world_action_block_particle_owner">Partikelbesitzer blockieren</string>
     <string name="world_action_build_chip">Bauen</string>
     <string name="world_action_buy_linden">L$%1$d kaufen</string>
     <string name="world_action_buy_linden_price">Kaufen für L$%1$d</string>
@@ -1089,6 +1090,8 @@
     <string name="world_action_object_blocked">Objekt gesperrt</string>
     <string name="world_action_object_unblocked">Objekt entsperrt</string>
     <string name="world_action_owner_fallback">Eigentümer</string>
+    <string name="world_action_particle_owner_blocked">Partikel von %1$s werden ausgeblendet</string>
+    <string name="world_action_particle_owner_unblocked">Partikel von %1$s wieder erlaubt</string>
     <string name="world_action_render_override_always_render">Immer rendern</string>
     <string name="world_action_render_override_auto">Auto</string>
     <string name="world_action_render_override_jellydoll">JellyDoll</string>
@@ -1141,6 +1144,7 @@
     <string name="world_action_texture_refresh">Texturen aktualisieren</string>
     <string name="world_action_touch_fallback">Berühren</string>
     <string name="world_action_touched_object">Objekt berührt</string>
+    <string name="world_action_unblock_particle_owner">Partikelbesitzer entsperren</string>
     <string name="world_action_unpack_chip">Auspacken</string>
     <string name="world_always_run_locked_cd">Immer rennen durch RLVa gesperrt</string>
     <string name="world_always_run_off_cd">Immer deaktiviert laufen. Tippen Sie auf laufen</string>
@@ -1564,6 +1568,7 @@
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Objekt-Flags</string>
     <string name="world_build_edit_kind_object_sale">Verkaufseinstellungen</string>
+    <string name="world_build_edit_kind_pbr_material">PBR-Material</string>
     <string name="world_build_edit_kind_shape">Form</string>
     <string name="world_build_edit_kind_texture">Textur</string>
     <string name="world_build_edit_kind_transform">Transformation</string>
@@ -1600,6 +1605,18 @@
         <item quantity="one">%1$d Prim hat Schwebetext, der nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
         <item quantity="other">%1$d Prims haben Schwebetext, der nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="one">%1$d Prim verwendet ältere Materialien, aber diese Region unterstützt RenderMaterials nicht; ältere Materialien werden ausgelassen.</item>
+        <item quantity="other">%1$d Prims verwenden ältere Materialien, aber diese Region unterstützt RenderMaterials nicht; ältere Materialien werden ausgelassen.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="one">%1$d Prim verwendet Prim-Medien, aber diese Region unterstützt ObjectMedia nicht; Prim-Medien werden ausgelassen.</item>
+        <item quantity="other">%1$d Prims verwenden Prim-Medien, aber diese Region unterstützt ObjectMedia nicht; Prim-Medien werden ausgelassen.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="one">%1$d Prim verwendet PBR-Materialien oder -Überschreibungen, aber diese Region unterstützt ModifyMaterialParams nicht; PBR-Materialien werden ausgelassen.</item>
+        <item quantity="other">%1$d Prims verwenden PBR-Materialien oder -Überschreibungen, aber diese Region unterstützt ModifyMaterialParams nicht; PBR-Materialien werden ausgelassen.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">%1$d Prim hat ein Partikelsystem, das nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
         <item quantity="other">%1$d Prims haben Partikelsysteme, die nicht über das Protokoll synchronisiert werden können und ausgelassen werden.</item>
@@ -1607,6 +1624,10 @@
     <plurals name="world_build_rez_studio_plan_compat_sculpt">
         <item quantity="one">%1$d Prim verwendet Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
         <item quantity="other">%1$d Prims verwenden Sculpt-Geometrie, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="one">%1$d Prim enthält vorgemerkte Inhalte (Skripte oder Notizkarten), die beim Grid-Sync nicht direkt hochgeladen werden können und ausgelassen werden.</item>
+        <item quantity="other">%1$d Prims enthalten vorgemerkte Inhalte (Skripte oder Notizkarten), die beim Grid-Sync nicht direkt hochgeladen werden können und ausgelassen werden.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">%1$d Prim hat Texturanimation, die nicht über das Protokoll synchronisiert werden kann und ausgelassen wird.</item>
@@ -1732,6 +1753,18 @@
     <string name="world_build_rez_studio_plan_title">Studio-Plan hier rezzen</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Referenzierte lokale Texturen hochladen</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Lokale Texturen vor dem Rezzen als Grid-Assets hochladen; sonst werden synthetische lokale UUIDs entfernt.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">%1$d Linkset wurde übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
+        <item quantity="other">%1$d Linksets wurden übersprungen, da ein Prim noch mit einem anderen Stamm verknüpft ist.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">Für %1$d Prim konnte die Aufhebung der Verknüpfung nicht bestätigt werden.</item>
+        <item quantity="other">Für %1$d Prims konnte die Aufhebung der Verknüpfung nicht bestätigt werden.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">%1$d Linkset wurde vom Simulator nicht als verknüpft bestätigt.</item>
+        <item quantity="other">%1$d Linksets wurden vom Simulator nicht als verknüpft bestätigt.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Mehrfachauswahl &amp; Verknüpfen</string>
     <string name="world_build_section_prim_flags">Prim-Eigenschaften</string>
     <string name="world_build_section_prim_type_preset">Prim-Typ-Vorlage</string>
@@ -1822,6 +1855,7 @@
     <string name="world_build_studio_copy_face">Fläche kopieren</string>
     <string name="world_build_studio_copy_position_cd">Position kopieren</string>
     <string name="world_build_studio_copy_rotation_cd">Rotation kopieren</string>
+    <string name="world_build_studio_copy_shape">Form kopieren</string>
     <string name="world_build_studio_copy_size_cd">Größe kopieren</string>
     <string name="world_build_studio_copy_to_inventory_failed">%1$s konnte nicht ins Inventar kopiert werden.</string>
     <string name="world_build_studio_copying_and_moving_items">%1$s werden kopiert und %2$s ins Inventar verschoben…</string>
@@ -2026,6 +2060,15 @@
     <string name="world_build_studio_max_select_distance_label">Max. Auswahlentfernung (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Wert zwischen 1 und 256 eingeben</string>
     <string name="world_build_studio_max_select_distance_range_hint">Bereich: 1 bis 256 m vom Avatar</string>
+    <string name="world_build_studio_measure_avatar_height_cd">Durchgangshöhe für stehenden Avatar</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">Geringe Durchgangshöhe: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">Avatar</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">Messen</string>
+    <string name="world_build_studio_measure_pin_a_hint">Punkt A fixiert — auf Punkt B tippen</string>
+    <string name="world_build_studio_measure_reset">Zurücksetzen</string>
+    <string name="world_build_studio_measure_swap">Tauschen</string>
     <string name="world_build_studio_media_active_title">Aktive Medien · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Aktive Medien · Automatische Größe</string>
     <string name="world_build_studio_media_align_uv">UV ausrichten</string>
@@ -2107,6 +2150,7 @@
     <string name="world_build_studio_paste_face">Fläche einfügen</string>
     <string name="world_build_studio_paste_position_cd">Position einfügen</string>
     <string name="world_build_studio_paste_rotation_cd">Rotation einfügen</string>
+    <string name="world_build_studio_paste_shape">Form einfügen</string>
     <string name="world_build_studio_paste_size_cd">Größe einfügen</string>
     <string name="world_build_studio_path_cut_begin">Pfadschnitt Beginn</string>
     <string name="world_build_studio_path_cut_end">Pfadschnitt Ende</string>
@@ -2347,7 +2391,11 @@
         <item quantity="other">%1$d Prims ausgewählt · Wurzel #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Verkauf festlegen</string>
+    <string name="world_build_studio_shape_copied_status">Formparameter kopiert</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Gültige Sculpt-Map-UUID eingeben, bevor die Skulpturform kopiert wird</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Formparameter können nicht von hochgeladenen Mesh-Objekten kopiert werden</string>
     <string name="world_build_studio_shape_mesh_read_only">Hochgeladene Mesh-Objekte haben eine schreibgeschützte Formgeometrie und können hier nicht geändert werden.</string>
+    <string name="world_build_studio_shape_pasted_status">Formparameter eingefügt</string>
     <string name="world_build_studio_shininess">Glanz</string>
     <string name="world_build_studio_shininess_high">Hoch</string>
     <string name="world_build_studio_shininess_low">Niedrig</string>
@@ -3095,6 +3143,7 @@
     <string name="world_lag_meter_hidden_state">Lag-Anzeige ausgeblendet</string>
     <string name="world_lag_meter_network_chip">Netzwerk %1$s</string>
     <string name="world_lag_meter_network_chip_simple">Verbindung %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">Verbindung: %1$s</string>
     <string name="world_lag_meter_network_summary">Ping-Latenz %1$s · Paketverlust %2$s</string>
     <string name="world_lag_meter_region_fallback">dieser Region</string>
     <string name="world_lag_meter_section_causes">Lag-Ursache</string>
@@ -3108,6 +3157,8 @@
     <string name="world_lag_meter_severity_unknown">Unbekannt</string>
     <string name="world_lag_meter_severity_warning">Warnung</string>
     <string name="world_lag_meter_sim_counts">Avatare %1$s · Skripte %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">Hauptursache für Verlangsamung: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">Gebietszustand: %1$s</string>
     <string name="world_lag_meter_sim_summary">Sim-FPS %1$s · Zeitdehnung %2$s · Physik %3$s</string>
     <string name="world_lag_meter_status_healthy">Alle Systeme normal.</string>
     <string name="world_lag_meter_status_live_label">Aktiv (%1$s)</string>
@@ -3591,6 +3642,7 @@
     <string name="world_mouselook_click_to_recapture">In die Ansicht klicken, um die Maus wieder einzufangen</string>
     <string name="world_movement_hide_cd">Versteckte Bewegungspille</string>
     <string name="world_movement_reveal_cd">Anzeige-Bewegungs-Pad</string>
+    <string name="world_nameplate_distance_typing">%1$s · tippt…</string>
     <string name="world_nearby_resident">Bewohner in der Nähe</string>
     <string name="world_notecard_tp_chip">Teleport: %1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -3794,6 +3846,40 @@
     <string name="world_oxp_import_subtitle">Firestorm .oxp v2-Sicherung mit Assets und Inhalten wiederherstellen</string>
     <string name="world_oxp_import_title">Linkset importieren (.oxp)</string>
     <string name="world_oxp_import_upload_assets_toggle">Gebündelte Assets &amp; Inhalte hochladen</string>
+    <string name="world_parcel_budget_action_beacon">Bake</string>
+    <string name="world_parcel_budget_action_beacon_clear">Bake entfernen</string>
+    <string name="world_parcel_budget_action_focus">Fokussieren</string>
+    <string name="world_parcel_budget_action_inspect">Prüfen</string>
+    <string name="world_parcel_budget_action_return">Zurückgeben</string>
+    <string name="world_parcel_budget_badge_cd">%1$s, %2$s, Schweregrad %3$s, tippen zum Prüfen im Parzellenbudget</string>
+    <string name="world_parcel_budget_cap_land_resources_unavailable">LandResources in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
+    <string name="world_parcel_budget_cap_object_cost_unavailable">GetObjectCost in dieser Region nicht verfügbar — es werden Prim-Anzahlen und Schätzungen des residenten GPU-VRAM angezeigt.</string>
+    <string name="world_parcel_budget_empty">Auf dieser Parzelle wurden noch keine gerezzten Objekte gefunden.</string>
+    <string name="world_parcel_budget_metric_combined">Kombiniert</string>
+    <string name="world_parcel_budget_metric_land_impact">Land-Impact</string>
+    <string name="world_parcel_budget_metric_script_kb">Skript-KB</string>
+    <string name="world_parcel_budget_metric_texture_vram">Textur-VRAM</string>
+    <string name="world_parcel_budget_offline">Erneut verbinden, um Live-Objektbudgets der Parzelle zu prüfen.</string>
+    <string name="world_parcel_budget_open_button">Parzellenbudget-Inspektor</string>
+    <string name="world_parcel_budget_refresh">Aktualisieren</string>
+    <string name="world_parcel_budget_return_confirm_message">„%1$s“ in den Fundsachen-Ordner des Eigentümers zurückgeben?</string>
+    <string name="world_parcel_budget_return_confirm_title">Objekt zurückgeben?</string>
+    <string name="world_parcel_budget_row_li_prims">Land-Impact %1$s · %2$d Prims</string>
+    <string name="world_parcel_budget_row_scripts">Skripte %1$s · URLs %2$s</string>
+    <string name="world_parcel_budget_row_vram">VRAM %1$s (residenter GPU-Schätzwert)</string>
+    <string name="world_parcel_budget_scan_progress">Objektkosten werden gescannt… %1$d/%2$d</string>
+    <string name="world_parcel_budget_scan_progress_cd">Fortschritt des Parzellen-Objektkostenscans</string>
+    <string name="world_parcel_budget_subtitle_vram_note">VRAM umfasst nur deduplizierte residente GPU-Texturen (residenter GPU-Schätzwert).</string>
+    <string name="world_parcel_budget_summary_li">Land-Impact %1$s / %2$s</string>
+    <string name="world_parcel_budget_summary_objects">%1$d Objektverbünde</string>
+    <string name="world_parcel_budget_summary_scripts">Skripte %1$s · %2$s URLs</string>
+    <string name="world_parcel_budget_summary_vram">Residenter GPU-Schätzwert %1$s</string>
+    <string name="world_parcel_budget_title">Parzellenbudget-Inspektor</string>
+    <string name="world_parcel_budget_unnamed_object">Unbenanntes Objekt</string>
+    <string name="world_parcel_budget_xray_chip_cd">Budget-Röntgen-Metrik %1$s, tippen zum Wechseln der Metrik</string>
+    <string name="world_parcel_budget_xray_chip_label">Kontingent: %1$s</string>
+    <string name="world_parcel_budget_xray_off_cd">Budget-Röntgen deaktivieren</string>
+    <string name="world_parcel_budget_xray_toggle">3D-Budget-Röntgen</string>
     <string name="world_parcel_flag_allow_all_object_entry">Objekteintritt erlauben</string>
     <string name="world_parcel_flag_allow_damage">Schaden erlauben (Kampf)</string>
     <string name="world_parcel_flag_allow_fly">Fliegen erlauben</string>
@@ -3950,6 +4036,13 @@
     <string name="world_phototools_vignette_title">Objektivvignette</string>
     <string name="world_phototools_white_balance">Weißabgleich</string>
     <string name="world_phototools_wind_strength">Windstärke</string>
+    <string name="world_physics_legend_convex_hull">Konvexe Hülle</string>
+    <string name="world_physics_legend_none">Keine</string>
+    <string name="world_physics_legend_prim">Primitiv</string>
+    <string name="world_physics_opacity_label">Physik-Deckkraft</string>
+    <string name="world_physics_range_label">Physik-Reichweite</string>
+    <string name="world_physics_shapes_summary">Exakte Kollisionshüllen in Reichweite laden und anzeigen</string>
+    <string name="world_physics_shapes_title">Physikformen</string>
     <string name="world_places_action_copy_slurl">SLurl kopieren</string>
     <string name="world_places_action_delete">Löschen</string>
     <string name="world_places_action_edit">Bearbeiten</string>
@@ -4439,6 +4532,17 @@
     <string name="world_sound_bookmark_stream">Stream merken</string>
     <string name="world_sound_bookmarks_empty">Noch keine gespeicherten Streams. Speichere den aktiven Parzellen-Stream oder eine benutzerdefinierte URL für später.</string>
     <string name="world_sound_bookmarks_title">Gespeicherte Streams</string>
+    <string name="world_sound_cast_casting_to">Übertragung an %1$s</string>
+    <string name="world_sound_cast_connected_cd">Übertragung verbunden</string>
+    <string name="world_sound_cast_default_device">Übertragungsgerät</string>
+    <string name="world_sound_cast_disconnect">Trennen</string>
+    <string name="world_sound_cast_open_routes_cd">An Gerät übertragen</string>
+    <string name="world_sound_cast_pause_cd">Remote-Wiedergabe pausieren</string>
+    <string name="world_sound_cast_play_cd">Remote-Wiedergabe fortsetzen</string>
+    <string name="world_sound_cast_stop_cd">Remote-Wiedergabe stoppen</string>
+    <string name="world_sound_cast_video_button">Video übertragen</string>
+    <string name="world_sound_cast_voice_stays_on_phone">Sprachchat bleibt auf dem Telefon</string>
+    <string name="world_sound_cast_volume_label">Übertragungslautstärke</string>
     <string name="world_sound_clear_sounds">Klare Klänge</string>
     <string name="world_sound_clear_streams">Klare Ströme</string>
     <string name="world_sound_close_player">Enger Spieler</string>
@@ -4650,6 +4754,7 @@
     <string name="world_tools_more_diagnostics">Diagnose</string>
     <string name="world_tools_more_mcp_agent">MCP-Agent</string>
     <string name="world_tools_panic_stop">Panikstopp</string>
+    <string name="world_tools_parcel_budget">Parzellenbudget</string>
     <string name="world_tools_photo">Foto</string>
     <string name="world_tools_pip">Bild-in-Bild</string>
     <string name="world_tools_pip_on">Bild-in-Bild · EIN</string>
@@ -4720,7 +4825,7 @@
     <string name="world_tp_history_teleport_to_cd">Teleportieren nach %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Unbenanntes Objekt</string>
-    <string name="world_upload_convert_z_up_summary">Dreht Collada-Z-Up-Koordinaten in den rechtshändigen glTF-2.0-Y-Up-Raum</string>
+    <string name="world_upload_convert_z_up_summary">Dreht Collada-Z-Up / X-Up für die exportierte .glb-Datei in glTF-2.0-Y-Up; hochgeladenes LLMesh bleibt Z-Up</string>
     <string name="world_upload_convert_z_up_title">Z-Up / X-Up → glTF Y-Up konvertieren</string>
     <string name="world_upload_loop_animation_summary">Wiederholt die Wiedergabe fortlaufend von Anfang bis Ende</string>
     <string name="world_upload_loop_animation_title">Animation wiederholen</string>
@@ -4749,6 +4854,8 @@
     <string name="world_video_error_storage_record">Nicht genug freier Speicher zum Aufnehmen von Video (mindestens %1$d MB frei erforderlich)</string>
     <string name="world_video_error_storage_save_replay">Nicht genug freier Speicher zum Speichern des Replays (mindestens %1$d MB frei erforderlich)</string>
     <string name="world_viewport_3d_cd">3D-Weltansicht</string>
+    <string name="world_wireframe_mode_summary">Dreieckskanten für Meshes und Primitive zeichnen</string>
+    <string name="world_wireframe_mode_title">Drahtgittermodus</string>
     <string name="world_world_action_beacon">Leuchtfeuer</string>
     <string name="world_world_action_cancel">Abbrechen</string>
     <string name="world_world_action_creator_profile">Erstellungsprofil</string>

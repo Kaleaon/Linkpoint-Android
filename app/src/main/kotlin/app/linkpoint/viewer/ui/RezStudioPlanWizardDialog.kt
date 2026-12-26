@@ -212,6 +212,7 @@ internal fun RezStudioPlanWizardDialog(
     val sceneRevision by rezSession.scene.structuralRevision.collectAsStateWithLifecycle()
     val activeGroupId by rezSession.activeGroupId.collectAsStateWithLifecycle()
     val groups by rezSession.groups.collectAsStateWithLifecycle()
+    val capabilities by rezSession.capabilities.collectAsStateWithLifecycle()
 
     val resolvedInitialProject = remember(initialProject, initialPlan) {
         initialProject ?: initialPlan?.toPrimforgeProject()
@@ -250,13 +251,18 @@ internal fun RezStudioPlanWizardDialog(
         }
     }
 
+    val hasRenderMaterialsCapability = remember(capabilities) {
+        rezSession.hasRenderMaterialsCapability
+    }
     val preflight = remember(
         selectedProject,
         reconcilePreview,
         connectionState,
         parcel,
+        region,
         activeGroupId,
         groups,
+        capabilities,
         rlvaAllowsRez,
         targetParcelBudget,
     ) {
@@ -271,6 +277,9 @@ internal fun RezStudioPlanWizardDialog(
                 project = project,
                 requiredNewPrims = reconcilePreview?.primsToRezCount ?: project.prims.size,
                 targetParcelBudget = targetParcelBudget,
+                hasModifyMaterialParamsCapability = rezSession.hasModifyMaterialParamsCapability,
+                hasRenderMaterialsCapability = rezSession.hasRenderMaterialsCapability,
+                hasObjectMediaCapability = rezSession.hasObjectMediaCapability,
             )
         }
     }
@@ -735,8 +744,10 @@ internal fun RezStudioPlanWizardDialog(
                     )
                 }
 
-                val referencedLocalIds = remember(selectedProject) {
-                    selectedProject?.referencedUploadableTextureIds().orEmpty()
+                val referencedLocalIds = remember(selectedProject, hasRenderMaterialsCapability) {
+                    selectedProject?.referencedUploadableTextureIds(
+                        includeLegacyMaterials = hasRenderMaterialsCapability,
+                    ).orEmpty()
                 }
                 val referencedMaterialIds = remember(selectedProject) {
                     selectedProject?.referencedUploadableMaterialIds().orEmpty()
@@ -1329,6 +1340,35 @@ private fun RezStudioPlanOutcomeSection(
                     tone = StatusBadgeTone.POSITIVE,
                     modifier = Modifier.testTag("rez_studio_plan_outcome_banner"),
                 )
+                if (outcome.hasLinksetWarnings) {
+                    val warningParts = ArrayList<String>(3)
+                    if (outcome.unconfirmedLinksetCount > 0) {
+                        warningParts += pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_warning_unconfirmed_linksets,
+                            outcome.unconfirmedLinksetCount,
+                            outcome.unconfirmedLinksetCount,
+                        )
+                    }
+                    if (outcome.skippedLinksetCount > 0) {
+                        warningParts += pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_warning_skipped_linksets,
+                            outcome.skippedLinksetCount,
+                            outcome.skippedLinksetCount,
+                        )
+                    }
+                    if (outcome.unconfirmedDelinkCount > 0) {
+                        warningParts += pluralStringResource(
+                            R.plurals.world_build_rez_studio_plan_warning_unconfirmed_delinks,
+                            outcome.unconfirmedDelinkCount,
+                            outcome.unconfirmedDelinkCount,
+                        )
+                    }
+                    ThemedInlineStatusBanner(
+                        message = warningParts.joinToString(" "),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("rez_studio_plan_outcome_linkset_warning_banner"),
+                    )
+                }
                 if (outcome.deletedCount > 0) {
                     ThemedInlineStatusBanner(
                         message = pluralStringResource(

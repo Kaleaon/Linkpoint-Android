@@ -4,9 +4,13 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -37,6 +41,10 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
     boxScope: BoxScope,
 ) {
     with(boxScope) {
+        val showRegionSpatialPins = shouldShowProjectedSpatialPins(
+            privacyShieldActive = privacyShield.isActive,
+            hasActiveRegionSpatialPins = activeRegionSpatialPins.isNotEmpty(),
+        )
         // Projected 2D hover text & avatar nameplate overlay: strictly above WorldSurfaceView
         // and beneath the RLVa vision-sphere scrim, center reticle, and HUD controls.
         ProjectedWorldLabelOverlay(
@@ -49,7 +57,8 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                         effectiveShowChatBubbles ||
                         effectiveShowVoiceCaptionBubbles ||
                         complexityXRayEnabled ||
-                        (!privacyShield.isActive && activeRegionSpatialPins.isNotEmpty())
+                        objectBudgetXRayEnabled ||
+                        showRegionSpatialPins
                     ),
             allowAvatarNames = allowAvatarNames && !privacyShield.isActive,
             allowChatBubbles = effectiveShowChatBubbles,
@@ -59,7 +68,12 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             onSelectXRayAvatar = { label ->
                 resolveXRayAvatarPickHit(host.session.scene, label)?.let { openPick(it, preferRadial = false) }
             },
-            showSpatialPins = !privacyShield.isActive,
+            objectBudgetXRayEnabled = objectBudgetXRayEnabled,
+            onSelectBudgetObject = { label ->
+                host.setParcelBudgetFocusLocalId(label.localId)
+                openTool(ActiveWorldTool.PARCEL_BUDGET)
+            },
+            showSpatialPins = showRegionSpatialPins,
             selectedSpatialPinId = inspectedSpatialPinId,
             onSelectSpatialPin = { pinId -> openInspectSpatialPin(pinId) },
         )
@@ -94,7 +108,11 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
         ViewportGizmoOverlay(
             stateFlow = renderer.projectedGizmoState,
             visible = !zenMode && !capturing360 && !anyOverlayOpen &&
-                (activeTool == ActiveWorldTool.BUILD_STUDIO || activeTool == ActiveWorldTool.POSER),
+                (
+                    activeTool == ActiveWorldTool.BUILD_STUDIO ||
+                        activeTool == ActiveWorldTool.POSER ||
+                        activeTool == ActiveWorldTool.TERRAIN_SCULPT
+                    ),
             onModeChange = { gizmoMode = it },
             onCoordFrameToggle = {
                 gizmoCoordFrame = if (gizmoCoordFrame == GizmoCoordFrame.WORLD) {
@@ -112,6 +130,49 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             onMeasureAvatarHeightCycle = ::cycleMeasureAvatarHeight,
             topHudClearance = hudTopClearance,
         )
+
+        if (activeTool == ActiveWorldTool.TERRAIN_SCULPT && !zenMode && !capturing360 && !anyOverlayOpen) {
+            val terrainParcel = host.session.parcel.collectAsStateWithLifecycle().value
+            val terrainRegion = host.session.region.collectAsStateWithLifecycle().value
+            val terrainCanTerraform = host.session.canTerraformCurrentParcel(
+                parcel = terrainParcel,
+                region = terrainRegion,
+            )
+            val regionBlocksTerraform = terrainRegion?.blockTerraform == true
+            TerrainSculptTopStatusPill(
+                elevationMeters = terrainSculptLiveElevation,
+                lockedHeightMeters = if (terrainSculptAction == app.linkpoint.core.model.TerraformAction.FLATTEN) {
+                    terrainSculptLockedHeight
+                } else {
+                    null
+                },
+                stylusPressure = terrainSculptStylusPressure,
+                strengthFraction = terrainSculptStrength,
+                canTerraform = terrainCanTerraform,
+                regionBlocksTerraform = regionBlocksTerraform,
+                isConnected = isConnected,
+                undoFeedback = terrainSculptUndoFeedback,
+                onUndo = {
+                    val result = runCatching { host.session.undoTerraform() }
+                    terrainSculptUndoFeedback = if (result.isSuccess) {
+                        performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.CONFIRM)
+                        ctx.getString(R.string.world_terrain_sculpt_undo_sent)
+                    } else {
+                        performHaptic(app.linkpoint.viewer.ui.components.HapticEffect.REJECT)
+                        ctx.getString(R.string.shell_reconnecting_action_unavailable)
+                    }
+                },
+                onClose = {
+                    terrainSculptSampleMode = false
+                    activeTool = ActiveWorldTool.NONE
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(top = hudTopClearance, start = 16.dp, end = 16.dp)
+                    .widthIn(max = 420.dp),
+            )
+        }
 
         dragAndStylusState.activeWorldDropPreview?.let { preview ->
             CockpitDropZoneOverlay(
@@ -184,6 +245,11 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
         )
     }
 }
+
+internal fun shouldShowProjectedSpatialPins(
+    privacyShieldActive: Boolean,
+    hasActiveRegionSpatialPins: Boolean,
+): Boolean = !privacyShieldActive && hasActiveRegionSpatialPins
 
 @Composable
 private fun BoxScope.WorldCenterReticle(

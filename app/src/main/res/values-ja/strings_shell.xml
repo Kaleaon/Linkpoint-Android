@@ -492,6 +492,12 @@
     <plurals name="offline_build_collada_warnings_suffix">
         <item quantity="other"> · 警告 %1$d 件</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="other">ロックされた%1$d個のプリムは削除できません。先に権限タブでロックを解除してください。</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="other">%1$d個のプリムを削除 · ロック済み%2$d個を保護</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="other">%1$d個のプリムを削除しました</item>
     </plurals>
@@ -704,7 +710,7 @@
     <string name="offline_outbox_banner_title">送信トレイの準備完了</string>
     <string name="offline_outbox_build_dialog_edit_title">予約済みスタジオビルドを編集</string>
     <string name="offline_outbox_build_fee_cap_label">承認済みアップロード料金上限 (L$)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">競合時にリモートのインワールド編集を上書き</string>
+    <string name="offline_outbox_build_quoted_fee_hint">前回の見積もりアップロード料金: L$%1$d</string>
     <string name="offline_outbox_build_upload_assets_label">同梱テクスチャと PBR マテリアルをアップロード</string>
     <string name="offline_outbox_compose_notecard">新しいノートカード下書き</string>
     <string name="offline_outbox_discard_confirm_body">この予約項目はオフライン送信トレイから完全に削除されます。</string>
@@ -755,8 +761,10 @@
     <string name="offline_outbox_status_syncing">同期中…</string>
     <string name="offline_outbox_sync_error_build_conflict">インワールドのリモート編集とこのビルドが競合しました。</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">アップロード料金が承認上限を超えています。項目を編集して承認してください。</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">アップロード料金（L$%1$d）が承認済みL$上限を超えています。キュー項目を編集して承認してください。</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">予約済みの .pfs ビルドファイルを読み取れませんでした。</string>
     <string name="offline_outbox_sync_error_build_interrupted">ビルド同期が中断されました。再試行するとプリムを重複させずに再開します。</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">このキュー登録済みビルドの対象区画にいません。</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">土地権限、ランドインパクト、または RLVa によりこのビルドはブロックされました。</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">この予約ビルドの対象リージョンにいません。</string>
     <string name="offline_outbox_sync_error_generic">同期に失敗しました。接続が安定してから再試行してください。</string>
@@ -1442,7 +1450,10 @@
     <string name="shell_dest_oar_import_failed">OARインポートに失敗しました: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">選択した OAR アーカイブを開けませんでした</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="other">%3$sから%1$d個のプリム（アーカイブ%2$d件）をインポートしました。</item>
+        <item quantity="other">%3$sから%1$d個のプリム（アセット%2$d件を読み込み）をインポートしました。</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="other">%4$sから%1$d個のプリム（アセット%2$d件を読み込み、%3$d件をスキップ）をインポートしました。</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">アーカイブがこの端末の上限（%1$s件のエントリ）を超えています。</string>
     <string name="shell_dest_oar_limit_entry_size">アーカイブ内のエントリがこの端末のファイルサイズ上限（%1$s）を超えています。</string>

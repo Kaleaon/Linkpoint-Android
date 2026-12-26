@@ -15,6 +15,11 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.Quat
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.LocalGridServer
 import app.linkpoint.core.terrain.TerrainPatch
@@ -1104,6 +1109,15 @@ class WorldChatBarTest {
             sampleBorder,
             worldChatBarSurfaceBorder(NavChrome.BOTTOM_DOCK, glassEnabled = false, border = sampleBorder),
         )
+        assertNull(
+            "PSP_XMB chat bar must omit duplicate Surface border while frosted shader backdrop is active",
+            worldChatBarSurfaceBorder(NavChrome.PSP_XMB, glassEnabled = true, border = sampleBorder),
+        )
+        assertEquals(
+            "PSP_XMB chat bar must restore Surface border when glass is disabled",
+            sampleBorder,
+            worldChatBarSurfaceBorder(NavChrome.PSP_XMB, glassEnabled = false, border = sampleBorder),
+        )
         assertEquals(
             "Non-frosted chrome must preserve its Surface border",
             sampleBorder,
@@ -1340,6 +1354,14 @@ class WorldChatBarTest {
             "NearbyChatOverlayStrip must keep applySurfaceTreatment disabled under SKEUOMORPH",
             resolveNearbyChatToastApplySurfaceTreatment(NavChrome.SKEUOMORPH),
         )
+        assertFalse(
+            "NearbyChatOverlayStrip must disable inner surface treatment for active PSP_XMB frosted toasts",
+            resolveNearbyChatToastApplySurfaceTreatment(NavChrome.PSP_XMB, glassEnabled = true),
+        )
+        assertTrue(
+            "NearbyChatOverlayStrip must restore surface treatment for PSP_XMB toasts when glass is disabled",
+            resolveNearbyChatToastApplySurfaceTreatment(NavChrome.PSP_XMB, glassEnabled = false),
+        )
 
         val expectedToastAlphas = listOf(0.88f, 0.80f, 0.72f)
         assertEquals(64, Palettes.ALL.size)
@@ -1491,6 +1513,65 @@ class WorldChatBarTest {
                     )
                 }
             }
+        }
+    }
+
+    @Test
+    fun retroBevelWorldChatAndToastsDelegateSinglePassBevelToThemedSurface() {
+        val cases = listOf(
+            Triple(LayoutPacks.WIN95, 2.dp, true),
+            Triple(LayoutPacks.WINAMP, 1.25.dp, false),
+        )
+        val palette = Palettes.ALL.first()
+
+        assertEquals(NavChrome.WIN95_CLASSIC, LayoutPacks.WIN95.navChrome)
+        assertEquals(NavChrome.WINAMP_CLASSIC, LayoutPacks.WINAMP.navChrome)
+
+        for ((pack, expectedThickness, expectedDoubleBevel) in cases) {
+            val chrome = LookResolver.worldChatChromeFor(pack.navChrome)
+            assertEquals(
+                "${pack.key} WorldChatBar must use BEVEL_3D chrome",
+                WorldChatBarChromeStyle.BEVEL_3D,
+                chrome.barChromeStyle,
+            )
+            assertEquals(
+                "${pack.key} NearbyChatOverlayStrip must use BEVEL_3D toast chrome",
+                NearbyChatToastChromeStyle.BEVEL_3D,
+                chrome.toastChromeStyle,
+            )
+
+            // Both overlays must delegate retro bevel exclusively to ThemedSurface (no stacked outer modifier).
+            assertTrue(
+                "${pack.key} WorldChatBar BEVEL_3D must delegate bevel to ThemedSurface",
+                worldChatBarChromeDelegatesToSurfaceTreatment(chrome.barChromeStyle),
+            )
+            assertTrue(
+                "${pack.key} NearbyChatOverlayStrip BEVEL_3D must delegate bevel to ThemedSurface",
+                nearbyChatToastChromeDelegatesToSurfaceTreatment(chrome.toastChromeStyle),
+            )
+            assertTrue(
+                "${pack.key} NearbyChatOverlayStrip must keep applySurfaceTreatment enabled",
+                resolveNearbyChatToastApplySurfaceTreatment(pack.navChrome),
+            )
+
+            val retroBevel = LookResolver.retroControlBevelFor(pack)
+            assertTrue("${pack.key} retro bevel must remain enabled", retroBevel.enabled)
+            assertEquals("${pack.key} retro bevel thickness", expectedThickness, retroBevel.thickness)
+            assertEquals("${pack.key} retro bevel doubleBevel", expectedDoubleBevel, retroBevel.doubleBevel)
+
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack)
+            val look = LookResolver.resolve(pack, cs, extra)
+            val toastBorder = resolveNearbyChatToastBorder(
+                pack = pack,
+                look = look,
+                borderAlpha = 0.55f,
+            )
+            assertEquals(
+                "${pack.key} nearby chat toast must retain transparent 0.5dp border so no extra stroke competes with the bevel",
+                look.borderStroke(Color.Transparent, width = 0.5.dp),
+                toastBorder,
+            )
         }
     }
 
@@ -2552,5 +2633,368 @@ class WorldChatBarTest {
             "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)",
             validateSlashCommandError("/roll notadice"),
         )
+    }
+
+    @Test
+    fun pspXmbWorldChatAndToastsUseSingleFrostedPassAndKeepOpaqueFallback() {
+        val palette = Palettes.ALL.first()
+        val pspPack = LayoutPacks.PSP_XMB
+        val colorScheme = buildLinkpointColorScheme(palette, pspPack)
+        val extra = buildLinkpointExtraColors(palette, pspPack)
+        val look = LookResolver.resolve(pspPack, colorScheme, extra)
+        val chrome = LookResolver.worldChatChromeFor(pspPack.navChrome)
+
+        assertEquals(WorldChatBarChromeStyle.PSP_XMB_FROSTED, chrome.barChromeStyle)
+        assertEquals(NearbyChatToastChromeStyle.PSP_XMB_FROSTED, chrome.toastChromeStyle)
+        assertFalse(worldChatBarChromeDelegatesToSurfaceTreatment(chrome.barChromeStyle))
+        assertFalse(nearbyChatToastChromeDelegatesToSurfaceTreatment(chrome.toastChromeStyle))
+
+        // Active frosted PSP_XMB chat bar (unfocused & focused): keeps non-pill inputShape, transparent inner surface,
+        // no duplicate inner border or surface treatment, and restores focused glass rim tint.
+        for (inputFocused in listOf(false, true)) {
+            val activeConfig = resolveWorldChatBarSurfaceConfig(
+                navChrome = NavChrome.PSP_XMB,
+                look = look,
+                inputFocused = inputFocused,
+                glassEnabled = true,
+            )
+            assertEquals(look.inputShape, activeConfig.shape)
+            assertNotEquals(CircleShape, activeConfig.shape)
+            assertEquals(Color.Transparent, activeConfig.containerColor)
+            assertNull(activeConfig.border)
+            assertFalse(activeConfig.applySurfaceTreatment)
+            assertEquals(look.liquidGlassForeground, activeConfig.contentColor)
+            assertEquals(
+                if (inputFocused) look.inputFocusedBorder else null,
+                activeConfig.liquidGlassBorderColor,
+            )
+
+            val activePolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = look.surfaceTreatment,
+                colorScheme = colorScheme,
+                glassEnabled = true,
+                resolvedContainerColor = activeConfig.containerColor,
+                defaultBorder = look.panelBorder,
+                callerBorder = activeConfig.border,
+                useDefaultBorder = false,
+            )
+            assertFalse(
+                "Active PSP_XMB chat bar must not run a second frosted shader pass inside ThemedSurface",
+                activePolicy.useShaderBackdrop,
+            )
+            assertEquals(Color.Transparent, activePolicy.surfaceColor)
+            assertNull(activePolicy.surfaceBorder)
+        }
+
+        // Opaque fallback (glassEnabled = false): preserves inputShape, opaque panelSurface, focus/unfocus border, and surface treatment.
+        for (inputFocused in listOf(false, true)) {
+            val noGlassConfig = resolveWorldChatBarSurfaceConfig(
+                navChrome = NavChrome.PSP_XMB,
+                look = look,
+                inputFocused = inputFocused,
+                glassEnabled = false,
+            )
+            val expectedBorder = look.borderStroke(
+                color = if (inputFocused) look.inputFocusedBorder else look.inputUnfocusedBorder,
+            )
+            assertEquals(look.inputShape, noGlassConfig.shape)
+            assertEquals(look.panelSurface.copy(alpha = 1f), noGlassConfig.containerColor)
+            assertEquals(1f, noGlassConfig.containerColor.alpha, 0.001f)
+            assertEquals(expectedBorder, noGlassConfig.border)
+            assertTrue(noGlassConfig.applySurfaceTreatment)
+            assertNull(noGlassConfig.contentColor)
+            assertNull(noGlassConfig.liquidGlassBorderColor)
+
+            val noGlassPolicy = resolveThemedSurfaceBackdropPolicy(
+                surfaceTreatment = look.surfaceTreatment,
+                colorScheme = colorScheme,
+                glassEnabled = false,
+                resolvedContainerColor = noGlassConfig.containerColor,
+                defaultBorder = look.panelBorder,
+                callerBorder = noGlassConfig.border,
+                useDefaultBorder = false,
+            )
+            assertFalse(noGlassPolicy.useShaderBackdrop)
+            assertEquals(noGlassConfig.containerColor.copy(alpha = 1f), noGlassPolicy.surfaceColor)
+            assertEquals(expectedBorder, noGlassPolicy.surfaceBorder)
+        }
+
+        // Recessed mode returns early and keeps recessed colors/shape intact.
+        val recessedConfig = resolveWorldChatBarSurfaceConfig(
+            navChrome = NavChrome.PSP_XMB,
+            look = look,
+            inputFocused = false,
+            glassEnabled = true,
+            colorScheme = colorScheme,
+            recessed = true,
+        )
+        assertEquals(look.inputShape, recessedConfig.shape)
+        assertNotEquals(Color.Transparent, recessedConfig.containerColor)
+        assertFalse(recessedConfig.applySurfaceTreatment)
+        assertNull(recessedConfig.liquidGlassBorderColor)
+
+        // NearbyChatOverlayStrip toast policy: single frosted pass when glassEnabled=true, opaque fallback when glassEnabled=false.
+        assertFalse(resolveNearbyChatToastApplySurfaceTreatment(NavChrome.PSP_XMB))
+        assertFalse(
+            resolveNearbyChatToastApplySurfaceTreatment(
+                navChrome = NavChrome.PSP_XMB,
+                toastChromeStyle = chrome.toastChromeStyle,
+                glassEnabled = true,
+            ),
+        )
+        assertTrue(
+            resolveNearbyChatToastApplySurfaceTreatment(
+                navChrome = NavChrome.PSP_XMB,
+                toastChromeStyle = chrome.toastChromeStyle,
+                glassEnabled = false,
+            ),
+        )
+
+        val toastBorder = look.borderStroke(color = look.inputUnfocusedBorder)
+        val activeToastPolicy = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = look.surfaceTreatment,
+            colorScheme = colorScheme,
+            glassEnabled = true,
+            resolvedContainerColor = Color.Transparent,
+            defaultBorder = look.panelBorder,
+            callerBorder = toastBorder,
+            useDefaultBorder = false,
+        )
+        assertFalse(
+            "Active PSP_XMB frosted toast must not run a second frosted shader pass inside ThemedSurface",
+            activeToastPolicy.useShaderBackdrop,
+        )
+        assertEquals(Color.Transparent, activeToastPolicy.surfaceColor)
+        assertEquals(toastBorder, activeToastPolicy.surfaceBorder)
+
+        val opaqueToastContainer = look.panelSurface.copy(alpha = 0.88f)
+        val noGlassToastPolicy = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = look.surfaceTreatment,
+            colorScheme = colorScheme,
+            glassEnabled = false,
+            resolvedContainerColor = opaqueToastContainer,
+            defaultBorder = look.panelBorder,
+            callerBorder = toastBorder,
+            useDefaultBorder = false,
+        )
+        assertFalse(noGlassToastPolicy.useShaderBackdrop)
+        assertEquals(opaqueToastContainer.copy(alpha = 1f), noGlassToastPolicy.surfaceColor)
+        assertEquals(toastBorder, noGlassToastPolicy.surfaceBorder)
+    }
+
+    @Test
+    fun buildResidentCameraFocusTargetResolvesSeatedAvatarWorldTransformAndFallbacks() {
+        val nowNanos = 1_000_000_000L
+        val scene = SceneStore(clockNanos = { nowNanos })
+        val seatedId = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val unresolvedId = UUID.fromString("22222222-3333-4444-5555-666666666666")
+        val absentId = UUID.fromString("33333333-4444-5555-6666-777777777777")
+
+        // 1. Seated avatar with a resolved seat prim parent: must compose parent world transform
+        // rather than returning raw parent-local sit offset near the region origin.
+        val seatPos = Vec3(140f, 165f, 32f)
+        val sitOffset = Vec3(0.15f, -0.25f, 0.55f)
+        scene.putForTest(
+            SimObject(
+                localId = 100L,
+                fullId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000100"),
+                pcode = PCode.PRIM,
+                position = seatPos,
+                rotation = Quat.IDENTITY,
+                motionTimestampNanos = nowNanos,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 200L,
+                fullId = seatedId,
+                pcode = PCode.AVATAR,
+                parentId = 100L,
+                position = sitOffset,
+                rotation = Quat.IDENTITY,
+                motionTimestampNanos = nowNanos,
+            ),
+        )
+
+        val resolvedTarget = buildResidentCameraFocusTarget(
+            scene = scene,
+            residentId = seatedId,
+            fallbackX = 140f,
+            fallbackY = 165f,
+            fallbackZ = 32f,
+            displayName = "Seated Resident",
+        )
+        assertEquals(seatPos.x + sitOffset.x, resolvedTarget.fallbackPosition.x, 1e-3f)
+        assertEquals(seatPos.y + sitOffset.y, resolvedTarget.fallbackPosition.y, 1e-3f)
+        assertEquals(seatPos.z + sitOffset.z, resolvedTarget.fallbackPosition.z, 1e-3f)
+        assertEquals(200L, resolvedTarget.localId)
+        assertEquals(seatedId, resolvedTarget.fullId)
+        assertEquals("Seated Resident", resolvedTarget.displayName)
+        assertTrue(resolvedTarget.isTrackedEntity)
+
+        // 2. Seated avatar whose seat prim parent is missing from SceneStore:
+        // interpolatedWorldTransform returns null, so must fall back to coarse region coords
+        // instead of raw parent-local sit offset.
+        scene.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = unresolvedId,
+                pcode = PCode.AVATAR,
+                parentId = 999L,
+                position = Vec3(0.1f, 0.2f, 0.5f),
+                rotation = Quat.IDENTITY,
+                motionTimestampNanos = nowNanos,
+            ),
+        )
+
+        val unresolvedTarget = buildResidentCameraFocusTarget(
+            scene = scene,
+            residentId = unresolvedId,
+            fallbackX = 180f,
+            fallbackY = 92f,
+            fallbackZ = 28f,
+            displayName = "   ",
+        )
+        assertEquals(Vec3(180f, 92f, 28f), unresolvedTarget.fallbackPosition)
+        assertEquals(201L, unresolvedTarget.localId)
+        assertEquals(unresolvedId, unresolvedTarget.fullId)
+        assertNull(unresolvedTarget.displayName)
+        assertTrue(unresolvedTarget.isTrackedEntity)
+
+        // 3. Resident absent from SceneStore: localId is null, fullId remains set so CameraRig
+        // can track the avatar once it loads, and fallbackPosition uses coarse region coords.
+        val absentTarget = buildResidentCameraFocusTarget(
+            scene = scene,
+            residentId = absentId,
+            fallbackX = 64f,
+            fallbackY = 210f,
+            fallbackZ = 40f,
+            displayName = "Distant Resident",
+        )
+        assertEquals(Vec3(64f, 210f, 40f), absentTarget.fallbackPosition)
+        assertNull(absentTarget.localId)
+        assertEquals(absentId, absentTarget.fullId)
+        assertEquals("Distant Resident", absentTarget.displayName)
+        assertTrue(absentTarget.isTrackedEntity)
+    }
+
+    @Test
+    fun lookAtSlashCommandPassesResolvedWorldTransformAndEntityIdsForSeatedAndAbsentResidents() = runBlocking {
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val grid = MockGrid().start()
+        val session = ViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+        )
+        try {
+            val login = LoginClient.login(
+                http,
+                LoginRequest(
+                    grid = Grid("local", "MockGrid", grid.loginUrl),
+                    username = "Slash Tester",
+                    password = "secret",
+                    deviceId = "dev-slash-lookat-seated",
+                ),
+            )
+            session.connect(login)
+
+            val visiting = withTimeout(5_000L) {
+                session.nearby.first { list ->
+                    list.any { it.name == "Visiting Avatar" }
+                }
+            }.first { it.name == "Visiting Avatar" }
+
+            // Case 1: Resident absent from SceneStore -> coarse coords + fullId set, localId null.
+            session.scene.clear()
+            var captured: CameraFocusTarget? = null
+            val absentResult = dispatchChatOrSlashCommandResult(
+                session = session,
+                raw = "/lookat Visiting",
+                onFocusCameraTarget = { captured = it },
+            )
+            assertTrue("Expected Status for /lookat, got $absentResult", absentResult is SlashCommandDispatchResult.Status)
+            assertEquals(
+                CameraFocusTarget(
+                    fallbackPosition = Vec3(visiting.x.toFloat(), visiting.y.toFloat(), visiting.z.toFloat()),
+                    localId = null,
+                    fullId = visiting.id,
+                    displayName = visiting.name,
+                ),
+                captured,
+            )
+
+            // Case 2: Resident seated on a seat prim in SceneStore -> composed world coords + IDs.
+            val seatPos = Vec3(150f, 175f, 34f)
+            val sitOffset = Vec3(0.2f, -0.3f, 0.6f)
+            session.scene.putForTest(
+                SimObject(
+                    localId = 700L,
+                    fullId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000700"),
+                    pcode = PCode.PRIM,
+                    position = seatPos,
+                    rotation = Quat.IDENTITY,
+                ),
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 701L,
+                    fullId = visiting.id,
+                    pcode = PCode.AVATAR,
+                    parentId = 700L,
+                    position = sitOffset,
+                    rotation = Quat.IDENTITY,
+                ),
+            )
+            captured = null
+            val seatedResult = dispatchChatOrSlashCommandResult(
+                session = session,
+                raw = "/lookat Visiting",
+                onFocusCameraTarget = { captured = it },
+            )
+            assertTrue("Expected Status for seated /lookat, got $seatedResult", seatedResult is SlashCommandDispatchResult.Status)
+            val seatedFocus = assertNotNull(captured).let { captured!! }
+            assertEquals(seatPos.x + sitOffset.x, seatedFocus.fallbackPosition.x, 1e-3f)
+            assertEquals(seatPos.y + sitOffset.y, seatedFocus.fallbackPosition.y, 1e-3f)
+            assertEquals(seatPos.z + sitOffset.z, seatedFocus.fallbackPosition.z, 1e-3f)
+            assertEquals(701L, seatedFocus.localId)
+            assertEquals(visiting.id, seatedFocus.fullId)
+            assertEquals(visiting.name, seatedFocus.displayName)
+
+            // Case 3: Resident seated on a missing seat prim -> coarse coords (not sit offset) + IDs.
+            session.scene.clear()
+            session.scene.putForTest(
+                SimObject(
+                    localId = 702L,
+                    fullId = visiting.id,
+                    pcode = PCode.AVATAR,
+                    parentId = 9999L,
+                    position = sitOffset,
+                    rotation = Quat.IDENTITY,
+                ),
+            )
+            captured = null
+            val unresolvedResult = dispatchChatOrSlashCommandResult(
+                session = session,
+                raw = "/lookat Visiting",
+                onFocusCameraTarget = { captured = it },
+            )
+            assertTrue("Expected Status for unresolved-parent /lookat, got $unresolvedResult", unresolvedResult is SlashCommandDispatchResult.Status)
+            assertEquals(
+                CameraFocusTarget(
+                    fallbackPosition = Vec3(visiting.x.toFloat(), visiting.y.toFloat(), visiting.z.toFloat()),
+                    localId = 702L,
+                    fullId = visiting.id,
+                    displayName = visiting.name,
+                ),
+                captured,
+            )
+
+            session.logout()
+        } finally {
+            scope.cancel()
+            grid.close()
+        }
     }
 }

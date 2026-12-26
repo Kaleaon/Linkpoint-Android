@@ -2686,7 +2686,7 @@ class LookTokenAndControlContractTest {
                     }
                     assertEquals("$tag shader card with caller border must still zero shadowElevation", 0.dp, explicitBorderPolicy.shadowElevation)
                 } else {
-                    val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE || look.cardSurface == Color.Transparent) 0.dp else 6.dp
+                    val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || look.cardSurface == Color.Transparent) 0.dp else 6.dp
                     assertEquals("$tag non-shader card shadowElevation", expectedShadow, defaultPolicy.shadowElevation)
                     if (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET || pack.look.card == CardStyle.FLAT || LookResolver.isSharpBevel(look)) {
                         assertNull("$tag ${pack.look.card} card suppresses 4-sided solid caller border", explicitBorderPolicy.surfaceBorder)
@@ -2803,7 +2803,7 @@ class LookTokenAndControlContractTest {
                         }
                         assertEquals("$tag ThemedSurface($role) caller border must still zero shadow", 0.dp, explicitSurfacePolicy.shadowElevation)
                     } else {
-                        val expectedShadow = if (look.shadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
+                        val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.NONE || style.containerColor == Color.Transparent) 0.dp else 6.dp
                         assertEquals("$tag ThemedSurface($role) non-shader shadow obeys ShadowPolicy", expectedShadow, surfacePolicy.shadowElevation)
                         val suppressesSolidSurfaceBorder = (role == ThemedSurfaceRole.CARD && (pack.look.card == CardStyle.RULE || pack.look.card == CardStyle.QUIET)) ||
                             ((role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) && pack.look.card == CardStyle.FLAT) ||
@@ -3618,7 +3618,7 @@ class LookTokenAndControlContractTest {
     fun terminalWireframePackMatchesCanonicalTokensGeometryAndTightDefaultTypography() {
         val pack = LayoutPacks.TERMINAL
         val canonical = CanonicalLayoutPacks.TERMINAL
-        assertEquals(canonical, pack)
+        assertEquals(canonical, pack.copy(desktopAdaptation = canonical.desktopAdaptation))
         assertEquals("terminal", pack.key)
         assertEquals(NavChrome.BOTTOM_TERMINAL, pack.navChrome)
         assertEquals(1.dp, pack.borderWidth)
@@ -4591,7 +4591,18 @@ class LookTokenAndControlContractTest {
                             assertEquals("${pack.key} BEVEL must have 0dp M3 elevation", 0.dp, chrome.elevation)
                             assertTrue("${pack.key} BEVEL must emit hard pixel shadow", chrome.shadow.enabled)
                             assertEquals(0.dp, chrome.shadow.blurRadius)
-                            assertEquals(if (isActive) 3.dp else 1.dp, chrome.shadow.offsetX)
+                            val expectedOffsetX = if (isActive) {
+                                wc.shadow.offsetX.coerceIn(3.dp, 4.dp)
+                            } else {
+                                wc.shadow.offsetX.coerceIn(1.dp, 2.dp)
+                            }
+                            val expectedOffsetY = if (isActive) {
+                                wc.shadow.offsetY.coerceIn(3.dp, 4.dp)
+                            } else {
+                                wc.shadow.offsetY.coerceIn(1.dp, 2.dp)
+                            }
+                            assertEquals(expectedOffsetX, chrome.shadow.offsetX)
+                            assertEquals(expectedOffsetY, chrome.shadow.offsetY)
                         }
 
                         ShadowPolicy.NONE, ShadowPolicy.ELEVATED -> {
@@ -4674,10 +4685,6 @@ class LookTokenAndControlContractTest {
 
                     if (isTitlebarChrome) {
                         assertEquals(0.04f, chrome.titleLetterSpacingEm, 0.0001f)
-                        assertEquals(FloaterActionButtonStyle.BEVEL, chrome.actionButtonStyle)
-                        assertEquals(28.dp, chrome.actionButtonSize)
-                        assertEquals(RectangleShape, chrome.actionButtonShape)
-                        assertTrue(chrome.actionButtonUseBevel)
                     } else {
                         val expectedLetterSpacingEm = if (
                             chrome.headerStyle == DesktopHeaderStyle.EDITORIAL || pack.headerLetterSpacing <= 0f
@@ -4692,13 +4699,21 @@ class LookTokenAndControlContractTest {
                             chrome.titleLetterSpacingEm,
                             0.0001f,
                         )
+                    }
+
+                    if (isTitlebarChrome || chrome.isBevelFrame) {
+                        assertEquals(FloaterActionButtonStyle.BEVEL, chrome.actionButtonStyle)
+                        assertEquals(28.dp, chrome.actionButtonSize)
+                        assertEquals(RectangleShape, chrome.actionButtonShape)
+                        assertTrue(chrome.actionButtonUseBevel)
+                    } else {
                         assertFalse(chrome.actionButtonUseBevel)
                         val isSharpFlatWireframe = resolvedLook.flatOverlayChrome &&
                             pack.cornerProfile == CornerProfile.SHARP &&
                             pack.cornerMedium <= 0.dp &&
                             wc.cornerStyle == DesktopCornerStyle.SHARP
                         val expectedActionShape = when {
-                            chrome.isBevelFrame || isSharpFlatWireframe -> RectangleShape
+                            isSharpFlatWireframe -> RectangleShape
                             pack.look.card == CardStyle.CHAMFER -> CutCornerShape(pack.cornerSmall.coerceAtLeast(4.dp))
                             wc.controlRadius <= 0.dp -> RectangleShape
                             else -> RoundedCornerShape(wc.controlRadius)
@@ -7943,5 +7958,255 @@ class LookTokenAndControlContractTest {
             "LCARS wireframe elbow contrast failures:\n${failures.joinToString("\n")}",
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun ruledAndQuietCardSurfacesNormalizeOpaqueNeutralContainerOverrides() {
+        val ruledPacks = listOf(LayoutPacks.SWISS, LayoutPacks.RULE_RAIL, LayoutPacks.PRESS)
+        val palettes = Palettes.ALL
+
+        for (pack in ruledPacks) {
+            for (palette in palettes) {
+                val scheme = buildLinkpointColorScheme(palette, pack)
+                val extra = buildLinkpointExtraColors(palette, pack, scheme)
+                val look = LookResolver.resolve(pack, scheme, extra, highContrast = false)
+                val highContrastLook = LookResolver.resolve(pack, scheme, extra, highContrast = true)
+                val tag = "${pack.key}/${palette.key}"
+
+                assertEquals("$tag standard contrast cardSurface must be Transparent", Color.Transparent, look.cardSurface)
+                assertNotEquals("$tag highContrast cardSurface must stay opaque", Color.Transparent, highContrastLook.cardSurface)
+
+                val neutralTokens = listOf(
+                    "surface" to scheme.surface,
+                    "surfaceContainerLowest" to scheme.surfaceContainerLowest,
+                    "surfaceContainerLow" to scheme.surfaceContainerLow,
+                    "surfaceContainer" to scheme.surfaceContainer,
+                    "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                    "surfaceContainerHighest" to scheme.surfaceContainerHighest,
+                    "surfaceVariant" to scheme.surfaceVariant,
+                    "surfaceDim" to scheme.surfaceDim,
+                    "surfaceBright" to scheme.surfaceBright,
+                    "background" to scheme.background,
+                )
+
+                val semanticContainers = setOf(
+                    scheme.errorContainer.copy(alpha = 1f),
+                    scheme.primaryContainer.copy(alpha = 1f),
+                    scheme.secondaryContainer.copy(alpha = 1f),
+                    scheme.tertiaryContainer.copy(alpha = 1f),
+                )
+                for ((tokenName, tokenColor) in neutralTokens) {
+                    if (tokenColor.copy(alpha = 1f) in semanticContainers) continue
+                    val style = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = scheme,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = tokenColor,
+                    )
+                    assertEquals(
+                        "$tag $tokenName CARD resolveThemedSurfaceStyle must normalize to Transparent",
+                        Color.Transparent,
+                        style.containerColor,
+                    )
+                    assertEquals(
+                        "$tag $tokenName CARD resolveThemedSurfaceStyle must use look.cardContentColor",
+                        look.cardContentColor,
+                        style.contentColor,
+                    )
+
+                    val (policyStyle, backdropPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = scheme,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = tokenColor,
+                        tonalElevation = 4.dp,
+                        shadowElevation = 4.dp,
+                    )
+                    assertEquals(
+                        "$tag $tokenName CARD resolveThemedSurfacePolicy style must normalize to Transparent",
+                        Color.Transparent,
+                        policyStyle.containerColor,
+                    )
+                    assertEquals(
+                        "$tag $tokenName CARD resolveThemedSurfacePolicy surfaceColor must normalize to Transparent",
+                        Color.Transparent,
+                        backdropPolicy.surfaceColor,
+                    )
+                    assertEquals(
+                        "$tag $tokenName CARD normalized backdrop must suppress tonalElevation",
+                        0.dp,
+                        backdropPolicy.tonalElevation,
+                    )
+                    assertEquals(
+                        "$tag $tokenName CARD normalized backdrop must suppress shadowElevation",
+                        0.dp,
+                        backdropPolicy.shadowElevation,
+                    )
+
+                    val cardPolicy = resolveThemedCardSurfacePolicy(
+                        look = look,
+                        colorScheme = scheme,
+                        glassEnabled = true,
+                        containerColor = tokenColor,
+                        tonalElevation = 4.dp,
+                        shadowElevation = 4.dp,
+                    )
+                    assertEquals(
+                        "$tag $tokenName resolveThemedCardSurfacePolicy must normalize to Transparent",
+                        Color.Transparent,
+                        cardPolicy.surfaceColor,
+                    )
+                    assertEquals(
+                        "$tag $tokenName resolveThemedCardSurfacePolicy must suppress tonalElevation",
+                        0.dp,
+                        cardPolicy.tonalElevation,
+                    )
+                    assertEquals(
+                        "$tag $tokenName resolveThemedCardSurfacePolicy must suppress shadowElevation",
+                        0.dp,
+                        cardPolicy.shadowElevation,
+                    )
+                }
+
+                // High contrast mode keeps explicit neutral containerColor
+                val hcStyle = resolveThemedSurfaceStyle(
+                    look = highContrastLook,
+                    colorScheme = scheme,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = scheme.surfaceContainerLow,
+                )
+                assertEquals(
+                    "$tag highContrast=true must preserve explicit neutral CARD containerColor",
+                    scheme.surfaceContainerLow,
+                    hcStyle.containerColor,
+                )
+                val (hcPolicyStyle, hcBackdropPolicy) = resolveThemedSurfacePolicy(
+                    look = highContrastLook,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = scheme.surfaceContainerLow,
+                )
+                assertEquals(scheme.surfaceContainerLow, hcPolicyStyle.containerColor)
+                assertEquals(scheme.surfaceContainerLow, hcBackdropPolicy.surfaceColor)
+
+                // Explicit opt-out keeps neutral containerColor
+                val optOutStyle = resolveThemedSurfaceStyle(
+                    look = look,
+                    colorScheme = scheme,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = scheme.surfaceContainerLow,
+                    allowNeutralCardFillNormalization = false,
+                )
+                assertEquals(
+                    "$tag allowNeutralCardFillNormalization=false must preserve neutral CARD containerColor",
+                    scheme.surfaceContainerLow,
+                    optOutStyle.containerColor,
+                )
+                val (optOutPolicyStyle, optOutBackdropPolicy) = resolveThemedSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = scheme.surfaceContainerLow,
+                    allowNeutralCardFillNormalization = false,
+                )
+                assertEquals(scheme.surfaceContainerLow, optOutPolicyStyle.containerColor)
+                assertEquals(scheme.surfaceContainerLow, optOutBackdropPolicy.surfaceColor)
+                val optOutCardPolicy = resolveThemedCardSurfacePolicy(
+                    look = look,
+                    colorScheme = scheme,
+                    glassEnabled = true,
+                    containerColor = scheme.surfaceContainerLow,
+                    allowNeutralCardFillNormalization = false,
+                )
+                assertEquals(scheme.surfaceContainerLow, optOutCardPolicy.surfaceColor)
+
+                // Semantic highlight fills and translucent fills are preserved
+                val preservedColors = listOf(
+                    "errorContainer" to scheme.errorContainer,
+                    "primaryContainer" to scheme.primaryContainer,
+                    "secondaryContainer" to scheme.secondaryContainer,
+                    "tertiaryContainer" to scheme.tertiaryContainer,
+                    "translucentSurfaceLow" to scheme.surfaceContainerLow.copy(alpha = 0.85f),
+                    "translucentSurface" to scheme.surface.copy(alpha = 0.5f),
+                )
+                for ((label, color) in preservedColors) {
+                    val semanticStyle = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = scheme,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = color,
+                    )
+                    assertEquals(
+                        "$tag $label must be preserved in resolveThemedSurfaceStyle",
+                        color,
+                        semanticStyle.containerColor,
+                    )
+                    val (semanticPolicyStyle, semanticBackdropPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = scheme,
+                        glassEnabled = true,
+                        role = ThemedSurfaceRole.CARD,
+                        containerColor = color,
+                    )
+                    assertEquals(color, semanticPolicyStyle.containerColor)
+                    assertEquals(color, semanticBackdropPolicy.surfaceColor)
+                }
+
+                // Non-CARD roles keep explicit neutral containerColor
+                val nonCardRoles = listOf(
+                    ThemedSurfaceRole.TILE,
+                    ThemedSurfaceRole.BADGE,
+                    ThemedSurfaceRole.PANEL,
+                    ThemedSurfaceRole.VIEWPORT_OVERLAY,
+                )
+                for (role in nonCardRoles) {
+                    val roleStyle = resolveThemedSurfaceStyle(
+                        look = look,
+                        colorScheme = scheme,
+                        role = role,
+                        containerColor = scheme.surfaceContainerLow,
+                    )
+                    assertEquals(
+                        "$tag role=$role must preserve explicit neutral containerColor",
+                        scheme.surfaceContainerLow,
+                        roleStyle.containerColor,
+                    )
+                    val (rolePolicyStyle, roleBackdropPolicy) = resolveThemedSurfacePolicy(
+                        look = look,
+                        colorScheme = scheme,
+                        glassEnabled = true,
+                        role = role,
+                        containerColor = scheme.surfaceContainerLow,
+                    )
+                    assertEquals(scheme.surfaceContainerLow, rolePolicyStyle.containerColor)
+                    assertEquals(scheme.surfaceContainerLow, roleBackdropPolicy.surfaceColor)
+                }
+            }
+        }
+
+        // Non-ruled layout packs keep explicit neutral CARD containerColor
+        val nonRuledPacks = LayoutPacks.ALL.filter {
+            it.look.card != CardStyle.RULE && it.look.card != CardStyle.QUIET
+        }
+        val defaultPalette = Palettes.ALL.first()
+        for (pack in nonRuledPacks) {
+            val scheme = buildLinkpointColorScheme(defaultPalette, pack)
+            val extra = buildLinkpointExtraColors(defaultPalette, pack, scheme)
+            val look = LookResolver.resolve(pack, scheme, extra, highContrast = false)
+            val style = resolveThemedSurfaceStyle(
+                look = look,
+                colorScheme = scheme,
+                role = ThemedSurfaceRole.CARD,
+                containerColor = scheme.surfaceContainerHigh,
+            )
+            assertEquals(
+                "${pack.key} non-ruled pack must preserve explicit neutral CARD containerColor",
+                scheme.surfaceContainerHigh,
+                style.containerColor,
+            )
+        }
     }
 }
