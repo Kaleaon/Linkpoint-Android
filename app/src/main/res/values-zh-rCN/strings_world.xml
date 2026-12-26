@@ -4713,6 +4713,8 @@
     <string name="world_terrain_sculpt_close_cd">关闭地形雕刻</string>
     <string name="world_terrain_sculpt_elevation_unknown">高度 —</string>
     <string name="world_terrain_sculpt_elevation_z">高度 %1$s 米</string>
+    <string name="world_terrain_sculpt_keypad_apply_dab">应用笔触</string>
+    <string name="world_terrain_sculpt_keypad_sample_center_z">采样中心高度</string>
     <string name="world_terrain_sculpt_mode_camera">相机</string>
     <string name="world_terrain_sculpt_mode_sculpt">雕刻</string>
     <string name="world_terrain_sculpt_open_3d_button">在 3D 视口中雕刻</string>
