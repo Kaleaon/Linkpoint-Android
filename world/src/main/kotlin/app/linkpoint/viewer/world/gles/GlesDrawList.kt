@@ -330,6 +330,103 @@ data class GlesDrawItem<T>(
     val usesAvatarPlaceholderTint: Boolean = false,
     /** True when this face belongs to a Second Life planar mirror prim (`reflectionProbe.isMirror`). */
     val isMirror: Boolean = false,
+    /** Local-space sort center X coordinate in meters (transformed by [modelMatrix] for depth sorting). */
+    val localSortCenterX: Float = 0f,
+    /** Local-space sort center Y coordinate in meters (transformed by [modelMatrix] for depth sorting). */
+    val localSortCenterY: Float = 0f,
+    /** Local-space sort center Z coordinate in meters (transformed by [modelMatrix] for depth sorting). */
+    val localSortCenterZ: Float = 0f,
+    /** Optional mutable 3-float local posed center shared with the owning rigged object. */
+    val dynamicLocalSortCenter: FloatArray? = null,
+)
+
+/**
+ * Computes squared distance from camera `([camX], [camY], [camZ])` to the active sort center of
+ * a draw item transformed by its column-major 4x4 [modelMatrix].
+ *
+ * Uses [dynamicLocalSortCenter] when provided (size >= 3) and finite, otherwise
+ * `([localSortCenterX], [localSortCenterY], [localSortCenterZ])` when finite. Non-finite local
+ * centers or zero local centers fall back directly to `modelMatrix[12..14]`, and matrices shorter
+ * than 16 floats return `0f`.
+ */
+fun computeGlesDrawItemDistSq(
+    modelMatrix: FloatArray,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    localSortCenterX: Float = 0f,
+    localSortCenterY: Float = 0f,
+    localSortCenterZ: Float = 0f,
+    dynamicLocalSortCenter: FloatArray? = null,
+): Float {
+    if (modelMatrix.size < 16) return 0f
+    val lx: Float
+    val ly: Float
+    val lz: Float
+    if (dynamicLocalSortCenter != null && dynamicLocalSortCenter.size >= 3) {
+        val cx = dynamicLocalSortCenter[0]
+        val cy = dynamicLocalSortCenter[1]
+        val cz = dynamicLocalSortCenter[2]
+        if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
+            lx = cx
+            ly = cy
+            lz = cz
+        } else {
+            lx = 0f
+            ly = 0f
+            lz = 0f
+        }
+    } else if (localSortCenterX.isFinite() && localSortCenterY.isFinite() && localSortCenterZ.isFinite()) {
+        lx = localSortCenterX
+        ly = localSortCenterY
+        lz = localSortCenterZ
+    } else {
+        lx = 0f
+        ly = 0f
+        lz = 0f
+    }
+    val wx: Float
+    val wy: Float
+    val wz: Float
+    if (lx == 0f && ly == 0f && lz == 0f) {
+        wx = modelMatrix[12]
+        wy = modelMatrix[13]
+        wz = modelMatrix[14]
+    } else {
+        val tx = modelMatrix[0] * lx + modelMatrix[4] * ly + modelMatrix[8] * lz + modelMatrix[12]
+        val ty = modelMatrix[1] * lx + modelMatrix[5] * ly + modelMatrix[9] * lz + modelMatrix[13]
+        val tz = modelMatrix[2] * lx + modelMatrix[6] * ly + modelMatrix[10] * lz + modelMatrix[14]
+        if (tx.isFinite() && ty.isFinite() && tz.isFinite()) {
+            wx = tx
+            wy = ty
+            wz = tz
+        } else {
+            wx = modelMatrix[12]
+            wy = modelMatrix[13]
+            wz = modelMatrix[14]
+        }
+    }
+    val dx = wx - camX
+    val dy = wy - camY
+    val dz = wz - camZ
+    return dx * dx + dy * dy + dz * dz
+}
+
+/** Overload computing squared camera distance from [item]'s active sort center and `modelMatrix`. */
+fun computeGlesDrawItemDistSq(
+    item: GlesDrawItem<*>,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+): Float = computeGlesDrawItemDistSq(
+    modelMatrix = item.modelMatrix,
+    camX = camX,
+    camY = camY,
+    camZ = camZ,
+    localSortCenterX = item.localSortCenterX,
+    localSortCenterY = item.localSortCenterY,
+    localSortCenterZ = item.localSortCenterZ,
+    dynamicLocalSortCenter = item.dynamicLocalSortCenter,
 )
 
 internal const val DRAW_UV_REPEAT_U = 0
@@ -2241,12 +2338,8 @@ class RetainedGlesDrawCache<T>(
     ) {
         for (i in items.indices) {
             val item = items[i]
-            val m = item.modelMatrix
-            if (m.size >= 16) {
-                val dx = m[12] - camX
-                val dy = m[13] - camY
-                val dz = m[14] - camZ
-                item.distSq = dx * dx + dy * dy + dz * dz
+            if (item.modelMatrix.size >= 16) {
+                item.distSq = computeGlesDrawItemDistSq(item, camX, camY, camZ)
             }
         }
     }
