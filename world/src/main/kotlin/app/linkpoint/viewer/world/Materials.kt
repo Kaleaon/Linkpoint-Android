@@ -996,6 +996,65 @@ class WaterFogStateCache {
 }
 
 /**
+ * Pure-Kotlin dirty cache for the procedural underwater caustics uniforms
+ * (`uUnderwaterCausticsStrength`, `uUnderwaterCausticsTime`, `uUnderwaterCausticsColor`).
+ *
+ * When disabled (`strength <= 0.001f`), transitions strength to `0f` once and returns `false`
+ * on all subsequent frames so low-end / battery-saver tiers incur zero per-frame JNI calls.
+ */
+class UnderwaterCausticsStateCache {
+    var ready: Boolean = false
+        private set
+    var strength: Float = 0f
+        private set
+    var timeSeconds: Float = 0f
+        private set
+    val color = FloatArray(3)
+
+    /**
+     * Updates cached state and returns `true` when material instances need a uniform broadcast.
+     * Returns `false` when already disabled and remaining disabled, or when all uniforms are
+     * unchanged within epsilon.
+     */
+    fun updateIfChanged(
+        strength: Float,
+        timeSeconds: Float,
+        colorR: Float,
+        colorG: Float,
+        colorB: Float,
+    ): Boolean {
+        if (strength <= 0.001f) {
+            if (this.strength <= 0f) {
+                return false
+            }
+            ready = true
+            this.strength = 0f
+            this.timeSeconds = 0f
+            color[0] = 0f
+            color[1] = 0f
+            color[2] = 0f
+            return true
+        }
+        if (ready &&
+            kotlin.math.abs(this.strength - strength) < 1e-4f &&
+            kotlin.math.abs(this.timeSeconds - timeSeconds) < 1e-4f &&
+            kotlin.math.abs(color[0] - colorR) < 1e-4f &&
+            kotlin.math.abs(color[1] - colorG) < 1e-4f &&
+            kotlin.math.abs(color[2] - colorB) < 1e-4f
+        ) {
+            return false
+        }
+        ready = true
+        this.strength = strength
+        this.timeSeconds = timeSeconds
+        color[0] = colorR
+        color[1] = colorG
+        color[2] = colorB
+        return true
+    }
+}
+
+/**
  * Pure-Kotlin dirty cache for the Z-up above-water aerial perspective uniforms
  * (`uAerialFogParams`, `uAerialFogColor`, `uAerialFogInscatterColor`, `uAerialFogLightDirPower`).
  * Eye position is read directly in-shader via Filament's `getWorldCameraPosition()`,
@@ -1750,6 +1809,56 @@ internal object TextureBindingIndexLogic {
         }
     }
 
+    fun <TEX, MI, SLOT> copyInstanceBindings(
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        sourceInstance: MI,
+        targetInstance: MI,
+        instanceOf: (SLOT) -> MI,
+        cloneSlot: (SLOT, MI) -> SLOT,
+    ): Int {
+        if (sourceInstance === targetInstance) return 0
+        val sourceTextures = instanceTextures[sourceInstance] ?: return 0
+        if (sourceTextures.isEmpty()) return 0
+        var copied = 0
+        for (i in 0 until sourceTextures.size) {
+            val tex = sourceTextures[i]
+            val slots = textureBindings[tex] ?: continue
+            val existingCount = slots.size
+            for (j in 0 until existingCount) {
+                val slot = slots[j]
+                if (instanceOf(slot) === sourceInstance) {
+                    addBinding(
+                        textureBindings = textureBindings,
+                        instanceTextures = instanceTextures,
+                        texture = tex,
+                        instance = targetInstance,
+                        slot = cloneSlot(slot, targetInstance),
+                    )
+                    copied++
+                }
+            }
+        }
+        return copied
+    }
+
+    fun <TEX, MI, SLOT> removeInstance(
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        removedInstance: MI,
+        instanceOf: (SLOT) -> MI,
+    ) {
+        val boundTextures = instanceTextures.remove(removedInstance) ?: return
+        for (i in 0 until boundTextures.size) {
+            val tex = boundTextures[i]
+            val slots = textureBindings[tex] ?: continue
+            val _ = slots.removeAll { instanceOf(it) === removedInstance }
+            if (slots.isEmpty()) {
+                val _ = textureBindings.remove(tex)
+            }
+        }
+    }
+
     fun <TEX, MI, SLOT> removeInstances(
         textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
         instanceTextures: MutableMap<MI, ArrayList<TEX>>,
@@ -1816,39 +1925,155 @@ internal object TextureBindingIndexLogic {
 }
 
 /**
+ * Pure-Kotlin lifecycle coordinator for duplicated static-batch [MaterialInstance] clones.
+ *
+ * Ensures every static batch clone is duplicated, enabled for per-instance tinting, indexed in
+ * `textureBindings`/`instanceTextures`, enrolled in `localBoxProbeBuckets` (when lit and cloned
+ * from a bucketed template), and registered in the static batch sets in one atomic step — and
+ * cleanly removed from every registry before batch destruction.
+ */
+internal object StaticBatchMaterialLifecycleLogic {
+    fun <TEX : Any, MI : Any, SLOT> duplicateAndRegister(
+        template: MI,
+        isLit: Boolean,
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        localBoxProbeBuckets: LocalBoxProbeBucketCoordinator<MI, TEX>,
+        staticBatchLitInstances: MutableSet<MI>,
+        staticBatchUnlitInstances: MutableSet<MI>,
+        duplicate: (MI) -> MI,
+        enableInstanceColors: (MI) -> Unit,
+        instanceOf: (SLOT) -> MI,
+        cloneSlot: (SLOT, MI) -> SLOT,
+        onRegisteredLit: (MI, Long) -> Unit,
+        onRegisteredUnlit: (MI) -> Unit,
+    ): MI {
+        val dup = duplicate(template)
+        enableInstanceColors(dup)
+        val _ = TextureBindingIndexLogic.copyInstanceBindings(
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            sourceInstance = template,
+            targetInstance = dup,
+            instanceOf = instanceOf,
+            cloneSlot = cloneSlot,
+        )
+        if (isLit) {
+            val templateProbeId = localBoxProbeBuckets.probeIdFor(template) ?: 0L
+            if (templateProbeId != 0L) {
+                localBoxProbeBuckets.register(templateProbeId, dup)
+            }
+            val _ = staticBatchLitInstances.add(dup)
+            onRegisteredLit(dup, templateProbeId)
+        } else {
+            val _ = staticBatchUnlitInstances.add(dup)
+            onRegisteredUnlit(dup)
+        }
+        return dup
+    }
+
+    fun <TEX : Any, MI : Any, SLOT> unregister(
+        instance: MI,
+        textureBindings: MutableMap<TEX, ArrayList<SLOT>>,
+        instanceTextures: MutableMap<MI, ArrayList<TEX>>,
+        localBoxProbeBuckets: LocalBoxProbeBucketCoordinator<MI, TEX>,
+        staticBatchLitInstances: MutableSet<MI>,
+        staticBatchUnlitInstances: MutableSet<MI>,
+        instanceOf: (SLOT) -> MI,
+        onUnregistered: (MI) -> Unit = {},
+    ) {
+        TextureBindingIndexLogic.removeInstance(
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            removedInstance = instance,
+            instanceOf = instanceOf,
+        )
+        val _ = localBoxProbeBuckets.onInstanceRetired(instance)
+        val _ = staticBatchLitInstances.remove(instance)
+        val _ = staticBatchUnlitInstances.remove(instance)
+        onUnregistered(instance)
+    }
+}
+
+/**
  * Pure-Kotlin coordinator for background Filament `Material.compile(...)` shader variant warmups.
+ *
+ * Supports two-phase scheduling:
+ * - Phase 1 ([WarmupPhase.PHASE_1_CORE], [Material.CompilerPriorityQueue.HIGH]): active-tier core
+ *   materials dispatched immediately on startup or tier swap.
+ * - Phase 2 ([WarmupPhase.PHASE_2_SECONDARY], [Material.CompilerPriorityQueue.LOW]): secondary
+ *   materials queued and drained rate-limited during idle frames after Phase 1 completes, or
+ *   triggered directly when deferred optional materials finish attaching.
  *
  * Tracks scheduled and completed warmup counts thread-safely, targets only active scene variant
  * bits (directional lighting, dynamic lighting, shadow receiver, fog, plus skinning for
- * `prim_lit_skinned*` / `prim_unlit_skinned`), and guarantees that pending callbacks are removed
- * and late-firing native callbacks become no-ops once cancelled or disposed.
+ * `prim_lit_skinned*` / `prim_unlit_skinned`), and guarantees that pending callbacks and queued
+ * Phase 2 entries are removed and late-firing native callbacks become no-ops once cancelled or
+ * disposed.
  */
 internal class MaterialVariantWarmupCoordinator {
+    enum class WarmupPhase(
+        val priorityQueue: Material.CompilerPriorityQueue,
+    ) {
+        PHASE_1_CORE(Material.CompilerPriorityQueue.HIGH),
+        PHASE_2_SECONDARY(Material.CompilerPriorityQueue.LOW),
+        ;
+
+        companion object {
+            fun forPriorityQueue(priorityQueue: Material.CompilerPriorityQueue): WarmupPhase = when (priorityQueue) {
+                Material.CompilerPriorityQueue.CRITICAL,
+                Material.CompilerPriorityQueue.HIGH,
+                -> PHASE_1_CORE
+
+                Material.CompilerPriorityQueue.LOW -> PHASE_2_SECONDARY
+            }
+        }
+    }
+
     private data class PendingEntry(
         val name: String,
+        val phase: WarmupPhase,
         val runnable: Runnable,
         val cancelAction: (Runnable) -> Unit,
+    )
+
+    private data class QueuedPhase2Entry(
+        val name: String,
+        val variantMask: Int,
+        val cancelAction: (Runnable) -> Unit,
+        val enqueueCompile: (variantMask: Int, callback: Runnable) -> Unit,
+        val onCompleted: ((completed: Int, scheduled: Int) -> Unit)?,
+        val onError: ((name: String, error: Throwable) -> Unit)?,
     )
 
     private val lock = Any()
     private val cancelled = AtomicBoolean(false)
     private val scheduledCounter = AtomicInteger(0)
     private val completedCounter = AtomicInteger(0)
-    private val pendingEntries = ArrayList<PendingEntry>()
+    private val phase1PendingEntries = ArrayList<PendingEntry>()
+    private val phase2PendingEntries = ArrayList<PendingEntry>()
+    private val phase2QueuedEntries = ArrayDeque<QueuedPhase2Entry>()
 
     val scheduledCount: Int get() = scheduledCounter.get()
     val completedCount: Int get() = completedCounter.get()
     val isCancelled: Boolean get() = cancelled.get()
+    val phase1PendingCount: Int get() = synchronized(lock) { phase1PendingEntries.size }
+    val phase2PendingCount: Int get() = synchronized(lock) { phase2PendingEntries.size }
+    val phase2QueuedCount: Int get() = synchronized(lock) { phase2QueuedEntries.size }
+    val isPhase1Complete: Boolean get() = synchronized(lock) { phase1PendingEntries.isEmpty() }
+    val hasPendingPhase2Work: Boolean get() = !cancelled.get() && synchronized(lock) { phase2QueuedEntries.isNotEmpty() }
 
     /**
-     * Schedule a background variant compile for [name] with [variantMask].
+     * Schedule an immediate background variant compile for [name] with [variantMask] in [phase].
      *
      * Returns `true` when [enqueueCompile] succeeded, or `false` if the coordinator is already
-     * cancelled or [enqueueCompile] threw (e.g., material already destroyed).
+     * cancelled or [enqueueCompile] threw (e.g., material already destroyed). Any queued Phase 2
+     * entry for the same [name] is deduplicated before dispatching.
      */
     fun schedule(
         name: String,
         variantMask: Int,
+        phase: WarmupPhase = WarmupPhase.PHASE_1_CORE,
         cancelAction: (Runnable) -> Unit = {},
         enqueueCompile: (variantMask: Int, callback: Runnable) -> Unit,
         onCompleted: ((completed: Int, scheduled: Int) -> Unit)? = null,
@@ -1860,7 +2085,7 @@ internal class MaterialVariantWarmupCoordinator {
             val removed = synchronized(lock) {
                 val entry = entryRef[0]
                 if (entry != null) {
-                    pendingEntries.remove(entry)
+                    pendingListFor(entry.phase).remove(entry)
                 } else {
                     false
                 }
@@ -1869,11 +2094,12 @@ internal class MaterialVariantWarmupCoordinator {
             val completed = completedCounter.incrementAndGet()
             onCompleted?.invoke(completed, scheduledCounter.get())
         }
-        val entry = PendingEntry(name, callback, cancelAction)
+        val entry = PendingEntry(name, phase, callback, cancelAction)
         entryRef[0] = entry
         synchronized(lock) {
             if (cancelled.get()) return false
-            pendingEntries.add(entry)
+            removeQueuedPhase2Locked(name)
+            val _ = pendingListFor(phase).add(entry)
         }
         val _ = scheduledCounter.incrementAndGet()
         return try {
@@ -1882,7 +2108,7 @@ internal class MaterialVariantWarmupCoordinator {
         } catch (e: IllegalStateException) {
             val _ = scheduledCounter.decrementAndGet()
             synchronized(lock) {
-                val _ = pendingEntries.remove(entry)
+                val _ = pendingListFor(phase).remove(entry)
             }
             onError?.invoke(name, e)
             false
@@ -1890,44 +2116,121 @@ internal class MaterialVariantWarmupCoordinator {
     }
 
     /**
-     * Cancel pending warmup callbacks matching [names] without permanently disabling future
-     * warmups on this coordinator (used when unloading disabled materials on tier downgrade).
+     * Queue a Phase 2 ([WarmupPhase.PHASE_2_SECONDARY]) background variant compile for [name]
+     * to be drained rate-limited during idle frames after Phase 1 completes.
+     *
+     * Replaces any previously queued Phase 2 entry with the same [name]. Returns `false` if the
+     * coordinator is already cancelled.
+     */
+    fun enqueuePhase2(
+        name: String,
+        variantMask: Int,
+        cancelAction: (Runnable) -> Unit = {},
+        enqueueCompile: (variantMask: Int, callback: Runnable) -> Unit,
+        onCompleted: ((completed: Int, scheduled: Int) -> Unit)? = null,
+        onError: ((name: String, error: Throwable) -> Unit)? = null,
+    ): Boolean {
+        if (cancelled.get()) return false
+        val queued = QueuedPhase2Entry(
+            name = name,
+            variantMask = variantMask,
+            cancelAction = cancelAction,
+            enqueueCompile = enqueueCompile,
+            onCompleted = onCompleted,
+            onError = onError,
+        )
+        synchronized(lock) {
+            if (cancelled.get()) return false
+            removeQueuedPhase2Locked(name)
+            phase2QueuedEntries.addLast(queued)
+        }
+        return true
+    }
+
+    /**
+     * Drain up to [maxDispatches] queued Phase 2 warmup entries on an idle frame once Phase 1
+     * has no remaining in-flight compiles.
+     *
+     * Returns the number of Phase 2 compiles dispatched in this call.
+     */
+    fun drainPhase2(maxDispatches: Int = DEFAULT_PHASE2_DISPATCHES_PER_IDLE_FRAME): Int {
+        if (cancelled.get() || maxDispatches <= 0) return 0
+        val batch = synchronized(lock) {
+            if (cancelled.get() || phase1PendingEntries.isNotEmpty() || phase2QueuedEntries.isEmpty()) {
+                emptyList()
+            } else {
+                val popped = ArrayList<QueuedPhase2Entry>(minOf(maxDispatches, phase2QueuedEntries.size))
+                while (popped.size < maxDispatches && phase2QueuedEntries.isNotEmpty()) {
+                    val _ = popped.add(phase2QueuedEntries.removeFirst())
+                }
+                popped
+            }
+        }
+        var dispatched = 0
+        for (item in batch) {
+            if (
+                schedule(
+                    name = item.name,
+                    variantMask = item.variantMask,
+                    phase = WarmupPhase.PHASE_2_SECONDARY,
+                    cancelAction = item.cancelAction,
+                    enqueueCompile = item.enqueueCompile,
+                    onCompleted = item.onCompleted,
+                    onError = item.onError,
+                )
+            ) {
+                dispatched++
+            }
+        }
+        return dispatched
+    }
+
+    /**
+     * Cancel pending Phase 1 and Phase 2 warmup callbacks and remove queued Phase 2 entries
+     * matching [names] without permanently disabling future warmups on this coordinator
+     * (used when unloading disabled materials on tier downgrade).
      */
     fun cancelMaterials(names: Set<String>): Int {
         if (names.isEmpty()) return 0
+        var removedQueued = 0
         val matched = synchronized(lock) {
-            if (pendingEntries.isEmpty()) {
-                emptyList()
-            } else {
-                val removed = ArrayList<PendingEntry>()
-                val it = pendingEntries.iterator()
+            val removed = ArrayList<PendingEntry>()
+            removeMatchingPendingLocked(phase1PendingEntries, names, removed)
+            removeMatchingPendingLocked(phase2PendingEntries, names, removed)
+            if (phase2QueuedEntries.isNotEmpty()) {
+                val it = phase2QueuedEntries.iterator()
                 while (it.hasNext()) {
-                    val entry = it.next()
-                    if (entry.name in names) {
-                        removed.add(entry)
+                    if (it.next().name in names) {
                         it.remove()
+                        removedQueued++
                     }
                 }
-                removed
             }
+            removed
         }
         for (entry in matched) {
             entry.cancelAction(entry.runnable)
         }
-        return matched.size
+        return matched.size + removedQueued
     }
 
     /**
-     * Cancel all pending warmup callbacks and mark the coordinator disposed so any late native
-     * callback is ignored.
+     * Cancel all pending Phase 1 and Phase 2 warmup callbacks, clear queued Phase 2 entries, and
+     * mark the coordinator disposed so any late native callback is ignored.
      */
     fun cancelAll() {
         cancelled.set(true)
         val snapshot = synchronized(lock) {
-            if (pendingEntries.isEmpty()) {
+            phase2QueuedEntries.clear()
+            if (phase1PendingEntries.isEmpty() && phase2PendingEntries.isEmpty()) {
                 emptyList()
             } else {
-                ArrayList(pendingEntries).also { pendingEntries.clear() }
+                ArrayList<PendingEntry>(phase1PendingEntries.size + phase2PendingEntries.size).apply {
+                    val _ = addAll(phase1PendingEntries)
+                    val _ = addAll(phase2PendingEntries)
+                    phase1PendingEntries.clear()
+                    phase2PendingEntries.clear()
+                }
             }
         }
         for (entry in snapshot) {
@@ -1935,7 +2238,41 @@ internal class MaterialVariantWarmupCoordinator {
         }
     }
 
+    private fun pendingListFor(phase: WarmupPhase): ArrayList<PendingEntry> = when (phase) {
+        WarmupPhase.PHASE_1_CORE -> phase1PendingEntries
+        WarmupPhase.PHASE_2_SECONDARY -> phase2PendingEntries
+    }
+
+    private fun removeQueuedPhase2Locked(name: String) {
+        if (phase2QueuedEntries.isEmpty()) return
+        val it = phase2QueuedEntries.iterator()
+        while (it.hasNext()) {
+            if (it.next().name == name) {
+                it.remove()
+            }
+        }
+    }
+
+    private fun removeMatchingPendingLocked(
+        entries: ArrayList<PendingEntry>,
+        names: Set<String>,
+        outRemoved: ArrayList<PendingEntry>,
+    ) {
+        if (entries.isEmpty()) return
+        val it = entries.iterator()
+        while (it.hasNext()) {
+            val entry = it.next()
+            if (entry.name in names) {
+                val _ = outRemoved.add(entry)
+                it.remove()
+            }
+        }
+    }
+
     companion object {
+        /** Default maximum Phase 2 secondary shader warmups dispatched per idle frame. */
+        const val DEFAULT_PHASE2_DISPATCHES_PER_IDLE_FRAME: Int = 1
+
         /** Active non-skinned lit scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
         val SCENE_VARIANT_MASK: Int =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
@@ -1957,7 +2294,7 @@ internal class MaterialVariantWarmupCoordinator {
         val UNLIT_SKINNED_VARIANT_MASK: Int =
             Material.UserVariantFilterBit.FOG or Material.UserVariantFilterBit.SKINNING
 
-        /** Core materials warmed immediately after `Materials` builds their `.filamat` payloads. */
+        /** Phase 1 core materials warmed immediately on [Material.CompilerPriorityQueue.HIGH]. */
         val CORE_WARMUP_MATERIAL_NAMES: List<String> = listOf(
             "prim_lit",
             "prim_lit_mask",
@@ -1972,8 +2309,40 @@ internal class MaterialVariantWarmupCoordinator {
             "water",
             RenderTierPolicy.MATERIAL_WATER_LIT,
             "clouds",
-            "prim_mirror",
+            RenderTierPolicy.MATERIAL_PRIM_MIRROR,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
+            RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND,
         )
+
+        /** Phase 2 secondary materials drained rate-limited on [Material.CompilerPriorityQueue.LOW] during idle frames. */
+        val SECONDARY_WARMUP_MATERIAL_NAMES: List<String> = listOf(
+            RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
+            "underwater",
+            RenderTierPolicy.MATERIAL_GOD_RAYS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
+        )
+
+        private val PHASE_1_MATERIAL_NAME_SET: Set<String> = buildSet {
+            addAll(CORE_WARMUP_MATERIAL_NAMES)
+            add(Materials.MATERIAL_PRIM_LIT_LOW)
+            add(Materials.MATERIAL_PRIM_LIT_MASK_LOW)
+            add(Materials.MATERIAL_TERRAIN_LOW)
+        }
+
+        /** Resolve the [WarmupPhase] for [name]. */
+        fun phaseFor(name: String): WarmupPhase = if (name in PHASE_1_MATERIAL_NAME_SET) {
+            WarmupPhase.PHASE_1_CORE
+        } else {
+            WarmupPhase.PHASE_2_SECONDARY
+        }
+
+        /** Resolve the [Material.CompilerPriorityQueue] for [name]. */
+        fun priorityQueueFor(name: String): Material.CompilerPriorityQueue = phaseFor(name).priorityQueue
 
         /**
          * Return the targeted Filament variant mask for [name], matching its `shadingModel`,
@@ -2460,13 +2829,13 @@ class Materials(
     }
 
     /**
-     * Pre-compile the most common core Filament shader variants (`primLit`, `primLitMask`,
-     * `primLitBlend`, `prim`, `primMask`, `primBlend`, `terrain`, `sky`, `water`, `clouds`, and
-     * `primMirror` / two-pass blend variants when permitted by [RenderTierPolicy] and
-     * [allowTwoPassBlend]) in the background with [Material.CompilerPriorityQueue.HIGH] using
-     * each material's active variant mask so Vulkan PSOs are ready before the first draw call.
+     * Pre-compile the active-tier Phase 1 core Filament shader variants immediately on
+     * [Material.CompilerPriorityQueue.HIGH], and enqueue loaded Phase 2 secondary variants
+     * (`prim_lit_refract`, `underwater`, `god_rays`, `prim_lit_ext_probe*`) for rate-limited
+     * idle-frame compilation on [Material.CompilerPriorityQueue.LOW].
      *
-     * Returns the number of materials scheduled for background variant compilation.
+     * Returns the number of Phase 1 core materials scheduled immediately for background variant
+     * compilation.
      */
     fun warmCoreVariants(
         handler: Handler? = null,
@@ -2483,6 +2852,11 @@ class Materials(
             allowTwoPassBlend = allowTwoPassBlend,
             hasPrimMirror = primMirror != null,
             hasWaterLit = waterLit != null,
+            hasAvatarSkinSss = avatarSkinSss != null,
+            hasAvatarSkinSssMask = avatarSkinSssMask != null,
+            hasPrimLitExt = primLitExt != null,
+            hasPrimLitExtMask = primLitExtMask != null,
+            hasPrimLitExtBlend = primLitExtBlend != null,
         )
         val effectiveSsrEnabled = ssrEnabled && !usesLowTierLitMaterials
         var scheduled = 0
@@ -2496,6 +2870,7 @@ class Materials(
                     vsmEnabled = vsmEnabled,
                     allowShadows = allowShadows,
                     allowSkinning = allowSkinning,
+                    priorityQueue = Material.CompilerPriorityQueue.HIGH,
                     handler = handler,
                     onVariantWarmed = onVariantWarmed,
                 )
@@ -2503,7 +2878,44 @@ class Materials(
                 scheduled++
             }
         }
+        val secondaryNames = selectSecondaryWarmupMaterialNames(
+            deviceTier = activeDeviceTier,
+            hasPrimLitRefract = primLitRefract != null,
+            hasUnderwater = true,
+            hasGodRays = godRays != null,
+            hasPrimLitExtProbe = primLitExtProbe != null,
+            hasPrimLitExtProbeMask = primLitExtProbeMask != null,
+            hasPrimLitExtProbeBlend = primLitExtProbeBlend != null,
+        )
+        for (name in secondaryNames) {
+            val material = coreWarmupMaterialForName(name) ?: continue
+            val _ = enqueueSecondaryMaterialWarmup(
+                name = name,
+                material = material,
+                ssrEnabled = effectiveSsrEnabled,
+                vsmEnabled = vsmEnabled,
+                allowShadows = allowShadows,
+                allowSkinning = allowSkinning,
+                handler = handler,
+                onVariantWarmed = onVariantWarmed,
+            )
+        }
         return scheduled
+    }
+
+    /** Whether Phase 2 secondary warmup entries are queued for idle-frame dispatch. */
+    val hasPendingSecondaryWarmups: Boolean
+        get() = !destroyed && warmupCoordinator.hasPendingPhase2Work
+
+    /**
+     * Drain up to [maxDispatches] queued Phase 2 secondary shader warmups on an idle frame once
+     * Phase 1 finishes. Returns the number of Phase 2 compiles dispatched.
+     */
+    fun drainSecondaryWarmups(
+        maxDispatches: Int = MaterialVariantWarmupCoordinator.DEFAULT_PHASE2_DISPATCHES_PER_IDLE_FRAME,
+    ): Int {
+        if (destroyed) return 0
+        return warmupCoordinator.drainPhase2(maxDispatches)
     }
 
     private fun coreWarmupMaterialForName(name: String): Material? = when (name) {
@@ -2537,9 +2949,25 @@ class Materials(
 
         RenderTierPolicy.MATERIAL_WATER_LIT -> waterLit
 
+        "underwater" -> underwater
+
         "clouds" -> clouds
 
+        RenderTierPolicy.MATERIAL_GOD_RAYS -> godRays
+
         RenderTierPolicy.MATERIAL_PRIM_MIRROR -> primMirror
+
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> primLitExt
+
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> primLitExtMask
+
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> primLitExtBlend
+
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> primLitExtProbe
+
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask
+
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend
 
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
 
@@ -2594,6 +3022,7 @@ class Materials(
             vsmEnabled = vsmEnabled,
             allowShadows = allowShadows,
             allowSkinning = allowSkinning,
+            priorityQueue = MaterialVariantWarmupCoordinator.priorityQueueFor(name),
             handler = handler,
             onVariantWarmed = onVariantWarmed,
         )
@@ -2611,6 +3040,7 @@ class Materials(
         vsmEnabled: Boolean = false,
         allowShadows: Boolean = true,
         allowSkinning: Boolean = true,
+        priorityQueue: Material.CompilerPriorityQueue = Material.CompilerPriorityQueue.HIGH,
         handler: Handler?,
         onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
     ): Boolean {
@@ -2625,13 +3055,46 @@ class Materials(
         return warmupCoordinator.schedule(
             name = name,
             variantMask = variantMask,
+            phase = MaterialVariantWarmupCoordinator.WarmupPhase.forPriorityQueue(priorityQueue),
             cancelAction = { runnable -> handler?.removeCallbacks(runnable) },
             enqueueCompile = { mask, callback ->
-                material.compile(Material.CompilerPriorityQueue.HIGH, mask, handler, callback)
+                material.compile(priorityQueue, mask, handler, callback)
             },
             onCompleted = onVariantWarmed,
             onError = { matName, err ->
                 android.util.Log.w("LinkpointMaterials", "Skipping shader variant warmup for $matName: material unavailable", err)
+            },
+        )
+    }
+
+    private fun enqueueSecondaryMaterialWarmup(
+        name: String,
+        material: Material,
+        ssrEnabled: Boolean,
+        vsmEnabled: Boolean = false,
+        allowShadows: Boolean = true,
+        allowSkinning: Boolean = true,
+        handler: Handler?,
+        onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
+    ): Boolean {
+        if (destroyed) return false
+        val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(
+            name = name,
+            ssrEnabled = ssrEnabled,
+            vsmEnabled = vsmEnabled,
+            allowShadows = allowShadows,
+            allowSkinning = allowSkinning,
+        )
+        return warmupCoordinator.enqueuePhase2(
+            name = name,
+            variantMask = variantMask,
+            cancelAction = { runnable -> handler?.removeCallbacks(runnable) },
+            enqueueCompile = { mask, callback ->
+                material.compile(Material.CompilerPriorityQueue.LOW, mask, handler, callback)
+            },
+            onCompleted = onVariantWarmed,
+            onError = { matName, err ->
+                android.util.Log.w("LinkpointMaterials", "Skipping secondary shader variant warmup for $matName: material unavailable", err)
             },
         )
     }
@@ -2721,12 +3184,30 @@ class Materials(
         TextureSampler.WrapMode.CLAMP_TO_EDGE,
     )
 
-    private enum class CacheKind { UNLIT, LIT, LIT_MASKED, LIT_BLEND, LIT_REFRACT, AVATAR_SKIN_SSS, AVATAR_SKIN_SSS_MASK, MIRROR }
+    private enum class CacheKind {
+        UNLIT,
+        LIT,
+        LIT_MASKED,
+        LIT_BLEND,
+        LIT_REFRACT,
+        AVATAR_SKIN_SSS,
+        AVATAR_SKIN_SSS_MASK,
+        MIRROR,
+        STATIC_BATCH_LIT,
+        STATIC_BATCH_UNLIT,
+        ;
+
+        val isStaticBatch: Boolean
+            get() = this == STATIC_BATCH_LIT || this == STATIC_BATCH_UNLIT
+
+        val isLitMaterial: Boolean
+            get() = this != UNLIT && this != STATIC_BATCH_UNLIT
+    }
 
     private data class BoundTextureSlot(
         val instance: MaterialInstance,
         val cacheKind: CacheKind,
-        val cacheKey: MaterialCacheKey,
+        val cacheKey: MaterialCacheKey?,
         val textureParam: String,
         val useFlagParam: String?,
     )
@@ -2814,6 +3295,7 @@ class Materials(
     // Cached environment fog state so unchanged fog skips uniform broadcasts across all blend/masked instances.
     private val fogStateCache = WaterFogStateCache()
     private val aerialFogStateCache = AerialFogStateCache()
+    private val underwaterCausticsStateCache = UnderwaterCausticsStateCache()
     private var lastLighting: Lighting = Lighting()
 
     // Cached amblit state applied automatically to newly created lit/masked instances.
@@ -2832,7 +3314,7 @@ class Materials(
         texture: Texture?,
         mi: MaterialInstance,
         cacheKind: CacheKind,
-        cacheKey: MaterialCacheKey,
+        cacheKey: MaterialCacheKey?,
         textureParam: String,
         useFlagParam: String?,
     ) {
@@ -2848,10 +3330,11 @@ class Materials(
 
     private fun retireFromCache(
         kind: CacheKind,
-        key: MaterialCacheKey,
+        key: MaterialCacheKey?,
         mi: MaterialInstance,
         alreadyRemoved: Boolean = false,
     ) {
+        if (kind.isStaticBatch || key == null) return
         if (kind == CacheKind.MIRROR) {
             val mirrorKey = key as? MirrorMaterialKey ?: return
             val removed = if (alreadyRemoved) {
@@ -2875,7 +3358,7 @@ class Materials(
                 CacheKind.LIT_REFRACT -> key is LitMaterialKey && litRefractInstances.removeIfSame(key, mi)
                 CacheKind.AVATAR_SKIN_SSS -> key is LitMaterialKey && avatarSkinSssInstances.removeIfSame(key, mi)
                 CacheKind.AVATAR_SKIN_SSS_MASK -> key is LitMaterialKey && avatarSkinSssMaskInstances.removeIfSame(key, mi)
-                CacheKind.MIRROR -> false
+                CacheKind.MIRROR, CacheKind.STATIC_BATCH_LIT, CacheKind.STATIC_BATCH_UNLIT -> false
             }
         }
         if (removed) {
@@ -2924,6 +3407,8 @@ class Materials(
                 }
 
                 CacheKind.MIRROR -> retiredMirrorInstances.add(mi)
+
+                CacheKind.STATIC_BATCH_LIT, CacheKind.STATIC_BATCH_UNLIT -> Unit
             }
         }
     }
@@ -3252,6 +3737,8 @@ class Materials(
                     avatarSkinSssMaskInstances.size +
                     mirrorInstances.size +
                     retiredInstances.size +
+                    staticBatchLitInstances.size +
+                    staticBatchUnlitInstances.size +
                     2,
             )
             allKnownInstances.addAll(instances.values)
@@ -3263,6 +3750,8 @@ class Materials(
             allKnownInstances.addAll(avatarSkinSssMaskInstances.values)
             allKnownInstances.addAll(mirrorInstances.values)
             allKnownInstances.addAll(retiredInstances)
+            allKnownInstances.addAll(staticBatchLitInstances)
+            allKnownInstances.addAll(staticBatchUnlitInstances)
             terrainInstance?.let { allKnownInstances.add(it) }
             unlitTerrainInstance?.let { allKnownInstances.add(it) }
             val _ = MaterialRetirementLogic.reclaimUnusedMaterials(
@@ -3358,7 +3847,7 @@ class Materials(
                 slot.instance.setParameter(slot.textureParam, target, sampler)
                 val updatedUseFlag = TextureRebindLogic.resolveRebindUseFlag(
                     hasReplacement = validReplacement != null,
-                    isLitMaterial = slot.cacheKind != CacheKind.UNLIT,
+                    isLitMaterial = slot.cacheKind.isLitMaterial,
                     useFlagParam = slot.useFlagParam,
                     replacementRequiresShaderSrgbDecode = replacementRequiresShaderSrgbDecode,
                     replacementIsRg8 = replacementIsRg8,
@@ -3371,8 +3860,10 @@ class Materials(
                 trackTextureBinding(validReplacement, slot.instance, slot.cacheKind, slot.cacheKey, slot.textureParam, slot.useFlagParam)
             },
             retireSlot = { slot ->
-                // Evict stale key embedding oldTexture.nativeObject to prevent ABA collisions on address reuse.
-                retireFromCache(slot.cacheKind, slot.cacheKey, slot.instance)
+                if (!slot.cacheKind.isStaticBatch) {
+                    // Evict stale key embedding oldTexture.nativeObject to prevent ABA collisions on address reuse.
+                    retireFromCache(slot.cacheKind, slot.cacheKey, slot.instance)
+                }
             },
         )
         if (projectorState.currentProjectorTexture === oldTexture) {
@@ -3539,12 +4030,56 @@ class Materials(
     }
 
     /**
+     * Duplicate [template] for static hardware instancing with per-instance tinting enabled,
+     * copying all active texture sampler bindings (and any per-probe local box probe bucket
+     * membership for lit clones) and registering the clone in [Materials]'s static batch lifecycle
+     * registries in one atomic step.
+     *
+     * Callers own the returned [MaterialInstance] and must call [unregisterStaticBatchInstance]
+     * before destroying it.
+     */
+    fun duplicateStaticBatchInstance(
+        template: MaterialInstance,
+        isLit: Boolean,
+    ): MaterialInstance {
+        val cloneCacheKind = if (isLit) CacheKind.STATIC_BATCH_LIT else CacheKind.STATIC_BATCH_UNLIT
+        return StaticBatchMaterialLifecycleLogic.duplicateAndRegister(
+            template = template,
+            isLit = isLit,
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            localBoxProbeBuckets = localBoxProbeBuckets,
+            staticBatchLitInstances = staticBatchLitInstances,
+            staticBatchUnlitInstances = staticBatchUnlitInstances,
+            duplicate = { MaterialInstance.duplicate(it) },
+            enableInstanceColors = { it.setParameter("uUseInstanceColors", 1f) },
+            instanceOf = { it.instance },
+            cloneSlot = { slot, target ->
+                BoundTextureSlot(
+                    instance = target,
+                    cacheKind = cloneCacheKind,
+                    cacheKey = null,
+                    textureParam = slot.textureParam,
+                    useFlagParam = slot.useFlagParam,
+                )
+            },
+            onRegisteredLit = { mi, localProbeId ->
+                applyCachedLitGlobals(mi, includeFog = true, localProbeId = localProbeId)
+            },
+            onRegisteredUnlit = { mi ->
+                applyLight(mi, lastLighting)
+                applyCachedWorldFog(mi)
+            },
+        )
+    }
+
+    /**
      * Register a batch-owned lit [MaterialInstance] duplicated for static hardware instancing so
      * global fog, aerial fog, amblit, local probe, diffuse SH, and projector updates stay in sync.
      */
-    fun registerStaticBatchLitInstance(mi: MaterialInstance) {
+    fun registerStaticBatchLitInstance(mi: MaterialInstance, localProbeId: Long = 0L) {
         val _ = staticBatchLitInstances.add(mi)
-        applyCachedLitGlobals(mi, includeFog = true)
+        applyCachedLitGlobals(mi, includeFog = true, localProbeId = localProbeId)
     }
 
     /**
@@ -3559,9 +4094,16 @@ class Materials(
 
     /** Unregister a batch-owned static instancing [MaterialInstance] prior to destroying it. */
     fun unregisterStaticBatchInstance(mi: MaterialInstance) {
-        val _ = staticBatchLitInstances.remove(mi)
-        val _ = staticBatchUnlitInstances.remove(mi)
-        projectorShadowScope.onInstanceRetired(mi)
+        StaticBatchMaterialLifecycleLogic.unregister(
+            instance = mi,
+            textureBindings = textureBindings,
+            instanceTextures = instanceTextures,
+            localBoxProbeBuckets = localBoxProbeBuckets,
+            staticBatchLitInstances = staticBatchLitInstances,
+            staticBatchUnlitInstances = staticBatchUnlitInstances,
+            instanceOf = { it.instance },
+            onUnregistered = { projectorShadowScope.onInstanceRetired(it) },
+        )
     }
 
     /** Register an active particle [MaterialInstance] so [refog] and [reaerialFog] keep it in sync. */
@@ -4722,7 +5264,7 @@ class Materials(
                 localProbeId = effectiveLocalProbeId,
             )
 
-            CacheKind.UNLIT, CacheKind.MIRROR -> error("resolveLitFaceInstance called with $cacheKind")
+            CacheKind.UNLIT, CacheKind.MIRROR, CacheKind.STATIC_BATCH_LIT, CacheKind.STATIC_BATCH_UNLIT -> error("resolveLitFaceInstance called with $cacheKind")
         }
         return cache.getOrPut(key) {
             activeMaterial.createInstance().also { mi ->
@@ -5126,6 +5668,9 @@ class Materials(
         if (includeFog && aerialFogStateCache.ready) {
             applyAerialFogParams(mi)
         }
+        if (includeFog && underwaterCausticsStateCache.strength > 0f) {
+            applyUnderwaterCausticsParams(mi)
+        }
         if (localProbeId != 0L && localBoxProbeBuckets.hasBoundProbe(localProbeId)) {
             applyLocalBoxProbeToInstance(
                 mi,
@@ -5235,6 +5780,45 @@ class Materials(
             aerialFogStateCache.lightDir[2],
             aerialFogStateCache.inscatterPower,
         )
+    }
+
+    /**
+     * Broadcast tier-gated procedural underwater caustics uniforms to all active and retired
+     * lit prim, masked, blended, refractive, avatar-skin, static-batch, and mirror material
+     * instances. Skips all JNI calls when disabled (`strength <= 0.001f`) after zeroing once.
+     */
+    fun updateUnderwaterCaustics(
+        strength: Float,
+        timeSeconds: Float,
+        colorR: Float,
+        colorG: Float,
+        colorB: Float,
+    ) {
+        if (!underwaterCausticsStateCache.updateIfChanged(strength, timeSeconds, colorR, colorG, colorB)) {
+            return
+        }
+        forEachLitPrimInstance { mi -> applyUnderwaterCausticsParams(mi) }
+        for (mi in mirrorInstances.values) {
+            if (safeMaterialNativeObject(mi) != 0L) applyUnderwaterCausticsParams(mi)
+        }
+        for (mi in retiredMirrorInstances) {
+            if (safeMaterialNativeObject(mi) != 0L) applyUnderwaterCausticsParams(mi)
+        }
+    }
+
+    private fun applyUnderwaterCausticsParams(mi: MaterialInstance) {
+        if (!mi.material.hasParameter("uUnderwaterCausticsStrength")) return
+        val strength = underwaterCausticsStateCache.strength
+        mi.setParameter("uUnderwaterCausticsStrength", strength)
+        if (strength > 0f) {
+            mi.setParameter("uUnderwaterCausticsTime", underwaterCausticsStateCache.timeSeconds)
+            mi.setParameter(
+                "uUnderwaterCausticsColor",
+                underwaterCausticsStateCache.color[0],
+                underwaterCausticsStateCache.color[1],
+                underwaterCausticsStateCache.color[2],
+            )
+        }
     }
 
     /**
@@ -5803,6 +6387,7 @@ class Materials(
                 yieldAll(litRefractInstances.values)
                 yieldAll(avatarSkinSssInstances.values)
                 yieldAll(avatarSkinSssMaskInstances.values)
+                yieldAll(staticBatchLitInstances)
             }.asIterable(),
             retiredInstances = sequence {
                 yieldAll(retiredLitInstances)
@@ -5821,9 +6406,10 @@ class Materials(
     }
 
     /**
-     * Rebind all active buckets referencing [retiringTextures] and all 6 retired lit prim pools
-     * back to [whiteCubemap] before [LocalProbeCapturePass.destroyRetired] enqueues deferred
-     * texture destruction, preventing dangling cubemap handles in Filament `FMaterialInstance::commit()`.
+     * Rebind all active buckets referencing [retiringTextures], all 6 retired lit prim pools, and
+     * all registered [staticBatchLitInstances] back to [whiteCubemap] before
+     * [LocalProbeCapturePass.destroyRetired] enqueues deferred texture destruction, preventing
+     * dangling cubemap handles in Filament `FMaterialInstance::commit()`.
      */
     fun unbindLocalBoxProbeIfRetiring(retiringTextures: Collection<Texture>) {
         if (retiringTextures.isEmpty()) return
@@ -5834,7 +6420,12 @@ class Materials(
         val _ = LocalBoxProbeBindingLogic.unbindRetiringProbeInstances(
             retiringTextures = retiringTextures,
             bucketCoordinator = localBoxProbeBuckets,
-            forEachRetired = { action -> forEachRetiredLitPrimInstance(action) },
+            forEachRetired = { action ->
+                forEachRetiredLitPrimInstance(action)
+                for (mi in staticBatchLitInstances) {
+                    action(mi)
+                }
+            },
             fallbackCubemap = whiteCubemap,
             isInstanceAlive = { safeMaterialNativeObject(it) != 0L },
             capsFor = { localBoxProbeCapsFor(it.material) },
@@ -5997,6 +6588,9 @@ class Materials(
                 }
                 if (aerialFogStateCache.ready && mat.hasParameter("uAerialFogParams")) {
                     applyAerialFogParams(created)
+                }
+                if (underwaterCausticsStateCache.strength > 0f && mat.hasParameter("uUnderwaterCausticsStrength")) {
+                    applyUnderwaterCausticsParams(created)
                 }
 
                 val isActive = mirrorBindingState.isActiveFor(mirrorLocalId)
@@ -6533,24 +7127,71 @@ class Materials(
         /** Returns whether `water_lit` should be loaded eagerly during [Materials] construction. */
         fun shouldLoadWaterLitAtStartup(deviceTier: DeviceTier, deferOptionalMaterials: Boolean = false): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(RenderTierPolicy.MATERIAL_WATER_LIT)
 
+        /** Returns whether an optional/tier-gated material should be loaded eagerly during [Materials] construction. */
+        fun shouldLoadOptionalMaterialAtStartup(
+            deviceTier: DeviceTier,
+            materialName: String,
+            deferOptionalMaterials: Boolean = false,
+        ): Boolean = !deferOptionalMaterials && RenderTierPolicy.forTier(deviceTier).isMaterialEnabled(materialName)
+
         /**
-         * Resolve the ordered list of core shader warmup targets for [deviceTier],
-         * [allowTwoPassBlend], [hasPrimMirror], and [hasWaterLit], filtering through
-         * [RenderTierPolicy.filterWarmupMaterialNames] and resolving `*_low` bundle names on
-         * constrained devices.
+         * Resolve the ordered list of Phase 1 core shader warmup targets for [deviceTier],
+         * filtering through [RenderTierPolicy.filterWarmupMaterialNames], gating optional
+         * materials on their loaded state, and resolving `*_low` bundle names on constrained
+         * devices.
          */
         fun selectCoreWarmupMaterialNames(
             deviceTier: DeviceTier,
             allowTwoPassBlend: Boolean = true,
             hasPrimMirror: Boolean = shouldLoadPrimMirrorAtStartup(deviceTier),
             hasWaterLit: Boolean = shouldLoadWaterLitAtStartup(deviceTier),
+            hasAvatarSkinSss: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS),
+            hasAvatarSkinSssMask: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK),
+            hasPrimLitExt: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT),
+            hasPrimLitExtMask: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK),
+            hasPrimLitExtBlend: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND),
         ): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
             materialNames = MaterialVariantWarmupCoordinator.CORE_WARMUP_MATERIAL_NAMES,
             allowTwoPassBlend = allowTwoPassBlend,
         ).filter { name ->
-            (name != RenderTierPolicy.MATERIAL_PRIM_MIRROR || hasPrimMirror) &&
-                (name != RenderTierPolicy.MATERIAL_WATER_LIT || hasWaterLit)
+            when (name) {
+                RenderTierPolicy.MATERIAL_PRIM_MIRROR -> hasPrimMirror
+                RenderTierPolicy.MATERIAL_WATER_LIT -> hasWaterLit
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS -> hasAvatarSkinSss
+                RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK -> hasAvatarSkinSssMask
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> hasPrimLitExt
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK -> hasPrimLitExtMask
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND -> hasPrimLitExtBlend
+                else -> true
+            }
         }.map { resolveCoreMaterialAssetName(it, deviceTier) }
+
+        /**
+         * Resolve the ordered list of Phase 2 secondary shader warmup targets for [deviceTier],
+         * filtering through [RenderTierPolicy.filterWarmupMaterialNames] and gating each material
+         * on its loaded state.
+         */
+        fun selectSecondaryWarmupMaterialNames(
+            deviceTier: DeviceTier,
+            hasPrimLitRefract: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT),
+            hasUnderwater: Boolean = true,
+            hasGodRays: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_GOD_RAYS),
+            hasPrimLitExtProbe: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE),
+            hasPrimLitExtProbeMask: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK),
+            hasPrimLitExtProbeBlend: Boolean = shouldLoadOptionalMaterialAtStartup(deviceTier, RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND),
+        ): List<String> = RenderTierPolicy.forTier(deviceTier).filterWarmupMaterialNames(
+            materialNames = MaterialVariantWarmupCoordinator.SECONDARY_WARMUP_MATERIAL_NAMES,
+        ).filter { name ->
+            when (name) {
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> hasPrimLitRefract
+                "underwater" -> hasUnderwater
+                RenderTierPolicy.MATERIAL_GOD_RAYS -> hasGodRays
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE -> hasPrimLitExtProbe
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> hasPrimLitExtProbeMask
+                RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> hasPrimLitExtProbeBlend
+                else -> true
+            }
+        }
 
         /** Optional/tier-gated shaders that are disabled on [DeviceTier.CONSTRAINED] and unloaded on downgrade. */
         val TIER_DISABLEABLE_MATERIAL_NAMES: List<String> = listOf(

@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
@@ -994,6 +995,18 @@ fun <T> ThemedSegmentedSelector(
                                             } else {
                                                 Modifier
                                             },
+                                        )
+                                        .themedInteractiveState(
+                                            interactionSource = segmentInteractionSource,
+                                            enabled = enabled,
+                                            shape = segShape,
+                                            pointerIcon = PointerIcon.Hand,
+                                            stateTokens = stateTokens,
+                                            drawBorder = shouldDrawInteractiveBorderForTabStyle(
+                                                segStyle = segStyle,
+                                                isRetroBevel = isRetroBevel,
+                                                isSkeuomorphBevel = isSkeuomorphBevel,
+                                            ),
                                         )
                                         .audioSelectable(
                                             selected = selected,
