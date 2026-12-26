@@ -544,3 +544,13 @@ class LocalMeshRegistry(
         }
     }
 }
+
+/** Insert or replace a client-only local object (e.g. Local Mesh placeholder) and bump [SceneStore.version]. */
+fun SceneStore.putObjectLocal(obj: SimObject) {
+    val prev = objects.put(obj.localId, obj)
+    onObjectReplaced(prev, obj)
+    recordMediaAndWaterDirty(prev, obj)
+    if (isLightRelevantReplacement(prev, obj)) lightVersion++
+    bumpStructuralVersion()
+    version++
+}

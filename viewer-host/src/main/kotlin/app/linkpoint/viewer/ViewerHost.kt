@@ -1770,8 +1770,6 @@ class ViewerHost(
         localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
     ).also { studioLocalAssetStoreRef = it }
 
-    /** Host-scoped Offline Build Studio state and debounced atomic `.pfs` persistence controller. */
-
     private val localTextureController = ViewerHostLocalTextureController(this)
     val localMeshController = ViewerHostLocalMeshController(this)
 
@@ -7353,8 +7351,7 @@ class ViewerHost(
                             }
                         }
                         if (regionChanged) {
-                            clearSessionLocalTextureBindings()
-                            localMeshController.clearSessionLocalMeshBindings()
+                            clearSessionLocalPreviewBindings()
                             handlePoseStandRegionChanged()
                         }
                         if (regionHandle != null && regionHandle != 0L) {
@@ -11126,8 +11123,7 @@ class ViewerHost(
         layoutPackController.closeAllInventoryFloaters()
         appearanceDraft.reset(selfId = null, appearance = null)
         appearanceBomPreview.clearAll()
-        clearSessionLocalTextureBindings()
-        localMeshController.clearAllLocalMeshes()
+        clearAllSessionLocalPreviews()
         TerrainComposition.clearNoiseCache()
         WorldPicker.trimMemory(aggressive = true)
     }

@@ -22,13 +22,6 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
-import app.linkpoint.core.scene.LocalMeshEntry
-import app.linkpoint.core.scene.LocalMeshObjectRestore
-import app.linkpoint.core.scene.LocalMeshRegistry
-import app.linkpoint.core.scene.MeshLodLevelOption
-import app.linkpoint.core.scene.MeshLodSourceMode
-import app.linkpoint.core.scene.MeshLodTier
-import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PARAMS_LIGHT
@@ -527,10 +520,7 @@ internal class ViewerSessionBuildStudioHandler(
 
     fun updateObjectShape(localId: Long, params: PrimParams) {
         with(session) {
-            if (LocalMeshRegistry.isPlaceholderLocalId(localId)) {
-                scene.updateObjectLocal(localId) { it.copy(params = params) }
-                return
-            }
+            if (tryLocalPlaceholderObjectEdit(localId) { it.copy(params = params) }) return
             requireConnected()
             circuit!!.send(Messages.objectShape(agentId, sessionId, localId, params))
             scene.updateObjectLocal(localId) { it.copy(params = params) }
@@ -539,10 +529,7 @@ internal class ViewerSessionBuildStudioHandler(
 
     fun updateObjectTextureEntry(localId: Long, textureEntry: TextureEntry) {
         with(session) {
-            if (LocalMeshRegistry.isPlaceholderLocalId(localId)) {
-                scene.updateObjectLocal(localId) { it.copy(textures = textureEntry) }
-                return
-            }
+            if (tryLocalPlaceholderObjectEdit(localId) { it.copy(textures = textureEntry) }) return
             requireConnected()
             val mediaUrl = scene.get(localId)?.mediaVersion.orEmpty()
             val wireEntry = localTextures.sanitizeForSimulator(localId, textureEntry)
@@ -666,208 +653,7 @@ internal class ViewerSessionBuildStudioHandler(
         }
     }
 
-    /**
-     * Apply a client-only Local Mesh preview ([localMeshId]) onto live prim or worn attachment
-     * [localId] strictly inside [SceneStore] without transmitting any simulator packet.
-     */
-    fun applyLocalMeshOverride(
-        localId: Long,
-        localMeshId: UUID,
-    ): Boolean {
-        with(session) {
-            if (!LocalMeshRegistry.isLocalMeshId(localMeshId)) return false
-            val obj = scene.get(localId) ?: return false
-            if (localMeshes.get(localMeshId) == null) return false
-            val isPlaceholder = LocalMeshRegistry.isPlaceholderLocalId(localId)
-            val bound = localMeshes.bindObject(
-                localId = localId,
-                localMeshId = localMeshId,
-                originalSculpt = obj.sculpt,
-                originalScale = obj.scale,
-                isPlaceholder = isPlaceholder,
-            )
-            if (!bound) return false
-            scene.updateObjectLocal(localId) {
-                it.copy(sculpt = SculptInfo(localMeshId, LocalMeshRegistry.SCULPT_TYPE_MESH))
-            }
-            return true
-        }
-    }
-
-    /**
-     * Revert a client-only Local Mesh preview on [localId] back to its original server [SculptInfo]
-     * (or remove it if it is a client-only placeholder) strictly locally without sending packets.
-     */
-    fun clearLocalMeshOverride(localId: Long): Boolean {
-        with(session) {
-            val restore = localMeshes.unbindObject(localId) ?: return false
-            restoreLocalMeshObjects(listOf(restore))
-            return true
-        }
-    }
-
-    /**
-     * Re-parse and re-encode an existing registered Local Mesh ([localMeshId]) in place (preserving
-     * its synthetic UUID and all live object bindings), updating [SceneStore] revisions for bound
-     * prims and attachments so the renderer rebuilds geometry with zero stale cache artifacts.
-     */
-    fun reloadLocalMesh(
-        localMeshId: UUID,
-        sourceBytes: ByteArray? = null,
-        customLodModels: Map<MeshLodTier, Pair<String, MeshUploadEncoder.ParsedModel>>? = null,
-        lastModifiedMs: Long? = null,
-    ): Pair<LocalMeshEntry, List<UUID>>? {
-        with(session) {
-            val existing = localMeshes.get(localMeshId) ?: return null
-            val effectiveBytes = sourceBytes ?: existing.sourceBytes
-            val parsed = MeshUploadEncoder.parseModel(effectiveBytes, existing.sourceFileName)
-            MeshUploadEncoder.validateModelGeometry(parsed, label = existing.displayName)
-            var options = existing.uploadOptions.copy(
-                includeSkinWeights = parsed.isRigged,
-                skin = parsed.skin,
-            )
-            val customNames = LinkedHashMap(existing.lodCustomFileNames)
-            if (customLodModels != null) {
-                for ((tier, pair) in customLodModels) {
-                    val (lodFileName, lodModel) = pair
-                    options = options.withLodOption(
-                        tier,
-                        MeshLodLevelOption(
-                            mode = MeshLodSourceMode.LOAD_FROM_FILE,
-                            customModel = lodModel,
-                            customFileName = lodFileName,
-                        ),
-                    )
-                    customNames[tier] = lodFileName
-                }
-            }
-            val pkg = MeshUploadEncoder.encodeMultiLodPackage(parsed, options)
-            val decodedLods = MeshUploadEncoder.decodeAllLods(pkg.llMeshBytes)
-            val lodTriangles = mapOf(
-                MeshLodTier.HIGH to pkg.highTriangles,
-                MeshLodTier.MEDIUM to pkg.mediumTriangles,
-                MeshLodTier.LOW to pkg.lowTriangles,
-                MeshLodTier.LOWEST to pkg.lowestTriangles,
-            )
-            val updatedPair = localMeshes.updateInPlace(
-                localMeshId = localMeshId,
-                sourceBytes = effectiveBytes,
-                decodedLods = decodedLods,
-                lodTriangleCounts = lodTriangles,
-                lodCustomFileNames = customNames,
-                uploadOptions = options,
-                isRigged = parsed.isRigged,
-                jointCount = parsed.skin?.jointNames?.size ?: 0,
-                unknownJointCount = parsed.skin?.unknownJoints?.size ?: 0,
-                boundsSize = pkg.boundsSize,
-                lastModifiedMs = lastModifiedMs,
-            ) ?: return null
-            for (binding in localMeshes.bindingsForMesh(localMeshId)) {
-                scene.updateObjectLocal(binding.localId) {
-                    it.copy(sculpt = SculptInfo(localMeshId, LocalMeshRegistry.SCULPT_TYPE_MESH))
-                }
-            }
-            return updatedPair
-        }
-    }
-
-    /**
-     * Rez a strictly client-only placeholder mesh prim 2 meters in front of the avatar displaying
-     * [localMeshId] without transmitting `ObjectAdd` or any other simulator packet.
-     */
-    fun rezLocalMeshPlaceholder(localMeshId: UUID): Long? {
-        with(session) {
-            if (!LocalMeshRegistry.isLocalMeshId(localMeshId)) return null
-            val entry = localMeshes.get(localMeshId) ?: return null
-            val p = _agentPosition.value
-            val ox = p?.x ?: 128f
-            val oy = p?.y ?: 128f
-            val oz = p?.z ?: 30f
-            val dx = kotlin.math.cos(bodyYaw) * 2.0f
-            val dy = kotlin.math.sin(bodyYaw) * 2.0f
-            val targetPos = Vec3(ox + dx, oy + dy, oz)
-            val sx = entry.boundsSize.getOrElse(0) { 1f }.coerceIn(0.05f, 10f)
-            val sy = entry.boundsSize.getOrElse(1) { 1f }.coerceIn(0.05f, 10f)
-            val sz = entry.boundsSize.getOrElse(2) { 1f }.coerceIn(0.05f, 10f)
-            val placeholderId = localMeshes.nextPlaceholderLocalId()
-            val placeholderObj = SimObject(
-                localId = placeholderId,
-                fullId = localMeshId,
-                pcode = PCode.PRIM,
-                position = targetPos,
-                scale = Vec3(sx, sy, sz),
-                sculpt = SculptInfo(localMeshId, LocalMeshRegistry.SCULPT_TYPE_MESH),
-            )
-            scene.putObjectLocal(placeholderObj)
-            val bound = localMeshes.bindObject(
-                localId = placeholderId,
-                localMeshId = localMeshId,
-                originalSculpt = null,
-                originalScale = placeholderObj.scale,
-                isPlaceholder = true,
-            )
-            if (!bound) {
-                val _ = scene.removeObjectLocal(placeholderId)
-                return null
-            }
-            return placeholderId
-        }
-    }
-
-    /** Remove a registered Local Mesh and restore/remove all bound live objects locally. */
-    fun removeLocalMesh(localMeshId: UUID): List<LocalMeshObjectRestore> {
-        with(session) {
-            val restores = localMeshes.removeMesh(localMeshId)
-            restoreLocalMeshObjects(restores)
-            return restores
-        }
-    }
-
-    /** Restore bound objects back to their original server [SculptInfo] or remove local placeholders. */
-    internal fun restoreLocalMeshObjects(restores: List<LocalMeshObjectRestore>) {
-        with(session) {
-            for (restore in restores) {
-                if (restore.isPlaceholder || LocalMeshRegistry.isPlaceholderLocalId(restore.localId)) {
-                    val _ = scene.removeObjectLocal(restore.localId)
-                } else {
-                    scene.updateObjectLocal(restore.localId) { obj ->
-                        obj.copy(
-                            sculpt = restore.originalSculpt,
-                            scale = restore.originalScale ?: obj.scale,
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    /** Clear all active local mesh bindings (restoring bound objects and removing placeholders). */
-    fun clearLocalMeshBindings(): Set<UUID> {
-        with(session) {
-            val activeIds = localMeshes.activeBindings.value.map { it.localMeshId }.toSet()
-            val restores = localMeshes.clearObjectBindings()
-            restoreLocalMeshObjects(restores)
-            return activeIds
-        }
-    }
-
-    /** Clear all session-scoped Local Meshes and bindings (e.g. on logout or grid switch). */
-    fun clearLocalMeshes(): Set<UUID> {
-        with(session) {
-            val result = localMeshes.clear()
-            restoreLocalMeshObjects(result.objectRestores)
-            return result.evictedMeshIds.toSet()
-        }
-    }
-
-    /**
-     * Reconcile session face and Bakes on Mesh bindings after automatic disk eviction permanently
-     * deletes persisted studio local textures from [studioLocalAssets].
-     *
-     * Restores affected prim faces back to their original server texture UUIDs locally and
-     * notifies appearance revision if any BoM bindings were cleared, without re-entering
-     * [StudioLocalAssetStore.removeTexture].
-     */
+    /** Reconcile session face and BoM bindings after automatic disk eviction from [studioLocalAssets]. */
     fun handleStudioLocalTexturesEvicted(evictedIds: Collection<UUID>) {
         with(session) {
             if (evictedIds.isEmpty()) return
@@ -1124,8 +910,7 @@ internal class ViewerSessionBuildStudioHandler(
      */
     fun updateObjectSculpt(localId: Long, sculpt: SculptInfo?) {
         with(session) {
-            if (LocalMeshRegistry.isPlaceholderLocalId(localId)) return
-            if (LocalMeshRegistry.containsSyntheticUuid(sculpt)) return
+            if (isBlockedLocalMeshSculpt(localId, sculpt)) return
             if (sculpt != null && sculpt.kind == SculptKind.MESH) return
             requireConnected()
             val active = sculpt?.takeIf {

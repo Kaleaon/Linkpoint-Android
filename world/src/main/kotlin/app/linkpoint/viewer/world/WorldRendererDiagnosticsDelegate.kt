@@ -440,6 +440,11 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
+    private val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
+    private val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
+    private val pendingMeshEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
+    private val pendingLocalMeshEviction = java.util.concurrent.atomic.AtomicBoolean(false)
+
     fun evictTextures(ids: Collection<UUID>) {
         with(host) {
             if (destroyed || ids.isEmpty()) return

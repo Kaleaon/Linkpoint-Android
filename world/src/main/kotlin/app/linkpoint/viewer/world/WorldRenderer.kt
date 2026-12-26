@@ -3866,10 +3866,6 @@ class WorldRenderer(
     internal fun drainPendingTrim(fromStoppedHandler: Boolean = false) = diagnosticsDelegate.drainPendingTrim(fromStoppedHandler)
     internal fun drainPendingDeviceTier() = diagnosticsDelegate.drainPendingDeviceTier()
     internal fun drainPendingBudget() = diagnosticsDelegate.drainPendingBudget()
-    internal val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
-    internal val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
-    internal val pendingMeshEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
-    internal val pendingLocalMeshEviction = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun evictTextures(ids: Collection<UUID>) = diagnosticsDelegate.evictTextures(ids)
     override fun evictLocalTextures() = diagnosticsDelegate.evictLocalTextures()

@@ -47,13 +47,8 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.LightImageParams
 import app.linkpoint.core.scene.LightParams
-import app.linkpoint.core.scene.LocalMeshEntry
-import app.linkpoint.core.scene.LocalMeshObjectRestore
-import app.linkpoint.core.scene.LocalMeshRegistry
 import app.linkpoint.core.scene.MaterialWriter
 import app.linkpoint.core.scene.MediaEntry
-import app.linkpoint.core.scene.MeshLodTier
-import app.linkpoint.core.scene.MeshUploadEncoder
 import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.core.scene.ObjectMedia
 import app.linkpoint.core.scene.ObjectMediaPlayback
@@ -2381,11 +2376,7 @@ class ViewerSession(
         onClearedBomSlots = { scene.notifyAppearanceRevision() },
     )
 
-    /** Session-scoped client-only Local Meshes (Firestorm parity) for zero-L$ live prim & rigged attachment preview. */
-    val localMeshes = app.linkpoint.core.scene.LocalMeshRegistry.forDeviceTier(
-        deviceTier = deviceTier,
-        onEvictedObjects = ::restoreLocalMeshObjects,
-    )
+    val localMeshes = app.linkpoint.core.scene.LocalMeshRegistry.forDeviceTier(deviceTier) { restoreLocalMeshObjects(it) }
 
     /** Terrain heights of the current region, filled in as LayerData arrives. */
     val heightmap = Heightmap()
@@ -4915,28 +4906,11 @@ class ViewerSession(
         serverAssetId: UUID,
     ): PromotionDispatchStatus = buildStudioHandler.promoteLocalTextureToServerAsset(localTextureId, serverAssetId)
 
-    /**
-     * Clear only transient online prim-face and BoM local texture bindings without deleting
-     * persisted [studioLocalAssets] files on disk.
-     */
+    /** Clear transient online prim-face and BoM local texture bindings without deleting [studioLocalAssets]. */
     fun clearLocalTextureBindings(): Set<UUID> = localTextures.clearFaceBindings()
 
     /** Clear all session-scoped local textures and return their synthetic UUIDs for GPU eviction. */
     fun clearLocalTextures(): Set<UUID> = localTextures.clear()
-
-    fun applyLocalMeshOverride(localId: Long, localMeshId: UUID): Boolean = buildStudioHandler.applyLocalMeshOverride(localId, localMeshId)
-    fun clearLocalMeshOverride(localId: Long): Boolean = buildStudioHandler.clearLocalMeshOverride(localId)
-    fun reloadLocalMesh(
-        localMeshId: UUID,
-        sourceBytes: ByteArray? = null,
-        customLodModels: Map<MeshLodTier, Pair<String, MeshUploadEncoder.ParsedModel>>? = null,
-        lastModifiedMs: Long? = null,
-    ): Pair<LocalMeshEntry, List<UUID>>? = buildStudioHandler.reloadLocalMesh(localMeshId, sourceBytes, customLodModels, lastModifiedMs)
-    fun rezLocalMeshPlaceholder(localMeshId: UUID): Long? = buildStudioHandler.rezLocalMeshPlaceholder(localMeshId)
-    fun removeLocalMesh(localMeshId: UUID): List<LocalMeshObjectRestore> = buildStudioHandler.removeLocalMesh(localMeshId)
-    internal fun restoreLocalMeshObjects(restores: List<LocalMeshObjectRestore>) = buildStudioHandler.restoreLocalMeshObjects(restores)
-    fun clearLocalMeshBindings(): Set<UUID> = buildStudioHandler.clearLocalMeshBindings()
-    fun clearLocalMeshes(): Set<UUID> = buildStudioHandler.clearLocalMeshes()
 
     fun updateObjectLight(localId: Long, params: LightParams?) = buildStudioHandler.updateObjectLight(localId, params)
     fun updateObjectLightImage(localId: Long, params: LightImageParams?) = buildStudioHandler.updateObjectLightImage(localId, params)

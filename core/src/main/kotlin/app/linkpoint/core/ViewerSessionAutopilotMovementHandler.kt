@@ -641,12 +641,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 // Logout clears only transient online face and BoM bindings (and transient
                 // session-only entries when no persistent studio store is attached), never deleting
                 // persisted StudioLocalAssetStore files on disk.
-                val _ = if (studioLocalAssets != null) {
-                    clearLocalTextureBindings()
-                } else {
-                    clearLocalTextures()
-                }
-                val _ = clearLocalMeshes()
+                clearSessionLocalPreviewAssets()
                 rlvaSharedEffectsChannel?.close()
                 rlvaSharedEffectsChannel = null
                 val drainedSessionJobs = drainSessionJobs()

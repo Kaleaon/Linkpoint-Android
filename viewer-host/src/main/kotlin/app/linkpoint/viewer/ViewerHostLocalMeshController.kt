@@ -1,5 +1,12 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.applyLocalMeshOverride
+import app.linkpoint.core.clearLocalMeshBindings
+import app.linkpoint.core.clearLocalMeshOverride
+import app.linkpoint.core.clearLocalMeshes
+import app.linkpoint.core.reloadLocalMesh
+import app.linkpoint.core.removeLocalMesh
+import app.linkpoint.core.rezLocalMeshPlaceholder
 import app.linkpoint.core.scene.LocalMeshEntry
 import app.linkpoint.core.scene.LocalMeshObjectRestore
 import app.linkpoint.core.scene.MeshLodLevelOption
@@ -225,4 +232,14 @@ class ViewerHostLocalMeshController(
         }
         return opts
     }
+}
+
+internal fun ViewerHost.clearSessionLocalPreviewBindings() {
+    clearSessionLocalTextureBindings()
+    localMeshController.clearSessionLocalMeshBindings()
+}
+
+internal fun ViewerHost.clearAllSessionLocalPreviews() {
+    clearSessionLocalTextureBindings()
+    localMeshController.clearAllLocalMeshes()
 }
