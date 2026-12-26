@@ -1693,11 +1693,7 @@ private fun Messages(
                     .testTag("conference_chat_live_region"),
             )
         }
-        // In-thread switcher strip (mirror c703): the same strip also
-        // renders inside an open IM/conference when more than one entry
-        // exists, so switching never requires returning to the list.
-        // The chips look may hide the list strip, never in-thread
-        // navigation; a lone open thread hides the strip.
+        // In-thread switcher strip (mirror c703): also renders inside open IM/conference; lone thread hides it.
         val switcherTotalEntries = sortedConferences.size + threads.size
         val switcherInThread = id != null || activeConfId != null
         if (imSwitcherStripVisible(switcherTotalEntries, switcherInThread, look.look.chips)) {
@@ -2521,6 +2517,7 @@ private fun Messages(
             }
         }
     }
+}
 }
 
 @Composable
