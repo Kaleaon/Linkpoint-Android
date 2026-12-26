@@ -1838,6 +1838,21 @@
     <string name="world_build_rez_studio_plan_title">Rezza piano studio qui</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Carica texture locali referenziate</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promuovi le texture locali ad asset di griglia prima del rez; altrimenti gli UUID locali sintetici vengono rimossi.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">%1$d linkset è stato saltato perché un prim è ancora collegato a un\'altra radice.</item>
+        <item quantity="many">%1$d linkset sono stati saltati perché un prim è ancora collegato a un\'altra radice.</item>
+        <item quantity="other">%1$d linkset sono stati saltati perché un prim è ancora collegato a un\'altra radice.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">Impossibile confermare lo scollegamento di %1$d prim.</item>
+        <item quantity="many">Impossibile confermare lo scollegamento di %1$d prim.</item>
+        <item quantity="other">Impossibile confermare lo scollegamento di %1$d prim.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">Il collegamento di %1$d linkset non è stato confermato dal simulatore.</item>
+        <item quantity="many">Il collegamento di %1$d linkset non è stato confermato dal simulatore.</item>
+        <item quantity="other">Il collegamento di %1$d linkset non è stato confermato dal simulatore.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Selezione multipla e collegamento</string>
     <string name="world_build_section_prim_flags">Flag primitiva</string>
     <string name="world_build_section_prim_type_preset">Preset tipo primitiva</string>

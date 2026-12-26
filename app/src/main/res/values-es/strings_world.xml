@@ -1838,6 +1838,21 @@
     <string name="world_build_rez_studio_plan_title">Crear plan de estudio aquí</string>
     <string name="world_build_rez_studio_plan_upload_toggle">Subir texturas locales referenciadas</string>
     <string name="world_build_rez_studio_plan_upload_toggle_summary">Promueve las texturas locales a recursos del grid antes de crear; de lo contrario, se eliminan los UUID locales sintéticos.</string>
+    <plurals name="world_build_rez_studio_plan_warning_skipped_linksets">
+        <item quantity="one">Se omitió %1$d conjunto enlazado porque un prim sigue enlazado a otra raíz.</item>
+        <item quantity="many">Se omitieron %1$d conjuntos enlazados porque un prim sigue enlazado a otra raíz.</item>
+        <item quantity="other">Se omitieron %1$d conjuntos enlazados porque un prim sigue enlazado a otra raíz.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_delinks">
+        <item quantity="one">No se pudo confirmar la desvinculación de %1$d prim.</item>
+        <item quantity="many">No se pudo confirmar la desvinculación de %1$d prims.</item>
+        <item quantity="other">No se pudo confirmar la desvinculación de %1$d prims.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_warning_unconfirmed_linksets">
+        <item quantity="one">El simulador no confirmó el enlace de %1$d conjunto enlazado.</item>
+        <item quantity="many">El simulador no confirmó el enlace de %1$d conjuntos enlazados.</item>
+        <item quantity="other">El simulador no confirmó el enlace de %1$d conjuntos enlazados.</item>
+    </plurals>
     <string name="world_build_section_multiselect_linking">Selección múltiple y enlace</string>
     <string name="world_build_section_prim_flags">Indicadores de primitiva</string>
     <string name="world_build_section_prim_type_preset">Preajuste de tipo de primitiva</string>
