@@ -120,6 +120,7 @@ enum class InventoryPrimaryTapDecision {
     OPEN_TEXTURE_PREVIEW,
     OPEN_LINKED_FOLDER,
     OPEN_SCRIPT_EDITOR,
+    OPEN_MATERIAL_EDITOR,
     OPEN_SOUND_PREVIEW,
     OPEN_ANIMATION_PREVIEW,
     OPEN_ACTION_SHEET,
@@ -2501,10 +2502,14 @@ object InventoryActionLogic {
         ASSET_NOTECARD -> InventoryPrimaryTapDecision.OPEN_NOTECARD_READER
         ASSET_TEXTURE -> InventoryPrimaryTapDecision.OPEN_TEXTURE_PREVIEW
         ASSET_SCRIPT -> InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR
+        ASSET_MATERIAL -> InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR
         ASSET_SOUND -> InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW
         ASSET_ANIMATION -> InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW
         else -> InventoryPrimaryTapDecision.OPEN_ACTION_SHEET
     }
+
+    /** True when the current region advertises `UpdateMaterialAgentInventory` for standalone PBR material authoring. */
+    fun hasUpdateMaterialCapability(capabilities: Map<String, String>): Boolean = !capabilities["UpdateMaterialAgentInventory"].isNullOrBlank()
 
     /** Formats an audio duration in milliseconds as `m:ss`, or `"—"` if unknown or non-positive. */
     fun formatAudioDuration(durationMs: Long): String {
