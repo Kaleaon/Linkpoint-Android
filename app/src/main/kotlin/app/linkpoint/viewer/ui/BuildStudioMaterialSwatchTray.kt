@@ -96,10 +96,10 @@ internal fun BuildStudioMaterialSwatchTray(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             // Card Header: Title + Pick Face + Save
-            ThemedFlowActionRow(
-                horizontalSpacing = densityTokens.itemSpacing,
-                verticalSpacing = densityTokens.compactSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = stringResource(R.string.world_build_studio_swatch_tray_title),
@@ -107,34 +107,42 @@ internal fun BuildStudioMaterialSwatchTray(
                     color = cs.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                if (canPickFace) {
+                ThemedFlowActionRow(
+                    horizontalSpacing = 8.dp,
+                    verticalSpacing = 8.dp,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    fillMaxWidth = false,
+                ) {
+                    if (canPickFace) {
+                        ThemedButton(
+                            onClick = onPickFace,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("build_swatch_pick_face"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.System.GlassTint,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.world_build_studio_swatch_pick_face),
+                                modifier = Modifier.padding(start = 6.dp),
+                            )
+                        }
+                    }
                     ThemedButton(
-                        onClick = onPickFace,
-                        variant = ThemedButtonVariant.OUTLINED,
+                        onClick = onSaveCurrentFace,
+                        variant = ThemedButtonVariant.TONAL,
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                            .testTag("build_swatch_pick_face"),
+                            .testTag("build_swatch_save_current"),
                     ) {
-                        Icon(
-                            imageVector = LinkpointIcons.System.GlassTint,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(R.string.world_build_studio_swatch_pick_face),
-                            modifier = Modifier.padding(start = 6.dp),
-                        )
+                        Text(text = stringResource(R.string.world_build_studio_swatch_save))
                     }
-                }
-                ThemedButton(
-                    onClick = onSaveCurrentFace,
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("build_swatch_save_current"),
-                ) {
-                    Text(text = stringResource(R.string.world_build_studio_swatch_save))
                 }
             }
 
@@ -230,12 +238,12 @@ internal fun BuildStudioMaterialSwatchTray(
                 }
             }
 
-            // Selective Apply Filter Chips (focus-safe horizontal scroll, >= 48dp touch target height)
+            // Selective Apply Filter Chips (horizontal scroll, >= 48dp touch target height)
             LinkpointHorizontalScrollStrip(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("build_swatch_channel_strip"),
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.itemSpacing),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 SwatchChannelFilterChip(
