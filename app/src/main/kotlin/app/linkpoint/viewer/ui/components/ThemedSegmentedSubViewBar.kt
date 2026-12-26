@@ -1289,18 +1289,11 @@ fun <T> ThemedSegmentedSelector(
                                     measurable.maxIntrinsicWidth(constraints.maxHeight)
                                         .coerceAtLeast(minSegmentWidthPx)
                                 }
-                                val availableInnerWidthPx = measuredWidthPx?.let { widthPx ->
-                                    (widthPx - innerPadding.roundToPx() * 2).coerceAtLeast(0)
-                                }
-                                val targetWidthsPx = if (availableInnerWidthPx != null && availableInnerWidthPx > 0) {
-                                    computeSegmentedBarWidthsPx(
-                                        intrinsicWidthsPx = intrinsicWidthsPx,
-                                        availableWidthPx = availableInnerWidthPx,
-                                        spacingPx = spacingPx,
-                                    )
-                                } else {
-                                    intrinsicWidthsPx
-                                }
+                                // Scrollable bars keep intrinsic, density-scaled segment widths.
+                                // Fill-distributing leftover width made compact tabs wider than
+                                // standard ones (smaller outer padding/spacing left more to
+                                // distribute), inverting density monotonicity.
+                                val targetWidthsPx = intrinsicWidthsPx
                                 val childConstraintsBase = constraints.copy(minWidth = 0)
                                 val placeables = measurables.mapIndexed { index, measurable ->
                                     val targetWidth = targetWidthsPx[index]
