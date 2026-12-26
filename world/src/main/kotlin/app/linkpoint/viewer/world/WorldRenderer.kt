@@ -2627,16 +2627,30 @@ class WorldRenderer(
 
     internal val externalSurfaceCallback = object : SurfaceHolder.Callback {
         override fun surfaceCreated(holder: SurfaceHolder) {
-            if (!destroyed && externalSurfaceView?.holder === holder && holder.surface.isValid) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+            if (holder.surface.isValid) {
                 lastBackgroundWarmupNanos = 0L
                 framePacing.resetPresentedTimestamp()
+                var creationFailed = false
                 val _ = swapChainCoordinator.onExternalSurfaceCreated {
-                    if (destroyed || externalSurfaceView?.holder !== holder || !holder.surface.isValid) {
-                        null
-                    } else {
-                        engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
-                    }
+                    createSwapChainGuarded(
+                        isDestroyed = destroyed || externalSurfaceView?.holder !== holder,
+                        isSurfaceValid = holder.surface.isValid,
+                        create = {
+                            engine.createSwapChain(holder.surface, SwapChainFlags.CONFIG_DEFAULT)
+                        },
+                        onFailure = { t ->
+                            creationFailed = true
+                            android.util.Log.w("WorldRenderer", "Failed to create external Filament SwapChain", t)
+                            externalViewportWidth = 0
+                            externalViewportHeight = 0
+                            onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
+                        },
+                    )
                 }
+                val hasExternalSwapChainOrPending =
+                    swapChainCoordinator.externalSwapChain != null || swapChainCoordinator.hasPendingExternalCreate
+                if (creationFailed || !hasExternalSwapChainOrPending) return
                 val sv = externalSurfaceView
                 if (sv != null && sv.width > 0 && sv.height > 0) {
                     externalViewportWidth = sv.width
@@ -2656,8 +2670,10 @@ class WorldRenderer(
         }
 
         override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-            if (destroyed) return
-            if (width <= 0 || height <= 0) {
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
+            // A positive resize can follow a failed native creation or deferred hot-unplug.
+            // It must not resurrect readiness when this target has no active/queued SwapChain.
+            if (!swapChainCoordinator.canAcceptExternalViewport(holder.surface?.isValid == true, width, height)) {
                 externalViewportWidth = 0
                 externalViewportHeight = 0
                 onExternalSurfaceReadyChanged?.invoke(false, 0, 0)
@@ -2675,7 +2691,7 @@ class WorldRenderer(
         }
 
         override fun surfaceDestroyed(holder: SurfaceHolder) {
-            if (destroyed) return
+            if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, externalSurfaceView?.holder)) return
             externalViewportWidth = 0
             externalViewportHeight = 0
             val _ = swapChainCoordinator.onExternalSurfaceDestroyed()

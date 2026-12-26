@@ -58,6 +58,9 @@ class SwapChainLifecycleCoordinator<T : Any>(
     val hasPendingExternalCreate: Boolean
         get() = pendingExternalCreate != null
 
+    /** A resize may update dimensions for an active or genuinely queued external target. */
+    internal fun canAcceptExternalViewport(surfaceValid: Boolean, width: Int, height: Int): Boolean = surfaceValid && width > 0 && height > 0 && (externalSwapChain != null || hasPendingExternalCreate)
+
     val hasAnySwapChain: Boolean
         get() = windowSwapChain != null ||
             externalSwapChain != null ||
