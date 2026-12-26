@@ -1048,6 +1048,62 @@ class CyberpunkShellTelemetryAndChromeRobolectricTest {
     @Test
     @Config(qualifiers = "w1280dp-h800dp-land")
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun standardFontTelemetryBudgetRemainsSingleLineEvenForLongRegionNames() {
+        var telemetry by mutableStateOf(
+            ShellTelemetrySummary(
+                fps = 120,
+                simStatus = "SIM WARN",
+                regionName = "Ahern",
+                connectionState = ConnectionState.CONNECTED,
+            ),
+        )
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(baseDensity.density, fontScale = 1f)) {
+                LinkpointTheme(
+                    palette = Palettes.requireByKey("cyber_ice"),
+                    layout = LayoutPacks.CYBERPUNK,
+                ) {
+                    Box(Modifier.size(width = 840.dp, height = 800.dp)) {
+                        LinkpointNavChromeShell(
+                            navChrome = NavChrome.CYBERPUNK,
+                            state = makeState(isWide = true, telemetry = telemetry),
+                        ) {
+                            Text("Cyberpunk Default Font")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val railNode = composeRule.onNodeWithTag("shell_cyberpunk_rail")
+        val telemetryNode = composeRule.onNodeWithTag("shell_cyberpunk_rail_telemetry")
+        val before = telemetryNode.getUnclippedBoundsInRoot()
+        val longRegion = "Long Region Name With Several Words"
+        composeRule.runOnUiThread { telemetry = telemetry.copy(regionName = longRegion) }
+        composeRule.waitForIdle()
+        val after = telemetryNode.getUnclippedBoundsInRoot()
+        val railBounds = railNode.getUnclippedBoundsInRoot()
+        assertEquals(89f, railBounds.width.value, 0.5f)
+        assertEquals("Default-font fixed telemetry budget must not grow with a long name", before.height.value, after.height.value, 0.5f)
+        assertTrue(after.bottom <= railBounds.bottom + 0.5.dp)
+        composeRule.onNodeWithTag("adaptive_rail_overflow_bottom").assertDoesNotExist()
+
+        val regionLayouts = mutableListOf<TextLayoutResult>()
+        val action = composeRule.onNodeWithTag("shell_cyberpunk_telemetry_region", useUnmergedTree = true)
+            .fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)
+        assertTrue(action?.action?.invoke(regionLayouts) == true)
+        assertEquals(1, regionLayouts.single().lineCount)
+        assertEquals(1, regionLayouts.single().layoutInput.maxLines)
+        val resources = ApplicationProvider.getApplicationContext<TestLinkpointApp>().resources
+        val _ = telemetryNode.assertContentDescriptionEquals(
+            formatCyberpunkRailTelemetryAccessibility(resources, telemetry),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun largeFontScaleCyberpunkRail_keepsTelemetryInsideRailBoundsWithoutClippingTabs() {
         var activeFontScale by mutableFloatStateOf(1.5f)
         val connectedTelemetry = ShellTelemetrySummary(
