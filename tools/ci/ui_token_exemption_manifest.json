@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "inline_exemption_markers": {
+    "hardcoded_color": "guardrail-allow-hardcoded-color",
+    "container_alpha": "guardrail-allow-container-alpha",
+    "self_tinted_fill": "guardrail-allow-self-tinted-fill",
+    "literal_spacing": "guardrail-allow-literal-spacing",
+    "zero_padding": "guardrail-allow-zero-padding",
+    "hardcoded_font_size": "guardrail-allow-hardcoded-font-size",
+    "pipboy_low_alpha_stroke": "guardrail-allow-pipboy-low-alpha-stroke",
+    "modifier_alpha": "guardrail-allow-modifier-alpha",
+    "disabled_border": "guardrail-allow-disabled-border",
+    "contrast_clamped_border": "guardrail-allow-contrast-clamped-border"
+  },
+  "raw_black_white_exempt_files": [
+    "crystal/CrystalLoader.kt",
+    "crystal/LinkpointCrystal.kt",
+    "crystal/TeleportCrystalHero.kt",
+    "logo/LinkpointLogo.kt"
+  ],
+  "raw_dialog_exempt_files": [
+    "components/AccessibleModalOverlayHost.kt",
+    "components/ThemedDialog.kt"
+  ],
+  "raw_dropdown_menu_exempt_files": [
+    "components/ThemedControls.kt"
+  ],
+  "raw_material3_control_exempt_files": [
+    "components/SkinNativeControls.kt",
+    "components/ThemedBottomSheet.kt",
+    "components/ThemedControls.kt",
+    "components/UndoSnackbar.kt"
+  ],
+  "raw_snackbar_host_exempt_files": [
+    "components/UndoSnackbar.kt"
+  ],
+  "core_chrome_wrapper_files": [
+    "components/SkinNativeControls.kt",
+    "components/ThemedBottomSheet.kt",
+    "components/ThemedControlStateTokens.kt",
+    "components/ThemedControls.kt",
+    "components/ThemedDialog.kt",
+    "components/UndoSnackbar.kt"
+  ],
+  "core_divider_wrapper_files": [
+    "components/ThemedControls.kt"
+  ],
+  "raw_font_scale_allowed_files": [
+    "VoiceUi.kt",
+    "components/AccessibleControls.kt",
+    "components/ConfirmDestructiveDialog.kt"
+  ],
+  "docked_sheet_and_canonical_shell_files": [
+    "CanonicalPackShells.kt",
+    "SystemDialogSheetHost.kt",
+    "WorldScreen.kt"
+  ],
+  "canonical_theme_registry_files": [
+    "GeneratedCanonicalLayoutPacks.kt",
+    "GeneratedCanonicalPalettes.kt",
+    "LayoutPacks.kt",
+    "Palettes.kt"
+  ],
+  "shell_chrome_allowed_core_imports": [
+    "app.linkpoint.core.ViewerSession",
+    "app.linkpoint.core.model.ChatUnreadState",
+    "app.linkpoint.core.model.ConnectionState",
+    "app.linkpoint.core.model.SimTelemetry",
+    "app.linkpoint.core.tools.MapTiles",
+    "app.linkpoint.core.tools.RegionRatingKind"
+  ],
+  "motion_tokens_allowed_world_imports": [
+    "app.linkpoint.viewer.world.DevicePowerState"
+  ],
+  "desktop_chrome_adaptive_height_files": [
+    "DesktopChrome.kt",
+    "ShellChromePrimitives.kt",
+    "components/DesktopChromeControls.kt"
+  ],
+  "viewport_overlay_guarded_files": [
+    "LookCompareOverlay.kt",
+    "WorldCameraPassthroughOverlay.kt",
+    "lens/VisualLensCropOverlay.kt",
+    "lens/VisualLensHost.kt"
+  ],
+  "viewport_overlay_tokens_file": "ViewportOverlayTokens.kt",
+  "pip_boy_audited_shared_files": [
+    "DesignPackShells.kt",
+    "PeopleScreens.kt",
+    "components/ThemedSegmentedSubViewBar.kt"
+  ],
+  "raw_disabled_modifier_alpha_exempt_files": [
+    "components/SkinNativeControls.kt",
+    "components/ThemedControlStateTokens.kt"
+  ],
+  "self_tinted_semantic_fill_helper_exempt_files": [
+    "components/AccessibleControls.kt",
+    "components/ThemedInlineStatusBanner.kt"
+  ],
+  "verified_container_alpha_exemption_files": [
+    "LslScriptEditorDialog.kt",
+    "WorldMovementPadOverlay.kt"
+  ],
+  "decorative_or_glass_gated_surface_fill_counts": {
+    "ControllerMappingDiagram.kt": 1,
+    "WorldPhototoolsOverlay.kt": 1,
+    "components/SkinNativeControls.kt": 6
+  },
+  "tracked_live_regression_budgets": {
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioMaterialSwatchTray.kt": 20,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/CastControls.kt": 5,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/ChatEmojiPickerSheet.kt": 3,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/DestinationScreens.kt": 3,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/EstatePathfindingTab.kt": 8,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryGridAndRecents.kt": 3,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt": 37,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBudgetInspectorSheet.kt": 5,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt": 3,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt": 3,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDialogInteractionContent.kt": 11,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/SocialAndRlvaUi.kt": 3,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/SystemDialogSheetHost.kt": 12,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/TerrainSculptStudio.kt": 38,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/ViewportHoverTooltipOverlay.kt": 2,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceUi.kt": 1,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt": 2,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt": 1,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTopCenterBannerSlot.kt": 1,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/WorldViewportAndOverlayHost.kt": 1,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleControls.kt": 1,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/components/BlockKeypad.kt": 2,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/components/LcarsPrimitives.kt": 1,
+    "app/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinNativeControls.kt": 4
+  }
+}

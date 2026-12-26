@@ -81,6 +81,10 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
  20. Direct LocalConfiguration.current.screenWidthDp / screenHeightDp reads
      under app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing
      currentLinkpointWindowClass() / LocalWindowInfo / BoxWithConstraints).
+ 21. Promoted zero-allowlist UI semantic token invariants (47 zero-allowlist
+     rules plus mid-alpha container and sub-floor HUD surface fill checks)
+     backed by the shared exemption manifest at
+     tools/ci/ui_token_exemption_manifest.json.
 """
 
 from __future__ import annotations
@@ -91,6 +95,66 @@ import json
 import re
 import sys
 from pathlib import Path
+
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from ui_semantic_token_invariants import (  # noqa: E402
+    THEME_KOTLIN_REL_PATH,
+    UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH,
+    UiTokenExemptionManifest,
+    check_ui_semantic_token_invariants,
+    collect_lcars_branch_lines,
+    default_ui_token_exemption_manifest,
+    find_corner_large_clamp_and_percent_shape_violations,
+    find_density_adoption_violations,
+    find_docked_sheet_or_canonical_shell_rounded_corner_shape_violations,
+    find_excessive_font_weight_violations,
+    find_fixed_chunked_two_grid_violations,
+    find_fixed_height_modifier_violations,
+    find_fixed_size_text_container_violations,
+    find_function_circle_shape_violations,
+    find_hardcoded_color_violations,
+    find_hardcoded_font_size_violations,
+    find_hardcoded_monospace_violations,
+    find_lcars_branch_violations,
+    find_lcars_isolation_import_violations,
+    find_literal_spaced_by_violations,
+    find_live_hud_container_alpha_violations,
+    find_look_resolver_raw_color_black_violations,
+    find_low_alpha_outline_variant_border_violations,
+    find_low_alpha_semantic_border_violations,
+    find_mid_alpha_container_fill_violations,
+    find_module_lcars_reference_violations,
+    find_non_exhaustive_nav_chrome_when_violations,
+    find_non_zero_literal_elevation_assignment_violations,
+    find_non_zero_shadow_elevation_literal_violations,
+    find_non_zero_tonal_elevation_literal_violations,
+    find_raw_border_stroke_violations,
+    find_raw_divider_violations,
+    find_raw_dropdown_menu_violations,
+    find_raw_font_scale_violations,
+    find_raw_material3_control_violations,
+    find_raw_modifier_border_violations,
+    find_raw_safe_area_inset_and_redundant_sheet_inset_violations,
+    find_raw_snackbar_host_violations,
+    find_raw_surface_violations,
+    find_root_panel_surface_override_violations,
+    find_sub_floor_hud_surface_fill_violations,
+    find_themed_button_material_small_shape_violations,
+    find_themed_button_on_container_low_alpha_text_violations,
+    find_unclamped_pipboy_low_alpha_strokes,
+    find_unconditional_rounded_corner_shape_dp_violations,
+    find_unshaped_modal_violations,
+    find_unweighted_max_height_scrollable_in_non_scrollable_modal_violations,
+    find_viewport_overlay_violations,
+    find_zero_content_padding_violations,
+    is_live_hud_overlay_file,
+    load_ui_token_exemption_manifest,
+    mask_kotlin_strings_and_comments_fast,
+    strip_kotlin_comments_preserving_strings,
+)
 
 MAIN_KOTLIN_REL_PATH = Path("app/src/main/kotlin")
 WORLD_MAIN_KOTLIN_REL_PATH = Path("world/src/main/kotlin")
@@ -390,12 +454,7 @@ _FQN_TYPE_RE = re.compile(r"\b([a-z][A-Za-z0-9_]*(?:\.[a-z][A-Za-z0-9_]*)*\.[A-Z
 
 def mask_kotlin_strings_and_comments(source: str) -> str:
     """Replace comments and string/char literals with spaces while preserving line numbers and indices."""
-
-    def _replace(match: re.Match[str]) -> str:
-        token = match.group(0)
-        return "".join("\n" if ch == "\n" else " " for ch in token)
-
-    return _KOTLIN_TOKEN_RE.sub(_replace, source)
+    return mask_kotlin_strings_and_comments_fast(source)
 
 
 def _skip_balanced_parens(masked: str, open_idx: int) -> int:
@@ -2054,6 +2113,7 @@ def check_repo(
     collect_as_state_allowlist: Mapping[str, int] | None = None,
     raw_material_icons_allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
+    ui_token_manifest: UiTokenExemptionManifest | None = None,
 ) -> tuple[list[str], int, int]:
     """Run all static Kotlin source invariants.
 
@@ -2156,6 +2216,29 @@ def check_repo(
     )
     violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
 
+    manifest_path = repo_root / UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH
+    if ui_token_manifest is not None:
+        effective_ui_token_manifest = ui_token_manifest
+        strict_manifest_checks = True
+    elif manifest_path.is_file():
+        effective_ui_token_manifest, manifest_errors = load_ui_token_exemption_manifest(
+            manifest_path
+        )
+        violations.extend(manifest_errors)
+        strict_manifest_checks = (repo_root / THEME_KOTLIN_REL_PATH / "LookResolver.kt").is_file()
+    else:
+        effective_ui_token_manifest = default_ui_token_exemption_manifest()
+        strict_manifest_checks = False
+
+    violations.extend(
+        check_ui_semantic_token_invariants(
+            repo_root,
+            ui_sources,
+            effective_ui_token_manifest,
+            strict_manifest_checks=strict_manifest_checks,
+        )
+    )
+
     main_files = sorted(
         (p for d in main_dirs for p in d.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(repo_root).as_posix(),
@@ -2213,7 +2296,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     print(
-        f"[check_kotlin_source_invariants] OK: all 20 static Kotlin source invariants passed "
+        f"[check_kotlin_source_invariants] OK: all 21 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s) scanned)."
     )
     return 0
