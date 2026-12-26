@@ -16719,6 +16719,30 @@ class ViewerHost(
         renderDebugFilter.value = renderDebugFilter.value.copy(highlightTransparent = enabled)
     }
 
+    fun setShowWireframe(enabled: Boolean) {
+        renderDebugFilter.value = renderDebugFilter.value.copy(showWireframe = enabled)
+    }
+
+    fun setShowPhysicsShapes(enabled: Boolean) {
+        renderDebugFilter.value = renderDebugFilter.value.copy(showPhysicsShapes = enabled)
+    }
+
+    fun setPhysicsOverlayRangeMeters(rangeMeters: Float) {
+        val clamped = rangeMeters.coerceIn(
+            RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS,
+            RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
+        )
+        renderDebugFilter.value = renderDebugFilter.value.copy(physicsOverlayRangeMeters = clamped)
+    }
+
+    fun setPhysicsOverlayOpacity(opacity: Float) {
+        val clamped = opacity.coerceIn(
+            RenderDebugFilter.MIN_PHYSICS_OVERLAY_OPACITY,
+            RenderDebugFilter.MAX_PHYSICS_OVERLAY_OPACITY,
+        )
+        renderDebugFilter.value = renderDebugFilter.value.copy(physicsOverlayOpacity = clamped)
+    }
+
     fun setBeaconRangeMeters(rangeMeters: Float) {
         val clamped = rangeMeters.coerceIn(
             RenderDebugFilter.MIN_BEACON_RANGE_METERS,
