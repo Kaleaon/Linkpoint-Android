@@ -4115,12 +4115,17 @@ class SharedTextureCacheCoordinatorTest {
             assertTrue(coordinator.textureBytesUsed > 0L)
             assertTrue(coordinator.mediaTextureBytesUsed > 0L)
 
+            coordinator.collectActiveTextureIds = { setOf(assetId) }
+            assertEquals(1024L, coordinator.residentBytesForTexture(assetId))
+            assertTrue((coordinator.residentBytesForTexture(mediaId) ?: 0L) > 0L)
             // Context-loss reset clears CPU-side maps and detaches listener without calling destroyOnTeardown.
             coordinator.resetAfterContextLoss()
             assertTrue(
                 "resetAfterContextLoss must not invoke backend teardown callbacks",
                 backend.destroyEvents.isEmpty(),
             )
+            assertNull(coordinator.residentBytesForTexture(assetId))
+            assertNull(coordinator.residentBytesForTexture(mediaId))
             assertEquals(0, coordinator.readyEventQueueSizeForTest)
             assertEquals(0, coordinator.failedEventQueueSizeForTest)
             assertEquals(0, coordinator.queuedHintCount)
@@ -4128,6 +4133,18 @@ class SharedTextureCacheCoordinatorTest {
             assertNull(coordinator.getResidentMedia(mediaId))
             assertEquals(0L, coordinator.textureBytesUsed)
             assertEquals(0L, coordinator.mediaTextureBytesUsed)
+
+            // Simulate completion callbacks that passed the outer destroyed check but were
+            // delayed before enqueue. The admission check must be inside the queue lock.
+            val ready = coordinator.javaClass.getDeclaredMethod("enqueueReadyEvent", UUID::class.java, TextureUsage::class.java)
+            val failed = coordinator.javaClass.getDeclaredMethod("enqueueFailedEvent", UUID::class.java, TextureUsage::class.java)
+            ready.isAccessible = true
+            failed.isAccessible = true
+            val _ = ready.invoke(coordinator, UUID.randomUUID(), TextureUsage.SRGB_COLOR)
+            val _ = failed.invoke(coordinator, UUID.randomUUID(), TextureUsage.LINEAR_DATA)
+            assertEquals("Delayed ready callback must not repopulate queue", 0, coordinator.readyEventQueueSizeForTest)
+            assertEquals("Delayed failure callback must not repopulate queue", 0, coordinator.failedEventQueueSizeForTest)
+            assertNull(coordinator.collectActiveTextureIds)
 
             // Trigger subsequent success and failure fetches and confirm listener was detached.
             val postResetOkId = UUID.randomUUID()
