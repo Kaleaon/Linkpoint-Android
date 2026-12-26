@@ -75,15 +75,42 @@ internal class WorldRendererSceneSyncDelegate(
     private val occlusionViewProj = FloatArray(16)
     private var occlusionViewProjValid = false
     private val occlusionPbrAlphaResolver: (SimObject, Int) -> AlphaMode? = ::resolvePbrAlphaModeNoFetch
+    private val occlusionTextureHasAlphaResolver: (UUID) -> Boolean? = { id -> host.gpuTextures.peekTextureHasAlpha(id) }
+    private val occlusionMeshProxyBoxResolver: (UUID) -> MeshOccluderProxyBox? = { id -> host.meshes.peekOccluderProxyBox(id) }
 
-    private fun buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? {
-        if (!SoftwareOcclusionPolicy.isEnabled(host.deviceTier, filter)) return null
-        if (!occlusionViewProjValid) return null
-        return OcclusionCullingConfig(
-            enabled = true,
-            viewProj = occlusionViewProj,
-            pbrAlphaModeForFace = occlusionPbrAlphaResolver,
-        )
+    internal fun buildOcclusionConfig(filter: RenderDebugFilter): OcclusionCullingConfig? = buildOcclusionConfig(
+        deviceTier = host.deviceTier,
+        filter = filter,
+        viewProjValid = occlusionViewProjValid,
+        viewProj = occlusionViewProj,
+        pbrAlphaModeForFace = occlusionPbrAlphaResolver,
+        textureHasAlpha = occlusionTextureHasAlphaResolver,
+        meshOccluderProxyBox = occlusionMeshProxyBoxResolver,
+        heightmapSnapshot = snapshotHeightmapForFoliage(),
+    )
+
+    companion object {
+        internal fun buildOcclusionConfig(
+            deviceTier: app.linkpoint.core.DeviceTier,
+            filter: RenderDebugFilter,
+            viewProjValid: Boolean,
+            viewProj: FloatArray,
+            pbrAlphaModeForFace: (SimObject, Int) -> AlphaMode?,
+            textureHasAlpha: (UUID) -> Boolean?,
+            meshOccluderProxyBox: (UUID) -> MeshOccluderProxyBox?,
+            heightmapSnapshot: HeightmapSnapshot?,
+        ): OcclusionCullingConfig? {
+            if (!SoftwareOcclusionPolicy.isEnabled(deviceTier, filter)) return null
+            if (!viewProjValid) return null
+            return OcclusionCullingConfig(
+                enabled = true,
+                viewProj = viewProj,
+                pbrAlphaModeForFace = pbrAlphaModeForFace,
+                textureHasAlpha = textureHasAlpha,
+                meshOccluderProxyBox = meshOccluderProxyBox,
+                heightmapSnapshot = heightmapSnapshot,
+            )
+        }
     }
 
     fun update(dt: Float, now: Long) {

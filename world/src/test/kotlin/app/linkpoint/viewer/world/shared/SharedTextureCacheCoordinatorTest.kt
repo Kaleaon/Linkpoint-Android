@@ -188,10 +188,11 @@ class SharedTextureCacheCoordinatorTest {
         isPreviewMip: Boolean = false,
         targetMaxDimension: Int = size,
         pixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+        hasAlpha: Boolean = false,
     ): TextureData = TextureData(
         width = size,
         height = size,
-        hasAlpha = false,
+        hasAlpha = hasAlpha,
         levels = listOf(ByteArray(pixelFormat.mipLevelBytes(size, size).toInt()) { 0x7F }),
         isFullyTransparent = false,
         isPreviewMip = isPreviewMip,
@@ -4280,8 +4281,167 @@ class SharedTextureCacheCoordinatorTest {
             assertFalse(coordinator.failed(nullId))
             coordinator.touch(nullId)
             assertTrue(coordinator.drainPriorityQueueAndCollectUploaded(maxItems = 4).isEmpty())
+            assertNull(coordinator.peekHasAlpha(nullId))
             coordinator.destroy()
         } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun peekHasAlphaTracksUploadsPromotionEvictionFlushTeardownMediaAndSentinels() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val pool = SharedRenderResourcePool()
+        try {
+            val backend = FakeBackend()
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 8,
+                initialBudgetBytes = 64L * 1024L,
+                maxUploadTimeBudgetNs = 0L,
+            )
+            coordinator.beginFrameBudget()
+
+            val opaqueId = UUID(0xA100L, 1L)
+            val alphaId = UUID(0xA100L, 2L)
+            val promotedId = UUID(0xA100L, 3L)
+            val mediaId = UUID(0xA100L, 4L)
+            val bomId = AvatarTextureSlots.BOM_HEAD
+
+            assertNull(coordinator.peekHasAlpha(FaceAppearance.NULL_ID))
+            assertNull(coordinator.peekHasAlpha(bomId))
+            assertNull(coordinator.peekHasAlpha(opaqueId))
+
+            // Opaque upload -> false
+            val _ = pool.putTexture(opaqueId, sampleTexture(32, hasAlpha = false))
+            assertNotNull(coordinator.get(opaqueId))
+            assertEquals(false, coordinator.peekHasAlpha(opaqueId))
+
+            // Alpha upload -> true
+            val _ = pool.putTexture(alphaId, sampleTexture(32, hasAlpha = true))
+            assertNotNull(coordinator.get(alphaId))
+            assertEquals(true, coordinator.peekHasAlpha(alphaId))
+
+            // Preview upload (opaque) promoted to full (alpha) -> updates to true
+            val _ = pool.putTexture(promotedId, sampleTexture(16, isPreviewMip = true, targetMaxDimension = 64, hasAlpha = false))
+            assertNotNull(coordinator.get(promotedId))
+            assertEquals(false, coordinator.peekHasAlpha(promotedId))
+            val _ = pool.putTexture(promotedId, sampleTexture(64, isPreviewMip = false, targetMaxDimension = 64, hasAlpha = true))
+            assertNotNull(coordinator.get(promotedId))
+            assertEquals(true, coordinator.peekHasAlpha(promotedId))
+
+            // Media texture -> always true
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(32, 32), 0xFF000000.toInt(), clearFirst = true))
+            assertEquals(true, coordinator.peekHasAlpha(mediaId))
+
+            // Explicit eviction clears alpha entry
+            assertTrue(coordinator.evictTexture(opaqueId))
+            assertNull(coordinator.peekHasAlpha(opaqueId))
+
+            // LRU eviction clears alpha entry when budget shrinks after it ages out of recent-use protection
+            coordinator.beginFrameBudget()
+            coordinator.beginFrameBudget()
+            coordinator.applyBudgetBytes(1L)
+            assertNull(coordinator.peekHasAlpha(alphaId))
+
+            // Flush clears resident asset alpha entries while preserving resident media
+            val _ = pool.putTexture(opaqueId, sampleTexture(32, hasAlpha = false))
+            coordinator.applyBudgetBytes(64L * 1024L)
+            assertNotNull(coordinator.get(opaqueId))
+            assertEquals(false, coordinator.peekHasAlpha(opaqueId))
+            assertTrue(coordinator.updateMediaFrame(mediaId, mediaFrame(32, 32), 0xFF000000.toInt(), clearFirst = true))
+            assertEquals(true, coordinator.peekHasAlpha(mediaId))
+            coordinator.flushCachedTextures()
+            assertNull(coordinator.peekHasAlpha(opaqueId))
+            assertEquals(true, coordinator.peekHasAlpha(mediaId))
+
+            // Teardown clears everything including media
+            coordinator.destroy()
+            assertNull(coordinator.peekHasAlpha(mediaId))
+            assertNull(coordinator.peekHasAlpha(promotedId))
+        } finally {
+            pool.shutdown()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun peekHasAlphaIsThreadSafeUnderConcurrentUploadsAndEvictions() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val pool = SharedRenderResourcePool()
+        try {
+            val backend = FakeBackend()
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val coordinator = SharedTextureCacheCoordinator(
+                fetcher = fetcher,
+                sharedPool = pool,
+                backend = backend,
+                maxUploadsPerFrame = 64,
+                initialBudgetBytes = 16L * 1024L,
+                maxUploadTimeBudgetNs = 0L,
+            )
+            val ids = List(32) { i -> UUID(0xB200L, i.toLong() + 1L) }
+            for ((idx, id) in ids.withIndex()) {
+                val _ = pool.putTexture(id, sampleTexture(16, hasAlpha = (idx % 2 == 1)))
+            }
+
+            val failure = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+            val start = CountDownLatch(1)
+            val done = CountDownLatch(4)
+
+            val writer = Thread {
+                try {
+                    start.await()
+                    for (iter in 0 until 250) {
+                        val id = ids[iter % ids.size]
+                        coordinator.beginFrameBudget()
+                        val _ = coordinator.get(id)
+                        if (iter % 11 == 0) {
+                            val _ = coordinator.evictTexture(ids[(iter + 3) % ids.size])
+                        }
+                        if (iter % 40 == 39) {
+                            coordinator.flushCachedTextures()
+                        }
+                    }
+                } catch (t: Throwable) {
+                    val _ = failure.compareAndSet(null, t)
+                } finally {
+                    done.countDown()
+                }
+            }
+            val readers = List(3) { r ->
+                Thread {
+                    try {
+                        start.await()
+                        for (iter in 0 until 1000) {
+                            val idx = (iter + r * 7) % ids.size
+                            val expectedAlpha = idx % 2 == 1
+                            val observed = coordinator.peekHasAlpha(ids[idx])
+                            if (observed != null) {
+                                assertEquals(expectedAlpha, observed)
+                            }
+                            assertNull(coordinator.peekHasAlpha(FaceAppearance.NULL_ID))
+                            assertNull(coordinator.peekHasAlpha(AvatarTextureSlots.BOM_HEAD))
+                        }
+                    } catch (t: Throwable) {
+                        val _ = failure.compareAndSet(null, t)
+                    } finally {
+                        done.countDown()
+                    }
+                }
+            }
+
+            writer.start()
+            readers.forEach { it.start() }
+            start.countDown()
+            done.await()
+            assertNull("Concurrent peekHasAlpha must not throw", failure.get())
+            coordinator.destroy()
+        } finally {
+            pool.shutdown()
             scope.cancel()
         }
     }
