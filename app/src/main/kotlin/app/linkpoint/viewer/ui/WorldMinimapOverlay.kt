@@ -119,7 +119,6 @@ import app.linkpoint.viewer.theme.MINIMAP_OVERLAY_SCRIM_ALPHA
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
-import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AutoPilotAnnouncementHelper
@@ -600,26 +599,6 @@ private data class MinimapAccessibilitySnapshot(
  *
  * Backward-compatible overload accepting raw [selfPos] and [cameraYawRad] values.
  */
-private val MINIMAP_MIN_COORDS_WIDTH_DP: Dp = 80.dp
-private val MINIMAP_HEADER_BUTTON_WIDTH_DP: Dp = 48.dp
-
-/**
- * Returns `true` when keeping the coordinate label on the same row as the minimap header
- * icon buttons would leave less than `80.dp * fontScale` of horizontal width for the
- * coordinate readout.
- */
-internal fun shouldStackMinimapHeader(
-    containerWidthDp: Dp,
-    fontScale: Float,
-    buttonCount: Int = 2,
-    horizontalPaddingDp: Dp = 16.dp,
-    largeTypeEnabled: Boolean = false,
-): Boolean {
-    val remainingWidthDp = containerWidthDp - horizontalPaddingDp - (MINIMAP_HEADER_BUTTON_WIDTH_DP * buttonCount)
-    val requiredWidthDp = MINIMAP_MIN_COORDS_WIDTH_DP * effectiveFontScale(fontScale, largeTypeEnabled).coerceAtLeast(1f)
-    return remainingWidthDp < requiredWidthDp
-}
-
 @Composable
 fun WorldMinimapOverlay(
     state: MiniMapState,
