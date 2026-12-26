@@ -736,12 +736,19 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
     def test_ci_workflow_prunes_superseded_build_caches_on_main_push_or_dispatch(self) -> None:
         ci_wf = _load_workflow(CI_YML)
         self.assertEqual(ci_wf.get("permissions"), {"contents": "read"})
+        ci_concurrency = ci_wf.get("concurrency") or {}
         self.assertEqual(
-            ci_wf.get("concurrency"),
-            {
-                "group": "ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
-                "cancel-in-progress": "${{ github.event_name == 'pull_request' }}",
-            },
+            " ".join(str(ci_concurrency.get("group") or "").split()),
+            (
+                "${{ (github.event_name == 'pull_request' && "
+                "(github.event.action == 'labeled' || github.event.action == 'unlabeled') && "
+                "github.event.label.name != 'duplicate-pr') && format('ci-noop-{0}', github.run_id) || "
+                "format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}"
+            ),
+        )
+        self.assertEqual(
+            ci_concurrency.get("cancel-in-progress"),
+            "${{ github.event_name == 'pull_request' }}",
         )
         for job_id, job in ci_wf["jobs"].items():
             if job_id != "prune-superseded-caches":
