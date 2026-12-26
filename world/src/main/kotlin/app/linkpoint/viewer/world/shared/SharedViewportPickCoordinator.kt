@@ -253,9 +253,11 @@ class SharedViewportPickCoordinator(
                     val anchoredHit = normalizeWorldPickHit(
                         hit = hit.copy(screenX = tapX, screenY = tapY),
                         bypassAvatarPromotion = buildModeSelectionActive,
-                    )
+                    ) ?: return@execute
                     postToMainThread {
-                        if (!isDestroyed()) onWorldPickProvider()?.invoke(anchoredHit)
+                        if (!isDestroyed() && pickGeneration.get() == gen && isLiveResolvedHit(anchoredHit)) {
+                            onWorldPickProvider()?.invoke(anchoredHit)
+                        }
                     }
                 } else {
                     val filteredHit = if (candidateFilter != null) {
@@ -653,9 +655,9 @@ class SharedViewportPickCoordinator(
                 mouselookSelfVisibility = selfVisibility,
             )
             if (hit != null && !isDestroyed() && pickGeneration.get() == gen) {
-                val anchoredHit = normalizeWorldPickHit(hit.copy(screenX = tapX, screenY = tapY))
+                val anchoredHit = normalizeWorldPickHit(hit.copy(screenX = tapX, screenY = tapY)) ?: return@execute
                 postToMainThread {
-                    if (!isDestroyed()) {
+                    if (!isDestroyed() && pickGeneration.get() == gen && isLiveResolvedHit(anchoredHit)) {
                         (onWorldSecondaryPickProvider() ?: onWorldPickProvider())?.invoke(anchoredHit)
                     }
                 }
@@ -830,10 +832,11 @@ class SharedViewportPickCoordinator(
             )
             if (!isDestroyed() && hoverGeneration.get() == gen) {
                 val target = hit?.let { rawHit ->
-                    val resolvedHit = normalizeWorldPickHit(
+                    normalizeWorldPickHit(
                         hit = rawHit,
                         bypassAvatarPromotion = buildModeSelectionActive,
                     )
+                }?.let { resolvedHit ->
                     ViewportHoverTarget(
                         label = resolveWorldLabel(resolvedHit),
                         screenX = hoverX,
@@ -915,7 +918,8 @@ class SharedViewportPickCoordinator(
     private fun normalizeWorldPickHit(
         hit: PickHit,
         bypassAvatarPromotion: Boolean = isBuildModeSelectionActive(),
-    ): PickHit {
+    ): PickHit? {
+        if (AttachmentPickResolver.liveObjectForHit(hit, scene) == null) return null
         if (bypassAvatarPromotion) return hit
         return AttachmentPickResolver.resolvePickHit(
             hit = hit,
@@ -923,7 +927,16 @@ class SharedViewportPickCoordinator(
             selfAvatarLocalId = ownLocalIdProvider(),
             selfAvatarId = selfAvatarIdProvider(),
             hasInteractiveSharedMedia = isSharedMediaInteractiveOnFirstClick,
-        )
+        ).takeIf(::isLiveResolvedHit)
+    }
+
+    private fun isLiveResolvedHit(hit: PickHit): Boolean {
+        if (AttachmentPickResolver.liveObjectForHit(hit, scene) == null) return false
+        val source = hit.sourceAttachmentHit
+        val expectedWearer = if (source != null) hit.obj else hit.wearingAvatar ?: return true
+        val liveSource = AttachmentPickResolver.liveObjectForHit(source ?: hit, scene) ?: return false
+        val wearer = scene.wearingAvatar(liveSource) ?: return false
+        return wearer.localId == expectedWearer.localId && wearer.fullId == expectedWearer.fullId
     }
 
     private fun resolveStereoEyes(viewWidth: Int): Pair<CameraPose, CameraPose>? = if (isStereoPreviewEnabled() && viewWidth >= 2) {
