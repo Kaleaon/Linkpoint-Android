@@ -2058,7 +2058,7 @@ def classify_pr(
     waiting_reasons: list[str] = []
     if should_close and effective_close_reason:
         waiting_reasons.append(
-            f"Superseded PR scheduled for automatic closure: {effective_close_reason}"
+            f"Possible supersession requires manual review: {effective_close_reason}"
         )
     if is_duplicate and duplicate_info is not None:
         if duplicate_info.canonical_pr_number is not None:
@@ -2249,11 +2249,10 @@ def render_triage_comment(
 
     if decision.should_close and decision.close_reason:
         lines.append("")
-        lines.append("#### Superseded Pull Request Auto-Closed")
+        lines.append("#### Possible Supersession (Manual Review)")
         lines.append(
-            f"Closing this superseded pull request automatically: {decision.close_reason}. "
-            "Active `pull_request` workflow runs are cancelled to avoid wasted CI capacity; "
-            "reopen this PR if additional changes are still required."
+            f"Possible supersession: {decision.close_reason}. "
+            "This PR and its active checks remain intact. Review unique changes before closing manually."
         )
 
     if decision.is_duplicate and decision.duplicate_info is not None:
@@ -3047,21 +3046,16 @@ class GitHubClient:
         return result.get("data") or {}
 
     def verify_repository_access(self) -> dict[str, Any]:
-        """Verify token authentication against the target repository without mutating state."""
-        result = self._request_json(
-            "GET",
-            f"{self.api_base}/repos/{self.owner}/{self.name}",
-        )
-        if not isinstance(result, dict) or not result.get("full_name"):
-            raise RuntimeError(
-                f"GitHub API GET {self.api_base}/repos/{self.owner}/{self.name} "
-                "returned an unexpected response payload."
-            )
+        """Read-only preflight; unknown or nonpositive write permission fails closed."""
+        result = self._request_json("GET", f"{self.api_base}/repos/{self.owner}/{self.name}")
+        if not isinstance(result, dict):
+            raise RuntimeError("Unexpected repository verification response.")
+        full_name = result.get("full_name")
+        if not isinstance(full_name, str) or full_name.casefold() != self.repo.casefold():
+            raise RuntimeError("Repository identity did not match the requested repository.")
         permissions = result.get("permissions")
-        if isinstance(permissions, dict) and permissions.get("push") is False:
-            raise RuntimeError(
-                f"Refresh credential lacks push/write permission on {self.repo}."
-            )
+        if not isinstance(permissions, dict) or permissions.get("push") is not True:
+            raise RuntimeError("Repository did not report explicit push/write permission.")
         return result
 
     def _paginate_pr_connection(
@@ -3932,48 +3926,16 @@ def apply_actions(
             client.disable_auto_merge(pr.node_id)
         executed.append(f"{prefix}disable auto-merge")
 
+    # Even manually constructed or stale plans cannot close PRs or cancel CI.
+    # A title, duplicate marker, or file-name match is not integration proof.
     if plan.cancel_workflow_runs and pr.head_ref_oid:
-        head_short = pr.head_ref_oid[:12]
-        if dry_run:
-            executed.append(
-                f"{prefix}cancel active pull_request workflow runs (head={head_short})"
-            )
-        else:
-            cancel_fn = getattr(client, "cancel_active_pr_workflow_runs", None)
-            if callable(cancel_fn):
-                try:
-                    cancelled_ids = cancel_fn(pr.number, pr.head_ref_oid) or []
-                except (RuntimeError, urllib.error.HTTPError) as exc:
-                    status_code = _extract_http_status_code(exc)
-                    if status_code in (403, 404, 409):
-                        print(
-                            f"[audit_open_prs] warning: failed to cancel workflow runs "
-                            f"on PR #{pr.number} (HTTP {status_code}): {exc}",
-                            file=sys.stderr,
-                        )
-                        executed.append(
-                            f"warning: failed to cancel workflow runs (HTTP {status_code})"
-                        )
-                    else:
-                        raise
-                else:
-                    if cancelled_ids:
-                        executed.append(
-                            f"{prefix}cancel workflow runs {list(cancelled_ids)}"
-                        )
+        executed.append(
+            f"{prefix}report only: preserve active pull_request workflow runs (head={pr.head_ref_oid[:12]})"
+        )
 
     if plan.close_pr:
         reason_text = plan.close_reason or "superseded"
-        if dry_run:
-            executed.append(f"{prefix}close superseded PR ({reason_text})")
-        else:
-            close_fn = getattr(client, "close_pull_request", None)
-            if callable(close_fn):
-                closed = close_fn(pr.node_id)
-                if closed is not False:
-                    executed.append(f"{prefix}close superseded PR ({reason_text})")
-                else:
-                    executed.append(f"{prefix}skip close superseded PR (already closed)")
+        executed.append(f"{prefix}report only: possible supersession ({reason_text})")
 
     if plan.enable_auto_merge:
         if not dry_run:
@@ -4589,15 +4551,7 @@ def audit_pull_requests(
                 else None
             ),
             "should_close": decision.should_close,
-            "closed": (
-                plan.close_pr
-                and error_message is None
-                and any(
-                    action.startswith("close superseded PR")
-                    or action.startswith("[dry-run] close superseded PR")
-                    for action in actions
-                )
-            ),
+            "closed": False,
             "close_reason": decision.close_reason,
             "actions": actions,
             "error": error_message,
@@ -4769,11 +4723,7 @@ def format_step_summary(
                 )
     closed_items = [item for item in results if item.get("should_close")]
     if closed_items:
-        heading = (
-            "### Superseded Pull Requests Flagged for Closure (Dry-Run)"
-            if dry_run
-            else "### Superseded Pull Requests Auto-Closed"
-        )
+        heading = "### Possible Supersession (Manual Review Only)"
         lines.extend(["", heading, ""])
         for item in closed_items:
             reason = _sanitize_markdown_cell(str(item.get("close_reason") or "superseded"))
@@ -4907,7 +4857,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         action="store_false",
         dest="close_superseded",
         default=True,
-        help="Disable automatic closure of provably superseded pull requests.",
+        help="Disable supersession reporting (closure and cancellation are always report-only).",
     )
     parser.add_argument(
         "--dry-run",
@@ -4982,13 +4932,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 file=sys.stderr,
             )
             return 1
-        verify_client = GitHubClient(repo=args.repo, token=branch_update_token)
         try:
-            verify_client.verify_repository_access()
-        except Exception as exc:
+            GitHubClient(repo=args.repo, token=branch_update_token).verify_repository_access()
+        except Exception:
+            # Never include upstream response bodies or credentials in verification logs.
             print(
-                f"audit_open_prs error: failed to verify refresh credential "
-                f"(source={branch_update_token_source}) against {args.repo}: {exc}",
+                "audit_open_prs error: unable to verify exact repository and explicit write permission.",
                 file=sys.stderr,
             )
             return 1

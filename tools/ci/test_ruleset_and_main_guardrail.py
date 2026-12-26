@@ -824,7 +824,7 @@ exit 2
         self.assertIn(f"{head_sha} is associated with merged PR #203", result.stdout)
         self.assertTrue(
             any(
-                "/actions/workflows/main-push-guardrail.yml/runs?branch=main&event=push&status=completed&per_page=20"
+                "/actions/workflows/main-push-guardrail.yml/runs?branch=main&event=push&status=success&per_page=20"
                 in (req["path"] or "")
                 for req in requests
             )
@@ -2920,7 +2920,7 @@ exit 2
         self.assertNotEqual(res_non_anc.returncode, 0)
         self.assertIn("::error title=Base commit is not an ancestor of target commit::", res_non_anc.stdout)
 
-    def test_check_main_merge_commit_push_advances_past_failed_run_with_non_blocking_historical_audit(
+    def test_check_main_merge_commit_push_does_not_advance_past_failed_run(
         self,
     ) -> None:
         tmpdir, git_env = self._init_git_repo()
@@ -2999,36 +2999,13 @@ exit 2
             api_url=api_url,
             max_attempts=2,
         )
-        self.assertEqual(
-            res_valid_merge.returncode,
-            0,
-            msg=f"Valid PR merge after failed direct push must pass.\nstdout:\n{res_valid_merge.stdout}\nstderr:\n{res_valid_merge.stderr}",
-        )
+        self.assertNotEqual(res_valid_merge.returncode, 0)
         self.assertIn(
-            f"Resolved last evaluated 'main-push-guardrail.yml' checkpoint SHA: {failed_direct_sha} (conclusion: failure).",
+            f"Resolved last successful 'main-push-guardrail.yml' checkpoint SHA: {base_sha}.",
             res_valid_merge.stdout,
         )
-        self.assertIn(f"{valid_merge_sha} is a merge commit with 2 parents", res_valid_merge.stdout)
-        self.assertEqual(
-            res_valid_merge.stdout.count("::warning title=Unacknowledged historical direct pushes on main::"),
-            1,
-            msg=f"Expected exactly one historical warning annotation.\nstdout:\n{res_valid_merge.stdout}",
-        )
-        self.assertIn(failed_direct_sha[:10], res_valid_merge.stdout)
-        self.assertIn("workflow_dispatch", res_valid_merge.stdout)
-        self.assertIn(".github/main-push-guardrail-baseline.json", res_valid_merge.stdout)
-        self.assertFalse(
-            any("/commits/" in (r["path"] or "") for r in requests),
-            msg=f"Historical local audit must not query commit PR APIs; requests={requests}",
-        )
-
-        summary_text = summary_file.read_text(encoding="utf-8")
-        self.assertIn("Unacknowledged Historical Direct Pushes (Non-Blocking Audit)", summary_text)
-        self.assertIn(base_sha, summary_text)
-        self.assertIn(failed_direct_sha, summary_text)
-        self.assertIn(failed_direct_sha[:10], summary_text)
-        self.assertIn("historical direct push without PR", summary_text)
-        self.assertIn("acknowledgment_reason", summary_text)
+        self.assertIn("::error title=Direct push detected on main::", res_valid_merge.stdout)
+        self.assertTrue(any(failed_direct_sha in (r["path"] or "") for r in requests))
 
         # Manual workflow_dispatch without --baseline-sha MUST still fail closed on the full range
         api_url_dispatch, dispatch_requests = self._start_stub_github_api_by_sha(

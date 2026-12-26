@@ -81,7 +81,8 @@ jobs:
        !github.event.pull_request.draft &&
        github.event.pull_request.head.repo.full_name == github.repository)
     permissions:
-      actions: write
+      # Reporting needs no cancellation permission.
+      actions: read
       contents: write
       pull-requests: write
     steps:
@@ -101,6 +102,9 @@ jobs:
           set -euo pipefail
           if [ -n "${PR_AUDIT_APP_ID:-}" ] && [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
             echo "configured=true" >> "${GITHUB_OUTPUT}"
+          elif [ -n "${PR_AUDIT_APP_ID:-}" ] || [ -n "${PR_AUDIT_APP_PRIVATE_KEY:-}" ]; then
+            echo "::error::Incomplete GitHub App configuration; refusing credential fallback."
+            exit 1
           else
             echo "configured=false" >> "${GITHUB_OUTPUT}"
           fi
@@ -108,7 +112,6 @@ jobs:
       - name: Mint GitHub App branch-update token
         id: app-token
         if: steps.app-creds.outputs.configured == 'true'
-        continue-on-error: true
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           app-id: ${{ vars.PR_AUDIT_APP_ID || secrets.PR_AUDIT_APP_ID }}
@@ -121,6 +124,7 @@ jobs:
       - name: Audit open pull requests
         env:
           GH_TOKEN: ${{ github.token }}
+          APP_CONFIGURED: ${{ steps.app-creds.outputs.configured }}
           APP_BRANCH_UPDATE_TOKEN: ${{ steps.app-token.outputs.token }}
           SECRET_BRANCH_UPDATE_TOKEN: ${{ secrets.BRANCH_UPDATE_TOKEN }}
           SECRET_PR_AUTOMATION_TOKEN: ${{ secrets.PR_AUTOMATION_TOKEN }}
@@ -150,7 +154,11 @@ jobs:
 
           BRANCH_UPDATE_TOKEN=""
           BRANCH_UPDATE_TOKEN_SOURCE="unset"
-          if [ -n "${APP_BRANCH_UPDATE_TOKEN:-}" ]; then
+          if [ "${APP_CONFIGURED:-false}" = "true" ]; then
+            if [ -z "${APP_BRANCH_UPDATE_TOKEN:-}" ]; then
+              echo "::error::Configured GitHub App did not mint a refresh token; refusing credential fallback."
+              exit 1
+            fi
             BRANCH_UPDATE_TOKEN="${APP_BRANCH_UPDATE_TOKEN}"
             BRANCH_UPDATE_TOKEN_SOURCE="github-app"
           elif [ -n "${SECRET_BRANCH_UPDATE_TOKEN:-}" ]; then
@@ -162,18 +170,17 @@ jobs:
           fi
           export BRANCH_UPDATE_TOKEN
           export BRANCH_UPDATE_TOKEN_SOURCE
+          unset APP_BRANCH_UPDATE_TOKEN SECRET_BRANCH_UPDATE_TOKEN SECRET_PR_AUTOMATION_TOKEN
 
-          if [ -n "${BRANCH_UPDATE_TOKEN:-}" ]; then
-            if ! python3 tools/ci/audit_open_prs.py \
-              --repo "${GITHUB_REPOSITORY}" \
-              --branch-update-token-source "${BRANCH_UPDATE_TOKEN_SOURCE}" \
-              --verify-refresh-token; then
-              echo "::warning::Configured branch-update credential (source=${BRANCH_UPDATE_TOKEN_SOURCE}) failed repository authentication verification; skipping update-branch refreshes."
-              BRANCH_UPDATE_TOKEN=""
-              BRANCH_UPDATE_TOKEN_SOURCE="unset"
-              export BRANCH_UPDATE_TOKEN
-              export BRANCH_UPDATE_TOKEN_SOURCE
-            fi
+          if [ -n "${BRANCH_UPDATE_TOKEN:-}" ] &&
+             ! python3 tools/ci/audit_open_prs.py \
+               --repo "${GITHUB_REPOSITORY}" \
+               --branch-update-token-source "${BRANCH_UPDATE_TOKEN_SOURCE}" \
+               --verify-refresh-token; then
+            echo "::warning::Dedicated branch-update credential failed exact repository/write verification; refreshes disabled."
+            BRANCH_UPDATE_TOKEN=""
+            BRANCH_UPDATE_TOKEN_SOURCE="unset"
+            export BRANCH_UPDATE_TOKEN BRANCH_UPDATE_TOKEN_SOURCE
           fi
 
           if [ -z "${BRANCH_UPDATE_TOKEN:-}" ]; then
