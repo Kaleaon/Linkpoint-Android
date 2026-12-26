@@ -429,6 +429,7 @@ import app.linkpoint.viewer.ui.OfflineColladaExportHelper
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.ui.PlacesFavoriteReorderLogic
 import app.linkpoint.viewer.ui.PlacesTab
+import app.linkpoint.viewer.ui.ScriptEditorDraftStore
 import app.linkpoint.viewer.ui.SoftKeyHost
 import app.linkpoint.viewer.ui.UiText
 import app.linkpoint.viewer.ui.VoiceActionCoordinator
@@ -446,6 +447,7 @@ import app.linkpoint.viewer.voice.VoiceLiveCaptionController
 import app.linkpoint.viewer.voice.VoiceTelecomCoordinator
 import app.linkpoint.viewer.voice.createVoiceLiveCaptionController
 import app.linkpoint.viewer.voice.dispatchHardwarePttMediaButtonEvent
+import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
 import app.linkpoint.viewer.world.ActiveRenderEngineRegistry
@@ -1094,6 +1096,12 @@ class ViewerHost(
     @Volatile
     private var uiSoundsRef: LocalUiSounds? = null
 
+    @Volatile
+    private var spatialPinStoreRef: SpatialPinStore? = null
+
+    @Volatile
+    private var performanceDeckStoreRef: PerformanceDeckStore? = null
+
     private fun queryFreeDiskBytesFor(dir: File): Long {
         var target: File? = dir
         while (target != null && !target.exists()) target = target.parentFile
@@ -1460,6 +1468,18 @@ class ViewerHost(
                 reclaimer = { bytesToFree ->
                     studioBuildSyncManifestStoreRef?.reclaimBytes(bytesToFree) ?: PurgeResult()
                 },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_SPATIAL_PINS,
+                purgePriority = 19,
+                perGridBytesProvider = { spatialPinStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
+                clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
+            ),
+            ExternalStorageContributor(
+                id = AssetCacheManager.CONTRIBUTOR_PERFORMANCE_DECK,
+                purgePriority = 20,
+                perGridBytesProvider = { performanceDeckStoreRef?.perGridBytesOnDisk() ?: emptyMap() },
                 clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
             ),
         ),
@@ -1851,6 +1871,20 @@ class ViewerHost(
      * aggressive trim.
      */
     val snapshotPreviewTrimEvent: StateFlow<MemoryTrimEvent> = _snapshotPreviewTrimEvent.asStateFlow()
+
+    private val _scriptEditorTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open script editors can prune
+     * undo/redo history snapshots and non-active draft buffers under memory pressure.
+     */
+    val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent> = _scriptEditorTrimEvent.asStateFlow()
+
+    /**
+     * Bounded session-scoped holder for large active script drafts so configuration changes
+     * preserve unsaved script text without overflowing Android's Binder saved-instance Bundle.
+     */
+    val scriptEditorDrafts = ScriptEditorDraftStore()
 
     /** Active session spool directory protected from background stale-file sweeps. */
     @Volatile
@@ -2870,7 +2904,7 @@ class ViewerHost(
     ).also { lindenLedgerStoreRef = it }
     val performanceDeckStore = PerformanceDeckStore(
         rootDir = PerformanceDeckStore.defaultRootDir(app),
-    )
+    ).also { performanceDeckStoreRef = it }
     private val performanceDeckController = ViewerHostPerformanceDeckController(
         store = performanceDeckStore,
         scope = scope,
@@ -2999,7 +3033,7 @@ class ViewerHost(
     ).also { snapshotJournalStoreRef = it }
     val spatialPinStore = SpatialPinStore(
         rootDir = File(app.filesDir, "spatial_pins"),
-    )
+    ).also { spatialPinStoreRef = it }
     val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
     var offlineOutboxStore = OfflineOutboxStore(
         rootDir = File(app.filesDir, "offline_outbox"),
@@ -3088,6 +3122,8 @@ class ViewerHost(
     val eventReadyKitCoordinator = EventReadyKitCoordinator(
         scope = scope,
         isConnected = { session.state.value == ConnectionState.CONNECTED },
+        currentGridScope = { prefs.resolveGridScope(activeGridCacheKey.value) },
+        normalizeGridScope = prefs::resolveGridScope,
         currentRegionFlow = session.region,
         equipOutfit = { folderId, awaitWearablesSync ->
             shortcutOutfitEquipCoordinator.launchEquip(
@@ -5087,6 +5123,12 @@ class ViewerHost(
     }
 
     fun currentNotificationPrivacyPolicy(): NotificationPrivacyPolicy = PrivacyShieldPolicy.resolveNotificationPrivacy(
+        privacyShieldActive = privacyShieldState.value.isActive,
+        canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
+        canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
+    )
+
+    fun currentWearCompanionPrivacyPolicy(): WearCompanionPrivacyPolicy = WearCompanionPrivacyPolicy.resolve(
         privacyShieldActive = privacyShieldState.value.isActive,
         canShowNames = !rlvaEnabled.value || session.rlva.canShowNames(),
         canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
@@ -8208,34 +8250,65 @@ class ViewerHost(
                 )
             }
         }
+        val wearPrivacyPolicyFlow = kotlinx.coroutines.flow.combine(
+            privacyShieldState.map { it.isActive }.distinctUntilChanged(),
+            rlvaEnabled,
+            session.rlvaRestrictions,
+        ) { shieldActive, rlvaOn, _ ->
+            WearCompanionPrivacyPolicy.resolve(
+                privacyShieldActive = shieldActive,
+                canShowNames = !rlvaOn || session.rlva.canShowNames(),
+                canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
+            )
+        }.distinctUntilChanged()
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.chat,
                 session.unreadImCounts,
-            ) { state, chat, unreadCounts ->
-                WearCompanionSnapshotMapper.mapUnreadIms(
+                wearPrivacyPolicyFlow,
+            ) { state, chat, unreadCounts, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapUnreadIms(
                     connectionState = state,
                     chatEntries = chat,
                     unreadImCounts = unreadCounts,
                     knownNameLookup = { id -> session.knownName(id) },
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishUnreadIms(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishUnreadIms(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.nearby,
-            ) { state, nearby ->
-                WearCompanionSnapshotMapper.mapNearbyRadar(
+                wearPrivacyPolicyFlow,
+            ) { state, nearby, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapNearbyRadar(
                     connectionState = state,
                     nearby = nearby,
                     knownNameLookup = { id -> session.knownName(id) },
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishNearbyRadar(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishNearbyRadar(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
@@ -8268,16 +8341,26 @@ class ViewerHost(
             }
         }
         scope.launch {
+            var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
             kotlinx.coroutines.flow.combine(
                 session.state,
                 session.offers,
-            ) { state, offers ->
-                WearCompanionSnapshotMapper.mapPendingOffers(
+                wearPrivacyPolicyFlow,
+            ) { state, offers, privacyPolicy ->
+                val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                lastPrivacyPolicy = privacyPolicy
+                val snapshot = WearCompanionSnapshotMapper.mapPendingOffers(
                     connectionState = state,
                     offers = offers,
+                    privacyPolicy = privacyPolicy,
                 )
-            }.collect { snapshot ->
-                val _ = WearCompanionPublisher.publishPendingOffers(app, snapshot)
+                snapshot to privacyChanged
+            }.collect { (snapshot, forceImmediate) ->
+                val _ = WearCompanionPublisher.publishPendingOffers(
+                    context = app,
+                    snapshot = snapshot,
+                    forceImmediate = forceImmediate,
+                )
             }
         }
         scope.launch {
@@ -9872,6 +9955,7 @@ class ViewerHost(
         voiceLiveCaptions.resetForDisconnect()
         mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
         mcpApprovalNotifications.cancelForSessionReset()
+        eventReadyKitCoordinator.cancelAll()
         withStreamingCacheResetLocked(
             resetStreamingCache = true,
             audioMode = StreamingCacheResetAudioMode.FULL_RELEASE,
@@ -10668,6 +10752,7 @@ class ViewerHost(
             userInitiatedLogout = true
             lastDisconnectNotice.value = null
             chatDrafts.clearAll()
+            scriptEditorDrafts.clear()
             chatSentHistory.clearAll()
             dismissedImThreads.clearAll()
             chatNavigationState.clearAll()
@@ -11433,6 +11518,7 @@ class ViewerHost(
         return dispatchReminderAction(
             slurl = trimmedUri.ifEmpty { persistedReminder?.slurl.orEmpty() },
             reminder = persistedReminder,
+            expectedGridScopeOverride = normalizedReminderScope.ifEmpty { null },
         )
     }
 
@@ -11445,17 +11531,20 @@ class ViewerHost(
         val _ = dispatchReminderAction(
             slurl = prompt.slurl,
             reminder = persistedReminder,
+            expectedGridScopeOverride = prompt.activeGridScope,
         )
     }
 
     private fun dispatchReminderAction(
         slurl: String,
         reminder: ScheduledEventReminder?,
+        expectedGridScopeOverride: String? = null,
     ): Boolean {
         if (reminder != null && reminder.hasReadyKit) {
             val _ = eventReadyKitCoordinator.launch(
                 reminder = reminder,
                 slurlOverride = slurl.takeIf { it.isNotBlank() },
+                expectedGridScope = expectedGridScopeOverride,
             )
             return true
         }
@@ -16166,7 +16255,8 @@ class ViewerHost(
         )
     }
 
-    private fun finishCustomGridUpdate(
+    @androidx.annotation.VisibleForTesting
+    fun finishCustomGridUpdate(
         existingGrid: Grid,
         updatedGrid: Grid,
         updatedList: List<Grid>,
@@ -16190,6 +16280,7 @@ class ViewerHost(
                 context = app,
                 gridScope = oldCacheKey,
             )
+            eventReadyKitCoordinator.cancelQueuedForGridScopes(setOf(oldCacheKey))
             if (isSelectedOrActive) {
                 if (!isLindenSessionActiveOrReconnecting()) {
                     retainedGrid = null
@@ -16368,6 +16459,9 @@ class ViewerHost(
                     gridScope = removedCacheKey,
                     additionalScopes = setOf(cleanKey, GridCacheKey.fromIdentity(cleanKey)),
                 )
+                eventReadyKitCoordinator.cancelQueuedForGridScopes(
+                    setOf(removedCacheKey, cleanKey, GridCacheKey.fromIdentity(cleanKey)),
+                )
             } else {
                 val aliasScopes = buildSet {
                     if (cleanKey != removedCacheKey) add(cleanKey)
@@ -16380,6 +16474,7 @@ class ViewerHost(
                         gridScope = aliasScopes.first(),
                         additionalScopes = aliasScopes.drop(1).toSet(),
                     )
+                    eventReadyKitCoordinator.cancelQueuedForGridScopes(aliasScopes)
                 }
             }
             customGrids.value = updated
@@ -17076,6 +17171,10 @@ class ViewerHost(
         )
         _snapshotPreviewTrimEvent.value = MemoryTrimEvent(
             sequence = _snapshotPreviewTrimEvent.value.sequence + 1L,
+            tier = tier,
+        )
+        _scriptEditorTrimEvent.value = MemoryTrimEvent(
+            sequence = _scriptEditorTrimEvent.value.sequence + 1L,
             tier = tier,
         )
         _mapTileCacheTrimSignal.value += 1L

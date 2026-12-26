@@ -740,9 +740,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Offline-Postausgangswarteschlange</string>
     <string name="settings_cache_shared_offline_studio_project_label">Offline-Studio-Projekt</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit-Lookbook-Vorschaubilder</string>
+    <string name="settings_cache_shared_performance_deck_label">Performance-Deck</string>
     <string name="settings_cache_shared_rent_leases_label">Mietverträge</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Reisetagebuch-Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Reisetagebuch-Vorschaubilder</string>
+    <string name="settings_cache_shared_spatial_pins_label">Räumliche Pins</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s gemeinsam über alle Grids</string>
     <string name="settings_cache_shared_storage_title">Gemeinsamer App-Speicher</string>
     <string name="settings_cache_shared_studio_build_sync_label">Build-Studio-Synchronisierungsmanifeste</string>

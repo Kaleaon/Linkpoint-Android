@@ -759,9 +759,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Fila de saída offline</string>
     <string name="settings_cache_shared_offline_studio_project_label">Projeto de estúdio offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniaturas do catálogo de visuais</string>
+    <string name="settings_cache_shared_performance_deck_label">Mesa de performance</string>
     <string name="settings_cache_shared_rent_leases_label">Contratos de aluguel</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Índice do Diário de Viagem</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniaturas do Diário de Viagem</string>
+    <string name="settings_cache_shared_spatial_pins_label">Pins espaciais</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s compartilhados entre todos os grids</string>
     <string name="settings_cache_shared_storage_title">Armazenamento compartilhado do app</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifestos de sincronização do Build Studio</string>

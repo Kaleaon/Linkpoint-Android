@@ -759,9 +759,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Coda in uscita offline</string>
     <string name="settings_cache_shared_offline_studio_project_label">Progetto studio offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniature del lookbook outfit</string>
+    <string name="settings_cache_shared_performance_deck_label">Console performance</string>
     <string name="settings_cache_shared_rent_leases_label">Contratti di affitto</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Indice del diario di viaggio</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniature del diario di viaggio</string>
+    <string name="settings_cache_shared_spatial_pins_label">Segnaposto spaziali</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s condivisi tra tutte le griglie</string>
     <string name="settings_cache_shared_storage_title">Archiviazione condivisa dell\'app</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifesti di sincronizzazione di Build Studio</string>

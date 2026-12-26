@@ -2285,6 +2285,44 @@
     <string name="world_build_studio_position_local_section">Posição (Local)</string>
     <string name="world_build_studio_position_pasted">Posição colada</string>
     <string name="world_build_studio_position_reference_section">Posição (Referência)</string>
+    <string name="world_build_studio_preflight_collapse_cd">Recolher auditoria prévia</string>
+    <string name="world_build_studio_preflight_expand_cd">Expandir auditoria prévia</string>
+    <string name="world_build_studio_preflight_fix_all">Corrigir elegíveis</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="one">Atualizar permissões do próximo dono em %1$d item elegível em \"%2$s\" para %3$s?</item>
+        <item quantity="many">Atualizar permissões do próximo dono em %1$d itens elegíveis em \"%2$s\" para %3$s?</item>
+        <item quantity="other">Atualizar permissões do próximo dono em %1$d itens elegíveis em \"%2$s\" para %3$s?</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">Corrigir permissões dos itens elegíveis?</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="one">Permissões do próximo dono atualizadas em %1$d item em %2$s</item>
+        <item quantity="many">Permissões do próximo dono atualizadas em %1$d itens em %2$s</item>
+        <item quantity="other">Permissões do próximo dono atualizadas em %1$d itens em %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">Corrigir</string>
+    <string name="world_build_studio_preflight_fix_item_status">Permissões do próximo dono atualizadas para %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">Vazamento Copiar+Transferir</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">Fora do perfil</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">Somente leitura</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="one">Vazamento Copiar+Transferir detectado em %1$d item. Compradores podem copiar e revender.</item>
+        <item quantity="many">Vazamentos Copiar+Transferir detectados em %1$d itens. Compradores podem copiar e revender.</item>
+        <item quantity="other">Vazamentos Copiar+Transferir detectados em %1$d itens. Compradores podem copiar e revender.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">Permissões do próximo dono: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">Copiar / Sem Transferir</string>
+    <string name="world_build_studio_preflight_preset_full_perm">Permissão total</string>
+    <string name="world_build_studio_preflight_preset_label">Política do criador</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">Mod / Copiar / Sem Transferir</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">Mod / Sem Copiar / Transferir</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">Sem Copiar / Transferir</string>
+    <string name="world_build_studio_preflight_status_attention">Precisa de revisão</string>
+    <string name="world_build_studio_preflight_status_ready">Pronto</string>
+    <string name="world_build_studio_preflight_title">Auditoria prévia de permissões</string>
+    <string name="world_build_studio_preflight_warning_default_name">O prim contêiner usa nome em branco ou padrão \"Object\".</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">Nenhum marco encontrado no conteúdo.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">Nenhuma nota de instruções encontrada no conteúdo.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">Nenhum script desempacotador encontrado no conteúdo.</string>
     <string name="world_build_studio_prev_part">Parte anterior</string>
     <string name="world_build_studio_price_l">Preço (L$)</string>
     <string name="world_build_studio_prim_number">Prim #%1$d</string>
@@ -3749,6 +3787,8 @@
     <string name="world_one_handed_swap_to_right_cd">Trocar arco do polegar para a mão direita</string>
     <string name="world_outfit_lookbook_add">Adicionar</string>
     <string name="world_outfit_lookbook_close_cd">Fechar catálogo de roupas</string>
+    <string name="world_outfit_lookbook_current">Atual</string>
+    <string name="world_outfit_lookbook_current_cd">Traje atual, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Nenhuma roupa salva ainda.</string>
     <string name="world_outfit_lookbook_empty_pinned">Nenhuma roupa fixada ainda. Toque no ícone de alfinete em um cartão para fixá-la.</string>
     <string name="world_outfit_lookbook_filter_all">Todas (%1$d)</string>
@@ -3758,6 +3798,7 @@
         <item quantity="many">%1$d peças</item>
         <item quantity="other">%1$d peças</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Fixar roupa</string>
     <string name="world_outfit_lookbook_remove">Remover</string>
     <string name="world_outfit_lookbook_search_cd">Pesquisar roupas</string>
