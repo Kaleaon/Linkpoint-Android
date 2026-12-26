@@ -119,13 +119,15 @@ internal fun ChatEmojiPickerSheet(
         title = stringResource(R.string.social_chat_emoji_picker_title),
         closeTestTag = "chat_emoji_picker_close",
         scrollableBody = false,
+        compactMinBodyHeight = 220.dp,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("chat_emoji_picker_sheet"),
     ) {
+        val isCompactHeight = rememberWindowHeightDp() < 480.dp
         ViewportBoundedSheetBody(
-            modifier = Modifier.padding(vertical = density.compactSpacing),
+            modifier = Modifier.padding(vertical = if (isCompactHeight) 0.dp else density.compactSpacing),
             horizontalPadding = density.cardPadding,
-            verticalSpacing = density.listSpacing,
+            verticalSpacing = if (isCompactHeight) density.microSpacing else density.listSpacing,
             header = {
                 // Search input
                 ThemedTextField(
