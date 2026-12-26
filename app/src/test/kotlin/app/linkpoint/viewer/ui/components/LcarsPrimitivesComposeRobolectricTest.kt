@@ -19,6 +19,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -26,12 +27,14 @@ import androidx.compose.ui.unit.width
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -797,5 +800,276 @@ class LcarsPrimitivesComposeRobolectricTest {
             threeBandContentBounds.left.value,
             1.0f,
         )
+    }
+
+    @Test
+    fun resolveLcarsPanelSpineGeometryAnchorsFlushAndMatchesHeaderSweepHeightAcrossDensitiesAndDirections() {
+        val base = LayoutPacks.LCARS
+        val density = Density(density = 2f)
+
+        for (profile in DensityProfile.entries) {
+            val tokens = LookResolver.lcarsTokensFor(base.copy(densityProfile = profile))
+            val widthPx = with(density) { tokens.panelSpineTotalWidth.toPx() }
+            val spineWidthPx = with(density) { tokens.wideSpineWidth.toPx() }
+            val padYPx = with(density) { tokens.panelSpineVerticalPadding.toPx() }
+            val bottomSweepPx = with(density) { tokens.panelSpineSweepBarHeight.toPx() }
+            val innerRadiusPx = with(density) { tokens.panelSpineInnerRadius.toPx() }
+
+            val headerHeight = 60.dp
+            val headerHeightPx = with(density) { headerHeight.toPx() }
+            val minHeaderThreeBand = lcarsPanelSpineMinThreeBandHeight(tokens, topSweepBarHeight = headerHeight)
+            val minStandaloneThreeBand = lcarsPanelSpineMinThreeBandHeight(tokens, topSweepBarHeight = null)
+            assertTrue(
+                "$profile header-matched minThreeBand ($minHeaderThreeBand) must exceed standalone ($minStandaloneThreeBand)",
+                minHeaderThreeBand > minStandaloneThreeBand,
+            )
+
+            // Tall multi-line / two-row header must push THREE_BAND threshold higher and fall back cleanly.
+            val tallHeaderHeight = 112.dp
+            val minTallHeaderThreeBand = lcarsPanelSpineMinThreeBandHeight(tokens, topSweepBarHeight = tallHeaderHeight)
+            assertTrue(
+                "$profile tall header minThreeBand ($minTallHeaderThreeBand) must exceed 60dp header ($minHeaderThreeBand)",
+                minTallHeaderThreeBand > minHeaderThreeBand,
+            )
+            assertEquals(
+                "$profile 120.dp panel with 112.dp header must fall back to COMPACT_CAP",
+                LcarsPanelSpineMode.COMPACT_CAP,
+                resolveLcarsPanelSpineMode(120.dp, tokens, topSweepBarHeight = tallHeaderHeight),
+            )
+            assertEquals(
+                "$profile panel at exact tall-header threshold must enter THREE_BAND",
+                LcarsPanelSpineMode.THREE_BAND,
+                resolveLcarsPanelSpineMode(minTallHeaderThreeBand, tokens, topSweepBarHeight = tallHeaderHeight),
+            )
+
+            for (isRtl in listOf(false, true)) {
+                val expectedSpineLeft = if (isRtl) widthPx - spineWidthPx else 0f
+
+                // 1. Standalone fallback preserves vertical padding and panelSpineSweepBarHeight.
+                val standaloneHeightPx = with(density) { 180.dp.toPx() }
+                val standalone = resolveLcarsPanelSpineGeometry(
+                    widthPx = widthPx,
+                    heightPx = standaloneHeightPx,
+                    density = density,
+                    isRtl = isRtl,
+                    tokens = tokens,
+                    topSweepBarHeight = null,
+                )
+                assertNotNull("$profile isRtl=$isRtl standalone geometry must be non-null", standalone)
+                assertEquals(LcarsPanelSpineMode.THREE_BAND, standalone!!.mode)
+                assertFalse(standalone.headerMatchedTop)
+                assertEquals(padYPx, standalone.topPadPx, 0.01f)
+                assertEquals(padYPx, standalone.bottomPadPx, 0.01f)
+                assertEquals(bottomSweepPx, standalone.topSweepBarHeightPx, 0.01f)
+                assertEquals(bottomSweepPx, standalone.bottomSweepBarHeightPx, 0.01f)
+                assertEquals(expectedSpineLeft, standalone.spineLeftPx, 0.01f)
+
+                val standaloneCompactPx = with(density) { 48.dp.toPx() }
+                val standaloneCompact = resolveLcarsPanelSpineGeometry(
+                    widthPx = widthPx,
+                    heightPx = standaloneCompactPx,
+                    density = density,
+                    isRtl = isRtl,
+                    tokens = tokens,
+                    topSweepBarHeight = null,
+                )
+                assertNotNull(standaloneCompact)
+                assertEquals(LcarsPanelSpineMode.COMPACT_CAP, standaloneCompact!!.mode)
+                assertEquals(expectedSpineLeft, standaloneCompact.capLeftPx, 0.01f)
+                assertEquals(padYPx, standaloneCompact.capTopPx, 0.01f)
+                assertEquals(spineWidthPx, standaloneCompact.capWidthPx, 0.01f)
+                assertEquals(standaloneCompactPx - padYPx * 2f, standaloneCompact.capHeightPx, 0.01f)
+
+                // 2. Header-matched THREE_BAND at exact threshold and expanded dialog height.
+                for (panelHeight in listOf(minHeaderThreeBand, 220.dp)) {
+                    val panelHeightPx = with(density) { panelHeight.toPx() }
+                    val matched = resolveLcarsPanelSpineGeometry(
+                        widthPx = widthPx,
+                        heightPx = panelHeightPx,
+                        density = density,
+                        isRtl = isRtl,
+                        tokens = tokens,
+                        topSweepBarHeight = headerHeight,
+                    )
+                    assertNotNull("$profile isRtl=$isRtl h=$panelHeight matched geometry must be non-null", matched)
+                    assertEquals(LcarsPanelSpineMode.THREE_BAND, matched!!.mode)
+                    assertTrue(matched.headerMatchedTop)
+                    assertEquals("Top elbow must anchor flush at y = 0f", 0f, matched.topPadPx, 0.01f)
+                    assertEquals("Bottom padding must remain panelSpineVerticalPadding", padYPx, matched.bottomPadPx, 0.01f)
+                    assertEquals("Top sweep bar must match header height", headerHeightPx, matched.topSweepBarHeightPx, 0.01f)
+                    assertEquals("Bottom sweep bar must remain panelSpineSweepBarHeight", bottomSweepPx, matched.bottomSweepBarHeightPx, 0.01f)
+                    assertTrue(
+                        "$profile isRtl=$isRtl h=$panelHeight topBandHeight (${matched.topBandHeightPx}) must fit header + innerRadius",
+                        matched.topBandHeightPx >= headerHeightPx + innerRadiusPx - 0.05f,
+                    )
+                    assertTrue(
+                        "$profile isRtl=$isRtl h=$panelHeight bottomBandHeight (${matched.bottomBandHeightPx}) must fit bottom sweep + innerRadius",
+                        matched.bottomBandHeightPx >= bottomSweepPx + innerRadiusPx - 0.05f,
+                    )
+                    assertTrue("Middle band must remain positive", matched.middleBandHeightPx > 0f)
+                    assertEquals(expectedSpineLeft, matched.spineLeftPx, 0.01f)
+                }
+
+                // 3. Header-matched COMPACT_CAP fills full width flush from y = 0f in LTR and RTL.
+                for (shortHeight in listOf(headerHeight, minHeaderThreeBand - 1.dp)) {
+                    val shortHeightPx = with(density) { shortHeight.toPx() }
+                    val compactMatched = resolveLcarsPanelSpineGeometry(
+                        widthPx = widthPx,
+                        heightPx = shortHeightPx,
+                        density = density,
+                        isRtl = isRtl,
+                        tokens = tokens,
+                        topSweepBarHeight = headerHeight,
+                    )
+                    assertNotNull("$profile isRtl=$isRtl h=$shortHeight compact geometry must be non-null", compactMatched)
+                    assertEquals(LcarsPanelSpineMode.COMPACT_CAP, compactMatched!!.mode)
+                    assertTrue(compactMatched.headerMatchedTop)
+                    assertEquals("Header-matched COMPACT_CAP must start at x = 0f", 0f, compactMatched.capLeftPx, 0.01f)
+                    assertEquals("Header-matched COMPACT_CAP must start flush at y = 0f", 0f, compactMatched.capTopPx, 0.01f)
+                    assertEquals("Header-matched COMPACT_CAP must fill full spine slot width", widthPx, compactMatched.capWidthPx, 0.01f)
+                    assertEquals("Header-matched COMPACT_CAP must span full height", shortHeightPx, compactMatched.capHeightPx, 0.01f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun panelSpineContainerReportsPanelChromeHeaderHeightAndAlignsLtrAndRtl() {
+        val palette = Palettes.ALL.first()
+        val lcarsLayout = LayoutPacks.LCARS
+        val directions = listOf(LayoutDirection.Ltr, LayoutDirection.Rtl)
+        val reportedExpandedHeaderPx = mutableMapOf<LayoutDirection, Int>()
+        val reportedCollapsedHeaderPx = mutableMapOf<LayoutDirection, Int>()
+        var expectedSpineWidth = 0.dp
+
+        composeRule.setContent {
+            Column(modifier = Modifier.width(340.dp)) {
+                for (layoutDirection in directions) {
+                    val tagPrefix = if (layoutDirection == LayoutDirection.Rtl) "rtl" else "ltr"
+                    CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                        LinkpointTheme(palette = palette, layout = lcarsLayout) {
+                            val look = LocalLinkpointLook.current
+                            val layout = LocalLinkpointLayout.current
+                            val cs = MaterialTheme.colorScheme
+                            val panelStyle = panelChromeStyle(
+                                pack = layout,
+                                accentColor = cs.primary,
+                                colorScheme = cs,
+                                typography = MaterialTheme.typography,
+                                resolvedLook = look,
+                            )
+                            expectedSpineWidth = look.lcars.panelSpineTotalWidth
+
+                            PanelSpineContainer(
+                                spine = panelStyle.spine,
+                                accentColor = cs.primary,
+                                modifier = Modifier.testTag("${tagPrefix}_expanded_container"),
+                            ) { contentModifier ->
+                                val parentReporter = LocalPanelSpineHeaderHeightReporter.current
+                                CompositionLocalProvider(
+                                    LocalPanelSpineHeaderHeightReporter provides { heightPx ->
+                                        reportedExpandedHeaderPx[layoutDirection] = heightPx
+                                        parentReporter?.invoke(heightPx)
+                                    },
+                                ) {
+                                    Column(modifier = contentModifier.testTag("${tagPrefix}_expanded_content")) {
+                                        PanelChromeHeader(
+                                            title = "LCARS TELEMETRY",
+                                            subtitle = "SECTOR 001",
+                                            style = panelStyle,
+                                            accentColor = cs.primary,
+                                            onClose = {},
+                                            modifier = Modifier.testTag("${tagPrefix}_expanded_header"),
+                                        )
+                                        Box(modifier = Modifier.height(120.dp)) {
+                                            Text("Body")
+                                        }
+                                    }
+                                }
+                            }
+
+                            PanelSpineContainer(
+                                spine = panelStyle.spine,
+                                accentColor = cs.primary,
+                                modifier = Modifier.testTag("${tagPrefix}_collapsed_container"),
+                            ) { contentModifier ->
+                                val parentReporter = LocalPanelSpineHeaderHeightReporter.current
+                                CompositionLocalProvider(
+                                    LocalPanelSpineHeaderHeightReporter provides { heightPx ->
+                                        reportedCollapsedHeaderPx[layoutDirection] = heightPx
+                                        parentReporter?.invoke(heightPx)
+                                    },
+                                ) {
+                                    Column(modifier = contentModifier.testTag("${tagPrefix}_collapsed_content")) {
+                                        PanelChromeHeader(
+                                            title = "COLLAPSED",
+                                            style = panelStyle,
+                                            accentColor = cs.primary,
+                                            showDividerAndBelowSubtitle = false,
+                                            collapsible = true,
+                                            expanded = false,
+                                            onToggleExpanded = {},
+                                            modifier = Modifier.testTag("${tagPrefix}_collapsed_header"),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        for (layoutDirection in directions) {
+            val tagPrefix = if (layoutDirection == LayoutDirection.Rtl) "rtl" else "ltr"
+            val expandedContainer = composeRule.onNodeWithTag("${tagPrefix}_expanded_container").getBoundsInRoot()
+            val expandedContent = composeRule.onNodeWithTag("${tagPrefix}_expanded_content").getBoundsInRoot()
+            val expandedHeader = composeRule.onNodeWithTag("${tagPrefix}_expanded_header").getBoundsInRoot()
+            val collapsedContainer = composeRule.onNodeWithTag("${tagPrefix}_collapsed_container").getBoundsInRoot()
+            val collapsedHeader = composeRule.onNodeWithTag("${tagPrefix}_collapsed_header").getBoundsInRoot()
+            val expandedReported = reportedExpandedHeaderPx[layoutDirection] ?: 0
+            val collapsedReported = reportedCollapsedHeaderPx[layoutDirection] ?: 0
+
+            assertTrue(
+                "$tagPrefix expanded PanelChromeHeader must report positive height in px (got $expandedReported)",
+                expandedReported > 0,
+            )
+            assertTrue(
+                "$tagPrefix collapsed PanelChromeHeader must report positive height in px (got $collapsedReported)",
+                collapsedReported > 0,
+            )
+            assertEquals(
+                "$tagPrefix expanded header top must align flush with container top",
+                expandedContainer.top.value,
+                expandedHeader.top.value,
+                0.5f,
+            )
+            assertEquals(
+                "$tagPrefix collapsed header top must align flush with container top",
+                collapsedContainer.top.value,
+                collapsedHeader.top.value,
+                0.5f,
+            )
+            assertEquals(
+                "$tagPrefix collapsed container height must match header height",
+                collapsedHeader.height.value,
+                collapsedContainer.height.value,
+                0.5f,
+            )
+
+            val allocatedSpineWidth = if (layoutDirection == LayoutDirection.Rtl) {
+                expandedContainer.right - expandedContent.right
+            } else {
+                expandedContent.left - expandedContainer.left
+            }
+            assertEquals(
+                "$tagPrefix PanelSpineContainer must preserve tokenized panelSpineTotalWidth",
+                expectedSpineWidth.value,
+                allocatedSpineWidth.value,
+                0.5f,
+            )
+        }
     }
 }
