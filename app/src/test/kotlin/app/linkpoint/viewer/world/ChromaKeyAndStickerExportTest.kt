@@ -3,6 +3,7 @@ package app.linkpoint.viewer.world
 import android.content.ContentProvider
 import android.content.ContentValues
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.graphics.Bitmap
@@ -12,11 +13,13 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
+import androidx.core.content.FileProvider
 import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
@@ -335,6 +338,13 @@ class ChromaKeyAndStickerExportTest {
                 decoded?.let { if (!it.isRecycled) it.recycle() }
             }
 
+            // Reattach the manifest provider to this sandbox's data directory. AndroidX caches
+            // path strategies by authority, which can outlive a Robolectric application instance.
+            val authority = "${context.packageName}.files"
+            val providerInfo = requireNotNull(
+                context.packageManager.resolveContentProvider(authority, PackageManager.GET_META_DATA),
+            )
+            val fileProvider = FileProvider().apply { attachInfo(context, providerInfo) }
             val prepared = SnapshotCapture.prepareShareStickerWebpFile(
                 context = context,
                 bitmap = bmp,
@@ -348,6 +358,13 @@ class ChromaKeyAndStickerExportTest {
             assertTrue("Shared file must end with .webp", prepared.file.name.endsWith(".webp"))
             assertTrue("Shared WebP must start with RIFF....WEBP", isRiffWebp(prepared.file.readBytes()))
             assertNotEquals("", prepared.uri.toString())
+            assertEquals("content", prepared.uri.scheme)
+            assertEquals(authority, prepared.uri.authority)
+            assertEquals("shared", prepared.uri.pathSegments.first())
+            val sharedBytes = ParcelFileDescriptor.AutoCloseInputStream(
+                fileProvider.openFile(prepared.uri, "r"),
+            ).use { it.readBytes() }
+            assertArrayEquals(prepared.file.readBytes(), sharedBytes)
         } finally {
             val _ = tempFile.delete()
             if (!bmp.isRecycled) bmp.recycle()

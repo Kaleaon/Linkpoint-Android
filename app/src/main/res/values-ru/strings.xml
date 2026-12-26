@@ -2524,6 +2524,8 @@
     </plurals>
     <string name="script_dialog_recording_empty_hint">Нажимайте кнопки этого объекта, чтобы записать шаги.</string>
     <string name="script_dialog_recording_stop_save">Остановить и сохранить (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">Запустить макрос %1$s</string>
+    <string name="script_dialog_select_button_cd">Выбрать %1$s</string>
     <string name="script_dialog_shortcuts_heading">Быстрые действия для этого объекта</string>
     <string name="script_dialog_tab_active">Активные</string>
     <string name="script_dialog_tab_history">История (%1$d)</string>
@@ -2708,6 +2710,27 @@
     <string name="snapshot_preview_upload_sl">Загрузить в SL</string>
     <string name="snapshot_preview_uploaded_banner">Загружено в %1$s (Ресурс %2$s)</string>
     <string name="snapshot_preview_uploading">Загрузка снимка в Фотоальбом…</string>
+    <string name="social_identity_alt_of_badge">Альт %1$s</string>
+    <string name="social_identity_alt_single_badge">1 связанный альт</string>
+    <string name="social_identity_alts_count_badge">Связанных альтов: %1$d</string>
+    <string name="social_identity_encounter_history_section">История встреч</string>
+    <string name="social_identity_link_alt_action">Связать альта</string>
+    <string name="social_identity_link_alt_dialog_title">Связать альта с %1$s</string>
+    <string name="social_identity_link_alt_empty">Нет подходящих резидентов для связывания.</string>
+    <string name="social_identity_link_alt_search_placeholder">Поиск друзей, недавних или рядом</string>
+    <string name="social_identity_linked_alts_section">Связанные альты</string>
+    <string name="social_identity_no_linked_alts">Связанных альтернативных аккаунтов пока нет.</string>
+    <string name="social_identity_private_note_hint">Хранится локально на этом устройстве и включается в резервные копии наборов контактов.</string>
+    <string name="social_identity_private_note_label">Личная офлайн-заметка (%1$d/%2$d)</string>
+    <string name="social_identity_private_note_section">Личная заметка</string>
+    <string name="social_identity_shared_note_label">Общая от связанного альта: %1$s</string>
+    <string name="social_identity_unlink_alt_action">Отвязать</string>
+    <string name="social_identity_unlink_alt_cd">Отвязать %1$s</string>
+    <string name="social_recent_encounter_count_only">Встречались %1$d раз</string>
+    <string name="social_recent_encounter_parcel_region">Встретились в %1$s, %2$s</string>
+    <string name="social_recent_encounter_parcel_region_count">Встретились в %1$s, %2$s · %3$d раз</string>
+    <string name="social_recent_encounter_region">Встретились в %1$s</string>
+    <string name="social_recent_encounter_region_count">Встретились в %1$s · %2$d раз</string>
     <string name="sound_notif_channel_radar_alerts_desc">Появление и уход аватаров на радаре</string>
     <string name="sound_notif_channel_radar_alerts_title">Присутствие на радаре</string>
     <string name="sound_spoken_readout_channel_group_chat">Группы и конференции</string>

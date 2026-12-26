@@ -3338,7 +3338,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("github.event.label.name != 'duplicate-pr'", ci_group)
         self.assertIn("format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref)", ci_group)
         self.assertIn(
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref == 'refs/heads/main') }}",
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
             ci_text,
         )
         self.assertNotIn("cancel-in-progress: true", ci_text)

@@ -297,6 +297,8 @@ interface WorldRenderEngine :
 
     fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = null
 
+    fun triggerTerrainReticleAction(sampleOverride: Boolean? = null): Boolean = false
+
     /**
      * True exactly while the renderer is reducing the client-only studio
      * light's effective intensity below the requested value for thermal

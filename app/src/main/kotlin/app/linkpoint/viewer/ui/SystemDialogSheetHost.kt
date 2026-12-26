@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -25,7 +24,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.NotificationsActive
@@ -89,6 +87,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ProvideModalTransitionAudioScope
@@ -96,12 +95,16 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDockedSheetSurface
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSheetDragHandle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberModalTransitionAudioController
@@ -1744,59 +1747,46 @@ private fun ScriptDialogSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("script_dialog_control_bar"),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
-            ThemedSurface(
-                shape = look.chipShape,
-                role = ThemedSurfaceRole.CARD,
-                containerColor = cs.surfaceContainerLow,
-                contentColor = cs.onSurface,
-                border = look.borderStroke(color = cs.outlineVariant.copy(alpha = 0.6f)),
-            ) {
-                Row(
-                    modifier = Modifier.padding(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ScriptDialogTabPill(
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = false,
                         label = stringResource(R.string.script_dialog_tab_active),
-                        selected = !showHistoryTab,
-                        onClick = {
-                            showHistoryTab = false
-                            historyMutedNotice = null
-                        },
                         testTag = "script_dialog_tab_active",
-                    )
-                    ScriptDialogTabPill(
+                    ),
+                    ThemedSegmentedOption(
+                        value = true,
                         label = stringResource(R.string.script_dialog_tab_history, dialogHistory.size),
-                        selected = showHistoryTab,
-                        onClick = {
-                            showHistoryTab = true
-                            historyMutedNotice = null
-                        },
                         testTag = "script_dialog_tab_history",
-                    )
-                }
-            }
+                    ),
+                ),
+                selectedValue = showHistoryTab,
+                onSelect = { history ->
+                    showHistoryTab = history
+                    historyMutedNotice = null
+                },
+                fillMaxWidth = false,
+                scrollable = false,
+                compact = true,
+                minTouchTargetHeight = 48.dp,
+            )
 
             if (!showHistoryTab) {
+                val activeRecordingColors = if (activeRecording != null && look.usesWireframeHudChrome) cs.opaqueContainerColors(ContainerTone.TERTIARY) else null
                 ThemedSurface(
                     shape = look.chipShape,
                     role = ThemedSurfaceRole.CARD,
-                    containerColor = if (activeRecording != null) {
-                        cs.tertiaryContainer.copy(alpha = 0.28f)
-                    } else {
-                        cs.surfaceContainerHigh
-                    },
-                    contentColor = if (activeRecording != null) cs.tertiary else cs.onSurface,
-                    border = look.borderStroke(
-                        color = if (activeRecording != null) cs.tertiary else cs.outlineVariant.copy(alpha = 0.6f),
-                    ),
+                    containerColor = activeRecordingColors?.container ?: if (activeRecording != null) cs.subtleContainerTint(ContainerTone.TERTIARY) else cs.surfaceContainerHigh,
+                    contentColor = activeRecordingColors?.content ?: if (activeRecording != null) cs.tertiary else cs.onSurface,
+                    border = look.borderStroke(color = if (activeRecording != null) cs.tertiary else cs.outlineVariant),
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(look.chipShape)
-                        .clickable(role = Role.Button) {
+                        .audioClickable(role = Role.Button) {
                             if (activeRecording == null) {
                                 showSaveMacroForm = false
                                 session.startScriptDialogMacroRecording(dialog)
@@ -1813,15 +1803,16 @@ private fun ScriptDialogSheetContent(
                     Row(
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = look.densityTokens.controlHorizontalPadding, vertical = look.densityTokens.controlVerticalPadding),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(8.dp)
-                                .clip(CircleShape)
-                                .background(cs.tertiary),
+                                .clip(look.statusDotShape)
+                                .background(activeRecordingColors?.content ?: cs.tertiary)
+                                .testTag("script_dialog_record_macro_dot"),
                         )
                         Text(
                             text = if (activeRecording != null) {
@@ -1843,14 +1834,14 @@ private fun ScriptDialogSheetContent(
                 role = ThemedSurfaceRole.CARD,
                 containerColor = cs.surfaceContainerHigh,
                 contentColor = cs.onSurface,
-                border = look.borderStroke(color = cs.tertiary.copy(alpha = 0.55f)),
+                border = look.borderStroke(color = cs.tertiary),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("script_dialog_recording_panel"),
             ) {
                 Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(look.densityTokens.cardPadding),
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing),
                 ) {
                     val stepCount = activeRecording.steps.size
                     Text(
@@ -1885,9 +1876,11 @@ private fun ScriptDialogSheetContent(
                                 .worldTextInputFocus(host.worldInput)
                                 .testTag("script_dialog_macro_name_input"),
                         )
-                        Row(
+                        ThemedFlowActionRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                            horizontalSpacing = look.densityTokens.itemSpacing,
+                            verticalSpacing = look.densityTokens.itemSpacing,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.itemSpacing, Alignment.End),
                         ) {
                             ThemedButton(
                                 onClick = {
@@ -2086,44 +2079,6 @@ private fun ScriptDialogSheetContent(
 }
 
 @Composable
-private fun ScriptDialogTabPill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    ThemedSurface(
-        shape = look.chipShape,
-        role = ThemedSurfaceRole.CARD,
-        containerColor = if (selected) cs.primaryContainer.copy(alpha = 0.26f) else cs.surfaceContainerLow,
-        contentColor = if (selected) cs.primary else cs.onSurfaceVariant,
-        useDefaultBorder = false,
-        modifier = Modifier
-            .defaultMinSize(minHeight = 48.dp)
-            .clip(look.chipShape)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .testTag(testTag),
-    ) {
-        Box(
-            modifier = Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-    }
-}
-
-@Composable
 private fun ScriptDialogHistoryList(
     entries: List<ScriptDialogHistoryEntry>,
     mutedNotice: String?,
@@ -2153,7 +2108,7 @@ private fun ScriptDialogHistoryList(
                 style = MaterialTheme.typography.bodyMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(vertical = 12.dp)
+                    .padding(vertical = look.densityTokens.listSpacing)
                     .testTag("script_dialog_history_empty"),
             )
         } else {
@@ -2175,14 +2130,14 @@ private fun ScriptDialogHistoryList(
                     role = ThemedSurfaceRole.CARD,
                     containerColor = cs.surfaceContainerHigh,
                     contentColor = cs.onSurface,
-                    border = look.borderStroke(color = cs.outlineVariant.copy(alpha = 0.5f)),
+                    border = look.borderStroke(color = cs.outlineVariant),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("script_dialog_history_item_$index"),
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(look.densityTokens.cardPadding),
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -2197,18 +2152,19 @@ private fun ScriptDialogHistoryList(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
-                            Spacer(Modifier.width(8.dp))
+                            Spacer(Modifier.width(look.densityTokens.itemSpacing))
                             ThemedSurface(
                                 shape = look.badgeShape,
                                 role = ThemedSurfaceRole.BADGE,
                                 containerColor = cs.surfaceContainerLowest,
                                 contentColor = cs.onSurfaceVariant,
-                                useDefaultBorder = false,
+                                useDefaultBorder = look.usesWireframeHudChrome,
+                                modifier = Modifier.testTag("script_dialog_history_outcome_$index"),
                             ) {
                                 Text(
                                     text = outcomeLabel,
                                     style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = look.densityTokens.itemSpacing, vertical = 2.dp),
                                 )
                             }
                         }

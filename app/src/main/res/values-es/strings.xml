@@ -2433,6 +2433,8 @@
     </plurals>
     <string name="script_dialog_recording_empty_hint">Toca los botones de este objeto para capturar pasos.</string>
     <string name="script_dialog_recording_stop_save">Detener y guardar (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">Ejecutar macro %1$s</string>
+    <string name="script_dialog_select_button_cd">Seleccionar %1$s</string>
     <string name="script_dialog_shortcuts_heading">Atajos para este objeto</string>
     <string name="script_dialog_tab_active">Activos</string>
     <string name="script_dialog_tab_history">Historial (%1$d)</string>
@@ -2614,6 +2616,27 @@
     <string name="snapshot_preview_upload_sl">Subir a SL</string>
     <string name="snapshot_preview_uploaded_banner">Subido a %1$s (Asset %2$s)</string>
     <string name="snapshot_preview_uploading">Subir instantáneas a Photo Album…</string>
+    <string name="social_identity_alt_of_badge">Alt de %1$s</string>
+    <string name="social_identity_alt_single_badge">1 alt vinculado</string>
+    <string name="social_identity_alts_count_badge">%1$d alts vinculados</string>
+    <string name="social_identity_encounter_history_section">Historial de encuentros</string>
+    <string name="social_identity_link_alt_action">Vincular alt</string>
+    <string name="social_identity_link_alt_dialog_title">Vincular alt a %1$s</string>
+    <string name="social_identity_link_alt_empty">No hay residentes coincidentes disponibles para vincular.</string>
+    <string name="social_identity_link_alt_search_placeholder">Buscar amigos, recientes o cercanos</string>
+    <string name="social_identity_linked_alts_section">Alts vinculados</string>
+    <string name="social_identity_no_linked_alts">Aún no hay cuentas alternativas vinculadas.</string>
+    <string name="social_identity_private_note_hint">Guardada en privado en este dispositivo e incluida en las copias de conjuntos de contactos.</string>
+    <string name="social_identity_private_note_label">Nota privada sin conexión (%1$d/%2$d)</string>
+    <string name="social_identity_private_note_section">Nota privada</string>
+    <string name="social_identity_shared_note_label">Compartida desde un alt vinculado: %1$s</string>
+    <string name="social_identity_unlink_alt_action">Desvincular</string>
+    <string name="social_identity_unlink_alt_cd">Desvincular a %1$s</string>
+    <string name="social_recent_encounter_count_only">Encontrado %1$d veces</string>
+    <string name="social_recent_encounter_parcel_region">Encontrado en %1$s, %2$s</string>
+    <string name="social_recent_encounter_parcel_region_count">Encontrado en %1$s, %2$s · %3$d veces</string>
+    <string name="social_recent_encounter_region">Encontrado en %1$s</string>
+    <string name="social_recent_encounter_region_count">Encontrado en %1$s · %2$d veces</string>
     <string name="sound_notif_channel_radar_alerts_desc">Llegadas y salidas de avatares detectadas por el radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Presencia del radar</string>
     <string name="sound_spoken_readout_channel_group_chat">Grupos y conferencias</string>
