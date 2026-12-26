@@ -575,6 +575,7 @@ fun ThemedDockedSheetSurface(
                     drawRim = tokens.border == null,
                     glassEnabled = glassEnabled,
                     cornerRadii = shaderCornerRadii,
+                    showChevronNotches = dragHandle == null && !showDragHandle,
                 )
                 .then(
                     when {

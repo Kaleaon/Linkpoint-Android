@@ -45,6 +45,7 @@ import app.linkpoint.viewer.theme.subtleContainerTint
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -174,10 +175,12 @@ fun GroupsScreen(
 
     Column(Modifier.fillMaxSize()) {
         if (showSubViewFilterBar) {
-            PeopleSubScreenFilterStrip(
-                host = host,
-                screenKey = ScreenSubViewRegistry.SCREEN_GROUPS,
-            )
+            ResponsiveReadingChromeContainer {
+                PeopleSubScreenFilterStrip(
+                    host = host,
+                    screenKey = ScreenSubViewRegistry.SCREEN_GROUPS,
+                )
+            }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             if (activeSubView == "notices") {

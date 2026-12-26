@@ -79,6 +79,7 @@ import app.linkpoint.viewer.theme.LocalBackdropBlurController
 import app.linkpoint.viewer.theme.LocalBackdropBlurEnabled
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointColorScheme
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -4142,9 +4143,10 @@ private data class XmbSilkWaveRibbonSpec(
 
 /**
  * Serene PlayStation PSP XMB undulating silk wave ribbon backdrop.
- * Gently animates when [animate] is true (respecting [LocalGlassEffectsEnabled] and
- * [rememberReducedMotionEnabled]) and draws a static luminous ribbon curve when animations
- * are paused or reduced motion is active.
+ * Gently animates when [animate] is true (respecting [LocalGlassEffectsEnabled],
+ * [LocalHighContrastEnabled], and [rememberReducedMotionEnabled]), draws a static luminous
+ * ribbon curve when animations are paused or reduced motion is active, and suppresses
+ * decorative wave painting in favor of a solid theme background when High Contrast is enabled.
  */
 @Composable
 fun XmbSilkWaveBackdrop(
@@ -4153,11 +4155,12 @@ fun XmbSilkWaveBackdrop(
     testTag: String = "psp_xmb_wave_backdrop",
 ) {
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current
     val reducedMotion = rememberReducedMotionEnabled()
     val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val shouldAnimate =
         AccessibleControlsDefaults.shouldRunDecorativeAnimation(
-            requested = animate,
+            requested = animate && !highContrast,
             reducedMotion = reducedMotion,
             decorativeMotionAllowed = decorativeMotionAllowed,
         )
@@ -4192,8 +4195,9 @@ fun XmbSilkWaveBackdrop(
         cs.primary,
         cs.secondary,
         cs.tertiary,
+        highContrast,
     ) {
-        val clamped = ColorContrast.resolveXmbSilkWaveRibbons(cs)
+        val clamped = ColorContrast.resolveXmbSilkWaveRibbons(cs, highContrast = highContrast)
         listOf(
             XmbSilkWaveRibbonSpec(0.32f, clamped[0], 1.0f),
             XmbSilkWaveRibbonSpec(0.46f, clamped[1], 1.35f),
@@ -4216,6 +4220,11 @@ fun XmbSilkWaveBackdrop(
         val w = size.width
         val h = size.height
         if (w <= 1f || h <= 1f) return@Canvas
+
+        if (highContrast) {
+            drawRect(color = cs.background)
+            return@Canvas
+        }
 
         val phase = phaseState.value
 
