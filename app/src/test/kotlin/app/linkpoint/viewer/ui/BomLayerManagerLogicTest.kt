@@ -13,6 +13,7 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AvatarAppearanceState
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.viewer.R
@@ -31,11 +32,7 @@ import java.util.UUID
 
 class BomLayerManagerLogicTest {
 
-    private fun resolveAppFile(relativePath: String): File {
-        val direct = File(relativePath)
-        if (direct.exists()) return direct
-        return File("app/$relativePath")
-    }
+    private fun resolveAppFile(relativePath: String): File = listOf(File(relativePath), File("app/$relativePath"), File("viewer-host/$relativePath"), File("../viewer-host/$relativePath")).firstOrNull { it.exists() } ?: File("app/$relativePath")
 
     private fun solidFace(textureId: UUID): FaceAppearance = FaceAppearance(textureId = textureId, color = floatArrayOf(1f, 1f, 1f, 1f), repeatU = 1f, repeatV = 1f, glow = 0f)
 
@@ -1067,6 +1064,7 @@ class BomLayerManagerLogicTest {
         // 4. InspectAvatarAttachmentsSheet search & LocaleCollation sort use localized attachment labels.
         val scene = app.linkpoint.core.scene.SceneStore()
         val headObj = SimObject(localId = 1502L, fullId = UUID.randomUUID(), parentId = 10L, attachmentPoint = 2)
+        scene.putForTest(SimObject(localId = 10L, fullId = UUID.randomUUID(), pcode = PCode.AVATAR))
         scene.putForTest(chestObj)
         scene.putForTest(headObj)
         val inspected = resolveInspectedAttachments(

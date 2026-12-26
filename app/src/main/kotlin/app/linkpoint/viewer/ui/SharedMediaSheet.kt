@@ -118,6 +118,7 @@ import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
+import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -805,6 +806,9 @@ internal fun resolveSharedMediaVideoOverlayColors(
     timestampColor = extra.onOverlayScrim,
 )
 
+/** Fraction of the sheet width the 16:9 shared-media canvas uses. */
+internal fun sharedMediaCanvasWidthFraction(twoColumn: Boolean): Float = if (twoColumn) 0.75f else 1.0f
+
 /**
  * Native Android Shared Media (MOAP) bottom sheet modal.
  *
@@ -1214,6 +1218,8 @@ fun SharedMediaSheet(
         modifier = modifier.testTag("shared_media_sheet"),
         archetype = AdaptiveSheetArchetype.CREATIVE_STUDIO,
     ) {
+        val adaptiveSpec = LocalAdaptiveSheetSpec.current
+
         // Multi-face selector when prim has media on more than one face
         if (mediaFaces.size > 1) {
             ThemedFlowActionRow(
@@ -1261,7 +1267,8 @@ fun SharedMediaSheet(
         // 16:9 Media Canvas
         Box(
             modifier = Modifier
-                .fillMaxWidth()
+                .align(Alignment.CenterHorizontally)
+                .fillMaxWidth(sharedMediaCanvasWidthFraction(adaptiveSpec.twoColumn))
                 .aspectRatio(16f / 9f)
                 .clip(MaterialTheme.shapes.medium)
                 .background(cs.surfaceContainerLowest)

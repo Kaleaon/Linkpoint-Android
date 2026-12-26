@@ -210,6 +210,7 @@ import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.liquidGlassBackdropBlur
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberLcarsWorldBadgeReservedWidth
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
@@ -230,6 +231,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.abs
 
 @Composable
 fun LinkpointApp(
@@ -1588,22 +1590,11 @@ internal fun Main(
             } else {
                 val destinationBadges = rememberShellDestinationBadges(session = session)
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val shellWindowClass = classifyLinkpointWindowClass(
-                        widthDp = maxWidth.value,
-                        heightDp = maxHeight.value,
-                        posture = windowClass.posture,
-                        desktopFloatersEnabled = desktopFloatersEnabled,
-                    )
+                    val shellWindowClass = currentLinkpointWindowClass()
                     val isWide = shellWindowClass.useWideRail
-                    val effectiveShellPostRailWidthDp =
-                        if (activePostRailSplitState.windowClass == shellWindowClass) {
-                            activePostRailSplitState.containerWidthDp
-                        } else {
-                            shellWindowClass.widthDp
-                        }
-                    val shellPostRailSplitState = resolveRootPostRailSplitState(
+                    val shellPostRailSplitState = resolveShellRootPostRailSplitState(
                         windowClass = shellWindowClass,
-                        containerWidthDp = effectiveShellPostRailWidthDp,
+                        activePostRailSplitState = activePostRailSplitState,
                         desktopFloatersEnabled = desktopFloatersEnabled,
                     )
                     val shellSplitMode = shellPostRailSplitState.worldSplitMode
@@ -3367,6 +3358,7 @@ internal fun HeaderActionIcons(
             onDismissRequest = { showAccountHub = false },
             sheetState = sheetState,
             paneTitleText = host?.activeAccountLabel() ?: stringResource(R.string.notif_fallback_resident),
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("account_hub_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
@@ -3762,6 +3754,7 @@ internal fun HeaderActionIcons(
             paneTitleText = stringResource(R.string.social_voice_title),
             sheetState = voiceSheetState,
             delegateHeaderFocus = true,
+            compactHeightScrollAdaptive = false,
             modifier = Modifier.testTag("topbar_voice_controls_sheet"),
             archetype = AdaptiveSheetArchetype.CONTENT_READER,
         ) {
@@ -4264,9 +4257,9 @@ private fun PolishedGlassShell(
                 extraFixedHeight = railBudget.extraFixedHeight,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                val useHorizontalRow = state.isCompactHeight || fitMetrics.compressionPass > 0
+                val isCompressed = state.isCompactHeight || fitMetrics.compressionPass > 0
                 val itemVerticalPadding = when {
-                    useHorizontalRow -> 2.dp
+                    isCompressed -> 2.dp
                     fitMetrics.itemHeight < 54.dp -> 4.dp
                     else -> 8.dp
                 }
@@ -4292,57 +4285,23 @@ private fun PolishedGlassShell(
                             onClick = { state.onSelectDestination(dest) },
                         )
                         .shellChatDropTarget(state, dest, navShape)
-                        .padding(vertical = itemVerticalPadding, horizontal = LocalLinkpointDensity.current.microSpacing)
+                        .padding(
+                            vertical = itemVerticalPadding,
+                            horizontal = if (isCompressed) 2.dp else LocalLinkpointDensity.current.microSpacing,
+                        )
                         .testTag("nav_tab_${dest.testTagKey}")
-                    if (useHorizontalRow) {
-                        Row(
-                            modifier = itemModifier,
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = badgeCount,
-                                tint = pillFg,
-                                iconSize = 18.dp,
-                                active = active,
-                            )
-                            Text(
-                                text = localizedTabLabel(dest, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = pillFg,
-                                maxLines = 2,
-                                softWrap = true,
-                                textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false),
-                            )
-                        }
-                    } else {
-                        Column(
-                            modifier = itemModifier,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            ShellBadgedTabIcon(
-                                destination = dest,
-                                badgeCount = badgeCount,
-                                tint = pillFg,
-                                iconSize = 20.dp,
-                                active = active,
-                            )
-                            Spacer(Modifier.height(2.dp))
-                            Text(
-                                text = localizedTabLabel(dest, useRailLabel = true),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = pillFg,
-                                maxLines = 2,
-                                softWrap = true,
-                                textAlign = TextAlign.Center,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    ShellVerticalRailItemContent(
+                        destination = dest,
+                        badgeCount = badgeCount,
+                        active = active,
+                        isCompressed = isCompressed,
+                        iconTint = pillFg,
+                        labelText = localizedTabLabel(dest, useRailLabel = true),
+                        modifier = itemModifier,
+                        iconSize = if (isCompressed) 18.dp else 20.dp,
+                        labelColor = pillFg,
+                        uncompressedVerticalSpacing = 2.dp,
+                    )
                 }
             }
             ThemedVerticalDivider(thickness = chromeRuleWidth)
@@ -4819,7 +4778,7 @@ private fun TerminalWireframeShell(
 }
 
 internal val LCARS_RAIL_MERGED_BADGE_HEIGHT: Dp = 20.dp
-internal val LCARS_WORLD_RAIL_MERGE_MAX_WIDTH: Dp = 960.dp
+internal val LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING: Dp = 2.dp
 
 internal data class LcarsWorldChromePolicy(
     val mergeHeaderIntoRail: Boolean,
@@ -4831,24 +4790,58 @@ internal data class LcarsWorldChromePolicy(
 
 /**
  * Resolves World-mode chrome adaptation for [LcarsSplitFrameShell] so all standard phone,
- * foldable, and tablet viewports stay at or above [LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION]:
- * - Start-rail viewports merge the top header into the `76.dp` rail on compact-height viewports
- *   or in World mode when [lcarsViewportWidth] is below [LCARS_WORLD_RAIL_MERGE_MAX_WIDTH] (`960.dp`).
- * - Compact-height non-rail phones (such as `320x533dp`) omit the top header in World mode and
- *   host the `48.dp` global-header overflow trigger inside `shell_lcars_bar`.
- * - Wide tablets (`>= 960.dp`, such as `1024x768dp`) and non-World destinations retain the top
- *   LCARS header.
+ * foldable, tablet, and Large Type viewports stay at or above
+ * [LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION] (`0.85f`):
+ * - In World mode, projects the unobstructed 3D viewport area fraction with the top bar retained
+ *   from live container width/height, resolved rail width, rail gap, frame horizontal padding,
+ *   and top/bottom bar heights.
+ * - When projected unobstructed area falls below [LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION] and
+ *   [ShellCompactHeightPolicy.useStartRail] is true, merges the top header badge and actions
+ *   trigger into the start rail and omits the top bar.
+ * - When projected unobstructed area falls below [LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION],
+ *   [ShellCompactHeightPolicy.useStartRail] is false (including tabletop foldables where the
+ *   start rail is suppressed), and [bottomBarAvailable] is true, collapses the top header into
+ *   `shell_lcars_bar`'s `48.dp` overflow trigger and omits the top bar.
+ * - When the IME hides the bottom bar ([bottomBarAvailable] is false), keeps the top header
+ *   visible so global actions remain reachable.
+ * - Non-World destinations keep their full LCARS header unless compact-height start-rail policy
+ *   already merges the header into the rail.
  */
 internal fun resolveLcarsWorldChromePolicy(
     isWorldMode: Boolean,
     compactPolicy: ShellCompactHeightPolicy,
     lcarsViewportWidth: Dp,
+    lcarsViewportHeight: Dp,
+    railWidth: Dp = 76.dp,
+    railGap: Dp = 4.dp,
+    frameHorizontalPadding: Dp = 2.dp,
+    topBarHeight: Dp = if (compactPolicy.isCompactHeight) 48.dp else 50.dp,
+    bottomBarHeight: Dp = 52.dp,
     bottomBarAvailable: Boolean = !compactPolicy.hideBottomBar,
 ): LcarsWorldChromePolicy {
+    val totalArea = lcarsViewportWidth.value * lcarsViewportHeight.value
+    val exceedsChromeBudget = if (totalArea > 0f) {
+        val horizontalChrome = (frameHorizontalPadding * 2) + if (compactPolicy.useStartRail) {
+            railWidth + railGap
+        } else {
+            0.dp
+        }
+        val verticalChrome = topBarHeight + if (!compactPolicy.useStartRail && bottomBarAvailable) {
+            bottomBarHeight
+        } else {
+            0.dp
+        }
+        val projectedViewportWidth = (lcarsViewportWidth.value - horizontalChrome.value).coerceAtLeast(0f)
+        val projectedViewportHeight = (lcarsViewportHeight.value - verticalChrome.value).coerceAtLeast(0f)
+        val projectedFraction = (projectedViewportWidth * projectedViewportHeight) / totalArea
+        projectedFraction < LpLayoutModel.MIN_UNOBSTRUCTED_FRACTION
+    } else {
+        compactPolicy.isCompactHeight
+    }
     val mergeHeaderIntoRail = compactPolicy.useStartRail &&
-        (compactPolicy.isCompactHeight || (isWorldMode && lcarsViewportWidth < LCARS_WORLD_RAIL_MERGE_MAX_WIDTH))
+        (compactPolicy.isCompactHeight || (isWorldMode && exceedsChromeBudget))
     val collapseTopBarIntoBottomBar = isWorldMode && !compactPolicy.useStartRail &&
-        compactPolicy.isCompactHeight && bottomBarAvailable
+        bottomBarAvailable && (compactPolicy.isCompactHeight || exceedsChromeBudget)
     return LcarsWorldChromePolicy(
         mergeHeaderIntoRail = mergeHeaderIntoRail,
         collapseTopBarIntoBottomBar = collapseTopBarIntoBottomBar,
@@ -4914,8 +4907,10 @@ private fun LcarsSplitFrameShell(
     val imeVisible = rememberImeVisible()
     val isWorldMode = state.selectedDestination == NavDestination.WORLD
     val fallbackWindowWidth = rememberWindowWidthDp()
+    val fallbackWindowHeight = rememberWindowHeightDp()
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val containerWidth = if (maxWidth != Dp.Infinity && maxWidth > 0.dp) maxWidth else fallbackWindowWidth
+        val containerHeight = if (maxHeight != Dp.Infinity && maxHeight > 0.dp) maxHeight else fallbackWindowHeight
         val lcarsViewportWidth = state.viewportWidthDp?.takeIf { it > 0.dp } ?: containerWidth
         val spineWidth = rememberAdaptiveRailWidth(
             resolvePackRailBaseWidthForViewport(
@@ -4947,19 +4942,34 @@ private fun LcarsSplitFrameShell(
         val compactPolicy = rememberShellCompactHeightPolicy(state)
         val useWideLcarsFrame = state.isWide && compactPolicy.useStartRail
         val showCompactBottomBar = !compactPolicy.hideBottomBar && !imeVisible
-        val worldChromePolicy = resolveLcarsWorldChromePolicy(
-            isWorldMode = isWorldMode,
-            compactPolicy = compactPolicy,
-            lcarsViewportWidth = lcarsViewportWidth,
-            bottomBarAvailable = showCompactBottomBar,
-        )
-        val mergeHeaderIntoRail = worldChromePolicy.mergeHeaderIntoRail
-        val omitTopBar = worldChromePolicy.omitTopBar
         val frameHorizontalPadding = if (isWorldMode) {
             lcars.worldHeaderHorizontalPadding
         } else {
             lcars.headerHorizontalPadding
         }
+        val worldTopBarHeight = packGeometry.toolbarHeightDp.dp + if (compactPolicy.isCompactHeight) {
+            0.dp
+        } else {
+            panelGap / 2
+        }
+        val worldBottomBarHeight = maxOf(
+            dockBarHeight,
+            SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + (LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING * 2),
+        )
+        val worldChromePolicy = resolveLcarsWorldChromePolicy(
+            isWorldMode = isWorldMode,
+            compactPolicy = compactPolicy,
+            lcarsViewportWidth = lcarsViewportWidth,
+            lcarsViewportHeight = containerHeight,
+            railWidth = spineWidth,
+            railGap = panelGap,
+            frameHorizontalPadding = frameHorizontalPadding,
+            topBarHeight = worldTopBarHeight,
+            bottomBarHeight = worldBottomBarHeight,
+            bottomBarAvailable = showCompactBottomBar,
+        )
+        val mergeHeaderIntoRail = worldChromePolicy.mergeHeaderIntoRail
+        val omitTopBar = worldChromePolicy.omitTopBar
         CompositionLocalProvider(LocalShellCompactHeightPolicy provides compactPolicy) {
             Scaffold(
                 containerColor = cs.background,
@@ -4999,7 +5009,7 @@ private fun LcarsSplitFrameShell(
                                     // guardrail-allow-literal-content-padding: layout pack density clamp bounds
                                     contentPadding = PaddingValues(
                                         horizontal = barHorizontalPadding,
-                                        vertical = if (isWorldMode) 2.dp else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
+                                        vertical = if (isWorldMode) LCARS_WORLD_BOTTOM_BAR_VERTICAL_PADDING else (spacingUnit * 0.45f).coerceIn(4.dp, 6.dp),
                                     ),
                                     horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
                                     scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.5f).coerceIn(2.dp, 6.dp)),
@@ -5142,10 +5152,23 @@ private fun LcarsSplitFrameShell(
                                 }
                             } else {
                                 val showLeadingElbow = !isWorldMode && !state.isUltraCompactWidth
-                                val lcarsLeadingReservedWidth = if (showLeadingElbow) {
-                                    lcars.compactSpineWidth + lcars.compactElbowInnerRadius + panelGap
-                                } else {
-                                    0.dp
+                                val showLeadingWorldBadge = isWorldMode && !state.isUltraCompactWidth
+                                val lcarsBadgeLabel = stringResource(R.string.shell_root_lcars_47)
+                                val lcarsLeadingReservedWidth = when {
+                                    showLeadingElbow -> {
+                                        lcars.compactSpineWidth + lcars.compactElbowInnerRadius + panelGap
+                                    }
+
+                                    showLeadingWorldBadge -> {
+                                        rememberLcarsWorldBadgeReservedWidth(
+                                            label = lcarsBadgeLabel,
+                                            panelGap = panelGap,
+                                            effectiveFontScale = currentLinkpointWindowClass().effectiveFontScale,
+                                            tokens = lcars,
+                                        )
+                                    }
+
+                                    else -> 0.dp
                                 }
                                 val compactHeaderContent: @Composable () -> Unit = {
                                     ShellHeaderRow(
@@ -5159,10 +5182,10 @@ private fun LcarsSplitFrameShell(
                                         titleLetterSpacing = 1.2.sp,
                                         subtitleColor = cs.secondary,
                                         leadingContent =
-                                        if (isWorldMode && !state.isUltraCompactWidth) {
+                                        if (showLeadingWorldBadge) {
                                             {
                                                 LcarsCodeBadge(
-                                                    label = stringResource(R.string.shell_root_lcars_47),
+                                                    label = lcarsBadgeLabel,
                                                     containerColor = cs.primary,
                                                     contentColor = cs.onPrimary,
                                                     tokens = lcars,
@@ -5786,6 +5809,12 @@ private fun MetroPivotShell(
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     Row(Modifier.fillMaxSize().background(cs.background)) {
         if (compactPolicy.useStartRail) {
+            val railBaseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp)
+            val railBudget = resolveShellRailChromeBudget(
+                baseGap = railBaseGap,
+                mergeHeaderIntoRail = compactPolicy.mergeHeaderIntoRail,
+                dividerThickness = chromeRuleWidth,
+            )
             ScrollableShellRail(
                 baseWidth = resolveTextOnlyPackRailBaseWidth(packGeometry),
                 maxWidth = SHELL_TEXT_RAIL_MAX_WIDTH,
@@ -5800,8 +5829,11 @@ private fun MetroPivotShell(
                     horizontal = (spacingUnit * 0.85f).coerceIn(8.dp, 12.dp),
                     vertical = (spacingUnit * 0.85f).coerceIn(8.dp, 12.dp),
                 ),
-                baseGap = (panelGap * 0.5f).coerceIn(2.dp, 8.dp),
+                baseGap = railBaseGap,
                 baseItemHeight = 48.dp,
+                baseHeaderHeight = railBudget.baseHeaderHeight,
+                minHeaderHeight = railBudget.minHeaderHeight,
+                extraFixedHeight = railBudget.extraFixedHeight,
                 overflowFadeColor = cs.background,
             ) {
                 if (compactPolicy.mergeHeaderIntoRail) {
@@ -6878,6 +6910,8 @@ internal fun resolveOrbitalRailChromeBudget(
     }
 }
 
+private const val POST_RAIL_GEOMETRY_WIDTH_TOLERANCE_DP = 0.5f
+
 /**
  * Single root-published split state derived from the active [LinkpointWindowClass] and measured
  * post-rail [containerWidthDp], feeding shell chrome, shortcuts, and mounted split hosts uniformly.
@@ -6887,6 +6921,49 @@ internal data class RootPostRailSplitState(
     val containerWidthDp: Float,
     val worldSplitMode: SplitCockpitMode,
     val nonWorldSplitMode: SplitCockpitMode,
+)
+
+/**
+ * Returns whether [measured] and [current] share the same horizontal shell geometry (width,
+ * orientation, and foldable posture) so a previously measured post-rail width remains valid
+ * across font-scale, Large Type, Desktop Floaters, or vertical IME height changes.
+ */
+internal fun hasMatchingPostRailGeometry(
+    measured: LinkpointWindowClass,
+    current: LinkpointWindowClass,
+): Boolean = abs(measured.widthDp - current.widthDp) <= POST_RAIL_GEOMETRY_WIDTH_TOLERANCE_DP &&
+    measured.orientation == current.orientation &&
+    measured.posture == current.posture
+
+/**
+ * Resolves the effective post-rail width for [windowClass], reusing
+ * [activePostRailSplitState]'s measured width when its structural geometry matches and falling
+ * back to [windowClass.widthDp] when width, orientation, or foldable posture has changed.
+ */
+internal fun resolveEffectiveShellPostRailWidthDp(
+    windowClass: LinkpointWindowClass,
+    activePostRailSplitState: RootPostRailSplitState,
+): Float = if (hasMatchingPostRailGeometry(activePostRailSplitState.windowClass, windowClass)) {
+    activePostRailSplitState.containerWidthDp
+} else {
+    windowClass.widthDp
+}
+
+/**
+ * Resolves the outer shell's [RootPostRailSplitState] from the canonical [windowClass] and the
+ * latest body-measured [activePostRailSplitState].
+ */
+internal fun resolveShellRootPostRailSplitState(
+    windowClass: LinkpointWindowClass,
+    activePostRailSplitState: RootPostRailSplitState,
+    desktopFloatersEnabled: Boolean = false,
+): RootPostRailSplitState = resolveRootPostRailSplitState(
+    windowClass = windowClass,
+    containerWidthDp = resolveEffectiveShellPostRailWidthDp(
+        windowClass = windowClass,
+        activePostRailSplitState = activePostRailSplitState,
+    ),
+    desktopFloatersEnabled = desktopFloatersEnabled,
 )
 
 internal fun resolveRootPostRailSplitState(
@@ -7640,6 +7717,7 @@ private fun CompactDockShell(
                         items = NavDestination.COMPACT_ITEMS,
                         selectedItem = state.selectedDestination.compactSelection(),
                         overflowFadeColor = cs.surfaceContainerLow,
+                        surfaceTreatment = SurfaceTreatment.STANDARD,
                         contentPadding = PaddingValues(
                             horizontal = (spacingUnit * 0.4f).coerceIn(2.dp, LocalLinkpointDensity.current.compactSpacing),
                             vertical = (spacingUnit * 0.25f).coerceIn(2.dp, LocalLinkpointDensity.current.microSpacing),

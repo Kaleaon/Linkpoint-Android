@@ -56,15 +56,15 @@ class WorldChatBarCyberpunkComposeRobolectricTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
 
-        composeRule.runOnUiThread { layout = LayoutPacks.DEFAULT }
+        composeRule.runOnUiThread { layout = LayoutPacks.COMPACT }
         composeRule.waitForIdle()
 
-        val defaultBarBounds = composeRule.onNodeWithTag("world_chat_bar")
+        val compactBarBounds = composeRule.onNodeWithTag("world_chat_bar")
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertEquals(
             "Cyberpunk corner ticks must not alter outer chat bar height",
-            defaultBarBounds.height,
+            compactBarBounds.height,
             cyberpunkBarBounds.height,
         )
         val _ = composeRule.onNodeWithTag("world_chat_input").assertIsDisplayed()

@@ -1477,6 +1477,8 @@ object LookResolver {
         }
         val toastBorderPolicy = when (navChrome) {
             NavChrome.STARGATE_COMMAND,
+            NavChrome.LEFT_RAIL,
+            NavChrome.M3_EXPRESSIVE,
             -> NearbyChatToastBorderPolicy.NONE
 
             NavChrome.BRUTALIST -> NearbyChatToastBorderPolicy.BRUTALIST_HUD
@@ -1489,8 +1491,6 @@ object LookResolver {
 
             NavChrome.SKEUOMORPH -> NearbyChatToastBorderPolicy.SKEUOMORPH_CONTROL
 
-            NavChrome.M3_EXPRESSIVE,
-            NavChrome.LEFT_RAIL,
             NavChrome.BOTTOM_DOCK,
             NavChrome.BOTTOM_TERMINAL,
             NavChrome.LCARS_SPLIT_FRAME,
@@ -1726,6 +1726,22 @@ object LookResolver {
     }
 
     private val PILL_CORNER_SHAPE: Shape = RoundedCornerShape(999.dp)
+
+    /** Resolves the start rail shape for the Skeuomorph shell from [layout]. */
+    fun skeuomorphRailShapeFor(layout: LayoutPack): Shape = RoundedCornerShape(
+        topEnd = layout.cornerLarge,
+        bottomEnd = layout.cornerLarge,
+    )
+
+    /** Resolves the top bar shape for the Skeuomorph shell from [layout]. */
+    fun skeuomorphTopBarShapeFor(layout: LayoutPack, useStartRail: Boolean): Shape = if (useStartRail) {
+        RoundedCornerShape(bottomEnd = layout.cornerLarge)
+    } else {
+        RoundedCornerShape(
+            bottomStart = layout.cornerLarge,
+            bottomEnd = layout.cornerLarge,
+        )
+    }
 
     /** Resolves semantic button shape purely from a [LayoutPack] and its [LayoutLook]. */
     fun buttonShapeFor(layout: LayoutPack): Shape = when (layout.look.card) {
@@ -5092,7 +5108,7 @@ object LookResolver {
                 )
         ) {
             ring = ColorContrast.ensureMinContrast(preferred, cardSurface, HIGH_CONTRAST_TEXT_FLOOR)
-            halo = if (ColorContrast.relativeLuminance(ring) > 0.5) Color.Black else Color.White
+            halo = if (ColorContrast.relativeLuminance(ring) > 0.5) ColorContrast.BLACK else ColorContrast.WHITE
         }
         return ring to halo
     }

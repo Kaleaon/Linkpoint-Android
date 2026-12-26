@@ -81,13 +81,14 @@ import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutfitEntry
 import app.linkpoint.viewer.data.OutfitTag
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.offlineBuildStudio
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -116,12 +117,18 @@ import java.util.Locale
 internal enum class OfflineHubTab { CHAT_LOGS, LANDMARKS, OUTFITS, INVENTORY, JOURNAL, OUTBOX, BUILD_STUDIO }
 
 internal enum class OfflineHubWidthMode(
-    val maxWidth: Dp,
-    val respectLookMeasure: Boolean,
+    val widthPolicy: PanelContentWidthPolicy,
 ) {
-    READING(maxWidth = DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH, respectLookMeasure = true),
-    WIDE_GRID(maxWidth = Dp.Unspecified, respectLookMeasure = false),
-    FULL_WORKSPACE(maxWidth = Dp.Unspecified, respectLookMeasure = false),
+    READING(PanelContentWidthPolicy.READING),
+    WIDE_GRID(PanelContentWidthPolicy.WIDE_GRID),
+    FULL_WORKSPACE(PanelContentWidthPolicy.FULL_WORKSPACE),
+    ;
+
+    val maxWidth: Dp
+        get() = widthPolicy.defaultMaxWidth
+
+    val respectLookMeasure: Boolean
+        get() = widthPolicy.respectLookMeasure
 }
 
 internal fun OfflineHubTab.widthMode(): OfflineHubWidthMode = when (this) {
@@ -218,6 +225,7 @@ internal fun OfflineCompanionHubScreen(
         modifier = modifier.fillMaxSize(),
         maxWidth = widthMode.maxWidth,
         respectLookMeasure = widthMode.respectLookMeasure,
+        widthPolicy = widthMode.widthPolicy,
         contentModifier = Modifier.testTag("offline_hub_screen"),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -345,7 +353,9 @@ internal fun OfflineCompanionHubScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp)
+                            .padding(
+                                vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            )
                             .testTag("offline_hub_no_accounts"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -823,7 +833,9 @@ private fun OfflineChatLogsTab(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp),
+                            .padding(
+                                vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         LinkpointLoadingState(layout = LinkpointLoadingLayout.Inline)
@@ -834,7 +846,9 @@ private fun OfflineChatLogsTab(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 24.dp)
+                            .padding(
+                                vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                            )
                             .testTag("offline_hub_chat_empty"),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -1669,7 +1683,10 @@ private fun OfflineOutfitCard(
                             .testTag("offline_hub_outfit_pinned_${entry.folderId}"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 3.dp),
+                            modifier = Modifier.padding(
+                                horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                vertical = 3.dp,
+                            ),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
@@ -1691,7 +1708,11 @@ private fun OfflineOutfitCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = LocalLinkpointDensity.current.listSpacing, end = LocalLinkpointDensity.current.listSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
+                    .padding(
+                        start = LocalLinkpointDensity.current.listSpacing,
+                        end = LocalLinkpointDensity.current.listSpacing,
+                        bottom = LocalLinkpointDensity.current.rowVerticalPadding,
+                    ),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(

@@ -138,6 +138,8 @@ class UiLocalizationCoverageTest {
             File("app/$relativePath"),
             File("../world/$relativePath"),
             File("world/$relativePath"),
+            File("../viewer-host/$relativePath"),
+            File("viewer-host/$relativePath"),
         )
         return candidates.firstOrNull { it.exists() } ?: File("app/$relativePath")
     }
@@ -857,7 +859,6 @@ class UiLocalizationCoverageTest {
             "src/main/kotlin/app/linkpoint/viewer/ui/GestureEditorDialog.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GesturesScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GridSearchScreen.kt",
-            "src/main/kotlin/app/linkpoint/viewer/ui/InfoScreens.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/GroupsScreen.kt",
             "src/main/kotlin/app/linkpoint/viewer/ui/InventoryActionBottomSheet.kt",
@@ -3538,7 +3539,6 @@ class UiLocalizationCoverageTest {
             "viewer/ui/GroupDetailItems.kt" to setOf("locale_root"),
             "viewer/ui/GroupListSortFilter.kt" to setOf("locale_root"),
             "viewer/ui/GroupsChat.kt" to setOf("locale_root"),
-            "viewer/ui/InfoScreens.kt" to setOf("locale_root"),
             "viewer/ui/LslScriptEditorDialog.kt" to setOf("locale_root"),
             "viewer/ui/OfflineCompanionHubLogic.kt" to setOf("locale_root"),
             "viewer/ui/PeopleScreens.kt" to setOf("locale_root"),

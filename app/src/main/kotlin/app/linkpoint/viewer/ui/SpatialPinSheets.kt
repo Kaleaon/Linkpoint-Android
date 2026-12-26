@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,6 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -119,20 +118,23 @@ internal fun SpatialPinDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = look.densityTokens.screenPadding + look.densityTokens.textButtonHorizontalPadding,
+                    vertical = look.densityTokens.cardPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(CircleShape)
+                        .clip(look.badgeShape)
                         .background(accent.copy(alpha = 0.18f))
-                        .border(1.5.dp, accent, CircleShape),
+                        .themedBorder(width = 1.5.dp, color = accent, shape = look.badgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -183,16 +185,15 @@ internal fun SpatialPinDetailSheet(
                 modifier = Modifier.testTag("spatial_pin_detail_note"),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = look.densityTokens.textButtonHorizontalPadding,
+                verticalSpacing = look.densityTokens.textButtonHorizontalPadding,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = { onSetWaypoint(pin) },
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("spatial_pin_set_waypoint_button"),
                 ) {
@@ -201,14 +202,13 @@ internal fun SpatialPinDetailSheet(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.spatial_pin_set_waypoint), maxLines = 1)
+                    Spacer(Modifier.width(look.densityTokens.compactSpacing))
+                    Text(stringResource(R.string.spatial_pin_set_waypoint), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ThemedButton(
                     onClick = { onSharePin(pin) },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("spatial_pin_share_button"),
                 ) {
@@ -217,8 +217,8 @@ internal fun SpatialPinDetailSheet(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1)
+                    Spacer(Modifier.width(look.densityTokens.compactSpacing))
+                    Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ThemedIconButton(
                     onClick = { onEdit(pin) },
@@ -259,7 +259,7 @@ internal fun SpatialPinDetailSheet(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(look.densityTokens.compactSpacing))
                     Text(stringResource(R.string.spatial_pin_export_pack))
                 }
             }
@@ -317,7 +317,10 @@ internal fun SpatialPinEditorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = look.densityTokens.screenPadding + look.densityTokens.textButtonHorizontalPadding,
+                    vertical = look.densityTokens.cardPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Text(
@@ -385,7 +388,7 @@ internal fun SpatialPinEditorSheet(
                 color = cs.onSurfaceVariant,
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 for (swatch in SpatialPinColor.entries) {
@@ -405,12 +408,12 @@ internal fun SpatialPinEditorSheet(
                         Box(
                             modifier = Modifier
                                 .size(if (isSelected) 30.dp else 24.dp)
-                                .clip(CircleShape)
+                                .clip(look.badgeShape)
                                 .background(Color(swatch.argb))
-                                .border(
+                                .themedBorder(
                                     width = if (isSelected) 2.5.dp else 1.dp,
                                     color = if (isSelected) cs.onSurface else cs.outlineVariant,
-                                    shape = CircleShape,
+                                    shape = look.badgeShape,
                                 ),
                         )
                     }
@@ -419,7 +422,7 @@ internal fun SpatialPinEditorSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onDismiss,
@@ -531,7 +534,10 @@ internal fun UriSpatialPinImportSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = look.densityTokens.screenPadding + look.densityTokens.textButtonHorizontalPadding,
+                    vertical = look.densityTokens.cardPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Text(
@@ -554,7 +560,7 @@ internal fun UriSpatialPinImportSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onDismiss,
@@ -584,21 +590,22 @@ internal fun UriSpatialPinImportSheet(
 @Composable
 private fun SpatialPinImportPreviewRow(entry: SharedSpatialPinEntry) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val accent = Color(entry.color.argb)
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp),
+                .padding(look.densityTokens.cardPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(CircleShape)
+                    .clip(look.badgeShape)
                     .background(accent.copy(alpha = 0.18f))
-                    .border(1.5.dp, accent, CircleShape),
+                    .themedBorder(width = 1.5.dp, color = accent, shape = look.badgeShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
