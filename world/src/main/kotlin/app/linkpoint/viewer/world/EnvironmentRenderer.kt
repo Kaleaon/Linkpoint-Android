@@ -209,12 +209,14 @@ class EnvironmentRenderer(
         get() = if (destroyed) {
             0L
         } else {
-            skyGeometryBytes +
-                cloudGeometryBytes +
-                starGeometryBytes +
-                (waterMeshState.buffers?.estimatedGpuBytes ?: 0L) +
-                auroraSkyGeometryBytes +
-                godRaysGeometryBytes
+            (
+                skyGeometryBytes +
+                    cloudGeometryBytes +
+                    starGeometryBytes +
+                    (waterMeshState.buffers?.estimatedGpuBytes ?: 0L) +
+                    auroraSkyGeometryBytes +
+                    godRaysGeometryBytes
+                ).coerceAtLeast(0L)
         }
     private var skyInScene = false
     private var waterInScene = false
@@ -240,6 +242,10 @@ class EnvironmentRenderer(
     val isAuroraSkyActive: Boolean get() = auroraSkyInScene
     val isGodRaysActive: Boolean get() = godRaysInScene
     val activeGodRaysStrength: Float get() = if (godRaysInScene) lastAppliedGodRaysStrength else 0f
+
+    /** Resident GPU texture bytes owned directly by [EnvironmentRenderer] (e.g. water ripple field). */
+    val estimatedGpuTextureBytes: Long
+        get() = rippleField.estimatedGpuTextureBytes
 
     /** Active sky, clouds, stars, aurora, god-rays, and region water draw calls currently in the scene. */
     val activeDrawCalls: Int
@@ -547,7 +553,10 @@ class EnvironmentRenderer(
         starVb = vb
         starIb = ib
         starIndexCount = quads.indices.size
-        starGeometryBytes = (quads.positions.size + quads.colors.size + quads.uvs.size).toLong() * 4L +
+        starGeometryBytes =
+            quads.positions.size.toLong() * 4L +
+            quads.colors.size.toLong() * 4L +
+            quads.uvs.size.toLong() * 4L +
             quads.indices.size.toLong() * 2L
     }
 
@@ -690,7 +699,7 @@ class EnvironmentRenderer(
         godRaysVb = vb
         godRaysIb = ib
         godRaysIndexCount = idx.size
-        godRaysGeometryBytes = (verts.size + uvs.size).toLong() * 4L + idx.size.toLong() * 2L
+        godRaysGeometryBytes = verts.size.toLong() * 4L + uvs.size.toLong() * 4L + idx.size.toLong() * 2L
     }
 
     private fun ensureAuroraSkyReady(): MaterialInstance? {

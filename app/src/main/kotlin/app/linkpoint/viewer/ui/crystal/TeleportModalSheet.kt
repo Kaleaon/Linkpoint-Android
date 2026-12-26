@@ -12,8 +12,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -82,7 +80,7 @@ data class TeleportMilestone(
 )
 
 val TELEPORT_MILESTONES = listOf(
-    TeleportMilestone("initiating", R.string.teleport_milestone_resolve, 15, Icons.Filled.Place),
+    TeleportMilestone("initiating", R.string.teleport_milestone_resolve, 15, LinkpointIcons.World.LocationPlace),
     TeleportMilestone("contacting", R.string.teleport_milestone_contact, 40, LinkpointIcons.Media.AudioStream),
     TeleportMilestone("preparing", R.string.teleport_milestone_prepare, 65, LinkpointIcons.Inventory.Notecard),
     TeleportMilestone("arriving", R.string.teleport_milestone_arrive, 90, LinkpointIcons.World.Compass),

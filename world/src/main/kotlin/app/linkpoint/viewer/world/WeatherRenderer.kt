@@ -50,6 +50,10 @@ internal class WeatherRenderer(
     val activeTriangleCount: Int
         get() = if (inScene && appliedDropCount > 0) appliedDropCount * 2 else 0
 
+    /** Resident GPU vertex/index buffer bytes for the lazily allocated precipitation mesh. */
+    val estimatedGeometryBytes: Long
+        get() = if (vb != null || ib != null) estimatedGpuBytes(capacityDropCount).toLong() else 0L
+
     /**
      * Updates the precipitation buffer capacity for [tier] and destroys any resident GPU buffers
      * so the next active precipitation frame lazily rebuilds at the new tier's ceiling.

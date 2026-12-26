@@ -560,4 +560,482 @@ class UdpWearableCreationHardeningTest {
             }
         }
     }
+
+    @Test
+    fun wearableCreateSendsNullTransactionIdWithUniqueCallbackIdsWhileSyntheticCreateKeepsNonNullTx() = runBlocking {
+        FakeSim().use { sim ->
+            withTestScope { scope ->
+                val http = buildHttp { folderId -> okFolderResponse(folderId, emptyList()) }
+                val session = createTestViewerSession(http = http, scope = scope).apply {
+                    udpInventoryCreateTimeoutMs = 35L
+                    udpInventoryFallbackPollAttempts = 3
+                    udpInventoryFallbackPollDelayMs = 10L
+                    udpInventoryFallbackPollMaxDelayMs = 30L
+                    udpInventoryCreateMaxRetries = 1
+                }
+                try {
+                    session.connect(buildLogin(sim))
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                        it["FetchInventoryDescendents2"]
+                    }
+
+                    val skinOutcome = session.createInventoryItemViaUdpWithDiagnostics(
+                        circuit = session.circuit!!,
+                        folderId = bodyPartsId,
+                        assetType = 13,
+                        invType = 18,
+                        wearableType = WearableType.SKIN.code,
+                        name = "Live BoM Skin 0",
+                        description = "",
+                        recordSyntheticItemId = false,
+                        rejectNullItemId = true,
+                    )
+                    assertNull(skinOutcome.item)
+
+                    val wearableCreates = sim.packets
+                        .filter { it.first == Msg.CreateInventoryItem }
+                        .map { parseCreateInventoryItem(it.second) }
+                    assertEquals(2, wearableCreates.size)
+                    for (req in wearableCreates) {
+                        assertEquals(
+                            "New default wearable CreateInventoryItem must send NULL_UUID transactionId",
+                            Messages.NULL_UUID,
+                            req.transactionId,
+                        )
+                        assertTrue("Expected non-zero callbackId", req.callbackId != 0L)
+                    }
+                    assertTrue(
+                        "Expected unique callbackIds across initial and retry requests",
+                        wearableCreates[0].callbackId != wearableCreates[1].callbackId,
+                    )
+
+                    sim.packets.clear()
+                    val noteOutcome = session.createInventoryItemViaUdpWithDiagnostics(
+                        circuit = session.circuit!!,
+                        folderId = rootId,
+                        assetType = 7,
+                        invType = 7,
+                        wearableType = 0,
+                        name = "New Note",
+                        description = "",
+                        recordSyntheticItemId = true,
+                        rejectNullItemId = false,
+                    )
+                    assertNull(noteOutcome.item)
+                    val noteCreate = parseCreateInventoryItem(
+                        sim.packets.first { it.first == Msg.CreateInventoryItem }.second,
+                    )
+                    assertTrue(
+                        "Synthetic item creation must keep a non-null transactionId",
+                        noteCreate.transactionId != Messages.NULL_UUID,
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun zeroCallbackAndZeroTransactionDeliveriesCorrelateByFolderAssetTypeAndName() = runBlocking {
+        FakeSim().use { sim ->
+            withTestScope { scope ->
+                val fetchCount = AtomicInteger(0)
+                val http = buildHttp { folderId ->
+                    val _ = fetchCount.incrementAndGet()
+                    okFolderResponse(folderId, emptyList())
+                }
+                val session = createTestViewerSession(http = http, scope = scope).apply {
+                    udpInventoryCreateTimeoutMs = 500L
+                    udpInventoryFallbackPollAttempts = 2
+                    udpInventoryFallbackPollDelayMs = 20L
+                    udpInventoryFallbackPollMaxDelayMs = 40L
+                }
+                try {
+                    session.connect(buildLogin(sim))
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                        it["FetchInventoryDescendents2"]
+                    }
+
+                    // 1. UpdateCreateInventoryItem with callbackId=0 and transactionId=NULL_UUID.
+                    val skinItemId = UUID.randomUUID()
+                    val responder1 = scope.launch {
+                        val pkt = sim.awaitState(what = "Skin Msg.CreateInventoryItem") { f ->
+                            f.packets.firstOrNull { it.first == Msg.CreateInventoryItem }
+                        }
+                        val req = parseCreateInventoryItem(pkt.second)
+                        assertEquals(Messages.NULL_UUID, req.transactionId)
+                        sim.inject(
+                            encodeUpdateCreateInventoryItem(
+                                agentId = sim.agent,
+                                transactionId = Messages.NULL_UUID,
+                                callbackId = 0L,
+                                item = InventoryItem(
+                                    id = skinItemId,
+                                    parentId = req.folderId,
+                                    name = req.name,
+                                    assetType = req.assetType,
+                                    invType = req.invType,
+                                    description = req.description,
+                                    assetId = null,
+                                    flags = req.wearableType,
+                                    creatorId = sim.agent,
+                                    ownerId = sim.agent,
+                                    baseMask = InventoryItem.PERM_ALL,
+                                    ownerMask = InventoryItem.PERM_ALL,
+                                ),
+                            ),
+                        )
+                    }
+                    val skinOutcome = session.createInventoryItemViaUdpWithDiagnostics(
+                        circuit = session.circuit!!,
+                        folderId = bodyPartsId,
+                        assetType = 13,
+                        invType = 18,
+                        wearableType = WearableType.SKIN.code,
+                        name = "Live BoM Skin 0",
+                        description = "",
+                        recordSyntheticItemId = false,
+                        rejectNullItemId = true,
+                    )
+                    responder1.join()
+                    assertEquals(skinItemId, skinOutcome.item?.id)
+                    assertEquals(0, skinOutcome.pollAttempts)
+                    assertEquals(0, fetchCount.get())
+                    assertTrue(session.pendingCreations.isEmpty())
+
+                    // 2. BulkUpdateInventory with omitted callbackIds and transactionId=NULL_UUID.
+                    sim.packets.clear()
+                    val shirtItemId = UUID.randomUUID()
+                    val responder2 = scope.launch {
+                        val pkt = sim.awaitState(what = "Shirt Msg.CreateInventoryItem") { f ->
+                            f.packets.firstOrNull { it.first == Msg.CreateInventoryItem }
+                        }
+                        val req = parseCreateInventoryItem(pkt.second)
+                        sim.inject(
+                            encodeBulkUpdateInventory(
+                                agentId = sim.agent,
+                                transactionId = Messages.NULL_UUID,
+                                items = listOf(
+                                    InventoryItem(
+                                        id = shirtItemId,
+                                        parentId = req.folderId,
+                                        name = req.name,
+                                        assetType = req.assetType,
+                                        invType = req.invType,
+                                        description = req.description,
+                                        assetId = null,
+                                        flags = req.wearableType,
+                                        creatorId = sim.agent,
+                                        ownerId = sim.agent,
+                                        baseMask = InventoryItem.PERM_ALL,
+                                        ownerMask = InventoryItem.PERM_ALL,
+                                    ),
+                                ),
+                            ),
+                        )
+                    }
+                    val shirtOutcome = session.createInventoryItemViaUdpWithDiagnostics(
+                        circuit = session.circuit!!,
+                        folderId = clothingId,
+                        assetType = 5,
+                        invType = 18,
+                        wearableType = WearableType.SHIRT.code,
+                        name = "Live BoM Shirt 0",
+                        description = "",
+                        recordSyntheticItemId = false,
+                        rejectNullItemId = true,
+                    )
+                    responder2.join()
+                    assertEquals(shirtItemId, shirtOutcome.item?.id)
+                    assertEquals(0, shirtOutcome.pollAttempts)
+                    assertEquals(0, fetchCount.get())
+                    assertTrue(session.pendingCreations.isEmpty())
+
+                    // 3. UpdateCreateInventoryItem with callbackId=0 and an unrelated server-generated txId
+                    // still resolves via the inventoryDeliveries subscription without polling.
+                    sim.packets.clear()
+                    val pantsItemId = UUID.randomUUID()
+                    val responder3 = scope.launch {
+                        val pkt = sim.awaitState(what = "Pants Msg.CreateInventoryItem") { f ->
+                            f.packets.firstOrNull { it.first == Msg.CreateInventoryItem }
+                        }
+                        val req = parseCreateInventoryItem(pkt.second)
+                        sim.inject(
+                            encodeUpdateCreateInventoryItem(
+                                agentId = sim.agent,
+                                transactionId = UUID.randomUUID(),
+                                callbackId = 0L,
+                                item = InventoryItem(
+                                    id = pantsItemId,
+                                    parentId = req.folderId,
+                                    name = req.name,
+                                    assetType = req.assetType,
+                                    invType = req.invType,
+                                    description = req.description,
+                                    assetId = null,
+                                    flags = req.wearableType,
+                                    creatorId = sim.agent,
+                                    ownerId = sim.agent,
+                                    baseMask = InventoryItem.PERM_ALL,
+                                    ownerMask = InventoryItem.PERM_ALL,
+                                ),
+                            ),
+                        )
+                    }
+                    val pantsOutcome = session.createInventoryItemViaUdpWithDiagnostics(
+                        circuit = session.circuit!!,
+                        folderId = clothingId,
+                        assetType = 5,
+                        invType = 18,
+                        wearableType = WearableType.PANTS.code,
+                        name = "Live BoM Pants 0",
+                        description = "",
+                        recordSyntheticItemId = false,
+                        rejectNullItemId = true,
+                    )
+                    responder3.join()
+                    assertEquals(pantsItemId, pantsOutcome.item?.id)
+                    assertEquals(0, pantsOutcome.pollAttempts)
+                    assertEquals(0, fetchCount.get())
+                    assertTrue(session.pendingCreations.isEmpty())
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun missingFlagsAndOmittedInvTypeFolderFetchFallbackAndTieredCandidateMatching() = runBlocking {
+        FakeSim().use { sim ->
+            withTestScope { scope ->
+                val exactFlagDistractorId = UUID.randomUUID()
+                val missingFlagSkinId = UUID.randomUUID()
+                val http = buildHttp { folderId ->
+                    // Simulator omits wearable flags (flags=0) on the newly created Skin while another
+                    // skin in the same folder carries exact flags=SKIN.
+                    okFolderResponse(
+                        folderId,
+                        listOf(
+                            InventoryItem(
+                                id = exactFlagDistractorId,
+                                parentId = bodyPartsId,
+                                name = "Other Skin",
+                                assetType = 13,
+                                invType = 18,
+                                description = "",
+                                assetId = null,
+                                flags = WearableType.SKIN.code,
+                            ),
+                            InventoryItem(
+                                id = missingFlagSkinId,
+                                parentId = bodyPartsId,
+                                name = "Live BoM Skin 0",
+                                assetType = 13,
+                                invType = 18,
+                                description = "",
+                                assetId = null,
+                                flags = 0,
+                            ),
+                        ),
+                    )
+                }
+                val session = createTestViewerSession(http = http, scope = scope).apply {
+                    udpInventoryCreateTimeoutMs = 30L
+                    udpInventoryFallbackPollAttempts = 3
+                    udpInventoryFallbackPollDelayMs = 10L
+                    udpInventoryFallbackPollMaxDelayMs = 30L
+                }
+                try {
+                    session.connect(buildLogin(sim))
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                        it["FetchInventoryDescendents2"]
+                    }
+
+                    val outcome = session.createInventoryItemViaUdpWithDiagnostics(
+                        circuit = session.circuit!!,
+                        folderId = bodyPartsId,
+                        assetType = 13,
+                        invType = 18,
+                        wearableType = WearableType.SKIN.code,
+                        name = "Live BoM Skin 0",
+                        description = "",
+                        recordSyntheticItemId = false,
+                        rejectNullItemId = true,
+                    )
+                    assertEquals(missingFlagSkinId, outcome.item?.id)
+
+                    // Direct tiered matching checks:
+                    val exactSkin = InventoryItem(
+                        id = UUID.randomUUID(),
+                        parentId = bodyPartsId,
+                        name = "Live BoM Skin 0",
+                        assetType = 13,
+                        invType = 18,
+                        description = "",
+                        assetId = null,
+                        flags = WearableType.SKIN.code,
+                    )
+                    val missingFlagsSkin = exactSkin.copy(id = UUID.randomUUID(), flags = 0)
+                    val omittedInvTypeSkin = exactSkin.copy(id = UUID.randomUUID(), invType = -1, flags = 0)
+                    val nullIdSkin = exactSkin.copy(id = Messages.NULL_UUID)
+
+                    // Tier 1 exact match beats Tier 2 missing-flag item when both are present.
+                    assertEquals(
+                        exactSkin.id,
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(missingFlagsSkin, exactSkin),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                        )?.id,
+                    )
+
+                    // Tier 3 allows omitted inv_type (-1) + omitted flags (0) when assetType and name match.
+                    assertEquals(
+                        omittedInvTypeSkin.id,
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(nullIdSkin, omittedInvTypeSkin),
+                            beforeIds = emptySet(),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                        )?.id,
+                    )
+
+                    // Rejects null item ID and beforeIds even in fallback tiers.
+                    assertNull(
+                        session.matchCreatedInventoryCandidate(
+                            items = listOf(nullIdSkin, omittedInvTypeSkin),
+                            beforeIds = setOf(omittedInvTypeSkin.id),
+                            assetType = 13,
+                            invType = 18,
+                            wearableType = WearableType.SKIN.code,
+                            name = "Live BoM Skin 0",
+                            rejectNullItemId = true,
+                        ),
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
+
+    @Test
+    fun staleFolderInvalidationAndTimeoutContextReportFolderCandidatesDeliveriesAndTransport() = runBlocking {
+        FakeSim().use { sim ->
+            withTestScope { scope ->
+                val preExistingSkinId = UUID.randomUUID()
+                val distractorSkinId = UUID.randomUUID()
+                val fetchStep = AtomicInteger(0)
+                val preExistingSkin = InventoryItem(
+                    id = preExistingSkinId,
+                    parentId = bodyPartsId,
+                    name = "Live BoM Skin 0",
+                    assetType = 13,
+                    invType = 18,
+                    description = "",
+                    assetId = null,
+                    flags = WearableType.SKIN.code,
+                )
+                val distractorSkin = InventoryItem(
+                    id = distractorSkinId,
+                    parentId = bodyPartsId,
+                    name = "Unrelated Skin",
+                    assetType = 13,
+                    invType = 18,
+                    description = "",
+                    assetId = null,
+                    flags = WearableType.SKIN.code,
+                )
+                val http = buildHttp { folderId ->
+                    val step = fetchStep.incrementAndGet()
+                    val items = if (step == 1) {
+                        listOf(preExistingSkin)
+                    } else {
+                        listOf(preExistingSkin, distractorSkin)
+                    }
+                    okFolderResponse(folderId, items)
+                }
+                val session = createTestViewerSession(http = http, scope = scope).apply {
+                    udpInventoryCreateTimeoutMs = 40L
+                    udpInventoryFallbackPollAttempts = 2
+                    udpInventoryFallbackPollDelayMs = 15L
+                    udpInventoryFallbackPollMaxDelayMs = 30L
+                    udpInventoryCreateMaxRetries = 0
+                }
+                try {
+                    session.connect(buildLogin(sim))
+                    val _ = session.capabilities.awaitStateValue(what = "FetchInventoryDescendents2 cap") {
+                        it["FetchInventoryDescendents2"]
+                    }
+                    // Preload folder so preExistingSkin is in beforeIds and folder is marked loaded.
+                    session.fetchInventoryFolder(bodyPartsId, force = true)
+                    assertTrue(bodyPartsId in session.inventory.value.loaded)
+
+                    val deliveryInjector = scope.launch {
+                        val _ = sim.awaitState(what = "Msg.CreateInventoryItem") { f ->
+                            f.packets.firstOrNull { it.first == Msg.CreateInventoryItem }
+                        }
+                        // Inject an unrelated live delivery event during creation.
+                        sim.inject(
+                            encodeUpdateCreateInventoryItem(
+                                agentId = sim.agent,
+                                transactionId = UUID.randomUUID(),
+                                callbackId = 999_999L,
+                                item = InventoryItem(
+                                    id = UUID.randomUUID(),
+                                    parentId = clothingId,
+                                    name = "Unrelated Hat",
+                                    assetType = 5,
+                                    invType = 18,
+                                    description = "",
+                                    assetId = null,
+                                    flags = WearableType.SHIRT.code,
+                                ),
+                            ),
+                        )
+                    }
+
+                    val outcome = session.createInventoryItemViaUdpWithDiagnostics(
+                        circuit = session.circuit!!,
+                        folderId = bodyPartsId,
+                        assetType = 13,
+                        invType = 18,
+                        wearableType = WearableType.SKIN.code,
+                        name = "Live BoM Skin 0",
+                        description = "",
+                        recordSyntheticItemId = false,
+                        rejectNullItemId = true,
+                    )
+                    deliveryInjector.join()
+
+                    assertNull(outcome.item)
+                    assertEquals(2, outcome.pollAttempts)
+                    assertEquals(2, outcome.targetFolderItemCount)
+                    assertEquals(1, outcome.filteredCandidateCount)
+                    assertTrue("Expected at least 1 observed delivery event", outcome.observedDeliveryEvents >= 1)
+                    assertEquals("FetchInventoryDescendents2", outcome.fetchTransport)
+
+                    val ctx = outcome.formatTimeoutContext()
+                    assertTrue("Expected folderItems in timeout context: $ctx", ctx.contains("folderItems=2"))
+                    assertTrue("Expected candidates in timeout context: $ctx", ctx.contains("candidates=1"))
+                    assertTrue("Expected deliveryEvents in timeout context: $ctx", ctx.contains("deliveryEvents="))
+                    assertTrue(
+                        "Expected fetchTransport in timeout context: $ctx",
+                        ctx.contains("fetchTransport=FetchInventoryDescendents2"),
+                    )
+                } finally {
+                    session.logout()
+                }
+            }
+        }
+    }
 }

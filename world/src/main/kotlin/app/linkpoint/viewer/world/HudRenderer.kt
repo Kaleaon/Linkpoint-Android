@@ -103,7 +103,10 @@ class HudRenderer(
 
     val hasPendingHudAssets: Boolean get() = syncGate.hasPendingHudAssets
 
-    /** Total GPU geometry bytes for HUD-owned face buffers not already tracked in shared scene caches. */
+    /**
+     * Resident GPU vertex/index bytes for HUD-owned geometry faces (`ownsFaces == true`).
+     * Shared cache faces referenced by HUD prims are accounted for in the shared geometry caches.
+     */
     @Volatile
     var estimatedGeometryBytes: Long = 0L
         private set

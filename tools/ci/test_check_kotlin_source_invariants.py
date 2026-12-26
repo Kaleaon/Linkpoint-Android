@@ -2610,6 +2610,75 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         for rel_ui in manifest.core_chrome_wrapper_files | manifest.verified_container_alpha_exemption_files:
             self.assertTrue((repo_root / UI_KOTLIN_REL_PATH / rel_ui).is_file(), f"Missing UI file: {rel_ui}")
 
+    def test_trailing_inline_action_row_in_non_scrollable_modal_guardrail(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_trailing_inline_action_row_in_non_scrollable_modal_violations,
+        )
+
+        sample = "\n".join(
+            [
+                "@Composable",
+                "fun SampleModals() {",
+                '    ThemedDialog(title = "InlineDialogFooter", onDismissRequest = {}, scrollableBody = false) {',
+                "        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {",
+                '            Text("Body")',
+                "        }",
+                "        ThemedFlowActionRow(horizontalArrangement = Arrangement.End) {",
+                '            ThemedButton(onClick = {}) { Text("Cancel") }',
+                "        }",
+                "    }",
+                '    ThemedBottomSheet(onDismissRequest = {}, title = "InlineSheetFooter", scrollableBody = false) {',
+                "        Column(modifier = Modifier.fillMaxWidth()) {",
+                "            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {",
+                '                item { Text("Item") }',
+                "            }",
+                "            Row(modifier = Modifier.fillMaxWidth()) {",
+                '                ThemedButton(onClick = {}) { Text("Apply") }',
+                "            }",
+                "        }",
+                "    }",
+                "    ThemedDialog(",
+                '        title = "SafePinnedFooter",',
+                "        onDismissRequest = {},",
+                "        scrollableBody = false,",
+                '        confirmButton = { ThemedButton(onClick = {}) { Text("Done") } },',
+                "    ) {",
+                "        Column(modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {",
+                '            Text("Body")',
+                "        }",
+                "    }",
+                "    ThemedBottomSheet(",
+                "        onDismissRequest = {},",
+                '        paneTitleText = "SafePinnedSheetFooter",',
+                "        scrollableBody = false,",
+                '        footer = { Row { ThemedButton(onClick = {}) { Text("Close") } } },',
+                "    ) {",
+                "        Column(modifier = Modifier.fillMaxWidth()) {",
+                "            LazyColumn(modifier = Modifier.fillMaxWidth().weight(1f, fill = false)) {",
+                '                item { Text("Item") }',
+                "            }",
+                "        }",
+                "    }",
+                '    ThemedDialog(title = "ScrollableOuter", onDismissRequest = {}, scrollableBody = true) {',
+                "        Row(modifier = Modifier.fillMaxWidth()) {",
+                '            ThemedButton(onClick = {}) { Text("Trailing") }',
+                "        }",
+                "    }",
+                "}",
+            ]
+        )
+        violations = find_trailing_inline_action_row_in_non_scrollable_modal_violations(
+            sample,
+            "SampleModals.kt",
+        )
+        self.assertEqual(
+            violations,
+            [
+                "SampleModals.kt:7: trailing inline ThemedFlowActionRow action row containing ThemedButton inside ThemedDialog(scrollableBody = false) without pinned confirmButton/dismissButton/footer slot",
+                "SampleModals.kt:16: trailing inline Row action row containing ThemedButton inside ThemedBottomSheet(scrollableBody = false) without pinned confirmButton/dismissButton/footer slot",
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1523,40 +1523,7 @@ internal class WorldRendererFrameLoopDelegate(
         }
     }
 
-    fun estimateShadowAndPassBufferBytes(): Long {
-        with(host) {
-            var bytes = estimateFilamentSunShadowBufferBytes(
-                sunShadowsActive = stats.sunShadowsActive,
-                shadowDetail = effectiveShadowDetail,
-                shadowResolutionScale = shadowResolutionScale,
-                gpuOverloaded = framePacing.isGpuOverloaded,
-                batterySaver = effectiveBatterySaver,
-                sunCascadeReduction = currentBudget.sunCascadeReduction,
-                deviceTier = deviceTier,
-            )
-            if (projectorShadowPass.isReady) {
-                // Ping-pong depth targets (2 x 1024x1024 x 4 bytes).
-                bytes += 2L * 1024L * 1024L * 4L
-            }
-            bytes += StereoRefractionPassScope.estimateRefractionPassBufferBytes(
-                viewportWidth = viewportWidth,
-                viewportHeight = viewportHeight,
-                monoReady = refractionPass.isReady,
-                leftReady = refractionPassLeft?.isReady == true,
-                rightReady = refractionPassRight?.isReady == true,
-            )
-            if (planarMirrorPass.isReady && viewportWidth > 0 && viewportHeight > 0) {
-                val mw = (viewportWidth / 2L).coerceAtLeast(1L)
-                val mh = (viewportHeight / 2L).coerceAtLeast(1L)
-                bytes += mw * mh * 4L
-            }
-            if (waterPlanarReflectionPass.isReady && viewportWidth > 0 && viewportHeight > 0) {
-                val (ww, wh) = PlanarMirrorMath.resolveMirrorTargetSize(viewportWidth, viewportHeight)
-                bytes += ww.toLong() * wh.toLong() * 8L
-            }
-            return bytes
-        }
-    }
+    fun estimateShadowAndPassBufferBytes(): Long = host.computeGpuMemoryBreakdown().passBufferBytes
 
     private fun publishFrameTelemetryStats(frameCount: Int, avgFrameMs: Float, nowNanos: Long) {
         with(host) {
@@ -1571,7 +1538,7 @@ internal class WorldRendererFrameLoopDelegate(
             val trackedGpuMb = if (fallbackMem == null) snap.trackedGpuMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.totalBytes)
             val textureMb = if (fallbackMem == null) snap.textureMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.textureBytes)
             val geometryMb = if (fallbackMem == null) snap.geometryMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.geometryBytes)
-            val shadowMb = if (fallbackMem == null) snap.shadowBufferMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.shadowAndPassBufferBytes)
+            val shadowMb = if (fallbackMem == null) snap.shadowBufferMemoryMb else FramePacingTelemetry.bytesToMb(fallbackMem.passBufferBytes)
             stats = stats.copy(
                 fps = frameCount,
                 vramUsedMb = trackedGpuMb,
@@ -2457,25 +2424,27 @@ internal class WorldRendererFrameLoopDelegate(
         frameResult: SharedFramePacingCoordinator.FrameCompletionResult,
         drainedGpuDurationsNanos: LongArray? = null,
         drainedGpuDurationCount: Int = 0,
-    ) = with(host) {
-        val gpuMem = computeGpuMemoryBreakdown()
-        val drawLoad = computeTotalFrameDrawLoad()
-        PostFrameGovernorReconciliation.recordRenderedTelemetry(
-            frameTelemetry = frameTelemetry,
-            frameResult = frameResult,
-            syncNanos = frameSyncPhaseNs,
-            avatarSkinNanos = frameAvatarSkinPhaseNs,
-            uiNanos = frameUiPhaseNs,
-            swapNanos = frameSwapPhaseNs,
-            drawCalls = drawLoad.drawCalls,
-            triangleCount = drawLoad.triangleCount,
-            textureBytes = gpuMem.textureBytes,
-            geometryBytes = gpuMem.geometryBytes,
-            shadowBufferBytes = gpuMem.shadowAndPassBufferBytes,
-            gpuWaitNanos = frameResult.measuredGpuDurationNanos,
-            drainedGpuDurationsNanos = drainedGpuDurationsNanos,
-            drainedGpuDurationCount = drainedGpuDurationCount,
-        )
+    ) {
+        with(host) {
+            val gpuMem = computeGpuMemoryBreakdown()
+            val drawLoad = computeTotalFrameDrawLoad()
+            PostFrameGovernorReconciliation.recordRenderedTelemetry(
+                frameTelemetry = frameTelemetry,
+                frameResult = frameResult,
+                syncNanos = frameSyncPhaseNs,
+                avatarSkinNanos = frameAvatarSkinPhaseNs,
+                uiNanos = frameUiPhaseNs,
+                swapNanos = frameSwapPhaseNs,
+                drawCalls = drawLoad.drawCalls,
+                triangleCount = drawLoad.triangleCount,
+                textureBytes = gpuMem.textureBytes,
+                geometryBytes = gpuMem.geometryBytes,
+                shadowBufferBytes = gpuMem.passBufferBytes,
+                gpuWaitNanos = frameResult.measuredGpuDurationNanos,
+                drainedGpuDurationsNanos = drainedGpuDurationsNanos,
+                drainedGpuDurationCount = drainedGpuDurationCount,
+            )
+        }
     }
 
     private fun recordSkippedFrameTelemetry(

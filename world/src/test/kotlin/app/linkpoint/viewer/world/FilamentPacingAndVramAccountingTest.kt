@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.FilamentRenderPolicy
+import app.linkpoint.viewer.world.shared.GpuMemoryBreakdown
 import app.linkpoint.viewer.world.shared.GpuTimingMode
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedMorphTargetBufferCache
@@ -137,63 +138,55 @@ class FilamentPacingAndVramAccountingTest {
     }
 
     @Test
-    fun `FilamentGpuMemoryBreakdown populates all texture, geometry, and shadow pools with zero allocation reuse`() {
-        val breakdown = FilamentGpuMemoryBreakdown()
-        val returned = FilamentGpuMemoryBreakdown.populate(
+    fun `GpuMemoryBreakdown populates all texture, geometry, morph target, and pass pools with zero allocation reuse`() {
+        val breakdown = GpuMemoryBreakdown()
+        val returned = GpuMemoryBreakdown.populate(
             out = breakdown,
-            textureBytesUsed = 10_000L,
-            mediaTextureBytesUsed = 2_000L,
-            splitSpecularBytes = 3_000L,
-            splitTransmissionThicknessBytes = 4_000L,
-            terrainTextureBytes = 5_000L,
-            primCacheGeometryBytes = 100L,
-            foliageCacheGeometryBytes = 200L,
-            meshCacheGeometryBytes = 300L,
-            riggedMeshCacheGeometryBytes = 400L,
-            sculptCacheGeometryBytes = 500L,
+            cachedTextureBytes = 10_000L,
+            mediaTextureBytes = 2_000L,
+            splitSpecularTextureBytes = 3_000L,
+            splitTransmissionThicknessTextureBytes = 4_000L,
+            environmentTextureBytes = 5_000L,
+            sharedGeometryCacheBytes = 1_500L,
             ownedDrawnGeometryBytes = 600L,
-            terrainGeometryBytes = 700L,
-            environmentGeometryBytes = 800L,
+            environmentGeometryBytes = 2_700L,
             waterPrimGeometryBytes = 900L,
             parcelOverlayGeometryBytes = 1_000L,
             hudGeometryBytes = 1_100L,
-            particleGeometryBytes = 1_200L,
             morphTargetGeometryBytes = 1_300L,
-            shadowAndPassBufferBytes = 50_000L,
+            shadowTargetBytes = 50_000L,
+            postTargetBytes = 0L,
+            waterReflectionTargetBytes = 0L,
         )
 
         assertSame(breakdown, returned)
         assertEquals(24_000L, breakdown.textureBytes)
         assertEquals(9_100L, breakdown.geometryBytes)
-        assertEquals(50_000L, breakdown.shadowAndPassBufferBytes)
+        assertEquals(50_000L, breakdown.passBufferBytes)
         assertEquals(83_100L, breakdown.totalBytes)
 
         // Negative inputs clamp cleanly to zero without drifting.
-        val _ = FilamentGpuMemoryBreakdown.populate(
+        val _ = GpuMemoryBreakdown.populate(
             out = breakdown,
-            textureBytesUsed = -10L,
-            mediaTextureBytesUsed = -20L,
-            splitSpecularBytes = -30L,
-            splitTransmissionThicknessBytes = 512L,
-            terrainTextureBytes = -40L,
-            primCacheGeometryBytes = -1L,
-            foliageCacheGeometryBytes = -2L,
-            meshCacheGeometryBytes = -3L,
-            riggedMeshCacheGeometryBytes = -4L,
-            sculptCacheGeometryBytes = -5L,
+            cachedTextureBytes = -10L,
+            mediaTextureBytes = -20L,
+            splitSpecularTextureBytes = -30L,
+            splitTransmissionThicknessTextureBytes = 512L,
+            environmentTextureBytes = -40L,
+            sharedGeometryCacheBytes = -1L,
             ownedDrawnGeometryBytes = -6L,
-            terrainGeometryBytes = -7L,
             environmentGeometryBytes = -8L,
             waterPrimGeometryBytes = -9L,
             parcelOverlayGeometryBytes = -10L,
             hudGeometryBytes = -11L,
-            particleGeometryBytes = -12L,
             morphTargetGeometryBytes = -13L,
-            shadowAndPassBufferBytes = -100L,
+            shadowTargetBytes = -100L,
+            postTargetBytes = -50L,
+            waterReflectionTargetBytes = -25L,
         )
         assertEquals(512L, breakdown.textureBytes)
         assertEquals(0L, breakdown.geometryBytes)
-        assertEquals(0L, breakdown.shadowAndPassBufferBytes)
+        assertEquals(0L, breakdown.passBufferBytes)
         assertEquals(512L, breakdown.totalBytes)
     }
 

@@ -882,5 +882,8 @@ class WaterPrimRenderer(
             val fogKS = 1f / maxOf(lightDirZ, 0.3f)
             applyPrimWaterFog(colorR, colorG, colorB, modifiedDensity, fogKS, waterLevel)
         }
+
+        /** Position (12 B) + tangents (8 B) + ushort index (2 B) per water prim surface vertex/index. */
+        internal const val SURFACE_BYTES_PER_VERTEX_INDEX: Long = 22L
     }
 }

@@ -199,7 +199,11 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
 
                 selectedPick != null -> selectedPick = null
 
-                activeTool != ActiveWorldTool.NONE -> activeTool = ActiveWorldTool.NONE
+                activeTool != ActiveWorldTool.NONE -> {
+                    if (canDismissActiveDockedTool()) {
+                        activeTool = ActiveWorldTool.NONE
+                    }
+                }
 
                 cameraPassthroughState.active -> exitCameraPassthrough()
 

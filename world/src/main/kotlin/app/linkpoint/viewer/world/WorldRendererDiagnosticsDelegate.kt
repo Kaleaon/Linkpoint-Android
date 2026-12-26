@@ -26,7 +26,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 return app.linkpoint.viewer.RendererMemoryResidency(0L, 0L, false, 0)
             }
             val gpuMem = computeGpuMemoryBreakdown(
-                out = FilamentGpuMemoryBreakdown(),
+                out = app.linkpoint.viewer.world.shared.GpuMemoryBreakdown(),
                 includeShadowAndPassBuffers = false,
             )
             return app.linkpoint.viewer.RendererMemoryResidency(
@@ -233,13 +233,13 @@ internal class WorldRendererDiagnosticsDelegate(
         }
     }
 
-    private fun refreshGpuMemoryStatsAfterTrim() {
+    internal fun refreshGpuMemoryStatsAfterTrim() {
         with(host) {
             val gpuMem = computeGpuMemoryBreakdown()
             frameTelemetry.recordGpuMemory(
                 textureBytes = gpuMem.textureBytes,
                 geometryBytes = gpuMem.geometryBytes,
-                shadowBufferBytes = gpuMem.shadowAndPassBufferBytes,
+                shadowBufferBytes = gpuMem.passBufferBytes,
             )
             val snap = frameTelemetry.snapshot(System.nanoTime())
             stats = stats.copy(
