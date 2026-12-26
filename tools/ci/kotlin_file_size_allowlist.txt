@@ -72,7 +72,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt 5711
 core/src/main/kotlin/app/linkpoint/core/ViewerSession.kt 6550
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionAutopilotMovementHandler.kt 2443
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionBuildStudioHandler.kt 2525
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionGroupNotecardHandler.kt 2885
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionGroupNotecardHandler.kt 2882
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryFetchHandler.kt 2495
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryMutationHandler.kt 4394
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionInventoryRlvaHandler.kt 3222
@@ -82,7 +82,7 @@ core/src/main/kotlin/app/linkpoint/core/ViewerSessionMessageSyncHandler.kt 4518
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionNotificationMuteHandler.kt 2427
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionOutfitAppearanceHandler.kt 4917
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionProfileLandMapHandler.kt 2804
-core/src/main/kotlin/app/linkpoint/core/ViewerSessionShapeAppearanceHandler.kt 4886
+core/src/main/kotlin/app/linkpoint/core/ViewerSessionShapeAppearanceHandler.kt 4869
 core/src/main/kotlin/app/linkpoint/core/ViewerSessionTeleportHandler.kt 3284
 core/src/main/kotlin/app/linkpoint/core/cache/DiskByteCache.kt 2496
 core/src/main/kotlin/app/linkpoint/core/diagnostics/SceneDiagnostics.kt 2473
