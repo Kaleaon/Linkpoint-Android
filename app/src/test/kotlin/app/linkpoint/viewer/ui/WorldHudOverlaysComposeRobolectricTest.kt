@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -215,7 +215,7 @@ class WorldHudOverlaysComposeRobolectricTest {
 
     @Test
     fun minimapOverlaySkipsTerrainSubscriptionWhenCollapsedToPillOrBackedByHttpMapServer() {
-        val terrainFlow = MutableStateFlow<ImageBitmap?>(null)
+        val terrainFlow = MutableStateFlow<Bitmap?>(null)
         val regionHandle = ((1000L * 256L) shl 32) or (1000L * 256L)
         val region = RegionInfo(name = "Sandbox", access = 13, handle = regionHandle, waterHeight = 20f)
         var collapsed by mutableStateOf(true)
