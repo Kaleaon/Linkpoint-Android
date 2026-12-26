@@ -1636,9 +1636,16 @@ fun buildLinkpointExtraColors(
     dynamicScheme: ColorScheme,
     isLight: Boolean,
     layout: LayoutPack = LayoutPacks.DEFAULT,
-    scheme: ColorScheme = buildLinkpointColorScheme(dynamicScheme, isLight, layout),
+    scheme: ColorScheme? = null,
+    highContrast: Boolean = false,
 ): LinkpointColors {
-    val surfaces = resolveDynamicThemeSurfaces(dynamicScheme, isLight, layout)
+    val resolvedScheme = scheme ?: buildLinkpointColorScheme(
+        dynamicScheme = dynamicScheme,
+        isLight = isLight,
+        layout = layout,
+        highContrast = highContrast,
+    )
+    val surfaces = resolveDynamicThemeSurfaces(dynamicScheme, isLight, layout, highContrast)
     val forceVoid = surfaces.forceVoid
     val effectiveLight = surfaces.effectiveLight
     val baseline = Palettes.dynamicFallbackFor(darkTheme = !effectiveLight)
@@ -1660,7 +1667,7 @@ fun buildLinkpointExtraColors(
     )
     val ok = ColorContrast.ensureStatusDistinctFromAnchor(
         status = clampedOk,
-        anchor = scheme.error,
+        anchor = resolvedScheme.error,
         backgrounds = textSurfaces,
         minHueDeg = ColorContrast.STATUS_OK_ERR_MIN_HUE_DEG,
         minRatio = ColorContrast.WCAG_AA_TEXT,
@@ -1679,7 +1686,7 @@ fun buildLinkpointExtraColors(
     )
     val warn = ColorContrast.ensureStatusDistinctFromAnchor(
         status = warnAfterOk,
-        anchor = scheme.error,
+        anchor = resolvedScheme.error,
         backgrounds = textSurfaces,
         minHueDeg = ColorContrast.STATUS_WARN_PAIR_MIN_HUE_DEG,
         minRatio = ColorContrast.WCAG_AA_TEXT,
@@ -1760,10 +1767,10 @@ fun buildLinkpointExtraColors(
         minRatio = ColorContrast.WCAG_AA_TEXT,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->
-        val tint = scheme.subtleContainerTint(tone)
+        val tint = resolvedScheme.subtleContainerTint(tone)
         listOf(
-            ColorContrast.compositeOver(tint, scheme.surface),
-            ColorContrast.compositeOver(tint, scheme.surfaceContainerHigh),
+            ColorContrast.compositeOver(tint, resolvedScheme.surface),
+            ColorContrast.compositeOver(tint, resolvedScheme.surfaceContainerHigh),
         )
     }
     val mutedOnSurface = ColorContrast.ensureMinContrastAgainstAll(
@@ -2052,6 +2059,7 @@ fun LinkpointTheme(
         customTheme,
         layout.key,
         scheme,
+        effectiveHighContrast,
     ) {
         if (rawDynamicScheme != null) {
             buildLinkpointExtraColors(
@@ -2059,6 +2067,7 @@ fun LinkpointTheme(
                 isLight = !systemDarkTheme,
                 layout = layout,
                 scheme = scheme,
+                highContrast = effectiveHighContrast,
             )
         } else {
             buildLinkpointExtraColors(effectivePalette, layout, scheme)
