@@ -4107,10 +4107,10 @@ class ViewerSession(
     val hasPendingHoverHeightOverride: Boolean
         get() = synchronized(hoverOverrideLock) { localHoverHeightOverride != null }
 
+    internal val hoverHeightSync = ViewerSessionHoverHeightSync(this)
+    val hoverSyncRegionGeneration: StateFlow<Long> get() = hoverHeightSync.regionGeneration
     internal fun clearLocalHoverHeightOverride() = shapeAppearanceHandler.clearLocalHoverHeightOverride()
-    internal fun activeAvatarHoverZ(
-        appearance: app.linkpoint.core.scene.AvatarAppearanceState? = scene.avatarAppearance(selfId),
-    ): Float = shapeAppearanceHandler.activeAvatarHoverZ(appearance)
+    internal fun activeAvatarHoverZ(appearance: app.linkpoint.core.scene.AvatarAppearanceState? = scene.avatarAppearance(selfId)): Float = shapeAppearanceHandler.activeAvatarHoverZ(appearance)
     internal val udpAssetUploader = UdpAssetUploader(
         scope = scope,
         sendPacket = { packet -> circuit?.send(packet) },

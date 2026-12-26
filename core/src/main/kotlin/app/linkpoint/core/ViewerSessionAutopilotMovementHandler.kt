@@ -706,15 +706,12 @@ internal class ViewerSessionAutopilotMovementHandler(
                 webProfileCookie = null
                 _hasProfileFeedSupport.value = false
                 resetSharedSessionState(uploadCancelReason = null)
-                hoverPreferencesJob?.cancel()
-                hoverPreferencesJob = null
+                hoverHeightSync.onDisconnected()
                 synchronized(agentLanguageLock) {
                     agentLanguagePending = null
                     agentLanguageJob?.cancel()
                     agentLanguageJob = null
                 }
-                clearLocalHoverHeightOverride()
-                _authoritativeSelfHoverHeight.value = null
                 _isSeated.value = false
                 _isGroundSitting.value = false
                 _isFlying.value = false

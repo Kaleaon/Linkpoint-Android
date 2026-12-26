@@ -5782,7 +5782,7 @@ class ViewerHost(
 
     /** Live avatar quick hover-height offset in meters (`-2.00..+2.00`). */
     val localHoverHeight = MutableStateFlow(0f)
-    private var hoverSyncJob: kotlinx.coroutines.Job? = null
+    private val hoverSyncDebouncer = HoverSyncDebouncer.forSession(scope, session)
 
     /** Aurora dynamic weather settings (persisted preset + live intensity/wind/lightning). */
     val weatherSettings = MutableStateFlow(WeatherPreset.fromKey(prefs.weatherPresetKey).toSettings())
@@ -6624,6 +6624,7 @@ class ViewerHost(
                 )
             }
         }
+        hoverSyncDebouncer.observeSession(session)
         scope.launch {
             var lastRegionHandle: Long? = null
             session.region.collect { region ->
@@ -7052,7 +7053,7 @@ class ViewerHost(
                         // later reload to restore it. If the reconnect fails, the next
                         // DISCONNECTED emission runs this cleanup then.
                         if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
-                            hoverSyncJob?.cancel()
+                            hoverSyncDebouncer.cancel()
                             localHoverHeight.value = 0f
                             appearanceDraft.reset(selfId = null, appearance = null)
                             appearanceBomPreview.clearAll()
@@ -15811,13 +15812,7 @@ class ViewerHost(
         localHoverHeight.value = clamped
         session.selfId?.let { prefs.setAvatarHoverHeight(it, clamped) }
         session.setLocalHoverHeight(clamped, syncToGrid = syncImmediately)
-        hoverSyncJob?.cancel()
-        if (!syncImmediately) {
-            hoverSyncJob = scope.launch {
-                kotlinx.coroutines.delay(220L)
-                session.setLocalHoverHeight(clamped, syncToGrid = true)
-            }
-        }
+        hoverSyncDebouncer.schedule(clamped, syncImmediately)
     }
 
     /**
