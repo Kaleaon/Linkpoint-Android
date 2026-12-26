@@ -1239,8 +1239,8 @@
     <string name="world_action_unblock_particle_owner">إلغاء حظر مالك الجسيمات</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
     <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
-    <string name="world_always_run_off_cd">دائماً أركضوا مُعاقين</string>
-    <string name="world_always_run_on_cd">اركضوا مُمكناً دائماً</string>
+    <string name="world_always_run_off_cd">الركض الدائم معطّل. انقر للركض</string>
+    <string name="world_always_run_on_cd">الركض الدائم مفعّل. انقر للمشي</string>
     <string name="world_always_run_state_locked">مقفل بواسطة RLVa</string>
     <string name="world_always_run_state_off">قبالة</string>
     <string name="world_always_run_state_on">على</string>
@@ -3609,7 +3609,7 @@
     <string name="world_inventory_rez_in_world">إظهار في العالم</string>
     <string name="world_inventory_rez_in_world_desc">مكان الجسم أمام خفرتك</string>
     <string name="world_joystick_mode_strafe">حركة جانبية</string>
-    <string name="world_joystick_mode_strafe_cd">طريقة (جوستيك) الأفقية: (سترايف)</string>
+    <string name="world_joystick_mode_strafe_cd">الوضع الأفقي لعصا التحكم: حركة جانبية. انقر للتبديل إلى الدوران</string>
     <string name="world_joystick_mode_turn">استدر</string>
     <string name="world_joystick_mode_turn_cd">\"الطريقة الأفقية لـ \"جوستيك استدر، قفز إلى \"ستراف</string>
     <string name="world_lag_meter_age_days">منذ %1$d ي</string>

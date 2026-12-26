@@ -1124,7 +1124,7 @@
     <string name="world_action_unblock_particle_owner">取消屏蔽粒子所有者</string>
     <string name="world_action_unpack_chip">解包</string>
     <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
-    <string name="world_always_run_off_cd">总是禁用运行 。</string>
+    <string name="world_always_run_off_cd">始终奔跑已禁用。点击以奔跑</string>
     <string name="world_always_run_on_cd">总是启用运行。 磁带可走</string>
     <string name="world_always_run_state_locked">已被 RLVa 锁定</string>
     <string name="world_always_run_state_off">关闭</string>

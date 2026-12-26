@@ -331,6 +331,102 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_rejects_dropped_sentence_in_multi_sentence_warning(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, _ = _write_minimal_valid_repo(root)
+            base_xml = res_dir / "values/strings.xml"
+            base_xml.write_text(
+                base_xml.read_text(encoding="utf-8").replace(
+                    "</resources>",
+                    '    <string name="rotate_token_warning">Immediately invalidates the current Bearer token. '
+                    "Connected MCP clients will need the new token to reconnect.</string>\n</resources>",
+                ),
+                encoding="utf-8",
+            )
+            valid_by_locale = {
+                "values-es": "Invalida inmediatamente el token Bearer actual. Los clientes conectados necesitarán el nuevo token.",
+                "values-pt-rBR": "Os clientes conectados do MCP precisarão do novo token para se reconectar.",
+                "values-fr": "Invalide immédiatement le jeton Bearer actuel. Les clients connectés auront besoin du nouveau jeton.",
+                "values-de": "Macht das aktuelle Bearer-Token sofort ungültig. Verbundene Clients benötigen das neue Token.",
+                "values-it": "Invalida immediatamente il token Bearer attuale. I client connessi avranno bisogno del nuovo token.",
+                "values-ru": "Немедленно аннулирует текущий Bearer-токен. Подключённым клиентам потребуется новый токен.",
+                "values-ja": "現在のBearerトークンを即座に無効化します。接続されたクライアントは新しいトークンが必要です。",
+                "values-ko": "현재 Bearer 토큰을 즉시 무효화합니다. 연결된 클라이언트는 새 토큰이 필요합니다.",
+                "values-zh-rCN": "立即使当前 Bearer 令牌失效。已连接的客户端需要新令牌才能重新连接。",
+                "values-ar": "يُبطل رمز Bearer الحالي فورًا. سيحتاج العملاء المتصلون إلى الرمز الجديد لإعادة الاتصال.",
+            }
+            for loc, val in valid_by_locale.items():
+                loc_xml = res_dir / loc / "strings.xml"
+                loc_xml.write_text(
+                    loc_xml.read_text(encoding="utf-8").replace(
+                        "</resources>",
+                        f'    <string name="rotate_token_warning">{val}</string>\n</resources>',
+                    ),
+                    encoding="utf-8",
+                )
+
+            result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("[truncated_translation]", result.stderr)
+            self.assertIn("values-pt-rBR/strings.xml:string:rotate_token_warning", result.stderr)
+
+    def test_rejects_short_long_prose_and_allows_concise_cjk_translations(self) -> None:
+        base_long = (
+            "Active during spatial voice when Push-to-Talk is enabled. "
+            "Headset Button works in the background; Volume Down and Volume Up work in the foreground only, "
+            "and the other volume button keeps normal system volume."
+        )
+        # Concise Japanese and Simplified Chinese full translations pass script-family ratio thresholds.
+        self.assertIsNone(
+            guard.find_truncation_reason(
+                "values-ja",
+                "social_voice_hardware_ptt_hint",
+                base_long,
+                "プッシュツートーク有効時の空間音声で使用されます。ヘッドセットボタンはバックグラウンドでも動作します。音量下と音量上はフォアグラウンドでのみ動作し、もう一方の音量ボタンは通常のシステム音量を維持します。",
+            )
+        )
+        self.assertIsNone(
+            guard.find_truncation_reason(
+                "values-zh-rCN",
+                "social_voice_hardware_ptt_hint",
+                base_long,
+                "启用按键通话时在空间语音中生效。耳机按键在后台也可用；音量减和音量加仅在前台生效，另一个音量键保持正常的系统音量控制。",
+            )
+        )
+        # Stale shorter translations fail in both Latin and CJK locales.
+        self.assertIsNotNone(
+            guard.find_truncation_reason(
+                "values-fr",
+                "social_voice_hardware_ptt_hint",
+                base_long,
+                "Actif pendant la voix spatiale lorsque Pousser pour parler est activé. "
+                "L\\'autre bouton de volume conserve le volume normal du système.",
+            )
+        )
+        self.assertIsNotNone(
+            guard.find_truncation_reason(
+                "values-zh-rCN",
+                "social_voice_hardware_ptt_hint",
+                base_long,
+                "启用按键通话时在空间语音中生效。另一个音量键保持正常的系统音量控制。",
+            )
+        )
+
+    def test_sentence_counter_ignores_urls_decimals_ellipses_and_placeholders(self) -> None:
+        self.assertEqual(
+            guard.count_sentences("Connect to https://grid.example.com:8002/login via 127.0.0.1 for %1$s..."),
+            1,
+        )
+        self.assertEqual(
+            guard.count_sentences("Requires OpenGL ES 3.0+ (est. ~1.5 ms). Tap Retry to continue."),
+            2,
+        )
+        self.assertEqual(
+            guard.count_sentences("1. Uses scoped TLS only for *.lovense.club endpoints."),
+            1,
+        )
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1")
         self.assertEqual(result.returncode, 0, msg=result.stderr)

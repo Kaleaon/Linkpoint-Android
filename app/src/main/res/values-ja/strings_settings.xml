@@ -1759,7 +1759,7 @@
     <string name="settings_maturity_error_update_failed_detail">アカウントのレーティング更新に失敗しました: %1$s</string>
     <string name="settings_maturity_ineligible">このアカウントでは利用できません（上限: %1$s）。</string>
     <string name="settings_maturity_notice_disconnected">サーバー同期されたアカウントのレーティングを表示・変更するにはグリッドに接続してください。</string>
-    <string name="settings_maturity_notice_unsupported">このグリッドはレーティング設定の変更に対応していません。</string>
+    <string name="settings_maturity_notice_unsupported">このグリッドはレーティング設定コントロールを提供していません。ここではレーティングを変更できません。</string>
     <string name="settings_maturity_option_adult">アダルト (A)</string>
     <string name="settings_maturity_option_general">一般 (G)</string>
     <string name="settings_maturity_option_moderate">モデレート (M)</string>

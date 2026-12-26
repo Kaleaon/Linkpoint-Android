@@ -662,7 +662,7 @@
     <string name="settings_background_battery_opt_restricted">مقيّد — يمنع نظام أندرويد جلسات الخلفية وإعادة تشغيل الخدمة. انقر لفتح إعدادات البطارية واختر محسّن أو غير مقيدة.</string>
     <string name="settings_background_battery_opt_title">كتيبة أندرويد</string>
     <string name="settings_background_battery_opt_unavailable">تعذر فتح إعدادات بطارية النظام تلقائيًا. افتح إعدادات أندرويد ثم التطبيقات ثم اختر Linkpoint ثم البطارية.</string>
-    <string name="settings_background_battery_opt_unrestricted">غير مقيدة - لن يوقف (أندرويد) (لينك بوينت) في الخلفية -</string>
+    <string name="settings_background_battery_opt_unrestricted">غير مقيد — لن يُوقف Android تطبيق Linkpoint في الخلفية. انقر لمراجعة إعدادات النظام.</string>
     <string name="settings_background_exact_alarm_allowed">مسموح — يمكن لـ Linkpoint جدولة تنبيهات إبقاء الاتصال الدقيقة في الخلفية كل 25 ثانية أثناء وضع السكون. انقر لمراجعة إعدادات النظام.</string>
     <string name="settings_background_exact_alarm_badge_allowed">مسموح</string>
     <string name="settings_background_exact_alarm_badge_restricted">مقيّد</string>
@@ -736,7 +736,7 @@
     <string name="settings_cache_cached_grids_title">الشبكات المخزنة مؤقتًا</string>
     <string name="settings_cache_chart_active_grid_external_label">بيانات الشبكة النشطة</string>
     <string name="settings_cache_chart_inactive_grids_label">شبكات أخرى</string>
-    <string name="settings_cache_confirm_clear_bucket_message">تحذف جميع الملفات المخبأة في %1$s.</string>
+    <string name="settings_cache_confirm_clear_bucket_message">يحذف جميع الملفات المخزنة مؤقتًا في %1$s. ستُعاد تنزيل الأصول عند الحاجة.</string>
     <string name="settings_cache_confirm_clear_bucket_title">مسح ذاكرة التخزين المؤقت لـ %1$s؟</string>
     <string name="settings_cache_confirm_switch_root_action">تبديل ومسح</string>
     <string name="settings_cache_confirm_switch_root_message">يؤدي نقل ذاكرة التخزين المؤقت إلى %1$s إلى مسح مخازن البث النشطة وحذف مجلد الجذر السابق.</string>
@@ -1868,7 +1868,7 @@
     <string name="settings_lovense_revoke">إلغاء الإذن</string>
     <string name="settings_lovense_save_endpoint">إنقاذ نقطة النهاية</string>
     <string name="settings_lovense_sending_pulse">جارٍ إرسال نبضة اختبار…</string>
-    <string name="settings_lovense_sheet_disabled_body">دمج \"اللوفينز\" الموحد معوق بالفشل، وتمكن من إرسال الأوامر المكتوبة إلى \"لوفينس ريموت\" أو \"لوفنسي\"</string>
+    <string name="settings_lovense_sheet_disabled_body">تكامل Lovense Standard API معطّل افتراضيًا. فعّله في الإعدادات ← لمسيات Lovense لتمرير الأوامر البرمجية إلى Lovense Remote أو Lovense Connect.</string>
     <plurals name="settings_lovense_sheet_subtitle_active">
         <item quantity="zero">لا توجد جلسات نشطة (%1$d) · الحد الأقصى %2$d/20</item>
         <item quantity="one">جلسة نشطة واحدة (%1$d) · الحد الأقصى %2$d/20</item>
@@ -2205,7 +2205,7 @@
     <string name="settings_outfits_appearance_live_shape_morphs">تعديلات الشكل المباشرة</string>
     <string name="settings_outfits_appearance_live_shape_subtitle">يحدّث أحجام التصادم للشبكة المتلائمة محلياً ويزامن VisualParams مع الشبكة</string>
     <string name="settings_outfits_appearance_loading_wearable">التحمل قابل للارتداء</string>
-    <string name="settings_outfits_appearance_no_inventory_textures">لا يوجد نسيج محملة في المخزون بعد افتح ملفك أو المعجنات</string>
+    <string name="settings_outfits_appearance_no_inventory_textures">لا توجد خامات محمّلة في المخزون بعد. افتح مجلد الخامات أو الصق معرّف UUID للخامة أدناه.</string>
     <string name="settings_outfits_appearance_no_modify_hint">بند عدم تعديل - استخدام نظام \" انقذوا \" كنسخة</string>
     <string name="settings_outfits_appearance_outfits">الأزياء</string>
     <string name="settings_outfits_appearance_physics_cat_belly_bounce">ارتداد البطن</string>
@@ -2458,9 +2458,9 @@
     <string name="settings_parcel_admin_brush_radius">نصف قطر الفرشاة</string>
     <string name="settings_parcel_admin_brush_size">حجم الفرشاة: %1$s</string>
     <string name="settings_parcel_admin_brush_small">صغير</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">يعيدون كل الأشياء التي تملكها المجموعة أو المجموعة على هذا الطرد إلى قوائم مالكيهم لا يمكن أن يكون هذا غير مقصود</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">يُعيد جميع الكائنات المملوكة للمجموعة أو المضبوطة لها على هذه القطعة إلى مخازن مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">مجموعة العودة؟</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">يعيدون كل الأشياء التي يملكها سكان آخرون إلى سجلات مالكيهم، لا يمكن أن يكون هذا غير صحيح.</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">يُعيد جميع الكائنات على هذه القطعة المملوكة لمقيمين آخرين إلى مخازن مالكيها. لا يمكن التراجع عن هذا الإجراء.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">إعادة الأجسام غير المتفجرة؟</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">إرجاع المحدد</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">يُعيد جميع الكائنات على هذه القطعة المملوكة للمقيمين أو المجموعات المحددة (المحدد: %1$d) إلى مخازنهم. لا يمكن التراجع عن هذا الإجراء.</string>

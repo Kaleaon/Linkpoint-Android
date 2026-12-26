@@ -14,6 +14,8 @@ Enforces four regression classes across app/src/main/res/values*/strings*.xml:
      (no unallowlisted English passthroughs and no unknown allowlist sections).
   4. Target-script presence in non-Latin Tier-1 locales (values-ar, values-ja,
      values-ko, values-ru, values-zh-rCN), respecting allowlist and 12h->24h time exemptions.
+  5. Multi-sentence truncation detection (sentence-count parity and script-aware
+     length-ratio thresholds) so dropped warning or recovery clauses fail CI.
 """
 
 from __future__ import annotations
@@ -55,6 +57,27 @@ TARGET_SCRIPT_REGEX_BY_LOCALE: dict[str, re.Pattern[str]] = {
     "values-zh-rCN": re.compile(r"[\u4E00-\u9FFF]"),
 }
 
+# Script-family minimum clean character length ratio for long multi-sentence strings (>= 120 chars).
+LONG_PROSE_MIN_RATIO_BY_LOCALE: dict[str, float] = {
+    "values-es": 0.70,
+    "values-pt-rBR": 0.70,
+    "values-fr": 0.70,
+    "values-de": 0.70,
+    "values-it": 0.70,
+    "values-ru": 0.70,
+    "values-ar": 0.55,
+    "values-ja": 0.30,
+    "values-ko": 0.30,
+    "values-zh-rCN": 0.20,
+}
+
+# Genuine single-sentence idioms where a two-sentence English string is idiomatically
+# rendered as a single complete sentence in a specific locale without dropping meaning.
+SINGLE_SENTENCE_IDIOM_ALLOWLIST: dict[str, frozenset[str]] = {
+    "values-es": frozenset({"error_recovery_reconnecting"}),
+    "values-pt-rBR": frozenset({"error_recovery_reconnecting"}),
+}
+
 # Regexes intentionally kept 1:1 with UiLocalizationCoverageTest.kt.
 UNNUMBERED_FORMAT_RE = re.compile(r"(?<!%)%(?!%|\d+\$)[sdfoxegacSDX]")
 POSITIONAL_FORMAT_RE = re.compile(
@@ -68,6 +91,27 @@ PLURAL_SUFFIX_RE = re.compile(r"\b[A-Za-z]+\(s\)")
 PASSTHROUGH_WHITESPACE_RE = re.compile(r"[\s\u00A0]+")
 TIME_12_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b", re.IGNORECASE)
 TIME_24_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\b")
+SENTENCE_NUM_PREFIX_RE = re.compile(r"^\s*\d+\.\s+")
+SENTENCE_URL_RE = re.compile(
+    r"\b(?:https?|wss?|sl|secondlife)://[^\s]*?(?=[.!?。！？؟)]*(?:\s|$))",
+    re.IGNORECASE,
+)
+SENTENCE_DOMAIN_RE = re.compile(
+    r"(?:\*?\.|\b)(?:[a-z0-9-]+\.)+(?:com|org|net|io|dev|app|club|edu|gov|gg|me|info)\b",
+    re.IGNORECASE,
+)
+SENTENCE_FILE_EXT_RE = re.compile(r"(?<!\w)\.[a-z0-9]{1,8}\b", re.IGNORECASE)
+SENTENCE_IPV4_OR_DECIMAL_RE = re.compile(r"\b\d+(?:\.\d+)+\b")
+SENTENCE_ELLIPSIS_RE = re.compile(r"\.\.\.|…")
+SENTENCE_ABBREV_RE = re.compile(
+    r"\b(?:e\.g|i\.e|vs|etc|approx|est|min|max|sec|hr|hrs|no|L|R|Mr|Mrs|Ms|Dr|St)\.",
+    re.IGNORECASE,
+)
+SENTENCE_QUOTED_SPAN_RE = re.compile(
+    r"""(?:^|\s)(?:\\'|'|\\"|“|«)[^'"”»\n]{2,80}(?:\\'|'|\\"|”|»)(?=\s|$|[.,;:!?)])"""
+)
+SENTENCE_TERMINATOR_RE = re.compile(r"[.!?。！？؟]+")
+SENTENCE_WORD_CHAR_RE = re.compile(r"[\w\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF\uAC00-\uD7AF]")
 _KOTLIN_TOKEN_RE = re.compile(
     r'"""[\s\S]*?"""'
     r'|"(?:\\.|[^"\\])*"'
@@ -130,6 +174,86 @@ def normalize_for_passthrough_comparison(text: str) -> str:
 
 def is_valid_time_12_to_24_conversion(base_text: str, localized_text: str) -> bool:
     return bool(TIME_12_HOUR_RE.search(base_text) and TIME_24_HOUR_RE.search(localized_text))
+
+
+def count_sentences(text: str) -> int:
+    """Count prose sentences while ignoring URLs, domains, decimals, ellipses, abbreviations, and placeholders."""
+    cleaned = text.strip()
+    if not cleaned:
+        return 0
+    cleaned = SENTENCE_NUM_PREFIX_RE.sub("", cleaned)
+    cleaned = SENTENCE_URL_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_DOMAIN_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_FILE_EXT_RE.sub(" ", cleaned)
+    cleaned = FORMAT_PLACEHOLDER_STRIP_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_IPV4_OR_DECIMAL_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_ELLIPSIS_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_ABBREV_RE.sub(" ", cleaned)
+    cleaned = SENTENCE_QUOTED_SPAN_RE.sub(" quoted ", cleaned)
+    parts = [
+        part.strip()
+        for part in SENTENCE_TERMINATOR_RE.split(cleaned)
+        if SENTENCE_WORD_CHAR_RE.search(part)
+    ]
+    return len(parts)
+
+
+def clean_prose_length(text: str) -> int:
+    """Return placeholder-stripped, whitespace-collapsed character length."""
+    without_placeholders = FORMAT_PLACEHOLDER_STRIP_RE.sub("", text)
+    return len(PASSTHROUGH_WHITESPACE_RE.sub(" ", without_placeholders).strip())
+
+
+def find_truncation_reason(
+    locale_dir_name: str,
+    string_name: str,
+    base_text: str,
+    localized_text: str,
+) -> str | None:
+    """Return a human-readable reason if a multi-sentence translation appears truncated, else None."""
+    base_sentences = count_sentences(base_text)
+    if base_sentences < 2:
+        return None
+    base_len = clean_prose_length(base_text)
+    if base_len < 30:
+        return None
+    loc_sentences = count_sentences(localized_text)
+    loc_len = clean_prose_length(localized_text)
+    ratio = loc_len / base_len if base_len > 0 else 1.0
+
+    # 1. Dropped sentence check for multi-sentence base prose.
+    if loc_sentences < base_sentences and string_name not in SINGLE_SENTENCE_IDIOM_ALLOWLIST.get(
+        locale_dir_name, frozenset()
+    ):
+        if locale_dir_name == "values-zh-rCN":
+            # Chinese idiomatically joins short two-sentence strings with a fullwidth comma.
+            if ("，" not in localized_text and "," not in localized_text) or ratio < 0.22:
+                return (
+                    f"dropped sentence(s): expected>={base_sentences} actual={loc_sentences} "
+                    f'ratio={ratio:.2f} text="{localized_text}"'
+                )
+        elif locale_dir_name == "values-ar":
+            # Arabic frequently links adjacent clauses with ، or و; flag when noticeably shortened.
+            if ratio < 0.72:
+                return (
+                    f"dropped sentence(s): expected>={base_sentences} actual={loc_sentences} "
+                    f'ratio={ratio:.2f} text="{localized_text}"'
+                )
+        else:
+            return (
+                f"dropped sentence(s): expected>={base_sentences} actual={loc_sentences} "
+                f'ratio={ratio:.2f} text="{localized_text}"'
+            )
+
+    # 2. Script-aware length-ratio check for long multi-sentence prose (catches stale/abridged clauses).
+    min_long_ratio = LONG_PROSE_MIN_RATIO_BY_LOCALE.get(locale_dir_name)
+    if min_long_ratio is not None and base_len >= 120 and ratio < min_long_ratio:
+        return (
+            f"short multi-sentence translation: ratio={ratio:.2f} < {min_long_ratio:.2f} "
+            f'(base_len={base_len}, loc_len={loc_len}) text="{localized_text}"'
+        )
+
+    return None
 
 
 def parse_english_passthrough_allowlist(allowlist_path: Path) -> dict[str, set[str]]:
@@ -439,6 +563,21 @@ def check_xml_localization(
                                     category="missing_target_script",
                                     location=f"{locale_dir_name}/{file_name}:string:{name}",
                                     detail=f'missing target script for {locale_dir_name} ("{text}")',
+                                )
+                            )
+
+                        truncation_reason = find_truncation_reason(
+                            locale_dir_name=locale_dir_name,
+                            string_name=name,
+                            base_text=base_entry.text,
+                            localized_text=text,
+                        )
+                        if truncation_reason is not None:
+                            violations.append(
+                                LocalizationViolation(
+                                    category="truncated_translation",
+                                    location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                    detail=truncation_reason,
                                 )
                             )
 

@@ -622,7 +622,7 @@
     <string name="settings_background_battery_opt_restricted">Eingeschränkt — Android blockiert Hintergrundsitzungen und Dienstneustarts. Tippen Sie, um die Batterieeinstellungen zu öffnen und Optimiert oder Unbeschränkt zu wählen.</string>
     <string name="settings_background_battery_opt_title">Android Batterie Optimierung</string>
     <string name="settings_background_battery_opt_unavailable">Die Batterieeinstellungen des Systems konnten nicht automatisch geöffnet werden. Öffnen Sie die Android-Einstellungen, gehen Sie zu Apps, wählen Sie Linkpoint und tippen Sie auf Akku.</string>
-    <string name="settings_background_battery_opt_unrestricted">Uneingeschränkt — Android pausiert Linkpoint nicht im Hintergrund.</string>
+    <string name="settings_background_battery_opt_unrestricted">Uneingeschränkt — Android pausiert Linkpoint nicht im Hintergrund. Tippen, um die Systemeinstellungen zu prüfen.</string>
     <string name="settings_background_exact_alarm_allowed">Erlaubt — Linkpoint kann im Doze-Modus genaue 25-Sekunden-Keepalive-Alarme im Hintergrund planen. Zum Überprüfen der Systemeinstellungen tippen.</string>
     <string name="settings_background_exact_alarm_badge_allowed">Erlaubt</string>
     <string name="settings_background_exact_alarm_badge_restricted">Eingeschränkt</string>
@@ -1045,7 +1045,7 @@
     <string name="settings_controls_settings_hardware_keyboard_sl_standard">Hardware-Tastatur (SL-Standard)</string>
     <string name="settings_controls_settings_invert_look_x_yaw">X-Blick invertieren (Drehung)</string>
     <string name="settings_controls_settings_invert_look_y_pitch">Y-Blick invertieren (Neigung)</string>
-    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s ist bereits \"%2$s\" zugewiesen.</string>
+    <string name="settings_controls_settings_is_already_assigned_to_reassign">%1$s ist bereits “%2$s” zugewiesen. Neu zuweisen?</string>
     <string name="settings_controls_settings_keyboard_stick_turn_speed">Tastatur-/Stick-Drehgeschwindigkeit: %1$s</string>
     <string name="settings_controls_settings_left_stick_moves_right_stick">Links-Stick bewegt sich, Rechts-Stick dreht Kamera, A Jump, B Crouch, Y fly, LT/RT Zoom</string>
     <string name="settings_controls_settings_listening_for_hardware_input">Hören Sie auf Hardware-Eingaben…</string>
@@ -1838,7 +1838,7 @@
         <item quantity="other">Entfernt dauerhaft alle %1$d aufgezeichneten MCP Tool-Call-Audit-Einträge.</item>
     </plurals>
     <string name="settings_mcp_confirm_clear_audit_title">MCP Audit Log?</string>
-    <string name="settings_mcp_confirm_rotate_token_message">Verbindete MCP-Clients benötigen das neue Token, um sich wieder zu verbinden.</string>
+    <string name="settings_mcp_confirm_rotate_token_message">Macht das aktuelle Bearer-Token sofort ungültig. Verbundene MCP-Clients benötigen das neue Token, um sich erneut zu verbinden.</string>
     <string name="settings_mcp_confirm_rotate_token_title">MCP Bearer Token drehen?</string>
     <string name="settings_mcp_control_center_applied_preset">Voreinstellung angewendet: %1$s</string>
     <string name="settings_mcp_control_center_apply_public_url">Öffentliche URL anwenden</string>
@@ -1865,7 +1865,7 @@
     <string name="settings_mcp_control_center_local_loopback">Lokales Loopback: %1$s</string>
     <string name="settings_mcp_control_center_mcp_server_internet_bridge">MCP Server und Internet Bridge</string>
     <string name="settings_mcp_control_center_network_access_scope">Netzzugangsbereich</string>
-    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">Sobald ein externer MCP-Client lokal oder über das Internet eine Verbindung herstellt, erscheint hier jeder Lese-, Eingabeaufforderungs- und Toolaufruf.</string>
+    <string name="settings_mcp_control_center_no_agent_tool_calls_recorded">Noch keine Agent-Tool-Aufrufe aufgezeichnet. Sobald ein externer MCP-Client lokal oder über das Internet eine Verbindung herstellt, erscheint hier jeder Lese-, Prompt- und Tool-Aufruf.</string>
     <string name="settings_mcp_control_center_public_https_endpoint_updated_notice">Öffentlicher HTTPS-Endpunkt aktualisiert</string>
     <string name="settings_mcp_control_center_public_https_url_tunnel_reverse">Öffentliche HTTPS URL (Tunnel / Reverse Proxy)</string>
     <string name="settings_mcp_control_center_quick_permission_profiles">Quick Permission Profile</string>
@@ -2230,9 +2230,9 @@
     <string name="settings_parcel_admin_brush_radius">Pinselradius</string>
     <string name="settings_parcel_admin_brush_size">Pinselgröße: %1$s</string>
     <string name="settings_parcel_admin_brush_small">Klein</string>
-    <string name="settings_parcel_admin_confirm_return_group_message">Gibt alle gruppeneigenen oder gruppeneigenen Objekte auf diesem Paket zurück in die Inventare ihrer Besitzer.</string>
+    <string name="settings_parcel_admin_confirm_return_group_message">Gibt alle gruppen-eigenen oder der Gruppe zugewiesenen Objekte auf dieser Parzelle in das Inventar ihrer Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_parcel_admin_confirm_return_group_title">Gruppenobjekte zurückgeben?</string>
-    <string name="settings_parcel_admin_confirm_return_others_message">Gibt alle Objekte auf diesem Grundstück, die anderen Bewohnern gehören, zurück in die Bestände ihrer Besitzer.</string>
+    <string name="settings_parcel_admin_confirm_return_others_message">Gibt alle Objekte auf dieser Parzelle, die anderen Einwohnern gehören, in das Inventar ihrer Eigentümer zurück. Dies kann nicht rückgängig gemacht werden.</string>
     <string name="settings_parcel_admin_confirm_return_others_title">Nicht-Eigentümer-Objekte zurückgeben?</string>
     <string name="settings_parcel_admin_confirm_return_selected_action">Auswahl zurückgeben</string>
     <string name="settings_parcel_admin_confirm_return_selected_message">Gibt alle Objekte auf dieser Parzelle, die den ausgewählten Einwohnern oder Gruppen gehören (ausgewählt: %1$d), in deren Inventar zurück. Dies kann nicht rückgängig gemacht werden.</string>
@@ -2402,7 +2402,7 @@
     <string name="settings_rlva_remove_trusted_owner_cd">vertrauenswürdigen Besitzer %1$s entfernen</string>
     <string name="settings_rlva_trust_policy_summary">Vertrauensrichtlinie: %1$s</string>
     <string name="settings_rlva_trusted_owner_add">Additiv</string>
-    <string name="settings_rlva_trusted_owner_empty">Fügen Sie einen Avatar UUID oben ein, um ihre Objekte zuzulassen.</string>
+    <string name="settings_rlva_trusted_owner_empty">Noch keine vertrauenswürdigen Eigentümer hinzugefügt. Fügen Sie oben eine Avatar-UUID ein, um deren Objekte zuzulassen.</string>
     <string name="settings_rlva_trusted_owner_invalid">Geben Sie eine gültige UUID-Nullzahl an (z. B. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).</string>
     <string name="settings_rlva_trusted_owner_uuid_label">Vertrauenswürdiger Eigentümer UUID</string>
     <string name="settings_rlva_trusted_owners_header">UUIDs für vertrauenswürdige Eigentümer (%1$d)</string>

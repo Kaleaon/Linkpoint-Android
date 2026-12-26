@@ -1760,7 +1760,7 @@
     <string name="social_voice_chat_bar_mode_ptt_ready">PTT待機中</string>
     <string name="social_voice_chat_bar_mode_speaking">通話中</string>
     <string name="social_voice_hardware_ptt_headset_hook">ヘッドセットボタン</string>
-    <string name="social_voice_hardware_ptt_hint">プッシュツートーク有効時の空間音声で使用されます。もう一方の音量ボタンは通常のシステム音量を維持します。</string>
+    <string name="social_voice_hardware_ptt_hint">プッシュツートーク有効時の空間音声で使用されます。ヘッドセットボタンはバックグラウンドでも動作します。音量下と音量上はフォアグラウンドでのみ動作し、もう一方の音量ボタンは通常のシステム音量を維持します。</string>
     <string name="social_voice_hardware_ptt_off">オフ</string>
     <string name="social_voice_hardware_ptt_title">ハードウェアPTTボタン</string>
     <string name="social_voice_hardware_ptt_volume_down">音量を下げる</string>
