@@ -743,9 +743,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Offline Outbox Queue</string>
     <string name="settings_cache_shared_offline_studio_project_label">Offline Studio Project</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Outfit Lookbook Thumbnails</string>
+    <string name="settings_cache_shared_performance_deck_label">Performance Deck</string>
     <string name="settings_cache_shared_rent_leases_label">Rent Leases</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Travel Journal Index</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Travel Journal Thumbnails</string>
+    <string name="settings_cache_shared_spatial_pins_label">Spatial Pins</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s shared across all grids</string>
     <string name="settings_cache_shared_storage_title">Shared App Storage</string>
     <string name="settings_cache_shared_studio_build_sync_label">Build Studio Sync Manifests</string>
@@ -1751,6 +1753,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Lower list[index] reads and assignments into LSL list calls.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Lazy lists</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Not set (resolving from inventory only)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">Access to this folder was revoked. Choose the folder again or clear it.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Could not keep access to the selected folder. Your previous folder setting was kept.</string>
     <string name="settings_lsl_preproc_local_folder_title">Local #include folder</string>
     <string name="settings_lsl_preproc_optimizer_summary">Strip unused top-level globals and user functions before upload.</string>
     <string name="settings_lsl_preproc_optimizer_title">Dead-code optimizer</string>

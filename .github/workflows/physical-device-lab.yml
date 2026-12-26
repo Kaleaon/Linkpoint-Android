@@ -136,10 +136,10 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-debug-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-
             gradle-build-cache-v2-${{ runner.os }}-app-debug-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Set up and restore ccache (build-instrumentation-apks)
@@ -243,10 +243,10 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.gradle/caches/build-cache-1
-          key: gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-${{ github.sha }}-${{ github.run_attempt }}
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-${{ github.sha }}-${{ github.run_attempt }}
           restore-keys: |
-            gradle-build-cache-v2-${{ runner.os }}-app-benchmark-arm64-
-            gradle-build-cache-v2-${{ runner.os }}-app-debug-arm64-
+            gradle-build-cache-v2-${{ runner.os }}-app-build-
+            gradle-build-cache-v2-${{ runner.os }}-app-debug-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
       - name: Set up and restore ccache (build-benchmark-apks)

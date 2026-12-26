@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.viewer.AndroidBackgroundNotificationPoster
 import app.linkpoint.viewer.BackgroundNotificationChannel
@@ -16,6 +17,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.UnreadConversationSnapshot
 import app.linkpoint.viewer.UnreadLine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -247,5 +249,185 @@ class ChatDirectReplyQueuedNotificationRobolectricTest {
 
         poster.postDirectReplyBlocked(requestFor(6205))
         assertEquals(expectedChannelId, shadowOf(notificationManager).getNotification(6205)?.channelId)
+    }
+
+    @Test
+    fun postDirectReplyQueuedRedactsSnapshotAndSuppressesBubblesUnderPrivacyShield() {
+        val vipId = UUID.randomUUID()
+        val sessionId = UUID.randomUUID()
+        val notificationId = 6301
+        var privacyChecks = 0
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { true },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            isPrivacyShieldActive = {
+                privacyChecks++
+                true
+            },
+        )
+
+        val request = DirectReplyRequest(
+            target = DirectReplyTarget.PrivateIm(
+                peerId = vipId,
+                sessionId = sessionId,
+                peerName = "Partner VIP",
+                isVipFriend = true,
+            ),
+            replyText = "Secret coordinates 128, 64",
+            notificationId = notificationId,
+            channelId = BackgroundNotificationChannel.VIP_FRIEND_IM.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+        val snapshot = UnreadConversationSnapshot(
+            conversationKey = BackgroundNotificationManager.privateImKey(vipId),
+            notificationId = notificationId,
+            baseChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            deliveryChannel = BackgroundNotificationChannel.VIP_FRIEND_IM,
+            title = "Partner VIP",
+            deepLink = NotificationDeepLink(
+                destination = NotificationDestination.PRIVATE_IM,
+                targetId = vipId,
+                displayName = "Partner VIP",
+            ),
+            totalUnreadCount = 1,
+            inboxLines = listOf("Are you at home?", "SecretAvatar: Secret coordinates 128, 64"),
+            latestLine = "SecretAvatar: Secret coordinates 128, 64",
+            latestTimestampMs = 2_000L,
+            messages = listOf(
+                UnreadLine(text = "Are you at home?", timestampMs = 1_000L, senderName = "Partner VIP", outgoing = false),
+                UnreadLine(
+                    text = "Secret coordinates 128, 64",
+                    timestampMs = 2_000L,
+                    senderName = "SecretAvatar",
+                    outgoing = true,
+                    queued = true,
+                    queuedClientId = "client-shield-1",
+                ),
+            ),
+            replyPeerId = vipId,
+            replySessionId = sessionId,
+        )
+
+        poster.postDirectReplyQueued(
+            request = request,
+            senderName = "SecretAvatar",
+            timestampMs = 2_000L,
+            snapshot = snapshot,
+        )
+
+        assertEquals(1, privacyChecks)
+        val posted = shadowOf(notificationManager).getNotification(notificationId)
+        assertNotNull(posted)
+        val redactedSender = context.getString(R.string.privacy_shield_redacted_chat_sender)
+        val redactedBody = context.getString(R.string.privacy_shield_redacted_chat_body)
+        val queuedStatus = context.getString(R.string.notif_direct_reply_queued_status)
+        val expectedRedactedQueuedText = context.getString(
+            R.string.notif_direct_reply_queued_message,
+            redactedBody,
+            queuedStatus,
+        )
+        val selfLabel = context.getString(R.string.notif_direct_reply_you)
+
+        assertEquals(BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(1), posted.channelId)
+        assertEquals(NotificationCompat.CATEGORY_MESSAGE, posted.category)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted.visibility)
+        val extraTitle = posted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
+        assertTrue(extraTitle.startsWith(redactedSender))
+        assertFalse(extraTitle.contains("Partner VIP"))
+        assertFalse(extraTitle.contains("SecretAvatar"))
+        assertEquals(expectedRedactedQueuedText, posted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
+        assertNull(posted.bubbleMetadata)
+        assertNull(posted.shortcutId)
+        assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).none { it.id == "conv_im_$vipId" })
+
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)
+        assertNotNull(style)
+        assertEquals(redactedSender, style!!.conversationTitle?.toString())
+        assertEquals(2, style.messages.size)
+        assertEquals(redactedBody, style.messages[0].text.toString())
+        assertEquals(expectedRedactedQueuedText, style.messages[1].text.toString())
+        for (message in style.messages) {
+            val text = message.text.toString()
+            val personName = message.person?.name?.toString().orEmpty()
+            assertFalse(text.contains("Partner VIP"))
+            assertFalse(text.contains("Are you at home?"))
+            assertFalse(text.contains("Secret coordinates"))
+            assertFalse(personName.contains("Partner VIP"))
+            assertFalse(personName.contains("SecretAvatar"))
+        }
+        assertEquals(redactedSender, style.messages[0].person?.name?.toString())
+        assertEquals(selfLabel, style.messages[1].person?.name?.toString())
+
+        val actions = compatActionsOf(posted)
+        assertFalse(actions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_REPLY })
+        assertTrue(actions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ })
+    }
+
+    @Test
+    fun postDirectReplyQueuedWithoutSnapshotRedactsAndSuppressesBubblesUnderPrivacyShield() {
+        val groupId = UUID.randomUUID()
+        val notificationId = 6302
+        var privacyChecks = 0
+        val poster = AndroidBackgroundNotificationPoster(
+            context = context,
+            channelConfigProvider = { BackgroundNotificationChannelConfig() },
+            isChatBubblesEnabled = { true },
+            sdkIntProvider = { Build.VERSION_CODES.VANILLA_ICE_CREAM },
+            isPrivacyShieldActive = {
+                privacyChecks++
+                true
+            },
+        )
+        val request = DirectReplyRequest(
+            target = DirectReplyTarget.GroupChat(groupId = groupId, groupName = "Secret Builders"),
+            replyText = "Reconnecting to private island",
+            notificationId = notificationId,
+            channelId = BackgroundNotificationChannel.GROUP_CHAT.channelId,
+            groupKey = BackgroundNotificationManager.GROUP_KEY_MESSAGES,
+        )
+
+        poster.postDirectReplyQueued(
+            request = request,
+            senderName = "SecretAvatar",
+            timestampMs = 4_000L,
+            snapshot = null,
+        )
+
+        assertEquals(1, privacyChecks)
+        val posted = shadowOf(notificationManager).getNotification(notificationId)
+        assertNotNull(posted)
+        val redactedSender = context.getString(R.string.privacy_shield_redacted_chat_sender)
+        val redactedBody = context.getString(R.string.privacy_shield_redacted_chat_body)
+        val selfLabel = context.getString(R.string.notif_direct_reply_you)
+
+        assertEquals(NotificationCompat.CATEGORY_MESSAGE, posted.category)
+        assertEquals(NotificationCompat.VISIBILITY_PRIVATE, posted.visibility)
+        val extraTitle = posted.extras.getCharSequence(NotificationCompat.EXTRA_TITLE)?.toString().orEmpty()
+        assertTrue(extraTitle.startsWith(redactedSender))
+        assertFalse(extraTitle.contains("Secret Builders"))
+        assertFalse(extraTitle.contains("SecretAvatar"))
+        assertEquals(redactedBody, posted.extras.getCharSequence(NotificationCompat.EXTRA_TEXT)?.toString())
+        assertNull(posted.bubbleMetadata)
+        assertNull(posted.shortcutId)
+        assertTrue(ShortcutManagerCompat.getDynamicShortcuts(context).none { it.id == "conv_group_$groupId" })
+
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(posted)
+        assertNotNull(style)
+        assertEquals(redactedSender, style!!.conversationTitle?.toString())
+        assertTrue(style.isGroupConversation)
+        assertEquals(1, style.messages.size)
+        assertEquals(redactedBody, style.messages.single().text.toString())
+        assertEquals(selfLabel, style.messages.single().person?.name?.toString())
+
+        val actions = compatActionsOf(posted)
+        assertFalse(actions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_REPLY })
+        assertTrue(actions.any { it.semanticAction == NotificationCompat.Action.SEMANTIC_ACTION_MARK_AS_READ })
+    }
+
+    private fun compatActionsOf(notification: android.app.Notification): List<NotificationCompat.Action> {
+        val count = NotificationCompat.getActionCount(notification)
+        return (0 until count).mapNotNull { NotificationCompat.getAction(notification, it) }
     }
 }
