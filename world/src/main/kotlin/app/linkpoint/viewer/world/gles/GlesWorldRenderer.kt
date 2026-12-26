@@ -2190,12 +2190,11 @@ class GlesWorldRenderer(
 
         val frameCubemapToken = cubemapCapture.beginFrame()
         activeFrameCubemapToken = frameCubemapToken
-        val drainedGpuSampleCount = gpuTimerRing.drainCompleted(drainedGpuDurationsScratch)
-        val measuredGpuExecutionNanos = if (drainedGpuSampleCount > 0) {
-            drainedGpuDurationsScratch[drainedGpuSampleCount - 1]
-        } else {
-            SharedFramePacingCoordinator.UNMEASURED_GPU_EXECUTION_NANOS
-        }
+        val drainedGpuSampleCount = gpuTimerRing.drainCompleted(
+            outDurationsNanos = drainedGpuDurationsScratch,
+            nowNanos = workStartNs,
+        )
+        val pacingGpuExecutionNanos = gpuTimerRing.lastMeasuredGpuNanos
         val telemetry = displayPowerMonitor.telemetry.value
         var swapStartNs = 0L
         var workNanos = 0L
@@ -2294,7 +2293,7 @@ class GlesWorldRenderer(
             workStartNanos = workStartNs,
             workNanos = workNanos,
             swapWaitNanos = swapWaitNanos,
-            measuredGpuExecutionNanos = measuredGpuExecutionNanos,
+            measuredGpuExecutionNanos = pacingGpuExecutionNanos,
             batterySaverEnabled = batterySaverEnabled,
             telemetry = telemetry,
             capturingCubemap = capturingCubemap,
@@ -2308,6 +2307,7 @@ class GlesWorldRenderer(
             textureBytes = gpuMem.textureBytes,
             geometryBytes = gpuMem.geometryBytes,
             shadowBufferBytes = gpuMem.passBufferBytes,
+            freshGpuExecutionNanos = gpuTimerRing.consumeFreshGpuExecutionNanos(),
             isSoftwareGlRenderer = softwareRendererCaps.isSoftwareRenderer,
             drainedGpuDurationsNanos = drainedGpuDurationsScratch,
             drainedGpuDurationCount = drainedGpuSampleCount,
@@ -4850,6 +4850,7 @@ class GlesWorldRenderer(
                     o,
                     session.scene,
                     isRigged = drawn[o.localId]?.isRiggedAttachment == true,
+                    isAnimesh = drawn[o.localId]?.isAnimesh == true || session.scene.animeshRoot(o) != null,
                 )?.let { it.first to it.second }
             },
             outBatches = particleBatches,
@@ -4870,6 +4871,7 @@ class GlesWorldRenderer(
                 }
             },
             griefGuard = griefGuard,
+            wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
         )
         if (particleBatches.isNotEmpty) {
             sharedPool.pumpAsyncStreams(textureFetcher)

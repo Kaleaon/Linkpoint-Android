@@ -5,7 +5,9 @@ import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.HudLayout
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.PrimParams
+import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Ray3
 import app.linkpoint.core.scene.SceneStore
@@ -898,5 +900,274 @@ class WorldPickerTest {
         val hitThroughManyOverlays = WorldPicker.pick(ray, store, ignoreClickActionIgnore = true)
         assertNotNull("Target behind >48 IGNORE overlays must still be hit", hitThroughManyOverlays)
         assertEquals(999L, hitThroughManyOverlays!!.obj.localId)
+    }
+
+    @Test
+    fun pickPreservesRawStAndComputesPlanarUvOnFlatAndCurvedPrims() {
+        val planarAppearance = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 0.75f,
+            repeatV = 1.25f,
+            glow = 0f,
+            offsetU = 0.15f,
+            offsetV = -0.1f,
+            rotation = 0.35f,
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+        )
+        val defaultAppearance = planarAppearance.copy(texGen = FaceAppearance.TEX_GEN_DEFAULT)
+        val scale = Vec3(2.0f, 4.0f, 1.5f)
+        val rotation = Quat.fromAxisAngle(Vec3(0f, 0f, 1f), 0.4f)
+        val position = Vec3(20f, 30f, 15f)
+        val planarTextures = TextureEntry(default = planarAppearance, faces = emptyMap())
+        val defaultTextures = TextureEntry(default = defaultAppearance, faces = emptyMap())
+
+        val cases = listOf(
+            "flat box" to PrimParams(),
+            "curved cylinder" to PrimParams(profileCurve = 0),
+        )
+        for ((label, params) in cases) {
+            val rawFaces = PrimVolume.build(params).faces
+            val planarFaces = PlanarUvProjector.applyIfNeeded(rawFaces, scale, planarTextures)
+
+            val planarObj = SimObject(
+                localId = 1001L,
+                fullId = UUID(0x9001L, 1L),
+                pcode = PCode.PRIM,
+                position = position,
+                rotation = rotation,
+                scale = scale,
+                params = params,
+                textures = planarTextures,
+            )
+            val defaultObj = planarObj.copy(
+                localId = 1002L,
+                fullId = UUID(0x9001L, 2L),
+                textures = defaultTextures,
+            )
+            val refProjectedObj = defaultObj.copy(
+                localId = 1003L,
+                fullId = UUID(0x9001L, 3L),
+            )
+
+            // Off-center ray in object-local frame rotated into world space so planar and default UVs diverge.
+            val localOrigin = Vec3(-6f, 0.7f, 0.25f)
+            val localDir = Vec3(1f, 0f, 0f)
+            val ray = Ray3(
+                origin = position + rotation.rotate(localOrigin),
+                dir = rotation.rotate(localDir).normalized(1e-6f, localDir),
+            )
+
+            val planarHit = WorldPicker.pick(ray, sceneOf(planarObj))
+            val defaultHit = WorldPicker.pick(ray, sceneOf(defaultObj))
+            val refProjectedHit = WorldPicker.pick(
+                ray = ray,
+                scene = sceneOf(refProjectedObj),
+                geometryProvider = { _, _ -> planarFaces },
+            )
+
+            assertNotNull("Expected planar hit on $label", planarHit)
+            assertNotNull("Expected default hit on $label", defaultHit)
+            assertNotNull("Expected projected ref hit on $label", refProjectedHit)
+
+            assertEquals("$label faceIndex mismatch", defaultHit!!.faceIndex, planarHit!!.faceIndex)
+            assertEquals("$label raw st.x must match default", defaultHit.st.x, planarHit.st.x, 1e-5f)
+            assertEquals("$label raw st.y must match default", defaultHit.st.y, planarHit.st.y, 1e-5f)
+            assertEquals("$label planar uv.x must match projected mesh", refProjectedHit!!.uv.x, planarHit.uv.x, 1e-5f)
+            assertEquals("$label planar uv.y must match projected mesh", refProjectedHit.uv.y, planarHit.uv.y, 1e-5f)
+            assertNotEquals("$label planar uv.x should diverge from default uv.x", defaultHit.uv.x, planarHit.uv.x, 1e-3f)
+            assertNotEquals("$label planar uv.y should diverge from default uv.y", defaultHit.uv.y, planarHit.uv.y, 1e-3f)
+        }
+    }
+
+    @Test
+    fun pickProjectsPlanarUvOnObbFallbackAndBypassesAvatars() {
+        val planarAppearance = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 0.5f,
+            repeatV = 1.5f,
+            glow = 0f,
+            offsetU = -0.2f,
+            offsetV = 0.3f,
+            rotation = -0.25f,
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+        )
+        val defaultAppearance = planarAppearance.copy(texGen = FaceAppearance.TEX_GEN_DEFAULT)
+        val scale = Vec3(2.0f, 4.0f, 1.5f)
+        val position = Vec3(10f, 20f, 30f)
+
+        val planarPrim = SimObject(
+            localId = 1010L,
+            fullId = UUID(0x9010L, 1L),
+            pcode = PCode.PRIM,
+            position = position,
+            scale = scale,
+            params = PrimParams(),
+            textures = TextureEntry(default = planarAppearance, faces = emptyMap()),
+        )
+        val defaultPrim = planarPrim.copy(
+            localId = 1011L,
+            fullId = UUID(0x9010L, 2L),
+            textures = TextureEntry(default = defaultAppearance, faces = emptyMap()),
+        )
+
+        // Off-center ray hitting the -X face of the box.
+        val ray = Ray3(origin = Vec3(4f, 20.6f, 30.25f), dir = Vec3(1f, 0f, 0f))
+
+        val triPlanarHit = WorldPicker.pick(ray, sceneOf(planarPrim))
+        val obbPlanarHit = WorldPicker.pick(ray, sceneOf(planarPrim), geometryProvider = { _, _ -> null })
+        val obbDefaultHit = WorldPicker.pick(ray, sceneOf(defaultPrim), geometryProvider = { _, _ -> null })
+
+        assertNotNull(triPlanarHit)
+        assertNotNull(obbPlanarHit)
+        assertNotNull(obbDefaultHit)
+
+        // OBB fallback preserves raw unprojected st.
+        assertEquals(obbDefaultHit!!.st.x, obbPlanarHit!!.st.x, 1e-5f)
+        assertEquals(obbDefaultHit.st.y, obbPlanarHit.st.y, 1e-5f)
+        // OBB fallback planar UV matches triangle-hit planar UV on the same box face.
+        assertEquals(triPlanarHit!!.uv.x, obbPlanarHit.uv.x, 1e-5f)
+        assertEquals(triPlanarHit.uv.y, obbPlanarHit.uv.y, 1e-5f)
+        assertNotEquals("OBB planar uv.x should diverge from default", obbDefaultHit.uv.x, obbPlanarHit.uv.x, 1e-3f)
+        assertNotEquals("OBB planar uv.y should diverge from default", obbDefaultHit.uv.y, obbPlanarHit.uv.y, 1e-3f)
+
+        // Avatar OBB hits must bypass planar projection even if textures carry TEX_GEN_PLANAR.
+        val avatar = SimObject(
+            localId = 1012L,
+            fullId = UUID(0x9010L, 3L),
+            pcode = PCode.AVATAR,
+            position = Vec3(10f, 20f, 30f),
+            scale = Vec3(0.5f, 0.6f, 1.9f),
+            textures = TextureEntry(default = planarAppearance, faces = emptyMap()),
+        )
+        val avatarRay = Ray3(origin = Vec3(5f, 20.1f, 30.2f), dir = Vec3(1f, 0f, 0f))
+        val avatarHit = WorldPicker.pick(avatarRay, sceneOf(avatar))
+        assertNotNull(avatarHit)
+        assertTrue(avatarHit!!.isAvatar)
+        assertEquals("Avatar UV.x must stay raw unprojected ST", avatarHit.st.x, avatarHit.uv.x, 1e-5f)
+        assertEquals("Avatar UV.y must stay raw unprojected ST", avatarHit.st.y, avatarHit.uv.y, 1e-5f)
+    }
+
+    @Test
+    fun pickHandlesMixedPlanarAndDefaultFacesOnSamePrim() {
+        val planarAppearance = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1.0f,
+            repeatV = 1.0f,
+            glow = 0f,
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+        )
+        val defaultAppearance = planarAppearance.copy(texGen = FaceAppearance.TEX_GEN_DEFAULT)
+        val scale = Vec3(2.0f, 4.0f, 1.5f)
+        val position = Vec3(10f, 20f, 30f)
+
+        // Face 0 (+Z top) is planar; all other faces remain TEX_GEN_DEFAULT.
+        val mixedTextures = TextureEntry(
+            default = defaultAppearance,
+            faces = mapOf(0 to planarAppearance),
+        )
+        val prim = SimObject(
+            localId = 1020L,
+            fullId = UUID(0x9020L, 1L),
+            pcode = PCode.PRIM,
+            position = position,
+            scale = scale,
+            params = PrimParams(),
+            textures = mixedTextures,
+        )
+        val store = sceneOf(prim)
+
+        // Hit top face (face 0, planar) off-center at (+0.4m, +0.6m) in local X/Y.
+        val topRay = Ray3(origin = Vec3(10.4f, 20.6f, 35f), dir = Vec3(0f, 0f, -1f))
+        val topHit = WorldPicker.pick(topRay, store)!!
+        assertEquals(0, topHit.faceIndex)
+        val expectedTopPlanar = PlanarUvProjector.projectPointUv(topHit.localPoint, Vec3(0f, 0f, 1f))
+        assertEquals(expectedTopPlanar.x, topHit.uv.x, 1e-5f)
+        assertEquals(expectedTopPlanar.y, topHit.uv.y, 1e-5f)
+        assertNotEquals("Planar top face uv.x must diverge from raw st.x", topHit.st.x, topHit.uv.x, 1e-3f)
+        assertNotEquals("Planar top face uv.y must diverge from raw st.y", topHit.st.y, topHit.uv.y, 1e-3f)
+
+        // Hit -X side face (default mapping) off-center: uv must equal default stCoords(st.x, st.y).
+        val sideRay = Ray3(origin = Vec3(5f, 20.6f, 30.25f), dir = Vec3(1f, 0f, 0f))
+        val sideHit = WorldPicker.pick(sideRay, store)!!
+        assertNotEquals(0, sideHit.faceIndex)
+        val expectedSideDefault = HudLayout.stCoords(sideHit.st.x, sideHit.st.y, defaultAppearance)
+        assertEquals(expectedSideDefault.x, sideHit.uv.x, 1e-5f)
+        assertEquals(expectedSideDefault.y, sideHit.uv.y, 1e-5f)
+    }
+
+    @Test
+    fun pickRiggedPlanarMeshUsesUnitTriScaleWithoutDoubleScaling() {
+        val planarAppearance = FaceAppearance(
+            textureId = FaceAppearance.BLANK_ID,
+            color = floatArrayOf(1f, 1f, 1f, 1f),
+            repeatU = 1.0f,
+            repeatV = 1.0f,
+            glow = 0f,
+            texGen = FaceAppearance.TEX_GEN_PLANAR,
+        )
+        // Posed rigged quad already in local meters on plane x = 0 spanning [-1..1] in Y and Z.
+        val posedQuad = MeshFace(
+            faceIndex = 0,
+            positions = floatArrayOf(
+                0f,
+                -1f,
+                -1f,
+                0f,
+                1f,
+                -1f,
+                0f,
+                1f,
+                1f,
+                0f,
+                -1f,
+                1f,
+            ),
+            normals = floatArrayOf(
+                -1f,
+                0f,
+                0f,
+                -1f,
+                0f,
+                0f,
+                -1f,
+                0f,
+                0f,
+                -1f,
+                0f,
+                0f,
+            ),
+            uvs = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f),
+            indices = intArrayOf(0, 1, 2, 0, 2, 3),
+        )
+        // Non-unit obj.scale must NOT double-scale posed rigged vertices.
+        val riggedObj = SimObject(
+            localId = 1030L,
+            fullId = UUID(0x9030L, 1L),
+            pcode = PCode.PRIM,
+            position = Vec3(10f, 20f, 30f),
+            scale = Vec3(3f, 2f, 4f),
+            sculpt = SculptInfo(UUID(0x9030L, 99L), type = 5),
+            isAnimesh = true,
+            textures = TextureEntry(default = planarAppearance, faces = emptyMap()),
+        )
+        val ray = Ray3(origin = Vec3(5f, 20.5f, 30.25f), dir = Vec3(1f, 0f, 0f))
+        val hit = WorldPicker.pick(
+            ray = ray,
+            scene = sceneOf(riggedObj),
+            geometryProvider = { _, _ -> listOf(posedQuad) },
+            isRiggedProvider = { true },
+        )
+        assertNotNull(hit)
+
+        // Expected planar UV at localPoint = (0, 0.5, 0.25) with normal (-1, 0, 0) at unit triScale:
+        // U = (0, -1, 0) -> u = -0.5 * 2 + 0.5 = -0.5; V = (0, 0, 1) -> v = 0.25 * 2 + 0.5 = 1.0.
+        val expected = PlanarUvProjector.projectPointUv(Vec3(0f, 0.5f, 0.25f), Vec3(-1f, 0f, 0f))
+        assertEquals(expected.x, hit!!.uv.x, 1e-5f)
+        assertEquals(expected.y, hit.uv.y, 1e-5f)
+        assertEquals(0.75f, hit.st.x, 1e-5f)
+        assertEquals(0.625f, hit.st.y, 1e-5f)
     }
 }
