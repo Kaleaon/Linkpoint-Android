@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,7 +42,9 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -89,6 +93,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
+import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.stepDesktopFloaterRect
 import app.linkpoint.viewer.world.CustomSnapshotSize
@@ -2961,6 +2966,463 @@ class DesktopFloatersHostTest {
         assertEquals("chat", nextAfterInv2)
         val prevBeforeInv2 = resolveNextDesktopFloaterToFocus(host.layoutState.value, focusedFloaterId = null, reverse = true)
         assertEquals("inventory", prevBeforeInv2)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun ctrlTabAndShiftTabTransferComposeFocusSoEscapeClosesRaisedFloater() {
+        for (panelDef in LpLayoutModel.REGISTRY) {
+            if (panelDef.id != "world_3d") {
+                host.closeLayoutPanel(panelDef.id)
+            }
+        }
+        host.floatLayoutPanel("chat", LpRect(24, 420, 380, 300))
+        host.floatLayoutPanel("inventory", LpRect(440, 420, 380, 300))
+        host.floatLayoutPanel("radar", LpRect(860, 40, 340, 300))
+        host.focusLayoutPanel("chat")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Focus Chat first via pointer click.
+        composeRule.onNodeWithTag("fake_panel_content_chat").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsFocused()
+
+        // Simulate Ctrl+Tab forward cycling (resolveNextDesktopFloaterToFocus + host.focusLayoutPanel).
+        val forwardTarget = resolveNextDesktopFloaterToFocus(
+            layoutState = host.layoutState.value,
+            focusedFloaterId = null,
+            reverse = false,
+        )
+        assertNotNull(forwardTarget)
+        assertNotEquals("chat", forwardTarget)
+        composeRule.runOnIdle {
+            host.focusLayoutPanel(forwardTarget!!)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_$forwardTarget").assertIsFocused()
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsNotFocused()
+
+        // Simulate Ctrl+Shift+Tab reverse cycling to another floater, then forward back to inventory.
+        val reverseTarget = resolveNextDesktopFloaterToFocus(
+            layoutState = host.layoutState.value,
+            focusedFloaterId = null,
+            reverse = true,
+        )
+        assertNotNull(reverseTarget)
+        assertNotEquals(forwardTarget, reverseTarget)
+        composeRule.runOnIdle {
+            host.focusLayoutPanel(reverseTarget!!)
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_$reverseTarget").assertIsFocused()
+        composeRule.onNodeWithTag("desktop_floater_$forwardTarget").assertIsNotFocused()
+
+        // Raise inventory via cycling and verify Escape closes inventory instead of occluded chat.
+        composeRule.runOnIdle {
+            host.focusLayoutPanel("inventory")
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_inventory").assertIsFocused()
+        composeRule.onNodeWithTag("desktop_floater_inventory").performKeyInput {
+            pressKey(Key.Escape)
+        }
+        composeRule.waitForIdle()
+        assertFalse("Escape must close the raised inventory floater", host.layoutState.value.panels["inventory"]?.open == true)
+        assertTrue("Occluded chat floater must remain open", host.layoutState.value.panels["chat"]?.open == true)
+    }
+
+    @Test
+    fun taskbarPillMenuActionMinimisedTrayAndSecondaryInventoryTransferComposeFocus() {
+        for (panelDef in LpLayoutModel.REGISTRY) {
+            if (panelDef.id != "world_3d") {
+                host.closeLayoutPanel(panelDef.id)
+            }
+        }
+        host.floatLayoutPanel("chat", LpRect(24, 420, 360, 260))
+        host.floatLayoutPanel("friends", LpRect(420, 420, 360, 260))
+        host.floatLayoutPanel("radar", LpRect(840, 40, 340, 260))
+        host.minimiseLayoutPanel("radar")
+        var currentDestination by mutableStateOf(NavDestination.WORLD)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                val layoutState by host.layoutState.collectAsStateWithLifecycle()
+                val floaters = remember(layoutState) {
+                    buildDesktopFloatersFromLayout(layoutState = layoutState)
+                }
+                val chromeState = ShellChromeState(
+                    title = "Ahern",
+                    subtitle = "Resident",
+                    balance = "L$ 0",
+                    isWide = true,
+                    isCompactHeight = false,
+                    snack = remember { SnackbarHostState() },
+                    host = host,
+                    onOpenBalance = {},
+                    onOpenMyProfile = {},
+                    onOpenAppearance = {},
+                    onLogout = {},
+                    selectedDestination = currentDestination,
+                    onSelectDestination = { currentDestination = it },
+                    layout = LocalLinkpointLayout.current,
+                    look = LocalLinkpointLook.current,
+                    desktopChrome = DesktopChromeState(
+                        enabled = true,
+                        floaters = floaters,
+                        onFloaterPillClick = { floaterId ->
+                            clickDesktopFloaterPillInWorkspace(
+                                floaterId = floaterId,
+                                host = host,
+                                isDesktopFloatersMode = true,
+                                onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+                                onSelectDestination = { currentDestination = it },
+                            )
+                        },
+                    ),
+                    splitMode = SplitCockpitMode.DESKTOP_FLOATERS,
+                )
+                Column(Modifier.fillMaxSize()) {
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        DesktopFloatersHost(
+                            host = host,
+                            mountWorldViewport = true,
+                            showMinimisedTray = true,
+                            toggleZen = {},
+                            worldViewport = { _, _, _, _ ->
+                                Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                            },
+                            panelContentOverride = { panelId ->
+                                Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                            },
+                        )
+                    }
+                    DesktopTaskbar(state = chromeState)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Clicking an unfocused taskbar pill raises chat and moves Compose focus to chat.
+        composeRule.onNodeWithTag("desktop_floater_pill_chat_unfocused").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsFocused()
+
+        // 2. Opening a new floater via menu action transfers Compose focus to the newly opened map floater.
+        composeRule.runOnIdle {
+            openDesktopFloaterInWorkspace(
+                floaterId = "map",
+                host = host,
+                onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_map").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_map").assertIsFocused()
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsNotFocused()
+
+        // 3. Restoring a minimized floater via the minimized tray chip transfers Compose focus to radar.
+        composeRule.onNodeWithTag("desktop_restore_radar").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsFocused()
+
+        // 4. Opening a secondary inventory window transfers Compose focus to inventory#2.
+        var secondaryId: String? = null
+        composeRule.runOnIdle {
+            host.floatLayoutPanel("inventory", LpRect(40, 40, 360, 260))
+            secondaryId = host.openNewInventoryWindow()
+        }
+        composeRule.waitForIdle()
+        assertEquals("inventory#2", secondaryId)
+        composeRule.onNodeWithTag("desktop_floater_inventory#2").assertIsDisplayed()
+        composeRule.onNodeWithTag("desktop_floater_inventory#2").assertIsFocused()
+    }
+
+    @Test
+    fun clickingWorldBaseLayerClearsFocusWithoutRecaptureAndPreservesChildInputFocus() {
+        for (panelDef in LpLayoutModel.REGISTRY) {
+            if (panelDef.id != "world_3d") {
+                host.closeLayoutPanel(panelDef.id)
+            }
+        }
+        host.floatLayoutPanel("chat", LpRect(24, 420, 380, 300))
+        host.floatLayoutPanel("radar", LpRect(880, 420, 340, 300))
+
+        var desktopFloaterFocused by mutableStateOf(false)
+        var returnFocusCount by mutableIntStateOf(0)
+        var textValue by mutableStateOf("")
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    panelContentOverride = { panelId ->
+                        Column(Modifier.fillMaxSize()) {
+                            BasicTextField(
+                                value = textValue,
+                                onValueChange = { textValue = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(48.dp)
+                                    .testTag("floater_input_$panelId"),
+                            )
+                        }
+                    },
+                    onDesktopFloaterFocusChanged = { desktopFloaterFocused = it },
+                    onReturnFocusToViewport = { returnFocusCount++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Initial composition does not steal focus from the 3D viewport.
+        assertFalse("Initial layout restore must not steal focus from viewport", desktopFloaterFocused)
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsNotFocused()
+
+        // Clicking a child text field inside chat keeps focus on that child input.
+        composeRule.onNodeWithTag("floater_input_chat").performClick()
+        composeRule.waitForIdle()
+        assertTrue(desktopFloaterFocused)
+        composeRule.onNodeWithTag("floater_input_chat").assertIsFocused()
+
+        // Clicking the 3D world base layer clears floater focus and does not recapture it.
+        val returnCountBefore = returnFocusCount
+        composeRule.onNodeWithTag("desktop_world_base_layer").performTouchInput {
+            click(Offset(x = width * 0.5f, y = height * 0.2f))
+        }
+        composeRule.waitForIdle()
+        assertFalse("World click must clear floater focus", desktopFloaterFocused)
+        assertTrue("World click must invoke onReturnFocusToViewport", returnFocusCount > returnCountBefore)
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsNotFocused()
+        composeRule.onNodeWithTag("desktop_floater_radar").assertIsNotFocused()
+    }
+
+    @Test
+    fun modalOverlayAndZenModePreventStackChangesFromStealingComposeFocus() {
+        for (panelDef in LpLayoutModel.REGISTRY) {
+            if (panelDef.id != "world_3d") {
+                host.closeLayoutPanel(panelDef.id)
+            }
+        }
+        host.floatLayoutPanel("chat", LpRect(24, 420, 360, 260))
+        host.floatLayoutPanel("radar", LpRect(840, 420, 340, 260))
+
+        var modalOpen by mutableStateOf(false)
+        var desktopFloaterFocused by mutableStateOf(false)
+        var returnFocusCount by mutableIntStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.byKey("polished"),
+            ) {
+                DesktopFloatersHost(
+                    host = host,
+                    mountWorldViewport = true,
+                    toggleZen = {},
+                    worldViewport = { _, _, _, _ ->
+                        Box(Modifier.fillMaxSize().testTag("fake_world_viewport"))
+                    },
+                    activeModalTitle = if (modalOpen) "Settings" else null,
+                    onDismissModal = if (modalOpen) {
+                        { modalOpen = false }
+                    } else {
+                        null
+                    },
+                    modalContent = if (modalOpen) {
+                        { Text("Modal Body", modifier = Modifier.testTag("modal_focus_guard_body")) }
+                    } else {
+                        null
+                    },
+                    panelContentOverride = { panelId ->
+                        Text(text = panelId, modifier = Modifier.testTag("fake_panel_content_$panelId"))
+                    },
+                    onDesktopFloaterFocusChanged = { desktopFloaterFocused = it },
+                    onReturnFocusToViewport = { returnFocusCount++ },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Open modal overlay, then change floater stack order while modal is active.
+        composeRule.runOnIdle { modalOpen = true }
+        composeRule.waitForIdle()
+        composeRule.runOnIdle {
+            host.focusLayoutPanel("chat")
+            host.floatLayoutPanel("friends", LpRect(420, 40, 320, 240))
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_floater_chat").assertIsNotFocused()
+        composeRule.onNodeWithTag("desktop_floater_friends").assertIsNotFocused()
+
+        // Dismiss modal overlay: stack changes during modal must not steal focus into friends afterward.
+        val returnCountBeforeModalDismiss = returnFocusCount
+        composeRule.runOnIdle { modalOpen = false }
+        composeRule.waitForIdle()
+        assertFalse("Dismissing modal must not leave floater focused", desktopFloaterFocused)
+        assertTrue("Dismissing modal must return focus to viewport", returnFocusCount > returnCountBeforeModalDismiss)
+        composeRule.onNodeWithTag("desktop_floater_friends").assertIsNotFocused()
+
+        // Enter Zen mode and mutate stack order; floaters must stay hidden and unfocused.
+        composeRule.runOnIdle {
+            val _ = host.layoutPackController.setZen(true)
+            host.focusLayoutPanel("radar")
+        }
+        composeRule.waitForIdle()
+        assertTrue("Expected Zen mode to be active", host.layoutState.value.zen)
+        assertFalse("Zen mode must not report floater focus", desktopFloaterFocused)
+        composeRule.onNodeWithTag("desktop_floater_radar").assertDoesNotExist()
+    }
+
+    @Test
+    fun shadedFloaterWidthOnlyResizePreservesBottomParkedYWhileHeightResizeClampsFullHeight() {
+        val viewport = LpViewport(1280, 800)
+        val lowerShaded = LpRect(xDp = 40, yDp = 700, widthDp = 420, heightDp = 440)
+
+        // Shift+Right (width-only keyboard resize) keeps shaded vertical clamping so yDp stays 700.
+        var keyWiderResult: LpRect? = null
+        val shiftRightEvent = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_RIGHT, 0, KeyEvent.META_SHIFT_ON),
+        )
+        assertTrue(
+            handleFloaterKeyEvent(
+                event = shiftRightEvent,
+                rect = lowerShaded,
+                viewport = viewport,
+                canClose = true,
+                isCaptured = true,
+                shaded = true,
+                headerHeightDp = 26,
+                onRectChange = { keyWiderResult = it },
+                onClose = {},
+            ),
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 436, heightDp = 440), keyWiderResult)
+
+        // Shift+Left (width-only keyboard resize) also keeps yDp unchanged.
+        var keyNarrowerResult: LpRect? = null
+        val shiftLeftEvent = androidx.compose.ui.input.key.KeyEvent(
+            KeyEvent(0L, 0L, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_LEFT, 0, KeyEvent.META_SHIFT_ON),
+        )
+        assertTrue(
+            handleFloaterKeyEvent(
+                event = shiftLeftEvent,
+                rect = lowerShaded,
+                viewport = viewport,
+                canClose = true,
+                isCaptured = true,
+                shaded = true,
+                headerHeightDp = 26,
+                onRectChange = { keyNarrowerResult = it },
+                onClose = {},
+            ),
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 404, heightDp = 440), keyNarrowerResult)
+
+        // stepDesktopFloaterRect width-only resize preserves yDp; height resize clamps full height.
+        val steppedWider = stepDesktopFloaterRect(
+            rect = lowerShaded,
+            viewport = viewport,
+            deltaWidthDp = 24,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 444, heightDp = 440), steppedWider)
+
+        val steppedTaller = stepDesktopFloaterRect(
+            rect = lowerShaded,
+            viewport = viewport,
+            deltaHeightDp = 24,
+            shaded = true,
+            headerHeightDp = 26,
+        )
+        assertEquals(LpRect(xDp = 40, yDp = 800 - 464, widthDp = 420, heightDp = 464), steppedTaller)
+
+        // TalkBack resize custom actions preserve yDp for width-only resizes and clamp full height on Taller.
+        var customResizeResult: LpRect? = null
+        val resizeActions = buildFloaterResizeCustomActions(
+            widerLabel = "Wider",
+            narrowerLabel = "Narrower",
+            tallerLabel = "Taller",
+            shorterLabel = "Shorter",
+            currentRect = { lowerShaded },
+            currentViewport = { viewport },
+            currentShaded = { true },
+            currentHeaderHeightDp = { 26 },
+            onFocus = {},
+            onRectChange = { customResizeResult = it },
+        )
+        assertTrue(resizeActions.first { it.label == "Wider" }.action())
+        assertEquals(LpRect(xDp = 40, yDp = 700, widthDp = 444, heightDp = 440), customResizeResult)
+
+        assertTrue(resizeActions.first { it.label == "Taller" }.action())
+        assertEquals(LpRect(xDp = 40, yDp = 800 - 464, widthDp = 420, heightDp = 464), customResizeResult)
+    }
+
+    @Test
+    fun resizeFloaterRectAnchorsOppositeEdgesAtMinimumAndViewportBounds() {
+        val viewport = LpViewport(1280, 800)
+        val start = LpRect(xDp = 200, yDp = 150, widthDp = 300, heightDp = 200)
+
+        // West shrink past MIN_FLOATER_WIDTH_DP keeps right edge at 500.
+        val shrunkLeft = resizeFloaterRect(start, FloaterResizeEdge.LEFT, dxDp = 250, dyDp = 0, viewport = viewport)
+        assertEquals(LayoutPackStateController.MIN_FLOATER_WIDTH_DP, shrunkLeft.widthDp)
+        assertEquals(500, shrunkLeft.xDp + shrunkLeft.widthDp)
+
+        // West expand past left viewport edge keeps right edge at 500.
+        val expandedLeft = resizeFloaterRect(start, FloaterResizeEdge.LEFT, dxDp = -300, dyDp = 0, viewport = viewport)
+        assertEquals(0, expandedLeft.xDp)
+        assertEquals(500, expandedLeft.widthDp)
+
+        // North shrink past MIN_FLOATER_HEIGHT_DP keeps bottom edge at 350.
+        val shrunkTop = resizeFloaterRect(start, FloaterResizeEdge.TOP, dxDp = 0, dyDp = 250, viewport = viewport)
+        assertEquals(LayoutPackStateController.MIN_FLOATER_HEIGHT_DP, shrunkTop.heightDp)
+        assertEquals(350, shrunkTop.yDp + shrunkTop.heightDp)
+
+        // North expand past top viewport edge keeps bottom edge at 350.
+        val expandedTop = resizeFloaterRect(start, FloaterResizeEdge.TOP, dxDp = 0, dyDp = -300, viewport = viewport)
+        assertEquals(0, expandedTop.yDp)
+        assertEquals(350, expandedTop.heightDp)
+
+        // East expand past right viewport edge anchors xDp at 200.
+        val expandedRight = resizeFloaterRect(start, FloaterResizeEdge.RIGHT, dxDp = 2000, dyDp = 0, viewport = viewport)
+        assertEquals(200, expandedRight.xDp)
+        assertEquals(1080, expandedRight.widthDp)
+
+        // South expand past bottom viewport edge anchors yDp at 150.
+        val expandedBottom = resizeFloaterRect(start, FloaterResizeEdge.BOTTOM, dxDp = 0, dyDp = 2000, viewport = viewport)
+        assertEquals(150, expandedBottom.yDp)
+        assertEquals(650, expandedBottom.heightDp)
     }
 
     @Test
