@@ -3787,6 +3787,8 @@
     <string name="world_one_handed_swap_to_right_cd">Sposta arco pollice sulla mano destra</string>
     <string name="world_outfit_lookbook_add">Aggiungi</string>
     <string name="world_outfit_lookbook_close_cd">Chiudi catalogo outfit</string>
+    <string name="world_outfit_lookbook_current">Attuale</string>
+    <string name="world_outfit_lookbook_current_cd">Outfit attuale, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Nessun outfit salvato.</string>
     <string name="world_outfit_lookbook_empty_pinned">Nessun outfit fissato. Tocca l\'icona della puntina su una scheda per fissarlo.</string>
     <string name="world_outfit_lookbook_filter_all">Tutti (%1$d)</string>
@@ -3796,6 +3798,7 @@
         <item quantity="many">%1$d elementi</item>
         <item quantity="other">%1$d elementi</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Fissa outfit</string>
     <string name="world_outfit_lookbook_remove">Rimuovi</string>
     <string name="world_outfit_lookbook_search_cd">Cerca outfit</string>

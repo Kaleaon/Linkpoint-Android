@@ -3787,6 +3787,8 @@
     <string name="world_one_handed_swap_to_right_cd">Basculer l\'arc du pouce vers la main droite</string>
     <string name="world_outfit_lookbook_add">Ajouter</string>
     <string name="world_outfit_lookbook_close_cd">Fermer le catalogue des tenues</string>
+    <string name="world_outfit_lookbook_current">Actuelle</string>
+    <string name="world_outfit_lookbook_current_cd">Tenue actuelle, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Aucune tenue enregistrée pour le moment.</string>
     <string name="world_outfit_lookbook_empty_pinned">Aucune tenue épinglée pour le moment. Touchez l\'épingle sur une carte pour l\'épingler.</string>
     <string name="world_outfit_lookbook_filter_all">Toutes (%1$d)</string>
@@ -3796,6 +3798,7 @@
         <item quantity="many">%1$d objets</item>
         <item quantity="other">%1$d objets</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Épingler la tenue</string>
     <string name="world_outfit_lookbook_remove">Retirer</string>
     <string name="world_outfit_lookbook_search_cd">Rechercher des tenues</string>

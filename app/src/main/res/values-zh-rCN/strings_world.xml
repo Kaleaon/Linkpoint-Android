@@ -3513,6 +3513,8 @@
     <string name="world_one_handed_swap_to_right_cd">将拇指弧切换至右手</string>
     <string name="world_outfit_lookbook_add">添加</string>
     <string name="world_outfit_lookbook_close_cd">关闭装扮图鉴</string>
+    <string name="world_outfit_lookbook_current">当前</string>
+    <string name="world_outfit_lookbook_current_cd">当前装扮，%1$s</string>
     <string name="world_outfit_lookbook_empty_all">暂无已保存的装扮。</string>
     <string name="world_outfit_lookbook_empty_pinned">暂无置顶装扮。点击装扮卡片上的图钉图标即可置顶。</string>
     <string name="world_outfit_lookbook_filter_all">全部 (%1$d)</string>
@@ -3520,6 +3522,7 @@
     <plurals name="world_outfit_lookbook_item_count">
         <item quantity="other">%1$d 项</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">置顶装扮</string>
     <string name="world_outfit_lookbook_remove">脱下</string>
     <string name="world_outfit_lookbook_search_cd">搜索装扮</string>

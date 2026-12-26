@@ -3513,6 +3513,8 @@
     <string name="world_one_handed_swap_to_right_cd">サムアークを右手側に切り替え</string>
     <string name="world_outfit_lookbook_add">追加</string>
     <string name="world_outfit_lookbook_close_cd">アウトフィット一覧を閉じる</string>
+    <string name="world_outfit_lookbook_current">着用中</string>
+    <string name="world_outfit_lookbook_current_cd">現在のアウトフィット、%1$s</string>
     <string name="world_outfit_lookbook_empty_all">保存されたアウトフィットはまだありません。</string>
     <string name="world_outfit_lookbook_empty_pinned">ピン留めされたアウトフィットはまだありません。カードのピンアイコンをタップして固定してください。</string>
     <string name="world_outfit_lookbook_filter_all">すべて (%1$d)</string>
@@ -3520,6 +3522,7 @@
     <plurals name="world_outfit_lookbook_item_count">
         <item quantity="other">%1$d アイテム</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">アウトフィットをピン留め</string>
     <string name="world_outfit_lookbook_remove">外す</string>
     <string name="world_outfit_lookbook_search_cd">アウトフィットを検索</string>

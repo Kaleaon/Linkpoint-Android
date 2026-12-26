@@ -4198,6 +4198,8 @@
     <string name="world_one_handed_swap_to_right_cd">نقل قوس الإبهام إلى اليد اليمنى</string>
     <string name="world_outfit_lookbook_add">إضافة</string>
     <string name="world_outfit_lookbook_close_cd">إغلاق معرض الأزياء</string>
+    <string name="world_outfit_lookbook_current">الحالي</string>
+    <string name="world_outfit_lookbook_current_cd">الزي الحالي، %1$s</string>
     <string name="world_outfit_lookbook_empty_all">لا توجد أزياء محفوظة بعد.</string>
     <string name="world_outfit_lookbook_empty_pinned">لا توجد أزياء مثبتة بعد. اضغط على أيقونة التثبيت في بطاقة الزي لتثبيته.</string>
     <string name="world_outfit_lookbook_filter_all">الكل (%1$d)</string>
@@ -4210,6 +4212,7 @@
         <item quantity="many">%1$d عنصراً</item>
         <item quantity="other">%1$d عنصر</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">تثبيت الزي</string>
     <string name="world_outfit_lookbook_remove">إزالة</string>
     <string name="world_outfit_lookbook_search_cd">البحث في الأزياء</string>

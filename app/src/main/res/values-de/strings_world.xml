@@ -3650,6 +3650,8 @@
     <string name="world_one_handed_swap_to_right_cd">Daumenbogen auf rechte Hand wechseln</string>
     <string name="world_outfit_lookbook_add">Hinzufügen</string>
     <string name="world_outfit_lookbook_close_cd">Outfit-Lookbook schließen</string>
+    <string name="world_outfit_lookbook_current">Aktuell</string>
+    <string name="world_outfit_lookbook_current_cd">Aktuelles Outfit, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Noch keine gespeicherten Outfits.</string>
     <string name="world_outfit_lookbook_empty_pinned">Noch keine angehefteten Outfits. Tippe auf das Stecknadel-Symbol einer Karte, um sie anzuheften.</string>
     <string name="world_outfit_lookbook_filter_all">Alle (%1$d)</string>
@@ -3658,6 +3660,7 @@
         <item quantity="one">%1$d Objekt</item>
         <item quantity="other">%1$d Objekte</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Outfit anheften</string>
     <string name="world_outfit_lookbook_remove">Entfernen</string>
     <string name="world_outfit_lookbook_search_cd">Outfits durchsuchen</string>
