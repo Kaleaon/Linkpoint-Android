@@ -684,23 +684,24 @@ class PressCardStackSpacingComposeRobolectricTest {
 
         val listBoundsPress = composeRule.onNodeWithTag("gestures_list").assertIsDisplayed().getUnclippedBoundsInRoot()
         val pressRowA = composeRule.onNodeWithTag("gesture_active_row_$gestureA").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val pressRowB = composeRule.onNodeWithTag("gesture_active_row_$gestureB").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val _ = composeRule.onNodeWithTag("gesture_active_row_$gestureB").assertIsDisplayed()
         assertTrue(
             "Expected flush left edge for gesture row content on Press, listLeft=${listBoundsPress.left.value} rowLeft=${pressRowA.left.value}",
             abs(pressRowA.left.value - listBoundsPress.left.value) <= 1f,
         )
-        val pressInterRowDistance = pressRowB.top.value - pressRowA.bottom.value
+        val pressCardA = composeRule.onNodeWithTag("gesture_active_card_$gestureA", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val pressCardB = composeRule.onNodeWithTag("gesture_active_card_$gestureB", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val pressGap = pressCardB.top.value - pressCardA.bottom.value
+        assertTrue("Expected zero Press gesture card gap, actual=$pressGap dp", abs(pressGap) <= 1f)
 
-        composeRule.runOnIdle { activePack = LayoutPacks.ALL.first() }
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
         composeRule.waitForIdle()
 
-        val defaultRowA = composeRule.onNodeWithTag("gesture_active_row_$gestureA").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val defaultRowB = composeRule.onNodeWithTag("gesture_active_row_$gestureB").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val defaultInterRowDistance = defaultRowB.top.value - defaultRowA.bottom.value
-        assertTrue(
-            "Expected Press gesture stack to eliminate list gap compared to default pack (press=$pressInterRowDistance dp, default=$defaultInterRowDistance dp)",
-            defaultInterRowDistance - pressInterRowDistance >= 3f,
-        )
+        val defaultCardA = composeRule.onNodeWithTag("gesture_active_card_$gestureA", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val defaultCardB = composeRule.onNodeWithTag("gesture_active_card_$gestureB", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val defaultGap = defaultCardB.top.value - defaultCardA.bottom.value
+        val expected = LookResolver.densityTokensFor(LayoutPacks.DEFAULT).compactSpacing.value
+        assertTrue("Expected original compact gesture card gap of $expected dp, actual=$defaultGap dp", abs(defaultGap - expected) <= 1f)
     }
 
     @Test

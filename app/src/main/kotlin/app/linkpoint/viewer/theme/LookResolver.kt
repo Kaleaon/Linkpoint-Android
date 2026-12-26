@@ -1053,6 +1053,16 @@ data class ResolvedLook(
         get() = cardShadowElevation
 
     /**
+     * Press uses flush cards even in stacks whose non-Press rhythm is compact or section spacing.
+     * Preserve the caller-specific density token in every other layout, including Rule Rail.
+     */
+    val compactCardStackSpacing: Dp
+        get() = if (layoutKey == LayoutPacks.PRESS.key) cardStackSpacing else densityTokens.compactSpacing
+
+    val sectionCardStackSpacing: Dp
+        get() = if (layoutKey == LayoutPacks.PRESS.key) cardStackSpacing else densityTokens.sectionSpacing
+
+    /**
      * Whether this look uses command-prompt terminal chrome (`>` prefixes, wireframe log rows,
      * and monospace chat inputs), shared by `NavChrome.BOTTOM_TERMINAL` and `NavChrome.PIP_BOY`.
      */
@@ -4219,10 +4229,19 @@ object LookResolver {
             CardStyle.RULE, CardStyle.QUIET -> colorScheme.surfaceContainer.copy(alpha = 0.96f)
         }
         val panelSurface = if (highContrast) rawPanelSurface.copy(alpha = 1f) else rawPanelSurface
-        val surfaceTreatment = surfaceTreatmentFor(layout)
+        val requestedSurfaceTreatment = surfaceTreatmentFor(layout)
+        // The renderer consumes this same treatment token: do not draw gloss or frosted
+        // chrome after calculating contrast against their opaque, unglossed surfaces.
+        val surfaceTreatment = if (
+            highContrast && (requestedSurfaceTreatment == SurfaceTreatment.FROSTED || requestedSurfaceTreatment == SurfaceTreatment.GLOSS)
+        ) {
+            SurfaceTreatment.STANDARD
+        } else {
+            requestedSurfaceTreatment
+        }
         val chromeProfile = chromeProfileFor(layout)
-        val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED && !highContrast
-        val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS && !highContrast
+        val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
+        val isGloss = surfaceTreatment == SurfaceTreatment.GLOSS
         val glossHighlight = ColorContrast.specularHighlightFor(colorScheme, extra)
         val glossCardSurface = if (isGloss) {
             ColorContrast.aeroGlossCompositedSurface(cardContrastSurface, glossHighlight)

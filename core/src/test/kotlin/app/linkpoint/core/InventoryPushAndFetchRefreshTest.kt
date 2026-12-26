@@ -1311,7 +1311,7 @@ class InventoryPushAndFetchRefreshTest {
             ),
         )
         assertEquals(
-            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
+            ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER,
             ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
                 objectProperties = null,
                 objectOwnerId = null,
@@ -1319,6 +1319,35 @@ class InventoryPushAndFetchRefreshTest {
                 agentId = agentId,
             ),
         )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = ownedProps,
+                objectOwnerId = null,
+                item = noCopyItem.copy(ownerId = null),
+                agentId = agentId,
+            ),
+        )
+        assertEquals(
+            ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE,
+            ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                objectProperties = null,
+                objectOwnerId = null,
+                item = noCopyItem,
+                agentId = agentId,
+            ),
+        )
+        for (unknownAgent in listOf<UUID?>(null, UUID(0L, 0L))) {
+            assertEquals(
+                ObjectPermissionsLogic.TaskItemCopyEligibility.NOT_OWNER,
+                ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
+                    objectProperties = ownedProps,
+                    objectOwnerId = agentId,
+                    item = noCopyItem,
+                    agentId = unknownAgent,
+                ),
+            )
+        }
         assertEquals(
             ObjectPermissionsLogic.TaskItemCopyEligibility.NO_COPY_PERMISSION,
             ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(

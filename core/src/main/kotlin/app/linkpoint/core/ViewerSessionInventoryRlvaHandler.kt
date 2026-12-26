@@ -3024,6 +3024,15 @@ internal class ViewerSessionInventoryRlvaHandler(
             }
             val rawObj = scene.get(localId)
             val rootObj = rawObj?.let { scene.linksetRoot(it) }
+            // A local prim ID can be recycled; an explicit preview UUID must still match.
+            if (objectId != null &&
+                (objectId != rawObj?.fullId && objectId != rootObj?.fullId ||
+                    rootObj != null && rootObj.fullId == null)
+            ) {
+                return PreparedObjectPurchase.Rejected(
+                    BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE),
+                )
+            }
             val targetLocalId = rootObj?.localId ?: localId
             val resolvedObjectId = if (rootObj != null && rootObj.localId != localId) {
                 rootObj.fullId ?: objectId
@@ -3125,6 +3134,7 @@ internal class ViewerSessionInventoryRlvaHandler(
                 is PreparedObjectPurchase.Rejected -> return result.result
                 is PreparedObjectPurchase.Ready -> result
             }
+            val purchaseCircuit = circuit
             val destFolderId = if (saleType == 3) {
                 if (prepared.baseFolder != UUID(0, 0)) {
                     try {
@@ -3148,6 +3158,16 @@ internal class ViewerSessionInventoryRlvaHandler(
                 }
             } else {
                 resolveDirectPurchaseFolder(saleType, prepared.baseFolder)
+            }
+            // Folder creation may suspend while the simulator/account changes or the local ID is reused.
+            // Never dispatch the purchase or log a payment against a replacement circuit/object.
+            if (_state.value != ConnectionState.CONNECTED || circuit !== purchaseCircuit) {
+                return BuyObjectResult.Disconnected
+            }
+            if (prepared.resolvedObjectId != null &&
+                scene.get(prepared.targetLocalId)?.fullId != prepared.resolvedObjectId
+            ) {
+                return BuyObjectResult.InvalidSale(InvalidObjectSaleReason.NOT_VALIDLY_LISTED_FOR_SALE)
             }
             return dispatchObjectPurchase(prepared, saleType, salePrice, destFolderId)
         }
