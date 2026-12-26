@@ -282,7 +282,7 @@ class ProtectedPathExclusionTest(unittest.TestCase):
             "mockgrid/build.gradle.kts",
             "gradle.properties",
             "gradle/libs.versions.toml",
-            "gradle/signing.gradle.kts",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
             ".github/actions/setup-android-sdk/action.yml",
             ".github/actions/setup-android-gmd/action.yml",
             ".github/actions/setup-filament-matc/action.yml",
@@ -359,7 +359,7 @@ class ProtectedPathExclusionTest(unittest.TestCase):
                 if entry.strip() and entry.strip().endswith((".gradle", ".gradle.kts"))
             }
         )
-        self.assertIn("gradle/signing.gradle.kts", tracked_gradle_scripts)
+        self.assertIn("build-logic/build.gradle.kts", tracked_gradle_scripts)
 
         policy = sp.load_sensitive_path_policy(policy_path=SENSITIVE_PATHS_FILE)
         for rel_path in tracked_gradle_scripts:
@@ -852,7 +852,7 @@ class ClassificationTest(unittest.TestCase):
             "tools/ci/filament_matc.sha256",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
-            "gradle/signing.gradle.kts",
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/AndroidSigningPlugin.kt",
         ):
             with self.subTest(rel_path=rel_path):
                 pr = make_pr(changed_files=(rel_path,), check_contexts=failing_gate_checks)
@@ -8616,6 +8616,279 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             "${{ steps.app-token.outputs.token || secrets.PR_AUTOMATION_TOKEN }}",
         )
         self.assertNotIn("github.token", str(prune_step["env"]["PR_CREATE_TOKEN"]))
+
+
+class DraftPullRequestAuditTests(unittest.TestCase):
+    def test_fetch_open_pull_requests_retains_drafts_without_paginating_connections(self) -> None:
+        client = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="test-token")
+        graphql_calls: list[str] = []
+        compare_calls: list[tuple[str, str]] = []
+
+        def fake_graphql(query: str, variables: dict[str, Any]) -> dict[str, Any]:
+            graphql_calls.append(query)
+            if query != audit.OPEN_PRS_GRAPHQL_QUERY:
+                raise AssertionError(f"Unexpected connection pagination query for draft PR: {query[:60]}")
+            return {
+                "repository": {
+                    "pullRequests": {
+                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                        "nodes": [
+                            {
+                                "id": "PR_draft_5047",
+                                "number": 5047,
+                                "title": "Draft conflicting PR",
+                                "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/5047",
+                                "updatedAt": "2026-12-20T00:00:00Z",
+                                "author": {"login": "dot-bot"},
+                                "isDraft": True,
+                                "isCrossRepository": False,
+                                "mergeable": "CONFLICTING",
+                                "mergeStateStatus": "DIRTY",
+                                "reviewDecision": "",
+                                "baseRefName": "main",
+                                "baseRefOid": "1" * 40,
+                                "headRefName": "dot/conflict-5047",
+                                "headRefOid": "2" * 40,
+                                "autoMergeRequest": None,
+                                "mergeQueueEntry": None,
+                                "labels": {"nodes": [{"name": "keep-draft"}]},
+                                # Intentionally mark hasNextPage=True to prove draft pass skips pagination.
+                                "files": {"pageInfo": {"hasNextPage": True, "endCursor": "c1"}, "nodes": [{"path": "a.kt"}]},
+                                "reviewThreads": {"pageInfo": {"hasNextPage": True, "endCursor": "c2"}, "nodes": []},
+                                "latestReviews": {"pageInfo": {"hasNextPage": True, "endCursor": "c3"}, "nodes": []},
+                                "comments": {"pageInfo": {"hasNextPage": True, "endCursor": "c4"}, "nodes": []},
+                                "commits": {"nodes": []},
+                            },
+                            {
+                                "id": "PR_ready_5048",
+                                "number": 5048,
+                                "title": "Ready PR",
+                                "url": "https://github.com/Kaleaon/Linkpoint-Android/pull/5048",
+                                "updatedAt": "2026-12-20T00:00:00Z",
+                                "author": {"login": "octocat"},
+                                "isDraft": False,
+                                "isCrossRepository": False,
+                                "mergeable": "MERGEABLE",
+                                "mergeStateStatus": "CLEAN",
+                                "reviewDecision": "APPROVED",
+                                "baseRefName": "main",
+                                "baseRefOid": "1" * 40,
+                                "headRefName": "fix/ready-5048",
+                                "headRefOid": "3" * 40,
+                                "autoMergeRequest": None,
+                                "mergeQueueEntry": None,
+                                "labels": {"nodes": []},
+                                "files": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": [{"path": "b.kt"}]},
+                                "reviewThreads": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "latestReviews": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "comments": {"pageInfo": {"hasNextPage": False, "endCursor": None}, "nodes": []},
+                                "commits": {
+                                    "nodes": [
+                                        {
+                                            "commit": {
+                                                "oid": "3" * 40,
+                                                "committedDate": "2026-12-20T00:00:00Z",
+                                                "statusCheckRollup": {
+                                                    "contexts": {
+                                                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                                        "nodes": [],
+                                                    }
+                                                },
+                                            }
+                                        }
+                                    ]
+                                },
+                            },
+                        ],
+                    }
+                }
+            }
+
+        def fake_compare(base_ref: str, head_sha: str) -> int:
+            compare_calls.append((base_ref, head_sha))
+            return 45 if head_sha == "2" * 40 else 0
+
+        with (
+            mock.patch.object(client, "graphql", side_effect=fake_graphql),
+            mock.patch.object(client, "fetch_compare_behind_by", side_effect=fake_compare),
+        ):
+            snapshots = client.fetch_open_pull_requests(base_branch="main")
+
+        self.assertEqual(len(graphql_calls), 1)
+        self.assertEqual([s.number for s in snapshots], [5047, 5048])
+        draft_pr = snapshots[0]
+        self.assertTrue(draft_pr.is_draft)
+        self.assertEqual(draft_pr.head_ref_name, "dot/conflict-5047")
+        self.assertEqual(draft_pr.behind_by, 45)
+        self.assertEqual(draft_pr.labels, ("keep-draft",))
+        self.assertEqual(draft_pr.changed_files, ())
+        self.assertEqual(draft_pr.comments, ())
+        # Draft PRs must be excluded from duplicate-PR candidate pool.
+        self.assertEqual([c.number for c in client.last_open_pr_candidates], [5048])
+
+    def test_draft_pr_label_reconciliation_only_manages_conflict_and_stale_labels(self) -> None:
+        # Draft #5047: conflicting + stale -> add merge-conflict and stale-branch, leave keep-draft & auto-merge-excluded untouched.
+        draft_conflict_stale = make_pr(
+            number=5047,
+            is_draft=True,
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+            behind_by=35,
+            head_ref_name="dot/conflict-5047",
+            labels=("keep-draft", audit.LABEL_AUTO_MERGE_EXCLUDED),
+            check_contexts=make_passing_checks(),
+        )
+        decision = audit.classify_pr(draft_conflict_stale, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(decision.classification, "conflicting")
+        self.assertTrue(decision.is_conflicting)
+        self.assertTrue(decision.is_stale)
+        self.assertEqual(
+            decision.desired_labels,
+            frozenset({audit.LABEL_MERGE_CONFLICT, audit.LABEL_STALE_BRANCH}),
+        )
+        self.assertFalse(decision.should_enable_auto_merge)
+        self.assertFalse(decision.should_direct_merge)
+        self.assertFalse(decision.should_close)
+
+        plan = audit.plan_actions(draft_conflict_stale, decision, allow_branch_update=True)
+        self.assertEqual(plan.labels_to_add, (audit.LABEL_MERGE_CONFLICT, audit.LABEL_STALE_BRANCH))
+        self.assertEqual(plan.labels_to_remove, ())
+        self.assertEqual(plan.comment_action, "none")
+        self.assertFalse(plan.enable_auto_merge)
+        self.assertFalse(plan.direct_merge)
+        self.assertFalse(plan.request_branch_update)
+        self.assertFalse(plan.close_pr)
+
+        # Draft #4997: clean and fresh, but still carries old merge-conflict & stale-branch + unrelated auto-merge-excluded.
+        draft_resolved = make_pr(
+            number=4997,
+            is_draft=True,
+            mergeable="MERGEABLE",
+            merge_state_status="CLEAN",
+            behind_by=2,
+            head_ref_name="stitch/clean-4997",
+            labels=(audit.LABEL_MERGE_CONFLICT, audit.LABEL_STALE_BRANCH, audit.LABEL_AUTO_MERGE_EXCLUDED),
+            check_contexts=make_passing_checks(),
+        )
+        resolved_decision = audit.classify_pr(draft_resolved, audit.DEFAULT_REQUIRED_CHECKS)
+        self.assertEqual(resolved_decision.classification, "draft")
+        self.assertEqual(resolved_decision.desired_labels, frozenset())
+        resolved_plan = audit.plan_actions(draft_resolved, resolved_decision, allow_branch_update=True)
+        self.assertEqual(resolved_plan.labels_to_add, ())
+        self.assertEqual(
+            resolved_plan.labels_to_remove,
+            (audit.LABEL_MERGE_CONFLICT, audit.LABEL_STALE_BRANCH),
+        )
+        self.assertEqual(resolved_plan.comment_action, "none")
+
+    def test_audit_pull_requests_dry_run_reports_drafts_with_zero_mutations_and_step_summary(self) -> None:
+        client = RecordingClient()
+        branch_client = RecordingClient()
+        prs = [
+            make_pr(
+                number=4997,
+                is_draft=True,
+                mergeable="CONFLICTING",
+                merge_state_status="DIRTY",
+                behind_by=50,
+                head_ref_name="dot/pr-4997",
+                labels=(),
+            ),
+            make_pr(
+                number=5047,
+                is_draft=True,
+                mergeable="CONFLICTING",
+                merge_state_status="DIRTY",
+                behind_by=5,
+                head_ref_name="dot/pr-5047",
+                labels=(),
+            ),
+            make_pr(
+                number=5050,
+                is_draft=True,
+                mergeable="MERGEABLE",
+                merge_state_status="BEHIND",
+                behind_by=25,
+                head_ref_name="stitch/pr-5050",
+                labels=(),
+            ),
+            make_pr(
+                number=5051,
+                is_draft=False,
+                mergeable="MERGEABLE",
+                merge_state_status="CLEAN",
+                behind_by=0,
+                head_ref_name="fix/pr-5051",
+                check_contexts=make_passing_checks(),
+            ),
+        ]
+
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=prs,
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=True,
+            branch_update_client=branch_client,
+            max_branch_updates=5,
+        )
+
+        # Zero mutations in dry-run.
+        self.assertEqual(client.calls, [])
+        self.assertEqual(branch_client.calls, [])
+
+        by_num = {r["number"]: r for r in results}
+        self.assertTrue(by_num[4997]["is_draft"])
+        self.assertEqual(by_num[4997]["classification"], "conflicting")
+        self.assertEqual(by_num[4997]["desired_labels"], ["merge-conflict", "stale-branch"])
+        self.assertTrue(by_num[5047]["is_draft"])
+        self.assertEqual(by_num[5047]["classification"], "conflicting")
+        self.assertEqual(by_num[5047]["desired_labels"], ["merge-conflict"])
+        self.assertTrue(by_num[5050]["is_draft"])
+        self.assertEqual(by_num[5050]["classification"], "draft")
+        self.assertEqual(by_num[5050]["desired_labels"], ["stale-branch"])
+
+        summary = audit.format_step_summary(results, dry_run=True)
+        self.assertIn("Audited **1** open non-draft pull request(s).", summary)
+        self.assertIn("### Draft Pull Requests", summary)
+        self.assertIn("**Total open drafts**: **3**", summary)
+        self.assertIn("**Conflicting drafts (`merge-conflict`)**: **2**", summary)
+        self.assertIn("**Stale drafts (`stale-branch`)**: **2**", summary)
+        self.assertIn("| `dot/` | 2 | 2 | 1 |", summary)
+        self.assertIn("| `stitch/` | 1 | 0 | 1 |", summary)
+        self.assertIn("#4997, #5047", summary)
+
+    def test_audit_pull_requests_live_drafts_only_mutate_conflict_and_stale_labels(self) -> None:
+        client = RecordingClient()
+        branch_client = RecordingClient()
+        draft_pr = make_pr(
+            number=5047,
+            is_draft=True,
+            mergeable="CONFLICTING",
+            merge_state_status="DIRTY",
+            behind_by=40,
+            head_ref_name="dot/pr-5047",
+            labels=(),
+            check_contexts=make_passing_checks(),
+        )
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[draft_pr],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=False,
+            branch_update_client=branch_client,
+            max_branch_updates=5,
+        )
+        self.assertEqual(
+            client.calls,
+            [("add_labels", 5047, ["merge-conflict", "stale-branch"])],
+        )
+        self.assertEqual(branch_client.calls, [])
+        self.assertEqual(len(results), 1)
+        summary = audit.format_step_summary(results, dry_run=False)
+        self.assertIn("No open non-draft pull requests found.", summary)
+        self.assertIn("### Draft Pull Requests", summary)
 
 
 if __name__ == "__main__":

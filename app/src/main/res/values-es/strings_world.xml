@@ -1623,6 +1623,7 @@
     <string name="world_build_edit_kind_legacy_material">Material</string>
     <string name="world_build_edit_kind_object_flags">Indicadores de objeto</string>
     <string name="world_build_edit_kind_object_sale">Ajustes de venta</string>
+    <string name="world_build_edit_kind_pbr_material">Material PBR</string>
     <string name="world_build_edit_kind_shape">Forma</string>
     <string name="world_build_edit_kind_texture">Textura</string>
     <string name="world_build_edit_kind_transform">Transformación</string>
@@ -1925,6 +1926,7 @@
     <string name="world_build_studio_copy_face">Copiar cara</string>
     <string name="world_build_studio_copy_position_cd">Copiar posición</string>
     <string name="world_build_studio_copy_rotation_cd">Copiar rotación</string>
+    <string name="world_build_studio_copy_shape">Copiar forma</string>
     <string name="world_build_studio_copy_size_cd">Copiar tamaño</string>
     <string name="world_build_studio_copy_to_inventory_failed">No se pudo copiar %1$s al inventario.</string>
     <string name="world_build_studio_copying_and_moving_items">Copiando %1$s y moviendo %2$s al inventario…</string>
@@ -2132,6 +2134,15 @@
     <string name="world_build_studio_max_select_distance_label">Distancia máx. de selección (m)</string>
     <string name="world_build_studio_max_select_distance_range_error">Introduce un valor entre 1 y 256</string>
     <string name="world_build_studio_max_select_distance_range_hint">Rango: 1 a 256 m desde el avatar</string>
+    <string name="world_build_studio_measure_avatar_height_cd">Altura libre para avatar de pie</string>
+    <string name="world_build_studio_measure_avatar_low_clearance">Altura libre baja: %1$s &lt; %2$s</string>
+    <string name="world_build_studio_measure_avatar_toggle">Avatar</string>
+    <string name="world_build_studio_measure_clearance_badge">%1$s %2$s</string>
+    <string name="world_build_studio_measure_deltas">ΔX %1$s · ΔY %2$s · ΔZ %3$s</string>
+    <string name="world_build_studio_measure_mode">Medir</string>
+    <string name="world_build_studio_measure_pin_a_hint">Punto A fijado — toca el Punto B</string>
+    <string name="world_build_studio_measure_reset">Restablecer</string>
+    <string name="world_build_studio_measure_swap">Intercambiar</string>
     <string name="world_build_studio_media_active_title">Multimedia activa · %1$d × %2$d px</string>
     <string name="world_build_studio_media_active_title_auto">Multimedia activa · Tamaño automático</string>
     <string name="world_build_studio_media_align_uv">Alinear UV</string>
@@ -2215,6 +2226,7 @@
     <string name="world_build_studio_paste_face">Pegar cara</string>
     <string name="world_build_studio_paste_position_cd">Pegar posición</string>
     <string name="world_build_studio_paste_rotation_cd">Pegar rotación</string>
+    <string name="world_build_studio_paste_shape">Pegar forma</string>
     <string name="world_build_studio_paste_size_cd">Pegar tamaño</string>
     <string name="world_build_studio_path_cut_begin">Inicio de corte de ruta</string>
     <string name="world_build_studio_path_cut_end">Fin de corte de ruta</string>
@@ -2467,7 +2479,11 @@
         <item quantity="other">%1$d prims seleccionados · Root #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Venta de conjunto</string>
+    <string name="world_build_studio_shape_copied_status">Parámetros de forma copiados</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Introduce un UUID de mapa de escultura válido antes de copiar la forma esculpida</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">No se pueden copiar parámetros de forma de objetos de malla subidos</string>
     <string name="world_build_studio_shape_mesh_read_only">Los objetos de malla subidos tienen geometría de solo lectura y no se pueden modificar aquí.</string>
+    <string name="world_build_studio_shape_pasted_status">Parámetros de forma pegados</string>
     <string name="world_build_studio_shininess">Brillo especular</string>
     <string name="world_build_studio_shininess_high">Alto</string>
     <string name="world_build_studio_shininess_low">Bajo</string>
@@ -3236,6 +3252,7 @@
     <string name="world_lag_meter_hidden_state">Medidor de lag oculto</string>
     <string name="world_lag_meter_network_chip">Red %1$s</string>
     <string name="world_lag_meter_network_chip_simple">Conexión %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">Conexión: %1$s</string>
     <string name="world_lag_meter_network_summary">Latencia %1$s · Pérdida %2$s</string>
     <string name="world_lag_meter_region_fallback">esta región</string>
     <string name="world_lag_meter_section_causes">Causa del lag</string>
@@ -3249,6 +3266,8 @@
     <string name="world_lag_meter_severity_unknown">Desconocido</string>
     <string name="world_lag_meter_severity_warning">Advertencia</string>
     <string name="world_lag_meter_sim_counts">Agentes %1$s · Guiones %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">Ralentización principal: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">Estado de la región: %1$s</string>
     <string name="world_lag_meter_sim_summary">Sim IPS %1$s · Dilatación %2$s · Física %3$s</string>
     <string name="world_lag_meter_status_healthy">Todos los sistemas normales.</string>
     <string name="world_lag_meter_status_live_label">En vivo (%1$s)</string>
@@ -4118,6 +4137,13 @@
     <string name="world_phototools_vignette_title">Viñeta de lente</string>
     <string name="world_phototools_white_balance">Balance de blancos</string>
     <string name="world_phototools_wind_strength">Fuerza de viento</string>
+    <string name="world_physics_legend_convex_hull">Envolvente convexa</string>
+    <string name="world_physics_legend_none">Ninguna</string>
+    <string name="world_physics_legend_prim">Primitiva</string>
+    <string name="world_physics_opacity_label">Opacidad de física</string>
+    <string name="world_physics_range_label">Alcance de física</string>
+    <string name="world_physics_shapes_summary">Cargar y mostrar envolventes de colisión exactas en alcance</string>
+    <string name="world_physics_shapes_title">Formas físicas</string>
     <string name="world_places_action_copy_slurl">Copiar SLurl</string>
     <string name="world_places_action_delete">Eliminar</string>
     <string name="world_places_action_edit">Editar</string>
@@ -4619,6 +4645,17 @@
     <string name="world_sound_bookmark_stream">Guardar transmisión</string>
     <string name="world_sound_bookmarks_empty">Aún no hay transmisiones guardadas. Guarda la transmisión de la parcela o una URL personalizada para reproducirla cuando quieras.</string>
     <string name="world_sound_bookmarks_title">Transmisiones guardadas</string>
+    <string name="world_sound_cast_casting_to">Enviando a %1$s</string>
+    <string name="world_sound_cast_connected_cd">Transmisión conectada</string>
+    <string name="world_sound_cast_default_device">Dispositivo de transmisión</string>
+    <string name="world_sound_cast_disconnect">Desconectar</string>
+    <string name="world_sound_cast_open_routes_cd">Enviar a un dispositivo</string>
+    <string name="world_sound_cast_pause_cd">Pausar reproducción remota</string>
+    <string name="world_sound_cast_play_cd">Reanudar reproducción remota</string>
+    <string name="world_sound_cast_stop_cd">Detener reproducción remota</string>
+    <string name="world_sound_cast_video_button">Enviar vídeo</string>
+    <string name="world_sound_cast_voice_stays_on_phone">La voz permanece en el teléfono</string>
+    <string name="world_sound_cast_volume_label">Volumen de transmisión</string>
     <string name="world_sound_clear_sounds">Sonidos claros</string>
     <string name="world_sound_clear_streams">Corrientes claras</string>
     <string name="world_sound_close_player">Cerrar Jugador</string>
@@ -4905,7 +4942,7 @@
     <string name="world_tp_history_teleport_to_cd">Teletransportarse a %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Objeto sin nombre</string>
-    <string name="world_upload_convert_z_up_summary">Rota coordenadas Collada Z-Up al espacio diestro glTF 2.0 Y-Up</string>
+    <string name="world_upload_convert_z_up_summary">Rota Collada Z-Up / X-Up a glTF 2.0 Y-Up para el archivo .glb exportado; el LLMesh subido se mantiene en Z-Up</string>
     <string name="world_upload_convert_z_up_title">Convertir Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Repite la reproducción continuamente de principio a fin</string>
     <string name="world_upload_loop_animation_title">Repetir animación en bucle</string>
@@ -4934,6 +4971,8 @@
     <string name="world_video_error_storage_record">No hay suficiente almacenamiento libre para grabar vídeo (se requieren al menos %1$d MB libres)</string>
     <string name="world_video_error_storage_save_replay">No hay suficiente almacenamiento libre para guardar la repetición (se requieren al menos %1$d MB libres)</string>
     <string name="world_viewport_3d_cd">Vista 3D del mundo</string>
+    <string name="world_wireframe_mode_summary">Dibujar aristas de triángulos para mallas y primitivas</string>
+    <string name="world_wireframe_mode_title">Modo de malla alámbrica</string>
     <string name="world_world_action_beacon">Baliza</string>
     <string name="world_world_action_cancel">Cancelar</string>
     <string name="world_world_action_creator_profile">Perfil de Creador</string>
