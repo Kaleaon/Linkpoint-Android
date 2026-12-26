@@ -112,7 +112,6 @@ import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.frutigerAeroGloss
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
-import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
 import app.linkpoint.viewer.ui.components.retroBevelChrome
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
@@ -1073,6 +1072,14 @@ private fun MoreHubTile(
                 )
             }
 
+            navChrome == NavChrome.LEFT_RAIL -> {
+                Modifier.artDecoSteppedFrame(
+                    metallic = lp.metallic,
+                    fallbackAccent = cs.primary,
+                    surfaceBackground = tileSurfaceColor,
+                )
+            }
+
             profileAndTileBorder == null && hubChrome.topRuleWidth > 0.dp -> {
                 Modifier.drawTopHairlineRule(
                     width = hubChrome.topRuleWidth,
@@ -1091,7 +1098,8 @@ private fun MoreHubTile(
         navChrome == NavChrome.SKEUOMORPH ||
         (navChrome == NavChrome.FRUTIGER_AERO && hubChrome.useAeroTileGloss) ||
         navChrome == NavChrome.STARGATE_COMMAND ||
-        navChrome == NavChrome.CYBERPUNK
+        navChrome == NavChrome.CYBERPUNK ||
+        navChrome == NavChrome.LEFT_RAIL
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = tileShape,
@@ -1947,71 +1955,6 @@ internal fun resolveMoreHubTileSubtitleColor(
         fg = preferredSubtitleColor,
         backgrounds = compositedBackgrounds,
         minRatio = ColorContrast.WCAG_AA_TEXT,
-    )
-}
-
-internal data class MoreHubChromeConfig(
-    val profileSurfaceColor: Color,
-    val tileSurfaceColor: Color,
-    val sectionSurfaceColor: Color,
-    val profileAndTileBorder: BorderStroke?,
-    val sectionCardBorder: BorderStroke?,
-    val topRuleWidth: Dp,
-    val topRuleColor: Color,
-    val useAeroProfileGloss: Boolean,
-    val useAeroTileGloss: Boolean,
-    val profileGlossCornerRadius: Dp,
-    val tileGlossCornerRadius: Dp,
-)
-
-internal fun resolveMoreHubChromeConfig(
-    layout: LayoutPack,
-    look: ResolvedLook,
-    glassEnabled: Boolean,
-): MoreHubChromeConfig {
-    val navChrome = layout.navChrome
-    val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-    val aeroGlossActive = navChrome == NavChrome.FRUTIGER_AERO && glassEnabled
-    val sectionCardBorder =
-        if (
-            isFrosted ||
-            look.previewCardChrome == PreviewCardChrome.BEVEL_3D
-        ) {
-            null
-        } else {
-            look.cardBorder
-        }
-    val topRuleStyle = resolveThemedCardRuleStyle(
-        look = look,
-        accentBarColor = null,
-        useDefaultBorder = !isFrosted && look.previewCardChrome != PreviewCardChrome.BEVEL_3D,
-        border = sectionCardBorder,
-    )
-    return MoreHubChromeConfig(
-        profileSurfaceColor = when {
-            isFrosted || aeroGlossActive -> Color.Transparent
-            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.cardSurface.copy(alpha = 1f)
-            else -> look.cardSurface
-        },
-        tileSurfaceColor = when {
-            isFrosted -> look.tileSurface.copy(alpha = FROSTED_MORE_TILE_FILL_ALPHA)
-            aeroGlossActive -> Color.Transparent
-            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.tileSurface.copy(alpha = 1f)
-            else -> look.tileSurface
-        },
-        sectionSurfaceColor = when {
-            isFrosted -> Color.Transparent
-            look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.sectionSurface.copy(alpha = 1f)
-            else -> look.sectionSurface
-        },
-        profileAndTileBorder = if (aeroGlossActive || navChrome == NavChrome.STARGATE_COMMAND) null else sectionCardBorder,
-        sectionCardBorder = sectionCardBorder,
-        topRuleWidth = topRuleStyle.topRuleWidth,
-        topRuleColor = if (topRuleStyle.topRuleWidth > 0.dp) topRuleStyle.ruleColor else Color.Transparent,
-        useAeroProfileGloss = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS && glassEnabled,
-        useAeroTileGloss = aeroGlossActive,
-        profileGlossCornerRadius = layout.cornerMedium,
-        tileGlossCornerRadius = layout.cornerMedium,
     )
 }
 

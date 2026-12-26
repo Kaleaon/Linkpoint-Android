@@ -193,46 +193,53 @@ internal fun BuildStudioMaterialSwatchTray(
                             )
                         },
                         trailing = {
-                            ThemedIconButton(
-                                onClick = { onTogglePin(activeSwatch.id) },
-                                checked = activeSwatch.pinned,
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("build_swatch_pin"),
+                            ThemedFlowActionRow(
+                                horizontalSpacing = densityTokens.microSpacing,
+                                verticalSpacing = densityTokens.compactSpacing,
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                                fillMaxWidth = false,
                             ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Pin,
-                                    contentDescription = stringResource(
-                                        if (activeSwatch.pinned) {
-                                            R.string.world_build_studio_swatch_unpin_cd
-                                        } else {
-                                            R.string.world_build_studio_swatch_pin_cd
-                                        },
-                                    ),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            ThemedIconButton(
-                                onClick = { onRemoveSwatch(activeSwatch.id) },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("build_swatch_delete"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Trash,
-                                    contentDescription = stringResource(R.string.world_build_studio_swatch_delete_cd),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
-                            if (hasUnpinned) {
-                                ThemedButton(
-                                    onClick = onClearUnpinned,
-                                    variant = ThemedButtonVariant.TEXT,
+                                ThemedIconButton(
+                                    onClick = { onTogglePin(activeSwatch.id) },
+                                    checked = activeSwatch.pinned,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .testTag("build_swatch_clear"),
+                                        .testTag("build_swatch_pin"),
                                 ) {
-                                    Text(text = stringResource(R.string.world_build_studio_swatch_clear))
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Pin,
+                                        contentDescription = stringResource(
+                                            if (activeSwatch.pinned) {
+                                                R.string.world_build_studio_swatch_unpin_cd
+                                            } else {
+                                                R.string.world_build_studio_swatch_pin_cd
+                                            },
+                                        ),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                ThemedIconButton(
+                                    onClick = { onRemoveSwatch(activeSwatch.id) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("build_swatch_delete"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Trash,
+                                        contentDescription = stringResource(R.string.world_build_studio_swatch_delete_cd),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                                if (hasUnpinned) {
+                                    ThemedButton(
+                                        onClick = onClearUnpinned,
+                                        variant = ThemedButtonVariant.TEXT,
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("build_swatch_clear"),
+                                    ) {
+                                        Text(text = stringResource(R.string.world_build_studio_swatch_clear))
+                                    }
                                 }
                             }
                         },
@@ -242,7 +249,9 @@ internal fun BuildStudioMaterialSwatchTray(
 
             // Selective Apply Filter Chips (horizontal scroll, >= 48dp touch target height)
             LinkpointHorizontalScrollStrip(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("build_swatch_channel_strip"),
                 horizontalArrangement = Arrangement.spacedBy(densityTokens.itemSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
