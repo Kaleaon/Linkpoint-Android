@@ -3873,6 +3873,7 @@ class GlesWorldRenderer(
                 }
             if (bufs.isEmpty()) return null
             val fallbackAvatarHalf = Vec3(0.35f, 0.35f, (o.scale.z * 0.5f).coerceIn(0.4f, 2.2f))
+            var initialPosedCenter: Vec3? = null
             val initialAvatarHalf = computeGlesInitialPosedHalfExtents(
                 jointBounds = AvatarBodyMesh.COMPACTED_JOINT_BOUNDS,
                 skin = AvatarBodyMesh.SKIN,
@@ -3887,6 +3888,11 @@ class GlesWorldRenderer(
                 },
                 boundsScratch = posedBoundsScratch,
                 fallback = fallbackAvatarHalf,
+                onPosedBoundsEvaluated = { cx, cy, cz, _, _, _ ->
+                    if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
+                        initialPosedCenter = Vec3(cx, cy, cz)
+                    }
+                },
             )
             return GlesDrawnObject(
                 localId = o.localId,
@@ -3900,6 +3906,12 @@ class GlesWorldRenderer(
                 geometryKind = "AvatarBody",
                 localHalfExtents = initialAvatarHalf,
             ).also {
+                initialPosedCenter?.let { c ->
+                    it.localPosedCenter[0] = c.x
+                    it.localPosedCenter[1] = c.y
+                    it.localPosedCenter[2] = c.z
+                    it.hasLocalPosedCenter = true
+                }
                 it.appliedPoseRevision = poseRev
                 it.appliedVertexMorphRevision = morphRev
                 it.appliedVertexMorphs = vertexMorphs
@@ -4156,6 +4168,7 @@ class GlesWorldRenderer(
                 val hasGpuSkinnedFace = bufs.any { it.isRigged }
                 val jointBounds = decoded.jointBounds
                 var initialPosedCullRadius = 0f
+                var initialPosedCenter: Vec3? = null
                 val initialHalfExtents = computeGlesInitialPosedHalfExtents(
                     jointBounds = jointBounds,
                     skin = skin,
@@ -4164,8 +4177,11 @@ class GlesWorldRenderer(
                         avatarTracker.flattenBonePalette(sk, p, initialPaletteScratch).also { initialPaletteScratch = it }
                     },
                     boundsScratch = posedBoundsScratch,
-                    onPosedBoundsEvaluated = if (isAnimesh) {
-                        { cx, cy, cz, hx, hy, hz ->
+                    onPosedBoundsEvaluated = { cx, cy, cz, hx, hy, hz ->
+                        if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
+                            initialPosedCenter = Vec3(cx, cy, cz)
+                        }
+                        if (isAnimesh) {
                             initialPosedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
                                 cx,
                                 cy,
@@ -4175,8 +4191,6 @@ class GlesWorldRenderer(
                                 hz,
                             )
                         }
-                    } else {
-                        null
                     },
                 )
                 return GlesDrawnObject(
@@ -4206,6 +4220,12 @@ class GlesWorldRenderer(
                     localHalfExtents = initialHalfExtents,
                 ).also { drawnObj ->
                     drawnObj.posedCullRadius = initialPosedCullRadius
+                    initialPosedCenter?.let { c ->
+                        drawnObj.localPosedCenter[0] = c.x
+                        drawnObj.localPosedCenter[1] = c.y
+                        drawnObj.localPosedCenter[2] = c.z
+                        drawnObj.hasLocalPosedCenter = true
+                    }
                     if (hasGpuSkinnedFace) {
                         val _ = updateRiggedPose(drawnObj, skin, initialPose, null)
                     }
@@ -4598,6 +4618,7 @@ class GlesWorldRenderer(
                 updateStaticVerticesRaw = glesFlexiVertexUploader,
                 ownerTransformCache = ownerTransformCache,
                 onDynamicShadowMotion = markSunShadowSceneMotionDirty,
+                onTransparentSortDirty = retainedDrawCache::invalidateTransparentSort,
                 windDir = SharedFlexiblePrimPolicy.resolveWorldWindDir(latestWeatherFrame),
                 cpuSkinScratch = cpuSkinScratch,
                 posedBoundsScratch = posedBoundsScratch,
@@ -4672,6 +4693,7 @@ class GlesWorldRenderer(
             updateStaticVerticesRaw: FlexiVertexUploader? = null,
             ownerTransformCache: SharedAvatarPoseCoordinator.OwnerTransformCache? = null,
             onDynamicShadowMotion: (() -> Unit)? = null,
+            onTransparentSortDirty: (() -> Unit)? = null,
             windDir: Vec3 = FlexibleParams.DEFAULT_WIND_DIR,
             cpuSkinScratch: MeshSkinner.CpuSkinScratch? = null,
             posedBoundsScratch: FloatArray? = null,
@@ -4699,6 +4721,7 @@ class GlesWorldRenderer(
             updateStaticVerticesRaw = updateStaticVerticesRaw,
             ownerTransformCache = ownerTransformCache,
             onDynamicShadowMotion = onDynamicShadowMotion,
+            onTransparentSortDirty = onTransparentSortDirty,
             windDir = windDir,
             cpuSkinScratch = cpuSkinScratch,
             posedBoundsScratch = posedBoundsScratch,
@@ -6769,6 +6792,7 @@ class GlesWorldRenderer(
         localId: Long,
         d: GlesDrawnObject,
         o: SimObject,
+        fogEye: Vec3,
         isJelly: Boolean,
         avatarAppState: AvatarAppearanceState?,
         distSq: Float,
@@ -6857,6 +6881,8 @@ class GlesWorldRenderer(
             governorTier = governorTier,
         )
 
+        val dynamicSortCenter = if (d.hasLocalPosedCenter) d.localPosedCenter else null
+
         if (revealSnap.phase == AvatarLoadPhase.LOADING) {
             d.hasTransparentFace = true
             for (i in d.faces.indices) {
@@ -6865,6 +6891,20 @@ class GlesWorldRenderer(
                 val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
                 val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
                 val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
+                val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
+                val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
+                val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
+                val itemDistSq =
+                    computeGlesDrawItemDistSq(
+                        modelMatrix = d.tx,
+                        camX = fogEye.x,
+                        camY = fogEye.y,
+                        camZ = fogEye.z,
+                        localSortCenterX = localSortCenterX,
+                        localSortCenterY = localSortCenterY,
+                        localSortCenterZ = localSortCenterZ,
+                        dynamicLocalSortCenter = dynamicSortCenter,
+                    )
                 d.appliedShaderPath[i] = GlesShaderProgramId.AVATAR_SILHOUETTE.programName
                 outItems +=
                     GlesDrawItem(
@@ -6880,7 +6920,7 @@ class GlesWorldRenderer(
                         isRigged = canDrawRigged,
                         boneMatrices = if (canDrawRigged) faceBones else null,
                         boneCount = if (canDrawRigged) faceBoneCount else 0,
-                        distSq = distSq,
+                        distSq = itemDistSq,
                         skeletonGroupKey = if (canDrawRigged) localId else 0L,
                         worldBoundingRadius = radMeters,
                         isSilhouette = true,
@@ -6889,6 +6929,10 @@ class GlesWorldRenderer(
                         silhouettePulsePhase = revealSnap.pulsePhase,
                         silhouetteNormalOffset = 0f,
                         diffuseTextureId = faceTexIds[i],
+                        localSortCenterX = localSortCenterX,
+                        localSortCenterY = localSortCenterY,
+                        localSortCenterZ = localSortCenterZ,
+                        dynamicLocalSortCenter = dynamicSortCenter,
                     )
             }
             return true
@@ -6916,6 +6960,20 @@ class GlesWorldRenderer(
             val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
             val shadowRadius =
                 if (canDrawRigged) radMeters else radMeters + GLES_RIGGED_SHADOW_RADIUS_PADDING_METERS
+            val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
+            val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
+            val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
+            val itemDistSq =
+                computeGlesDrawItemDistSq(
+                    modelMatrix = d.tx,
+                    camX = fogEye.x,
+                    camY = fogEye.y,
+                    camZ = fogEye.z,
+                    localSortCenterX = localSortCenterX,
+                    localSortCenterY = localSortCenterY,
+                    localSortCenterZ = localSortCenterZ,
+                    dynamicLocalSortCenter = dynamicSortCenter,
+                )
             d.appliedShaderPath[i] = if (canDrawRigged) "gles_rigged_mesh" else "gles_prim_lit"
             outItems +=
                 GlesDrawItem(
@@ -6940,7 +6998,7 @@ class GlesWorldRenderer(
                     isRigged = canDrawRigged,
                     boneMatrices = if (canDrawRigged) faceBones else null,
                     boneCount = if (canDrawRigged) faceBoneCount else 0,
-                    distSq = distSq,
+                    distSq = itemDistSq,
                     skeletonGroupKey = if (canDrawRigged) localId else 0L,
                     avatarSkinSubsurface = !isJelly && isClassicAvatarSkinFace(buf.faceIndex),
                     textureFlipY = glesTex?.isTopDown == true,
@@ -6949,6 +7007,10 @@ class GlesWorldRenderer(
                     diffuseTextureId = faceTexIds[i],
                     diffuseAlphaPolicy = if (!isJelly) GlesDiffuseAlphaPolicy.AVATAR_MASK_ON_ALPHA else GlesDiffuseAlphaPolicy.FIXED,
                     usesAvatarPlaceholderTint = !isJelly && glesTex == null,
+                    localSortCenterX = localSortCenterX,
+                    localSortCenterY = localSortCenterY,
+                    localSortCenterZ = localSortCenterZ,
+                    dynamicLocalSortCenter = dynamicSortCenter,
                 )
             if (revealSnap.phase == AvatarLoadPhase.REVEALING) {
                 outItems +=
@@ -6965,7 +7027,7 @@ class GlesWorldRenderer(
                         isRigged = canDrawRigged,
                         boneMatrices = if (canDrawRigged) faceBones else null,
                         boneCount = if (canDrawRigged) faceBoneCount else 0,
-                        distSq = distSq,
+                        distSq = itemDistSq,
                         skeletonGroupKey = if (canDrawRigged) localId else 0L,
                         worldBoundingRadius = radMeters,
                         isSilhouette = true,
@@ -6973,6 +7035,10 @@ class GlesWorldRenderer(
                         silhouetteLightweight = false,
                         silhouettePulsePhase = revealSnap.pulsePhase,
                         silhouetteNormalOffset = SharedAvatarRevealCoordinator.REVEAL_NORMAL_OFFSET_M,
+                        localSortCenterX = localSortCenterX,
+                        localSortCenterY = localSortCenterY,
+                        localSortCenterZ = localSortCenterZ,
+                        dynamicLocalSortCenter = dynamicSortCenter,
                     )
             }
         }
@@ -7060,6 +7126,7 @@ class GlesWorldRenderer(
                 localId = localId,
                 d = d,
                 o = o,
+                fogEye = fogEye,
                 isJelly = isJelly,
                 avatarAppState = avatarAppState,
                 distSq = distSq,
@@ -7070,6 +7137,8 @@ class GlesWorldRenderer(
                 outItems = outItems,
             )
         }
+
+        val dynamicSortCenter = if (d.hasLocalPosedCenter) d.localPosedCenter else null
 
         val isRiggedAttachmentGated = d.isRiggedAttachment &&
             ownerAv != null &&
@@ -7257,6 +7326,20 @@ class GlesWorldRenderer(
                 val faceBones = d.faceBoneScratch?.getOrNull(i) ?: d.boneScratch
                 val faceBoneCount = d.faceBoneCounts?.getOrNull(i) ?: d.boneCount
                 val canDrawRigged = d.isGpuSkinned && buf.isRigged && faceBones != null && faceBoneCount > 0
+                val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
+                val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
+                val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
+                val itemDistSq =
+                    computeGlesDrawItemDistSq(
+                        modelMatrix = d.tx,
+                        camX = fogEye.x,
+                        camY = fogEye.y,
+                        camZ = fogEye.z,
+                        localSortCenterX = localSortCenterX,
+                        localSortCenterY = localSortCenterY,
+                        localSortCenterZ = localSortCenterZ,
+                        dynamicLocalSortCenter = dynamicSortCenter,
+                    )
                 val highlightItem =
                     GlesDrawItem(
                         localId = localId,
@@ -7280,7 +7363,7 @@ class GlesWorldRenderer(
                         isRigged = canDrawRigged,
                         boneMatrices = if (canDrawRigged) faceBones else null,
                         boneCount = if (canDrawRigged) faceBoneCount else 0,
-                        distSq = distSq,
+                        distSq = itemDistSq,
                         skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                         doubleSided = true,
                         faceIndex = buf.faceIndex,
@@ -7290,6 +7373,10 @@ class GlesWorldRenderer(
                         } else {
                             radMeters
                         },
+                        localSortCenterX = localSortCenterX,
+                        localSortCenterY = localSortCenterY,
+                        localSortCenterZ = localSortCenterZ,
+                        dynamicLocalSortCenter = dynamicSortCenter,
                     )
                 d.appliedShaderPath[i] = "gles_highlight_transparent"
                 outItems += highlightItem
@@ -7760,6 +7847,20 @@ class GlesWorldRenderer(
 
                     else -> resolvedFaceMat.specularKhr
                 }
+            val localSortCenterX = if (dynamicSortCenter == null) buf.boundsCenter.x else 0f
+            val localSortCenterY = if (dynamicSortCenter == null) buf.boundsCenter.y else 0f
+            val localSortCenterZ = if (dynamicSortCenter == null) buf.boundsCenter.z else 0f
+            val itemDistSq =
+                computeGlesDrawItemDistSq(
+                    modelMatrix = d.tx,
+                    camX = fogEye.x,
+                    camY = fogEye.y,
+                    camZ = fogEye.z,
+                    localSortCenterX = localSortCenterX,
+                    localSortCenterY = localSortCenterY,
+                    localSortCenterZ = localSortCenterZ,
+                    dynamicLocalSortCenter = dynamicSortCenter,
+                )
             val drawItem =
                 if (highlightFace) {
                     GlesDrawItem(
@@ -7784,11 +7885,15 @@ class GlesWorldRenderer(
                         isRigged = canDrawRigged,
                         boneMatrices = if (canDrawRigged) faceBones else null,
                         boneCount = if (canDrawRigged) faceBoneCount else 0,
-                        distSq = distSq,
+                        distSq = itemDistSq,
                         skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                         doubleSided = true,
                         faceIndex = buf.faceIndex,
                         worldBoundingRadius = shadowRadius,
+                        localSortCenterX = localSortCenterX,
+                        localSortCenterY = localSortCenterY,
+                        localSortCenterZ = localSortCenterZ,
+                        dynamicLocalSortCenter = dynamicSortCenter,
                     )
                 } else {
                     GlesDrawItem(
@@ -7816,7 +7921,7 @@ class GlesWorldRenderer(
                         isRigged = canDrawRigged,
                         boneMatrices = if (canDrawRigged) faceBones else null,
                         boneCount = if (canDrawRigged) faceBoneCount else 0,
-                        distSq = distSq,
+                        distSq = itemDistSq,
                         skeletonGroupKey = if (canDrawRigged) (d.ownerAvatarLocalId ?: localId) else 0L,
                         isPbr = resolvedFaceMat.isPbr,
                         metallic = resolvedFaceMat.metallic,
@@ -7898,6 +8003,10 @@ class GlesWorldRenderer(
                         specularTextureId = pendingSpecularTextureId,
                         diffuseAlphaPolicy = diffuseAlphaPolicy,
                         isMirror = o.reflectionProbe?.isMirror == true,
+                        localSortCenterX = localSortCenterX,
+                        localSortCenterY = localSortCenterY,
+                        localSortCenterZ = localSortCenterZ,
+                        dynamicLocalSortCenter = dynamicSortCenter,
                     )
                 }
             d.appliedShaderPath[i] = if (highlightFace) "gles_highlight_transparent" else GlesDrawListPlanner.resolveShaderPathLabel(drawItem)
@@ -9955,6 +10064,12 @@ internal fun updateGlesPosedBoundsFromPalette(
     val hz = abs(cz) + abs(bz)
     if (!hx.isFinite() || !hy.isFinite() || !hz.isFinite()) {
         return false
+    }
+    if (cx.isFinite() && cy.isFinite() && cz.isFinite()) {
+        d.localPosedCenter[0] = cx
+        d.localPosedCenter[1] = cy
+        d.localPosedCenter[2] = cz
+        d.hasLocalPosedCenter = true
     }
     if (d.isAnimesh) {
         d.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(cx, cy, cz, bx, by, bz)
