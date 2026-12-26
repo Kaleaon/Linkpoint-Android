@@ -44,6 +44,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -6184,6 +6185,80 @@ class DesktopChromeComposeRobolectricTest {
             RoundedCornerShape(999.dp),
             resolveDesktopTaskbarControlShape(orbitalLook, RectangleShape),
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun desktopMenuButtonsRow_activationNonceFocusesHeaderAndTogglesRelease_andEscapeReleasesClosedHeaderFocus() {
+        var activationNonce by mutableStateOf(0)
+        var releaseCount by mutableStateOf(0)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("ink"),
+                layout = LayoutPacks.POLISHED,
+            ) {
+                Box(Modifier.size(width = 1024.dp, height = 768.dp)) {
+                    DesktopMenuBar(
+                        state = makeDesktopState(
+                            desktopChrome = DesktopChromeState(
+                                enabled = true,
+                                menuBarActivationNonce = activationNonce,
+                                onReleaseMenuFocus = { releaseCount++ },
+                            ),
+                        ),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val fileHeader = composeRule.onNodeWithTag("desktop_menu_header_file")
+        val editHeader = composeRule.onNodeWithTag("desktop_menu_header_edit")
+        val _ = fileHeader.assertIsNotFocused()
+
+        // First activation nonce focuses the active header (File)
+        activationNonce++
+        composeRule.waitForIdle()
+        val _ = fileHeader.assertIsFocused()
+        assertEquals(0, releaseCount)
+
+        // Arrow right moves focus to Edit
+        val _ = fileHeader.performKeyInput { pressKey(Key.DirectionRight) }
+        composeRule.waitForIdle()
+        val _ = editHeader.assertIsFocused()
+
+        // Pressing Escape on a closed header releases focus without re-focusing the header
+        val _ = editHeader.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        assertEquals(1, releaseCount)
+
+        // Activation nonce while header is already focused toggles and calls onReleaseMenuFocus
+        val _ = editHeader.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = editHeader.assertIsFocused()
+        activationNonce++
+        composeRule.waitForIdle()
+        assertEquals(2, releaseCount)
+
+        // Open dropdown on Edit, press Escape -> closes dropdown, keeps focus on Edit, does NOT release
+        val _ = editHeader.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val editDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertIsDisplayed()
+        val _ = editDropdown.performKeyInput { pressKey(Key.Escape) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+        val _ = editHeader.assertIsFocused()
+        assertEquals(2, releaseCount)
+
+        // Open dropdown on Edit, press F10 -> closes dropdown AND releases focus
+        val _ = editHeader.performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.waitForIdle()
+        val reopenedDropdown = composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertIsDisplayed()
+        val _ = reopenedDropdown.performKeyInput { pressKey(Key.F10) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("desktop_menu_dropdown_edit").assertDoesNotExist()
+        assertEquals(3, releaseCount)
     }
 
     private fun extractModifierShadowElevations(modifiers: List<Modifier>): List<Float> = modifiers.mapNotNull { modifier ->
