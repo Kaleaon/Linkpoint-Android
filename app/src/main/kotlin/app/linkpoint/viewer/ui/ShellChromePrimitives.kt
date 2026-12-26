@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -592,7 +593,9 @@ internal fun AdaptiveCompactNavBar(
     )
 
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showStartOverflow) {
@@ -720,7 +723,9 @@ internal fun <T> AdaptiveCompactNavBar(
     )
 
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .height(IntrinsicSize.Min),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (showStartOverflow) {
@@ -964,7 +969,7 @@ private fun AdaptiveNavBarOverflowGutter(
 
     Box(
         modifier = Modifier
-            .height(48.dp)
+            .fillMaxHeight()
             .width(gutterWidth)
             .then(
                 if (useFrostedMask) {
@@ -2799,7 +2804,7 @@ private fun AdaptiveRailOverflowButton(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT)
+                .heightIn(min = SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT)
                 .background(Brush.verticalGradient(colors)),
             contentAlignment = alignment,
         ) {
