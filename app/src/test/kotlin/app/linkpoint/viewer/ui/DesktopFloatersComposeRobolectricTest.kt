@@ -359,6 +359,11 @@ class DesktopFloatersComposeRobolectricTest {
         for (panelId in host.layoutState.value.panels.keys) {
             host.closeLayoutPanel(panelId)
         }
+        // Chat is permanent chrome: closeLayoutPanel deliberately leaves it open.
+        // Minimise it so only inventory contributes a visible resize handle.
+        assertTrue(host.layoutState.value.panels.getValue("chat").open)
+        host.minimiseLayoutPanel("chat")
+        assertTrue(host.layoutState.value.panels.getValue("chat").minimised)
         // Dock inventory flush against the right edge of the 1440x900 viewport.
         host.floatLayoutPanel("inventory", LpRect(xDp = 1094, yDp = 48, widthDp = 346, heightDp = 400))
 
@@ -385,6 +390,7 @@ class DesktopFloatersComposeRobolectricTest {
         val view = requireNotNull(hostView)
         val density = composeRule.density.density
         val floaterBounds = composeRule.onNodeWithTag("desktop_floater_inventory").getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("floater_resize_chat").assertDoesNotExist()
         val resizeNode = composeRule.onNodeWithTag("floater_resize_inventory")
         val _ = resizeNode.assertIsDisplayed()
         val resizeBounds = resizeNode.getUnclippedBoundsInRoot()
