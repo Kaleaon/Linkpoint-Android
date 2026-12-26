@@ -5364,6 +5364,16 @@ class ViewerHost(
     private val _observedConnected = MutableStateFlow(false)
     val observedConnectedForTesting: StateFlow<Boolean> = _observedConnected.asStateFlow()
 
+    private val _sessionStateCollectorProcessedCount = MutableStateFlow(0L)
+
+    /**
+     * Number of session-state emissions the background collector has fully
+     * processed. Lets tests deterministically await the initial DISCONNECTED
+     * emission instead of sleeping on the wall clock.
+     */
+    val sessionStateCollectorProcessedCountForTesting: StateFlow<Long> =
+        _sessionStateCollectorProcessedCount.asStateFlow()
+
     @Volatile private var lastDisconnectWasKick = false
 
     /**
@@ -7251,6 +7261,7 @@ class ViewerHost(
                         "Connection state handler failed for ${st.name}: ${t.javaClass.simpleName}",
                     )
                 }
+                _sessionStateCollectorProcessedCount.value += 1L
             }
         }
         // Synchronize UI hover sliders and persisted preference to authoritative server

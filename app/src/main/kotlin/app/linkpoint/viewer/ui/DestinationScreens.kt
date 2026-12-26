@@ -2807,6 +2807,7 @@ fun GridConsoleScreen(
                                                     style = monoLabelStyle,
                                                     color = cs.onSurfaceVariant,
                                                     maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                                     softWrap = false,
                                                 )
                                             }
@@ -2815,6 +2816,7 @@ fun GridConsoleScreen(
                                                 style = monoLabelStyle.copy(fontWeight = FontWeight.Bold),
                                                 color = rowColor,
                                                 maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                                 softWrap = false,
                                                 modifier = Modifier.widthIn(min = 52.dp),
                                             )
@@ -2846,6 +2848,7 @@ fun GridConsoleScreen(
                                                 style = monoLabelStyle,
                                                 color = cs.onSurfaceVariant,
                                                 maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                                 softWrap = false,
                                             )
                                         }
@@ -2854,6 +2857,7 @@ fun GridConsoleScreen(
                                             style = monoLabelStyle.copy(fontWeight = FontWeight.Bold),
                                             color = rowColor,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             softWrap = false,
                                             modifier = Modifier.widthIn(min = 52.dp),
                                         )
@@ -2862,6 +2866,7 @@ fun GridConsoleScreen(
                                             style = monoLabelStyle,
                                             color = cs.primary,
                                             maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                             softWrap = false,
                                         )
                                         Text(

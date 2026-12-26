@@ -1505,6 +1505,7 @@ private fun PermissionBitBadge(
             ),
             color = fg,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
