@@ -2238,4 +2238,166 @@ class DesktopChromeModelTest {
         )
         assertFalse(DesktopDockButtonId.INV in inactiveWhenAllMinimized)
     }
+
+    @Test
+    fun undoAndRedoShortcutsDispatchInComposeWhenUnblockedAndRespectGuards() {
+        val undoRedoChords = listOf(
+            Key.Z to DesktopMenuAction.Undo,
+            Key.Y to DesktopMenuAction.Redo,
+        )
+
+        for ((key, expectedAction) in undoRedoChords) {
+            assertEquals(
+                expectedAction,
+                resolveDesktopShortcutAction(
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = false,
+                    hasOpenModal = false,
+                ),
+            )
+            assertNull(
+                "Expected $expectedAction suppressed when textInputFocused=true",
+                resolveDesktopShortcutAction(
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = true,
+                    hasOpenModal = false,
+                ),
+            )
+            assertNull(
+                "Expected $expectedAction suppressed when hasOpenModal=true",
+                resolveDesktopShortcutAction(
+                    key = key,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = false,
+                    hasOpenModal = true,
+                ),
+            )
+            assertNull(
+                "Expected $expectedAction ignored on KeyUp",
+                resolveDesktopShortcutAction(
+                    key = key,
+                    type = KeyEventType.KeyUp,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    textInputFocused = false,
+                    hasOpenModal = false,
+                ),
+            )
+        }
+    }
+
+    @Test
+    fun resolveDesktopDockActiveIdsTracksMapAndRadarAcrossDesktopAndNonDesktopModes() {
+        val allClosed = defaultDesktopFloaters().map {
+            it.copy(isOpen = false, isMinimized = false, isFocused = false)
+        }
+        val mapAndRadarOpen = allClosed.map { floater ->
+            if (floater.id == "map" || floater.id == "radar") {
+                floater.copy(isOpen = true, isMinimized = false, isFocused = floater.id == "map")
+            } else {
+                floater
+            }
+        }
+        val mapAndRadarMinimized = mapAndRadarOpen.map { floater ->
+            if (floater.id == "map" || floater.id == "radar") {
+                floater.copy(isMinimized = true, isFocused = false)
+            } else {
+                floater
+            }
+        }
+
+        // Desktop mode: open non-minimized floaters activate MAP and RADAR even when destination is WORLD.
+        val desktopOpen = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = mapAndRadarOpen,
+            destination = NavDestination.WORLD,
+        )
+        assertTrue(DesktopDockButtonId.MAP in desktopOpen)
+        assertTrue(DesktopDockButtonId.RADAR in desktopOpen)
+
+        // Desktop mode: minimized floaters clear MAP and RADAR even if destination matches.
+        val desktopMinimized = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = mapAndRadarMinimized,
+            destination = NavDestination.MAP,
+        )
+        assertFalse(DesktopDockButtonId.MAP in desktopMinimized)
+        assertFalse(DesktopDockButtonId.RADAR in desktopMinimized)
+
+        // Desktop mode: closed floaters clear MAP and RADAR.
+        val desktopClosed = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = allClosed,
+            destination = NavDestination.RADAR,
+        )
+        assertFalse(DesktopDockButtonId.MAP in desktopClosed)
+        assertFalse(DesktopDockButtonId.RADAR in desktopClosed)
+
+        // Non-desktop mode: MAP and RADAR follow destination instead of floater visibility.
+        val nonDesktopMap = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = false,
+            desktopFloaters = allClosed,
+            destination = NavDestination.MAP,
+        )
+        assertTrue(DesktopDockButtonId.MAP in nonDesktopMap)
+        assertFalse(DesktopDockButtonId.RADAR in nonDesktopMap)
+
+        val nonDesktopRadar = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = false,
+            desktopFloaters = allClosed,
+            destination = NavDestination.RADAR,
+        )
+        assertFalse(DesktopDockButtonId.MAP in nonDesktopRadar)
+        assertTrue(DesktopDockButtonId.RADAR in nonDesktopRadar)
+
+        val nonDesktopWorld = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = false,
+            desktopFloaters = mapAndRadarOpen,
+            destination = NavDestination.WORLD,
+        )
+        assertFalse(DesktopDockButtonId.MAP in nonDesktopWorld)
+        assertFalse(DesktopDockButtonId.RADAR in nonDesktopWorld)
+    }
 }

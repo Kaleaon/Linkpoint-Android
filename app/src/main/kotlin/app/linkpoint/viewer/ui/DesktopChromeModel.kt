@@ -344,6 +344,18 @@ internal fun resolveDesktopDockActiveIds(
         destination == NavDestination.INVENTORY
     }
     if (inventoryActive) add(DesktopDockButtonId.INV)
+    val mapActive = if (desktopModeEnabled) {
+        desktopFloaters.any { it.id == "map" && it.isVisibleInViewMenu }
+    } else {
+        destination == NavDestination.MAP
+    }
+    if (mapActive) add(DesktopDockButtonId.MAP)
+    val radarActive = if (desktopModeEnabled) {
+        desktopFloaters.any { it.id == "radar" && it.isVisibleInViewMenu }
+    } else {
+        destination == NavDestination.RADAR
+    }
+    if (radarActive) add(DesktopDockButtonId.RADAR)
 }
 
 internal fun resolveDesktopDockAction(buttonId: DesktopDockButtonId): DesktopMenuAction = when (buttonId) {
