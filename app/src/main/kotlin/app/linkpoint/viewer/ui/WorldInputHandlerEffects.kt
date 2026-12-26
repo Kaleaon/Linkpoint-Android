@@ -271,10 +271,10 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                             executed = executed,
                         )?.let(performUiAudio)
                     } else if (!zenMode && selectedPick == null) {
-                        val focusedInline = runCatching { worldChatFocusRequester.requestFocus() }.isSuccess
-                        if (!focusedInline) {
-                            onFocusChat()
-                        }
+                        val focusedInline = focusInlineWorldChatOrFallback(
+                            requestFocus = { worldChatFocusRequester.requestFocus() },
+                            openChatDestination = onFocusChat,
+                        )
                         resolveDiscreteWorldActionSound(
                             action = action,
                             executed = true,
@@ -571,6 +571,16 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             delay(stepMs)
         }
     }
+}
+
+/** A rejected focus request is an ordinary false result, not an exception. */
+internal fun focusInlineWorldChatOrFallback(
+    requestFocus: () -> Boolean,
+    openChatDestination: () -> Unit,
+): Boolean {
+    val focusedInline = runCatching(requestFocus).getOrDefault(false)
+    if (!focusedInline) openChatDestination()
+    return focusedInline
 }
 
 /**
