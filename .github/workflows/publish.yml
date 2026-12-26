@@ -865,20 +865,25 @@ jobs:
           RELEASE_STORE_PASSWORD: ${{ secrets.RELEASE_STORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: >-
-          ./gradlew
-          :wear:checkReleaseAarMetadata
-          :wear:lintRelease
-          :wear:assembleRelease
-          -x lintVitalRelease
-          -Plinkpoint.enableSpotless=false
-          -Plinkpoint.skipNativeBuild=true
-          --dependency-verification=strict
-          --continue
-          --build-cache
-          --no-daemon
-          --stacktrace
-          "-PrequireReleaseSigning=true"
+          VERIFICATION_MODE: ${{ needs.verify.outputs.verification_mode }}
+        run: |
+          set -euo pipefail
+          WEAR_TASKS=(:wear:checkReleaseAarMetadata)
+          if [ "${VERIFICATION_MODE}" != "ci-run" ]; then
+            WEAR_TASKS+=(:wear:lintRelease)
+          fi
+          WEAR_TASKS+=(:wear:assembleRelease)
+          ./gradlew \
+            "${WEAR_TASKS[@]}" \
+            -x lintVitalRelease \
+            -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
+            --dependency-verification=strict \
+            --continue \
+            --build-cache \
+            --no-daemon \
+            --stacktrace \
+            "-PrequireReleaseSigning=true"
 
       - name: Shred and remove temporary release keystore
         if: always()
