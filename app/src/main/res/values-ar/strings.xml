@@ -5056,6 +5056,13 @@
     <string name="notif_offer_lure_fallback">عرض انتقالًا فوريًا</string>
     <string name="notif_offer_teleport_request">طلب انتقال فوري من %1$s: %2$s</string>
     <string name="notif_offer_teleport_request_fallback">طلب انتقالًا فوريًا</string>
+    <string name="notif_payment_paid">تم دفع %1$s إلى %2$s</string>
+    <string name="notif_payment_paid_detail">تم دفع %1$s إلى %2$s — %3$s</string>
+    <string name="notif_payment_received">تم استلام %1$s من %2$s</string>
+    <string name="notif_payment_received_detail">تم استلام %1$s من %2$s — %3$s</string>
+    <string name="notif_payment_system">تحديث الدفع (%1$s)</string>
+    <string name="notif_payment_system_detail">تحديث الدفع (%1$s) — %2$s</string>
+    <string name="notif_payment_system_fallback">تحديث الدفع</string>
     <plurals name="notif_pending_alerts_count">
         <item quantity="zero">%1$d تنبيه معلق</item>
         <item quantity="one">تنبيه واحد معلق (%1$d)</item>
