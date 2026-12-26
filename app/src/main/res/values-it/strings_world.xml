@@ -1925,6 +1925,7 @@
     <string name="world_build_studio_copy_face">Copia faccia</string>
     <string name="world_build_studio_copy_position_cd">Copia posizione</string>
     <string name="world_build_studio_copy_rotation_cd">Copia rotazione</string>
+    <string name="world_build_studio_copy_shape">Copia forma</string>
     <string name="world_build_studio_copy_size_cd">Copia dimensione</string>
     <string name="world_build_studio_copy_to_inventory_failed">Impossibile copiare %1$s nell\'inventario.</string>
     <string name="world_build_studio_copying_and_moving_items">Copia di %1$s e spostamento di %2$s nell\'inventario…</string>
@@ -2215,6 +2216,7 @@
     <string name="world_build_studio_paste_face">Incolla faccia</string>
     <string name="world_build_studio_paste_position_cd">Incolla posizione</string>
     <string name="world_build_studio_paste_rotation_cd">Incolla rotazione</string>
+    <string name="world_build_studio_paste_shape">Incolla forma</string>
     <string name="world_build_studio_paste_size_cd">Incolla dimensione</string>
     <string name="world_build_studio_path_cut_begin">Inizio taglio percorso</string>
     <string name="world_build_studio_path_cut_end">Fine taglio percorso</string>
@@ -2467,7 +2469,11 @@
         <item quantity="other">%1$d prim selezionati · Radice #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Imposta vendita</string>
+    <string name="world_build_studio_shape_copied_status">Parametri di forma copiati</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Inserisci un UUID valido della mappa di scultura prima di copiare la forma scolpita</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Impossibile copiare i parametri di forma dagli oggetti mesh caricati</string>
     <string name="world_build_studio_shape_mesh_read_only">Gli oggetti mesh caricati hanno una geometria di sola lettura e non possono essere modificati qui.</string>
+    <string name="world_build_studio_shape_pasted_status">Parametri di forma incollati</string>
     <string name="world_build_studio_shininess">Lucentezza</string>
     <string name="world_build_studio_shininess_high">Alta</string>
     <string name="world_build_studio_shininess_low">Bassa</string>
@@ -4905,7 +4911,7 @@
     <string name="world_tp_history_teleport_to_cd">Teletrasportati a %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Oggetto senza nome</string>
-    <string name="world_upload_convert_z_up_summary">Ruota le coordinate Collada Z-Up nello spazio destrorso glTF 2.0 Y-Up</string>
+    <string name="world_upload_convert_z_up_summary">Ruota Collada Z-Up / X-Up in glTF 2.0 Y-Up per il file .glb esportato; il file LLMesh caricato rimane Z-Up</string>
     <string name="world_upload_convert_z_up_title">Converti Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Ripete continuamente la riproduzione dall\'inizio alla fine</string>
     <string name="world_upload_loop_animation_title">Ripeti animazione in loop</string>

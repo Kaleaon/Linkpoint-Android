@@ -64,18 +64,61 @@ internal fun Modifier.testTagForPersonId(prefix: String, id: UUID): Modifier = p
  * Composite id-derived test tag (`<prefix>_<id>_<suffix>`), or null for the
  * nil UUID: a nil-id person omits the whole tag, suffix included.
  */
-internal fun personIdTestTag(prefix: String, id: UUID, suffix: String): String? =
-    personIdTestTag(prefix, id)?.let { "${it}_$suffix" }
+internal fun personIdTestTag(prefix: String, id: UUID, suffix: String): String? = personIdTestTag(prefix, id)?.let { "${it}_$suffix" }
 
 /** Applies the composite [personIdTestTag] as a test tag, or no tag for a nil-UUID person. */
-internal fun Modifier.testTagForPersonId(prefix: String, id: UUID, suffix: String): Modifier =
-    personIdTestTag(prefix, id, suffix)?.let { testTag(it) } ?: this
+internal fun Modifier.testTagForPersonId(prefix: String, id: UUID, suffix: String): Modifier = personIdTestTag(prefix, id, suffix)?.let { testTag(it) } ?: this
+
+/**
+ * Id-derived test tag for a saved contact, whose id is stored as a string,
+ * or null when that string carries no person identity.
+ *
+ * Contacts persist the agent id as text, so a nil-UUID contact arrives as
+ * the literal nil string and slips past the UUID-typed [personIdTestTag]
+ * policy: `contact_im_00000000-0000-0000-0000-000000000000` would collide
+ * across every nil-id contact exactly as the UUID form would. A blank id
+ * likewise identifies nothing. Any other stored id keeps its exact previous
+ * tag, verbatim — including a legacy non-UUID key, which is still the
+ * contact's unique local identity.
+ */
+internal fun contactIdTestTag(prefix: String, id: String): String? {
+    if (id.isBlank()) return null
+    val parsed = runCatching { UUID.fromString(id.trim()) }.getOrNull()
+    if (parsed != null && parsed.mostSignificantBits == 0L && parsed.leastSignificantBits == 0L) return null
+    return "${prefix}_$id"
+}
+
+/** Applies [contactIdTestTag] as a test tag, or no tag for a nil/blank contact id. */
+internal fun Modifier.testTagForContactId(prefix: String, id: String): Modifier = contactIdTestTag(prefix, id)?.let { testTag(it) } ?: this
+
+/**
+ * Composite contact tag (`<prefix>_<id>_<suffix>`), or null for a nil/blank
+ * contact id: the whole tag is omitted, suffix included.
+ */
+internal fun contactIdTestTag(prefix: String, id: String, suffix: String): String? = contactIdTestTag(prefix, id)?.let { "${it}_$suffix" }
+
+/** Applies the composite [contactIdTestTag] as a test tag, or no tag for a nil/blank contact id. */
+internal fun Modifier.testTagForContactId(prefix: String, id: String, suffix: String): Modifier = contactIdTestTag(prefix, id, suffix)?.let { testTag(it) } ?: this
 
 private fun uuidIdTestTag(prefix: String, id: UUID): String? = if (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) {
     null
 } else {
     "${prefix}_$id"
 }
+
+/**
+ * Id-derived test tag for a group role, never null.
+ *
+ * Unlike a group or a person, a nil role id is a real identity: it is the
+ * group's Everyone role (the assign-roles sheet treats
+ * `roleId == Messages.NULL_UUID` as the locked Everyone switch). Omitting
+ * its tag under the [groupIdTestTag] policy would make that one legitimate
+ * role unaddressable, so the nil id keeps its exact previous tag.
+ */
+internal fun roleIdTestTag(prefix: String, id: UUID): String = "${prefix}_$id"
+
+/** Applies [roleIdTestTag] as a test tag, including for the Everyone role. */
+internal fun Modifier.testTagForRoleId(prefix: String, id: UUID): Modifier = testTag(roleIdTestTag(prefix, id))
 
 @Composable
 internal fun GroupsActiveTitleBanner(
