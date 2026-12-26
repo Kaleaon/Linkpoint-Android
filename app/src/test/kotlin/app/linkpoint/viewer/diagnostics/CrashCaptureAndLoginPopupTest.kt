@@ -630,9 +630,14 @@ class CrashCaptureAndLoginPopupTest {
         val bugUiSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/BugReportUi.kt")
         val meshUiSrc =
             readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/MeshAssetIntegrityScannerPanel.kt")
-        val loginSrc =
-            readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginScreen.kt") +
-                "\n" + readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/LoginModalDialogs.kt")
+        val loginSrc = listOf(
+            "LoginScreen.kt",
+            "LoginHeaderAndBanners.kt",
+            "LoginFormSections.kt",
+            "LoginAuthAndLayoutHelpers.kt",
+            "LoginCardShell.kt",
+            "LoginModalDialogs.kt",
+        ).joinToString("\n") { readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/$it") }
         val rootSrc = readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/Root.kt")
         val errorRecoverySrc =
             readAppFile("src/main/kotlin/app/linkpoint/viewer/ui/ErrorRecoveryComponents.kt")

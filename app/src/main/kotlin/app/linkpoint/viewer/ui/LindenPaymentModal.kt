@@ -65,6 +65,9 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
@@ -75,12 +78,12 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedCommerceConfirmationDialog
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
-import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -573,7 +576,7 @@ fun LindenPaymentModal(
                         ) {
                             for (amt in presets) {
                                 val isSelected = selectedPreset == amt && customInput.isEmpty()
-                                ThemedHudChip(
+                                ThemedChip(
                                     label = LocaleFormatters.formatLinden(amt),
                                     icon = Icons.Filled.AttachMoney,
                                     selected = isSelected,
@@ -1813,50 +1816,41 @@ internal fun BalanceAndPaymentsDialogContent(
 
             if (buyCurrencyUrl != null || transactionHistoryUrl != null) {
                 item(key = "balance_external_links") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = sectionExtraSpace),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        if (buyCurrencyUrl != null) {
-                            val buyButtonVariant = if (onOpenTransactions != null) {
-                                ThemedButtonVariant.OUTLINED
-                            } else {
-                                ThemedButtonVariant.PRIMARY
-                            }
-                            ThemedButton(
-                                onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
-                                variant = buyButtonVariant,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("balance_dialog_buy_l_button"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.commerce_linden_payment_modal_buy_l),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                    val buyLabel = stringResource(R.string.commerce_linden_payment_modal_buy_l)
+                    val historyLabel = stringResource(R.string.commerce_linden_payment_modal_transaction_history)
+                    val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                    AdaptiveCardActionBar(
+                        modifier = Modifier.padding(top = sectionExtraSpace),
+                        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                        horizontalSpacing = spacing,
+                        verticalSpacing = spacing,
+                        actions = buildList {
+                            if (buyCurrencyUrl != null) {
+                                add(
+                                    AdaptiveCardButtonAction(
+                                        label = buyLabel,
+                                        onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                                        variant = if (onOpenTransactions != null) {
+                                            ThemedButtonVariant.OUTLINED
+                                        } else {
+                                            ThemedButtonVariant.PRIMARY
+                                        },
+                                        testTag = "balance_dialog_buy_l_button",
+                                    ),
                                 )
                             }
-                        }
-                        if (transactionHistoryUrl != null) {
-                            ThemedButton(
-                                onClick = { launchValidatedHttpsUrl(context, transactionHistoryUrl) },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("balance_dialog_history_button"),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.commerce_linden_payment_modal_transaction_history),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                            if (transactionHistoryUrl != null) {
+                                add(
+                                    AdaptiveCardButtonAction(
+                                        label = historyLabel,
+                                        onClick = { launchValidatedHttpsUrl(context, transactionHistoryUrl) },
+                                        variant = ThemedButtonVariant.OUTLINED,
+                                        testTag = "balance_dialog_history_button",
+                                    ),
                                 )
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             }
         }

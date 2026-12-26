@@ -52,10 +52,12 @@ import app.linkpoint.viewer.theme.hudDisabledOverlaySurface
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
+import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
+import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSlider
@@ -586,49 +588,33 @@ internal fun TerrainSculptDockedPanel(
         }
 
         if (isKeypadActive) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(densitySpacing.itemSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("terrain_sculpt_keypad_actions_row"),
-            ) {
-                ThemedButton(
-                    onClick = {
-                        onApplyCenterDab()
-                        onHaptic(HapticEffect.CHIP_TAP)
-                    },
-                    enabled = canTerraform,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("terrain_sculpt_keypad_apply_dab"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_terrain_sculpt_keypad_apply_dab),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedButton(
-                    onClick = {
-                        onSampleCenterHeight()
-                        onHaptic(HapticEffect.CHIP_TAP)
-                    },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("terrain_sculpt_keypad_sample_center_z"),
-                ) {
-                    Text(
-                        text = stringResource(R.string.world_terrain_sculpt_keypad_sample_center_z),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
+            AdaptiveCardActionBar(
+                actions = listOf(
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.world_terrain_sculpt_keypad_apply_dab),
+                        onClick = {
+                            onApplyCenterDab()
+                            onHaptic(HapticEffect.CHIP_TAP)
+                        },
+                        enabled = canTerraform,
+                        variant = ThemedButtonVariant.PRIMARY,
+                        testTag = "terrain_sculpt_keypad_apply_dab",
+                    ),
+                    AdaptiveCardButtonAction(
+                        label = stringResource(R.string.world_terrain_sculpt_keypad_sample_center_z),
+                        onClick = {
+                            onSampleCenterHeight()
+                            onHaptic(HapticEffect.CHIP_TAP)
+                        },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        testTag = "terrain_sculpt_keypad_sample_center_z",
+                    ),
+                ),
+                modifier = Modifier.testTag("terrain_sculpt_keypad_actions_row"),
+                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                horizontalSpacing = densitySpacing.itemSpacing,
+                verticalSpacing = densitySpacing.itemSpacing,
+            )
         }
 
         // Bottom Utility Row: Sculpt | Camera toggle, Sample Z eyedropper, and S / M / L brush size

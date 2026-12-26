@@ -43,7 +43,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
+import app.linkpoint.viewer.ui.components.AdaptiveTileGrid
 import app.linkpoint.viewer.ui.components.LinkpointAsyncStateDefaults
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -893,8 +893,10 @@ internal fun ParcelFlagsSummaryCard(
                 fontWeight = FontWeight.SemiBold,
                 color = cs.onSurface,
             )
-            AdaptiveTwoColumnGrid(
+            AdaptiveTileGrid(
                 items = items,
+                minColumnWidth = 160.dp,
+                maxColumns = 4,
             ) { flag, itemModifier ->
                 ParcelFlagStatusTile(
                     label = stringResource(flag.labelRes),

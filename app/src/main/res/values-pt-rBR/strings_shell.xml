@@ -2168,6 +2168,7 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_undo_action">Desfazer</string>
     <string name="shell_update_available_body">Você está na v%1$s. A nova versão é baixada dos lançamentos do projeto no GitHub e instalada sobre esta — suas configurações são mantidas.</string>
     <string name="shell_update_available_title">Atualizar disponível</string>
+    <string name="shell_update_cancel_download">Cancelar download</string>
     <string name="shell_update_check_for_updates">Procure por atualizações.</string>
     <string name="shell_update_checking">Verificando as atualizações…</string>
     <string name="shell_update_dismiss">Dispensar</string>
@@ -2209,7 +2210,6 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="shell_update_open_settings">Abrir configurações</string>
     <string name="shell_update_permission_body">A atualização é baixada, mas o Android precisa do seu OK antes que o Linkpoint possa instalá-lo. Abra configurações, ligue \"Permitir a partir desta fonte\" para Linkpoint, então volte aqui e toque em Instalar.</string>
     <string name="shell_update_permission_title">Permita que Linkpoint instale atualizações.</string>
-    <string name="shell_update_please_wait">Por favor, espere.</string>
     <string name="shell_update_ready_body">A atualização foi baixada e verificada. Toque em Instalar para abrir o instalador do Android.</string>
     <string name="shell_update_ready_title">Atualização pronta</string>
     <string name="shell_update_ready_to_install">Linkpoint %1$s está pronto para instalar.</string>
@@ -2265,7 +2265,12 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="split_detail_object_sat_notice">Sentando em \"%1$s\"</string>
     <string name="split_detail_object_sit_failed">Não foi possível sentar em \"%1$s\"</string>
     <string name="split_detail_object_take_failed">Não foi possível pegar \"%1$s\"</string>
+    <string name="split_detail_object_take_requested_notice">Solicitação enviada para levar \"%1$s\" ao inventário</string>
     <string name="split_detail_object_taken_notice">\"%1$s\" levado para o inventário</string>
+    <string name="split_detail_object_task_inventory_empty">Nenhum conteúdo neste objeto.</string>
+    <string name="split_detail_object_task_inventory_loading">Carregando conteúdo do objeto…</string>
+    <string name="split_detail_object_task_inventory_refresh">Atualizar</string>
+    <string name="split_detail_object_task_inventory_title">Inventário do objeto</string>
     <string name="split_detail_object_touch_failed">Não foi possível tocar em \"%1$s\"</string>
     <string name="split_detail_object_touched_notice">Tocou em \"%1$s\"</string>
     <string name="split_detail_object_unmute_failed">Não foi possível reativar \"%1$s\"</string>

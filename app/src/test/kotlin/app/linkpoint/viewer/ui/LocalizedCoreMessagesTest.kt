@@ -217,6 +217,7 @@ class LocalizedCoreMessagesTest {
             add(SessionNoticeReason.NotConnected)
             add(SessionNoticeReason.RlvaEnvironmentRestricted)
             add(SessionNoticeReason.RlvaPublicChatRestricted)
+            add(SessionNoticeReason.RlvaImRestricted)
             add(SessionNoticeReason.RlvaTeleportLocationRestricted)
             add(SessionNoticeReason.RlvaTeleportHomeRestricted)
             add(SessionNoticeReason.RlvaTeleportLandmarkRestricted)

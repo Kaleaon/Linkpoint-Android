@@ -15,6 +15,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedClickableSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveThemedContainerContrastColor
 import app.linkpoint.viewer.ui.components.resolveThemedContainerOutlinedButtonBorder
+import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedSurfaceStyle
 import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveProfileHeroBannerColors
@@ -434,6 +435,218 @@ class BannerAndForegroundContrastGuardrailTest {
 
         assertTrue(
             "LCARS rail and spine slots failed WCAG AA (4.5:1) across 64 canonical palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsRailAndSpineSlotsMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            val baseCs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS)
+            assertEquals(
+                "${palette.key} highContrast=false must match default resolveLcarsChromeColors",
+                resolveLcarsChromeColors(baseCs),
+                resolveLcarsChromeColors(baseCs, highContrast = false),
+            )
+
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val lcars = resolveLcarsChromeColors(cs, highContrast = true)
+            val tag = "${palette.key}+lcars+hc"
+
+            checkContrast(
+                failures,
+                "$tag primary[active] bg vs background",
+                lcars.activePrimaryBlock.background,
+                cs.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag primary[active] fg",
+                lcars.activePrimaryBlock.foreground,
+                lcars.activePrimaryBlock.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+            checkContrast(
+                failures,
+                "$tag primary[active] code",
+                lcars.activePrimaryBlock.codeColor,
+                lcars.activePrimaryBlock.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+
+            assertEquals(6, lcars.inactivePrimaryBlocks.size)
+            lcars.inactivePrimaryBlocks.forEachIndexed { idx, block ->
+                checkContrast(
+                    failures,
+                    "$tag primary[$idx].bg vs background",
+                    block.background,
+                    cs.background,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[$idx].bg vs surface",
+                    block.background,
+                    cs.surface,
+                    ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[$idx] fg",
+                    block.foreground,
+                    block.background,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag primary[$idx] code",
+                    block.codeColor,
+                    block.background,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+            }
+
+            checkContrast(
+                failures,
+                "$tag subView[active].bg vs background",
+                lcars.activeSubViewBlock.background,
+                cs.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag subView[active].bg vs subView[inactive].bg",
+                lcars.activeSubViewBlock.background,
+                lcars.inactiveSubViewBlock.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag subView[inactive].borderColor vs background",
+                lcars.inactiveSubViewBlock.borderColor,
+                cs.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag subView[inactive].badgeBg vs subView[inactive].bg",
+                lcars.inactiveSubViewBlock.badgeBackground,
+                lcars.inactiveSubViewBlock.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+
+            listOf(
+                "subView[active]" to lcars.activeSubViewBlock,
+                "subView[inactive]" to lcars.inactiveSubViewBlock,
+            ).forEach { (slotName, block) ->
+                checkContrast(
+                    failures,
+                    "$tag $slotName fg",
+                    block.foreground,
+                    block.background,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag $slotName code",
+                    block.codeColor,
+                    block.background,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                checkContrast(
+                    failures,
+                    "$tag $slotName badge fg",
+                    block.badgeForeground,
+                    block.badgeBackground,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+            }
+
+            checkContrast(
+                failures,
+                "$tag lowerSpine.bg vs background",
+                lcars.lowerSpineBackground,
+                cs.background,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            checkContrast(
+                failures,
+                "$tag lowerSpine fg",
+                lcars.lowerSpineForeground,
+                lcars.lowerSpineBackground,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+        }
+
+        assertTrue(
+            "LCARS rail and spine slots failed high-contrast floors (7.0:1 text / 4.5:1 chrome) across 64 canonical palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun lcarsPanelChromeAndDropdownMeetHighContrastFloorsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val failures = mutableListOf<String>()
+        val typography = Typography()
+
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.LCARS, highContrast = true)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.LCARS, cs, highContrast = true)
+            val look = LookResolver.resolve(
+                layout = LayoutPacks.LCARS,
+                colorScheme = cs,
+                extra = extra,
+                paletteEffects = palette.effects,
+                paletteDesktopAdaptation = palette.desktopAdaptation,
+                highContrast = true,
+            )
+            val style = panelChromeStyle(
+                pack = LayoutPacks.LCARS,
+                accentColor = cs.primary,
+                colorScheme = cs,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+                glassEnabled = false,
+            )
+            val tag = "${palette.key}+lcars+hc"
+            checkContrast(
+                failures,
+                "$tag headerSubtitleColor on headerBackground",
+                style.headerSubtitleColor,
+                style.headerBackground,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+            checkContrast(
+                failures,
+                "$tag subtitleColor on containerColor",
+                style.subtitleColor,
+                style.containerColor,
+                ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+            )
+
+            val dropdownStyle = resolveThemedDropdownContainerStyle(look)
+            val dropdownBorder = dropdownStyle.border
+            assertNotNull("$tag LCARS dropdown must have a border", dropdownBorder)
+            val dropdownBorderColor = (dropdownBorder!!.brush as SolidColor).value
+            checkContrast(
+                failures,
+                "$tag dropdown border on containerColor",
+                dropdownBorderColor,
+                dropdownStyle.containerColor,
+                ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+        }
+
+        assertTrue(
+            "LCARS panelChromeStyle or dropdown border failed high-contrast floors across 64 canonical palettes:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )

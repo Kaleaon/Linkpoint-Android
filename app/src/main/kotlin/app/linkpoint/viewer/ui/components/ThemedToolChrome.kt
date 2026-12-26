@@ -569,7 +569,7 @@ internal fun panelChromeStyle(
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
             colorScheme.secondary,
             effectivePanelSurface,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         look.card == CardStyle.FLAT -> ColorContrast.ensureMinContrast(
@@ -596,7 +596,7 @@ internal fun panelChromeStyle(
         look.card == CardStyle.CAP -> ColorContrast.ensureMinContrast(
             headerFg,
             effectiveHeaderBackground,
-            ColorContrast.WCAG_AA_TEXT,
+            resolved.textFloor,
         )
 
         chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER -> ColorContrast.ensureMinContrast(
@@ -1767,6 +1767,8 @@ internal fun Modifier.chromeSurfaceFrame(
         val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
             metallic = null,
             fallbackAccent = accentColor,
+            highContrast = highContrast,
+            surfaceBackground = containerColor,
         )
         artDecoSteppedFrame(
             style = resolvedStyle,
@@ -1844,6 +1846,8 @@ internal fun Modifier.rememberChromeSurfaceFrame(
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
         accentColor = accentColor,
+        surfaceBackground = containerColor,
+        highContrast = highContrast,
     )
     return chromeSurfaceFrame(
         pack = pack,
@@ -2399,13 +2403,13 @@ internal fun rememberChromeArtDecoMetallicStyle(
     pack: LayoutPack,
     accentColor: Color,
     surfaceBackground: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    highContrast: Boolean = rememberHighContrastEnabled(),
 ): ArtDecoMetallicStyle? {
     if (LookResolver.toolPanelChromeFor(pack).surfaceCornerFrame != SurfaceCornerFrame.ART_DECO_STEPPED_FRAME) {
         return null
     }
     val metallic = LocalLinkpoint.current.metallic
     val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
-    val highContrast = rememberHighContrastEnabled()
     return remember(metallic, accentColor, reducedMotion, highContrast, surfaceBackground) {
         resolveArtDecoMetallicStyle(
             metallic = metallic,
@@ -2437,13 +2441,16 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
     glassEnabled: Boolean = true,
     cornerRadii: SurfaceCornerRadii? = null,
     showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
+    frameContainerColor: Color? = null,
 ): Modifier {
+    val highContrast = LocalLinkpointLook.current.highContrast
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
         accentColor = accentColor,
         surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
+        highContrast = highContrast,
     )
-    val highContrast = LocalLinkpointLook.current.highContrast
     return themedChromeSurfaceDecoration(
         pack = pack,
         accentColor = accentColor,
@@ -2460,6 +2467,8 @@ internal fun Modifier.rememberThemedChromeSurfaceDecoration(
         artDecoMetallicStyle = artDecoMetallicStyle,
         highContrast = highContrast,
         showChevronNotches = showChevronNotches,
+        topSurfaceColor = topSurfaceColor,
+        frameContainerColor = frameContainerColor,
     )
 }
 
@@ -2479,6 +2488,8 @@ internal fun Modifier.themedChromeSurfaceDecoration(
     artDecoMetallicStyle: ArtDecoMetallicStyle? = null,
     highContrast: Boolean = false,
     showChevronNotches: Boolean = true,
+    topSurfaceColor: Color? = null,
+    frameContainerColor: Color? = null,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -2547,10 +2558,11 @@ internal fun Modifier.themedChromeSurfaceDecoration(
 
         SurfaceCornerFrame.STARGATE_TACTICAL_FRAME -> treatmentModifier.stargateTacticalFrameForSurface(
             accentColor = accentColor,
-            containerColor = containerColorOverride ?: colorScheme.surfaceContainerLow,
+            containerColor = frameContainerColor ?: containerColorOverride ?: colorScheme.surfaceContainerLow,
             colorScheme = colorScheme,
             chamferSize = 8.dp,
             showChevronNotches = showChevronNotches,
+            topSurfaceColor = topSurfaceColor,
             cornerRadii = resolveStargateChromeCornerRadii(
                 cornerRadii = cornerRadii,
                 cornerRadius = cornerRadius,
@@ -2579,6 +2591,7 @@ internal fun Modifier.themedChromeSurfaceDecoration(
             val resolvedStyle = artDecoMetallicStyle ?: resolveArtDecoMetallicStyle(
                 metallic = null,
                 fallbackAccent = accentColor,
+                highContrast = highContrast,
                 surfaceBackground = containerColorOverride ?: colorScheme.surfaceContainerLow,
             )
             treatmentModifier.artDecoSteppedFrame(
@@ -2874,7 +2887,7 @@ fun ThemedHudSurface(
         val contrastBorderColor = ColorContrast.ensureMinContrast(
             rawBorderColor,
             effectiveContainerColor.copy(alpha = 1f),
-            ColorContrast.WCAG_AA_CHROME,
+            resolvedLook.chromeFloor,
         )
         resolvedLook.borderStroke(
             color = contrastBorderColor,
@@ -3153,6 +3166,8 @@ fun ThemedToolPanel(
         glassAlpha = 0.82f,
         drawRim = effectiveBorder == null,
         glassEnabled = glassEnabled,
+        topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
+        frameContainerColor = resolvedLook.panelSurface,
     )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -4102,7 +4117,6 @@ fun ThemedHudChip(
                 )
             },
             modifier = modifier
-                .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
                 .defaultMinSize(minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
                 .themedInteractiveState(
                     interactionSource = interactionSource,
