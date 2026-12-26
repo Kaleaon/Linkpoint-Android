@@ -56,6 +56,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -708,6 +709,7 @@ internal fun DesktopInlineChatInput(
         glassEnabled
     val inputInteractionSource = remember { MutableInteractionSource() }
     val sayInteractionSource = remember { MutableInteractionSource() }
+    val focusManager = LocalFocusManager.current
     val isSayPressed by sayInteractionSource.collectIsPressedAsState()
     val chatInputLabel = stringResource(R.string.shell_desktop_nearby_chat_label)
     val sayButtonDescription = stringResource(R.string.shell_desktop_send_nearby_chat_cd)
@@ -870,13 +872,19 @@ internal fun DesktopInlineChatInput(
                         onFocusChanged(focusState.isFocused)
                     }
                     .onPreviewKeyEvent { keyEvent ->
-                        if (keyEvent.type == KeyEventType.KeyDown &&
-                            (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter)
-                        ) {
-                            onSubmit()
-                            true
-                        } else {
-                            false
+                        when {
+                            keyEvent.type == KeyEventType.KeyDown &&
+                                (keyEvent.key == Key.Enter || keyEvent.key == Key.NumPadEnter) -> {
+                                onSubmit()
+                                true
+                            }
+
+                            keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape -> {
+                                focusManager.clearFocus(force = true)
+                                true
+                            }
+
+                            else -> false
                         }
                     }
                     .testTag("desktop_taskbar_chat_input"),
