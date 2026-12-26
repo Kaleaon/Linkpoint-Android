@@ -1022,7 +1022,15 @@ class RegionEstateAdminTest {
                 f.packets.count { it.first == Msg.ConfirmXferPacket } >= 3
             }
 
-            // 2. Upload RAW terrain rejects wrong file size before sending any packet
+            // 2. Upload RAW terrain rejects wrong file size before sending any upload traffic.
+            // A connected viewer can still send AgentUpdate/ping/ACK packets and replay
+            // reliable download traffic asynchronously; none is an attempted upload.
+            fun terrainUploadCommands() = sim.packets.mapNotNull { (id, body) ->
+                if (id != Msg.EstateOwnerMessage) null else
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.takeIf {
+                        it.method == "terrain" && it.params.firstOrNull() == "upload filename"
+                    }
+            }
             sim.packets.clear()
             var rejectedBadSize = false
             try {
@@ -1031,7 +1039,8 @@ class RegionEstateAdminTest {
                 rejectedBadSize = true
             }
             assertTrue("Expected invalid RAW size to be rejected", rejectedBadSize)
-            assertTrue("No UDP packet should be sent for invalid RAW size", sim.packets.isEmpty())
+            assertTrue("No terrain upload command should be sent for invalid RAW size", terrainUploadCommands().isEmpty())
+            assertFalse("No upload Xfer data should be sent for invalid RAW size", sim.packets.any { it.first == Msg.SendXferPacket })
 
             // 3. Upload valid 851,968-byte RAW terrain over RequestXfer -> SendXferPacket / ConfirmXferPacket
             val validRaw = ByteArray(ViewerSession.TERRAIN_RAW_SIZE_BYTES) { ((it * 7) and 0xFF).toByte() }
@@ -1048,6 +1057,11 @@ class RegionEstateAdminTest {
                         it.method == "terrain" && it.params == listOf("upload filename", "upload_region.raw")
                     } == true
             }
+
+            // Extend the observation through receipt of the valid command, so the
+            // assertion also catches any earlier invalid command arriving late.
+            assertTrue(terrainUploadCommands().all { it.params == listOf("upload filename", "upload_region.raw") })
+            assertFalse("No Xfer data should precede the valid upload request", sim.packets.any { it.first == Msg.SendXferPacket })
 
             val uploadXferId = 77_001L
             val simReqXfer = Messages.requestXfer(
