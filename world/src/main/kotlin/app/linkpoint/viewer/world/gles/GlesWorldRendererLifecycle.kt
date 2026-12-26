@@ -98,6 +98,10 @@ internal fun GlesWorldRenderer.syncAppliedRenderScaleStats(
 }
 
 internal fun GlesWorldRenderer.dispatchViewportHover(sv: WorldSurfaceView, hoverX: Float, hoverY: Float, viewWidth: Int, viewHeight: Int) {
+    if (isViewportHoverSuppressed()) {
+        clearViewportHover()
+        return
+    }
     viewportPicker.dispatchViewportHover(
         hoverX = hoverX,
         hoverY = hoverY,
@@ -107,11 +111,19 @@ internal fun GlesWorldRenderer.dispatchViewportHover(sv: WorldSurfaceView, hover
         resolveWorldLabel = { hit -> resolveHoverWorldLabel(hit) },
         postToMainThread = { action -> sv.post(action) },
         onHoverTarget = { target ->
+            if (isViewportHoverSuppressed()) {
+                _hoveredWorldTarget.value = null
+                if (attachedSurface === sv) {
+                    sv.clearMouseHoverState(notifyExit = false)
+                }
+                return@dispatchViewportHover
+            }
             _hoveredWorldTarget.value = target
             if (attachedSurface === sv) {
                 sv.applyHoverPointerIcon(target?.isInteractive == true)
             }
         },
+        isHoverSuppressed = { isViewportHoverSuppressed() },
     )
 }
 
