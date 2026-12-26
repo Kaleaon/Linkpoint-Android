@@ -1627,6 +1627,7 @@ internal data class ShellChromeState(
     val onSelectDestination: (NavDestination) -> Unit,
     val compactItems: List<NavDestination> = NavDestination.COMPACT_ITEMS,
     val dockedDestination: NavDestination? = null,
+    val navLayout: NavigationLayoutProjection = NavigationLayoutProjection(compactItems = compactItems),
     val layout: LayoutPack = LayoutPacks.DEFAULT,
     val look: ResolvedLook = LookResolver.default(),
     val packGeometry: LpPackGeometry = LpLayoutModel.geometryFor(layout.key),
@@ -1645,7 +1646,7 @@ internal data class ShellChromeState(
 
     fun badgeCount(destination: NavDestination): Int = (destinationBadges[destination] ?: 0).coerceAtLeast(0)
     fun isDestinationActive(destination: NavDestination): Boolean = selectedDestination == destination || dockedDestination == destination
-    fun compactSelectedDestination(): NavDestination = selectedDestination.compactSelection(compactItems)
+    fun compactSelectedDestination(): NavDestination = navLayout.compactSelectionFor(selectedDestination)
 }
 
 /**
@@ -3134,7 +3135,44 @@ internal fun ShellVerticalRailItemContent(
     } else {
         Arrangement.Center
     },
+    useRowWhenCompressed: Boolean = false,
 ) {
+    if (isCompressed && useRowWhenCompressed) {
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+        ) {
+            leadingChrome?.invoke()
+            ShellBadgedTabIcon(
+                destination = destination,
+                badgeCount = badgeCount,
+                tint = iconTint,
+                modifier = iconModifier,
+                iconSize = iconSize,
+                active = active,
+                activeTabContainerColor = activeTabContainerColor,
+            )
+            Spacer(
+                Modifier.width(
+                    LocalLinkpointDensity.current.microSpacing.coerceAtMost(4.dp), // guardrail-allow-literal-padding: compressed row icon-to-label gap capped at 4dp so the label keeps its width budget
+                ),
+            )
+            Text(
+                text = labelText,
+                style = labelStyle,
+                fontWeight = labelFontWeight,
+                color = labelColor,
+                textAlign = TextAlign.Start,
+                softWrap = labelSoftWrap,
+                maxLines = 1,
+                overflow = labelOverflow,
+                modifier = labelModifier.weight(1f),
+            )
+            trailingChrome?.invoke()
+        }
+        return
+    }
     ShellVerticalRailItemColumn(
         isCompressed = isCompressed,
         modifier = modifier,
@@ -3800,7 +3838,7 @@ internal fun metroOverflowMenuActions(
     state: ShellChromeState,
     includeHeaderActions: Boolean,
 ): List<OverflowMenuAction> {
-    val secondaryDestinations = NavDestination.ALL_ITEMS.filterNot { it in NavDestination.COMPACT_PIVOT_ITEMS }
+    val secondaryDestinations = state.navLayout.overflowItems
     val balanceLabel = "${state.balance} · ${stringResource(R.string.shell_root_refresh_balance)}"
     val profileLabel = stringResource(R.string.shell_root_my_profile)
     val appearanceLabel = stringResource(R.string.shell_root_theme_and_layout)

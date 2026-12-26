@@ -398,8 +398,19 @@ class TeleportSessionLifecycleTest {
                 raw = emptyMap(),
             )
             session.connect(login)
-            delay(80)
+            val _ = session.capabilitiesSettled.awaitState(timeoutMs = 5_000L, what = "capabilities settled") { it }
             assertNull("AgentPreferences must be absent in this test", session.capabilities.value["AgentPreferences"])
+
+            // Seed populated self appearance so legacy AgentSetAppearance fallback can transmit real shape params.
+            val serverParams = VisualParams.defaultParams().also { it[VisualParams.IDX_HEIGHT] = 177.toByte() }
+            val _ = session.scene.applyAvatarAppearance(
+                avatarId = sim.agent,
+                textureEntryBytes = ByteArray(0),
+                visualParams = serverParams,
+                appearanceVersion = 1,
+                cofVersion = 1,
+                hoverHeight = Vec3.ZERO,
+            )
 
             fun readHoverZFromAppearancePacket(body: ByteArray): Float {
                 val r = WireReader(body)

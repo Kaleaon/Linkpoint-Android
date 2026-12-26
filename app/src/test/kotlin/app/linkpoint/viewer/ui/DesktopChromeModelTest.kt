@@ -2728,6 +2728,12 @@ class DesktopChromeModelTest {
                 else -> floater
             }
         }
+        val mapMinimizedRadarOpen = openMapAndRadar.map { floater ->
+            if (floater.id == "map") floater.copy(isMinimized = true) else floater
+        }
+        val mapOpenRadarMinimized = openMapAndRadar.map { floater ->
+            if (floater.id == "radar") floater.copy(isMinimized = true) else floater
+        }
         val minimizedMapAndRadar = closedFloaters.map { floater ->
             when (floater.id) {
                 "map", "radar" -> floater.copy(isOpen = true, isMinimized = true)
@@ -2747,6 +2753,32 @@ class DesktopChromeModelTest {
         )
         assertTrue(DesktopDockButtonId.MAP in desktopOpen)
         assertTrue(DesktopDockButtonId.RADAR in desktopOpen)
+
+        val desktopMapMinimized = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = mapMinimizedRadarOpen,
+            destination = NavDestination.MAP,
+        )
+        assertFalse(DesktopDockButtonId.MAP in desktopMapMinimized)
+        assertTrue(DesktopDockButtonId.RADAR in desktopMapMinimized)
+
+        val desktopRadarMinimized = resolveDesktopDockActiveIds(
+            isFlying = false,
+            isSeated = false,
+            isGroundSitting = false,
+            aoEnabled = false,
+            miniMapVisible = false,
+            desktopModeEnabled = true,
+            desktopFloaters = mapOpenRadarMinimized,
+            destination = NavDestination.RADAR,
+        )
+        assertTrue(DesktopDockButtonId.MAP in desktopRadarMinimized)
+        assertFalse(DesktopDockButtonId.RADAR in desktopRadarMinimized)
 
         val desktopMinimized = resolveDesktopDockActiveIds(
             isFlying = false,

@@ -150,6 +150,13 @@ internal fun AppearanceEditorTab(
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val loadingPreviewSlots by host.appearanceBomPreview.loadingTextureSlots.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    LaunchedEffect(host) {
+        val dirtyWearableTypes = host.appearanceDraft.state.value.dirtySlots
+            .mapTo(LinkedHashSet()) { it.first }
+        if (dirtyWearableTypes.isNotEmpty()) {
+            host.appearanceBomPreview.previewWearableChannels(dirtyWearableTypes)
+        }
+    }
     DisposableEffect(host) {
         onDispose {
             host.appearanceBomPreview.clearAll()
