@@ -6515,6 +6515,62 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("unprivileged job must not reference secrets.*", result.stderr)
 
+    def test_rejects_yaml_workflow_and_nested_composite_checkout_omitting_persist_false(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/synthetic-checkout.yaml"
+        workflow.write_text(
+            "name: Synthetic checkout test\n"
+            "on: [push]\n"
+            "jobs:\n"
+            "  verify:\n"
+            "    runs-on: ubuntu-latest\n"
+            "    steps:\n"
+            "      - name: Check out\n"
+            "        uses: Actions/Checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n",
+            encoding="utf-8",
+        )
+        action = fixture / ".github/actions/synthetic/nested/action.yaml"
+        action.parent.mkdir(parents=True)
+        action.write_text(
+            "name: Synthetic checkout test\n"
+            "description: Test nested composite checkout guardrail\n"
+            "runs:\n"
+            "  using: composite\n"
+            "  steps:\n"
+            "    - name: Check out\n"
+            "      uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1\n",
+            encoding="utf-8",
+        )
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn(
+            '.github/workflows/synthetic-checkout.yaml (job verify, "Check out"): '
+            "actions/checkout must set persist-credentials: false",
+            result.stderr,
+        )
+        self.assertIn(
+            '.github/actions/synthetic/nested/action.yaml (composite, "Check out"): '
+            "actions/checkout must set persist-credentials: false",
+            result.stderr,
+        )
+
+    def test_rejects_duplicate_allowlisted_checkout_step_name(self) -> None:
+        fixture = self._create_repo_fixture(writable_dirs=(".github",))
+        workflow = fixture / ".github/workflows/branch-hygiene.yml"
+        original = workflow.read_text(encoding="utf-8")
+        needle = (
+            "      - name: Check out repository\n"
+            "        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1\n"
+            "        with:\n"
+            "          fetch-depth: 0\n"
+        )
+        self.assertIn(needle, original)
+        workflow.write_text(original.replace(needle, needle + needle, 1), encoding="utf-8")
+        result = self._run_guardrails(fixture)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("duplicate checkout matches", result.stderr)
+        self.assertIn(".github/workflows/branch-hygiene.yml", result.stderr)
+
     def test_rejects_non_allowlisted_checkout_omitting_persist_credentials_false(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         workflow = fixture / ".github/workflows/publish.yml"
