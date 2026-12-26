@@ -86,7 +86,8 @@ object PhysicsLocomotionResolver {
     class LocalLocomotionHysteresis {
         internal var groundContactSinceMs: Long = 0L
         internal var airborneSinceMs: Long = 0L
-        internal var fallingSinceMs: Long = 0L
+        internal var flightDropSinceMs: Long = 0L
+        internal var postureFallSinceMs: Long = 0L
         internal var noFlySinceMs: Long = 0L
         internal var wasFalling: Boolean = false
         internal var wasJumping: Boolean = false
@@ -94,8 +95,9 @@ object PhysicsLocomotionResolver {
         fun reset() {
             groundContactSinceMs = 0L
             airborneSinceMs = 0L
-            fallingSinceMs = 0L
+            flightDropSinceMs = 0L
             noFlySinceMs = 0L
+            postureFallSinceMs = 0L
             wasFalling = false
             wasJumping = false
         }
@@ -103,7 +105,7 @@ object PhysicsLocomotionResolver {
         internal fun resetFlightTimers() {
             groundContactSinceMs = 0L
             airborneSinceMs = 0L
-            fallingSinceMs = 0L
+            flightDropSinceMs = 0L
             noFlySinceMs = 0L
         }
     }
@@ -236,11 +238,11 @@ object PhysicsLocomotionResolver {
                     (vz <= FLIGHT_DROP_FALL_VELOCITY_MPS && az <= FLIGHT_DROP_GRAVITY_ACCEL_MPS2)
                 )
         if (fallingOutOfFlight) {
-            if (hysteresis.fallingSinceMs == 0L) {
-                hysteresis.fallingSinceMs = nowMs
+            if (hysteresis.flightDropSinceMs == 0L) {
+                hysteresis.flightDropSinceMs = nowMs
             }
         } else {
-            hysteresis.fallingSinceMs = 0L
+            hysteresis.flightDropSinceMs = 0L
         }
 
         // Track sustained no-fly parcel condition when not confirmed airborne.
@@ -273,7 +275,7 @@ object PhysicsLocomotionResolver {
         }
 
         // 2. Sustained free-fall while marked flying (simulator dropped flight).
-        if (fallingOutOfFlight && nowMs - hysteresis.fallingSinceMs >= FALL_DEBOUNCE_MS) {
+        if (fallingOutOfFlight && nowMs - hysteresis.flightDropSinceMs >= FALL_DEBOUNCE_MS) {
             return LocalFlightResolution(
                 simFlying = false,
                 bypassPendingGrace = pendingFlyExpired || !parcelAllowsFly,
@@ -332,6 +334,7 @@ object PhysicsLocomotionResolver {
             customTypingAnimationId = customTypingAnimationId,
         )
         if (builtIn != null) {
+            hysteresis.postureFallSinceMs = 0L
             hysteresis.wasFalling = builtIn.isFalling
             hysteresis.wasJumping = builtIn.isJumping
             return builtIn
@@ -348,10 +351,12 @@ object PhysicsLocomotionResolver {
         if (groundContact == GroundContact.UNKNOWN && !hasMotionSignal && parentId == 0L &&
             !isFlying && !isSeated && !isGroundSitting && !hasCrouchInput
         ) {
+            hysteresis.postureFallSinceMs = 0L
             return null
         }
 
         if (isFlying || isSeated || isGroundSitting || parentId != 0L) {
+            hysteresis.postureFallSinceMs = 0L
             hysteresis.wasFalling = false
             hysteresis.wasJumping = false
             return AvatarAnimations.InferredPostureState()
@@ -364,13 +369,13 @@ object PhysicsLocomotionResolver {
                 vz <= LOCAL_FALL_ENTER_VELOCITY_MPS
             }
         val nextFalling = if (fallingRaw) {
-            if (hysteresis.fallingSinceMs == 0L) {
-                hysteresis.fallingSinceMs = nowMs
+            if (hysteresis.postureFallSinceMs == 0L) {
+                hysteresis.postureFallSinceMs = nowMs
             }
-            hysteresis.wasFalling || (nowMs - hysteresis.fallingSinceMs >= FALL_DEBOUNCE_MS) ||
+            hysteresis.wasFalling || (nowMs - hysteresis.postureFallSinceMs >= FALL_DEBOUNCE_MS) ||
                 vz <= FLIGHT_DROP_FALL_VELOCITY_MPS
         } else {
-            hysteresis.fallingSinceMs = 0L
+            hysteresis.postureFallSinceMs = 0L
             false
         }
         hysteresis.wasFalling = nextFalling

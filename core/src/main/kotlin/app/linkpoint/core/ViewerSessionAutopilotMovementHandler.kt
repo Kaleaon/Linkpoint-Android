@@ -1335,6 +1335,9 @@ internal class ViewerSessionAutopilotMovementHandler(
         with(session) {
             synchronized(autoPilotLock) {
                 resetAutoPilotTrackingLocked()
+                // A scene/region handoff must start fresh debounce history, even
+                // when a crossing intentionally preserves the current fly flag.
+                localLocomotionHysteresis.reset()
                 if (_autoPilot.value !is AutoPilotState.Idle) {
                     _autoPilot.value = AutoPilotState.Idle
                 }
