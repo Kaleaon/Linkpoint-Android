@@ -2964,6 +2964,27 @@ class DesktopFloatersHostTest {
     }
 
     @Test
+    fun reselectingCurrentLayoutKeepsOpenSecondaryInventoryPaneStateAndShade() {
+        host.setLayoutPanelVisible(LpLayoutModel.INVENTORY_PANEL_ID, true)
+        val secondaryId = requireNotNull(host.openNewInventoryWindow())
+        assertEquals("inventory#2", secondaryId)
+        val _ = host.inventoryPaneCoordinator.onPaneMounted(secondaryId, "Secondary inventory")
+        val _ = host.inventoryPaneCoordinator.updatePane(secondaryId) { pane ->
+            pane.copy(filterQuery = "example-filter")
+        }
+        host.toggleLayoutPanelShaded(secondaryId)
+        val stateBefore = host.layoutState.value
+        val paneBefore = host.inventoryPaneCoordinator.paneState(secondaryId)
+
+        host.setLayout(host.layout.value)
+
+        assertEquals(stateBefore, host.layoutState.value)
+        assertTrue(secondaryId in host.layoutPackController.shadedPanels.value)
+        assertTrue(secondaryId in host.inventoryPaneCoordinator.mountedInstances.value)
+        assertEquals(paneBefore, host.inventoryPaneCoordinator.paneState(secondaryId))
+    }
+
+    @Test
     fun setLayoutAndReloadPreferencesFromStoreDisposeSecondaryInventoryPanesWhilePreservingPrimary() {
         val primaryFolderId = UUID.fromString("00000000-0000-4000-8000-000000000101")
         val secondaryFolderId = UUID.fromString("00000000-0000-4000-8000-000000000202")

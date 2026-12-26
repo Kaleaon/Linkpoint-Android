@@ -12876,8 +12876,8 @@ class ViewerHost(
     fun setLayout(key: String) {
         val resolvedKey = ViewerHostBridge.resolveLayoutPackKey(key)
         val changed = resolvedKey != layout.value
-        layoutPackController.switchPack(resolvedKey, palette.value)
-        inventoryPaneCoordinator.disposeAllSecondaryPanes()
+        val outcome = layoutPackController.switchPack(resolvedKey, palette.value)
+        if (outcome.switched) inventoryPaneCoordinator.disposeAllSecondaryPanes()
         prefs.layoutKey = resolvedKey
         layout.value = resolvedKey
         if (changed) {
