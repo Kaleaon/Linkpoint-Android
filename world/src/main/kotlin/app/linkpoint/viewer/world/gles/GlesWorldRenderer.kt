@@ -358,6 +358,8 @@ class GlesWorldRenderer(
     private val attachmentTransformScratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
     private val scratchTx = FloatArray(16)
     private val posedBoundsScratch = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE)
+    private val animeshCullRadii = HashMap<Long, Float>()
+    private val animeshCullRadiusLookup: (Long) -> Float? = { animeshCullRadii[it] }
     private var initialPaletteScratch: FloatArray? = null
     private var flexiFrameCounter = 0L
     private val glesFlexiVertexUploader = GlesDynamicGeometryStepper.FlexiVertexUploader { buf, vertexCount, positions, normals, uvs, boundsMinMax ->
@@ -2805,6 +2807,14 @@ class GlesWorldRenderer(
                 tierPolicy = RenderTierPolicy.forTier(deviceTier),
                 budget = currentBudget,
             )
+            SharedAvatarPoseCoordinator.populateAnimeshCullRadii(
+                animatedIds = animatedDrawnIds,
+                outRadii = animeshCullRadii,
+                lookupDrawn = { drawn[it] },
+                isRiggedAnimesh = { it.isAnimesh && it.riggedSkin != null },
+                animeshRootIdOf = { d, localId -> d.animeshRootLocalId ?: localId },
+                posedCullRadiusOf = { it.posedCullRadius },
+            )
             avatarTracker.updatePoses(
                 scene = session.scene,
                 dt = simDt,
@@ -2831,6 +2841,7 @@ class GlesWorldRenderer(
                 exemptMaxAvatarComplexity = crowdBudget.exemptMaxAvatarComplexity,
                 maxMorphedRemoteAvatars = crowdBudget.maxMorphedRemoteAvatars,
                 avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
+                animeshCullRadiusLookup = if (animeshCullRadii.isEmpty()) null else animeshCullRadiusLookup,
             )
             frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
         }
@@ -4121,6 +4132,7 @@ class GlesWorldRenderer(
                 if (bufs.isEmpty()) return null
                 val hasGpuSkinnedFace = bufs.any { it.isRigged }
                 val jointBounds = decoded.jointBounds
+                var initialPosedCullRadius = 0f
                 val initialHalfExtents = computeGlesInitialPosedHalfExtents(
                     jointBounds = jointBounds,
                     skin = skin,
@@ -4129,6 +4141,20 @@ class GlesWorldRenderer(
                         avatarTracker.flattenBonePalette(sk, p, initialPaletteScratch).also { initialPaletteScratch = it }
                     },
                     boundsScratch = posedBoundsScratch,
+                    onPosedBoundsEvaluated = if (isAnimesh) {
+                        { cx, cy, cz, hx, hy, hz ->
+                            initialPosedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
+                                cx,
+                                cy,
+                                cz,
+                                hx,
+                                hy,
+                                hz,
+                            )
+                        }
+                    } else {
+                        null
+                    },
                 )
                 return GlesDrawnObject(
                     localId = o.localId,
@@ -4156,6 +4182,7 @@ class GlesWorldRenderer(
                     geometryKind = "LLMesh",
                     localHalfExtents = initialHalfExtents,
                 ).also { drawnObj ->
+                    drawnObj.posedCullRadius = initialPosedCullRadius
                     if (hasGpuSkinnedFace) {
                         val _ = updateRiggedPose(drawnObj, skin, initialPose, null)
                     }
@@ -9826,18 +9853,26 @@ internal fun computeGlesInitialPosedHalfExtents(
     boundsScratch: FloatArray = FloatArray(MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE),
     fallback: Vec3 = Vec3(0.5f, 0.5f, 0.5f),
     margin: Float = MeshSkinner.DEFAULT_POSED_BOUNDS_MARGIN,
+    onPosedBoundsEvaluated: ((cx: Float, cy: Float, cz: Float, hx: Float, hy: Float, hz: Float) -> Unit)? = null,
 ): Vec3 {
     if (jointBounds == null) return fallback
     val flat = flattenBonePalette(skin, pose)
     if (!MeshSkinner.evaluatePosedBounds(jointBounds, flat, boundsScratch, margin = margin)) {
         return fallback
     }
-    val hx = abs(boundsScratch[0]) + abs(boundsScratch[3])
-    val hy = abs(boundsScratch[1]) + abs(boundsScratch[4])
-    val hz = abs(boundsScratch[2]) + abs(boundsScratch[5])
+    val cx = boundsScratch[0]
+    val cy = boundsScratch[1]
+    val cz = boundsScratch[2]
+    val bx = boundsScratch[3]
+    val by = boundsScratch[4]
+    val bz = boundsScratch[5]
+    val hx = abs(cx) + abs(bx)
+    val hy = abs(cy) + abs(by)
+    val hz = abs(cz) + abs(bz)
     if (!hx.isFinite() || !hy.isFinite() || !hz.isFinite()) {
         return fallback
     }
+    onPosedBoundsEvaluated?.invoke(cx, cy, cz, bx, by, bz)
     return Vec3(hx, hy, hz)
 }
 
@@ -9852,11 +9887,20 @@ internal fun updateGlesPosedBoundsFromPalette(
     if (!MeshSkinner.evaluatePosedBounds(jb, flatPalette, boundsScratch, margin = margin)) {
         return false
     }
-    val hx = abs(boundsScratch[0]) + abs(boundsScratch[3])
-    val hy = abs(boundsScratch[1]) + abs(boundsScratch[4])
-    val hz = abs(boundsScratch[2]) + abs(boundsScratch[5])
+    val cx = boundsScratch[0]
+    val cy = boundsScratch[1]
+    val cz = boundsScratch[2]
+    val bx = boundsScratch[3]
+    val by = boundsScratch[4]
+    val bz = boundsScratch[5]
+    val hx = abs(cx) + abs(bx)
+    val hy = abs(cy) + abs(by)
+    val hz = abs(cz) + abs(bz)
     if (!hx.isFinite() || !hy.isFinite() || !hz.isFinite()) {
         return false
+    }
+    if (d.isAnimesh) {
+        d.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(cx, cy, cz, bx, by, bz)
     }
     if (abs(d.localHalfExtents.x - hx) <= 1e-4f &&
         abs(d.localHalfExtents.y - hy) <= 1e-4f &&

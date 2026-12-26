@@ -48,6 +48,7 @@ import app.linkpoint.viewer.world.shared.GeometryBuildSpec
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ReadyPackedGeometry
 import app.linkpoint.viewer.world.shared.SceneDrawCandidate
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.world.shared.SharedGeometryKey
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
@@ -900,6 +901,7 @@ internal class WorldRendererSceneSyncDelegate(
                     maxMorphedRemoteAvatars = crowdBudget.maxMorphedRemoteAvatars,
                     avatarMorphMaxDistanceMeters = crowdBudget.avatarMorphMaxDistanceMeters,
                     gpuMorphTargetsSupported = effectiveGpuSkinningEnabled,
+                    animeshCullRadiusLookup = refreshAnimeshCullRadii(),
                 )
             }
             val keep = HashSet<Long>()
@@ -4089,6 +4091,29 @@ internal class WorldRendererSceneSyncDelegate(
                 d.primaryFaceIndices = splitPlan.primaryFaceIndices
                 d.blendFaceIndices = splitPlan.blendFaceIndices
                 d.localBoundingBox = localBoundingBox
+                if (isAnimesh && riggedSkin != null) {
+                    if (initialPosedBounds != null && initialPosedBounds.size >= MeshSkinner.POSED_BOUNDS_SCRATCH_SIZE) {
+                        d.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
+                            initialPosedBounds[0],
+                            initialPosedBounds[1],
+                            initialPosedBounds[2],
+                            initialPosedBounds[3],
+                            initialPosedBounds[4],
+                            initialPosedBounds[5],
+                        )
+                    } else if (!isGpuSkinned) {
+                        val ctr = localBoundingBox.center
+                        val he = localBoundingBox.halfExtent
+                        d.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
+                            ctr[0],
+                            ctr[1],
+                            ctr[2],
+                            he[0],
+                            he[1],
+                            he[2],
+                        )
+                    }
+                }
                 val initialLitBlendAllowed = isLitBlendAllowed()
                 val initialTwoPassBlendAllowed = !hud && isTwoPassBlendAllowed(initialLitBlendAllowed)
                 val initialCoreLitGeneration = materials.coreLitMaterialGeneration

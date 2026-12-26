@@ -453,6 +453,7 @@ class WorldRenderer(
         var appliedScale: Vec3 = Vec3(1f, 1f, 1f)
         var worldHalfExtents: Vec3 = localHalfExtents
         var cullingWorldHalfExtents: Vec3 = cullingLocalHalfExtents
+        var posedCullRadius: Float = 0f
         var appliedPoseRevision: Long = -1L
         var appliedVertexMorphRevision: Long = 0L
         var appliedVertexMorphs: ClassicVertexMorphWeights = ClassicVertexMorphWeights.NEUTRAL
@@ -598,6 +599,20 @@ class WorldRenderer(
     internal val ownerTransformCache = SharedAvatarPoseCoordinator.OwnerTransformCache()
     internal val attachmentTransformScratch = SharedAvatarPoseCoordinator.AttachmentWorldTransformScratch()
     internal val animatedDrawnIds = HashSet<Long>()
+    internal val animeshCullRadii = HashMap<Long, Float>()
+    private val animeshCullRadiusLookup: (Long) -> Float? = { animeshCullRadii[it] }
+
+    internal fun refreshAnimeshCullRadii(): ((Long) -> Float?)? {
+        SharedAvatarPoseCoordinator.populateAnimeshCullRadii(
+            animatedIds = animatedDrawnIds,
+            outRadii = animeshCullRadii,
+            lookupDrawn = { drawn[it] },
+            isRiggedAnimesh = { it.isAnimesh && it.riggedSkin != null },
+            animeshRootIdOf = { d, localId -> d.animeshRootLocalId ?: localId },
+            posedCullRadiusOf = { it.posedCullRadius },
+        )
+        return if (animeshCullRadii.isEmpty()) null else animeshCullRadiusLookup
+    }
     internal val flexDrawnIds = HashSet<Long>()
     internal val flexiScratch = FlexiScratchBuffers()
     internal var flexiFrameCounter = 0L

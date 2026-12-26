@@ -169,6 +169,7 @@ internal class AvatarRenderer(
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
         gpuMorphTargetsSupported: Boolean,
+        animeshCullRadiusLookup: ((Long) -> Float?)? = null,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -195,6 +196,7 @@ internal class AvatarRenderer(
         maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
         avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
+        animeshCullRadiusLookup = animeshCullRadiusLookup,
     )
 
     fun updatePoses(
@@ -224,6 +226,7 @@ internal class AvatarRenderer(
         maxMorphedRemoteAvatars: Int = RenderTierPolicy.UNRESTRICTED_MAX_MORPHED_REMOTE_AVATARS,
         avatarMorphMaxDistanceMeters: Float = RenderTierPolicy.UNRESTRICTED_AVATAR_MORPH_DISTANCE_METERS,
         gpuMorphTargetsSupported: Boolean,
+        animeshCullRadiusLookup: ((Long) -> Float?)? = null,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -251,6 +254,7 @@ internal class AvatarRenderer(
         maxMorphedRemoteAvatars = maxMorphedRemoteAvatars,
         avatarMorphMaxDistanceMeters = avatarMorphMaxDistanceMeters,
         gpuMorphTargetsSupported = gpuMorphTargetsSupported,
+        animeshCullRadiusLookup = animeshCullRadiusLookup,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)
@@ -882,6 +886,16 @@ internal class AvatarRenderer(
                 drawn.cullingLocalHalfExtents = cullingLocalHalf
                 drawn.worldHalfExtents = worldHalf
                 drawn.cullingWorldHalfExtents = cullingWorldHalf
+                if (drawn.isAnimesh) {
+                    drawn.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(
+                        posedBoundsScratch[0],
+                        posedBoundsScratch[1],
+                        posedBoundsScratch[2],
+                        posedBoundsScratch[3],
+                        posedBoundsScratch[4],
+                        posedBoundsScratch[5],
+                    )
+                }
                 WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
                     val inst = rm.getInstance(ent)
                     if (inst != 0) {
@@ -1001,17 +1015,13 @@ internal class AvatarRenderer(
         maxZ: Float,
         rm: RenderableManager,
     ) {
+        val cx = (minX + maxX) / 2f
+        val cy = (minY + maxY) / 2f
+        val cz = (minZ + maxZ) / 2f
         val hx = ((maxX - minX) / 2f).coerceAtLeast(1e-3f)
         val hy = ((maxY - minY) / 2f).coerceAtLeast(1e-3f)
         val hz = ((maxZ - minZ) / 2f).coerceAtLeast(1e-3f)
-        val box = Box(
-            (minX + maxX) / 2f,
-            (minY + maxY) / 2f,
-            (minZ + maxZ) / 2f,
-            hx,
-            hy,
-            hz,
-        )
+        val box = Box(cx, cy, cz, hx, hy, hz)
         val localHalf = Vec3(hx.coerceAtLeast(0.02f), hy.coerceAtLeast(0.02f), hz.coerceAtLeast(0.02f))
         val cullingLocalHalf = cullingLocalHalfExtentsFromBox(localHalf, box)
         val sx = abs(drawn.appliedScale.x)
@@ -1030,6 +1040,9 @@ internal class AvatarRenderer(
             maxOf(0.04f, sy * cullingLocalHalf.y),
             maxOf(0.04f, sz * cullingLocalHalf.z),
         )
+        if (drawn.isAnimesh) {
+            drawn.posedCullRadius = SharedAvatarPoseCoordinator.conservativeBoundingSphereRadius(cx, cy, cz, hx, hy, hz)
+        }
         WorldRenderOptimization.SplitRenderableLifecycle.forEachEntity(drawn.entity, drawn.blendEntity) { ent ->
             val ri = rm.getInstance(ent)
             if (ri != 0) {
