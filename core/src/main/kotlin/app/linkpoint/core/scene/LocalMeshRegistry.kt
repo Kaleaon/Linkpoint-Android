@@ -49,9 +49,52 @@ class LocalMeshEntry(
     val highTriangles: Int
         get() = lodTriangleCounts[MeshLodTier.HIGH] ?: 0
 
-    /** Approximate resident JVM heap bytes retained by this entry (source bytes + decoded LODs). */
+    /** Approximate resident heap bytes: source, decoded LODs, and retained upload geometry/skin. */
     val residentBytes: Long = sourceBytes.size.toLong() +
-        decodedLods.values.sumOf { MeshFetcher.estimateDecodedMeshBytes(it) }
+        decodedLods.values.sumOf { MeshFetcher.estimateDecodedMeshBytes(it) } +
+        boundsSize.size.toLong() * Float.SIZE_BYTES +
+        estimateRetainedUploadOptionsBytes(uploadOptions)
+}
+
+/**
+ * The upload options retain parsed custom LOD and physics models independently of the decoded
+ * render LODs. Count their vertex/skin arrays too. Shared parsed-model or skin identities within
+ * an entry are counted once; different entries are deliberately accounted conservatively.
+ */
+private fun estimateRetainedUploadOptionsBytes(options: MeshUploadOptions): Long {
+    val models = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<MeshUploadEncoder.ParsedModel, Boolean>())
+    val skins = java.util.Collections.newSetFromMap(java.util.IdentityHashMap<LlMesh.MeshSkin, Boolean>())
+    var bytes = 0L
+
+    fun countSkin(skin: LlMesh.MeshSkin?) {
+        if (skin == null || !skins.add(skin)) return
+        bytes += 64L + skin.bindShape.size.toLong() * Float.SIZE_BYTES
+        bytes += skin.jointNames.sumOf { 40L + it.length.toLong() * 2L }
+        bytes += skin.inverseBind.sumOf { 16L + it.size.toLong() * Float.SIZE_BYTES }
+        bytes += skin.altInverseBind.orEmpty().sumOf { 16L + it.size.toLong() * Float.SIZE_BYTES }
+    }
+
+    fun countModel(model: MeshUploadEncoder.ParsedModel?) {
+        if (model == null || !models.add(model)) return
+        bytes += 96L
+        for (submesh in model.submeshes) {
+            bytes += 64L
+            bytes += submesh.positions.size.toLong() * Float.SIZE_BYTES
+            bytes += submesh.normals.size.toLong() * Float.SIZE_BYTES
+            bytes += submesh.uvs.size.toLong() * Float.SIZE_BYTES
+            bytes += submesh.indices.size.toLong() * Int.SIZE_BYTES
+            bytes += (submesh.skinJoints?.size?.toLong() ?: 0L) * Int.SIZE_BYTES
+            bytes += (submesh.skinWeights?.size?.toLong() ?: 0L) * Float.SIZE_BYTES
+        }
+        countSkin(model.skin)
+    }
+
+    for (tier in MeshLodTier.entries) {
+        countModel(options.lodOption(tier).customModel)
+    }
+    countModel(options.customPhysicsModel)
+    countSkin(options.skin)
+    return bytes
 }
 
 /** Identifies a live scene object (prim, worn attachment, or client-only placeholder) bound to a local mesh. */
@@ -127,6 +170,7 @@ class LocalMeshRegistry(
     /**
      * Register a new local mesh entry and enforce active [maxEntries] / [maxTotalBytes] budgets.
      * Returns the registered [LocalMeshEntry] and any evicted synthetic mesh UUIDs for GPU cleanup.
+     * Throws before mutating the registry when a single entry exceeds the active resident budget.
      */
     fun register(
         displayName: String,
@@ -144,6 +188,7 @@ class LocalMeshRegistry(
         lastModifiedMs: Long? = null,
     ): Pair<LocalMeshEntry, List<UUID>> {
         require(decodedLods.isNotEmpty()) { "Local mesh must have at least one decoded LOD" }
+        require(sourceBytes.size.toLong() <= maxTotalBytes) { "Local mesh source exceeds resident mesh budget" }
         val cleanName = displayName.trim().ifBlank { sourceFileName.ifBlank { "Local Mesh" } }.take(63)
         val entry = LocalMeshEntry(
             id = nextSyntheticUuid(),
@@ -164,6 +209,8 @@ class LocalMeshRegistry(
             contentVersion = 0L,
         )
         val trimResult = synchronized(lock) {
+            // Never evict existing previews to admit a single entry that cannot possibly fit.
+            require(entry.residentBytes <= _maxTotalBytes) { "Local mesh exceeds resident mesh budget" }
             entries[entry.id] = entry
             val result = evictToLimitsLocked(
                 targetMaxEntries = _maxEntries,
@@ -187,7 +234,7 @@ class LocalMeshRegistry(
      *
      * Preserves [LocalMeshEntry.id], [LocalMeshEntry.createdAtMs], and all active object bindings
      * while incrementing [LocalMeshEntry.contentVersion]. Returns `null` if [localMeshId] is not
-     * registered.
+     * registered. An oversized replacement throws before changing the prior entry or any bindings.
      */
     fun updateInPlace(
         localMeshId: UUID,
@@ -206,6 +253,9 @@ class LocalMeshRegistry(
         require(decodedLods.isNotEmpty()) { "Local mesh must have at least one decoded LOD" }
         val trimResult = synchronized(lock) {
             val existing = entries[localMeshId] ?: return null
+            require((sourceBytes ?: existing.sourceBytes).size.toLong() <= _maxTotalBytes) {
+                "Local mesh source exceeds resident mesh budget"
+            }
             val updated = LocalMeshEntry(
                 id = existing.id,
                 displayName = existing.displayName,
@@ -224,6 +274,8 @@ class LocalMeshRegistry(
                 createdAtMs = existing.createdAtMs,
                 contentVersion = existing.contentVersion + 1L,
             )
+            // Failed hot reload must retain the previous source, version, mesh and all bindings.
+            require(updated.residentBytes <= _maxTotalBytes) { "Local mesh exceeds resident mesh budget" }
             entries[localMeshId] = updated
             val result = evictToLimitsLocked(
                 targetMaxEntries = _maxEntries,
