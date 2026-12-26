@@ -839,6 +839,7 @@ internal class ViewerSessionAutopilotMovementHandler(
             _estateAccess.value = EstateAccessState()
             _estateSettings.value = EstateSettingsState()
             _telehubState.value = TelehubState()
+            pathfindingHandler.reset()
             clearLandStatState()
             resetAppearanceEditingDirty()
             resetMapStateCoalescing()
