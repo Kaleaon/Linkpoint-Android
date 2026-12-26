@@ -1101,6 +1101,28 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
+    internal fun acceptAutoTeleportLure(offer: PendingOffer.Lure) {
+        with(session) {
+            if (_state.value != ConnectionState.CONNECTED) return
+            val acceptedAgent = agentIdBacking ?: return
+            val acceptedSession = sessionIdBacking ?: return
+            val lure = offer.id
+            recordDepartureForHistory()
+            val attempt = startTeleportSession(offer.fromName.ifBlank { "Destination" }).attemptId
+            scope.launch {
+                settleChildren()
+                if (_state.value != ConnectionState.CONNECTED ||
+                    agentIdBacking != acceptedAgent || sessionIdBacking != acceptedSession ||
+                    _teleportSession.value?.attemptId != attempt
+                ) {
+                    return@launch
+                }
+                sendTeleportRequest(Messages.teleportLureRequest(acceptedAgent, acceptedSession, lure))
+            }
+            recordResolvedLure(offer, LureResponseStatus.ACCEPTED)
+        }
+    }
+
     fun acceptOffer(offer: PendingOffer) {
         with(session) {
             requireConnected()
@@ -2505,22 +2527,23 @@ internal class ViewerSessionMapLandmarkHandler(
         }
     }
 
-    fun checkManualTeleportAllowedWhileSeated(): Boolean {
-        with(session) {
-            val blocked = synchronized(sitStateLock) {
-                val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
-                // pendingGroundSitAfterStand covers the arrival window where a ground sit
-                // requested during a teleport has been queued for the destination but not yet
-                // re-latched: the avatar is committed to sitting, so @unsit=n blocks manual
-                // teleports and lures exactly as it does once seated.
-                (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()
-            }
-            if (blocked) {
-                _notices.tryEmit(ViewerNotice.Error("Teleporting while seated is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted))
-                return false
-            }
-            return true
+    fun isTeleportBlockedWhileSeated(): Boolean = with(session) {
+        synchronized(sitStateLock) {
+            val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+            // pendingGroundSitAfterStand covers the arrival window where a ground sit
+            // requested during a teleport has been queued for the destination but not yet
+            // re-latched: the avatar is committed to sitting, so @unsit=n blocks manual
+            // teleports and lures exactly as it does once seated.
+            (_isSeated.value || parented || pendingGroundSitAfterStand) && !rlva.canUnsit()
         }
+    }
+
+    fun checkManualTeleportAllowedWhileSeated(): Boolean {
+        if (isTeleportBlockedWhileSeated()) {
+            session._notices.tryEmit(ViewerNotice.Error("Teleporting while seated is restricted by RLVa", typedReason = SessionNoticeReason.RlvaTeleportSeatedRestricted))
+            return false
+        }
+        return true
     }
 
     /**
@@ -2624,11 +2647,21 @@ internal class ViewerSessionMapLandmarkHandler(
         localY: Float,
         localZ: Float,
         destinationLabel: String = "RLVa Forced Teleport",
+        sourceObjectId: UUID? = null,
+        bypassUnsitCheck: Boolean = false,
     ): Boolean {
         with(session) {
             if (_state.value != ConnectionState.CONNECTED) return false
             if (regionHandle == 0L) return false
             if (!localX.isFinite() || !localY.isFinite() || !localZ.isFinite()) return false
+            if (!bypassUnsitCheck) {
+                val blockedByUnsit = synchronized(sitStateLock) {
+                    val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
+                    (_isSeated.value || parented || pendingGroundSitAfterStand) &&
+                        !rlva.canForceUnsitBy(sourceObjectId)
+                }
+                if (blockedByUnsit) return false
+            }
             val clampedX = localX.coerceIn(0f, 256f)
             val clampedY = localY.coerceIn(0f, 256f)
             val clampedZ = localZ.coerceIn(0f, 4096f)

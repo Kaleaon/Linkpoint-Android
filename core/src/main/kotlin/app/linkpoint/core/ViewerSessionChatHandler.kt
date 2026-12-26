@@ -244,7 +244,20 @@ internal class ViewerSessionChatHandler(
                     val cfg = _presenceConfig.value
                     val isFriend = _friends.value.any { it.id == from }
                     val exemptFromBusyDecline = isFriend && cfg.busyExemptFriendsFromTpDecline
-                    if (!isOffline &&
+                    val rlvaAutoAccept = !isOffline &&
+                        _state.value == ConnectionState.CONNECTED &&
+                        rlva.shouldAutoAcceptTeleportLure(from)
+                    if (rlvaAutoAccept) {
+                        val lure = PendingOffer.Lure(m.sessionId, m.fromName, text, from)
+                        if (!mapLandmarkHandler.isTeleportBlockedWhileSeated()) {
+                            system("Auto-accepted teleport offer from ${m.fromName} (RLVa)")
+                            mapLandmarkHandler.acceptAutoTeleportLure(lure)
+                        } else {
+                            system("${m.fromName} offered you a teleport: $text")
+                            _offers.update { it + lure }
+                            recordOfferNotification(lure)
+                        }
+                    } else if (!isOffline &&
                         cfg.status == PresenceStatus.BUSY &&
                         cfg.busyAutoDeclineTp &&
                         !exemptFromBusyDecline &&
@@ -269,10 +282,10 @@ internal class ViewerSessionChatHandler(
                             cfg.autoAcceptFriendTp &&
                             _state.value == ConnectionState.CONNECTED &&
                             rlva.canAcceptTeleportLure(from) &&
-                            checkManualTeleportAllowedWhileSeated()
+                            !mapLandmarkHandler.isTeleportBlockedWhileSeated()
                         if (canAutoAccept) {
                             system("Auto-accepted teleport offer from ${m.fromName}")
-                            acceptOffer(lure)
+                            mapLandmarkHandler.acceptAutoTeleportLure(lure)
                         } else {
                             system("${m.fromName} offered you a teleport: $text")
                             _offers.update { it + lure }
