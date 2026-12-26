@@ -72,6 +72,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.PLACES,
             ActiveWorldTool.ANIMATION_EXPLORER,
             ActiveWorldTool.BUILD_STUDIO,
+            ActiveWorldTool.TERRAIN_SCULPT,
             ActiveWorldTool.SCRIPT_DEBUG,
         )
         val modalTools = setOf(
@@ -80,6 +81,7 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.RLVA_AUDIT,
             ActiveWorldTool.LOVENSE_CONTROL,
             ActiveWorldTool.AVATAR_HEALTH,
+            ActiveWorldTool.PARCEL_BUDGET,
             ActiveWorldTool.GRIEF_GUARD_TRAY,
             ActiveWorldTool.GESTURES,
             ActiveWorldTool.TARGET_PICKER,
@@ -87,6 +89,8 @@ class WorldToolHostSplitTest {
             ActiveWorldTool.LSL_BRIDGE,
         )
 
+        assertEquals(ActiveWorldTool.entries.toSet(), dockedTools + modalTools + ActiveWorldTool.NONE)
+        assertTrue(dockedTools.intersect(modalTools).isEmpty())
         assertEquals(WorldToolPresentationMode.NONE, ActiveWorldTool.NONE.presentationMode)
         for (tool in dockedTools) {
             assertEquals(
