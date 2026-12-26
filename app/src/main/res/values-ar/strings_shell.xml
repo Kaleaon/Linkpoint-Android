@@ -567,6 +567,22 @@
         <item quantity="many"> · %1$d تحذيرًا</item>
         <item quantity="other"> · %1$d تحذير</item>
     </plurals>
+    <plurals name="offline_build_delete_blocked_locked">
+        <item quantity="zero">لا يمكن حذف %1$d بريم مقفل. افتح القفل من تبويب الأذونات أولاً.</item>
+        <item quantity="one">لا يمكن حذف بريم مقفل واحد (%1$d). افتح القفل من تبويب الأذونات أولاً.</item>
+        <item quantity="two">لا يمكن حذف بريمين مقفلين (%1$d). افتح القفل من تبويب الأذونات أولاً.</item>
+        <item quantity="few">لا يمكن حذف %1$d بريمات مقفلة. افتح القفل من تبويب الأذونات أولاً.</item>
+        <item quantity="many">لا يمكن حذف %1$d بريماً مقفلاً. افتح القفل من تبويب الأذونات أولاً.</item>
+        <item quantity="other">لا يمكن حذف %1$d بريم مقفل. افتح القفل من تبويب الأذونات أولاً.</item>
+    </plurals>
+    <plurals name="offline_build_delete_partial_locked">
+        <item quantity="zero">تم حذف %1$d بريم · تمت حماية %2$d مقفل</item>
+        <item quantity="one">تم حذف بريم واحد (%1$d) · تمت حماية %2$d مقفل</item>
+        <item quantity="two">تم حذف بريمين (%1$d) · تمت حماية %2$d مقفل</item>
+        <item quantity="few">تم حذف %1$d بريمات · تمت حماية %2$d مقفل</item>
+        <item quantity="many">تم حذف %1$d بريماً · تمت حماية %2$d مقفل</item>
+        <item quantity="other">تم حذف %1$d بريم · تمت حماية %2$d مقفل</item>
+    </plurals>
     <plurals name="offline_build_delete_snackbar_message">
         <item quantity="zero">تم حذف %1$d بريم</item>
         <item quantity="one">تم حذف بريم واحد (%1$d)</item>
@@ -839,7 +855,7 @@
     <string name="offline_outbox_banner_title">صندوق الصادر جاهز</string>
     <string name="offline_outbox_build_dialog_edit_title">تعديل البناء المؤجل</string>
     <string name="offline_outbox_build_fee_cap_label">حد رسوم الرفع المعتمد (⁦L$⁩)</string>
-    <string name="offline_outbox_build_overwrite_conflicts_label">الكتابة فوق التعديلات البعيدة عند التعارض</string>
+    <string name="offline_outbox_build_quoted_fee_hint">آخر رسوم رفع مقدّرة: ⁦L$%1$d⁩</string>
     <string name="offline_outbox_build_upload_assets_label">رفع الخامات ومواد PBR المضمنة</string>
     <string name="offline_outbox_compose_notecard">مسودة ملاحظة جديدة</string>
     <string name="offline_outbox_discard_confirm_body">سيتم حذف هذا العنصر من صندوق الصادر دون اتصال نهائياً.</string>
@@ -895,8 +911,10 @@
     <string name="offline_outbox_status_syncing">جارٍ المزامنة…</string>
     <string name="offline_outbox_sync_error_build_conflict">تعارضت التعديلات البعيدة داخل العالم مع هذا البناء.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required">تتجاوز رسوم الرفع الحد المعتمد. عدّل العنصر للموافقة.</string>
+    <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">تتجاوز رسوم الرفع (⁦L$%1$d⁩) الحد المعتمد. عدّل العنصر للموافقة.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">تعذرت قراءة ملف البناء ‎.pfs المؤجل.</string>
     <string name="offline_outbox_sync_error_build_interrupted">توقفت مزامنة البناء. أعد المحاولة للاستئناف دون تكرار الكائنات.</string>
+    <string name="offline_outbox_sync_error_build_parcel_mismatch">أنت لست في قطعة الأرض المستهدفة لهذا البناء المدرج في قائمة الانتظار.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">منعت أذونات القطعة أو حد العناصر أو RLVa هذا البناء.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">أنت لست في المنطقة المستهدفة لهذا البناء المؤجل.</string>
     <string name="offline_outbox_sync_error_generic">فشلت المزامنة. حاول مجدداً عند استقرار الاتصال.</string>
