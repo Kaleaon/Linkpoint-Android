@@ -991,8 +991,6 @@ internal fun resolveHingeSafeModalConsumedInsetsPx(
 
     val safeContainerWidth = containerWidthPx.coerceAtLeast(0f)
     val safeContainerHeight = containerHeightPx.coerceAtLeast(0f)
-    val safeOriginX = containerOriginX.coerceAtLeast(0f)
-    val safeOriginY = containerOriginY.coerceAtLeast(0f)
     val safeWindowWidth = windowWidthPx.coerceAtLeast(0f)
     val safeWindowHeight = windowHeightPx.coerceAtLeast(0f)
 
@@ -1001,32 +999,31 @@ internal fun resolveHingeSafeModalConsumedInsetsPx(
     val rightCoveredPx = (safeContainerWidth - safePanePx.rightPx).coerceAtLeast(0f)
     val bottomCoveredPx = (safeContainerHeight - safePanePx.bottomPx).coerceAtLeast(0f)
 
-    val containerRightToWindowRightPx =
-        (safeWindowWidth - (safeOriginX + safeContainerWidth)).coerceAtLeast(0f)
-    val containerBottomToWindowBottomPx =
-        (safeWindowHeight - (safeOriginY + safeContainerHeight)).coerceAtLeast(0f)
+    // A translated or oversized host can extend beyond the window. Keep the signed
+    // origin and end offsets until transforming the pane edge to window coordinates.
+    // Clamping either offset independently over-consumes insets on that edge.
 
     val consumedLeftPx =
         if (leftCoveredPx >= 0.5f) {
-            (safeOriginX + leftCoveredPx).roundToInt().coerceAtLeast(0)
+            (containerOriginX + safePanePx.leftPx).coerceIn(0f, safeWindowWidth).roundToInt()
         } else {
             0
         }
     val consumedTopPx =
         if (topCoveredPx >= 0.5f) {
-            (safeOriginY + topCoveredPx).roundToInt().coerceAtLeast(0)
+            (containerOriginY + safePanePx.topPx).coerceIn(0f, safeWindowHeight).roundToInt()
         } else {
             0
         }
     val consumedRightPx =
         if (rightCoveredPx >= 0.5f) {
-            (rightCoveredPx + containerRightToWindowRightPx).roundToInt().coerceAtLeast(0)
+            (safeWindowWidth - (containerOriginX + safePanePx.rightPx)).coerceIn(0f, safeWindowWidth).roundToInt()
         } else {
             0
         }
     val consumedBottomPx =
         if (bottomCoveredPx >= 0.5f) {
-            (bottomCoveredPx + containerBottomToWindowBottomPx).roundToInt().coerceAtLeast(0)
+            (safeWindowHeight - (containerOriginY + safePanePx.bottomPx)).coerceIn(0f, safeWindowHeight).roundToInt()
         } else {
             0
         }
