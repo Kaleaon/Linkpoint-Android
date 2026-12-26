@@ -385,6 +385,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
 import app.linkpoint.viewer.media.ActiveExoPlayerRegistry
+import app.linkpoint.viewer.media.CastSessionCoordinator
 import app.linkpoint.viewer.media.MediaPlayerFactory
 import app.linkpoint.viewer.net.AndroidConnectivityObserver
 import app.linkpoint.viewer.net.CellularDataSaverMode
@@ -2239,6 +2240,12 @@ class ViewerHost(
     /** Reactive media domain filter snapshot observed by SoundScreen, SharedMediaSheet, and Root. */
     val mediaDomainFilter: StateFlow<MediaFilterSnapshot> = mediaDomainFilterStore.state
 
+    /** Google Cast / Media3 CastPlayer coordinator for parcel streams and video overlays. */
+    val castCoordinator = CastSessionCoordinator(
+        context = app,
+        audioFocusCoordinator = audioFocusCoordinator,
+    )
+
     /** The parcel's music stream and audio-only media (Jetpack Media3). */
     val parcelAudio = ParcelAudioPlayer(
         context = app,
@@ -2258,6 +2265,7 @@ class ViewerHost(
         headsetPttStandbyActive = backgroundHeadsetPttStandbyActive,
         onMediaButtonEvent = ::dispatchBackgroundHeadsetPttMediaButton,
         mediaDomainFilter = mediaDomainFilterStore,
+        castCoordinator = castCoordinator,
     ).also { parcelAudioRef = it }
 
     /** Local procedural UI & viewer feedback sounds (IM, chat, teleport, shutter). */
@@ -6045,6 +6053,7 @@ class ViewerHost(
         val _ = runCatching { inventorySoundPreview.release() }
         val _ = runCatching { incomingCallRingtone.release() }
         val _ = runCatching { voiceTelecomCoordinator.close() }
+        val _ = runCatching { castCoordinator.release() }
         val _ = runCatching { audioFocusCoordinator.release() }
         val _ = runCatching { sharedRenderPool.shutdown() }
     }
