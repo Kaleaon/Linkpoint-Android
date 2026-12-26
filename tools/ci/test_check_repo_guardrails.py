@@ -6926,19 +6926,19 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 result.stderr,
             )
 
-        with self.subTest(case="agents md omits wear-contract roborazzi trigger path"):
+        with self.subTest(case="agents md omits viewer-host roborazzi trigger path"):
             fixture = self._create_repo_fixture()
             agents = fixture / "AGENTS.md"
             content = agents.read_text(encoding="utf-8")
-            self.assertIn("`wear-contract/`", content)
+            self.assertIn("`viewer-host/`", content)
             agents.write_text(
-                content.replace("`wear-contract/`", "`removed-path/`"),
+                content.replace("`viewer-host/`", "`removed-path/`"),
                 encoding="utf-8",
             )
             result = self._run_guardrails(fixture)
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(
-                'AGENTS.md: must document pre-commit Roborazzi trigger path "wear-contract/"',
+                'AGENTS.md: must document pre-commit Roborazzi trigger path "viewer-host/"',
                 result.stderr,
             )
 
