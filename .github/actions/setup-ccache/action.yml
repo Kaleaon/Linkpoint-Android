@@ -5,8 +5,8 @@ description: >-
   apt-get only on static install failure), verifies `ccache --version`,
   prepends it to GITHUB_PATH, prepares ~/.cache/ccache, exports path-portable
   ccache environment variables (CCACHE_DIR, CCACHE_MAXSIZE, CCACHE_COMPRESS,
-  CCACHE_NOHASHDIR, CCACHE_BASEDIR, CCACHE_PATH) to GITHUB_ENV, and restores a
-  versioned ccache-v2 cache.
+  CCACHE_NOHASHDIR, CCACHE_COMPILERCHECK, CCACHE_BASEDIR, CCACHE_PATH) to
+  GITHUB_ENV, and restores a versioned ccache-v2 cache.
 
 inputs:
   profile:
@@ -149,6 +149,7 @@ runs:
           echo "CCACHE_MAXSIZE=2G"
           echo "CCACHE_COMPRESS=1"
           echo "CCACHE_NOHASHDIR=1"
+          echo "CCACHE_COMPILERCHECK=content"
           echo "CCACHE_BASEDIR=${CCACHE_BASE}"
           echo "CCACHE_PATH=${CCACHE_BIN}"
         } >> "$GITHUB_ENV"

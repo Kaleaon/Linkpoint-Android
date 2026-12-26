@@ -58,6 +58,7 @@ import app.linkpoint.core.scene.LocalMeshObjectRestore
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.SafReadGrantOwnership
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -238,6 +239,9 @@ internal fun LocalMeshManagerSheet(
         onRemoveMesh = { meshId ->
             host.localMeshController.removeLocalMesh(meshId)
         },
+        onFinalizeRemoveMesh = { sourceUri ->
+            host.localMeshController.finalizeLocalMeshRemoval(sourceUri)
+        },
         onUndoRemoveMesh = { entry, restores ->
             val _ = host.localMeshController.undoRemoveLocalMesh(entry, restores)
         },
@@ -270,6 +274,7 @@ internal fun LocalMeshManagerSheet(
     onClearTargetOverride: (targetLocalId: Long) -> Boolean,
     onRezPlaceholder: (meshId: UUID) -> Long?,
     onRemoveMesh: (meshId: UUID) -> List<LocalMeshObjectRestore>,
+    onFinalizeRemoveMesh: (sourceUri: String?) -> Unit = {},
     onUndoRemoveMesh: suspend (entry: LocalMeshEntry, restores: List<LocalMeshObjectRestore>) -> Unit,
     onPromoteToUpload: (meshId: UUID) -> Unit,
     onDismiss: () -> Unit,
@@ -312,10 +317,17 @@ internal fun LocalMeshManagerSheet(
     }
     val activeBinding = activeTarget?.let { bindings[it.localId] }
 
+    val currentOnFinalizeRemoveMesh by rememberUpdatedState(onFinalizeRemoveMesh)
+
     DisposableEffect(Unit) {
         onDispose {
             pendingRemovalJob?.cancel()
             pendingRemovalJob = null
+            val remaining = pendingRemoval
+            pendingRemoval = null
+            if (remaining != null) {
+                currentOnFinalizeRemoveMesh(remaining.entry.sourceUri)
+            }
         }
     }
 
@@ -380,7 +392,6 @@ internal fun LocalMeshManagerSheet(
         statusError = null
         scope.launch {
             try {
-                tryTakePersistableReadPermission(ctx.contentResolver, uri)
                 val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri) }
                 if (read == null) {
                     statusError = ctx.getString(R.string.world_local_mesh_load_failed)
@@ -393,6 +404,7 @@ internal fun LocalMeshManagerSheet(
                     onAddMesh(displayName, pickedName, bytes, uriStr, autoReloadEnabled)
                 }
                 withContext(Dispatchers.IO) {
+                    tryTakePersistableReadPermission(ctx.contentResolver, uri)
                     querySafSnapshot(ctx.contentResolver, uri)
                 }?.let { safSnapshots[registered.id] = it }
                 statusNotice = ctx.getString(R.string.world_local_mesh_added_status, registered.displayName)
@@ -460,7 +472,6 @@ internal fun LocalMeshManagerSheet(
         statusError = null
         scope.launch {
             try {
-                tryTakePersistableReadPermission(ctx.contentResolver, uri)
                 val read = withContext(Dispatchers.IO) { readSafMeshBytes(ctx, uri) }
                 if (read == null) {
                     statusError = ctx.getString(R.string.world_local_mesh_load_failed)
@@ -474,6 +485,7 @@ internal fun LocalMeshManagerSheet(
                 if (updated != null) {
                     val _ = safSnapshots.remove(updated.id)
                     withContext(Dispatchers.IO) {
+                        tryTakePersistableReadPermission(ctx.contentResolver, uri)
                         querySafSnapshot(ctx.contentResolver, uri)
                     }?.let { safSnapshots[updated.id] = it }
                     statusNotice = ctx.getString(R.string.world_local_mesh_reloaded_status, updated.displayName)
@@ -545,6 +557,12 @@ internal fun LocalMeshManagerSheet(
 
     fun handleRemove(entry: LocalMeshEntry) {
         pendingRemovalJob?.cancel()
+        pendingRemovalJob = null
+        val superseded = pendingRemoval
+        pendingRemoval = null
+        if (superseded != null) {
+            currentOnFinalizeRemoveMesh(superseded.entry.sourceUri)
+        }
         val restores = onRemoveMesh(entry.id)
         val _ = safSnapshots.remove(entry.id)
         pendingRemoval = PendingMeshRemoval(entry = entry, restores = restores)
@@ -555,8 +573,12 @@ internal fun LocalMeshManagerSheet(
         )
         pendingRemovalJob = scope.launch {
             delay(effectiveTimeoutMs)
+            val expired = pendingRemoval
             pendingRemoval = null
             pendingRemovalJob = null
+            if (expired != null) {
+                currentOnFinalizeRemoveMesh(expired.entry.sourceUri)
+            }
         }
     }
 
@@ -1223,6 +1245,9 @@ private fun lodTierShortLabel(context: Context, tier: MeshLodTier): String = whe
 }
 
 private fun tryTakePersistableReadPermission(resolver: ContentResolver, uri: Uri) {
+    if (uri.scheme.equals(ContentResolver.SCHEME_CONTENT, ignoreCase = true)) {
+        SafReadGrantOwnership.process.retainForOtherConsumer(uri.toString())
+    }
     val _ = runCatching {
         resolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }

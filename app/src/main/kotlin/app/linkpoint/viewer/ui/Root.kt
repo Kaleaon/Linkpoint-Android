@@ -1567,7 +1567,12 @@ internal fun Main(
                 .onPreviewKeyEvent(handleShellPreviewKeyEvent)
                 .onKeyEvent(handleShellBubbleKeyEvent),
         ) {
-            val navLayout = NavigationLayoutProjection.DEFAULT
+            val compactGroupsSlot by host.compactGroupsSlot.collectAsStateWithLifecycle()
+            val navLayout = remember(compactGroupsSlot) {
+                NavigationLayoutProjection(
+                    compactItems = NavDestination.resolveCompactItems(NavDestination.fromRouteName(compactGroupsSlot)),
+                )
+            }
             if (isInPictureInPictureMode && destination == NavDestination.WORLD) {
                 // Chrome-free Picture-in-Picture 3D viewport preserving the live WorldSurfaceView
                 // and Filament WorldRenderEngine via movableContentOf.
@@ -1804,6 +1809,7 @@ internal fun Main(
                             onLogout = host::logout,
                             selectedDestination = destination,
                             onSelectDestination = handleSelectDestination,
+                            compactItems = navLayout.compactItems,
                             onOpenSettings = {
                                 if (destination == NavDestination.WORLD) {
                                     openSettingsFromWorld(host, null, { returnDestination = it }, { destination = it })
@@ -2470,6 +2476,10 @@ internal fun RootDestinationBody(
 
             NavDestination.RADAR -> {
                 RadarScreen(host)
+            }
+
+            NavDestination.GROUPS -> {
+                GroupsScreen(host)
             }
 
             NavDestination.MAP -> {
@@ -4973,20 +4983,7 @@ internal fun shouldUseCompactSingleRowLcarsRailItem(
     return itemHeight < minTwoRowHeight
 }
 
-internal fun lcarsCodeFor(destination: NavDestination): String = when (destination) {
-    NavDestination.CHAT -> "01-CHT"
-    NavDestination.FRIENDS -> "02-FRN"
-    NavDestination.RADAR -> "03-RDR"
-    NavDestination.MAP -> "04-MAP"
-    NavDestination.WORLD -> "05-WRL"
-    NavDestination.INVENTORY -> "06-INV"
-    NavDestination.OUTFITS -> "07-OTF"
-    NavDestination.OBJECTS -> "08-OBJ"
-    NavDestination.PARCEL -> "09-PRC"
-    NavDestination.TRANSACTIONS -> "10-L$"
-    NavDestination.MUTE_LIST -> "11-MUT"
-    NavDestination.MORE -> "12-SYS"
-}
+internal fun lcarsCodeFor(destination: NavDestination): String = LCARS_DESTINATION_CODES.getValue(destination)
 
 /**
  * 3. LCARS: authentic split-frame elbow geometry on a pure-black void
@@ -8329,6 +8326,8 @@ internal fun resolveSubViewKey(
     NavDestination.FRIENDS -> null
 
     NavDestination.RADAR -> ScreenSubViewRegistry.SCREEN_RADAR
+
+    NavDestination.GROUPS -> ScreenSubViewRegistry.SCREEN_GROUPS
 
     NavDestination.MAP -> ScreenSubViewRegistry.SCREEN_MAP
 
