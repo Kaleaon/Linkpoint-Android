@@ -515,9 +515,7 @@ fun InventoryScreen(
                 launchBulkPickerOnOpen = false
                 uploadTargetFolderId = null
             }
-            val isCrawlComplete = !crawlProgress.isCrawling &&
-                inv.unloadedFolderCount == 0 &&
-                InventoryActionLogic.unloadedLibraryFolderCount(inv) == 0
+            val isCrawlComplete = InventoryActionLogic.isFullCrawlComplete(inv, crawlProgress)
             applyFindOriginalResolution(
                 InventoryActionLogic.resolveRevealTargetById(
                     state = inv,
