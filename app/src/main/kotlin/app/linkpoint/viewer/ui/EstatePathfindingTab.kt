@@ -41,6 +41,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -344,47 +345,44 @@ internal fun EstatePathfindingTabContent(
                         .fillMaxWidth()
                         .testTag("pathfinding_terrain_walkability_bar"),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
-                    ) {
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_estate_pathfinding_terrain_walkability),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = cs.onSurface,
-                            )
-                            Text(
-                                text = stringResource(
-                                    R.string.settings_estate_pathfinding_walkability_summary,
-                                    terrainWalkability.a,
-                                    terrainWalkability.b,
-                                    terrainWalkability.c,
-                                    terrainWalkability.d,
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSurfaceVariant,
-                                modifier = Modifier.testTag("pathfinding_terrain_walkability_values"),
-                            )
-                        }
-                        Spacer(Modifier.width(density.itemSpacing))
-                        ThemedButton(
-                            onClick = { showTerrainWalkabilityDialog = true },
-                            enabled = canModifyNavMesh,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("pathfinding_terrain_walkability_edit_btn"),
-                        ) {
-                            Text(stringResource(R.string.settings_estate_pathfinding_terrain_edit))
-                        }
-                    }
+                    AdaptiveCompactEntityHeader(
+                        horizontalSpacing = density.itemSpacing,
+                        verticalSpacing = density.compactSpacing,
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                        title = {
+                            Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                                Text(
+                                    text = stringResource(R.string.settings_estate_pathfinding_terrain_walkability),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = cs.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        R.string.settings_estate_pathfinding_walkability_summary,
+                                        terrainWalkability.a,
+                                        terrainWalkability.b,
+                                        terrainWalkability.c,
+                                        terrainWalkability.d,
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.testTag("pathfinding_terrain_walkability_values"),
+                                )
+                            }
+                        },
+                        trailing = {
+                            ThemedButton(
+                                onClick = { showTerrainWalkabilityDialog = true },
+                                enabled = canModifyNavMesh,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("pathfinding_terrain_walkability_edit_btn"),
+                            ) {
+                                Text(stringResource(R.string.settings_estate_pathfinding_terrain_edit))
+                            }
+                        },
+                    )
                 }
             }
 
@@ -605,55 +603,52 @@ private fun PathfindingNavMeshStatusBanner(
             .fillMaxWidth()
             .testTag("pathfinding_navmesh_banner"),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                modifier = Modifier.weight(1f),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                ) {
-                    if (isDirty) {
-                        Icon(
-                            imageVector = LinkpointIcons.Status.Warning,
-                            contentDescription = null,
-                            tint = cs.tertiary,
-                            modifier = Modifier.size(18.dp),
+        AdaptiveCompactEntityHeader(
+            horizontalSpacing = density.itemSpacing,
+            verticalSpacing = density.compactSpacing,
+            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                    ) {
+                        if (isDirty) {
+                            Icon(
+                                imageVector = LinkpointIcons.Status.Warning,
+                                contentDescription = null,
+                                tint = cs.tertiary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Text(
+                            text = headline,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = titleColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("pathfinding_navmesh_status_text"),
                         )
                     }
                     Text(
-                        text = headline,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = titleColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.testTag("pathfinding_navmesh_status_text"),
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
                     )
                 }
-                Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                )
-            }
-            Spacer(Modifier.width(density.itemSpacing))
-            ThemedButton(
-                onClick = onRebake,
-                enabled = canRebake,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("pathfinding_rebake_btn"),
-            ) {
-                Text(stringResource(R.string.settings_estate_pathfinding_rebake_btn))
-            }
-        }
+            },
+            trailing = {
+                ThemedButton(
+                    onClick = onRebake,
+                    enabled = canRebake,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("pathfinding_rebake_btn"),
+                ) {
+                    Text(stringResource(R.string.settings_estate_pathfinding_rebake_btn))
+                }
+            },
+        )
     }
 }
 
@@ -683,52 +678,50 @@ private fun PathfindingLinksetCard(
                 .fillMaxWidth()
                 .padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.settings_estate_pathfinding_linkset_meta,
-                            linkset.landImpact,
-                            ownerName,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Spacer(Modifier.width(density.itemSpacing))
-                ThemedButton(
-                    onClick = onEditClick,
-                    enabled = canEdit,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("pathfinding_linkset_edit_${linkset.objectId}"),
-                ) {
-                    Text(typeLabel)
-                    Spacer(Modifier.width(density.microSpacing))
-                    Icon(
-                        imageVector = LinkpointIcons.Nav.ChevronDown,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = density.itemSpacing,
+                verticalSpacing = density.compactSpacing,
+                title = {
+                    Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                        Text(
+                            text = title,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = cs.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.settings_estate_pathfinding_linkset_meta,
+                                linkset.landImpact,
+                                ownerName,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onEditClick,
+                        enabled = canEdit,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("pathfinding_linkset_edit_${linkset.objectId}"),
+                    ) {
+                        Text(typeLabel)
+                        Spacer(Modifier.width(density.microSpacing))
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.ChevronDown,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                },
+            )
             if (linkset.useType.supportsWalkability) {
                 Text(
                     text = stringResource(
@@ -1057,6 +1050,13 @@ internal fun PathfindingTerrainWalkabilityDialog(
     }
 }
 
+private data class WalkabilityFieldSpec(
+    val value: String,
+    val onValueChange: (String) -> Unit,
+    val labelRes: Int,
+    val suffix: String,
+)
+
 @Composable
 private fun WalkabilityFieldsGrid(
     aText: String,
@@ -1072,60 +1072,46 @@ private fun WalkabilityFieldsGrid(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val numberOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
-    Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            ThemedTextField(
-                value = aText,
-                onValueChange = onAChange,
-                label = { Text(stringResource(R.string.settings_estate_pathfinding_walkability_a)) },
-                singleLine = true,
-                keyboardOptions = numberOptions,
-                modifier = Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(worldInput)
-                    .testTag("${tagPrefix}_a"),
-            )
-            ThemedTextField(
-                value = bText,
-                onValueChange = onBChange,
-                label = { Text(stringResource(R.string.settings_estate_pathfinding_walkability_b)) },
-                singleLine = true,
-                keyboardOptions = numberOptions,
-                modifier = Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(worldInput)
-                    .testTag("${tagPrefix}_b"),
-            )
-        }
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            ThemedTextField(
-                value = cText,
-                onValueChange = onCChange,
-                label = { Text(stringResource(R.string.settings_estate_pathfinding_walkability_c)) },
-                singleLine = true,
-                keyboardOptions = numberOptions,
-                modifier = Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(worldInput)
-                    .testTag("${tagPrefix}_c"),
-            )
-            ThemedTextField(
-                value = dText,
-                onValueChange = onDChange,
-                label = { Text(stringResource(R.string.settings_estate_pathfinding_walkability_d)) },
-                singleLine = true,
-                keyboardOptions = numberOptions,
-                modifier = Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(worldInput)
-                    .testTag("${tagPrefix}_d"),
-            )
-        }
+    val fields = listOf(
+        WalkabilityFieldSpec(
+            value = aText,
+            onValueChange = onAChange,
+            labelRes = R.string.settings_estate_pathfinding_walkability_a,
+            suffix = "a",
+        ),
+        WalkabilityFieldSpec(
+            value = bText,
+            onValueChange = onBChange,
+            labelRes = R.string.settings_estate_pathfinding_walkability_b,
+            suffix = "b",
+        ),
+        WalkabilityFieldSpec(
+            value = cText,
+            onValueChange = onCChange,
+            labelRes = R.string.settings_estate_pathfinding_walkability_c,
+            suffix = "c",
+        ),
+        WalkabilityFieldSpec(
+            value = dText,
+            onValueChange = onDChange,
+            labelRes = R.string.settings_estate_pathfinding_walkability_d,
+            suffix = "d",
+        ),
+    )
+    AdaptiveTwoColumnGrid(
+        items = fields,
+        horizontalSpacing = density.compactSpacing,
+        verticalSpacing = density.compactSpacing,
+    ) { field, itemModifier ->
+        ThemedTextField(
+            value = field.value,
+            onValueChange = field.onValueChange,
+            label = { Text(stringResource(field.labelRes)) },
+            singleLine = true,
+            keyboardOptions = numberOptions,
+            modifier = itemModifier
+                .worldTextInputFocus(worldInput)
+                .testTag("${tagPrefix}_${field.suffix}"),
+        )
     }
 }
