@@ -1,5 +1,6 @@
 package app.linkpoint.wear.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -248,6 +249,9 @@ internal fun WearOffersScreen(
     }
 
     val offer = confirmOffer
+    BackHandler(enabled = offer != null) {
+        pendingConfirmOfferId = null
+    }
     AlertDialog(
         visible = offer != null,
         onDismissRequest = { pendingConfirmOfferId = null },

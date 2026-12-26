@@ -650,6 +650,9 @@
     <string name="upload_bulk_edit_done">完成</string>
     <string name="upload_bulk_edit_name_label">资源名称</string>
     <string name="upload_bulk_empty_queue">上传队列中没有资源</string>
+    <string name="upload_bulk_error_fee_increased">报价过期后上传费用已变化。请重新获取报价以确认新费用。</string>
+    <string name="upload_bulk_error_insufficient_balance">L$ 余额不足，无法支付更新后的上传费用。</string>
+    <string name="upload_bulk_error_quote_missing">缺少上传报价。请先请求报价再上传。</string>
     <string name="upload_bulk_error_spool_missing">缓存的上传数据缺失。请重新添加文件以继续上传。</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="other">%1$d 项 · 余额 %2$s</item>
