@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +44,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -77,6 +78,7 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -1311,6 +1313,7 @@ private fun MaterialAlphaRenderingCard(
                     modifier = Modifier.testTag("material_editor_alpha_cutoff_slider"),
                 )
             }
+            val doubleSidedLabel = stringResource(R.string.material_editor_double_sided)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1319,15 +1322,17 @@ private fun MaterialAlphaRenderingCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = stringResource(R.string.material_editor_double_sided),
+                    text = doubleSidedLabel,
                     style = MaterialTheme.typography.bodyMedium,
                     color = cs.onSurface,
                 )
-                Switch(
+                ThemedSwitch(
                     checked = draft.doubleSided,
                     onCheckedChange = { onDraftChange(draft.copy(doubleSided = it)) },
                     enabled = enabled,
-                    modifier = Modifier.testTag("material_editor_double_sided_switch"),
+                    modifier = Modifier
+                        .semantics { contentDescription = doubleSidedLabel }
+                        .testTag("material_editor_double_sided_switch"),
                 )
             }
         }

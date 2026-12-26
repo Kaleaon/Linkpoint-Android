@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,8 +19,6 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -32,8 +29,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,8 +42,11 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlin.math.roundToInt
 
@@ -222,7 +222,7 @@ internal fun TerrainSculptTopStatusPill(
                                 },
                             )
                             .border(1.dp, cs.outlineVariant.copy(alpha = 0.7f), CircleShape)
-                            .clickable(
+                            .audioClickable(
                                 enabled = undoEnabled,
                                 role = Role.Button,
                                 onClick = onUndo,
@@ -255,8 +255,10 @@ internal fun TerrainSculptTopStatusPill(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(CircleShape)
-                            .clickable(
+                            .audioClickable(
                                 role = Role.Button,
+                                // activeTool's transition owns DRAWER_CLOSE, so don't add a second cue.
+                                sound = null,
                                 onClick = onClose,
                             )
                             .semantics { contentDescription = closeCd }
@@ -516,7 +518,7 @@ internal fun TerrainSculptDockedPanel(
                         },
                         shape = CircleShape,
                     )
-                    .clickable(
+                    .audioClickable(
                         role = Role.Button,
                         onClick = {
                             if (lockedHeightMeters != null && !sampleMode) {
@@ -584,14 +586,14 @@ internal fun TerrainSculptDockedPanel(
                                     Modifier
                                 },
                             )
-                            .clickable(
+                            .audioSelectable(
+                                selected = isSelected,
                                 role = Role.Tab,
                                 onClick = {
                                     onSelectBrushSize(sizeCode)
                                     onHaptic(HapticEffect.CHIP_TAP)
                                 },
                             )
-                            .semantics { selected = isSelected }
                             .testTag("terrain_sculpt_size_$sizeCode"),
                     ) {
                         Text(
@@ -644,18 +646,18 @@ private fun TerrainCompactSliderCard(
                 color = cs.primary,
             )
         }
-        Slider(
+        ThemedSlider(
             value = value.coerceIn(valueRange.start, valueRange.endInclusive),
             onValueChange = onValueChange,
             valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = cs.primary,
-                activeTrackColor = cs.primary,
-                inactiveTrackColor = cs.outlineVariant.copy(alpha = 0.5f),
-            ),
+            playHapticFeedback = false,
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = valueText
+                }
                 .testTag(sliderTestTag),
         )
     }
@@ -675,9 +677,8 @@ private fun TerrainSegmentButton(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(CircleShape)
             .background(if (selected) cs.primaryContainer else cs.surfaceContainerLowest.copy(alpha = 0f))
-            .clickable(role = Role.Tab, onClick = onClick)
+            .audioSelectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(horizontal = 12.dp)
-            .semantics { this.selected = selected }
             .testTag(testTag),
     ) {
         Text(
