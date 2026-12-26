@@ -582,4 +582,42 @@ class RlvaUiGatesTest {
         engine.enabled = false
         assertTrue(engine.canOpenInventory())
     }
+
+    @Test
+    fun `radial pie sit slice disables with unsit locked state when queryRlvaSitReach is blocked by unsit restriction`() {
+        val reach = ViewerSession.RlvaSitReach(
+            allowed = false,
+            blockedByUnsitRestriction = true,
+        )
+        assertTrue(reach.blockedByRlva)
+
+        val lockedSlices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = reach.blockedByRlva,
+            sitRlvaBlockedState = "Stand blocked by RLVa",
+        )
+        val lockedSit = lockedSlices.first { it.action == RadialPieAction.SIT }
+        assertFalse("RadialPieAction.SIT must be disabled when seated under @unsit=n", lockedSit.enabled)
+        assertEquals("Stand blocked by RLVa", lockedSit.stateDescription)
+
+        val unlockedSlices = resolveRadialPieSlices(
+            isAvatar = false,
+            hasTargetId = true,
+            isSelfAvatar = false,
+            hasOwnerProfileId = true,
+            canPerformWorldInventoryActions = true,
+            isMuted = false,
+            touchBlockedByRlva = false,
+            sitBlockedByRlva = false,
+        )
+        val unlockedSit = unlockedSlices.first { it.action == RadialPieAction.SIT }
+        assertTrue("RadialPieAction.SIT must be enabled when not blocked", unlockedSit.enabled)
+        assertEquals(null, unlockedSit.stateDescription)
+    }
 }

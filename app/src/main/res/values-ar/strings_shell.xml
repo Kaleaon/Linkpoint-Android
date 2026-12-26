@@ -126,6 +126,7 @@
     <string name="dest_grid_console_empty_all_severities_off">تم إيقاف جميع فلاتر الخطورة. فعّل مستوى أو امسح الفلاتر لعرض السجلات المخزنة.</string>
     <string name="dest_grid_console_empty_filter_no_match">لا توجد سجلات مخزنة تطابق فلاتر الخطورة والبحث النشطة.</string>
     <string name="dest_grid_console_empty_query_no_match">لا توجد سجلات مخزنة تطابق \"%1$s\".</string>
+    <string name="dest_grid_console_empty_title">لا توجد سجلات قياس عن بُعد</string>
     <string name="dest_grid_console_errors_count">أخطاء: %1$d</string>
     <string name="dest_grid_console_errors_empty">لا يوجد خطأ في القيد في القياس عن بعد.</string>
     <string name="dest_grid_console_export_create_failed">رفض MediaStore إنشاء %1$s في التنزيلات.</string>
@@ -133,6 +134,7 @@
     <string name="dest_grid_console_export_unknown_error">خطأ غير معروف</string>
     <string name="dest_grid_console_filter_label">سجلات القياس عن بعد للملفات</string>
     <string name="dest_grid_console_info_count">معلومات: %1$d</string>
+    <string name="dest_grid_console_no_match_title">لا توجد سجلات مطابقة</string>
     <string name="dest_grid_console_pause">إيقاف مؤقت</string>
     <string name="dest_grid_console_resume">استئناف</string>
     <plurals name="dest_grid_console_resume_buffered">
@@ -1715,12 +1717,20 @@
     <string name="shell_dest_oar_import_failed">فشل استيراد OAR: %1$s</string>
     <string name="shell_dest_oar_import_open_failed">تعذر فتح أرشيف OAR المحدد</string>
     <plurals name="shell_dest_oar_imported">
-        <item quantity="zero">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="few">تم استيراد %1$d مجسمات (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d إدخال أرشيف) من %3$s.</item>
-        <item quantity="other">تم استيراد %1$d مجسم (%2$d إدخال أرشيف) من %3$s.</item>
+        <item quantity="zero">تم استيراد %1$d مجسم (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="few">تم استيراد %1$d مجسمات (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d أصل محمّل) من %3$s.</item>
+        <item quantity="other">تم استيراد %1$d مجسم (%2$d أصل محمّل) من %3$s.</item>
+    </plurals>
+    <plurals name="shell_dest_oar_imported_with_skipped">
+        <item quantity="zero">تم استيراد %1$d مجسم (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="one">تم استيراد مجسم واحد (%1$d) (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="two">تم استيراد مجسمين (%1$d) (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="few">تم استيراد %1$d مجسمات (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="many">تم استيراد %1$d مجسمًا (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
+        <item quantity="other">تم استيراد %1$d مجسم (%2$d أصل محمّل، تم تخطي %3$d) من %4$s.</item>
     </plurals>
     <string name="shell_dest_oar_limit_entries">يتجاوز الأرشيف حد هذا الجهاز البالغ %1$s عنصرًا.</string>
     <string name="shell_dest_oar_limit_entry_size">يتجاوز أحد عناصر الأرشيف حد حجم الملف لهذا الجهاز البالغ %1$s.</string>
@@ -2094,7 +2104,9 @@
     <string name="shell_notification_badge_new">جديد</string>
     <string name="shell_notification_bell_do_not_disturb_cd">عدم الإزعاج مفعّل</string>
     <string name="shell_notification_bell_security_warning_cd">تحذير أمني قيد الانتظار</string>
-    <string name="shell_notification_center_accept">قبول</string>
+    <string name="shell_notification_center_accept_friend">قبول الصداقة</string>
+    <string name="shell_notification_center_accept_item">قبول العنصر</string>
+    <string name="shell_notification_center_accept_teleport">قبول النقل الفوري</string>
     <string name="shell_notification_center_blocked_unsafe_link">وصلة غير آمنة مقفلة: %1$s</string>
     <string name="shell_notification_center_call_back">معاودة الاتصال</string>
     <string name="shell_notification_center_clear_read">قراءة واضحة</string>
@@ -2113,17 +2125,22 @@
     <string name="shell_notification_center_do_not_disturb">لا تغضبي</string>
     <string name="shell_notification_center_from">من: %1$s</string>
     <string name="shell_notification_center_grant">غرانت</string>
+    <string name="shell_notification_center_join_chat">الانضمام إلى الدردشة</string>
+    <string name="shell_notification_center_join_group">الانضمام إلى المجموعة</string>
     <string name="shell_notification_center_mark_all_read">مارك كليريد</string>
     <string name="shell_notification_center_no_notifications_in">لا توجد إشعارات في %1$s</string>
     <string name="shell_notification_center_notifications">الإخطارات</string>
     <string name="shell_notification_center_ok">حسناً</string>
     <string name="shell_notification_center_open_external_web_link">فتح شبكة الإنترنت الخارجية؟</string>
+    <string name="shell_notification_center_open_group_chat">فتح دردشة المجموعة</string>
     <string name="shell_notification_center_open_link">فتح الرابط</string>
     <string name="shell_notification_center_owner">%1$s · المالك: %2$s</string>
     <string name="shell_notification_center_requested">طُلب: %1$s</string>
     <string name="shell_notification_center_response">الرد</string>
+    <string name="shell_notification_center_send_teleport">إرسال نقل فوري</string>
     <string name="shell_notification_center_show_all">عرض الكل</string>
     <string name="shell_notification_center_submit">إرسال</string>
+    <string name="shell_notification_center_teleport_now">الانتقال الآن</string>
     <string name="shell_notification_center_this_link_will_open_in">هذه الرابطه ستفتح في جهازك خارج (لينك بوينت) تحقق من المضيف قبل أن تستمر</string>
     <string name="shell_notification_drawer_open_full_screen_cd">فتح شاشة الإشعارات الكاملة</string>
     <string name="shell_notification_hub_empty_im">لا توجد إشعارات اجتماعية أو قابلة للتنفيذ</string>

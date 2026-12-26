@@ -2287,6 +2287,7 @@ private fun AutomationRuleEditorSheet(
                     .fillMaxWidth()
                     .testTag("rule_guards_card"),
             ) {
+                val guardListSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -2872,6 +2873,7 @@ private fun CrowdThresholdEditor(
     tagPrefix: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -3119,6 +3121,7 @@ private fun ScheduleWindowEditor(
     val startInvalid = AutomationScheduleWindow.parseTimeToMinute(startText) == null
     val endInvalid = AutomationScheduleWindow.parseTimeToMinute(endText) == null
 
+    val densityTokens = LocalLinkpointLook.current.densityTokens
     Column(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

@@ -48,7 +48,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -584,6 +583,7 @@ fun AssetUploadScreen(
     var permModify by remember { mutableStateOf(initialUploadPerms.nextOwnerModify) }
     var permCopy by remember { mutableStateOf(initialUploadPerms.nextOwnerCopy) }
     var permTransfer by remember { mutableStateOf(initialUploadPerms.nextOwnerTransfer) }
+    var permManuallyEdited by remember { mutableStateOf(false) }
     var useCurrentFolder by remember(initialFolderId) { mutableStateOf(initialFolderId != null) }
 
     // Two-step server fee quote & upload confirmation state
@@ -618,7 +618,6 @@ fun AssetUploadScreen(
     DisposableEffect(bulkController) {
         onDispose {
             bulkController.dispose()
-            host.worldInput.textInputFocused = false
         }
     }
 
@@ -1763,7 +1762,12 @@ fun AssetUploadScreen(
             assetDesc = assetDesc,
             targetFolderId = targetFolderId,
             resolvedDestLabel = resolvedDestLabel,
-            permMask = AssetUploadLogic.nextOwnerPermissionsMask(permModify, permCopy, permTransfer),
+            permMask = resolveBulkBatchNextOwnerMask(
+                permManuallyEdited = permManuallyEdited,
+                permModify = permModify,
+                permCopy = permCopy,
+                permTransfer = permTransfer,
+            ),
             balanceLinden = balanceLinden,
             onStartUploading = { uploading = true },
             onFinishUploading = { uploading = false },
@@ -1841,6 +1845,8 @@ fun AssetUploadScreen(
                     trimEventFlow = host.buildStudioTrimEvent,
                     registerAsActiveEngine = { engine -> host.registerActiveRenderEngine(engine) },
                     unregisterAsActiveEngine = { engine -> host.unregisterActiveRenderEngine(engine) },
+                    hasRequestedCameraPermission = { host.hasRequestedCameraPermission() },
+                    markCameraPermissionRequested = { host.markCameraPermissionRequested() },
                 )
             }
 
@@ -1962,16 +1968,19 @@ fun AssetUploadScreen(
                 permTransfer = permTransfer,
                 onToggleModify = {
                     permModify = !permModify
+                    permManuallyEdited = true
                     invalidateQuote()
                 },
                 onToggleCopy = {
                     permCopy = !permCopy
                     if (!permCopy && !permTransfer) permTransfer = true
+                    permManuallyEdited = true
                     invalidateQuote()
                 },
                 onToggleTransfer = {
                     permTransfer = !permTransfer
                     if (!permCopy && !permTransfer) permCopy = true
+                    permManuallyEdited = true
                     invalidateQuote()
                 },
             )
@@ -2113,16 +2122,19 @@ fun AssetUploadScreen(
                             },
                             onToggleModify = {
                                 permModify = !permModify
+                                permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
                             onToggleCopy = {
                                 permCopy = !permCopy
                                 if (!permCopy && !permTransfer) permTransfer = true
+                                permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
                             onToggleTransfer = {
                                 permTransfer = !permTransfer
                                 if (!permCopy && !permTransfer) permCopy = true
+                                permManuallyEdited = true
                                 bulkController.invalidateQuotes()
                             },
                             onCopyReceiptUuid = { uuid ->
@@ -2267,7 +2279,6 @@ private fun UploadStudioFolderAndMetadataFields(
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
             .testTag("upload_name_input"),
     )
     ThemedTextField(
@@ -2280,7 +2291,6 @@ private fun UploadStudioFolderAndMetadataFields(
         singleLine = true,
         modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { host.worldInput.textInputFocused = it.isFocused }
             .testTag("upload_desc_input"),
     )
 }
@@ -2648,10 +2658,11 @@ internal suspend fun runBvhEncodeWithBusyGuard(
     onBusyChange(true)
     try {
         val info = inspectAnimation(bytes, pickedName, options)
-        val notice = if (info.encodedAnimBytes != null && info.isBvhSource) {
+        val encodedAnimBytes = info.encodedAnimBytes
+        val notice = if (encodedAnimBytes != null && info.isBvhSource) {
             ctx.getString(
                 R.string.commerce_upload_notice_encoded_bvh,
-                AssetUploadLogic.formatByteSize(info.encodedAnimBytes.size),
+                AssetUploadLogic.formatByteSize(encodedAnimBytes.size),
                 info.priority,
             )
         } else {

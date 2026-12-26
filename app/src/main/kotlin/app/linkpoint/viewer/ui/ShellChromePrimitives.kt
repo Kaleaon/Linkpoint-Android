@@ -204,6 +204,7 @@ internal val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 internal val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
 
 private val LocalCompactNavBarScrollable = compositionLocalOf<Boolean?> { null }
+private val LocalCompactNavBarAvailableWidth = compositionLocalOf<Dp?> { null }
 
 /**
  * Measured chrome insets for floating overlay shells (such as [LiquidGlassShell] and the floating
@@ -332,11 +333,13 @@ internal fun rememberWindowHeightDp(): Dp {
 }
 
 @Composable
-internal fun rememberShouldScrollCompactNavBar(): Boolean {
+internal fun rememberShouldScrollCompactNavBar(
+    availableWidthDp: Dp? = null,
+): Boolean {
     val effectiveScale = currentEffectiveFontScale()
-    val windowWidthDp = rememberWindowWidthDp()
+    val widthDp = availableWidthDp ?: LocalCompactNavBarAvailableWidth.current ?: rememberWindowWidthDp()
     return shouldScrollCompactNavBar(
-        windowWidthDp = windowWidthDp,
+        windowWidthDp = widthDp,
         fontScale = effectiveScale,
     )
 }
@@ -508,13 +511,14 @@ internal fun AdaptiveCompactNavBar(
     ),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     forceScroll: Boolean = false,
+    availableWidthDp: Dp? = null,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
     overflowChevronTint: Color = Color.Unspecified,
     content: @Composable AdaptiveCompactNavBarScope.() -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val showStartOverflow by remember(scrollState, isScrollable) {
@@ -588,7 +592,10 @@ internal fun AdaptiveCompactNavBar(
                     }
                 }
             }
-            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+            CompositionLocalProvider(
+                LocalCompactNavBarScrollable provides isScrollable,
+                LocalCompactNavBarAvailableWidth provides availableWidthDp,
+            ) {
                 navScope.content()
             }
         }
@@ -631,6 +638,7 @@ internal fun <T> AdaptiveCompactNavBar(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     minScrollItemWidth: Dp = 48.dp,
     forceScroll: Boolean = false,
+    availableWidthDp: Dp? = null,
     overflowFadeColor: Color = MaterialTheme.colorScheme.surface,
     overflowChevronInset: Dp = 0.dp,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
@@ -638,7 +646,7 @@ internal fun <T> AdaptiveCompactNavBar(
     leadingContent: (@Composable RowScope.() -> Unit)? = null,
     itemContent: @Composable RowScope.(item: T, itemModifier: Modifier, isScrollable: Boolean) -> Unit,
 ) {
-    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar()
+    val isScrollable = forceScroll || rememberShouldScrollCompactNavBar(availableWidthDp = availableWidthDp)
     val scrollState = rememberScrollState()
     val scope = rememberCoroutineScope()
     val showStartOverflow by remember(scrollState, isScrollable) {
@@ -682,7 +690,10 @@ internal fun <T> AdaptiveCompactNavBar(
             horizontalArrangement = if (isScrollable) scrollHorizontalArrangement else horizontalArrangement,
             verticalAlignment = verticalAlignment,
         ) {
-            CompositionLocalProvider(LocalCompactNavBarScrollable provides isScrollable) {
+            CompositionLocalProvider(
+                LocalCompactNavBarScrollable provides isScrollable,
+                LocalCompactNavBarAvailableWidth provides availableWidthDp,
+            ) {
                 leadingContent?.invoke(this)
                 items.forEach { item ->
                     val isSelected = item == selectedItem
@@ -1151,6 +1162,10 @@ internal data class ShellCompactHeightPolicy(
  * - Separating tabletop foldables (`posture.isTabletop = true`) always suppress start rails and
  *   header-into-rail merging so vertical chrome never crosses the horizontal hinge, keeping bottom
  *   navigation visible while still collapsing the top header in compact height.
+ * - Separating narrow book foldables (`posture.isBook = true && windowWidthDp < 840.dp`) suppress
+ *   start rails and header-into-rail merging (matching [shouldUseWideNavChrome]) so the leading
+ *   split pane keeps the full left half beside the physical vertical hinge, keeping bottom
+ *   navigation visible while still collapsing the top header in compact height.
  */
 internal fun resolveShellCompactHeightPolicy(
     isWide: Boolean,
@@ -1159,7 +1174,9 @@ internal fun resolveShellCompactHeightPolicy(
     keypadActive: Boolean = false,
     posture: WindowPostureState = WindowPostureState.FLAT,
 ): ShellCompactHeightPolicy {
-    val suppressStartRail = keypadActive || posture.isTabletop
+    val suppressStartRail = keypadActive ||
+        posture.isTabletop ||
+        (posture.isBook && windowWidthDp < BOOK_WIDE_NAV_CHROME_MIN_WIDTH_DP.dp)
     val compactLandscapeRail = !suppressStartRail && isCompactHeight && windowWidthDp >= SHELL_COMPACT_HEIGHT_RAIL_MIN_WIDTH
     val useStartRail = !suppressStartRail && (isWide || compactLandscapeRail)
     val mergeHeaderIntoRail = !suppressStartRail && isWide && isCompactHeight
@@ -1678,7 +1695,7 @@ internal fun rememberCompactNavBarNeedsOverflowScroll(
     interTabSpacing: Dp,
     tabHorizontalPadding: Dp,
     activePrefix: String = "",
-    availableWidthDp: Dp = rememberWindowWidthDp(),
+    availableWidthDp: Dp = LocalCompactNavBarAvailableWidth.current ?: rememberWindowWidthDp(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Boolean {
     if (items.isEmpty() || availableWidthDp <= 0.dp) return false
@@ -1752,7 +1769,7 @@ internal fun Modifier.compactTabFullLabelSemantics(
     isScrollable: Boolean = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar(),
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): Modifier {
-    val windowWidthDp = rememberWindowWidthDp()
+    val windowWidthDp = LocalCompactNavBarAvailableWidth.current ?: rememberWindowWidthDp()
     if (destination.compactShortLabelRes == destination.labelRes ||
         !shouldUseCompactShortTabLabel(
             windowWidthDp = windowWidthDp,
@@ -1819,7 +1836,7 @@ internal fun localizedTabLabel(
     useRailLabel: Boolean = false,
     useMonospaceShortLabelThreshold: Boolean = LocalLinkpointLayout.current.usesMonospaceCompactNavLabels(),
 ): String {
-    val windowWidthDp = rememberWindowWidthDp()
+    val windowWidthDp = LocalCompactNavBarAvailableWidth.current ?: rememberWindowWidthDp()
     val isScrollable = LocalCompactNavBarScrollable.current ?: rememberShouldScrollCompactNavBar()
     val useCompactShortLabel = shouldUseCompactShortTabLabel(
         windowWidthDp = windowWidthDp,
@@ -2223,8 +2240,11 @@ private fun DecoratedChromeSurface(
         contentColor = contentColor,
         shape = shape,
         border = border,
+        useDefaultBorder = false,
         tonalElevation = surfaceStyle.tonalElevation,
         shadowElevation = surfaceStyle.shadowElevation,
+        applySurfaceTreatment = false,
+        allowSurfaceTreatment = false,
         modifier = decoratedModifier,
     ) {
         FrostedBackdropScope(
@@ -2611,12 +2631,20 @@ private fun AdaptiveRailOverflowButton(
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
 ) {
     val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val scope = rememberCoroutineScope()
+    val interactionSource = remember { MutableInteractionSource() }
     val stepPx = with(LocalDensity.current) { 144.dp.toPx() }
-    val chevronTint = cs.primary.copy(alpha = 0.88f)
     val isFrosted = surfaceTreatment == SurfaceTreatment.FROSTED
     val resolvedFadeBase = if (isFrosted) cs.surfaceContainerHigh else fadeColor
+    val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+        colorScheme = cs,
+        look = look,
+        surfaceTreatment = surfaceTreatment,
+        fadeColor = resolvedFadeBase,
+        glassEnabled = glassEnabled,
+    )
     val edgeAlpha = when {
         !isFrosted -> 0.94f
         glassEnabled -> 0.32f
@@ -2650,7 +2678,15 @@ private fun AdaptiveRailOverflowButton(
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .defaultMinSize(minHeight = 48.dp)
-            .audioClickable(role = Role.Button) {
+            .linkpointFocusRingIndicator(
+                interactionSource = interactionSource,
+                shape = look.navIndicatorShape,
+            )
+            .audioClickable(
+                interactionSource = interactionSource,
+                indication = ripple(),
+                role = Role.Button,
+            ) {
                 val _ = scope.launch { scrollState.animateScrollBy(scrollDelta) }
             }
             .testTag(tag),
@@ -2702,6 +2738,7 @@ internal fun DecoratedScrollableShellRail(
     baseWidth: Dp? = null,
     packGeometry: LpPackGeometry? = null,
     shape: Shape = RectangleShape,
+    cornerRadius: Dp? = null,
     border: BorderStroke? = null,
     tonalElevation: Dp = 0.dp,
     shadowElevation: Dp = 0.dp,
@@ -2733,6 +2770,7 @@ internal fun DecoratedScrollableShellRail(
         color = color,
         contentColor = contentColor,
         shape = shape,
+        cornerRadius = cornerRadius,
         border = border,
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
@@ -2938,6 +2976,7 @@ internal fun ScrollableShellRail(
                     modifier = Modifier
                         .fillMaxWidth()
                         .fillMaxHeight()
+                        .focusGroup()
                         .then(frostedFadeMaskModifier)
                         .verticalScroll(scrollState)
                         .padding(resolvedContentPadding)
@@ -3178,6 +3217,120 @@ internal fun AdaptiveM3NavigationRail(
 }
 
 /**
+ * Shared vertical rail item container stacking an optional [leadingChrome] slot, [icon], [label],
+ * and optional [trailingChrome] slot in a centered [Column] for both normal and compressed rail
+ * states so narrow-rail labels always retain the full inner rail width.
+ */
+@Composable
+internal fun ShellVerticalRailItemColumn(
+    isCompressed: Boolean,
+    icon: @Composable () -> Unit,
+    label: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    leadingChrome: (@Composable () -> Unit)? = null,
+    trailingChrome: (@Composable () -> Unit)? = null,
+    uncompressedVerticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
+    compressedVerticalSpacing: Dp = 0.dp,
+    verticalArrangement: Arrangement.Vertical = if (isCompressed) {
+        if (compressedVerticalSpacing > 0.dp) {
+            Arrangement.spacedBy(compressedVerticalSpacing, Alignment.CenterVertically)
+        } else {
+            Arrangement.Center
+        }
+    } else if (uncompressedVerticalSpacing > 0.dp) {
+        Arrangement.spacedBy(uncompressedVerticalSpacing, Alignment.CenterVertically)
+    } else {
+        Arrangement.Center
+    },
+) {
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = verticalArrangement,
+    ) {
+        leadingChrome?.invoke()
+        icon()
+        label()
+        trailingChrome?.invoke()
+    }
+}
+
+/**
+ * Shared vertical rail item content stacking an optional [leadingChrome] slot, a badged
+ * [ShellBadgedTabIcon], a centered `labelSmall` [Text] label, and an optional [trailingChrome]
+ * slot in a vertical [Column] across both normal and compressed rail states.
+ */
+@Composable
+internal fun ShellVerticalRailItemContent(
+    destination: NavDestination,
+    badgeCount: Int,
+    active: Boolean,
+    isCompressed: Boolean,
+    iconTint: Color,
+    labelText: String,
+    modifier: Modifier = Modifier,
+    iconModifier: Modifier = Modifier.testTag("nav_tab_icon_${destination.testTagKey}"),
+    labelModifier: Modifier = Modifier.testTag("nav_tab_label_${destination.testTagKey}"),
+    iconSize: Dp = if (isCompressed) 18.dp else 20.dp,
+    activeTabContainerColor: Color = Color.Unspecified,
+    labelColor: Color = Color.Unspecified,
+    labelStyle: TextStyle = MaterialTheme.typography.labelSmall,
+    labelFontWeight: FontWeight? = null,
+    labelMaxLines: Int = 2,
+    labelSoftWrap: Boolean = true,
+    labelOverflow: TextOverflow = TextOverflow.Ellipsis,
+    leadingChrome: (@Composable () -> Unit)? = null,
+    trailingChrome: (@Composable () -> Unit)? = null,
+    uncompressedVerticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
+    compressedVerticalSpacing: Dp = 0.dp,
+    verticalArrangement: Arrangement.Vertical = if (isCompressed) {
+        if (compressedVerticalSpacing > 0.dp) {
+            Arrangement.spacedBy(compressedVerticalSpacing, Alignment.CenterVertically)
+        } else {
+            Arrangement.Center
+        }
+    } else if (uncompressedVerticalSpacing > 0.dp) {
+        Arrangement.spacedBy(uncompressedVerticalSpacing, Alignment.CenterVertically)
+    } else {
+        Arrangement.Center
+    },
+) {
+    ShellVerticalRailItemColumn(
+        isCompressed = isCompressed,
+        modifier = modifier,
+        leadingChrome = leadingChrome,
+        trailingChrome = trailingChrome,
+        uncompressedVerticalSpacing = uncompressedVerticalSpacing,
+        compressedVerticalSpacing = compressedVerticalSpacing,
+        verticalArrangement = verticalArrangement,
+        icon = {
+            ShellBadgedTabIcon(
+                destination = destination,
+                badgeCount = badgeCount,
+                tint = iconTint,
+                modifier = iconModifier,
+                iconSize = iconSize,
+                active = active,
+                activeTabContainerColor = activeTabContainerColor,
+            )
+        },
+        label = {
+            Text(
+                text = labelText,
+                style = labelStyle,
+                fontWeight = labelFontWeight,
+                color = labelColor,
+                textAlign = TextAlign.Center,
+                softWrap = labelSoftWrap,
+                maxLines = labelMaxLines,
+                overflow = labelOverflow,
+                modifier = labelModifier,
+            )
+        },
+    )
+}
+
+/**
  * Adaptive Material 3 rail item inside [AdaptiveM3NavigationRail].
  * Renders [ThemedNavigationRailItem] when the rail is unconstrained
  * (`compressionPass == 0`), and smoothly switches to a height-solved Material 3 pill item
@@ -3224,6 +3377,7 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
             color = if (selected) indicatorColor else Color.Transparent,
             contentColor = resolvedContentColor,
             modifier = modifier
+                .fillMaxWidth()
                 .railItemModifier(
                     selected = selected,
                     minHeight = itemHeight,
@@ -3233,20 +3387,22 @@ internal fun AdaptiveShellRailScope.AdaptiveM3NavigationRailItem(
                 .widthIn(min = 56.dp)
                 .padding(horizontal = 4.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-            ) {
-                icon()
-                ProvideTextStyle(
-                    MaterialTheme.typography.labelSmall.copy(
-                        color = resolvedContentColor,
-                    ),
-                ) {
-                    label()
-                }
-            }
+            ShellVerticalRailItemColumn(
+                isCompressed = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                icon = icon,
+                label = {
+                    ProvideTextStyle(
+                        MaterialTheme.typography.labelSmall.copy(
+                            color = resolvedContentColor,
+                        ),
+                    ) {
+                        label()
+                    }
+                },
+            )
         }
     }
 }
@@ -3608,6 +3764,7 @@ internal fun ShellTitleHeading(
     letterSpacing: TextUnit = TextUnit.Unspecified,
     maxLines: Int = 1,
     overflow: TextOverflow = TextOverflow.Ellipsis,
+    textAlign: TextAlign? = null,
 ) {
     Text(
         text = text,
@@ -3617,6 +3774,7 @@ internal fun ShellTitleHeading(
         letterSpacing = letterSpacing,
         maxLines = maxLines,
         overflow = overflow,
+        textAlign = textAlign,
         modifier = modifier.semantics { heading() },
     )
 }

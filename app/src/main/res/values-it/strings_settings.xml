@@ -759,9 +759,11 @@
     <string name="settings_cache_shared_offline_outbox_label">Coda in uscita offline</string>
     <string name="settings_cache_shared_offline_studio_project_label">Progetto studio offline</string>
     <string name="settings_cache_shared_outfit_lookbook_label">Miniature del lookbook outfit</string>
+    <string name="settings_cache_shared_performance_deck_label">Console performance</string>
     <string name="settings_cache_shared_rent_leases_label">Contratti di affitto</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">Indice del diario di viaggio</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">Miniature del diario di viaggio</string>
+    <string name="settings_cache_shared_spatial_pins_label">Segnaposto spaziali</string>
     <string name="settings_cache_shared_storage_subtitle">%1$s condivisi tra tutte le griglie</string>
     <string name="settings_cache_shared_storage_title">Archiviazione condivisa dell\'app</string>
     <string name="settings_cache_shared_studio_build_sync_label">Manifesti di sincronizzazione di Build Studio</string>
@@ -1784,6 +1786,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">Converti letture e assegnazioni list[index] in chiamate di lista LSL standard.</string>
     <string name="settings_lsl_preproc_lazy_lists_title">Liste lazy</string>
     <string name="settings_lsl_preproc_local_folder_not_set">Non impostata (risoluzione solo dall\'inventario)</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">L\'accesso a questa cartella è stato revocato. Scegli nuovamente la cartella o cancellala.</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">Impossibile mantenere l\'accesso alla cartella selezionata. L\'impostazione precedente è stata mantenuta.</string>
     <string name="settings_lsl_preproc_local_folder_title">Cartella #include locale</string>
     <string name="settings_lsl_preproc_optimizer_summary">Rimuovi variabili globali e funzioni utente inutilizzate prima del caricamento.</string>
     <string name="settings_lsl_preproc_optimizer_title">Ottimizzatore codice morto</string>
@@ -2238,6 +2242,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">Timer di restituzione automatica aggiornato (confermato dal simulatore).</string>
     <string name="settings_parcel_admin_auto_return_invalid">Inserisci 0 o un numero positivo di minuti.</string>
     <string name="settings_parcel_admin_auto_return_label">Minuti restituzione automatica (0 = spenta)</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">Privacy degli avatar</string>
     <string name="settings_parcel_admin_ban_duration_always">Sempre</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">Ban permanente fino alla rimozione manuale</string>
     <string name="settings_parcel_admin_ban_duration_expired">Scaduto</string>
@@ -2352,6 +2357,10 @@
     <string name="settings_parcel_admin_search_show_directory">Mostra il luogo nella ricerca</string>
     <string name="settings_parcel_admin_search_snapshot">Foto del luogo</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">Scegli la foto del luogo</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">Particella privata: nascosta ai vicini</string>
+    <string name="settings_parcel_admin_see_avatars_summary">Disattiva per nascondere gli avatar e la chat locale alle particelle vicine</string>
+    <string name="settings_parcel_admin_see_avatars_title">Gli avatar su altre particelle possono vedere e chattare con gli avatar su questa particella</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">Questa regione non supporta la privacy degli avatar della particella.</string>
     <string name="settings_parcel_admin_selected_resident">Selezionato: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene i suoni di gesti e oggetti entro i confini della parcella</string>
     <string name="settings_parcel_admin_sound_local_title">Limita l\'audio a questa parcella</string>
@@ -2536,6 +2545,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune Metro</string>
     <string name="settings_theme_combo_mojave_amber_label">Ambra Mojave</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">Manuale da campo</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">Monocromo</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">Blu Vault</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">Scheumorfico</string>
     <string name="settings_theme_combo_stargate_atlantis_label">Stargate Atlantis</string>

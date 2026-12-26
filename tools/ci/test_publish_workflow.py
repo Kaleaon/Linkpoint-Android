@@ -1978,16 +1978,11 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertEqual(len(ccache_restores), 1, "Expected exactly one setup-ccache step")
         self.assertEqual(len(ccache_saves), 1, "Expected exactly one ccache save step")
         ccache_save_idx, ccache_save = ccache_saves[0]
-        expected_ccache_key = (
-            "ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-"
-            "${{ hashFiles('app/src/main/cpp/**') }}"
-        )
         self.assertEqual(ccache_restores[0].get("id"), "restore-ccache")
-        self.assertEqual(ccache_restores[0]["with"]["key"], expected_ccache_key)
-        self.assertEqual(ccache_save["with"]["key"], expected_ccache_key)
-        self.assertIn(
-            "ccache-v2-${{ runner.os }}-publish-release-ndk-28.2.13676358-",
-            str(ccache_restores[0]["with"].get("restore_keys") or ""),
+        self.assertEqual(ccache_restores[0]["with"]["profile"], "release-arm")
+        self.assertEqual(
+            ccache_save["with"]["key"],
+            "${{ steps.restore-ccache.outputs.cache-key }}",
         )
         ccache_save_if = str(ccache_save.get("if") or "")
         self.assertIn("always()", ccache_save_if)
