@@ -6,11 +6,13 @@ import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.hardware.display.DisplayManager
 import android.os.Build
+import android.os.Looper
 import android.view.Display
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.worlds.LocalWorldSession
 import app.linkpoint.core.worlds.MoveInput
 import app.linkpoint.core.worlds.PlanetMesh
@@ -1072,6 +1074,45 @@ class GlesPlanetContextRecoveryTest {
             surface1.release()
             tex1.release()
             surface2.release()
+            tex2.release()
+        }
+    }
+
+    @Test
+    fun `invalid replacement drains aggressive trim queued while previous EGL surface was running`() {
+        val glContext = FakeGlesPlanetContext()
+        val glOps = RecordingGlOps()
+        val renderer = createRenderer(glContext, glOps)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val (tex1, surface1) = createValidSurface()
+        val (tex2, surface2) = createValidSurface()
+        val holder1 = FakeSurfaceHolder(surface1)
+        val holder2 = FakeSurfaceHolder(surface2)
+
+        try {
+            attachAndCreateSurface(renderer, holder1)
+            renderer.onMeshesLoaded(createMeshes())
+            assertEquals(listOf(24, 6, 3), glOps.uploadedIndexCounts)
+            renderer.trimMemory(MemoryTrimTier.AGGRESSIVE)
+            assertTrue(glOps.deletedBuffers.isEmpty())
+
+            surface2.release()
+            assertFalse(surface2.isValid)
+            renderer.attachSurface(FakeSurfaceView(context, holder2, fakeDisplay = null))
+            assertFalse(glContext.hasWindowSurface)
+            // No replacement surfaceCreated and stale destruction must be ignored.
+            renderer.surfaceDestroyed(holder1)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+
+            assertEquals(listOf(3), glOps.deletedBuffers.map { it.indexCount })
+            assertFalse(glContext.hasWindowSurface)
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertEquals(1, glOps.deletedBuffers.size)
+        } finally {
+            renderer.destroy()
+            surface1.release()
+            surface2.release()
+            tex1.release()
             tex2.release()
         }
     }

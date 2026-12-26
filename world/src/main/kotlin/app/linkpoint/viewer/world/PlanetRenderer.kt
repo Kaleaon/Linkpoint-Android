@@ -1034,6 +1034,7 @@ class PlanetRenderer(
                 surfaceFrameRateApplier.reset()
                 attachedHolder = null
                 swapChainCoordinator.onSurfaceDestroyed()
+                trimDispatcher.onStopped()
             },
             onAttachSurface = { nextSurfaceView ->
                 attachedSurface = nextSurfaceView
