@@ -345,15 +345,13 @@ class StudioLocalAssetStore(
         // Ensure records mirror manifest.json without pre-deleting .tmp/orphan files so we account
         // for those reclaimed bytes before touching valid persisted textures.
         val quotaEvictedIds = ArrayList<UUID>()
+        var coldLoaded = false
         if (!loaded.get()) {
             synchronized(loadLock) {
                 if (!loaded.get()) {
                     val manifest = File(dir, MANIFEST_FILE_NAME)
                     synchronized(diskLock) {
                         val loadedMetas = readManifestLocked(dir, manifest, reconcileOrphans = false)
-                        val evictedFromDisk: List<StoredMeta>
-                        val snapshotForDisk: List<StoredMeta>
-                        val capturedVersion: Long
                         synchronized(lock) {
                             records.clear()
                             hydratedCache.clear()
@@ -363,26 +361,10 @@ class StudioLocalAssetStore(
                             for (meta in loadedMetas) {
                                 records[meta.id] = meta
                             }
-                            evictedFromDisk = evictDiskQuotaLocked(
-                                targetMaxDiskEntries = _maxDiskEntries,
-                                targetMaxDiskBytes = _maxDiskBytes,
-                                protectedId = null,
-                            )
-                            snapshotForDisk = records.values.toList()
-                            capturedVersion = accessMetadataVersion
                             publishLocked()
                         }
-                        if (evictedFromDisk.isNotEmpty()) {
-                            deleteStoredPngsLocked(dir, evictedFromDisk)
-                            writeManifestLocked(manifest, snapshotForDisk)
-                            synchronized(lock) {
-                                clearAccessMetadataDirtyIfUnchangedLocked(capturedVersion)
-                            }
-                            for (meta in evictedFromDisk) {
-                                val _ = quotaEvictedIds.add(meta.id)
-                            }
-                        }
                     }
+                    coldLoaded = true
                     loaded.set(true)
                 }
             }
@@ -423,6 +405,35 @@ class StudioLocalAssetStore(
                     if (bytesFreed >= bytesToFree) break
                     if (file.isFile && file.name.endsWith(".png", ignoreCase = true) && file.name !in referencedFileNames) {
                         deleteFileAccounting(file)
+                    }
+                }
+            }
+
+            // Enforce the cold store's configured quota after temporary and orphan cleanup.
+            // Count all successfully deleted quota PNGs towards the requested reclaim amount,
+            // so quota enforcement cannot cause a second, unnecessary LRU eviction.
+            if (coldLoaded) {
+                val evictedFromDisk: List<StoredMeta>
+                val snapshotForDisk: List<StoredMeta>
+                val capturedVersion: Long
+                synchronized(lock) {
+                    evictedFromDisk = evictDiskQuotaLocked(
+                        targetMaxDiskEntries = _maxDiskEntries,
+                        targetMaxDiskBytes = _maxDiskBytes,
+                        protectedId = null,
+                    )
+                    snapshotForDisk = records.values.toList()
+                    capturedVersion = accessMetadataVersion
+                    if (evictedFromDisk.isNotEmpty()) publishLocked()
+                }
+                if (evictedFromDisk.isNotEmpty()) {
+                    for (meta in evictedFromDisk) {
+                        resolveSafePngFile(dir, meta.pngFileName)?.let(::deleteFileAccounting)
+                        val _ = quotaEvictedIds.add(meta.id)
+                    }
+                    writeManifestLocked(File(dir, MANIFEST_FILE_NAME), snapshotForDisk)
+                    synchronized(lock) {
+                        clearAccessMetadataDirtyIfUnchangedLocked(capturedVersion)
                     }
                 }
             }
