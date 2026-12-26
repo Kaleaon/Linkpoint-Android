@@ -24,6 +24,27 @@ internal const val WORLD_AVATAR_GPU_SKIN_DISTANCE = 96f
  */
 internal fun resolveLiveSelfAvatar(scene: SceneStore, selfId: UUID?): SimObject? = selfId?.let { scene.findByFullId(it)?.takeIf { obj -> obj.isAvatar } }
 
+/**
+ * Executes the secondary external-display mirror passes inside `renderer.beginFrame`/`endFrame`,
+ * ensuring the opaque ARCore camera background renders before the translucent main 3D view when
+ * [arCoreSessionActive] is true.
+ */
+internal inline fun renderSecondaryExternalFramePasses(
+    arCoreSessionActive: Boolean,
+    renderArCoreBackground: () -> Unit,
+    renderMainView: () -> Unit,
+    shouldRenderHuds: Boolean,
+    renderHuds: () -> Unit,
+) {
+    if (arCoreSessionActive) {
+        renderArCoreBackground()
+    }
+    renderMainView()
+    if (shouldRenderHuds) {
+        renderHuds()
+    }
+}
+
 internal fun shouldRebuildLightEntity(previousIsSpot: Boolean?, currentIsSpot: Boolean): Boolean = previousIsSpot == null || previousIsSpot != currentIsSpot
 
 internal fun buildSpotShadowOptions(
@@ -1186,12 +1207,15 @@ internal inline fun teardownArCorePassthroughLifecycle(
     resetTrackingStatus: () -> Unit,
     restoreLighting: () -> Unit,
 ) {
+    // Destroy and flush the Filament Stream before releasing ArCoreEglFrameBridge so Filament
+    // completes sampling and dispatches HardwareBuffer release callbacks while the EGL worker
+    // thread and ImageReader ring are still alive.
+    if (hasSceneLayer) {
+        destroySceneLayer()
+    }
     if (hasActiveSession) {
         pauseAndCloseSession()
         resetTrackingStatus()
-    }
-    if (hasSceneLayer) {
-        destroySceneLayer()
     }
     if (hasLightingOverride) {
         restoreLighting()

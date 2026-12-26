@@ -108,6 +108,12 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                 }
             },
             onSnapToggle = { gizmoSnapEnabled = !gizmoSnapEnabled },
+            onMeasureReset = ::resetMeasurePins,
+            onMeasureSwapPins = ::swapMeasurePins,
+            onMeasureAvatarSilhouetteToggle = {
+                measureShowAvatarSilhouette = !measureShowAvatarSilhouette
+            },
+            onMeasureAvatarHeightCycle = ::cycleMeasureAvatarHeight,
             topHudClearance = hudTopClearance,
         )
 
