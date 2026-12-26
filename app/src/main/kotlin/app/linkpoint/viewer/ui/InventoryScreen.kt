@@ -1313,10 +1313,14 @@ fun InventoryScreen(
                 hasInlineErrorBanner ||
                 uiState.bulkFailureDetails.isNotEmpty()
         }
-        val leadingHeaderItemCount = if (isPipBoyTerminal || filterState.tab == InventoryTab.MARKETPLACE) {
-            0
-        } else {
-            classicInventoryLeadingHeaderItemCount(
+        val leadingHeaderItemCount = when {
+            filterState.tab == InventoryTab.MARKETPLACE -> 0
+
+            isPipBoyTerminal -> pipBoyInventoryLeadingHeaderItemCount(
+                hasQuickRecents = quickRecentItems.isNotEmpty(),
+            )
+
+            else -> classicInventoryLeadingHeaderItemCount(
                 hasStatusBanners = hasStatusBanners,
                 hasQuickRecents = quickRecentItems.isNotEmpty(),
                 scrollStickyToolbarInsideList = scrollStickyToolbarInsideList,
@@ -1432,6 +1436,7 @@ fun InventoryScreen(
                         inventoryClipboard = inventoryClipboard,
                         selectedTargets = selectedTargets,
                         bulkCaps = bulkCaps,
+                        quickRecentItems = quickRecentItems,
                         activeSubView = activeSubView,
                         clearActiveSelection = ::clearActiveSelection,
                         clearSearchAndFilters = ::clearSearchAndFilters,
