@@ -907,12 +907,22 @@ class OfflineOutboxStore internal constructor(
         }
         if (pending.isEmpty()) return@synchronized true
         var allSucceeded = true
+        var anySucceeded = false
         for ((scope, peers) in pending) {
-            if (!writePeerEnvelope(scope, peers)) {
+            if (writePeerEnvelope(scope, peers)) {
+                anySucceeded = true
+            } else {
                 allSucceeded = false
+                // Retain the latest in-memory scope for a later explicit flush. Do not
+                // schedule an unbounded retry loop during a Keystore outage.
+                synchronized(peerLock) {
+                    if (peerCache.containsKey(scope)) {
+                        val _ = dirtyPeerScopes.add(scope)
+                    }
+                }
             }
         }
-        if (effectiveMaxTotalBytes > 0L || effectiveMaxStagedBuildBytes > 0L) {
+        if (anySucceeded && (effectiveMaxTotalBytes > 0L || effectiveMaxStagedBuildBytes > 0L)) {
             synchronized(lock) {
                 enforceGlobalByteCapLocked(protectedScope = null, protectedItemId = null)
             }
