@@ -1101,7 +1101,7 @@ if updates.is_a?(Array)
       "androidx.media3:media3-exoplayer" => "androidx",
       "org.jetbrains.kotlinx:kotlinx-coroutines-core" => "kotlinx",
       "org.jetbrains.kotlinx:kotlinx-serialization-json" => "kotlinx",
-      "io.coil-kt.coil3:coil-compose" => "app-libraries",
+      "io.coil-kt.coil3:coil" => "app-libraries",
       "io.getstream:stream-webrtc-android" => "app-libraries",
       "junit:junit" => "app-libraries"
     }
@@ -2101,7 +2101,7 @@ else
       errors << "reusable-verify.yml (job app-compile-debug): must define an app-compile-debug step"
     else
       app_compile_run = app_compile_step["run"].to_s
-      %w[:viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :app:compileDebugKotlin].each do |task|
+      %w[:viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :app:compileDebugKotlin :app:compileDebugUnitTestKotlin].each do |task|
         unless app_compile_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
           errors << "reusable-verify.yml (job app-compile-debug): must run #{task}"
         end
