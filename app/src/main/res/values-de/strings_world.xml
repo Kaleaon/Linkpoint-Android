@@ -2969,6 +2969,7 @@
     <string name="world_inspector_card_ownership">Eigentum &amp; Erstellung</string>
     <string name="world_inspector_card_permissions">Berechtigungsmatrix</string>
     <string name="world_inspector_card_scripts">Skript-Engine &amp; Laufzeit</string>
+    <string name="world_inspector_copy_uuid_cd">Objekt-UUID %1$s kopieren</string>
     <string name="world_inspector_linkset_created_value">Erstellt: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Ersteller: %1$s</string>
     <string name="world_inspector_linkset_empty">Keine untergeordneten Prims im Linkset</string>
@@ -2995,6 +2996,7 @@
         <item quantity="one">%1$d Skript zurückgesetzt</item>
         <item quantity="other">%1$d Skripte zurückgesetzt</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">Objekt-UUID %1$s kopiert</string>
     <string name="world_inspector_uuid_label">Objekt-UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">Das Wiederherstellen des nicht kopierbaren Objekts \"%1$s\" an seiner letzten Position ist in Second Life blockiert, um dauerhaften Verlust zu verhindern. Verwende stattdessen In Welt rezzen.</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3577,6 +3579,7 @@
     <string name="world_object_detail_not_for_sale">Nicht zum Verkauf</string>
     <string name="world_object_detail_owner">Besitzer</string>
     <string name="world_object_detail_position">Position</string>
+    <string name="world_object_detail_rotation">Drehung</string>
     <string name="world_object_detail_sale">Verkauf</string>
     <string name="world_object_detail_traits">Merkmale</string>
     <string name="world_object_detail_your_perms">Deine Berechtigungen</string>

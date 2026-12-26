@@ -3195,6 +3195,7 @@
     <string name="world_inspector_card_ownership">Владение и создание</string>
     <string name="world_inspector_card_permissions">Матрица прав</string>
     <string name="world_inspector_card_scripts">Скрипты и выполнение</string>
+    <string name="world_inspector_copy_uuid_cd">Скопировать UUID объекта %1$s</string>
     <string name="world_inspector_linkset_created_value">Создано: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Создатель: %1$s</string>
     <string name="world_inspector_linkset_empty">В связке нет дочерних примов</string>
@@ -3225,6 +3226,7 @@
         <item quantity="many">Сброшено %1$d скриптов</item>
         <item quantity="other">Сброшено %1$d скрипта</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">UUID объекта %1$s скопирован</string>
     <string name="world_inspector_uuid_label">UUID объекта</string>
     <string name="world_inventory_restore_no_copy_blocked">Восстановление некопируемого объекта \"%1$s\" на прежнее место заблокировано в Second Life для предотвращения безвозвратной потери. Используйте «Поставить в мире».</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3845,6 +3847,7 @@
     <string name="world_object_detail_not_for_sale">Не продаётся</string>
     <string name="world_object_detail_owner">Владелец</string>
     <string name="world_object_detail_position">Позиция</string>
+    <string name="world_object_detail_rotation">Поворот</string>
     <string name="world_object_detail_sale">Продажа</string>
     <string name="world_object_detail_traits">Черты</string>
     <string name="world_object_detail_your_perms">Ваши права</string>

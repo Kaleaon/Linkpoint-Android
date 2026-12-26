@@ -2856,6 +2856,7 @@
     <string name="world_inspector_card_ownership">所有权与创建信息</string>
     <string name="world_inspector_card_permissions">权限矩阵</string>
     <string name="world_inspector_card_scripts">脚本引擎与运行状态</string>
+    <string name="world_inspector_copy_uuid_cd">复制对象 UUID %1$s</string>
     <string name="world_inspector_linkset_created_value">创建时间：%1$s</string>
     <string name="world_inspector_linkset_creator_value">创作者：%1$s</string>
     <string name="world_inspector_linkset_empty">链接组中没有子图元</string>
@@ -2880,6 +2881,7 @@
     <plurals name="world_inspector_status_scripts_reset">
         <item quantity="other">已重置 %1$d 个脚本</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">已复制对象 UUID %1$s</string>
     <string name="world_inspector_uuid_label">对象 UUID</string>
     <string name="world_inventory_restore_no_copy_blocked">为防止永久丢失，Second Life 已阻止将不可复制物品“%1$s”恢复到上次位置。请改用“在世界中放置”。</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3443,6 +3445,7 @@
     <string name="world_object_detail_not_for_sale">不出售</string>
     <string name="world_object_detail_owner">所有者</string>
     <string name="world_object_detail_position">位置</string>
+    <string name="world_object_detail_rotation">旋转</string>
     <string name="world_object_detail_sale">出售</string>
     <string name="world_object_detail_traits">特性</string>
     <string name="world_object_detail_your_perms">你的权限</string>
