@@ -2,42 +2,95 @@ package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.MatFileParser
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
 class StaticInstancingShaderTest {
-    @Test
-    fun `instanced prim shaders declare instanced mode and uInstanceColors within the 9-sampler budget`() {
-        val materialsDir = listOf(File("materials"), File("../materials")).firstOrNull { it.isDirectory }
-            ?: error("Could not locate materials/ directory from ${File(".").absolutePath}")
+    private val standardPrimMats = listOf(
+        "prim_lit.mat",
+        "prim.mat",
+        "prim_lit_mask.mat",
+        "prim_mask.mat",
+        "prim_lit_blend.mat",
+        "prim_blend.mat",
+        "prim_lit_blend_2pass.mat",
+        "prim_blend_2pass.mat",
+        "prim_lit_low.mat",
+        "prim_lit_mask_low.mat",
+    )
 
-        val instancedPrimMats = listOf(
-            "prim_lit.mat",
-            "prim.mat",
-            "prim_lit_mask.mat",
-            "prim_mask.mat",
-            "prim_lit_blend.mat",
-            "prim_blend.mat",
-            "prim_lit_blend_2pass.mat",
-            "prim_blend_2pass.mat",
-            "prim_lit_low.mat",
-            "prim_lit_mask_low.mat",
-        )
+    private val instancedTintPrimMats = listOf(
+        "prim_lit_instanced.mat",
+        "prim_instanced.mat",
+        "prim_lit_mask_instanced.mat",
+        "prim_mask_instanced.mat",
+        "prim_lit_blend_instanced.mat",
+        "prim_blend_instanced.mat",
+        "prim_lit_blend_2pass_instanced.mat",
+        "prim_blend_2pass_instanced.mat",
+        "prim_lit_low_instanced.mat",
+        "prim_lit_mask_low_instanced.mat",
+    )
 
-        for (fileName in instancedPrimMats) {
-            val matFile = File(materialsDir, fileName)
-            assertTrue("Expected material file $fileName to exist", matFile.exists())
-            val expanded = MatFileParser.expandIncludes(matFile.readText()) { includeRel ->
-                val direct = File(materialsDir, includeRel)
-                val inIncludeDir = File(materialsDir, "include/$includeRel")
-                when {
-                    direct.exists() -> direct.readText()
-                    inIncludeDir.exists() -> inIncludeDir.readText()
-                    else -> null
-                }
+    private fun locateMaterialsDir(): File = listOf(File("materials"), File("../materials")).firstOrNull { it.isDirectory }
+        ?: error("Could not locate materials/ directory from ${File(".").absolutePath}")
+
+    private fun expandMatFile(materialsDir: File, fileName: String): String {
+        val matFile = File(materialsDir, fileName)
+        assertTrue("Expected material file $fileName to exist", matFile.exists())
+        return MatFileParser.expandIncludes(matFile.readText()) { includeRel ->
+            val direct = File(materialsDir, includeRel)
+            val inIncludeDir = File(materialsDir, "include/$includeRel")
+            when {
+                direct.exists() -> direct.readText()
+                inIncludeDir.exists() -> inIncludeDir.readText()
+                else -> null
             }
+        }
+    }
+
+    @Test
+    fun `standard core prim shaders omit per-instance tint array while preserving instanced mode and vsm ssr variants`() {
+        val materialsDir = locateMaterialsDir()
+
+        for (fileName in standardPrimMats) {
+            val expanded = expandMatFile(materialsDir, fileName)
+            val parsed = MatFileParser.parse(expanded)
+            assertTrue("$fileName must still declare instanced : true", parsed.instanced)
+            assertNull(
+                "$fileName must not declare uUseInstanceColors (moved to *_instanced.mat)",
+                parsed.parameters.firstOrNull { it.name == "uUseInstanceColors" },
+            )
+            assertNull(
+                "$fileName must not declare uInstanceColors (moved to *_instanced.mat)",
+                parsed.parameters.firstOrNull { it.name == "uInstanceColors" },
+            )
+            assertFalse(
+                "$fileName must not strip vsm from variantFilter",
+                parsed.variantFilter.contains("vsm"),
+            )
+            assertFalse(
+                "$fileName must not strip ssr from variantFilter",
+                parsed.variantFilter.contains("ssr"),
+            )
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertTrue(
+                "$fileName must stay within FL1 9-sampler budget (found $samplerCount)",
+                samplerCount <= 9,
+            )
+        }
+    }
+
+    @Test
+    fun `dedicated instanced prim shaders declare instanced mode and uInstanceColors within the 9-sampler budget`() {
+        val materialsDir = locateMaterialsDir()
+
+        for (fileName in instancedTintPrimMats) {
+            val expanded = expandMatFile(materialsDir, fileName)
             val parsed = MatFileParser.parse(expanded)
             assertTrue("$fileName must declare instanced : true", parsed.instanced)
             val useColorsParam = parsed.parameters.firstOrNull { it.name == "uUseInstanceColors" }
@@ -51,6 +104,14 @@ class StaticInstancingShaderTest {
                 colorsParam.arraySize,
             )
             assertTrue("$fileName must index uInstanceColors by getInstanceIndex()", expanded.contains("getInstanceIndex()"))
+            assertFalse(
+                "$fileName must not strip vsm from variantFilter",
+                parsed.variantFilter.contains("vsm"),
+            )
+            assertFalse(
+                "$fileName must not strip ssr from variantFilter",
+                parsed.variantFilter.contains("ssr"),
+            )
             val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
             assertTrue(
                 "$fileName must stay within FL1 9-sampler budget (found $samplerCount)",
