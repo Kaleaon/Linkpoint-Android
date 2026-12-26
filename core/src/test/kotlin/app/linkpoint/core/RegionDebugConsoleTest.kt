@@ -280,7 +280,7 @@ class RegionDebugConsoleTest {
         regionName: String,
         caps: Map<String, String>,
     ): ViewerSession {
-        val session = ViewerSession(
+        val session = createTestViewerSession(
             http = http,
             scope = scope,
             endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
