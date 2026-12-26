@@ -39,6 +39,8 @@
         <item quantity="other">未読 %1$d 件</item>
     </plurals>
     <string name="alt_monitor_you_label">自分</string>
+    <string name="camera_permission_recovery_ar_inspector_body">カメラの権限がオフになっています。AR でオブジェクトを配置して確認するには、Android の設定を開いてカメラへのアクセスを許可してください。</string>
+    <string name="camera_permission_recovery_ar_inspector_title">AR 空間インスペクター用のカメラアクセス</string>
     <string name="camera_permission_recovery_color_eyedropper_body">カメラの権限がオフになっています。カメラのスポイトでライブカラーをサンプリングするには、Android の設定を開いてカメラへのアクセスを許可してください。</string>
     <string name="camera_permission_recovery_color_eyedropper_title">カラースポイト用のカメラアクセス</string>
     <string name="camera_permission_recovery_eep_lighting_body">カメラの権限がオフになっています。Android の設定を開いてカメラへのアクセスを許可すると、現実の照明から EEP スカイを作成できます。</string>
