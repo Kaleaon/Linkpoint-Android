@@ -208,6 +208,7 @@ internal data class WorldHudLayoutMetrics(
     val imeBottomInsetDp: Dp,
     val minimapClearance: WorldMinimapAndBannerClearance,
     val resolved2dClusterPlacements: Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement>,
+    val hud2dDragPreviewContext: WorldHudSlotLayout.Hud2dDragPreviewContext? = null,
     val effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
     val oneHandedLayout: WorldHudOneHandedLayoutGeometry? = null,
     val bottomCenterBandBottomPadding: Dp = bottomCenterClearance,
@@ -218,6 +219,7 @@ internal data class WorldHudLayoutMetrics(
         viewportWidthDp = maxWidth,
         viewportHeightDp = maxHeight,
     ),
+    val inlineSubViewLayout: WorldInlineSubViewLayout? = null,
 ) {
     val isOneHandedActive: Boolean
         get() = effectiveOneHandedMode.isActive
@@ -379,6 +381,51 @@ internal class WorldScreenState(
     var gizmoMode by mutableStateOf(GizmoMode.TRANSLATE)
     var gizmoCoordFrame by mutableStateOf(GizmoCoordFrame.WORLD)
     var gizmoSnapEnabled by mutableStateOf(false)
+    var measurePointA by mutableStateOf<Vec3?>(null)
+    var measurePointB by mutableStateOf<Vec3?>(null)
+    var measureShowAvatarSilhouette by mutableStateOf(false)
+    var measureAvatarHeightMeters by mutableStateOf(
+        app.linkpoint.viewer.world.shared.ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
+    )
+
+    fun pinMeasurePoint(worldPoint: Vec3) {
+        when {
+            measurePointA == null -> {
+                measurePointA = worldPoint
+                measurePointB = null
+            }
+
+            measurePointB == null -> {
+                measurePointB = worldPoint
+            }
+
+            else -> {
+                measurePointA = worldPoint
+                measurePointB = null
+            }
+        }
+    }
+
+    fun swapMeasurePins() {
+        val a = measurePointA
+        val b = measurePointB
+        if (a != null && b != null) {
+            measurePointA = b
+            measurePointB = a
+        }
+    }
+
+    fun resetMeasurePins() {
+        measurePointA = null
+        measurePointB = null
+    }
+
+    fun cycleMeasureAvatarHeight() {
+        measureAvatarHeightMeters =
+            app.linkpoint.viewer.world.shared.ViewportGizmoProjector.nextAvatarHeightPreset(
+                measureAvatarHeightMeters,
+            )
+    }
     var poserSelectedGroup by mutableStateOf(PoseBoneGroup.HEAD_SPINE)
     var poserSelectedBone by mutableStateOf(PoseBoneGroup.HEAD_SPINE.joints.first().boneName)
     val buildBatchPositionHistory = BuildBatchPositionHistory()
@@ -524,6 +571,8 @@ internal class WorldScreenState(
     var actionClusterHeightPx by mutableIntStateOf(0)
     var macroStripWidthPx by mutableIntStateOf(0)
     var macroStripHeightPx by mutableIntStateOf(0)
+    var inlineSubViewWidthPx by mutableIntStateOf(0)
+    var inlineSubViewHeightPx by mutableIntStateOf(0)
     var desktopCameraHudWidthPx by mutableIntStateOf(0)
     var desktopCameraHudHeightPx by mutableIntStateOf(0)
     var desktopCameraHudTaskbarWidthPx by mutableIntStateOf(0)
@@ -2437,13 +2486,15 @@ internal fun WorldScreenState.SyncSessionAndHudSettings() {
                     isStarted = started,
                     isInPictureInPictureMode = inPip,
                 )
-            host.worldInput.worldActive = shouldRenderVisible && !inPip
+            val canAcceptWorldInput = shouldRenderVisible && resumed && !inPip
+            host.worldInput.worldActive = canAcceptWorldInput
             if (shouldRenderVisible) {
-                if (inPip) {
-                    host.worldInput.clearHeld()
-                    host.session.haltMovement()
-                } else {
+                if (canAcceptWorldInput) {
                     host.worldInput.viewportFocused = viewportHoldsFocus
+                } else {
+                    haltWorldInputs()
+                    diagnosticPickMode = false
+                    renderer.diagnosticPickMode = false
                 }
                 renderer.start()
             } else {
@@ -2597,7 +2648,7 @@ internal fun WorldScreenState.resolveWorldHudBottomClearances(
     return hudBottomClearance to stackedHudBottomClearance
 }
 
-internal fun WorldScreenState.solveActive2dClusterPlacements(
+internal fun WorldScreenState.solveActive2dClusterLayout(
     viewportWidthDp: Dp,
     viewportHeightDp: Dp,
     anyBottomSheetExpanded: Boolean,
@@ -2624,14 +2675,17 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     macroStripActive: Boolean = false,
     voiceCaptionsActive: Boolean = liveCaptionHeightPx > 0,
     hopItineraryActive: Boolean = false,
-): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> {
+): WorldHudSlotLayout.Hud2dActiveLayoutSolution {
     val activeOrientation = Hud2dLayoutOrientation.fromViewport(
         viewportWidthDp = viewportWidthDp.value,
         viewportHeightDp = viewportHeightDp.value,
     )
     val activeClusterPositions = hudOverlayLayout.clusterPositionsFor(activeOrientation)
     if (zenMode || effectiveOneHandedMode.isActive || (!hud2dEditLayoutMode && activeClusterPositions.isEmpty())) {
-        return emptyMap()
+        return WorldHudSlotLayout.Hud2dActiveLayoutSolution(
+            placements = emptyMap(),
+            previewContext = null,
+        )
     }
     val hasRenderedTelemetry = hudVisibility.showPerformanceOverlays &&
         (perfMonitorEnabled || showRenderStats || showLagMeter)
@@ -2641,17 +2695,15 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
     if (!macroStripActive && macroStripObstacleBounds != null && macroStripObstacleBounds.width > 0f && macroStripObstacleBounds.height > 0f) {
         fixedObstacles.add(macroStripObstacleBounds)
     }
-    if (activeTopBanner != null && !effectiveOneHandedMode.isActive && topBannerLayout != null) {
-        fixedObstacles.add(
-            WorldHudSlotLayout.computeTopBannerBounds(
-                viewportWidthDp = viewportWidthDp.value,
-                viewportHeightDp = viewportHeightDp.value,
-                hudTopClearanceDp = hudTopClearance.value,
-                topBannerLayout = topBannerLayout,
-                measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
-            ),
-        )
-    }
+    WorldHudSlotLayout.resolveTopBannerFixedObstacle(
+        activeTopBanner = activeTopBanner,
+        isOneHandedActive = effectiveOneHandedMode.isActive,
+        topBannerLayout = topBannerLayout,
+        viewportWidthDp = viewportWidthDp.value,
+        viewportHeightDp = viewportHeightDp.value,
+        hudTopClearanceDp = hudTopClearance.value,
+        measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
+    )?.let { fixedObstacles.add(it) }
     for (clusterId in Hud2dClusterId.entries) {
         val isClusterActive = when (clusterId) {
             Hud2dClusterId.TOP_ESSENTIALS -> hudVisibility.showTopEssentialsBar || hud2dEditLayoutMode
@@ -2723,7 +2775,7 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
             )
         }
     }
-    return WorldHudSlotLayout.solve2dClusterLayout(
+    val placements = WorldHudSlotLayout.solve2dClusterLayout(
         viewportWidthDp = viewportWidthDp.value,
         viewportHeightDp = viewportHeightDp.value,
         clusters = activeSpecs,
@@ -2734,7 +2786,87 @@ internal fun WorldScreenState.solveActive2dClusterPlacements(
         imeBottomInsetDp = imeBottomInsetDp.value,
         fixedObstacles = fixedObstacles,
     )
+    val safeArea = WorldHudSlotLayout.compute2dSafeArea(
+        viewportWidthDp = viewportWidthDp.value,
+        viewportHeightDp = viewportHeightDp.value,
+        layoutSettings = hudOverlayLayout,
+        trailingDrawerClearanceDp = trailingDrawerClearance.value,
+        imeBottomInsetDp = imeBottomInsetDp.value,
+    )
+    val previewContext = WorldHudSlotLayout.Hud2dDragPreviewContext(
+        viewportWidthDp = viewportWidthDp.value,
+        viewportHeightDp = viewportHeightDp.value,
+        safeArea = safeArea,
+        clusters = activeSpecs,
+        resolvedSiblingBounds = placements.mapValues { (_, placement) -> placement.bounds },
+        layoutSettings = hudOverlayLayout,
+        thumbstickPlacement = thumbstickPlacement,
+        protectedTopEndBounds = protectedTopEndBounds,
+        trailingDrawerClearanceDp = trailingDrawerClearance.value,
+        imeBottomInsetDp = imeBottomInsetDp.value,
+        fixedObstacles = fixedObstacles,
+    )
+    return WorldHudSlotLayout.Hud2dActiveLayoutSolution(
+        placements = placements,
+        previewContext = previewContext,
+    )
 }
+
+internal fun WorldScreenState.solveActive2dClusterPlacements(
+    viewportWidthDp: Dp,
+    viewportHeightDp: Dp,
+    anyBottomSheetExpanded: Boolean,
+    dockedTrailingDrawerActive: Boolean,
+    chatBarVisible: Boolean,
+    liveCaptionHeightPx: Int,
+    protectedTopEndBounds: HudRect,
+    trailingDrawerClearance: Dp,
+    effectiveOneHandedMode: OneHandedHudMode = OneHandedHudMode.OFF,
+    imeBottomInsetDp: Dp = 0.dp,
+    activeTopBanner: TopCenterBannerKind? = null,
+    topBannerLayout: TopBannerSlotLayout? = null,
+    perfLagTopOffsetDp: Dp = 8.dp,
+    perfLagEndPaddingDp: Dp = topStartEndPadding,
+    minimapTopClearanceDp: Dp = HUD_MIN_TOP_BAR_HEIGHT,
+    hudBottomClearanceDp: Dp = HUD_MIN_BOTTOM_BAR_HEIGHT,
+    extraHudPadH: Dp = 0.dp,
+    extraHudPadTop: Dp = 0.dp,
+    extraHudPadBottom: Dp = 0.dp,
+    macroStripObstacleBounds: HudRect? = null,
+    extraFixedObstacles: List<HudRect> = emptyList(),
+    keypadActive: Boolean = false,
+    desktopCameraHudActive: Boolean = false,
+    macroStripActive: Boolean = false,
+    voiceCaptionsActive: Boolean = liveCaptionHeightPx > 0,
+    hopItineraryActive: Boolean = false,
+): Map<Hud2dClusterId, WorldHudSlotLayout.Hud2dResolvedClusterPlacement> = solveActive2dClusterLayout(
+    viewportWidthDp = viewportWidthDp,
+    viewportHeightDp = viewportHeightDp,
+    anyBottomSheetExpanded = anyBottomSheetExpanded,
+    dockedTrailingDrawerActive = dockedTrailingDrawerActive,
+    chatBarVisible = chatBarVisible,
+    liveCaptionHeightPx = liveCaptionHeightPx,
+    protectedTopEndBounds = protectedTopEndBounds,
+    trailingDrawerClearance = trailingDrawerClearance,
+    effectiveOneHandedMode = effectiveOneHandedMode,
+    imeBottomInsetDp = imeBottomInsetDp,
+    activeTopBanner = activeTopBanner,
+    topBannerLayout = topBannerLayout,
+    perfLagTopOffsetDp = perfLagTopOffsetDp,
+    perfLagEndPaddingDp = perfLagEndPaddingDp,
+    minimapTopClearanceDp = minimapTopClearanceDp,
+    hudBottomClearanceDp = hudBottomClearanceDp,
+    extraHudPadH = extraHudPadH,
+    extraHudPadTop = extraHudPadTop,
+    extraHudPadBottom = extraHudPadBottom,
+    macroStripObstacleBounds = macroStripObstacleBounds,
+    extraFixedObstacles = extraFixedObstacles,
+    keypadActive = keypadActive,
+    desktopCameraHudActive = desktopCameraHudActive,
+    macroStripActive = macroStripActive,
+    voiceCaptionsActive = voiceCaptionsActive,
+    hopItineraryActive = hopItineraryActive,
+).placements
 
 @Composable
 internal fun WorldScreenState.WorldHud2dClusterSlot(
@@ -2767,6 +2899,7 @@ internal fun WorldScreenState.WorldHud2dClusterSlot(
             imeBottomInsetDp = metrics.imeBottomInsetDp,
             resolvedBoundsOverride = resolvedPlacement?.bounds,
             resolvedSnappedPositionOverride = resolvedPlacement?.snappedPosition,
+            dragPreviewContext = metrics.hud2dDragPreviewContext,
             suspendCustomPositions = metrics.isOneHandedActive,
             onContentSizeMeasured = { wDp, hDp -> reportHud2dClusterSize(clusterId, wDp, hDp) },
             onCommitPosition = { id, pos -> host.setHud2dClusterPosition(id, pos, activeOrientation) },

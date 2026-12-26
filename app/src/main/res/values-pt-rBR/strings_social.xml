@@ -41,6 +41,8 @@
         <item quantity="other">%1$d não lidas</item>
     </plurals>
     <string name="alt_monitor_you_label">Você</string>
+    <string name="camera_permission_recovery_ar_inspector_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e posicionar e inspecionar objetos em AR.</string>
+    <string name="camera_permission_recovery_ar_inspector_title">Acesso à câmera para o Inspetor Espacial AR</string>
     <string name="camera_permission_recovery_color_eyedropper_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar cores ao vivo com o conta-gotas da câmera.</string>
     <string name="camera_permission_recovery_color_eyedropper_title">Acesso à câmera para conta-gotas de cor</string>
     <string name="camera_permission_recovery_eep_lighting_body">A permissão da câmera está desativada. Abra as Configurações do Android para permitir o acesso à câmera e capturar a iluminação real para o céu EEP.</string>

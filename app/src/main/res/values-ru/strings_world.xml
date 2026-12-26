@@ -746,11 +746,16 @@
     <string name="roleplay_export_ic_log_cd">Экспортировать IC-журнал чата</string>
     <string name="roleplay_ooc_placeholder">OOC-сообщение…</string>
     <string name="roleplay_persona_active_badge">Активен</string>
+    <string name="roleplay_persona_ao_picker_title">Выбрать набор AO</string>
     <string name="roleplay_persona_ao_section">Набор AO</string>
     <string name="roleplay_persona_cancel_action">Отмена</string>
     <string name="roleplay_persona_chip_ao">Набор AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">Образ: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">Сбросить выбор: %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">Удалить активного персонажа «%1$s» безвозвратно? Активный персонаж будет сброшен.</string>
+    <string name="roleplay_persona_confirm_delete_message">Удалить персонажа «%1$s» безвозвратно?</string>
+    <string name="roleplay_persona_confirm_delete_title">Удалить персонажа?</string>
     <string name="roleplay_persona_delete_cd">Удалить персонажа %1$s</string>
     <string name="roleplay_persona_edit_cd">Изменить персонажа %1$s</string>
     <string name="roleplay_persona_empty_summary">Создайте персонажа, чтобы одним касанием переключать образ, набор AO, команду титлера и дальность чата.</string>
@@ -762,7 +767,10 @@
     <string name="roleplay_persona_new_action">Создать</string>
     <string name="roleplay_persona_none_option">Нет</string>
     <string name="roleplay_persona_ooc_style_section">Стиль скобок OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">Выбрать папку образа</string>
     <string name="roleplay_persona_outfit_section">Папка образа</string>
+    <string name="roleplay_persona_picker_empty_search">Совпадений не найдено.</string>
+    <string name="roleplay_persona_picker_search_hint">Поиск по имени…</string>
     <string name="roleplay_persona_pill_cd">Активный персонаж: %1$s. Открыть Студию персонажей</string>
     <string name="roleplay_persona_range_section">Дальность чата по умолчанию</string>
     <string name="roleplay_persona_save_action">Сохранить персонажа</string>
@@ -1822,6 +1830,7 @@
         <item quantity="many">Используется %1$d локальных текстур</item>
         <item quantity="other">Используется %1$d локальных текстур</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">Загруженный план студии очищен для освобождения памяти. Выберите файл .pfs снова, чтобы продолжить.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Участок: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Файл плана студии пуст.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Недопустимый или нечитаемый архив проекта студии .pfs.</string>
@@ -2364,6 +2373,47 @@
     <string name="world_build_studio_position_local_section">Позиция (Локальная)</string>
     <string name="world_build_studio_position_pasted">Позиция вставлена</string>
     <string name="world_build_studio_position_reference_section">Позиция (Опорная)</string>
+    <string name="world_build_studio_preflight_collapse_cd">Свернуть проверку прав</string>
+    <string name="world_build_studio_preflight_expand_cd">Развернуть проверку прав</string>
+    <string name="world_build_studio_preflight_fix_all">Исправить все доступные</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="one">Обновить права следующего владельца для %1$d доступного элемента в \"%2$s\" на %3$s?</item>
+        <item quantity="few">Обновить права следующего владельца для %1$d доступных элементов в \"%2$s\" на %3$s?</item>
+        <item quantity="many">Обновить права следующего владельца для %1$d доступных элементов в \"%2$s\" на %3$s?</item>
+        <item quantity="other">Обновить права следующего владельца для %1$d доступных элементов в \"%2$s\" на %3$s?</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">Исправить права доступных элементов?</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="one">Обновлены права следующего владельца для %1$d элемента в %2$s</item>
+        <item quantity="few">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
+        <item quantity="many">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
+        <item quantity="other">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">Исправить</string>
+    <string name="world_build_studio_preflight_fix_item_status">Обновлены права следующего владельца для %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">Утечка Копир.+Передача</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">Не совпадает с профилем</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">Только чтение</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="one">Обнаружена утечка Копир.+Передача в %1$d элементе. Покупатели смогут копировать и перепродавать его.</item>
+        <item quantity="few">Обнаружены утечки Копир.+Передача в %1$d элементах. Покупатели смогут копировать и перепродавать их.</item>
+        <item quantity="many">Обнаружены утечки Копир.+Передача в %1$d элементах. Покупатели смогут копировать и перепродавать их.</item>
+        <item quantity="other">Обнаружены утечки Копир.+Передача в %1$d элементах. Покупатели смогут копировать и перепродавать их.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">Права следующего владельца: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">Копир. / Без передачи</string>
+    <string name="world_build_studio_preflight_preset_full_perm">Полные права</string>
+    <string name="world_build_studio_preflight_preset_label">Профиль политики создателя</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">Изм. / Копир. / Без передачи</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">Изм. / Без копир. / Передача</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">Без копир. / Передача</string>
+    <string name="world_build_studio_preflight_status_attention">Требует проверки</string>
+    <string name="world_build_studio_preflight_status_ready">Готово</string>
+    <string name="world_build_studio_preflight_title">Проверка прав перед выпуском</string>
+    <string name="world_build_studio_preflight_warning_default_name">Контейнер использует пустое имя или имя по умолчанию \"Object\".</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">В содержимом нет закладки.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">В содержимом нет заметки с инструкцией.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">В содержимом нет скрипта распаковки.</string>
     <string name="world_build_studio_prev_part">Предыдущая часть</string>
     <string name="world_build_studio_price_l">Цена (L$)</string>
     <string name="world_build_studio_prim_number">Прим #%1$d</string>
@@ -3187,6 +3237,7 @@
     <string name="world_inspector_card_ownership">Владение и создание</string>
     <string name="world_inspector_card_permissions">Матрица прав</string>
     <string name="world_inspector_card_scripts">Скрипты и выполнение</string>
+    <string name="world_inspector_copy_uuid_cd">Скопировать UUID объекта %1$s</string>
     <string name="world_inspector_linkset_created_value">Создано: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Создатель: %1$s</string>
     <string name="world_inspector_linkset_empty">В связке нет дочерних примов</string>
@@ -3217,6 +3268,7 @@
         <item quantity="many">Сброшено %1$d скриптов</item>
         <item quantity="other">Сброшено %1$d скрипта</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">UUID объекта %1$s скопирован</string>
     <string name="world_inspector_uuid_label">UUID объекта</string>
     <string name="world_inventory_restore_no_copy_blocked">Восстановление некопируемого объекта \"%1$s\" на прежнее место заблокировано в Second Life для предотвращения безвозвратной потери. Используйте «Поставить в мире».</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3837,6 +3889,7 @@
     <string name="world_object_detail_not_for_sale">Не продаётся</string>
     <string name="world_object_detail_owner">Владелец</string>
     <string name="world_object_detail_position">Позиция</string>
+    <string name="world_object_detail_rotation">Поворот</string>
     <string name="world_object_detail_sale">Продажа</string>
     <string name="world_object_detail_traits">Черты</string>
     <string name="world_object_detail_your_perms">Ваши права</string>
@@ -3871,6 +3924,8 @@
     <string name="world_one_handed_swap_to_right_cd">Переключить дугу под правую руку</string>
     <string name="world_outfit_lookbook_add">Добавить</string>
     <string name="world_outfit_lookbook_close_cd">Закрыть каталог нарядов</string>
+    <string name="world_outfit_lookbook_current">Текущий</string>
+    <string name="world_outfit_lookbook_current_cd">Текущий наряд, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Сохранённых нарядов пока нет.</string>
     <string name="world_outfit_lookbook_empty_pinned">Закреплённых нарядов пока нет. Нажмите значок булавки на карточке, чтобы закрепить.</string>
     <string name="world_outfit_lookbook_filter_all">Все (%1$d)</string>
@@ -3881,6 +3936,7 @@
         <item quantity="many">%1$d предметов</item>
         <item quantity="other">%1$d предмета</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Закрепить наряд</string>
     <string name="world_outfit_lookbook_remove">Снять</string>
     <string name="world_outfit_lookbook_search_cd">Поиск нарядов</string>
