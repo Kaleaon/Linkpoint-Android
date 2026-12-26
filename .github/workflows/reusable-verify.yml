@@ -1984,6 +1984,7 @@ jobs:
           ./gradlew "${DEBUG_ARGS[@]}" \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
             --dependency-verification=strict \
             --continue \
             --build-cache \
@@ -2003,6 +2004,7 @@ jobs:
             ./gradlew "${RELEASE_ARGS[@]}" \
               --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
               -Plinkpoint.enableSpotless=false \
+              -Plinkpoint.skipNativeBuild=true \
               --dependency-verification=strict \
               --continue \
               --build-cache \
@@ -2314,6 +2316,7 @@ jobs:
             :app:benchmarkNativeTexcomp \
             :app:benchmarkNativeVorbis \
             -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
             --continue \
             --dependency-verification=strict \
             --max-workers=1 \
@@ -2462,6 +2465,7 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             "${GRADLE_ARGS[@]}" \
             -Plinkpoint.enableSpotless=false \
+            -Plinkpoint.skipNativeBuild=true \
             --rerun-tasks \
             --continue \
             --dependency-verification=strict \

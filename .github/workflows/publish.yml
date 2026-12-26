@@ -876,6 +876,7 @@ jobs:
           :wear:assembleRelease
           -x lintVitalRelease
           -Plinkpoint.enableSpotless=false
+          -Plinkpoint.skipNativeBuild=true
           --dependency-verification=strict
           --continue
           --build-cache

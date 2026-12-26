@@ -938,6 +938,91 @@ class SettingsGradleInclusionTest {
         assertEquals("true", extractOutputValue(roborazziRun.output, "ROBORAZZI_ONLY"))
     }
 
+    @Test
+    fun skipNativeBuildGuardAllowsWearTasksAndBlocksAppAndUnqualifiedPackagingTasks() {
+        val repoRoot = resolveRepoRoot()
+        val appBuildScript = repoRoot.resolve("app/build.gradle.kts").readText(Charsets.UTF_8)
+        val skipDeclStart = appBuildScript.indexOf("val skipNativeBuild =")
+        val androidBlockStart = appBuildScript.indexOf("\nandroid {", startIndex = skipDeclStart)
+        assertTrue(
+            "Expected val skipNativeBuild and android { block in app/build.gradle.kts",
+            skipDeclStart >= 0 && androidBlockStart > skipDeclStart,
+        )
+        val guardSnippet = appBuildScript.substring(skipDeclStart, androidBlockStart).trim()
+
+        val projectDir = tempFolder.newFolder("skip-native-build-guard")
+        projectDir.resolve("settings.gradle.kts").writeText(
+            """
+            rootProject.name = "skip-native-build-guard-test"
+            include(":app", ":wear")
+            """.trimIndent() + "\n",
+        )
+        val appDir = projectDir.resolve("app").also { assertTrue(it.mkdirs()) }
+        appDir.resolve("build.gradle.kts").writeText(
+            guardSnippet + "\n\n" +
+                """
+                tasks.register("assembleRelease")
+                tasks.register("assembleDebug")
+                tasks.register("benchmarkNativeJ2k")
+                tasks.register("benchmarkNativeTexcomp")
+                tasks.register("benchmarkNativeVorbis")
+                """.trimIndent() + "\n",
+        )
+        val wearDir = projectDir.resolve("wear").also { assertTrue(it.mkdirs()) }
+        wearDir.resolve("build.gradle.kts").writeText(
+            """
+            tasks.register("assembleRelease")
+            tasks.register("testDebugUnitTest")
+            tasks.register("lintDebug")
+            """.trimIndent() + "\n",
+        )
+
+        val allowedTasks =
+            listOf(
+                ":wear:assembleRelease",
+                ":wear:testDebugUnitTest",
+                ":wear:lintDebug",
+                ":app:benchmarkNativeJ2k",
+                ":app:benchmarkNativeTexcomp",
+                ":app:benchmarkNativeVorbis",
+            )
+        val allowedResult =
+            runGradleTask(
+                projectDir = projectDir,
+                taskName = allowedTasks.first(),
+                jvmOnly = false,
+                extraArgs = allowedTasks.drop(1) + "-Plinkpoint.skipNativeBuild=true",
+            )
+        assertEquals(
+            "Expected ${allowedTasks.joinToString(" ")} to succeed with -Plinkpoint.skipNativeBuild=true:\n${allowedResult.output}",
+            0,
+            allowedResult.exitCode,
+        )
+
+        for (blockedTask in listOf(
+            ":app:assembleRelease",
+            ":app:assembleDebug",
+            "app:assembleRelease",
+            "assembleRelease",
+        )) {
+            val result =
+                runGradleTask(
+                    projectDir = projectDir,
+                    taskName = blockedTask,
+                    jvmOnly = false,
+                    extraArgs = listOf("-Plinkpoint.skipNativeBuild=true"),
+                )
+            assertTrue(
+                "Expected $blockedTask to fail configuration with -Plinkpoint.skipNativeBuild=true:\n${result.output}",
+                result.exitCode != 0,
+            )
+            assertTrue(
+                "Expected skipNativeBuild guard error message for $blockedTask:\n${result.output}",
+                result.output.contains("linkpoint.skipNativeBuild=true cannot be used with packaging, JNI, or device-test task(s): $blockedTask"),
+            )
+        }
+    }
+
     private fun runGradleTask(
         projectDir: File,
         taskName: String,
