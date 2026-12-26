@@ -950,6 +950,87 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                     f"APP_INSTRUMENTATION_RE lists removed or nonexistent viewer package directory: {package_dir}",
                 )
 
+    def test_build_logic_test_only_runs_core_and_spotless_without_full_ci(self) -> None:
+        flags = detector.classify_changed_files(
+            ["build-logic/src/test/kotlin/app/linkpoint/buildlogic/TestShardPartitionTest.kt"]
+        )
+        self.assertEqual(
+            flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "spotless": True,
+                "spotless_full": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "import_build": False,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+
+        resource_flags = detector.classify_changed_files(
+            ["build-logic/src/test/resources/fixture.txt"]
+        )
+        self.assertEqual(
+            resource_flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "spotless": False,
+                "spotless_full": False,
+                "core": True,
+                "mockgrid": False,
+                "jvm_gradle": True,
+                "jvm_tests": True,
+                "app": False,
+                "wear": False,
+                "filament_matc": False,
+                "app_build": False,
+                "app_instrumentation": False,
+                "import_build": False,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+
+    def test_build_logic_main_and_build_scripts_preserve_full_routing(self) -> None:
+        for path in (
+            "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
+            "build-logic/build.gradle.kts",
+            "build-logic/settings.gradle.kts",
+        ):
+            with self.subTest(build_logic_path=path):
+                flags = detector.classify_changed_files([path])
+                self.assertEqual(
+                    flags,
+                    {
+                        "code": True,
+                        "ci_helpers": False,
+                        "spotless": True,
+                        "spotless_full": False,
+                        "core": True,
+                        "mockgrid": True,
+                        "jvm_gradle": True,
+                        "jvm_tests": True,
+                        "app": True,
+                        "wear": True,
+                        "filament_matc": False,
+                        "app_build": True,
+                        "app_instrumentation": True,
+                        "import_build": True,
+                        "benchmarks": True,
+                        "opensim": True,
+                    },
+                )
+
     def test_shared_gradle_and_ci_files_trigger_all_modules(self) -> None:
         shared_files = [
             "gradle/libs.versions.toml",
@@ -3560,10 +3641,10 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
         )
         self.assertIn("app-macrobenchmark", jobs, "Expected dedicated Stage 2 'app-macrobenchmark' job in reusable-verify.yml")
-        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["detect-changes", "repo-guardrails", "app-build"])
+        self.assertEqual(jobs["app-macrobenchmark"].get("needs"), ["detect-changes", "repo-guardrails", "app-compile-debug", "app-build"])
         self.assertEqual(
             jobs["app-macrobenchmark"].get("if"),
-            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && needs.repo-guardrails.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && (needs.detect-changes.outputs.app_instrumentation == 'true' || (github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true')) }}",
         )
         self.assertEqual(jobs["benchmarks"].get("needs"), ["detect-changes", "repo-guardrails", "core-and-mockgrid", "app-compile-debug"])
         self.assertEqual(

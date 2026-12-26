@@ -135,7 +135,6 @@ class GlesTextureCacheLifecycleTest {
                 isEs3 = true,
                 sharedPool = null,
                 glOps = glOps,
-                strictPerTextureGlErrorCheck = false,
             )
 
             var beforeDestroyCalls = 0

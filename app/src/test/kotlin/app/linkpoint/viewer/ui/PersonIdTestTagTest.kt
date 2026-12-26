@@ -125,6 +125,33 @@ class PersonIdTestTagTest {
     }
 
     @Test
+    fun groupSurfaceTagsOmitNilUuid() {
+        assertNull(groupIdTestTag("group_thread_chip", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("group_thread_chip_unread", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("group_thread_overflow", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("roles_group_chip", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("build_group_option", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("profile_group_invite_group", UUID(0L, 0L)))
+    }
+
+    @Test
+    fun groupSurfaceTagsKeepExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "group_thread_chip_123e4567-e89b-12d3-a456-426614174000",
+            groupIdTestTag("group_thread_chip", id),
+        )
+        assertEquals(
+            "group_thread_overflow_123e4567-e89b-12d3-a456-426614174000",
+            groupIdTestTag("group_thread_overflow", id),
+        )
+        assertEquals(
+            "profile_group_invite_group_123e4567-e89b-12d3-a456-426614174000",
+            groupIdTestTag("profile_group_invite_group", id),
+        )
+    }
+
+    @Test
     fun partiallyZeroUuidIsNotNil() {
         assertEquals(
             "group_roster_block_00000000-0000-0000-0000-000000000001",
