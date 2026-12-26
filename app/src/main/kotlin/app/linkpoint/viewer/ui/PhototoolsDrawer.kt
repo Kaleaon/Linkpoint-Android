@@ -446,7 +446,7 @@ fun PhototoolsDrawer(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("phototools_pinned_capture_bar"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 if (captureMode != PhototoolsCaptureMode.VIDEO) {
                     PhototoolsFreezeFrameAndHideHudRow(

@@ -936,6 +936,7 @@ class WorldRenderer(
     internal val refractionPass = RefractionPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val sceneDepthPass = SceneDepthPass(engine, scene, camera, textureDestroyer = textureDestroyer)
     internal val projectorShadowPass = ProjectorShadowPass(engine, scene, textureDestroyer = textureDestroyer)
+    internal val projectorGoboAtlasPass = ProjectorGoboAtlasPass(engine, { materials.ensureProjectorGoboBlitMaterial() }, textureDestroyer)
     internal val cubemapGgxPrefilterPass = CubemapGgxPrefilterPass(
         engine = engine,
         materialProvider = { materials.probeGgxPrefilter },
@@ -1401,6 +1402,8 @@ class WorldRenderer(
     @Volatile
     internal var viewportTouchSuppressed: Boolean = false
 
+    @Volatile internal var viewportHoverSuppressed: Boolean = false
+
     @Volatile override var onWorldSecondaryPick: ((PickHit) -> Unit)? = null
 
     internal val _hoveredWorldTarget = MutableStateFlow<ViewportHoverTarget?>(null)
@@ -1456,15 +1459,10 @@ class WorldRenderer(
     )
     override val projectedGizmoState: StateFlow<ProjectedGizmoState> get() = gizmoController.gizmoState
 
-    override fun configureGizmo(config: ViewportGizmoConfig) {
-        gizmoController.configure(config)
-    }
-
-    override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) {
-        gizmoController.setCallbacks(callbacks)
-    }
-
+    override fun configureGizmo(config: ViewportGizmoConfig) = gizmoController.configure(config)
+    override fun setGizmoCallbacks(callbacks: ViewportGizmoCallbacks?) = gizmoController.setCallbacks(callbacks)
     override fun onGizmoStylusHover(action: Int, xPx: Float, yPx: Float): GizmoHandleId? = gizmoController.onStylusHover(action, xPx, yPx)
+    override fun triggerTerrainReticleAction(sampleOverride: Boolean?): Boolean = gizmoController.triggerTerrainReticleAction(sampleOverride)
 
     override var showHoverTextLabels: Boolean
         get() = projectedLabels.showHoverTextLabels
@@ -2260,14 +2258,9 @@ class WorldRenderer(
         isHapticsEnabled = { hapticsEnabled },
     )
 
-    override fun setViewportTouchSuppressed(suppressed: Boolean) {
-        viewportTouchSuppressed = suppressed
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            activeTouchController?.setTouchInputSuppressed(suppressed)
-        } else {
-            val _ = mainHandler.post { activeTouchController?.setTouchInputSuppressed(viewportTouchSuppressed) }
-        }
-    }
+    override fun setViewportTouchSuppressed(suppressed: Boolean) = applyViewportTouchSuppressed(suppressed)
+
+    override fun setViewportHoverSuppressed(suppressed: Boolean) = applyViewportHoverSuppressed(suppressed)
 
     override val visibleHudIds: List<Long> get() = hudControls.visibleHudIds
 
@@ -2607,6 +2600,7 @@ class WorldRenderer(
 
     override fun attach(sv: WorldSurfaceView) = frameLoopDelegate.attach(sv)
     override fun cancelActiveTouchGestures() = frameLoopDelegate.cancelActiveTouchGestures()
+    override fun clearViewportHover() = frameLoopDelegate.clearViewportHover()
     internal fun dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportTap(hostView, tapX, tapY)
 
     internal fun dispatchViewportDoubleTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportDoubleTap(hostView, tapX, tapY)
@@ -3874,11 +3868,11 @@ class WorldRenderer(
     internal fun drainPendingTrim(fromStoppedHandler: Boolean = false) = diagnosticsDelegate.drainPendingTrim(fromStoppedHandler)
     internal fun drainPendingDeviceTier() = diagnosticsDelegate.drainPendingDeviceTier()
     internal fun drainPendingBudget() = diagnosticsDelegate.drainPendingBudget()
-    internal val pendingTextureEvictions = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
-    internal val pendingLocalTextureEviction = java.util.concurrent.atomic.AtomicBoolean(false)
 
     override fun evictTextures(ids: Collection<UUID>) = diagnosticsDelegate.evictTextures(ids)
     override fun evictLocalTextures() = diagnosticsDelegate.evictLocalTextures()
+    override fun evictMeshes(ids: Collection<UUID>) = diagnosticsDelegate.evictMeshes(ids)
+    override fun evictLocalMeshes() = diagnosticsDelegate.evictLocalMeshes()
     internal fun drainPendingGpuCacheFlush() = diagnosticsDelegate.drainPendingGpuCacheFlush()
     internal fun evictInactiveCachesOnRegionChange() = diagnosticsDelegate.evictInactiveCachesOnRegionChange()
     internal fun collectActiveTextureIds(): Set<UUID> = diagnosticsDelegate.collectActiveTextureIds()
@@ -4082,6 +4076,7 @@ class WorldRenderer(
                 planarMirrorPass.destroy()
                 waterPlanarReflectionPass.destroy()
                 projectorShadowPass.destroy()
+                projectorGoboAtlasPass.destroy()
                 gpuTextures.destroy()
                 pendingHdrCapture.getAndSet(null)?.let { req ->
                     req.cancelled.set(true)

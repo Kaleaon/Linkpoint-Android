@@ -314,6 +314,7 @@ import app.linkpoint.viewer.data.ChatLogRecord
 import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.data.ChatLogWindow
 import app.linkpoint.viewer.data.DoubleTapLandAction
+import app.linkpoint.viewer.data.GestureSoundboardStore
 import app.linkpoint.viewer.data.GridWebViewStorageManager
 import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
@@ -1770,9 +1771,8 @@ class ViewerHost(
         localTextureCacheBytes = memoryBudgetProfile.localTextureCacheBytes,
     ).also { studioLocalAssetStoreRef = it }
 
-    /** Host-scoped Offline Build Studio state and debounced atomic `.pfs` persistence controller. */
-
     private val localTextureController = ViewerHostLocalTextureController(this)
+    val localMeshController = ViewerHostLocalMeshController(this)
 
     val session = ViewerSession(
         capabilityHttp, scope,
@@ -2079,6 +2079,7 @@ class ViewerHost(
         maxRawCacheBytes = memoryBudgetProfile.meshRawCacheBytes,
         maxDecodedEntries = memoryBudgetProfile.meshDecodedCacheEntries,
         maxDecodedCacheBytes = memoryBudgetProfile.meshDecodedCacheBytes,
+        localMeshResolver = session.localMeshes::resolveDecodedMesh,
     )
 
     /** PBR glTF 2.0 material assets (design §6, step 3b): cached in dedicated glTF disk bucket. */
@@ -2948,11 +2949,8 @@ class ViewerHost(
         hideLocationProvider = {
             privacyShieldState.value.effectiveHideLocation(rlvaEnabled.value && !session.rlva.canShowLocation())
         },
-        onLiveSetNotificationChanged = { _ ->
-            if (ViewerService.isRunning && !ViewerService.stopPending) {
-                syncForegroundService()
-            }
-        },
+        onLiveSetNotificationChanged = { _ -> if (ViewerService.isRunning && !ViewerService.stopPending) syncForegroundService() },
+        stringResolver = PerformanceDeckStringResolver.forContext(app),
     )
     val performanceDeckState: StateFlow<PerformanceDeckUiState> = performanceDeckController.state
     val rentLeaseStore = RentLeaseStore(
@@ -3077,6 +3075,9 @@ class ViewerHost(
     ).also { spatialPinStoreRef = it }
     val scriptDialogShortcutsStore = ScriptDialogShortcutsStore(
         rootDir = File(app.filesDir, "script_dialog_shortcuts"),
+    )
+    val gestureSoundboardStore = GestureSoundboardStore(
+        rootDir = File(app.filesDir, "gesture_soundboard"),
     )
     val pendingSpatialPinImport = MutableStateFlow<PendingSpatialPinImport?>(null)
     var offlineOutboxStore = OfflineOutboxStore(
@@ -3281,7 +3282,7 @@ class ViewerHost(
                     localizedContext,
                     ViewerHostStringKey.ROLEPLAY_PERSONA_SWITCH_PARTIAL,
                     outcome.persona.displayName,
-                    outcome.failures.joinToString("; "),
+                    outcome.failures.joinToString("; ") { it.toUiText().asString(localizedContext) },
                 )
             } else {
                 ViewerHostBridge.getString(
@@ -5252,7 +5253,7 @@ class ViewerHost(
         val resolvedNowPlaying = pa.nowPlayingBanner?.takeIf { it.isNotBlank() }
         val resolvedVoiceCallLabel = session.voice.activeCallLabel.value?.takeIf { it.isNotBlank() }
         val companionCount = companionSessionManager.activeSessionCount()
-        val performanceDeckSummary = performanceDeckController.currentNotificationSummary()
+        val liveSetNotificationState = performanceDeckController.currentNotificationState()
         val privacyPolicy = currentNotificationPrivacyPolicy()
         val serviceRunning = ViewerService.isRunning && !ViewerService.stopPending
         if (serviceRunning) {
@@ -5275,8 +5276,8 @@ class ViewerHost(
                     voiceCallLabel = resolvedVoiceCallLabel,
                     clearVoiceCallLabel = resolvedVoiceCallLabel == null,
                     companionCount = companionCount,
-                    performanceDeckStatus = performanceDeckSummary,
-                    clearPerformanceDeckStatus = performanceDeckSummary == null,
+                    liveSetNotificationState = liveSetNotificationState,
+                    clearLiveSetNotificationState = liveSetNotificationState == null,
                     privacyPolicy = privacyPolicy,
                 )
             }
@@ -5307,9 +5308,7 @@ class ViewerHost(
             .putExtra(ViewerService.EXTRA_HIDE_NAMES, privacyPolicy.hideNames)
             .putExtra(ViewerService.EXTRA_HIDE_LOCATION, privacyPolicy.hideLocation)
             .apply {
-                if (performanceDeckSummary != null) {
-                    putExtra(ViewerService.EXTRA_PERFORMANCE_DECK_STATUS, performanceDeckSummary)
-                }
+                putLiveSetNotificationExtras(liveSetNotificationState)
                 if (resolvedStatus != null) {
                     putExtra(ViewerService.EXTRA_STATUS, resolvedStatus)
                 }
@@ -5368,6 +5367,16 @@ class ViewerHost(
     @Volatile private var wasConnected = false
     private val _observedConnected = MutableStateFlow(false)
     val observedConnectedForTesting: StateFlow<Boolean> = _observedConnected.asStateFlow()
+
+    private val _sessionStateCollectorProcessedCount = MutableStateFlow(0L)
+
+    /**
+     * Number of session-state emissions the background collector has fully
+     * processed. Lets tests deterministically await the initial DISCONNECTED
+     * emission instead of sleeping on the wall clock.
+     */
+    val sessionStateCollectorProcessedCountForTesting: StateFlow<Long> =
+        _sessionStateCollectorProcessedCount.asStateFlow()
 
     @Volatile private var lastDisconnectWasKick = false
 
@@ -7121,7 +7130,7 @@ class ViewerHost(
                             val drained = if (userInitiatedLogout) {
                                 outboundChatQueue.clear()
                                 emptyList()
-                            } else if (seenNonDisconnectedState) {
+                            } else if (seenNonDisconnectedState && session.state.value == ConnectionState.DISCONNECTED) {
                                 outboundChatQueue.drainAll().map { it.clientId }
                             } else {
                                 emptyList()
@@ -7256,6 +7265,7 @@ class ViewerHost(
                         "Connection state handler failed for ${st.name}: ${t.javaClass.simpleName}",
                     )
                 }
+                _sessionStateCollectorProcessedCount.value += 1L
             }
         }
         // Synchronize UI hover sliders and persisted preference to authoritative server
@@ -7351,7 +7361,7 @@ class ViewerHost(
                             }
                         }
                         if (regionChanged) {
-                            clearSessionLocalTextureBindings()
+                            clearSessionLocalPreviewBindings()
                             handlePoseStandRegionChanged()
                         }
                         if (regionHandle != null && regionHandle != 0L) {
@@ -11123,7 +11133,7 @@ class ViewerHost(
         layoutPackController.closeAllInventoryFloaters()
         appearanceDraft.reset(selfId = null, appearance = null)
         appearanceBomPreview.clearAll()
-        clearSessionLocalTextureBindings()
+        clearAllSessionLocalPreviews()
         TerrainComposition.clearNoiseCache()
         WorldPicker.trimMemory(aggressive = true)
     }
@@ -12808,6 +12818,7 @@ class ViewerHost(
         prefs.spokenReadoutRadarAlerts = n.spokenReadoutRadarAlerts
         prefs.spokenReadoutScriptDialogs = n.spokenReadoutScriptDialogs
         audioSettings.value = n
+        uiSounds.onSettingsChanged(n)
         spokenReadout.onSettingsChanged(n)
     }
 
@@ -12877,6 +12888,7 @@ class ViewerHost(
         val resolvedKey = ViewerHostBridge.resolveLayoutPackKey(key)
         val changed = resolvedKey != layout.value
         layoutPackController.switchPack(resolvedKey, palette.value)
+        inventoryPaneCoordinator.disposeAllSecondaryPanes()
         prefs.layoutKey = resolvedKey
         layout.value = resolvedKey
         if (changed) {
@@ -12893,10 +12905,7 @@ class ViewerHost(
         heightDp: Int,
         headerHeightDp: Int = LayoutPackStateController.DEFAULT_SHADED_HEADER_HEIGHT_DP,
     ) {
-        layoutPackController.updateViewport(
-            viewport = LpViewport(widthDp = widthDp, heightDp = heightDp),
-            headerHeightDp = headerHeightDp,
-        )
+        layoutPackController.updateViewport(LpViewport(widthDp = widthDp, heightDp = heightDp), headerHeightDp)
     }
 
     fun floatLayoutPanel(
@@ -16726,6 +16735,7 @@ class ViewerHost(
         val _ = snapshotJournalStore.clearGrid(gridCacheKey)
         val _ = spatialPinStore.clearGrid(gridCacheKey)
         val _ = scriptDialogShortcutsStore.clearGrid(gridCacheKey)
+        val _ = gestureSoundboardStore.clearGrid(gridCacheKey)
         val _ = trackJournalStore.clearGrid(gridCacheKey)
         parcelAudio.clearInMemoryTrackJournalIfGridMatches(gridCacheKey)
         for (accountScope in exclusiveScopesToPurge) {
@@ -18560,7 +18570,7 @@ class ViewerHost(
         isBlocked = isBlocked,
     )
 
-    private fun updateContactSetsState(transform: (ContactSetState) -> ContactSetState) {
+    internal fun updateContactSetsState(transform: (ContactSetState) -> ContactSetState) {
         val current = contactSetState.value
         val updated = transform(current)
         if (updated == current) return
@@ -19549,7 +19559,7 @@ class ViewerHost(
 
     // ---- DJ Booth & Club Host Performance Deck -------------------------------------------------
 
-    fun performanceDeckNotificationSummary(): String? = performanceDeckController.currentNotificationSummary()
+    fun performanceDeckNotificationState(): LiveSetNotificationState? = performanceDeckController.currentNotificationState()
 
     fun startPerformanceSet() = performanceDeckController.startSet()
 
@@ -19586,6 +19596,9 @@ class ViewerHost(
     fun playPerformanceBookmarkLocally(bookmark: StreamBookmark): Boolean = performanceDeckController.playBookmarkLocally(bookmark)
 
     fun pushPerformanceBookmarkToParcel(bookmark: StreamBookmark): Boolean = performanceDeckController.pushBookmarkToParcel(bookmark)
+
+    @androidx.annotation.VisibleForTesting
+    fun recordPerformancePaymentNoticesForTesting(notices: List<PaymentNotice>) = performanceDeckController.onSessionPaymentNoticesChanged(activeAccountKey(), notices)
 
     /**
      * Fetches a ZHAO-II / Firestorm AO configuration notecard from inventory, loads its parent
@@ -19717,6 +19730,7 @@ class ViewerHost(
         val _ = snapshotJournalStore.clearAccount(removedScope)
         val _ = spatialPinStore.clearAccount(removedScope)
         val _ = scriptDialogShortcutsStore.clearAccount(removedScope)
+        val _ = gestureSoundboardStore.clearAccount(removedScope)
         val _ = trackJournalStore.clearAccount(removedScope)
         parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
         val _ = offlineOutboxStore.clearAccount(removedScope)
@@ -20964,49 +20978,3 @@ data class HudTapMacroExecutionResult(
  * falling back to `ViewerAsset` (matching `ViewerSession.kt` and SL Viewer `lltexturefetch.cpp`).
  */
 fun resolveTextureCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveTextureCapability(caps)
-
-/**
- * Validates that the current connected region and parcel match a queued
- * [OfflineOutboxPayload.DeferredStudioBuildSync] target, returning the typed
- * [OfflineOutboxSyncFailureCode] on mismatch or `null` when eligible to rez.
- */
-fun validateStudioBuildSyncTarget(
-    payload: OfflineOutboxPayload.DeferredStudioBuildSync,
-    currentRegionHandle: Long?,
-    currentRegionName: String?,
-    currentParcelName: String?,
-): OfflineOutboxSyncFailureCode? {
-    val regionMismatch = when {
-        payload.targetRegionHandle != null ->
-            currentRegionHandle != payload.targetRegionHandle
-
-        !payload.targetRegionName.isNullOrBlank() ->
-            !payload.targetRegionName.equals(currentRegionName, ignoreCase = true)
-
-        else -> false
-    }
-    if (regionMismatch) {
-        return OfflineOutboxSyncFailureCode.BUILD_REGION_MISMATCH
-    }
-    val targetParcel = payload.targetParcelName?.trim()?.takeIf { it.isNotEmpty() }
-    if (targetParcel != null) {
-        val activeParcel = currentParcelName?.trim()
-        if (!targetParcel.equals(activeParcel, ignoreCase = true)) {
-            return OfflineOutboxSyncFailureCode.BUILD_PARCEL_MISMATCH
-        }
-    }
-    return null
-}
-
-/**
- * Resolves the mesh fetch capability URL from [caps], preferring `GetMesh2`, then `GetMesh`, and
- * falling back to `ViewerAsset` (matching SL Viewer `llmeshrepository.cpp`).
- */
-fun resolveMeshCapability(caps: Map<String, String>): String? = app.linkpoint.core.net.Caps.resolveMeshCapability(caps)
-
-/**
- * Only treat the URI router as connected once the session reaches [ConnectionState.CONNECTED] so
- * group passes, resident passes, and payment requests queue during `CONNECTING` / `RECONNECTING`
- * instead of invoking session requests that require an active connection.
- */
-fun isViewerUriRouterConnected(state: ConnectionState): Boolean = state == ConnectionState.CONNECTED

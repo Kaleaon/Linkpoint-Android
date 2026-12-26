@@ -285,10 +285,11 @@ class WorldMovementAndMinimapStateTest {
                 "renderer.stop()" in worldScreen,
         )
 
-        val haltFnStart = worldScreen.indexOf("fun haltWorldInputs(")
-        val ownerLine = worldScreen.indexOf("DisposableEffect(owner, isActive, renderer", haltFnStart)
-        assertTrue("haltWorldInputs helper must be defined before lifecycle observer", haltFnStart > 0 && ownerLine > haltFnStart)
-        val haltBody = worldScreen.substring(haltFnStart, ownerLine)
+        val stateHost = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldScreenStateHost.kt")
+        val haltFnStart = stateHost.indexOf("fun haltWorldInputs(")
+        val haltFnEnd = stateHost.indexOf("fun setTouchFirePressedWithHaptic(", haltFnStart)
+        assertTrue("Extracted state holder must retain haltWorldInputs helper", haltFnStart >= 0 && haltFnEnd > haltFnStart)
+        val haltBody = stateHost.substring(haltFnStart, haltFnEnd)
         for (expected in listOf(
             "fwdStepJob?.cancel()",
             "strafeStepJob?.cancel()",
@@ -306,10 +307,25 @@ class WorldMovementAndMinimapStateTest {
             assertTrue("haltWorldInputs must contain '$expected'", expected in haltBody)
         }
 
-        val disposableEnd = worldScreen.indexOf("// Destroy Filament engine", ownerLine)
-        assertTrue(disposableEnd > ownerLine)
-        val lifecycleBlock = worldScreen.substring(ownerLine, disposableEnd)
-        assertTrue("syncActiveState/onDispose must invoke haltWorldInputs()", "haltWorldInputs()" in lifecycleBlock)
+        val syncBlock = stateHost
+            .substringAfter("val syncWorldRenderState = remember(", missingDelimiterValue = "")
+            .substringBefore("this.syncWorldRenderState = syncWorldRenderState", missingDelimiterValue = "")
+        assertTrue(
+            "Hidden viewport state must halt world input before stopping rendering",
+            syncBlock.contains("haltWorldInputs()") && syncBlock.indexOf("renderer.stop()") > syncBlock.indexOf("haltWorldInputs()"),
+        )
+        val lifecycleEffects = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/WorldEngineLifecycleEffects.kt")
+        val lifecycleBlock = lifecycleEffects
+            .substringAfter("DisposableEffect(owner, isActive, renderer, keepWorldInBackground, batterySaver)", missingDelimiterValue = "")
+            .substringBefore("// Destroy Filament engine", missingDelimiterValue = "")
+        val requiredLifecycleTransitions = listOf(
+            "Lifecycle.Event.ON_PAUSE -> syncWorldRenderState(\n                    false,",
+            "Lifecycle.Event.ON_STOP -> syncWorldRenderState(false, false, latestIsInPip)",
+            "onDispose {\n            owner.lifecycle.removeObserver(obs)\n            host.worldInput.worldActive = false\n            haltWorldInputs()",
+        )
+        for (transition in requiredLifecycleTransitions) {
+            assertTrue("Lifecycle observer must handle $transition", lifecycleBlock.contains(transition))
+        }
 
         assertTrue(
             "60 Hz movement loop must be keyed on (isWorldInputActive, renderer)",

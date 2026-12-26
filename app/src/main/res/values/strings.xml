@@ -2322,7 +2322,10 @@
         <item quantity="one">%1$s · %2$d step</item>
         <item quantity="other">%1$s · %2$d steps</item>
     </plurals>
-    <string name="script_dialog_macro_completed">Macro %1$s finished (%2$d steps).</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Macro %1$s finished (%2$d step).</item>
+        <item quantity="other">Macro %1$s finished (%2$d steps).</item>
+    </plurals>
     <string name="script_dialog_macro_halted_cancelled">Macro %1$s stopped.</string>
     <string name="script_dialog_macro_halted_different_object">Macro %1$s paused: another object opened a dialog.</string>
     <string name="script_dialog_macro_halted_disconnected">Macro %1$s paused: simulator disconnected.</string>
@@ -2338,9 +2341,14 @@
     <string name="script_dialog_pin_action_cd">Pin %1$s</string>
     <string name="script_dialog_pinned_indicator_cd">Pinned</string>
     <string name="script_dialog_record_macro">Record Macro</string>
-    <string name="script_dialog_recording_banner">Recording macro: %1$d / %2$d steps</string>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Recording macro: %1$d / %2$d step</item>
+        <item quantity="other">Recording macro: %1$d / %2$d steps</item>
+    </plurals>
     <string name="script_dialog_recording_empty_hint">Tap buttons on this object to capture steps.</string>
     <string name="script_dialog_recording_stop_save">Stop &amp; Save (%1$d)</string>
+    <string name="script_dialog_run_macro_cd">Run macro %1$s</string>
+    <string name="script_dialog_select_button_cd">Select %1$s</string>
     <string name="script_dialog_shortcuts_heading">Shortcuts for this object</string>
     <string name="script_dialog_tab_active">Active</string>
     <string name="script_dialog_tab_history">History (%1$d)</string>
@@ -2519,6 +2527,27 @@
     <string name="snapshot_preview_upload_sl">Upload to SL</string>
     <string name="snapshot_preview_uploaded_banner">Uploaded to %1$s (Asset %2$s)</string>
     <string name="snapshot_preview_uploading">Uploading snapshot to Photo Album…</string>
+    <string name="social_identity_alt_of_badge">Alt of %1$s</string>
+    <string name="social_identity_alt_single_badge">1 linked alt</string>
+    <string name="social_identity_alts_count_badge">%1$d linked alts</string>
+    <string name="social_identity_encounter_history_section">Encounter history</string>
+    <string name="social_identity_link_alt_action">Link Alt</string>
+    <string name="social_identity_link_alt_dialog_title">Link Alt to %1$s</string>
+    <string name="social_identity_link_alt_empty">No matching residents available to link.</string>
+    <string name="social_identity_link_alt_search_placeholder">Search friends, recent, or nearby</string>
+    <string name="social_identity_linked_alts_section">Linked Alts</string>
+    <string name="social_identity_no_linked_alts">No linked alternate accounts yet.</string>
+    <string name="social_identity_private_note_hint">Stored privately on this device and included in Contact Sets backups.</string>
+    <string name="social_identity_private_note_label">Offline private note (%1$d/%2$d)</string>
+    <string name="social_identity_private_note_section">Private Note</string>
+    <string name="social_identity_shared_note_label">Shared from linked alt: %1$s</string>
+    <string name="social_identity_unlink_alt_action">Unlink</string>
+    <string name="social_identity_unlink_alt_cd">Unlink %1$s</string>
+    <string name="social_recent_encounter_count_only">Met %1$d times</string>
+    <string name="social_recent_encounter_parcel_region">Met at %1$s, %2$s</string>
+    <string name="social_recent_encounter_parcel_region_count">Met at %1$s, %2$s · %3$d times</string>
+    <string name="social_recent_encounter_region">Met in %1$s</string>
+    <string name="social_recent_encounter_region_count">Met in %1$s · %2$d times</string>
     <string name="sound_notif_channel_radar_alerts_desc">Avatar arrivals and departures detected by Radar</string>
     <string name="sound_notif_channel_radar_alerts_title">Radar Presence</string>
     <string name="sound_spoken_readout_channel_group_chat">Group &amp; Conference</string>

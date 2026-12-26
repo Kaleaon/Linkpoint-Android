@@ -1766,7 +1766,11 @@ internal fun SettingsScreen(
                                                 if (showRlvaAudit) {
                                                     stringResource(R.string.settings_rlva_hide_safety_hub)
                                                 } else {
-                                                    stringResource(R.string.settings_rlva_open_safety_hub, rlvaRestrictions.size)
+                                                    pluralStringResource(
+                                                        R.plurals.settings_rlva_open_safety_hub,
+                                                        rlvaRestrictions.size,
+                                                        rlvaRestrictions.size,
+                                                    )
                                                 },
                                             )
                                         }

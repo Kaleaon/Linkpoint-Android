@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.mcp.McpPendingApproval
 import app.linkpoint.core.model.AutoPilotState
@@ -39,6 +40,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Hud2dLayoutOrientation
 import app.linkpoint.viewer.land.LandQuotaAlert
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
@@ -99,7 +101,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
     val crowdDietState by host.crowdDietState.collectAsStateWithLifecycle()
     val density = LocalDensity.current
     val containerWidthDp = with(density) { LocalWindowInfo.current.containerSize.width.toDp() }
-    val bannerStartPadding = if (density.fontScale >= 1.5f || containerWidthDp < 340.dp) {
+    val bannerStartPadding = if (currentEffectiveFontScale() >= 1.5f || containerWidthDp < 340.dp) {
         64.dp
     } else {
         12.dp
@@ -171,7 +173,7 @@ internal fun BoxScope.WorldTopCenterBannerSlot(
                 )
         }
         Box(
-            modifier = outerModifier,
+            modifier = outerModifier.zIndex(1f),
             contentAlignment = slotAlignment,
         ) {
             Box(
