@@ -169,6 +169,7 @@ import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.FreezeFrameClock
 import app.linkpoint.viewer.world.shared.GizmoHandleId
 import app.linkpoint.viewer.world.shared.LocalLightBudgeter
+import app.linkpoint.viewer.world.shared.MainThreadMarshal
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.ProjectedGizmoState
 import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
@@ -1433,11 +1434,13 @@ class GlesWorldRenderer(
     override fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,
-    ): SceneDiagnosticsSnapshot {
-        val tex = textures
+    ): SceneDiagnosticsSnapshot = MainThreadMarshal.runOnMainThreadBounded(
+        mainHandler = mainHandler,
+        operationName = "GlesWorldRenderer.captureSceneDiagnostics",
+    ) {
         val env = envPasses
         val pacingSnapshot = frameTelemetry.snapshot()
-        return GlesSceneDiagnostics.captureSnapshot(
+        GlesSceneDiagnostics.captureSnapshot(
             session = session,
             drawn = drawn,
             avatarTracker = avatarTracker,
@@ -1449,18 +1452,7 @@ class GlesWorldRenderer(
             culler = frustumCuller,
             selfLocalId = ownLocalId,
             lodFactor = lodFactor,
-            textures = tex ?: GlesTextureCache(
-                fetcher = textureFetcher,
-                isEs3 = useEs3Pipeline,
-                sharedPool = sharedPool,
-                maxTextureSize = glContext.maxTextureSize,
-                compressionProfile = if (useEs3Pipeline) glContext.compressionProfile else TextureCompressionProfile.UNCOMPRESSED,
-                blockCompressor = NativeTextureCompressor.takeIf { it.isAvailable },
-                deviceTier = deviceTier,
-                maxTextureAnisotropy = glContext.maxTextureAnisotropy,
-                allowGpuMipmapGeneration = softwareRendererCaps.allowGpuMipmapGeneration,
-                strictPerTextureGlErrorCheck = isDebuggableApp,
-            ),
+            textures = textures,
             textureFetcher = textureFetcher,
             waterHiddenLocalIds = waterHiddenLocalIds,
             meshes = meshes,

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.util.Log
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.diagnostics.FramePerformanceTelemetry
@@ -847,6 +848,8 @@ class McpSessionBridgeImpl(
     )
 
     companion object {
+        private const val TAG = "McpSessionBridgeImpl"
+
         internal fun resolveGraphicsPreset(
             raw: String,
             recommendedPreset: GraphicsPreset,
@@ -2140,12 +2143,23 @@ class McpSessionBridgeImpl(
         val backend = host.renderBackendStatus.value
         val avatarComplexity = host.avatarComplexitySummarySnapshot()
         val liveSnapshot = host.currentActiveWorldRenderEngine()?.let { renderer ->
-            runCatching {
+            try {
                 renderer.captureSceneDiagnostics(
                     includeMeshIntegrityCheck = false,
                     includeAllRegionObjects = false,
                 )
-            }.getOrNull()?.let { snap ->
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                val _ = runCatching {
+                    Log.w(
+                        TAG,
+                        "Failed to capture live render diagnostics for MCP render-stats; falling back to cached stats: ${t.message ?: t::class.java.simpleName}",
+                        t,
+                    )
+                }
+                null
+            }?.let { snap ->
                 if (snap.avatarComplexity == null && avatarComplexity != null) {
                     snap.copy(avatarComplexity = avatarComplexity)
                 } else {

@@ -9,7 +9,9 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.key
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import app.linkpoint.core.diagnostics.AvatarComplexitySummary
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
+import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.scene.CameraMode
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.ui.components.AccessibleAutoDismissEffect
@@ -17,6 +19,10 @@ import app.linkpoint.viewer.world.CapturedSnapshot
 import app.linkpoint.viewer.world.PointerCapturePolicy
 import app.linkpoint.viewer.world.SnapshotCapture
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.UUID
 
 @Composable
 internal fun WorldScreenState.WorldEngineLifecycleEffects() {
@@ -112,45 +118,27 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
     DisposableEffect(renderer, host) {
         host.registerActiveRenderEngine(renderer)
         host.activeWorldCaptureHook = { includeScene, includeSnapshot, resolveMissingNames ->
-            var sceneMd = ""
-            var sceneJson = ""
-            var objCount = 0
-            var drawnCount = 0
-            if (includeScene) {
-                val initial = renderer.captureSceneDiagnostics(
-                    includeMeshIntegrityCheck = true,
-                    includeAllRegionObjects = true,
-                )
-                val rawFinalSnap = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
-                    host.resolveNamesForObjects(initial.missingNameRequests, maxRequests = 500, timeoutMs = 1500L)
+            executeActiveWorldCapture(
+                includeScene = includeScene,
+                includeSnapshot = includeSnapshot,
+                resolveMissingNames = resolveMissingNames,
+                captureDiagnostics = {
                     renderer.captureSceneDiagnostics(
                         includeMeshIntegrityCheck = true,
                         includeAllRegionObjects = true,
                     )
-                } else {
-                    initial
-                }
-                val finalSnap = if (rawFinalSnap.avatarComplexity == null) {
-                    host.avatarComplexitySummarySnapshot()?.let { rawFinalSnap.copy(avatarComplexity = it) } ?: rawFinalSnap
-                } else {
-                    rawFinalSnap
-                }
-                sceneMd = SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap)
-                sceneJson = SceneDiagnosticsFormatter.toJson(finalSnap)
-                objCount = finalSnap.regionObjectCount
-                drawnCount = finalSnap.drawnCount
-            }
-            val capturedSnap: CapturedSnapshot? = if (includeSnapshot && latestIsActive) {
-                surfaceViewRef?.takeIf { it.isShown }?.let { SnapshotCapture.captureBugReportSnapshot(it) }
-            } else {
-                null
-            }
-            ViewerHost.CapturedWorldSceneBundle(
-                sceneReportMarkdown = sceneMd,
-                sceneReportJson = sceneJson,
-                sceneObjectCount = objCount,
-                sceneDrawnCount = drawnCount,
-                snapshot = capturedSnap,
+                },
+                resolveObjectNames = { missing ->
+                    host.resolveNamesForObjects(missing, maxRequests = 500, timeoutMs = 1500L)
+                },
+                avatarComplexitySummary = host::avatarComplexitySummarySnapshot,
+                captureViewportSnapshot = {
+                    if (latestIsActive) {
+                        surfaceViewRef?.takeIf { it.isShown }?.let { SnapshotCapture.captureBugReportSnapshot(it) }
+                    } else {
+                        null
+                    }
+                },
             )
         }
         onDispose {
@@ -345,4 +333,73 @@ internal fun WorldScreenState.WorldEngineLifecycleEffects() {
             hudPanExpanded = false
         }
     }
+}
+
+/**
+ * Executes an active world capture request with strict thread confinement:
+ * - [captureDiagnostics] and [captureViewportSnapshot] always run on [mainDispatcher] so renderer
+ *   state and `SurfaceView` / `PixelCopy` are only accessed on the Android main thread.
+ * - [resolveObjectNames], [avatarComplexitySummary], and Markdown/JSON report formatting run on
+ *   [backgroundDispatcher] so UI frame pacing is never stalled.
+ */
+internal suspend fun executeActiveWorldCapture(
+    includeScene: Boolean,
+    includeSnapshot: Boolean,
+    resolveMissingNames: Boolean,
+    captureDiagnostics: () -> SceneDiagnosticsSnapshot,
+    resolveObjectNames: suspend (List<Pair<Long, UUID?>>) -> Unit,
+    avatarComplexitySummary: () -> AvatarComplexitySummary?,
+    captureViewportSnapshot: suspend () -> CapturedSnapshot?,
+    mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    backgroundDispatcher: CoroutineDispatcher = Dispatchers.Default,
+): ViewerHost.CapturedWorldSceneBundle {
+    var sceneMd = ""
+    var sceneJson = ""
+    var objCount = 0
+    var drawnCount = 0
+    if (includeScene) {
+        val initial = withContext(mainDispatcher) {
+            captureDiagnostics()
+        }
+        val rawFinalSnap = if (resolveMissingNames && initial.missingNameRequests.isNotEmpty()) {
+            withContext(backgroundDispatcher) {
+                resolveObjectNames(initial.missingNameRequests)
+            }
+            withContext(mainDispatcher) {
+                captureDiagnostics()
+            }
+        } else {
+            initial
+        }
+        val formatted = withContext(backgroundDispatcher) {
+            val finalSnap = if (rawFinalSnap.avatarComplexity == null) {
+                avatarComplexitySummary()?.let { rawFinalSnap.copy(avatarComplexity = it) } ?: rawFinalSnap
+            } else {
+                rawFinalSnap
+            }
+            Triple(
+                SceneDiagnosticsFormatter.toFullSceneMarkdown(finalSnap),
+                SceneDiagnosticsFormatter.toJson(finalSnap),
+                finalSnap.regionObjectCount to finalSnap.drawnCount,
+            )
+        }
+        sceneMd = formatted.first
+        sceneJson = formatted.second
+        objCount = formatted.third.first
+        drawnCount = formatted.third.second
+    }
+    val capturedSnap: CapturedSnapshot? = if (includeSnapshot) {
+        withContext(mainDispatcher) {
+            captureViewportSnapshot()
+        }
+    } else {
+        null
+    }
+    return ViewerHost.CapturedWorldSceneBundle(
+        sceneReportMarkdown = sceneMd,
+        sceneReportJson = sceneJson,
+        sceneObjectCount = objCount,
+        sceneDrawnCount = drawnCount,
+        snapshot = capturedSnap,
+    )
 }
