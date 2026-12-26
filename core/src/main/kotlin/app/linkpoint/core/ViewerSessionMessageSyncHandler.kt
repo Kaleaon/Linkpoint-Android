@@ -137,9 +137,8 @@ internal class ViewerSessionMessageSyncHandler(
                         }
                         _rlvaRestrictions.value = rlva.activeRestrictions()
                         _rlvaVisionSphere.value = rlva.visionSphereState()
-                        if (!rlva.canReceiveChat() && _localTypingPeers.value.isNotEmpty()) {
-                            localTypingPeerTracker.clear()
-                            _localTypingPeers.value = emptyMap()
+                        if (!rlva.canReceiveChat()) {
+                            clearLocalTypingPeers()
                         }
                         if (runStateCleared || !effectiveRunAllowed) {
                             syncSimulatorAlwaysRun()
@@ -898,6 +897,12 @@ internal class ViewerSessionMessageSyncHandler(
                         if (_selfActiveAnimations.value != activeAnims) {
                             _selfActiveAnimations.value = activeAnims
                         }
+                        val sequencedAnims = if (m.animationSequences.isNotEmpty() || m.animations.isEmpty()) {
+                            m.animationSequences
+                        } else {
+                            m.animations.map { it to 0 }
+                        }
+                        localOneShotAnimationCoordinator.onLocalAnimationsUpdated(sequencedAnims)
                         reconcileOwnAvatarAnimations(m.animations)
                         followOwnAvatar()
                     }
@@ -3768,6 +3773,7 @@ internal class ViewerSessionMessageSyncHandler(
             val hasActiveInput = hasActiveAgentUpdateInput()
             return if (
                 (!_agentPaused.value && hasActiveInput) ||
+                agentUpdateCoordinator.hasPendingCameraPose() ||
                 (standUpUntil != 0L && now < standUpUntil) ||
                 (sitOnGroundUntil != 0L && now < sitOnGroundUntil)
             ) {

@@ -740,6 +740,9 @@
     <string name="upload_bulk_edit_done">تم</string>
     <string name="upload_bulk_edit_name_label">اسم الأصل</string>
     <string name="upload_bulk_empty_queue">لا توجد أصول في قائمة انتظار الرفع</string>
+    <string name="upload_bulk_error_fee_increased">تغيّرت رسوم الرفع بعد انتهاء صلاحية العرض. أعد طلب العرض لتأكيد الرسوم الجديدة.</string>
+    <string name="upload_bulk_error_insufficient_balance">رصيد &#x2066;L$&#x2069; غير كافٍ لرسوم الرفع المحدّثة.</string>
+    <string name="upload_bulk_error_quote_missing">عرض رسوم الرفع مفقود. اطلب عرضاً قبل الرفع.</string>
     <string name="upload_bulk_error_spool_missing">بيانات الرفع المخزنة مؤقتًا مفقودة. أعد إضافة الملف للرفع.</string>
     <plurals name="upload_bulk_fee_subtext">
         <item quantity="zero">%1$d عناصر · الرصيد %2$s</item>

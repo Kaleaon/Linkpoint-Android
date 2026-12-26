@@ -74,6 +74,114 @@ class PersonIdTestTagTest {
     }
 
     @Test
+    fun chatComposeAndConferenceTagsOmitNilUuid() {
+        assertNull(personIdTestTag("im_compose_resident_row", UUID(0L, 0L)))
+        assertNull(personIdTestTag("im_compose_online_dot", UUID(0L, 0L)))
+        assertNull(personIdTestTag("conference_picker_row", UUID(0L, 0L)))
+        assertNull(personIdTestTag("conference_picker_selected_chip", UUID(0L, 0L)))
+    }
+
+    @Test
+    fun chatComposeAndConferenceTagsKeepExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "im_compose_resident_row_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("im_compose_resident_row", id),
+        )
+        assertEquals(
+            "conference_picker_row_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("conference_picker_row", id),
+        )
+        assertEquals(
+            "conference_picker_selected_chip_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("conference_picker_selected_chip", id),
+        )
+    }
+
+    @Test
+    fun friendDetailAndContactTagsOmitNilUuid() {
+        assertNull(personIdTestTag("friend_im", UUID(0L, 0L)))
+        assertNull(personIdTestTag("friend_remove", UUID(0L, 0L)))
+        assertNull(personIdTestTag("add_contact_candidate", UUID(0L, 0L)))
+        assertNull(personIdTestTag("contact_set_member_toggle", UUID(0L, 0L)))
+        assertNull(personIdTestTag("teleport_rally_member", UUID(0L, 0L)))
+    }
+
+    @Test
+    fun friendDetailAndContactTagsKeepExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "friend_im_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("friend_im", id),
+        )
+        assertEquals(
+            "add_contact_candidate_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("add_contact_candidate", id),
+        )
+        assertEquals(
+            "teleport_rally_member_123e4567-e89b-12d3-a456-426614174000",
+            personIdTestTag("teleport_rally_member", id),
+        )
+    }
+
+    @Test
+    fun groupSurfaceTagsOmitNilUuid() {
+        assertNull(groupIdTestTag("group_thread_chip", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("group_thread_chip_unread", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("group_thread_overflow", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("roles_group_chip", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("build_group_option", UUID(0L, 0L)))
+        assertNull(groupIdTestTag("profile_group_invite_group", UUID(0L, 0L)))
+    }
+
+    @Test
+    fun groupSurfaceTagsKeepExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "group_thread_chip_123e4567-e89b-12d3-a456-426614174000",
+            groupIdTestTag("group_thread_chip", id),
+        )
+        assertEquals(
+            "group_thread_overflow_123e4567-e89b-12d3-a456-426614174000",
+            groupIdTestTag("group_thread_overflow", id),
+        )
+        assertEquals(
+            "profile_group_invite_group_123e4567-e89b-12d3-a456-426614174000",
+            groupIdTestTag("profile_group_invite_group", id),
+        )
+    }
+
+    @Test
+    fun roleTagsKeepNilUuidForEveryoneRole() {
+        val nil = UUID(0L, 0L)
+        assertEquals(
+            "group_assign_role_switch_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("group_assign_role_switch", nil),
+        )
+        assertEquals(
+            "group_role_row_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("group_role_row", nil),
+        )
+        assertEquals(
+            "profile_group_invite_role_00000000-0000-0000-0000-000000000000",
+            roleIdTestTag("profile_group_invite_role", nil),
+        )
+    }
+
+    @Test
+    fun roleTagsKeepExactPreviousTagForRealId() {
+        val id = UUID.fromString("123e4567-e89b-12d3-a456-426614174000")
+        assertEquals(
+            "group_role_card_123e4567-e89b-12d3-a456-426614174000",
+            roleIdTestTag("group_role_card", id),
+        )
+        assertEquals(
+            "group_roles_title_123e4567-e89b-12d3-a456-426614174000",
+            roleIdTestTag("group_roles_title", id),
+        )
+    }
+
+    @Test
     fun partiallyZeroUuidIsNotNil() {
         assertEquals(
             "group_roster_block_00000000-0000-0000-0000-000000000001",
