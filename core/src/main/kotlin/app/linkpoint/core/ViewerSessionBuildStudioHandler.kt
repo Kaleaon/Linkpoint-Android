@@ -1255,6 +1255,45 @@ internal class ViewerSessionBuildStudioHandler(
     }
 
     /**
+     * Fetches physics shape types and properties for a batch of objects via the optional
+     * `GetObjectPhysicsData` capability (verbatim URL, preserving `http://` and `https://`
+     * schemes). Updates matching [SimObject]s in [scene] and returns all parsed entries.
+     */
+    suspend fun requestObjectPhysicsDataBatch(objectIds: List<UUID>): Map<UUID, ObjectPhysicsData> {
+        if (objectIds.isEmpty()) return emptyMap()
+        with(session) {
+            val capUrl = _capabilities.value["GetObjectPhysicsData"]?.takeIf { it.isNotBlank() }
+                ?: return emptyMap()
+            val uniqueIds = objectIds.distinct()
+            val payload = Llsd.toXml(mapOf("object_ids" to uniqueIds)).toByteArray(Charsets.UTF_8)
+            val resp = try {
+                http.post(
+                    url = capUrl,
+                    body = payload,
+                    contentType = "application/llsd+xml",
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                return emptyMap()
+            }
+            if (resp.status !in 200..299 || resp.body.isEmpty()) return emptyMap()
+            val parsedMap = runCatching {
+                ObjectPhysicsData.parseBatchFromLlsdResponse(Llsd.parseXml(resp.body), uniqueIds)
+            }.getOrDefault(emptyMap())
+            for ((objectId, parsed) in parsedMap) {
+                scene.findByFullId(objectId)?.let { existing ->
+                    scene.updateObjectLocal(existing.localId) { it.copy(physicsData = parsed) }
+                }
+            }
+            return parsedMap
+        }
+    }
+
+    /**
      * Fetches Land Impact and component weights (Download, Physics, Server) for a single in-world
      * object via the optional `GetObjectCost` capability and caches parsed [ObjectCostData] on the
      * matching [SimObject] in [scene]. Returns [CapabilityResourceResult.CapabilityUnavailable]

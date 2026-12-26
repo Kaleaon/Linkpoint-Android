@@ -4057,6 +4057,13 @@
     <string name="world_phototools_vignette_title">Lens Vignette</string>
     <string name="world_phototools_white_balance">White Balance</string>
     <string name="world_phototools_wind_strength">Wind Strength</string>
+    <string name="world_physics_legend_convex_hull">Convex Hull</string>
+    <string name="world_physics_legend_none">None</string>
+    <string name="world_physics_legend_prim">Prim</string>
+    <string name="world_physics_opacity_label">Physics Opacity</string>
+    <string name="world_physics_range_label">Physics Range</string>
+    <string name="world_physics_shapes_summary">Load and show exact collision hulls in range</string>
+    <string name="world_physics_shapes_title">Physics Shapes</string>
     <string name="world_places_action_copy_slurl">Copy SLurl</string>
     <string name="world_places_action_delete">Delete</string>
     <string name="world_places_action_edit">Edit</string>
@@ -4872,6 +4879,8 @@
     <string name="world_video_error_storage_record">Not enough free storage to record video (at least %1$d MB free required)</string>
     <string name="world_video_error_storage_save_replay">Not enough free storage to save replay (at least %1$d MB free required)</string>
     <string name="world_viewport_3d_cd">3D World Viewport</string>
+    <string name="world_wireframe_mode_summary">Draw triangle edges for meshes and prims</string>
+    <string name="world_wireframe_mode_title">Wireframe Mode</string>
     <string name="world_world_action_beacon">Beacon</string>
     <string name="world_world_action_cancel">Cancel</string>
     <string name="world_world_action_creator_profile">Creator Profile</string>

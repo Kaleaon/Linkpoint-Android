@@ -1276,8 +1276,19 @@ class ViewerSession(
     internal fun clearTypingPeers() = mediaVoiceHandler.clearTypingPeers()
     internal val outgoingTypingLock = Any()
     internal var localTypingIndicatorSent = false
+
+    @Volatile
+    internal var agentStateFlags: Int = 0
     internal var activeTypingAnimationId: UUID? = null
     internal val outgoingImTypingPeers = mutableSetOf<UUID>()
+
+    internal fun updateTypingAgentStateLocked(typing: Boolean) {
+        agentStateFlags = if (typing) {
+            agentStateFlags or AgentState.TYPING
+        } else {
+            agentStateFlags and AgentState.TYPING.inv()
+        }
+    }
 
     @Volatile
     internal var typingSettingsBacking: OutgoingTypingSettings = initialTypingSettings
@@ -4704,6 +4715,8 @@ class ViewerSession(
     fun updateObjectReflectionProbe(localId: Long, params: ReflectionProbeParams?) = buildStudioHandler.updateObjectReflectionProbe(localId, params)
     fun updateObjectAnimesh(localId: Long, enabled: Boolean) = buildStudioHandler.updateObjectAnimesh(localId, enabled)
     suspend fun requestObjectPhysicsData(objectId: UUID): ObjectPhysicsData? = buildStudioHandler.requestObjectPhysicsData(objectId)
+
+    suspend fun requestObjectPhysicsDataBatch(objectIds: List<UUID>): Map<UUID, ObjectPhysicsData> = buildStudioHandler.requestObjectPhysicsDataBatch(objectIds)
     suspend fun requestObjectCostResult(objectId: UUID): CapabilityResourceResult<ObjectCostData> = buildStudioHandler.requestObjectCostResult(objectId)
 
     suspend fun requestAttachmentResources(): CapabilityResourceResult<AttachmentResourcesReport> = buildStudioHandler.requestAttachmentResources()
@@ -5696,7 +5709,8 @@ class ViewerSession(
         identity: SessionIdentity,
         snapshot: AgentCameraSnapshot,
         flags: Long,
-    ): Outgoing = autopilotMovementHandler.buildAgentUpdate(identity, snapshot, flags)
+        state: Int = agentStateFlags,
+    ): Outgoing = autopilotMovementHandler.buildAgentUpdate(identity, snapshot, flags, state)
     internal fun parseLlsdVec3(raw: Any?): FloatArray? = autopilotMovementHandler.parseLlsdVec3(raw)
     internal fun currentRootRegionHandle(): Long = _region.value?.handle ?: 0L
 

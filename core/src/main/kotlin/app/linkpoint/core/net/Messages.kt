@@ -927,7 +927,7 @@ object Messages {
      */
     val BACKGROUND_THROTTLE = listOf(15_000f, 1_000f, 1_000f, 1_000f, 32_000f, 4_000f, 4_000f)
 
-    /** An AgentUpdate carrying camera position, facing orientation, camera basis axes, and movement control flags. */
+    /** An AgentUpdate carrying camera position, facing orientation, camera basis axes, movement control flags, and agent state bits. */
     fun agentUpdate(
         agentId: UUID,
         sessionId: UUID,
@@ -941,6 +941,7 @@ object Messages {
         atAxis: Vec3? = null,
         leftAxis: Vec3? = null,
         upAxis: Vec3? = null,
+        state: Int = 0,
     ): Outgoing {
         val yaw = wrapAngle(bodyYaw)
         val qz = kotlin.math.sin(yaw / 2f)
@@ -958,7 +959,7 @@ object Messages {
         val w = agentData(agentId, sessionId)
             .quat(0f, 0f, qz) // body rotation about Z; w is implied and positive in [-pi, pi]
             .quat(packedHead.x, packedHead.y, packedHead.z) // head rotation (pitch-aware when provided, yaw-aligned by default)
-            .u8(0) // state
+            .u8(state and 0xFF) // state
             .vec3(cameraX, cameraY, cameraZ) // camera centre: the simulator sends objects near here
             .vec3(camAt.x, camAt.y, camAt.z)
             .vec3(camLeft.x, camLeft.y, camLeft.z)
@@ -3062,6 +3063,51 @@ object Messages {
                 .toByteArray(),
             true,
         )
+    }
+
+    /**
+     * Encode an `UpdateCreateInventoryItem` (Low 267) reply for created or updated inventory items.
+     * Matches [Incoming.UpdateCreateInventoryItem] decoding (`callbackBeforeFolder = false`).
+     */
+    fun updateCreateInventoryItem(
+        agentId: UUID,
+        simApproved: Boolean = true,
+        transactionId: UUID = NULL_UUID,
+        items: List<InventoryItem>,
+        callbackIds: List<Long> = List(items.size) { 0L },
+    ): Outgoing {
+        val itemChunk = items.take(255)
+        val w = WireWriter()
+            .uuid(agentId)
+            .bool(simApproved)
+            .uuid(transactionId)
+            .u8(itemChunk.size)
+        for ((index, item) in itemChunk.withIndex()) {
+            val callbackId = callbackIds.getOrElse(index) { 0L }
+            w.uuid(item.id)
+                .uuid(item.parentId)
+                .u32(callbackId)
+                .uuid(item.creatorId)
+                .uuid(item.ownerId)
+                .uuid(item.groupId)
+                .u32(item.baseMask)
+                .u32(item.ownerMask)
+                .u32(item.groupMask)
+                .u32(item.everyoneMask)
+                .u32(item.nextOwnerMask)
+                .bool(item.groupOwned)
+                .uuid(item.assetId ?: NULL_UUID)
+                .u8(item.assetType and 0xFF)
+                .u8(item.invType and 0xFF)
+                .u32(item.flags.toLong() and 0xFFFFFFFFL)
+                .u8(item.saleType and 0xFF)
+                .s32(item.salePrice)
+                .str1(truncateUtf8Bytes(item.name, 63))
+                .str1(truncateUtf8Bytes(item.description, 127))
+                .s32(item.creationDate)
+                .u32(item.effectiveCrc32)
+        }
+        return Outgoing(Msg.UpdateCreateInventoryItem, w.toByteArray(), true)
     }
 
     /**
