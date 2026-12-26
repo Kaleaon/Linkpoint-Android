@@ -23,7 +23,7 @@
     "sha": "2e87466d4e4798b04ab2d55a32a4a21a8f35f57d",
     "ref": "stitch/fix-jvm-benchmark-noise-p05-tail-gating-jm0-47a48c85-4fa7-47b4-874c-8c3d8a62f1a3",
     "timestampUtc": "2026-12-23T14:07:03Z",
-    "benchmarksSha256": "6f3e29cf5a05dc856ba2b53add8fb4149a4078b71a0144ab06a2cb22f2810464"
+    "benchmarksSha256": "cfd2cdc9ec1d1e21392c179f2688f302a260210c094aaf6e13c5c795c34e7c69"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -165,6 +165,16 @@
       "median": 1.097238,
       "p95": 1.307611,
       "p05": 1.077635
+    },
+    "AvatarPhysicsSolverBenchmarkTest::step_6_channels_active": {
+      "suite": "AvatarPhysicsSolverBenchmarkTest",
+      "metric": "step_6_channels_active",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 40,
+      "median": 0.649,
+      "p05": 0.59695,
+      "p95": 0.84255
     },
     "AvatarPrefetchBenchmarkTest::dense_15k_prefetch_pass": {
       "suite": "AvatarPrefetchBenchmarkTest",
@@ -565,6 +575,16 @@
       "median": 0.074315,
       "p05": 0.07049,
       "p95": 0.097288
+    },
+    "GeometryDynamicVertexPackingBenchmarkTest::pack_dynamic_vertices_4k_degenerate_uvs": {
+      "suite": "GeometryDynamicVertexPackingBenchmarkTest",
+      "metric": "pack_dynamic_vertices_4k_degenerate_uvs",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 0.944835,
+      "p05": 0.931007,
+      "p95": 0.997159
     },
     "GlesDrawListBenchmarkTest::plan_draw_lists_600_items_10_frames": {
       "suite": "GlesDrawListBenchmarkTest",
@@ -1136,6 +1156,36 @@
       "p05": 1.918628,
       "p95": 2.621853
     },
+    "MeshTangentFramesBenchmarkTest::accumulate_uv_tangents_4k_reused_scratch": {
+      "suite": "MeshTangentFramesBenchmarkTest",
+      "metric": "accumulate_uv_tangents_4k_reused_scratch",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 0.300688,
+      "p05": 0.291915,
+      "p95": 0.31
+    },
+    "MeshTangentFramesBenchmarkTest::pack_4k_mesh_degenerate_uvs_short4": {
+      "suite": "MeshTangentFramesBenchmarkTest",
+      "metric": "pack_4k_mesh_degenerate_uvs_short4",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 0.743209,
+      "p05": 0.729873,
+      "p95": 0.825525
+    },
+    "MeshTangentFramesBenchmarkTest::pack_avatar_body_mesh_faces_short4": {
+      "suite": "MeshTangentFramesBenchmarkTest",
+      "metric": "pack_avatar_body_mesh_faces_short4",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 241.949,
+      "p05": 232.8712,
+      "p95": 470.6411
+    },
     "MeshUploadPipelineBenchmarkTest::collada_dom_parse_and_scene_bake": {
       "suite": "MeshUploadPipelineBenchmarkTest",
       "metric": "collada_dom_parse_and_scene_bake",
@@ -1535,6 +1585,36 @@
       "median": 0.61812,
       "p05": 0.370393,
       "p95": 1.478455
+    },
+    "SharedAvatarPoseCoordinatorBenchmarkTest::update_poses_16_avatars_active_physics": {
+      "suite": "SharedAvatarPoseCoordinatorBenchmarkTest",
+      "metric": "update_poses_16_avatars_active_physics",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 1.485151,
+      "p05": 0.823461,
+      "p95": 1.829908
+    },
+    "SharedProjectedWorldLabelCoordinatorBenchmarkTest::update_moving_camera_reproject": {
+      "suite": "SharedProjectedWorldLabelCoordinatorBenchmarkTest",
+      "metric": "update_moving_camera_reproject",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 325.818,
+      "p05": 284.4518,
+      "p95": 389.0331
+    },
+    "SharedProjectedWorldLabelCoordinatorBenchmarkTest::update_steady_camera_diff": {
+      "suite": "SharedProjectedWorldLabelCoordinatorBenchmarkTest",
+      "metric": "update_steady_camera_diff",
+      "unit": "us/pass",
+      "direction": "lower_is_better",
+      "sampleCount": 35,
+      "median": 495.273,
+      "p05": 338.1933,
+      "p95": 707.4594
     },
     "SharedSceneCullerBenchmarkTest::collect_candidates_1650_objs": {
       "suite": "SharedSceneCullerBenchmarkTest",

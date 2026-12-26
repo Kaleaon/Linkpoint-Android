@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.benchmark.BenchmarkBlackhole
 import app.linkpoint.core.benchmark.BenchmarkReporter
+import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.AnimFetcher
@@ -76,6 +77,23 @@ class SharedAvatarPoseCoordinatorBenchmarkTest {
             params[VisualParams.IDX_HEAD_SIZE] = (80 + (avatarIndex * 9) % 96).toByte()
             params[VisualParams.IDX_LEG_LENGTH] = (60 + (avatarIndex * 15) % 136).toByte()
             params[VisualParams.IDX_ARM_LENGTH] = (70 + (avatarIndex * 5) % 116).toByte()
+        }
+
+        val PHYSICS_SLIDERS = VisualParams.CLOTHING_SLIDERS.filter { it.wearableType == WearableType.PHYSICS }
+
+        fun activePhysicsVisualParams(avatarIndex: Int): ByteArray {
+            var params = variedVisualParams(avatarIndex)
+            for ((idx, spec) in PHYSICS_SLIDERS.withIndex()) {
+                val normalized = when (spec.id) {
+                    // Max-effect sliders: keep strongly non-zero so all 6 physics channels stay active.
+                    10003, 10007, 10014, 10021, 10025, 10029 -> 0.55f + ((avatarIndex + idx) % 4) * 0.08f
+
+                    // Mass / gravity / drag / spring / gain / damping: realistic active ranges.
+                    else -> 0.30f + ((avatarIndex * 3 + idx) % 5) * 0.10f
+                }
+                params = VisualParams.writeSlider(params, spec, normalized)
+            }
+            return params
         }
     }
 
@@ -339,6 +357,198 @@ class SharedAvatarPoseCoordinatorBenchmarkTest {
                 samplesNanos = paletteSamples,
                 unit = "us/pass",
                 scaleDivisor = 1_000.0,
+            )
+        } finally {
+            animScope.cancel()
+        }
+    }
+
+    @Test
+    fun benchmarkCrowdPosingWithActivePhysics() {
+        val scene = SceneStore()
+        val selfAvatarId = UUID(0xA100L, 1L)
+        val avatarCount = 16
+        val avatarIds = LongArray(avatarCount)
+        val basePositions = Array(avatarCount) { Vec3.ZERO }
+        val avatarFullIds = Array(avatarCount) { UUID(0L, 0L) }
+
+        for (a in 0 until avatarCount) {
+            val localId = (a + 1).toLong()
+            avatarIds[a] = localId
+            val fullId = if (a == 0) selfAvatarId else UUID(0xA100L, localId)
+            avatarFullIds[a] = fullId
+            val angle = (a * 2.0 * Math.PI / avatarCount).toFloat()
+            val radius = if (a == 0) 0f else 2.0f + (a % 4) * 1.5f
+            val basePos = Vec3(128f + cos(angle) * radius, 126f + sin(angle) * radius, 25f)
+            basePositions[a] = basePos
+            val avatar = SimObject(
+                localId = localId,
+                fullId = fullId,
+                pcode = PCode.AVATAR,
+                position = basePos,
+                rotation = Quat.IDENTITY,
+                scale = Vec3(0.5f, 0.5f, 1.8f),
+            )
+            scene.putForTest(avatar)
+
+            val physicsParams = activePhysicsVisualParams(a)
+            assertTrue(
+                "Expected decoded physics profile to be active for avatar $a",
+                VisualParams.decodePhysicsProfile(physicsParams).isActive,
+            )
+            val _ = scene.applyAvatarAppearance(
+                avatarId = fullId,
+                textureEntryBytes = ByteArray(0),
+                visualParams = physicsParams,
+                appearanceVersion = 1,
+                cofVersion = 1,
+            )
+            scene.applyAvatarAnimation(
+                avatarId = fullId,
+                animations = listOf(AVATAR_ANIM_IDS[a % AVATAR_ANIM_IDS.size]),
+                timestampMs = 1_000L,
+            )
+        }
+
+        // Pre-build 64 smooth motion frames with per-frame displacement < 0.15m (well below the
+        // 2.0m AvatarPhysicsSolver.TELEPORT_JUMP_DIST_SQ threshold) so springs integrate smoothly
+        // without allocating SimObject instances inside timed loops.
+        val motionFrameCount = 64
+        val motionFrames = Array(motionFrameCount) { frameIdx ->
+            val phase = (frameIdx.toDouble() * 2.0 * Math.PI / motionFrameCount).toFloat()
+            ArrayList<SimObject>(avatarCount).apply {
+                for (a in 0 until avatarCount) {
+                    val basePos = basePositions[a]
+                    val p = phase + a * 0.35f
+                    val dx = sin(p) * 0.35f
+                    val dy = cos(p * 2f) * 0.15f
+                    val dz = sin(p * 2f) * 0.08f
+                    val yawHalf = sin(p) * 0.18f
+                    val _ = add(
+                        SimObject(
+                            localId = avatarIds[a],
+                            fullId = avatarFullIds[a],
+                            pcode = PCode.AVATAR,
+                            position = Vec3(basePos.x + dx, basePos.y + dy, basePos.z + dz),
+                            rotation = Quat(0f, 0f, sin(yawHalf), cos(yawHalf)),
+                            scale = Vec3(0.5f, 0.5f, 1.8f),
+                        ),
+                    )
+                }
+            }
+        }
+
+        val cameraPos = Vec3(128f, 114f, 27f)
+        val culler = FrustumCuller.fromCamera(
+            CameraPose(eye = cameraPos, center = Vec3(128f, 128f, 25f), up = Vec3(0f, 0f, 1f), fovYDegrees = 60f),
+            aspect = 16f / 9f,
+            near = 0.1f,
+            far = 128f,
+        )
+
+        val animScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val animFetcher = AnimFetcher(
+                http = OFFLINE_STUB_HTTP,
+                scope = animScope,
+                capability = { null },
+            )
+            for (animId in AVATAR_ANIM_IDS) {
+                assertTrue("Expected $animId in BundledAnims.MANIFEST", BundledAnims.contains(animId))
+                assertNotNull("Expected bundled animation $animId to decode offline", animFetcher.peek(animId))
+            }
+
+            val coordinator = SharedAvatarPoseCoordinator(animFetcher = animFetcher)
+            coordinator.avatarPhysicsDetail = 1.0f
+
+            val warmupIterations = 16
+            val sampleCount = 35
+            val updateBatch = 4
+            var nowNanos = 1_000_000_000L
+            val stepNanos = 50_000_000L // 50ms > 33ms active skinning interval
+            var frameIdx = 0
+            var sink = 0L
+
+            repeat(warmupIterations) {
+                nowNanos += stepNanos
+                val frameObjects = motionFrames[frameIdx % motionFrameCount]
+                frameIdx++
+                coordinator.updatePoses(
+                    all = frameObjects,
+                    scene = scene,
+                    dt = 0.05f,
+                    nowNanos = nowNanos,
+                    ownAvatarId = selfAvatarId,
+                    cameraPos = cameraPos,
+                    frustumCuller = culler,
+                )
+                sink += coordinator.stateFor(avatarIds[0])?.poseRevision ?: 0L
+            }
+
+            // Fail immediately if physics execution was skipped on visible avatars.
+            var physicsActiveAvatarCount = 0
+            for (avatarId in avatarIds) {
+                val state = coordinator.stateFor(avatarId)
+                assertNotNull("Expected avatar state for localId=$avatarId", state)
+                val nonNullState = state!!
+                if (nonNullState.wasInFrustum) {
+                    assertTrue(
+                        "Expected workspace.hasPhysicsOffsets to be true on visible avatar $avatarId",
+                        nonNullState.poseWorkspace.hasPhysicsOffsets,
+                    )
+                    physicsActiveAvatarCount++
+                }
+            }
+            assertTrue(
+                "Expected self avatar to have active physics offsets",
+                coordinator.stateFor(avatarIds[0])!!.poseWorkspace.hasPhysicsOffsets,
+            )
+            assertTrue(
+                "Expected majority of crowd avatars to have active physics offsets (got $physicsActiveAvatarCount)",
+                physicsActiveAvatarCount >= avatarCount / 2,
+            )
+
+            val physicsUpdateSamples = LongArray(sampleCount)
+            for (s in 0 until sampleCount) {
+                val start = System.nanoTime()
+                var localSink = 0L
+                for (b in 0 until updateBatch) {
+                    nowNanos += stepNanos
+                    val frameObjects = motionFrames[frameIdx % motionFrameCount]
+                    frameIdx++
+                    coordinator.updatePoses(
+                        all = frameObjects,
+                        scene = scene,
+                        dt = 0.05f,
+                        nowNanos = nowNanos,
+                        ownAvatarId = selfAvatarId,
+                        cameraPos = cameraPos,
+                        frustumCuller = culler,
+                    )
+                    val st = coordinator.stateFor(avatarIds[b % avatarCount])
+                    localSink += st?.poseRevision ?: 0L
+                    if (st != null && st.poseWorkspace.hasPhysicsOffsets) {
+                        localSink += 1L
+                    }
+                }
+                physicsUpdateSamples[s] = (System.nanoTime() - start) / updateBatch
+                sink = sink xor localSink
+            }
+
+            val blackhole = BenchmarkBlackhole()
+            blackhole.consume(sink)
+            val _ = blackhole.flush()
+            assertTrue(blackhole.consumedCount > 0L)
+            assertTrue(
+                "Expected self avatar to retain active physics offsets after timed samples",
+                coordinator.stateFor(avatarIds[0])!!.poseWorkspace.hasPhysicsOffsets,
+            )
+
+            BenchmarkReporter.recordNanos(
+                suite = "SharedAvatarPoseCoordinatorBenchmarkTest",
+                metric = "update_poses_16_avatars_active_physics",
+                samplesNanos = physicsUpdateSamples,
+                unit = "ms",
             )
         } finally {
             animScope.cancel()
