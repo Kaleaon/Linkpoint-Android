@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 import unittest
@@ -18,10 +19,13 @@ from check_kotlin_source_invariants import (
     ICON_REGISTRY_REL_PATH,
     MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
+    NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
     RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH,
+    STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS,
     UI_KOTLIN_REL_PATH,
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
     VIEWER_DATA_MAIN_KOTLIN_REL_PATH,
+    VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
     WORLD_MAIN_KOTLIN_REL_PATH,
     check_repo,
     find_android10_version_code_violations,
@@ -32,6 +36,7 @@ from check_kotlin_source_invariants import (
     find_dialog_properties_insets_violations,
     find_fixed_dp_rounded_corner_shape_violations,
     find_inverted_fill_max_before_width_in,
+    find_local_config_screen_dimension_violations,
     find_material_icon_family_and_direction_violations,
     find_nested_perform_ui_audio_violations,
     find_raw_compose_dialog_violations,
@@ -46,6 +51,7 @@ from check_kotlin_source_invariants import (
     load_collect_as_state_allowlist,
     load_icon_registry_material_names,
     load_raw_material_icons_allowlist,
+    mask_kotlin_strings_and_comments,
     raw_material_icons_allowlist_shard_name,
 )
 
@@ -1329,6 +1335,12 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 "app/linkpoint/viewer/audio",
                 "app.linkpoint.viewer.audio",
             ),
+            (
+                "viewer-host",
+                VIEWER_HOST_MAIN_KOTLIN_REL_PATH,
+                "app/linkpoint/viewer",
+                "app.linkpoint.viewer",
+            ),
         )
         for module_name, rel_root, pkg_dir, pkg_name in module_cases:
             with self.subTest(module=module_name):
@@ -1926,6 +1938,171 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
             repo_root / "app/src/main/kotlin/app/linkpoint/viewer/ui/ObjectBackupExportDialog.kt"
         ).read_text(encoding="utf-8")
         self.assertIn("archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO", backup_dialog)
+
+    # --- Invariant 20: LocalConfiguration.current.screenWidthDp / screenHeightDp ---
+
+    def test_local_config_screen_dimensions_rejected_and_comments_ignored(self) -> None:
+        source = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun Sample() {\n"
+            "    val w = LocalConfiguration.current.screenWidthDp\n"
+            "    val h = LocalConfiguration.current.screenHeightDp\n"
+            "    val windowClass = currentLinkpointWindowClass()\n"
+            "    // LocalConfiguration.current.screenWidthDp\n"
+            '    val doc = "LocalConfiguration.current.screenWidthDp"\n'
+            "}\n"
+        )
+        violations = find_local_config_screen_dimension_violations(source, "SampleScreen.kt")
+        self.assertEqual(len(violations), 2)
+        self.assertIn("SampleScreen.kt:3:", violations[0])
+        self.assertIn("SampleScreen.kt:4:", violations[1])
+
+    def test_compose_stability_enforces_viewer_host_models_and_excludes_arrays(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            vh_dir = root / VIEWER_HOST_MAIN_KOTLIN_REL_PATH / "app/linkpoint/viewer"
+            vh_dir.mkdir(parents=True)
+            (vh_dir / "ViewerHostModels.kt").write_text(
+                "package app.linkpoint.viewer\n"
+                "data class DisconnectNotice(val message: String)\n"
+                "sealed interface CacheOperationState {\n"
+                "    data object Idle : CacheOperationState\n"
+                "}\n"
+                "data class McpUiCaptureResult(val pngBytes: ByteArray)\n",
+                encoding="utf-8",
+            )
+            ui_dir = root / UI_KOTLIN_REL_PATH
+            ui_dir.mkdir(parents=True)
+            (ui_dir / "ViewerHostPanel.kt").write_text(
+                "package app.linkpoint.viewer.ui\n"
+                "import app.linkpoint.viewer.CacheOperationState\n"
+                "import app.linkpoint.viewer.DisconnectNotice\n"
+                "import app.linkpoint.viewer.McpUiCaptureResult\n"
+                "@Composable\n"
+                "fun ViewerHostPanel(\n"
+                "    notice: DisconnectNotice,\n"
+                "    cacheState: CacheOperationState,\n"
+                "    capture: McpUiCaptureResult?,\n"
+                ") {}\n",
+                encoding="utf-8",
+            )
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.CacheOperationState\n",
+                encoding="utf-8",
+            )
+
+            violations, _, _ = check_repo(root)
+            self.assertEqual(len(violations), 2, msg="\n".join(violations))
+            self.assertTrue(
+                any(
+                    "missing sealed subtype wildcard 'app.linkpoint.viewer.CacheOperationState.*'"
+                    in v
+                    for v in violations
+                )
+            )
+            self.assertTrue(
+                any(
+                    "missing immutable :viewer-host model 'app.linkpoint.viewer.DisconnectNotice'"
+                    in v
+                    for v in violations
+                )
+            )
+
+            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+                "app.linkpoint.viewer.CacheOperationState\n"
+                "app.linkpoint.viewer.CacheOperationState.*\n"
+                "app.linkpoint.viewer.DisconnectNotice\n",
+                encoding="utf-8",
+            )
+            violations_after, _, _ = check_repo(root)
+            self.assertEqual(violations_after, [])
+
+    def test_settings_gradle_non_compose_android_library_modules_are_registered(self) -> None:
+        repo_root = Path(__file__).resolve().parents[2]
+        raw_settings = (repo_root / "settings.gradle.kts").read_text(encoding="utf-8")
+        masked_settings = mask_kotlin_strings_and_comments(raw_settings)
+
+        included_modules: list[str] = []
+        for raw_line, masked_line in zip(raw_settings.splitlines(), masked_settings.splitlines()):
+            if "include(" not in masked_line:
+                continue
+            for match in re.finditer(r'include\(\s*"(:[^"]+)"\s*\)', raw_line):
+                included_modules.append(match.group(1))
+
+        self.assertIn(":viewer-host", included_modules)
+
+        non_library_modules = {":app", ":wear", ":mockgrid", ":macrobenchmark"}
+        expected_android_libs: dict[str, Path] = {}
+        pure_jvm_modules: set[str] = set()
+
+        for module_name in included_modules:
+            if module_name in non_library_modules:
+                continue
+            module_dir_name = module_name.lstrip(":").replace(":", "/")
+            build_file = repo_root / module_dir_name / "build.gradle.kts"
+            kotlin_src_rel = Path(module_dir_name) / "src/main/kotlin"
+            if not build_file.is_file() or not (repo_root / kotlin_src_rel).is_dir():
+                continue
+            build_masked = mask_kotlin_strings_and_comments(
+                build_file.read_text(encoding="utf-8")
+            )
+            is_android_library = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.android\.library|com\.android\.library)\b",
+                    build_masked,
+                )
+            )
+            is_kotlin_jvm = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.kotlin\.jvm|org\.jetbrains\.kotlin\.jvm)\b",
+                    build_masked,
+                )
+            )
+            uses_compose = bool(
+                re.search(
+                    r"\b(?:libs\.plugins\.kotlin\.compose|org\.jetbrains\.kotlin\.plugin\.compose)\b"
+                    r"|\bcompose\s*=\s*true\b",
+                    build_masked,
+                )
+            )
+            if is_android_library and not uses_compose:
+                expected_android_libs[module_name] = kotlin_src_rel
+            elif is_kotlin_jvm:
+                pure_jvm_modules.add(module_name)
+
+        registered_paths = set(NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS)
+        registered_stability = dict(STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS)
+
+        missing_paths = sorted(
+            mod for mod, rel in expected_android_libs.items() if rel not in registered_paths
+        )
+        missing_stability = sorted(set(expected_android_libs) - set(registered_stability))
+
+        self.assertEqual(
+            missing_paths,
+            [],
+            msg=(
+                f"Non-Compose android.library module(s) missing from "
+                f"NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS: {missing_paths}"
+            ),
+        )
+        self.assertEqual(
+            missing_stability,
+            [],
+            msg=(
+                f"Non-Compose android.library module(s) missing from "
+                f"STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS: {missing_stability}"
+            ),
+        )
+        for module_name, expected_rel_path in expected_android_libs.items():
+            self.assertEqual(registered_stability[module_name], expected_rel_path)
+
+        # Pure kotlin.jvm modules (:wear-contract, :core) and non-library modules
+        # (:app, :wear, :mockgrid, :macrobenchmark) must not be added to these tuples.
+        for excluded_module in pure_jvm_modules | non_library_modules:
+            self.assertNotIn(excluded_module, registered_stability)
+            excluded_rel = Path(excluded_module.lstrip(":").replace(":", "/")) / "src/main/kotlin"
+            self.assertNotIn(excluded_rel, registered_paths)
 
 
 if __name__ == "__main__":

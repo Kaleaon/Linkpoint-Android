@@ -36,13 +36,11 @@ import org.w3c.dom.Document
 import org.w3c.dom.Element
 import org.xml.sax.InputSource
 import java.io.ByteArrayOutputStream
-import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
 import java.io.StringReader
 import java.util.Locale
 import java.util.UUID
-import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
 import kotlin.io.encoding.Base64
 import kotlin.math.roundToInt
@@ -206,7 +204,6 @@ object LocalGridOarCodec {
 
     private val ASSET_PREFIX_UUID_REGEX =
         Regex("""^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?:_(.+))?$""")
-    private val DRIVE_PREFIX_REGEX = Regex("""^[A-Za-z]:""")
     private val WHITESPACE_REGEX = Regex("""[\s,]+""")
 
     private val FLAG_BITS_TO_NAMES: List<Pair<Long, String>> = listOf(
@@ -281,7 +278,7 @@ object LocalGridOarCodec {
         output: OutputStream,
         assets: Map<UUID, OarArchiveAsset> = emptyMap(),
     ): OarExportResult {
-        val tar = TarWriter()
+        val tar = OpenSimTarArchive.TarWriter()
         val nonEmptyAssets = assets.values.filter { it.data.isNotEmpty() }
         val archiveXml = buildString {
             append("""<?xml version="1.0" encoding="utf-8"?>""")
@@ -346,140 +343,115 @@ object LocalGridOarCodec {
         var skippedAssetCount = 0
         var regionName: String? = null
         var nextLocalId = 100L
-        var entryCount = 0
-        val skipScratch = ByteArray(4096)
 
-        BoundedInputStream(GZIPInputStream(input), limits.maxTotalDecompressedBytes).use { bounded ->
-            val header = ByteArray(512)
-            while (true) {
-                val read = readFully(bounded, header)
-                if (read < 512 || header.all { it.toInt() == 0 }) break
+        OpenSimTarArchive.forEachGzipEntry(
+            input = input,
+            maxEntries = limits.maxEntries,
+            maxTotalDecompressedBytes = limits.maxTotalDecompressedBytes,
+            strictEof = false,
+            archiveLabel = "OAR",
+            onMaxEntriesExceeded = { maxEntries ->
+                OarLimitExceededException(
+                    limitType = OarLimitType.MAX_ENTRIES,
+                    limitValue = maxEntries.toLong(),
+                    message = "OAR archive exceeds maximum tar entry count ($maxEntries)",
+                )
+            },
+            onMaxDecompressedBytesExceeded = { maxBytes ->
+                OarLimitExceededException(
+                    limitType = OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES,
+                    limitValue = maxBytes,
+                    message = "OAR archive exceeds maximum decompressed size ($maxBytes bytes)",
+                )
+            },
+            onMalformedPath = ::OarMalformedPathException,
+        ) { entry ->
+            val entryName = entry.name
+            val size = entry.size
+            val lower = entryName.lowercase(Locale.ROOT)
+            val isDirectory = entry.isDirectory
+            val isAssetEntry = lower.startsWith("assets/") && !isDirectory
+            val isSettingsXml = !isDirectory && lower.startsWith("settings/") && lower.endsWith(".xml")
+            val isObjectXml = !isDirectory && lower.startsWith("objects/") && lower.endsWith(".xml")
 
-                entryCount++
-                if (entryCount > limits.maxEntries) {
-                    throw OarLimitExceededException(
-                        limitType = OarLimitType.MAX_ENTRIES,
-                        limitValue = limits.maxEntries.toLong(),
-                        message = "OAR archive exceeds maximum tar entry count (${limits.maxEntries})",
-                    )
+            if (!isAssetEntry && !isSettingsXml && !isObjectXml) {
+                entry.skip()
+                return@forEachGzipEntry
+            }
+
+            if (isAssetEntry) {
+                assetEntryCount++
+                val fileName = entryName.substringAfterLast('/')
+                val match = ASSET_PREFIX_UUID_REGEX.matchEntire(fileName)
+                val assetId = match?.groupValues?.get(1)?.let(OpenSimTarArchive::parseUuidOrNull)
+                val priorSize = if (assetId != null) assets[assetId]?.data?.size?.toLong() ?: 0L else 0L
+                val isNewAsset = assetId != null && assetId !in assets
+                val fitsEntryBudget = size > 0L && size <= limits.maxEntryBytes
+                val fitsAssetCount = !isNewAsset || assets.size < limits.maxAssetCount
+                val fitsAssetBytes = size <= limits.maxAssetBytes &&
+                    (loadedAssetBytes - priorSize) <= limits.maxAssetBytes - size
+
+                if (assetId == null || !fitsEntryBudget || !fitsAssetCount || !fitsAssetBytes) {
+                    entry.skip()
+                    skippedAssetCount++
+                    return@forEachGzipEntry
                 }
 
-                val namePart = extractString(header, 0, 100)
-                val prefixPart = extractString(header, 345, 155)
-                val rawEntryName = if (prefixPart.isNotEmpty()) "$prefixPart/$namePart" else namePart
-                val typeFlag = header[156].toInt().toChar()
-                val sizeOctal = extractString(header, 124, 12).trim()
-                val size = parseTarSize(sizeOctal, rawEntryName)
-                val pad = (512L - (size % 512L)) % 512L
-                val remainingBudget = limits.maxTotalDecompressedBytes - bounded.totalBytesRead
-                if (size > remainingBudget || pad > remainingBudget - size) {
-                    throw OarLimitExceededException(
-                        limitType = OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES,
-                        limitValue = limits.maxTotalDecompressedBytes,
-                        message = "OAR archive exceeds maximum decompressed size (${limits.maxTotalDecompressedBytes} bytes)",
-                    )
-                }
+                val data = entry.readBytes(
+                    requireFull = true,
+                    truncatedMessage = "Truncated OAR asset entry '$entryName'",
+                )
 
-                val entryName = validateAndNormalizeEntryPath(rawEntryName)
-                if (typeFlag == '1' || typeFlag == '2') {
-                    throw OarMalformedPathException(rawEntryName, "OAR archive entry '$rawEntryName' must not be a tar link")
-                }
+                val suffix = match.groupValues[2].trim()
+                val assetType = inferAssetTypeFromFileSuffix(suffix.lowercase(Locale.ROOT))
+                assets[assetId] = OarArchiveAsset(
+                    assetId = assetId,
+                    assetType = assetType,
+                    extension = suffix.ifEmpty { assetFileSuffixForType(assetType) },
+                    path = entryName,
+                    data = data,
+                )
+                loadedAssetBytes = loadedAssetBytes - priorSize + size
+                return@forEachGzipEntry
+            }
 
-                val lower = entryName.lowercase(Locale.ROOT)
-                val isDirectory = typeFlag == '5' || entryName.endsWith("/")
-                val isAssetEntry = lower.startsWith("assets/") && !isDirectory
-                val isSettingsXml = !isDirectory && lower.startsWith("settings/") && lower.endsWith(".xml")
-                val isObjectXml = !isDirectory && lower.startsWith("objects/") && lower.endsWith(".xml")
+            if (isObjectXml && size > 0L && prims.size >= limits.maxPrims) {
+                throw OarLimitExceededException(
+                    limitType = OarLimitType.MAX_PRIMS,
+                    limitValue = limits.maxPrims.toLong(),
+                    message = "OAR archive exceeds maximum prim count (${limits.maxPrims})",
+                )
+            }
 
-                if (!isAssetEntry && !isSettingsXml && !isObjectXml) {
-                    if (size > 0L) skipFully(bounded, size, skipScratch)
-                    if (pad > 0L) skipFully(bounded, pad, skipScratch)
-                    continue
-                }
+            if (size > limits.maxEntryBytes) {
+                throw OarLimitExceededException(
+                    limitType = OarLimitType.MAX_ENTRY_BYTES,
+                    limitValue = limits.maxEntryBytes,
+                    message = "OAR archive entry '$entryName' exceeds maximum entry size (${limits.maxEntryBytes} bytes)",
+                )
+            }
 
-                if (isAssetEntry) {
-                    assetEntryCount++
-                    val fileName = entryName.substringAfterLast('/')
-                    val match = ASSET_PREFIX_UUID_REGEX.matchEntire(fileName)
-                    val assetId = match?.groupValues?.get(1)?.let(::parseUuidOrNull)
-                    val priorSize = if (assetId != null) assets[assetId]?.data?.size?.toLong() ?: 0L else 0L
-                    val isNewAsset = assetId != null && assetId !in assets
-                    val fitsEntryBudget = size > 0L && size <= limits.maxEntryBytes
-                    val fitsAssetCount = !isNewAsset || assets.size < limits.maxAssetCount
-                    val fitsAssetBytes = size <= limits.maxAssetBytes &&
-                        (loadedAssetBytes - priorSize) <= limits.maxAssetBytes - size
+            val data = entry.readBytes(requireFull = false)
 
-                    if (assetId == null || !fitsEntryBudget || !fitsAssetCount || !fitsAssetBytes) {
-                        if (size > 0L) skipFully(bounded, size, skipScratch)
-                        if (pad > 0L) skipFully(bounded, pad, skipScratch)
-                        skippedAssetCount++
-                        continue
+            when {
+                isSettingsXml && data.isNotEmpty() -> {
+                    val doc = parseSafeXml(data, entryName)
+                    val name = childText(doc.documentElement, "RegionName")?.trim()
+                    if (!name.isNullOrEmpty()) {
+                        regionName = name
                     }
+                }
 
-                    val data = ByteArray(size.toInt())
-                    if (readFully(bounded, data) != data.size) {
-                        throw EOFException("Truncated OAR asset entry '$entryName'")
-                    }
-                    if (pad > 0L) skipFully(bounded, pad, skipScratch)
-
-                    val suffix = match.groupValues[2].trim()
-                    val assetType = inferAssetTypeFromFileSuffix(suffix.lowercase(Locale.ROOT))
-                    assets[assetId] = OarArchiveAsset(
-                        assetId = assetId,
-                        assetType = assetType,
-                        extension = suffix.ifEmpty { assetFileSuffixForType(assetType) },
-                        path = entryName,
-                        data = data,
+                isObjectXml && data.isNotEmpty() -> {
+                    val doc = parseSafeXml(data, entryName)
+                    val parsedGroup = parseSceneObjectGroup(
+                        doc = doc,
+                        entryName = entryName,
+                        nextLocalIdProvider = { nextLocalId++ },
+                        remainingPrimBudget = limits.maxPrims - prims.size,
+                        maxPrims = limits.maxPrims,
                     )
-                    loadedAssetBytes = loadedAssetBytes - priorSize + size
-                    continue
-                }
-
-                if (isObjectXml && size > 0L && prims.size >= limits.maxPrims) {
-                    throw OarLimitExceededException(
-                        limitType = OarLimitType.MAX_PRIMS,
-                        limitValue = limits.maxPrims.toLong(),
-                        message = "OAR archive exceeds maximum prim count (${limits.maxPrims})",
-                    )
-                }
-
-                if (size > limits.maxEntryBytes) {
-                    throw OarLimitExceededException(
-                        limitType = OarLimitType.MAX_ENTRY_BYTES,
-                        limitValue = limits.maxEntryBytes,
-                        message = "OAR archive entry '$entryName' exceeds maximum entry size (${limits.maxEntryBytes} bytes)",
-                    )
-                }
-
-                val data = if (size > 0L) {
-                    val buf = ByteArray(size.toInt())
-                    val _ = readFully(bounded, buf)
-                    buf
-                } else {
-                    ByteArray(0)
-                }
-                if (pad > 0L) skipFully(bounded, pad, skipScratch)
-
-                when {
-                    isSettingsXml && data.isNotEmpty() -> {
-                        val doc = parseSafeXml(data, entryName)
-                        val name = childText(doc.documentElement, "RegionName")?.trim()
-                        if (!name.isNullOrEmpty()) {
-                            regionName = name
-                        }
-                    }
-
-                    isObjectXml && data.isNotEmpty() -> {
-                        val doc = parseSafeXml(data, entryName)
-                        val parsedGroup = parseSceneObjectGroup(
-                            doc = doc,
-                            entryName = entryName,
-                            nextLocalIdProvider = { nextLocalId++ },
-                            remainingPrimBudget = limits.maxPrims - prims.size,
-                            maxPrims = limits.maxPrims,
-                        )
-                        prims.addAll(parsedGroup)
-                    }
+                    prims.addAll(parsedGroup)
                 }
             }
         }
@@ -493,26 +465,11 @@ object LocalGridOarCodec {
         )
     }
 
-    internal fun validateAndNormalizeEntryPath(rawPath: String): String {
-        if (rawPath.indexOf('\u0000') >= 0) {
-            throw OarMalformedPathException(rawPath, "OAR archive entry path contains NUL byte")
-        }
-        val trimmed = rawPath.trim()
-        if (trimmed.isEmpty()) {
-            throw OarMalformedPathException(rawPath, "OAR archive entry path is empty")
-        }
-        if (trimmed.startsWith("/") || trimmed.startsWith("\\") || trimmed.contains('\\') || DRIVE_PREFIX_REGEX.containsMatchIn(trimmed)) {
-            throw OarMalformedPathException(rawPath, "OAR archive entry path '$rawPath' must be relative and use POSIX separators")
-        }
-        val normalized = trimmed.removePrefix("./")
-        val segments = normalized.split('/')
-        for (segment in segments) {
-            if (segment == "..") {
-                throw OarMalformedPathException(rawPath, "OAR archive entry path '$rawPath' contains parent directory traversal")
-            }
-        }
-        return normalized
-    }
+    internal fun validateAndNormalizeEntryPath(rawPath: String): String = OpenSimTarArchive.validateAndNormalizeEntryPath(
+        rawPath = rawPath,
+        archiveLabel = "OAR",
+        onMalformedPath = ::OarMalformedPathException,
+    )
 
     fun assetFileSuffixForType(assetType: Int): String = when (assetType) {
         ASSET_TYPE_TEXTURE -> "texture.jp2"
@@ -1045,29 +1002,12 @@ object LocalGridOarCodec {
     }
 
     private fun parseSafeXml(data: ByteArray, entryName: String): Document {
-        val xml = decodeXmlBytes(data)
+        val xml = XmlSupport.decodeXmlBytes(data)
         return try {
             XmlSupport.newSafeDocumentBuilder().parse(InputSource(StringReader(xml)))
         } catch (e: Exception) {
             throw IllegalArgumentException("Invalid or unsafe XML in OAR entry '$entryName': ${e.message}", e)
         }
-    }
-
-    private fun decodeXmlBytes(data: ByteArray): String {
-        if (data.size >= 2) {
-            val b0 = data[0].toInt() and 0xFF
-            val b1 = data[1].toInt() and 0xFF
-            if (b0 == 0xFF && b1 == 0xFE) return String(data, 2, data.size - 2, Charsets.UTF_16LE)
-            if (b0 == 0xFE && b1 == 0xFF) return String(data, 2, data.size - 2, Charsets.UTF_16BE)
-        }
-        if (data.size >= 3 &&
-            (data[0].toInt() and 0xFF) == 0xEF &&
-            (data[1].toInt() and 0xFF) == 0xBB &&
-            (data[2].toInt() and 0xFF) == 0xBF
-        ) {
-            return String(data, 3, data.size - 3, Charsets.UTF_8)
-        }
-        return String(data, Charsets.UTF_8)
     }
 
     private fun childText(parent: Element?, tag: String): String? = XmlSupport.firstChildByTag(parent, tag)?.textContent
@@ -1079,7 +1019,7 @@ object LocalGridOarCodec {
     private fun parseGuidChild(parent: Element?, tag: String): UUID? {
         val wrapper = XmlSupport.firstChildByTag(parent, tag) ?: return null
         val guidText = childText(wrapper, "Guid") ?: wrapper.textContent
-        return guidText?.let(::parseUuidOrNull)
+        return guidText?.let(OpenSimTarArchive::parseUuidOrNull)
     }
 
     private fun decodeBase64Child(parent: Element?, tag: String): ByteArray? {
@@ -1090,135 +1030,7 @@ object LocalGridOarCodec {
         return runCatching { Base64.Default.decode(cleaned) }.getOrNull()
     }
 
-    private fun parseUuidOrNull(raw: String): UUID? = try {
-        UUID.fromString(raw.trim())
-    } catch (_: IllegalArgumentException) {
-        null
-    }
-
-    private fun parseTarSize(sizeOctal: String, entryName: String): Long {
-        if (sizeOctal.isEmpty()) return 0L
-        if (sizeOctal.startsWith('-')) {
-            throw IllegalArgumentException("Negative tar entry size '$sizeOctal' for '$entryName'")
-        }
-        if (!sizeOctal.all { it in '0'..'7' }) {
-            throw IllegalArgumentException("Invalid tar entry size '$sizeOctal' for '$entryName'")
-        }
-        return sizeOctal.toLongOrNull(8)
-            ?: throw IllegalArgumentException("Tar entry size overflow '$sizeOctal' for '$entryName'")
-    }
-
-    private class BoundedInputStream(
-        private val delegate: InputStream,
-        private val maxBytes: Long,
-    ) : InputStream() {
-        var totalBytesRead: Long = 0L
-            private set
-
-        override fun read(): Int {
-            val value = delegate.read()
-            if (value >= 0) {
-                totalBytesRead += 1L
-                if (totalBytesRead > maxBytes) {
-                    throw OarLimitExceededException(
-                        limitType = OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES,
-                        limitValue = maxBytes,
-                        message = "OAR archive exceeds maximum decompressed size ($maxBytes bytes)",
-                    )
-                }
-            }
-            return value
-        }
-
-        override fun read(b: ByteArray, off: Int, len: Int): Int {
-            if (len == 0) return 0
-            val remaining = maxBytes - totalBytesRead
-            val maxToRead = if (remaining <= 0L) 1 else minOf(len.toLong(), remaining + 1L).toInt()
-            val n = delegate.read(b, off, maxToRead)
-            if (n > 0) {
-                totalBytesRead += n.toLong()
-                if (totalBytesRead > maxBytes) {
-                    throw OarLimitExceededException(
-                        limitType = OarLimitType.MAX_TOTAL_DECOMPRESSED_BYTES,
-                        limitValue = maxBytes,
-                        message = "OAR archive exceeds maximum decompressed size ($maxBytes bytes)",
-                    )
-                }
-            }
-            return n
-        }
-
-        override fun close() {
-            delegate.close()
-        }
-    }
-
     private fun escapeXml(value: String): String = XmlSupport.escapeXml(value, escapeQuotes = true)
 
     private fun sanitizeFileName(value: String): String = value.trim().replace(Regex("[^A-Za-z0-9._-]"), "_").ifEmpty { "object" }
-
-    private fun extractString(buf: ByteArray, offset: Int, maxLen: Int): String {
-        var end = offset
-        val limit = (offset + maxLen).coerceAtMost(buf.size)
-        while (end < limit && buf[end].toInt() != 0) end++
-        return String(buf, offset, end - offset, Charsets.UTF_8)
-    }
-
-    private fun readFully(input: InputStream, dest: ByteArray): Int {
-        var total = 0
-        while (total < dest.size) {
-            val n = input.read(dest, total, dest.size - total)
-            if (n < 0) break
-            total += n
-        }
-        return total
-    }
-
-    private fun skipFully(input: InputStream, count: Long, scratch: ByteArray) {
-        var remaining = count
-        while (remaining > 0L) {
-            val n = input.read(scratch, 0, minOf(remaining, scratch.size.toLong()).toInt())
-            if (n < 0) break
-            remaining -= n
-        }
-    }
-
-    private class TarWriter {
-        private val out = ByteArrayOutputStream()
-
-        fun add(name: String, data: ByteArray) {
-            val h = ByteArray(512)
-            fun put(off: Int, s: String) = s.toByteArray(Charsets.UTF_8).copyInto(h, off)
-            val nameBytes = name.toByteArray(Charsets.UTF_8)
-            if (nameBytes.size <= 99) {
-                put(0, name)
-            } else {
-                val split = name.lastIndexOf('/')
-                if (split in 1..154 && name.length - split - 1 <= 99) {
-                    put(0, name.substring(split + 1))
-                    put(345, name.substring(0, split))
-                } else {
-                    put(0, name.take(99))
-                }
-            }
-            put(100, "0000644\u0000")
-            put(108, "0000000\u0000")
-            put(116, "0000000\u0000")
-            put(124, String.format(Locale.ROOT, "%011o\u0000", data.size))
-            put(136, String.format(Locale.ROOT, "%011o\u0000", System.currentTimeMillis() / 1000L))
-            put(156, "0")
-            put(257, "ustar\u000000")
-            for (i in 148 until 156) h[i] = ' '.code.toByte()
-            put(148, String.format(Locale.ROOT, "%06o\u0000 ", h.sumOf { it.toInt() and 0xFF }))
-            out.write(h)
-            out.write(data)
-            val rem = (512 - data.size % 512) % 512
-            if (rem > 0) out.write(ByteArray(rem))
-        }
-
-        fun finish(): ByteArray {
-            out.write(ByteArray(1024))
-            return out.toByteArray()
-        }
-    }
 }

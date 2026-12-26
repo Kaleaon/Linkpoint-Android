@@ -65,7 +65,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 previouslyActive
             }
             val dist = computeDistanceToAvatar(targetId) ?: 0f
-            stepAutoPilot(
+            val admitted = stepAutoPilotAdmission(
                 initialState = AutoPilotState.Following(
                     targetId = targetId,
                     targetName = resolvedName,
@@ -73,6 +73,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 ),
                 initialStopDistance = stopDistanceMeters.coerceIn(1.0f, 10.0f),
             )
+            if (!admitted) return false
             wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
             system("Following $resolvedName")
             return true
@@ -117,7 +118,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 lastAutoPilotEmittedYaw = Float.NaN
                 previouslyActive
             }
-            stepAutoPilot(
+            val admitted = stepAutoPilotAdmission(
                 initialState = AutoPilotState.WalkingTo(
                     label = destLabel,
                     targetX = tx,
@@ -127,6 +128,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 ),
                 initialStopDistance = stopDistanceMeters.coerceIn(0.8f, 10.0f),
             )
+            if (!admitted) return false
             wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
             if (announce && _autoPilot.value !is AutoPilotState.Idle) {
                 system("Auto-Pilot walking to $destLabel")
@@ -199,7 +201,16 @@ internal class ViewerSessionAutopilotMovementHandler(
         initialState: AutoPilotState? = null,
         initialStopDistance: Float? = null,
     ) {
+        val _ = stepAutoPilotAdmission(initialState, initialStopDistance)
+    }
+
+    private fun stepAutoPilotAdmission(
+        initialState: AutoPilotState?,
+        initialStopDistance: Float?,
+    ): Boolean {
         with(session) {
+            var admitted = true
+            var rejectedSeatedStart = false
             var systemMessage: String? = null
             var sitToConfirm: Incoming.AvatarSitResponse? = null
             var sitToReRequest: SitReRequest? = null
@@ -219,6 +230,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                         return@synchronized
                     }
                     if (_state.value != ConnectionState.CONNECTED) {
+                        if (initialState != null) admitted = false
                         pendingSitRequest = null
                         resetAutoPilotTrackingLocked()
                         lastAutoPilotEmittedYaw = Float.NaN
@@ -226,7 +238,10 @@ internal class ViewerSessionAutopilotMovementHandler(
                         return@synchronized
                     }
                     if (_isSeated.value) {
-                        if (initialState != null) _autoPilot.value = initialState
+                        if (initialState != null) {
+                            admitted = false
+                            rejectedSeatedStart = true
+                        }
                         stopAutoPilot()
                         return@synchronized
                     }
@@ -492,6 +507,10 @@ internal class ViewerSessionAutopilotMovementHandler(
                 _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
             }
             systemMessage?.let { system(it) }
+            if (rejectedSeatedStart) {
+                _notices.tryEmit(ViewerNotice.Error("Stand up before moving", typedReason = SessionNoticeReason.StandUpBeforeMoving))
+            }
+            return admitted
         }
     }
 
@@ -641,11 +660,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                 // Logout clears only transient online face and BoM bindings (and transient
                 // session-only entries when no persistent studio store is attached), never deleting
                 // persisted StudioLocalAssetStore files on disk.
-                val _ = if (studioLocalAssets != null) {
-                    clearLocalTextureBindings()
-                } else {
-                    clearLocalTextures()
-                }
+                clearSessionLocalPreviewAssets()
                 rlvaSharedEffectsChannel?.close()
                 rlvaSharedEffectsChannel = null
                 val drainedSessionJobs = drainSessionJobs()
@@ -693,8 +708,11 @@ internal class ViewerSessionAutopilotMovementHandler(
                 resetSharedSessionState(uploadCancelReason = null)
                 hoverPreferencesJob?.cancel()
                 hoverPreferencesJob = null
-                agentLanguageJob?.cancel()
-                agentLanguageJob = null
+                synchronized(agentLanguageLock) {
+                    agentLanguagePending = null
+                    agentLanguageJob?.cancel()
+                    agentLanguageJob = null
+                }
                 clearLocalHoverHeightOverride()
                 _authoritativeSelfHoverHeight.value = null
                 _isSeated.value = false
@@ -779,6 +797,7 @@ internal class ViewerSessionAutopilotMovementHandler(
             clearGroupSessionReadiness()
             synchronized(groupSessionOrder) { groupSessionOrder.clear() }
             _dialogs.value = emptyList()
+            clearDialogHistoryAndMacros(fromDisconnect = false)
             _scriptPermissions.value = emptyList()
             _scriptDebugState.value = scriptDebugStore.clearAll()
             _regionDebugConsoleState.value = regionDebugConsoleStore.reset()
@@ -839,6 +858,7 @@ internal class ViewerSessionAutopilotMovementHandler(
             _estateAccess.value = EstateAccessState()
             _estateSettings.value = EstateSettingsState()
             _telehubState.value = TelehubState()
+            pathfindingHandler.reset()
             clearLandStatState()
             resetAppearanceEditingDirty()
             resetMapStateCoalescing()
@@ -1136,26 +1156,26 @@ internal class ViewerSessionAutopilotMovementHandler(
      */
     fun setFlying(enabled: Boolean) {
         with(session) {
-            if (_state.value != ConnectionState.CONNECTED) return
-            if (enabled && _isSeated.value) {
-                _notices.tryEmit(
-                    ViewerNotice.Error(
-                        text = "Stand up before flying",
-                        typedReason = SessionNoticeReason.StandUpBeforeFlying,
-                    ),
-                )
-                return
-            }
-            if (enabled && !rlva.canFly()) {
-                _notices.tryEmit(
-                    ViewerNotice.Error(
-                        text = "Flying is restricted by RLVa",
-                        typedReason = SessionNoticeReason.RlvaFlyingRestricted,
-                    ),
-                )
-                return
-            }
             synchronized(sitStateLock) {
+                if (_state.value != ConnectionState.CONNECTED) return
+                if (enabled && _isSeated.value) {
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Stand up before flying",
+                            typedReason = SessionNoticeReason.StandUpBeforeFlying,
+                        ),
+                    )
+                    return
+                }
+                if (enabled && !rlva.canFly()) {
+                    _notices.tryEmit(
+                        ViewerNotice.Error(
+                            text = "Flying is restricted by RLVa",
+                            typedReason = SessionNoticeReason.RlvaFlyingRestricted,
+                        ),
+                    )
+                    return
+                }
                 synchronized(autoPilotLock) {
                     val cancelledAutoPilot = if (!enabled) {
                         if (pendingSitRequest?.awaitingAutoPilotArrival == true) {
@@ -2204,6 +2224,7 @@ internal class ViewerSessionAutopilotMovementHandler(
                     lookAtPrivacy = _lookAtPrivacyPolicy.value,
                 )
                 val snapshot = currentAgentCameraSnapshot()
+                agentUpdateCoordinator.recordSent(snapshot)
                 root.send(buildAgentUpdate(identity, snapshot, effectiveControlFlags()))
                 buildOutgoingLookAtPacket(identity.agentId, identity.sessionId)?.let { root.send(it) }
                 if ((!_agentPaused.value || includeChildrenWhenPaused) && children.isNotEmpty()) {
@@ -2212,7 +2233,6 @@ internal class ViewerSessionAutopilotMovementHandler(
                         child.circuit.send(buildChildAgentUpdate(identity, snapshot, child, rootHandle))
                     }
                 }
-                agentUpdateCoordinator.recordSent(snapshot)
             }
         }
     }

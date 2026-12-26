@@ -9,6 +9,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.WireReader
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LlMesh
@@ -32,6 +33,36 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
 class AssetUploadFlowTest {
+
+    private suspend fun awaitStartupBalanceRequest(sim: FakeSim): Int = sim.awaitState(
+        what = "startup MoneyBalanceRequest received",
+    ) { fakeSim ->
+        fakeSim.distinctBalanceRequestCount.takeIf { it > 0 }
+    }
+
+    private suspend fun awaitBalanceRefresh(sim: FakeSim, baseline: Int) {
+        val _ = sim.awaitState(what = "new logical MoneyBalanceRequest received") { fakeSim ->
+            fakeSim.distinctBalanceRequestCount.takeIf { it > baseline }
+        }
+    }
+
+    // A fresh UUID name lookup goes through the same real circuit FIFO after
+    // the upload. Wait for that exact wire message at the simulator before
+    // counting balance requests, rather than sampling the receiver too early.
+    private suspend fun awaitUploadWireMarker(session: ViewerSession, sim: FakeSim) {
+        val marker = UUID.randomUUID()
+        session.requestNames(listOf(marker))
+        val _ = sim.awaitState(what = "post-upload UUIDNameRequest marker") { fakeSim ->
+            fakeSim.receivedPackets.firstOrNull { (id, body) ->
+                if (id != Msg.UUIDNameRequest) {
+                    false
+                } else {
+                    val reader = WireReader(body)
+                    List(reader.u8()) { reader.uuid() }.contains(marker)
+                }
+            }
+        }
+    }
 
     private fun buildGridMesh(cells: Int = 8): MeshUploadEncoder.ParsedModel {
         val vertsPerSide = cells + 1
@@ -322,7 +353,7 @@ class AssetUploadFlowTest {
                 assertEquals(objectsFolderId, req1["folder_id"])
                 assertNotNull("asset_resources must be included in mesh quote request", req1["asset_resources"])
 
-                val balanceReqsBefore = sim.received.count { it == Msg.MoneyBalanceRequest }
+                val balanceReqsBefore = awaitStartupBalanceRequest(sim)
 
                 // Step 2: Confirm upload — must transmit LLSD XML asset_resources with application/llsd+xml,
                 // update _inventory, and call refreshBalance()
@@ -348,14 +379,12 @@ class AssetUploadFlowTest {
                 assertEquals("Cyber Helmet v2", added!!.name)
                 assertEquals(mintedAssetId, added.assetId)
 
-                // Wait for UDP MoneyBalanceRequest to arrive at FakeSim
-                val _ =
-                    sim.awaitState(what = "MoneyBalanceRequest after upload") { fakeSim ->
-                        fakeSim.received.count { it == Msg.MoneyBalanceRequest }.takeIf { it > balanceReqsBefore }
-                    }
-                assertTrue(
-                    "Confirmed upload must trigger refreshBalance() (MoneyBalanceRequest)",
-                    sim.received.count { it == Msg.MoneyBalanceRequest } > balanceReqsBefore,
+                awaitUploadWireMarker(session, sim)
+                awaitBalanceRefresh(sim, balanceReqsBefore)
+                assertEquals(
+                    "Confirmed upload must trigger exactly one refreshBalance() (MoneyBalanceRequest)",
+                    balanceReqsBefore + 1,
+                    sim.distinctBalanceRequestCount,
                 )
 
                 // Sentinel completion ids are masked like the null UUID: a
@@ -744,7 +773,7 @@ class AssetUploadFlowTest {
                 val quote1 = session.requestTextureUploadQuote(name = "Bulk Tex 1", targetFolderId = texturesFolderId)
                 val quote2 = session.requestTextureUploadQuote(name = "Bulk Tex 2", targetFolderId = texturesFolderId)
 
-                val balanceReqsBefore = sim.received.count { it == Msg.MoneyBalanceRequest }
+                val balanceReqsBefore = awaitStartupBalanceRequest(sim)
                 val res1 = session.confirmAssetUpload(
                     quote = quote1,
                     payload = j2cPayload,
@@ -765,10 +794,11 @@ class AssetUploadFlowTest {
                 assertTrue(mintedItem1 in optimisticIds)
                 assertTrue(mintedItem2 in optimisticIds)
                 assertEquals("Per-item folder sync must be skipped when syncFolder=false", 0, fetchCapCalls.get())
+                awaitUploadWireMarker(session, sim)
                 assertEquals(
                     "Per-item balance refresh must be skipped when refreshBalanceAfter=false",
                     balanceReqsBefore,
-                    sim.received.count { it == Msg.MoneyBalanceRequest },
+                    sim.distinctBalanceRequestCount,
                 )
 
                 // Coalesced batch folder sync hits FetchInventoryDescendents2 once
@@ -780,13 +810,12 @@ class AssetUploadFlowTest {
                 val res3 = session.confirmAssetUpload(quote3, j2cPayload)
                 assertEquals(mintedAsset3, res3.assetId)
                 assertEquals("Default confirmAssetUpload must still sync folder", 2, fetchCapCalls.get())
-                val _ =
-                    sim.awaitState(what = "MoneyBalanceRequest after default single upload") { fakeSim ->
-                        fakeSim.received.count { it == Msg.MoneyBalanceRequest }.takeIf { it > balanceReqsBefore }
-                    }
-                assertTrue(
-                    "Default confirmAssetUpload must still trigger refreshBalance()",
-                    sim.received.count { it == Msg.MoneyBalanceRequest } > balanceReqsBefore,
+                awaitUploadWireMarker(session, sim)
+                awaitBalanceRefresh(sim, balanceReqsBefore)
+                assertEquals(
+                    "Default confirmAssetUpload must still trigger exactly one refreshBalance()",
+                    balanceReqsBefore + 1,
+                    sim.distinctBalanceRequestCount,
                 )
             } finally {
                 try {

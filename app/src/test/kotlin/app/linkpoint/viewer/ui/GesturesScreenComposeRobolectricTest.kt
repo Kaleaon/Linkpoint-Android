@@ -200,6 +200,9 @@ class GesturesScreenComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gestures_bulk_activate").assertIsNotEnabled()
 
+        // Inventory row is below the fold in the LazyColumn once the bulk bar shows.
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_inv_select_checkbox_$clapId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gestures_bulk_activate")
@@ -339,6 +342,8 @@ class GesturesScreenComposeRobolectricTest {
 
         // Tapping active or inventory rows outside selection mode plays the gesture and emits BUTTON_TAP.
         val _ = composeRule.onNodeWithTag("gesture_active_row_$waveId").performClick()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_inv_row_$clapId").performClick()
         composeRule.waitForIdle()
         assertEquals(
@@ -354,7 +359,11 @@ class GesturesScreenComposeRobolectricTest {
 
         // Tapping another active row and an inventory row in selection mode each emit SELECTION_TICK.
         captured.clear()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("active_$spinId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_active_row_$spinId").performClick()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_inv_row_$clapId").performClick()
         composeRule.waitForIdle()
         assertEquals(
@@ -415,16 +424,24 @@ class GesturesScreenComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        // While muted, both active and inventory Play buttons are disabled while Edit stays enabled
+        // While muted, both active and inventory Play buttons are disabled while Edit stays enabled.
+        // The muted banner pushes the inventory row below the LazyColumn fold, so
+        // scroll it into composition before asserting on its controls.
         val _ = composeRule.onNodeWithTag("gesture_play_$waveId").assertIsNotEnabled()
-        val _ = composeRule.onNodeWithTag("gesture_inv_play_$clapId").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("gesture_edit_$waveId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("inv_$clapId")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("gesture_inv_play_$clapId").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("gesture_inv_edit_$clapId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("gestures_controls")
+        composeRule.waitForIdle()
 
         // Enter selection mode while muted: checkboxes and Edit stay enabled, Play stays disabled
         val _ = composeRule.onNodeWithTag("gestures_select_toggle_button").performClick()
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("gestures_list").performScrollToKey("active_$waveId")
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("gesture_select_checkbox_$waveId").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("gesture_edit_$waveId").assertIsEnabled()
         val _ = composeRule.onNodeWithTag("gesture_play_$waveId").assertIsNotEnabled()

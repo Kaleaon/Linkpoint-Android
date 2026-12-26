@@ -173,6 +173,22 @@ data class ProjectedMeasureState(
     val avatarHeightMeters: Float = ViewportGizmoProjector.DEFAULT_AVATAR_HEIGHT_METERS,
 )
 
+/** Screen-space projection of a terrain-conforming 3D sculpt brush ring. */
+data class ProjectedTerrainBrushRing(
+    val centerWorld: Vec3,
+    val centerScreenX: Float,
+    val centerScreenY: Float,
+    val radiusMeters: Float,
+    val outerRingPoints: List<Pair<Float, Float>>,
+    val innerRingPoints: List<Pair<Float, Float>>,
+    val actionLabel: String,
+    val isActiveStroke: Boolean = false,
+    val isSampleMode: Boolean = false,
+    val isBlocked: Boolean = false,
+    val pressure: Float = 0f,
+    val lockedHeightMeters: Float? = null,
+)
+
 /**
  * Immutable snapshot of the active screen-projected gizmo published by [ViewportGizmoController]
  * and rendered by `ViewportGizmoOverlay` on both Filament (`WorldRenderer`) and OpenGL ES
@@ -197,6 +213,7 @@ data class ProjectedGizmoState(
     val selectedBoneName: String? = null,
     val locked: Boolean = false,
     val measureState: ProjectedMeasureState? = null,
+    val terrainBrush: ProjectedTerrainBrushRing? = null,
 ) {
     companion object {
         val INACTIVE = ProjectedGizmoState()
@@ -234,6 +251,12 @@ object ViewportGizmoProjector {
 
     /** Number of line segments per projected 360-degree rotation ring. */
     const val ARC_SEGMENT_COUNT: Int = 28
+
+    /** Number of perimeter segments sampled for the terrain-conforming sculpt brush ring. */
+    const val TERRAIN_RING_SEGMENT_COUNT: Int = 36
+
+    /** Small vertical lift (metres) so the projected brush ring sits cleanly above terrain triangles. */
+    const val TERRAIN_RING_SURFACE_LIFT_METERS: Float = 0.06f
 
     /** Minimum allowed prim scale dimension in meters (Second Life prim limit). */
     const val MIN_PRIM_SCALE_METERS: Float = 0.01f
@@ -1234,6 +1257,96 @@ object ViewportGizmoProjector {
             }
         }
         return result
+    }
+
+    /**
+     * Projects a terrain-conforming 3D brush ring (outer ring + inner falloff ring + center
+     * crosshair) onto screen space by sampling [heightSampler] around [centerWorld].
+     */
+    fun projectTerrainBrushRing(
+        centerWorld: Vec3,
+        radiusMeters: Float,
+        actionLabel: String,
+        isActiveStroke: Boolean,
+        isSampleMode: Boolean,
+        isBlocked: Boolean,
+        pressure: Float,
+        lockedHeightMeters: Float?,
+        pose: CameraPose,
+        fovDegrees: Float,
+        nearPlane: Float,
+        farPlane: Float,
+        width: Int,
+        height: Int,
+        viewportOffsetX: Int = 0,
+        viewportWidth: Int = width,
+        heightSampler: (Float, Float) -> Float? = { _, _ -> null },
+    ): ProjectedGizmoState {
+        if (width <= 0 || height <= 0 || viewportWidth <= 0) return ProjectedGizmoState.INACTIVE
+        val safeRadius = radiusMeters.coerceIn(1f, 16f)
+        val centerZ = (heightSampler(centerWorld.x, centerWorld.y) ?: centerWorld.z) + TERRAIN_RING_SURFACE_LIFT_METERS
+        val liftedCenter = Vec3(centerWorld.x, centerWorld.y, centerZ)
+        val centerScreen = WorldLabelProjector.projectWorldPoint(
+            worldPoint = liftedCenter,
+            pose = pose,
+            fovDegrees = fovDegrees,
+            nearPlane = nearPlane,
+            farPlane = farPlane,
+            width = width,
+            height = height,
+            viewportOffsetX = viewportOffsetX,
+            viewportWidth = viewportWidth,
+        ) ?: return ProjectedGizmoState.INACTIVE
+
+        fun sampleRing(r: Float): List<Pair<Float, Float>> {
+            val pts = ArrayList<Pair<Float, Float>>(TERRAIN_RING_SEGMENT_COUNT + 1)
+            for (i in 0..TERRAIN_RING_SEGMENT_COUNT) {
+                val theta = (2.0 * PI * i.toDouble() / TERRAIN_RING_SEGMENT_COUNT.toDouble()).toFloat()
+                val wx = centerWorld.x + cos(theta) * r
+                val wy = centerWorld.y + sin(theta) * r
+                val wz = (heightSampler(wx, wy) ?: centerWorld.z) + TERRAIN_RING_SURFACE_LIFT_METERS
+                val projected = WorldLabelProjector.projectWorldPoint(
+                    worldPoint = Vec3(wx, wy, wz),
+                    pose = pose,
+                    fovDegrees = fovDegrees,
+                    nearPlane = nearPlane,
+                    farPlane = farPlane,
+                    width = width,
+                    height = height,
+                    viewportOffsetX = viewportOffsetX,
+                    viewportWidth = viewportWidth,
+                )
+                if (projected != null) {
+                    pts += projected.x to projected.y
+                }
+            }
+            return pts
+        }
+
+        val outerRing = sampleRing(safeRadius)
+        val innerRing = sampleRing(safeRadius * 0.55f)
+        val brush = ProjectedTerrainBrushRing(
+            centerWorld = centerWorld,
+            centerScreenX = centerScreen.x,
+            centerScreenY = centerScreen.y,
+            radiusMeters = safeRadius,
+            outerRingPoints = outerRing,
+            innerRingPoints = innerRing,
+            actionLabel = actionLabel,
+            isActiveStroke = isActiveStroke,
+            isSampleMode = isSampleMode,
+            isBlocked = isBlocked,
+            pressure = pressure.coerceIn(0f, 1f),
+            lockedHeightMeters = lockedHeightMeters,
+        )
+        return ProjectedGizmoState(
+            active = true,
+            pivotWorld = centerWorld,
+            pivotScreenX = centerScreen.x,
+            pivotScreenY = centerScreen.y,
+            locked = isBlocked,
+            terrainBrush = brush,
+        )
     }
 
     private fun distanceToPolylinePx(

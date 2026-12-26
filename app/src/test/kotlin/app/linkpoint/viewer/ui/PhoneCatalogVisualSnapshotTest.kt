@@ -135,7 +135,7 @@ object PhoneCatalogVisualSnapshotSpec : VisualSnapshotSuiteSpec {
 
     override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("$SNAPSHOT_PREFIX.")
     fun expectedScreenIdsForBucket(bucket: String): List<String> {
-        val allIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
+        val allIds = CatalogScreenRegistry.CATALOG_ENTRIES.map { it.id }
         val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS
         val representativeSet = representativeIds.toSet()
         return when (bucket) {
@@ -314,7 +314,7 @@ class PhoneCatalogVisualSnapshotTest {
     }
 
     private fun captureAll23CanonicalScreens(config: FormFactorMatrixConfig) {
-        val entries = CatalogScreenRegistry.ALL_ENTRIES
+        val entries = CatalogScreenRegistry.CATALOG_ENTRIES
         assertTrue("Expected 45 catalog screens in registry, got ${entries.size}", entries.size == 45)
         captureEntries(entries = entries, config = config)
     }
@@ -355,7 +355,7 @@ class PhoneCatalogVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun fontScale150PercentPhone360dpNonOverlappingCanonicalScreens() {
         val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
-        val nonOverlappingEntries = CatalogScreenRegistry.ALL_ENTRIES.filter { it.id !in representativeIds }
+        val nonOverlappingEntries = CatalogScreenRegistry.CATALOG_ENTRIES.filter { it.id !in representativeIds }
         captureEntries(
             entries = nonOverlappingEntries,
             config = FormFactorMatrixConfig(
@@ -389,7 +389,7 @@ class PhoneCatalogVisualSnapshotTest {
     @Test
     @Config(qualifiers = "w320dp-h533dp")
     fun compactPhone320dpShellChromeNonLoginCanonicalScreens() {
-        val nonLoginEntries = CatalogScreenRegistry.ALL_ENTRIES.filter { it.id != "login" && it.id != "planet" }
+        val nonLoginEntries = CatalogScreenRegistry.CATALOG_ENTRIES.filter { it.id != "login" && it.id != "planet" }
         captureEntries(
             entries = nonLoginEntries,
             config = FormFactorMatrixConfig(
@@ -426,7 +426,7 @@ class PhoneCatalogVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun fontScale200PercentPhone360dpNonOverlappingCanonicalScreens() {
         val representativeIds = CatalogVisualSnapshotSpec.REPRESENTATIVE_ACCESSIBILITY_SCREEN_IDS.toSet()
-        val nonOverlappingEntries = CatalogScreenRegistry.ALL_ENTRIES.filter { it.id !in representativeIds }
+        val nonOverlappingEntries = CatalogScreenRegistry.CATALOG_ENTRIES.filter { it.id !in representativeIds }
         captureEntries(
             entries = nonOverlappingEntries,
             config = FormFactorMatrixConfig(

@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HUD_OVERLAY_SURFACE_ALPHA
 import app.linkpoint.viewer.theme.LayoutPack
@@ -33,6 +34,14 @@ import app.linkpoint.viewer.theme.hudRecessedOverlayContentColor
 import app.linkpoint.viewer.ui.components.MacAquaGelStyle
 import app.linkpoint.viewer.ui.components.macAquaGelSpecularPeak
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
+
+/**
+ * A single auto-fading nearby local chat line queued for the collapsed `WorldChatBar` overlay.
+ */
+internal data class NearbyChatToastItem(
+    val entry: ChatEntry,
+    val expiresAtMs: Long,
+)
 
 /**
  * Pure visibility gate for the auto-fading nearby chat overlay strip.
@@ -97,11 +106,12 @@ internal fun resolveWorldChatBarSurfaceConfig(
     }
     val isFrostedGlassChrome = navChrome == NavChrome.LIQUID_GLASS ||
         navChrome == NavChrome.ORBITAL_HUD ||
-        navChrome == NavChrome.BOTTOM_DOCK
+        navChrome == NavChrome.BOTTOM_DOCK ||
+        navChrome == NavChrome.PSP_XMB
     val isFrostedGlassBarActive = isFrostedGlassChrome && glassEnabled
     val shape = when {
         worldChatBarUsesTopPivotChrome(navChrome) -> RectangleShape
-        isFrostedGlassBarActive -> CircleShape
+        isFrostedGlassBarActive && navChrome != NavChrome.PSP_XMB -> CircleShape
         navChrome == NavChrome.FRUTIGER_AERO -> look.panelShape
         else -> look.inputShape
     }
@@ -198,10 +208,10 @@ internal fun nearbyChatToastChromeDelegatesToSurfaceTreatment(
     toastChromeStyle: NearbyChatToastChromeStyle,
 ): Boolean = when (toastChromeStyle) {
     NearbyChatToastChromeStyle.FRUTIGER_AERO_GLOSS,
+    NearbyChatToastChromeStyle.BEVEL_3D,
     NearbyChatToastChromeStyle.STANDARD,
     -> true
 
-    NearbyChatToastChromeStyle.BEVEL_3D,
     NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL,
     NearbyChatToastChromeStyle.PSP_XMB_FROSTED,
     NearbyChatToastChromeStyle.MAC_AQUA_GEL,
@@ -216,7 +226,10 @@ internal fun nearbyChatToastChromeDelegatesToSurfaceTreatment(
 internal fun resolveNearbyChatToastApplySurfaceTreatment(
     navChrome: NavChrome,
     toastChromeStyle: NearbyChatToastChromeStyle = LookResolver.worldChatChromeFor(navChrome).toastChromeStyle,
-): Boolean = navChrome != NavChrome.SKEUOMORPH && toastChromeStyle != NearbyChatToastChromeStyle.MAC_AQUA_GEL
+    glassEnabled: Boolean = true,
+): Boolean = navChrome != NavChrome.SKEUOMORPH &&
+    toastChromeStyle != NearbyChatToastChromeStyle.MAC_AQUA_GEL &&
+    !(toastChromeStyle == NearbyChatToastChromeStyle.PSP_XMB_FROSTED && glassEnabled)
 
 /**
  * Returns the contrast-verified opaque fill for the nested chat channel badge inside [WorldChatBar]
@@ -224,7 +237,7 @@ internal fun resolveNearbyChatToastApplySurfaceTreatment(
  */
 internal fun resolveWorldChatChannelBadgeContainerColor(colorScheme: ColorScheme): Color = colorScheme.surfaceContainerHighest
 
-/** Omits duplicate frosted Surface borders for active [NavChrome.LIQUID_GLASS], [NavChrome.ORBITAL_HUD], and [NavChrome.BOTTOM_DOCK]. */
+/** Omits duplicate frosted Surface borders for active [NavChrome.LIQUID_GLASS], [NavChrome.ORBITAL_HUD], [NavChrome.BOTTOM_DOCK], and [NavChrome.PSP_XMB]. */
 internal fun worldChatBarSurfaceBorder(
     navChrome: NavChrome,
     glassEnabled: Boolean,
@@ -233,7 +246,8 @@ internal fun worldChatBarSurfaceBorder(
     glassEnabled && (
         navChrome == NavChrome.LIQUID_GLASS ||
             navChrome == NavChrome.ORBITAL_HUD ||
-            navChrome == NavChrome.BOTTOM_DOCK
+            navChrome == NavChrome.BOTTOM_DOCK ||
+            navChrome == NavChrome.PSP_XMB
         )
 ) {
     null

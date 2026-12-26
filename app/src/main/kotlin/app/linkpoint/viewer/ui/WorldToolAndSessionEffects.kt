@@ -44,6 +44,27 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
     } else {
         false
     }
+    val terrainParcel = if (activeTool == ActiveWorldTool.TERRAIN_SCULPT) {
+        host.session.parcel.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
+    val terrainRegion = if (activeTool == ActiveWorldTool.TERRAIN_SCULPT) {
+        host.session.region.collectAsStateWithLifecycle().value
+    } else {
+        null
+    }
+    val terrainGroups = if (activeTool == ActiveWorldTool.TERRAIN_SCULPT) {
+        host.session.groups.collectAsStateWithLifecycle().value
+    } else {
+        emptyList()
+    }
+    val terrainCanTerraform = if (activeTool == ActiveWorldTool.TERRAIN_SCULPT) {
+        host.session.canTerraformCurrentParcel(parcel = terrainParcel, region = terrainRegion)
+    } else {
+        true
+    }
+    val terrainActionLabel = androidx.compose.ui.res.stringResource(terrainSculptAction.labelRes())
     LaunchedEffect(
         renderer,
         activeTool,
@@ -63,6 +84,14 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         avatarPoseState,
         isBuildLocked,
         density.density,
+        terrainActionLabel,
+        terrainSculptRadiusMeters,
+        terrainSculptStrength,
+        terrainSculptCameraMode,
+        terrainSculptSampleMode,
+        terrainCanTerraform,
+        terrainGroups.size,
+        terrainSculptLockedHeight,
     ) {
         val selectedBuildIds = when {
             buildMultiSelectMode && buildMultiSelectedIds.isNotEmpty() -> buildMultiSelectedIds
@@ -72,6 +101,7 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
         val kind = when (activeTool) {
             ActiveWorldTool.BUILD_STUDIO -> ViewportGizmoKind.BUILD_STUDIO
             ActiveWorldTool.POSER -> ViewportGizmoKind.AVATAR_POSER
+            ActiveWorldTool.TERRAIN_SCULPT -> ViewportGizmoKind.TERRAIN_SCULPT
             else -> ViewportGizmoKind.NONE
         }
         renderer.configureGizmo(
@@ -92,9 +122,26 @@ internal fun WorldScreenState.SyncViewportGizmoEffects() {
                 measurePointB = measurePointB,
                 measureShowAvatarSilhouette = measureShowAvatarSilhouette,
                 measureAvatarHeightMeters = measureAvatarHeightMeters,
+                terrainActionLabel = terrainActionLabel,
+                terrainRadiusMeters = terrainSculptRadiusMeters,
+                terrainBaseSeconds = terrainStrengthToSeconds(terrainSculptStrength),
+                terrainCameraMode = terrainSculptCameraMode,
+                terrainSampleMode = terrainSculptSampleMode,
+                terrainBlocked = !terrainCanTerraform,
+                terrainLockedHeightMeters = if (terrainSculptAction == app.linkpoint.core.model.TerraformAction.FLATTEN) {
+                    terrainSculptLockedHeight
+                } else {
+                    null
+                },
             ),
         )
     }
+    AccessibleAutoDismissEffect(
+        key = terrainSculptUndoFeedback,
+        active = terrainSculptUndoFeedback != null,
+        baseTimeoutMs = 2_400L,
+        onDismiss = { terrainSculptUndoFeedback = null },
+    )
 }
 
 @Composable
@@ -199,6 +246,37 @@ internal fun WorldScreenState.WorldToolAndSessionEffects() {
                         app.linkpoint.viewer.world.shared.MeasurePinId.POINT_A -> measurePointA = worldPoint
                         app.linkpoint.viewer.world.shared.MeasurePinId.POINT_B -> measurePointB = worldPoint
                     }
+                },
+                onTerrainSculptStroke = { worldPoint, seconds, pressure ->
+                    terrainSculptLiveElevation = worldPoint.z
+                    terrainSculptStylusPressure = pressure
+                    if (host.session.state.value == ConnectionState.CONNECTED) {
+                        val lockedHeight = if (terrainSculptAction == app.linkpoint.core.model.TerraformAction.FLATTEN) {
+                            terrainSculptLockedHeight
+                        } else {
+                            null
+                        }
+                        val _ = host.session.terraformLand(
+                            action = terrainSculptAction,
+                            brushSize = terrainSculptBrushSize,
+                            seconds = seconds,
+                            radiusMeters = terrainSculptRadiusMeters,
+                            target = worldPoint,
+                            height = lockedHeight,
+                        )
+                    }
+                },
+                onTerrainSampleHeight = { sampledZ ->
+                    terrainSculptLockedHeight = sampledZ
+                    terrainSculptLiveElevation = sampledZ
+                    terrainSculptSampleMode = false
+                    terrainSculptAction = app.linkpoint.core.model.TerraformAction.FLATTEN
+                },
+                onTerrainHoverUpdate = { worldPoint, pressure ->
+                    if (worldPoint != null) {
+                        terrainSculptLiveElevation = worldPoint.z
+                    }
+                    terrainSculptStylusPressure = pressure
                 },
                 onHapticEvent = { event ->
                     val _ =

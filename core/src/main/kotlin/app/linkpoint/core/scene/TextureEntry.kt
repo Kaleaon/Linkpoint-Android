@@ -414,13 +414,19 @@ fun SceneStore.collectEntityRefreshResources(
         val _ = textureIds.add(resolved)
     }
 
+    fun isSentinelMaterialId(id: UUID): Boolean = id == FaceAppearance.NULL_ID ||
+        id == FaceAppearance.BLANK_ID ||
+        AvatarTextureSlots.isInvisibleTexture(id) ||
+        AvatarTextureSlots.isBomSentinel(id) ||
+        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR
+
     fun collectLegacyMaterial(
         materialId: UUID,
         hasOwnerAvatar: Boolean,
         ownerState: AvatarAppearanceState?,
         ownerAvatarTextures: TextureEntry?,
     ) {
-        if (materialId == FaceAppearance.NULL_ID || materialId == FaceAppearance.BLANK_ID) return
+        if (isSentinelMaterialId(materialId)) return
         if (LocalTextureRegistry.isLocalTextureId(materialId)) return
         if (!legacyMaterialIds.add(materialId)) return
         val legacy = peekLegacyMaterial(materialId) ?: return
@@ -463,7 +469,7 @@ fun SceneStore.collectEntityRefreshResources(
             }
         }
         for (materialId in prim.materialIds) {
-            if (materialId == FaceAppearance.NULL_ID || materialId == FaceAppearance.BLANK_ID) continue
+            if (isSentinelMaterialId(materialId)) continue
             if (LocalTextureRegistry.isLocalTextureId(materialId)) continue
             if (!gltfMaterialIds.add(materialId)) continue
             val gltf = peekGltfMaterial(materialId) ?: continue

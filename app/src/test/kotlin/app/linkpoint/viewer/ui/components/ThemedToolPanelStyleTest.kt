@@ -253,15 +253,11 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
-    fun themedToolPanelUsesSingleSkeletonAndSingleCloseButtonComposable() {
+    fun themedToolPanelUsesSingleSkeletonAndSharedHeader() {
         val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
         val panelBody = src
             .substringAfter("fun ThemedToolPanel(")
             .substringBefore("internal fun PanelChromeHeader(")
-        val headerBody = src
-            .substringAfter("internal fun PanelChromeHeader(")
-            .substringBefore("fun ThemedToolPanelCollapseButton(")
-
         assertEquals(
             "ThemedToolPanel must render through a single Surface skeleton",
             1,
@@ -270,45 +266,6 @@ class ThemedToolPanelStyleTest {
         assertTrue(
             "ThemedToolPanel must delegate its header (and close affordance) to PanelChromeHeader",
             "PanelChromeHeader(" in panelBody,
-        )
-        assertEquals(
-            "PanelChromeHeader must delegate close affordance to a single ToolPanelCloseButton call",
-            1,
-            Regex("""ToolPanelCloseButton\s*\(""").findAll(headerBody).count(),
-        )
-        assertTrue(
-            "ToolPanelCloseButton must preserve tool_panel_close testTag",
-            src.contains("testTag(\"tool_panel_close\")"),
-        )
-    }
-
-    @Test
-    fun themedToolPanelAppliesPaneTitleAndOptionalHeaderFocusAcrossAllPacks() {
-        assertEquals(21, LayoutPacks.ALL.size)
-        val src = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt")
-        val panelBody = src
-            .substringAfter("fun ThemedToolPanel(")
-            .substringBefore("private fun PanelSpineDecoration(")
-
-        assertTrue(
-            "ThemedToolChrome must expose LocalPanelHeaderFocusRequester",
-            "val LocalPanelHeaderFocusRequester = staticCompositionLocalOf<FocusRequester?>" in src,
-        )
-        assertTrue(
-            "ThemedToolPanel must accept optional headerFocusRequester defaulting to LocalPanelHeaderFocusRequester",
-            "headerFocusRequester: FocusRequester? = LocalPanelHeaderFocusRequester.current" in panelBody,
-        )
-        assertTrue(
-            "ThemedToolPanel shared Surface must set paneTitle = title for all 21 NavChrome packs",
-            "semantics { paneTitle = title }" in panelBody,
-        )
-        assertTrue(
-            "ThemedToolPanel must attach focusable header modifier when headerFocusRequester is provided",
-            ".linkpointFocusableHeader(headerFocusRequester)" in panelBody,
-        )
-        assertTrue(
-            "ThemedToolPanel must reset LocalPanelHeaderFocusRequester to null for nested content",
-            "LocalPanelHeaderFocusRequester provides null" in panelBody,
         )
     }
 

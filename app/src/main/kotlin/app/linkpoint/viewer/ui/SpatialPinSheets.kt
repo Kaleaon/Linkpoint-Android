@@ -13,9 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -171,13 +169,13 @@ internal fun SpatialPinDetailSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = pin.title,
+        scrollableBody = true,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("spatial_pin_detail_sheet"),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(
                     horizontal = look.densityTokens.screenPadding + look.densityTokens.textButtonHorizontalPadding,
                     vertical = look.densityTokens.cardPadding,
@@ -374,13 +372,13 @@ internal fun SpatialPinEditorSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = editorPaneTitle,
+        scrollableBody = true,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("spatial_pin_editor_sheet"),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(
                     horizontal = look.densityTokens.screenPadding + look.densityTokens.textButtonHorizontalPadding,
                     vertical = look.densityTokens.cardPadding,
@@ -596,13 +594,13 @@ internal fun UriSpatialPinImportSheet(
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = heading,
+        scrollableBody = true,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = Modifier.testTag("uri_spatial_pin_import_sheet"),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
                 .padding(
                     horizontal = look.densityTokens.screenPadding + look.densityTokens.textButtonHorizontalPadding,
                     vertical = look.densityTokens.cardPadding,

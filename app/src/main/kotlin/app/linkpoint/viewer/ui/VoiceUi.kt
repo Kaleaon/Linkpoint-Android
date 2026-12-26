@@ -101,6 +101,7 @@ import app.linkpoint.viewer.ui.components.ThemedHoldActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
+import app.linkpoint.viewer.ui.components.ThemedInitialsBadge
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedLinearTrack
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -117,7 +118,6 @@ import app.linkpoint.viewer.ui.components.hudChipColors
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
-import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.voice.VoiceAudioRoute
 import app.linkpoint.viewer.voice.VoiceAudioRouteKind
 import app.linkpoint.viewer.voice.VoiceAudioRoutingState
@@ -1767,26 +1767,22 @@ private fun ParticipantMixerRow(
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
                 val initialsBadgeShape = LocalLinkpointLook.current.badgeShape
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(initialsBadgeShape)
-                        .background(
-                            if (participant.speaking) {
-                                cs.subtleContainerTint(ContainerTone.PRIMARY)
-                            } else {
-                                cs.surfaceContainerHigh
-                            },
-                        )
-                        .themedBorder(color = if (participant.speaking) cs.primary else cs.outlineVariant, width = if (participant.speaking) 2.dp else 1.dp, shape = initialsBadgeShape),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = initials,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
-                    )
-                }
+                ThemedInitialsBadge(
+                    text = initials,
+                    baseSize = 36.dp,
+                    containerColor = if (participant.speaking) {
+                        cs.subtleContainerTint(ContainerTone.PRIMARY)
+                    } else {
+                        cs.surfaceContainerHigh
+                    },
+                    contentColor = if (participant.speaking) cs.primary else cs.onSurfaceVariant,
+                    shape = initialsBadgeShape,
+                    textStyle = MaterialTheme.typography.labelMedium,
+                    border = LocalLinkpointLook.current.borderStroke(
+                        color = if (participant.speaking) cs.primary else cs.outlineVariant,
+                        width = if (participant.speaking) 2.dp else 1.dp,
+                    ),
+                )
                 Column(
                     modifier = Modifier
                         .weight(1f)
