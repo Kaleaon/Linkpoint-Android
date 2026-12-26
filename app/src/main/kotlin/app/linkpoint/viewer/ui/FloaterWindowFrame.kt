@@ -668,7 +668,7 @@ internal fun FloaterWindowFrame(
                     shape = chrome.shape,
                     enabled = true,
                     dragged = isDraggingWindow,
-                    borderWidth = (chrome.borderWidth + 1.dp).coerceAtLeast(2.dp),
+                    borderWidth = look.emphasisBorderWidth((chrome.borderWidth + 1.dp).coerceAtLeast(2.dp)),
                 )
                 .then(
                     when {

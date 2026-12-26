@@ -3584,7 +3584,7 @@ internal fun resolveThemedSurfaceStyle(
         }
     }
     val resolvedBorder = effectiveBorder ?: if (useDefaultBorder) defaultBorder else null
-    val resolvedTonalElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+    val resolvedTonalElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
         tonalElevation ?: elevation ?: when (role) {
@@ -3603,7 +3603,7 @@ internal fun resolveThemedSurfaceStyle(
             ThemedSurfaceRole.BADGE -> 0.dp
         }
     }
-    val resolvedShadowElevation = if (look.shadowPolicy == ShadowPolicy.NONE) {
+    val resolvedShadowElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
         0.dp
     } else {
         shadowElevation ?: elevation ?: when (role) {
@@ -3645,7 +3645,7 @@ internal fun resolveThemedSurfaceTonalElevation(
     useShaderBackdrop: Boolean = false,
 ): Dp = when {
     useShaderBackdrop -> 0.dp
-    look.shadowPolicy == ShadowPolicy.NONE -> 0.dp
+    look.overlayShadowPolicy == ShadowPolicy.NONE -> 0.dp
     else -> tonalElevation ?: styleElevation
 }
 
@@ -3656,7 +3656,7 @@ internal fun resolveThemedSurfaceShadowElevation(
     useShaderBackdrop: Boolean = false,
 ): Dp = when {
     useShaderBackdrop -> 0.dp
-    look.shadowPolicy == ShadowPolicy.NONE -> 0.dp
+    look.overlayShadowPolicy == ShadowPolicy.NONE -> 0.dp
     else -> shadowElevation ?: styleElevation
 }
 
