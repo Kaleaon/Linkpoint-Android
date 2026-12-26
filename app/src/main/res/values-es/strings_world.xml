@@ -2055,6 +2055,7 @@
     <string name="world_build_studio_custom_uuid">UUID personalizado</string>
     <string name="world_build_studio_delink">Desvincular</string>
     <string name="world_build_studio_description">Descripción</string>
+    <string name="world_build_studio_discard_body">Tienes cambios sin guardar en el objeto. ¿Descartarlos y cerrar el estudio?</string>
     <string name="world_build_studio_edit">Editar</string>
     <string name="world_build_studio_edit_linked">Editar partes enlazadas</string>
     <string name="world_build_studio_edit_permissions">Editar permisos</string>
@@ -2894,6 +2895,7 @@
     <string name="world_eep_editor_confirm_region_body">Sobreescribir el entorno EEP para la región \"%1$s\"? Todos los residentes en esta región verán inmediatamente este cambio.</string>
     <string name="world_eep_editor_confirm_region_title">¿Aplicar a la Región?</string>
     <string name="world_eep_editor_default_asset_name">Entorno de Linkpoint</string>
+    <string name="world_eep_editor_discard_body">Tienes cambios sin guardar en el entorno. ¿Descartarlos y cerrar el estudio?</string>
     <string name="world_eep_editor_eep_environment_studio">Estudio de entorno EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Cielo fijo + Agua</string>
     <string name="world_eep_editor_peek_collapse">Collapse EEP Editor para inspeccionar escena 3D</string>
@@ -5086,6 +5088,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d f/s)%3$s</string>
     <string name="world_stats_simple_loading">Cargando detalles de la escena…</string>
     <string name="world_stats_simple_shadows_suffix">" · Sombras activas"</string>
+    <string name="world_studio_discard_edits_title">¿Descartar cambios sin guardar?</string>
+    <string name="world_studio_unsaved_edits">Cambios sin guardar</string>
     <string name="world_target_picker_close_cd">Cerrar selector de objetivos</string>
     <string name="world_target_picker_empty_all">No hay avatares ni objetos cercanos a menos de %1$s.</string>
     <string name="world_target_picker_empty_avatars">No hay avatares cercanos a menos de %1$s.</string>

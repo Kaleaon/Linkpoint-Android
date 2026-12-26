@@ -2055,6 +2055,7 @@
     <string name="world_build_studio_custom_uuid">UUID Personalizado</string>
     <string name="world_build_studio_delink">Desvincular</string>
     <string name="world_build_studio_description">Descrição</string>
+    <string name="world_build_studio_discard_body">Você tem alterações não salvas no objeto. Descartá-las e fechar o estúdio?</string>
     <string name="world_build_studio_edit">Editar</string>
     <string name="world_build_studio_edit_linked">Editar partes vinculadas</string>
     <string name="world_build_studio_edit_permissions">Editar Permissões</string>
@@ -2894,6 +2895,7 @@
     <string name="world_eep_editor_confirm_region_body">Sobrescrever o ambiente EEP da região \"%1$s\"? Todos os residentes nesta região verão essa alteração imediatamente.</string>
     <string name="world_eep_editor_confirm_region_title">Candidatar-se à Região?</string>
     <string name="world_eep_editor_default_asset_name">Ambiente Linkpoint</string>
+    <string name="world_eep_editor_discard_body">Você tem alterações não salvas no ambiente. Descartá-las e fechar o estúdio?</string>
     <string name="world_eep_editor_eep_environment_studio">Estúdio Ambiente EEP</string>
     <string name="world_eep_editor_fixed_sky_water">Céu fixo + água</string>
     <string name="world_eep_editor_peek_collapse">Recolher Editor EEP para inspecionar cena 3D</string>
@@ -5086,6 +5088,8 @@
     <string name="world_stats_simple_fps_summary">%1$s (%2$d qps)%3$s</string>
     <string name="world_stats_simple_loading">Carregando detalhes da cena…</string>
     <string name="world_stats_simple_shadows_suffix">" · Sombras ativas"</string>
+    <string name="world_studio_discard_edits_title">Descartar edições não salvas?</string>
+    <string name="world_studio_unsaved_edits">Edições não salvas</string>
     <string name="world_target_picker_close_cd">Fechar seletor de alvos</string>
     <string name="world_target_picker_empty_all">Nenhum avatar ou objeto próximo em até %1$s.</string>
     <string name="world_target_picker_empty_avatars">Nenhum avatar próximo em até %1$s.</string>

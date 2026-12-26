@@ -28,6 +28,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -88,6 +89,7 @@ import app.linkpoint.viewer.ui.components.resolveChromeSurfaceBorder
 import app.linkpoint.viewer.ui.components.resolveHudSurfaceBorderPolicy
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
 import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
+import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.resolveStargateChromeFramingSpec
 import app.linkpoint.viewer.ui.components.resolveStargateCornerChamfers
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
@@ -526,6 +528,201 @@ class StargateTacticalFramingComposeRobolectricTest {
             pumpFrames()
             expectedClicks++
             assertEquals("Side pane toggle callback must fire for ${targetPalette.key}/default", expectedClicks, toggleClicks)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun adaptiveNonWorldSplitHostAlignsHingeChevronsAndClipsStargateToggleCorners() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val palette = Palettes.byKey("stargate_atlantis")
+        val stargateCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
+        val stargateLp = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE)
+        val stargateLook = LookResolver.resolve(LayoutPacks.STARGATE, stargateCs, stargateLp)
+        val defaultCs = buildLinkpointColorScheme(palette, LayoutPacks.DEFAULT)
+        val hingeTactical = stargateTacticalColors(
+            colorScheme = stargateCs,
+            accentColor = stargateCs.primary,
+            surfaceBackground = stargateCs.background,
+        )
+        val backdropColor = Color(0xFFFF00FF)
+
+        assertEquals(
+            "STARGATE collapsed split-host toggle must clip to CutCornerShape(5.dp)",
+            CutCornerShape(5.dp),
+            resolveNonWorldSplitToggleShape(isStargate = true),
+        )
+        assertEquals(
+            "Non-Stargate collapsed split-host toggle must retain RectangleShape",
+            RectangleShape,
+            resolveNonWorldSplitToggleShape(isStargate = false),
+        )
+        for (destination in NavDestination.entries) {
+            assertEquals(
+                "Hinge chevron index for $destination must match StargateChevronSector.forDestination",
+                StargateChevronSector.forDestination(destination).chevronIndex,
+                resolveNonWorldSplitHingeChevronIndex(destination),
+            )
+        }
+
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var splitMode by mutableStateOf(SplitCockpitMode.TABLETOP)
+        var sidePaneVisible by mutableStateOf(true)
+        var destination by mutableStateOf(NavDestination.RADAR)
+        var rootView: View? = null
+        var density: Density? = null
+
+        fun pumpFrames() {
+            repeat(4) {
+                Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
+        }
+
+        fun captureRootBitmap(): Bitmap {
+            val view = requireNotNull(rootView)
+            val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(bitmap))
+            return bitmap
+        }
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            rootView = LocalView.current
+            density = LocalDensity.current
+            LinkpointTheme(palette = palette, layout = layout) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(backdropColor),
+                ) {
+                    NonWorldSplitHost(
+                        host = app.host,
+                        destination = destination,
+                        splitMode = splitMode,
+                        posture = WindowPostureState(),
+                        containerOriginInWindow = Offset.Zero,
+                        containerWidthPx = 411f,
+                        containerHeightPx = 891f,
+                        paneMode = PersistentSidePaneMode.BOTH,
+                        onCyclePaneMode = {},
+                        onSelectPaneMode = {},
+                        sidePaneVisible = sidePaneVisible,
+                        onToggleSidePaneVisible = {},
+                    ) {
+                        Text("Primary Pane")
+                    }
+                }
+            }
+        }
+
+        val mismatchedDestinations = listOf(
+            NavDestination.RADAR,
+            NavDestination.MAP,
+            NavDestination.INVENTORY,
+            NavDestination.PARCEL,
+            NavDestination.MORE,
+        )
+        for (targetDestination in mismatchedDestinations) {
+            val expectedIndex = StargateChevronSector.forDestination(targetDestination).chevronIndex
+            val legacyOrdinalIndex = targetDestination.ordinal % StargateChevronSector.CHEVRON_COUNT
+            assertNotEquals(
+                "Test fixture $targetDestination must diverge from ordinal % 7",
+                legacyOrdinalIndex,
+                expectedIndex,
+            )
+
+            composeRule.runOnUiThread {
+                layout = LayoutPacks.STARGATE
+                splitMode = SplitCockpitMode.TABLETOP
+                sidePaneVisible = true
+                destination = targetDestination
+            }
+            pumpFrames()
+
+            val accentBounds = composeRule.onNodeWithTag("non_world_split_hinge_stargate_chevron_accent")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+            val currentDensity = requireNotNull(density)
+            val segments = resolveStargateChevronSegments(
+                totalWidth = accentBounds.width,
+                count = StargateChevronSector.CHEVRON_COUNT,
+                preferredGapPx = with(currentDensity) { 4.dp.toPx() },
+                isRtl = false,
+            )
+            assertEquals(StargateChevronSector.CHEVRON_COUNT, segments.size)
+
+            val bitmap = captureRootBitmap()
+            val sampleY = ((accentBounds.top + accentBounds.bottom) * 0.5f).roundToInt()
+            val expectedSegment = segments.first { it.logicalIndex == expectedIndex }
+            val legacySegment = segments.first { it.logicalIndex == legacyOrdinalIndex }
+            val expectedX = (accentBounds.left + expectedSegment.left + expectedSegment.width * 0.5f).roundToInt()
+            val legacyX = (accentBounds.left + legacySegment.left + legacySegment.width * 0.5f).roundToInt()
+
+            assertEquals(
+                "Tabletop hinge chevron #$expectedIndex must be active for $targetDestination",
+                hingeTactical.chevronActive.toArgb(),
+                bitmap.getPixel(expectedX, sampleY),
+            )
+            assertNotEquals(
+                "Tabletop hinge must not light legacy ordinal % 7 chevron #$legacyOrdinalIndex for $targetDestination",
+                hingeTactical.chevronActive.toArgb(),
+                bitmap.getPixel(legacyX, sampleY),
+            )
+        }
+
+        // Verify CutCornerShape(5.dp) clips collapsed toggle rail (WIDE_HORIZONTAL) and bar (TABLETOP) in STARGATE
+        for (targetMode in listOf(SplitCockpitMode.WIDE_HORIZONTAL, SplitCockpitMode.TABLETOP)) {
+            composeRule.runOnUiThread {
+                layout = LayoutPacks.STARGATE
+                splitMode = targetMode
+                sidePaneVisible = false
+            }
+            pumpFrames()
+
+            val toggleBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+            val currentDensity = requireNotNull(density)
+            val chamferPx = with(currentDensity) { 5.dp.toPx() }
+            val bitmap = captureRootBitmap()
+
+            val cornerX = toggleBounds.left.roundToInt()
+            val cornerY = toggleBounds.top.roundToInt()
+            assertEquals(
+                "STARGATE $targetMode collapsed toggle top-left corner must be clipped to backdrop",
+                backdropColor.toArgb(),
+                bitmap.getPixel(cornerX, cornerY),
+            )
+
+            val interiorX = (toggleBounds.left + chamferPx + with(currentDensity) { 4.dp.toPx() }).roundToInt()
+            val interiorY = (toggleBounds.top + chamferPx + with(currentDensity) { 4.dp.toPx() }).roundToInt()
+            assertEquals(
+                "STARGATE $targetMode collapsed toggle interior must paint panelSurface",
+                stargateLook.panelSurface.compositeOver(backdropColor).toArgb(),
+                bitmap.getPixel(interiorX, interiorY),
+            )
+
+            // Non-Stargate pack keeps unclipped rectangular toggle surface
+            composeRule.runOnUiThread {
+                layout = LayoutPacks.DEFAULT
+                splitMode = targetMode
+                sidePaneVisible = false
+            }
+            pumpFrames()
+
+            val defaultBounds = composeRule.onNodeWithTag("non_world_side_pane_toggle")
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+                .boundsInRoot
+            val defaultBitmap = captureRootBitmap()
+            assertEquals(
+                "DEFAULT $targetMode collapsed toggle top-left corner must remain unclipped rectangular surface",
+                defaultCs.surfaceContainerLow.compositeOver(backdropColor).toArgb(),
+                defaultBitmap.getPixel(defaultBounds.left.roundToInt(), defaultBounds.top.roundToInt()),
+            )
         }
     }
 
