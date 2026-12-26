@@ -1886,6 +1886,7 @@ class OfflineBuildStudioRenderer(
             removeCallback = { it.removeCallback(this) },
             addCallback = { it.addCallback(this) },
             onReplaceSurface = {
+                surfaceFrameRateApplier.reset()
                 val _ = swapChainCoordinator.onSurfaceDestroyed()
             },
             onAttachSurface = { nextSurfaceView ->

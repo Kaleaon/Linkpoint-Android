@@ -491,6 +491,7 @@ class ArSpatialInspectorRenderer(
             removeCallback = { it.removeCallback(this) },
             addCallback = { it.addCallback(this) },
             onReplaceSurface = {
+                surfaceFrameRateApplier.reset()
                 swapChainCoordinator.onSurfaceDestroyed()
             },
             onAttachSurface = { nextSurfaceView ->
