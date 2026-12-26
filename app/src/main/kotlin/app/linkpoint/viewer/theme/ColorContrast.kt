@@ -54,6 +54,8 @@ object ColorContrast {
 
     const val WCAG_AA_TEXT = 4.5
     const val WCAG_AA_CHROME = 3.0
+    const val HIGH_CONTRAST_TEXT_FLOOR = 7.0
+    const val HIGH_CONTRAST_CHROME_FLOOR = 4.5
     const val XMB_WAVE_BACKDROP_MID_ALPHA: Float = 0.82f
     const val XMB_WAVE_PRIMARY_FILL_ALPHA: Float = 0.16f
     const val XMB_WAVE_SECONDARY_FILL_ALPHA: Float = 0.13f
@@ -737,10 +739,13 @@ object ColorContrast {
      * against [colorScheme]. Every ribbon fill and crest composite over `background`,
      * `surfaceContainerLow`, and the `0.82f` backdrop gradient midpoint preserves at least
      * [WCAG_AA_TEXT] (4.5:1) for `onSurface` and `onSurfaceVariant` and [WCAG_AA_CHROME]
-     * (3.0:1) for `primary`, while leaving palettes with contrast headroom untouched.
+     * (3.0:1) for `primary` (or [HIGH_CONTRAST_TEXT_FLOOR] 7.0:1 and
+     * [HIGH_CONTRAST_CHROME_FLOOR] 4.5:1 when [highContrast] is true), while leaving
+     * palettes with contrast headroom untouched.
      */
     fun resolveXmbSilkWaveRibbons(
         colorScheme: ColorScheme,
+        highContrast: Boolean = false,
     ): List<XmbSilkWaveRibbonColors> {
         val bg = colorScheme.background.copy(alpha = 1f)
         val surfaceLow = colorScheme.surfaceContainerLow.copy(alpha = 1f)
@@ -749,6 +754,8 @@ object ColorContrast {
         val onSurface = colorScheme.onSurface.copy(alpha = 1f)
         val onSurfaceVariant = colorScheme.onSurfaceVariant.copy(alpha = 1f)
         val primary = colorScheme.primary.copy(alpha = 1f)
+        val textFloor = if (highContrast) HIGH_CONTRAST_TEXT_FLOOR else WCAG_AA_TEXT
+        val chromeFloor = if (highContrast) HIGH_CONTRAST_CHROME_FLOOR else WCAG_AA_CHROME
 
         val requested = listOf(
             colorScheme.primary.copy(alpha = 1f) to XMB_WAVE_PRIMARY_FILL_ALPHA,
@@ -764,6 +771,8 @@ object ColorContrast {
                 onSurface = onSurface,
                 onSurfaceVariant = onSurfaceVariant,
                 primary = primary,
+                textFloor = textFloor,
+                chromeFloor = chromeFloor,
             )
         }
     }
@@ -775,13 +784,15 @@ object ColorContrast {
         onSurface: Color,
         onSurfaceVariant: Color,
         primary: Color,
+        textFloor: Double = WCAG_AA_TEXT,
+        chromeFloor: Double = WCAG_AA_CHROME,
     ): XmbSilkWaveRibbonColors {
         val fillReq = requestedFillAlpha.coerceIn(0f, 1f)
         val crestReq = (fillReq * XMB_WAVE_CREST_ALPHA_MULTIPLIER).coerceAtMost(XMB_WAVE_CREST_ALPHA_MAX)
 
-        fun surfacePasses(surface: Color): Boolean = contrastRatio(onSurface, surface) >= WCAG_AA_TEXT &&
-            contrastRatio(onSurfaceVariant, surface) >= WCAG_AA_TEXT &&
-            contrastRatio(primary, surface) >= WCAG_AA_CHROME
+        fun surfacePasses(surface: Color): Boolean = contrastRatio(onSurface, surface) >= textFloor &&
+            contrastRatio(onSurfaceVariant, surface) >= textFloor &&
+            contrastRatio(primary, surface) >= chromeFloor
 
         fun scalePasses(scale: Float): Boolean {
             val fill = ribbonBase.copy(alpha = fillReq * scale)
