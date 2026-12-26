@@ -60,7 +60,13 @@ sealed class TranslationResult {
 
     data class Error(
         val message: String,
-    ) : TranslationResult()
+        val kind: Kind = Kind.GENERAL,
+    ) : TranslationResult() {
+        enum class Kind {
+            GENERAL,
+            LANGUAGE_DETECTION_UNAVAILABLE,
+        }
+    }
 
     companion object {
         const val DEFAULT_MODEL_SIZE_MB = 30

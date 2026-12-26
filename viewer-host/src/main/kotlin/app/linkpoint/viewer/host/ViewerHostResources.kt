@@ -666,6 +666,7 @@ enum class ViewerHostStringKey(
     SOCIAL_CHAT_TRANSLATION_ERROR_DOWNLOAD_FAILED("Download failed"),
     SOCIAL_CHAT_TRANSLATION_ERROR_INSUFFICIENT_STORAGE("Insufficient storage space"),
     SOCIAL_CHAT_TRANSLATION_ERROR_INSUFFICIENT_STORAGE_DOWNLOAD("Insufficient free storage to download language pack"),
+    SOCIAL_CHAT_TRANSLATION_ERROR_LANGUAGE_DETECTION_UNAVAILABLE("Language detection unavailable. Check Google Play services and retry when the model is ready."),
     SOCIAL_CHAT_TRANSLATION_ERROR_OFFLINE_PACK_REQUIRED("Offline language pack required"),
     SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED("Translation failed"),
     SOCIAL_GROUP_TAB_NOTICES("Notices"),

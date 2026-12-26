@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="social_chat_translation_error_language_detection_unavailable">语言检测不可用。请检查 Google Play 服务，待模型准备就绪后重试。</string>
+    <string name="visual_lens_no_qr_ocr_unavailable">未找到二维码。</string>
+    <string name="visual_lens_ocr_unavailable">文字识别不可用。请检查 Google Play 服务，待 OCR 模型准备就绪后重试。二维码扫描仍然可用。</string>
+</resources>

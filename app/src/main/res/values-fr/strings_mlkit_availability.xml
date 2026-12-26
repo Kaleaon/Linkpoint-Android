@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="social_chat_translation_error_language_detection_unavailable">La détection de langue est indisponible. Vérifiez les services Google Play et réessayez lorsque le modèle sera prêt.</string>
+    <string name="visual_lens_no_qr_ocr_unavailable">Aucun code QR trouvé.</string>
+    <string name="visual_lens_ocr_unavailable">La reconnaissance de texte est indisponible. Vérifiez les services Google Play et réessayez lorsque le modèle OCR sera prêt. La lecture des codes QR reste disponible.</string>
+</resources>
