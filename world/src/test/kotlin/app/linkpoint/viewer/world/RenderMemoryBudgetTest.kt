@@ -69,6 +69,27 @@ class RenderMemoryBudgetTest {
                 File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
             )
 
+            "GlesWorldRenderer.kt" -> listOf(
+                file,
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
+            )
+
+            "Materials.kt" -> listOf(
+                file,
+                File(file.parentFile, "MaterialBindingLogic.kt"),
+                File(file.parentFile, "MaterialLightingAndFog.kt"),
+                File(file.parentFile, "MaterialLifecycleLogic.kt"),
+                File(file.parentFile, "MaterialsFaceInstances.kt"),
+                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
+            )
+
             else -> listOf(file)
         }
         return files.joinToString("\n") { it.readText() }
@@ -701,7 +722,7 @@ class RenderMemoryBudgetTest {
         assertTrue("WorldRenderer applies GPU texture budget on render thread", worldRenderer.contains("gpuTextures.applyBudgetBytes(budget.gpuTextureBudgetBytes)"))
         assertTrue("WorldRenderer resizes Filament materials on render thread", worldRenderer.contains("materials.resizeCaches("))
 
-        assertTrue("GlesWorldRenderer uses PendingBudgetSignal", glesRenderer.contains("private val pendingBudget = PendingBudgetSignal()"))
+        assertTrue("GlesWorldRenderer uses PendingBudgetSignal", glesRenderer.contains("internal val pendingBudget = PendingBudgetSignal()"))
         assertTrue("GlesWorldRenderer drains pending budget on GL thread", glesRenderer.contains("drainPendingBudget()"))
         assertTrue("GlesWorldRenderer applies GL texture budget on GL thread", glesRenderer.contains("textures?.applyBudgetBytes(budget.gpuTextureBudgetBytes)"))
 

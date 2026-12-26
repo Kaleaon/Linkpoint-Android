@@ -85,6 +85,14 @@ class FilamentSharedCoreTest {
                 File(file.parentFile, "GlesSceneDiagnostics.kt"),
                 File(file.parentFile, "GlesPresentationPacingPolicy.kt"),
                 File(file.parentFile, "GlesSpotProjector.kt"),
+                File(file.parentFile, "GlesWorldRendererLifecycle.kt"),
+                File(file.parentFile, "GlesWorldRendererSceneSync.kt"),
+                File(file.parentFile, "GlesWorldRendererGeometry.kt"),
+                File(file.parentFile, "GlesWorldRendererFramePass.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawItems.kt"),
+                File(file.parentFile, "GlesWorldRendererDrawBuckets.kt"),
+                File(file.parentFile, "GlesRendererColorAndLightingHelpers.kt"),
+                File(file.parentFile, "GlesRendererSkinningAndScalingHelpers.kt"),
             )
 
             "WorldRenderer.kt" -> listOf(
@@ -99,6 +107,15 @@ class FilamentSharedCoreTest {
                 File(file.parentFile, "WorldRendererEnvironmentDelegate.kt"),
                 File(file.parentFile, "WorldRendererParticleDelegate.kt"),
                 File(file.parentFile, "WorldRendererDiagnosticsDelegate.kt"),
+            )
+
+            "Materials.kt" -> listOf(
+                file,
+                File(file.parentFile, "MaterialBindingLogic.kt"),
+                File(file.parentFile, "MaterialLightingAndFog.kt"),
+                File(file.parentFile, "MaterialLifecycleLogic.kt"),
+                File(file.parentFile, "MaterialsFaceInstances.kt"),
+                File(file.parentFile, "MaterialsUniformsAndRetirement.kt"),
             )
 
             else -> listOf(file)
@@ -1779,8 +1796,8 @@ class FilamentSharedCoreTest {
         val worldRendererSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/world/WorldRenderer.kt")
 
         // Materials.face accepts hud flag, forces fullbright, initializes neutral lighting, and disables blend water fog.
-        val faceBody = materialsSrc.substringAfter("fun face(").substringBefore("fun faceLit(")
-        assertTrue("Materials.face must accept hud: Boolean = false", faceBody.contains("hud: Boolean = false"))
+        val faceBody = materialsSrc.substringAfter("fun Materials.faceImpl(").substringBefore("internal fun Materials.faceLitBlendImpl(")
+        assertTrue("Materials.face must accept hud: Boolean = false", materialsSrc.contains("hud: Boolean = false"))
         assertTrue("Materials.face must pass hud to UnlitMaterialKey.of", faceBody.contains("hud = hud"))
         assertTrue(
             "Materials.face must force uFullbright = 1f for HUDs, fullbright, and KHR_materials_unlit",
@@ -1792,15 +1809,15 @@ class FilamentSharedCoreTest {
         assertTrue("Materials must use -1e6f sentinel for disabled HUD water fog", materialsSrc.contains("NO_WATER_FOG_HEIGHT: Float = -1e6f"))
 
         // Materials.relight and Materials.refog must skip HUD keys.
-        val relightBody = materialsSrc.substringAfter("fun relight(l: Lighting)").substringBefore("private fun applyCachedLitGlobals(")
+        val relightBody = materialsSrc.substringAfter("fun Materials.relightImpl(l: Lighting)").substringBefore("internal fun Materials.applyCachedLitGlobals(")
         assertTrue("Materials.relight must skip key.hud entries", relightBody.contains("if (!key.hud) applyLight(mi, l)"))
 
-        val refogBody = materialsSrc.substringAfter("fun refog(l: Lighting)").substringBefore("private fun applyFogParams(")
+        val refogBody = materialsSrc.substringAfter("fun Materials.refogImpl(l: Lighting)").substringBefore("internal fun Materials.reaerialFogImpl(")
         assertTrue("Materials.refog must skip key.hud entries", refogBody.contains("if (key.blend && !key.hud) applyFogParams(mi, l)"))
 
         // Materials.retireFromCache must still add HUD instances to retiredInstances for reclamation,
         // while excluding them from retiredUnlitInstances and retiredUnlitBlendInstances.
-        val retireBody = materialsSrc.substringAfter("private fun retireFromCache(").substringBefore("fun retireIsolated(")
+        val retireBody = materialsSrc.substringAfter("internal fun Materials.retireFromCache(").substringBefore("internal fun Materials.retireIsolatedImpl(")
         assertTrue("retireFromCache must keep HUD instances in retiredInstances", retireBody.contains("retiredInstances.add(mi)"))
         assertTrue(
             "retireFromCache must exclude key.hud from retiredUnlitInstances and retiredUnlitBlendInstances",
