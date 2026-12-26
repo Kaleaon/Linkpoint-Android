@@ -603,7 +603,12 @@ fun InventoryTexturePreviewDialog(
                     onFailure = { err ->
                         exportStatus = context.getString(
                             R.string.commerce_inv_texture_export_failed,
-                            err.message ?: context.getString(R.string.commerce_inv_texture_export_encode_failed),
+                            err.toUserFacingError(
+                                context,
+                                fallbackMessage = context.getString(
+                                    R.string.commerce_inv_texture_export_encode_failed,
+                                ),
+                            ),
                         )
                         exportStatusIsError = true
                     },
@@ -665,7 +670,7 @@ fun InventoryTexturePreviewDialog(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            error = e.message ?: loadFailedError
+            error = e.toUserFacingError(context, fallbackMessage = loadFailedError)
         } finally {
             loading = false
         }
@@ -1288,10 +1293,6 @@ fun NotecardEditorDialog(
         }
     }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     ThemedDialog(
         title = if (isCreate) {
             defaultNewTitle
@@ -1382,7 +1383,7 @@ fun NotecardEditorDialog(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            error = e.message ?: saveFailedFallback
+                            error = e.toUserFacingError(context, fallbackMessage = saveFailedFallback)
                         } finally {
                             saving = false
                         }
@@ -1876,7 +1877,7 @@ fun InventoryUnpackStatusBanner(
                 val unconfirmed = state as? UnpackProgressState.Unconfirmed
                 if (unconfirmed != null) {
                     FlowRow(
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = LocalLinkpointDensity.current.compactSpacing),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
@@ -1914,10 +1915,11 @@ fun InventoryUnpackStatusBanner(
         }
     }
 
-    if (showTriageSheet && doneState?.destFolderId != null) {
+    val destFolderId = doneState?.destFolderId
+    if (showTriageSheet && destFolderId != null) {
         PostUnpackTriageSheet(
             host = host,
-            folderId = doneState.destFolderId,
+            folderId = destFolderId,
             sourceBoxItemId = doneState.sourceBoxItemId,
             skippedItemCount = doneState.skippedItemCount,
             onDismiss = { showTriageSheet = false },

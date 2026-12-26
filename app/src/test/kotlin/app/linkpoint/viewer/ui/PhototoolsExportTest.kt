@@ -30,6 +30,12 @@ class PhototoolsExportTest {
                 File(file.parentFile, "WorldToolAndSessionEffects.kt"),
             )
 
+            "PhototoolsDrawer.kt" -> listOf(
+                file,
+                File(file.parentFile, "PhototoolsEnvironmentTab.kt"),
+                File(file.parentFile, "EepCameraLightingCaptureDialog.kt"),
+            )
+
             else -> listOf(file)
         }
         return files.joinToString("\n") { it.readText() }

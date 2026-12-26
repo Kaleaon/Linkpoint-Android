@@ -107,12 +107,15 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.AccessibilityAction
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.SemanticsPropertyReceiver
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
 import androidx.compose.ui.semantics.customActions
@@ -126,6 +129,7 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -156,7 +160,6 @@ import kotlinx.coroutines.launch
 import java.text.DecimalFormatSymbols
 import java.util.Locale
 import java.util.UUID
-import java.util.WeakHashMap
 import kotlin.math.roundToInt
 
 /**
@@ -2163,50 +2166,26 @@ internal fun shouldRouteOverlayEscapeToDismissHandler(
 internal class WorldTextInputFocusHandle(
     private val worldInput: WorldInputController,
 ) {
-    private var focused: Boolean = false
+    private var lease: WorldInputController.TextInputFocusLease? = null
 
     fun onFocusChanged(isFocused: Boolean) {
-        if (isFocused == focused) return
-        focused = isFocused
         if (isFocused) {
-            acquire(worldInput)
+            if (lease == null) {
+                lease = worldInput.acquireTextInputFocus()
+            }
         } else {
-            release(worldInput)
+            lease?.release()
+            lease = null
         }
     }
 
     fun onDispose() {
-        if (!focused) return
-        focused = false
-        release(worldInput)
+        lease?.release()
+        lease = null
     }
 
     companion object {
-        private val lock = Any()
-        private val activeCounts = WeakHashMap<WorldInputController, Int>()
-
-        internal fun activeFocusCount(worldInput: WorldInputController): Int = synchronized(lock) { activeCounts[worldInput] ?: 0 }
-
-        private fun acquire(worldInput: WorldInputController) {
-            synchronized(lock) {
-                val next = (activeCounts[worldInput] ?: 0) + 1
-                activeCounts[worldInput] = next
-                worldInput.textInputFocused = true
-            }
-        }
-
-        private fun release(worldInput: WorldInputController) {
-            synchronized(lock) {
-                val next = ((activeCounts[worldInput] ?: 0) - 1).coerceAtLeast(0)
-                if (next == 0) {
-                    activeCounts.remove(worldInput)
-                    worldInput.textInputFocused = false
-                } else {
-                    activeCounts[worldInput] = next
-                    worldInput.textInputFocused = true
-                }
-            }
-        }
+        internal fun activeFocusCount(worldInput: WorldInputController): Int = worldInput.activeTextInputFocusCount
     }
 }
 
@@ -4037,6 +4016,7 @@ fun ThemedEntityActionButton(
         entity = entityName,
         fallbackEntity = fallbackEntity,
     )
+    var labelLayoutResult by remember(actionLabel) { mutableStateOf<TextLayoutResult?>(null) }
     val buttonModifier = modifier
         .defaultMinSize(
             minWidth = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
@@ -4044,6 +4024,12 @@ fun ThemedEntityActionButton(
         )
         .semantics(mergeDescendants = true) {
             contentDescription = spokenLabel
+            labelLayoutResult?.let { result ->
+                this[SemanticsActions.GetTextLayoutResult] = AccessibilityAction(null) { layouts ->
+                    layouts.add(result)
+                    true
+                }
+            }
         }
     val buttonContent: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
         if (icon != null) {
@@ -4058,6 +4044,10 @@ fun ThemedEntityActionButton(
             text = actionLabel,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            onTextLayout = { labelLayoutResult = it },
+            // The merged button semantics already carry the entity-scoped
+            // contentDescription; keep TalkBack from speaking the label twice.
+            modifier = Modifier.clearAndSetSemantics {},
         )
     }
     val variant = when (style) {

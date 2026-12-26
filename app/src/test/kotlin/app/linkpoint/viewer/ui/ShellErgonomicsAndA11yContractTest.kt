@@ -7,6 +7,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ChatUnreadState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.resolveAppLocaleCatalogFile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
@@ -531,7 +532,7 @@ class ShellErgonomicsAndA11yContractTest {
     @Test
     fun shellChromePrimitives_enforcesThemeTokensSemanticsAndScrollability() {
         val primitivesSrc = uiFile("ShellChromePrimitives.kt")
-        val stringsShellXml = File(repoRoot(), "app/src/main/res/values/strings_shell.xml").readText()
+        val stringsShellXml = resolveAppLocaleCatalogFile("src/main/res/values/strings_shell.xml").readText()
 
         val requiredPrimitivesTokens =
             listOf(
@@ -1054,10 +1055,20 @@ class ShellErgonomicsAndA11yContractTest {
         //     unreachable chromeBorder fallbacks, while DecoratedChromeSurface suppresses shader rim when border != null.
         val decoratedChromeBody = sliceFunction(primitivesSrc, "private fun DecoratedChromeSurface(")
         assertTrue(
-            "DecoratedChromeSurface must forward cornerRadius, clamp RectangleShape to 0.dp, and suppress shader rim when border != null or rectangular",
+            "DecoratedChromeSurface must forward cornerRadius, clamp RectangleShape to 0.dp, suppress shader rim when border != null or rectangular, and opt out of ThemedSurface default borders and surface treatment",
             "val resolvedCornerRadius = if (isRectangularEdgeChrome) 0.dp else cornerRadius" in decoratedChromeBody &&
                 "cornerRadius = resolvedCornerRadius" in decoratedChromeBody &&
-                "drawRim = border == null && !isRectangularEdgeChrome" in decoratedChromeBody,
+                "drawRim = border == null && !isRectangularEdgeChrome" in decoratedChromeBody &&
+                "useDefaultBorder = false" in decoratedChromeBody &&
+                "applySurfaceTreatment = false" in decoratedChromeBody &&
+                "allowSurfaceTreatment = false" in decoratedChromeBody,
+        )
+        val audioBarAeroGlossCall =
+            Regex("""Modifier\.frutigerAeroGloss\s*\([^)]*\)""").find(audioBarSrc)?.value.orEmpty()
+        assertTrue(
+            "ParcelAudioBar.kt must pass cornerRadius = 0.dp and drawRim = false to Modifier.frutigerAeroGloss",
+            "cornerRadius = 0.dp" in audioBarAeroGlossCall &&
+                "drawRim = false" in audioBarAeroGlossCall,
         )
         assertTrue(
             "OrbitalHudShell must pass capsule cornerRadius and unified WCAG primary accent border",
@@ -1259,5 +1270,137 @@ class ShellErgonomicsAndA11yContractTest {
             "Guarded synthetic label contrast must be >= ${ColorContrast.WCAG_AA_TEXT}",
             ColorContrast.contrastRatio(guarded, syntheticBg) >= ColorContrast.WCAG_AA_TEXT,
         )
+    }
+
+    @Test
+    fun everyShellRenderingCompactRailHeader_wiresMergedHeaderChromeBudget() {
+        val shellFiles = listOf(
+            "Root.kt",
+            "ClassicAppShells.kt",
+            "CanonicalPackShells.kt",
+            "DesignPackShells.kt",
+        )
+        val shellDeclRegex = Regex("""(?:private|internal)\s+fun\s+(\w+Shell)\s*\(""")
+        val auditedShells = mutableListOf<String>()
+        val missingBudgets = mutableListOf<String>()
+
+        for (fileName in shellFiles) {
+            val src = uiFile(fileName)
+            var match = shellDeclRegex.find(src)
+            while (match != null) {
+                val shellName = match.groupValues[1]
+                val body = sliceFunction(src, match.value)
+                if ("ShellCompactRailHeaderSection(" in body) {
+                    auditedShells += "$fileName:$shellName"
+                    val hasBaseHeader = "baseHeaderHeight =" in body
+                    val hasMinHeader = "minHeaderHeight =" in body
+                    if (!hasBaseHeader || !hasMinHeader) {
+                        missingBudgets += "$fileName:$shellName (baseHeaderHeight=$hasBaseHeader, minHeaderHeight=$hasMinHeader)"
+                    }
+                }
+                match = match.next()
+            }
+        }
+
+        assertTrue(
+            "Expected at least 20 shells rendering ShellCompactRailHeaderSection, found ${auditedShells.size}: $auditedShells",
+            auditedShells.size >= 20,
+        )
+        assertTrue(
+            "Every shell rendering ShellCompactRailHeaderSection must wire baseHeaderHeight and minHeaderHeight:\n" +
+                missingBudgets.joinToString("\n"),
+            missingBudgets.isEmpty(),
+        )
+    }
+
+    @Test
+    fun adaptiveRailOverflowAndCyberpunkAccent_enforceFocusRingFocusGroupAndWcagContrast() {
+        val primitivesSrc = uiFile("ShellChromePrimitives.kt")
+        val canonicalPackSrc = uiFile("CanonicalPackShells.kt")
+
+        val overflowButtonBody = sliceFunction(primitivesSrc, "private fun AdaptiveRailOverflowButton(")
+        assertTrue(
+            "AdaptiveRailOverflowButton must create an explicit MutableInteractionSource",
+            "MutableInteractionSource()" in overflowButtonBody,
+        )
+        assertTrue(
+            "AdaptiveRailOverflowButton must attach linkpointFocusRingIndicator with navIndicatorShape",
+            "linkpointFocusRingIndicator(" in overflowButtonBody &&
+                "look.navIndicatorShape" in overflowButtonBody,
+        )
+        assertTrue(
+            "AdaptiveRailOverflowButton must use audioClickable with explicit interactionSource and ripple()",
+            "audioClickable(" in overflowButtonBody &&
+                "interactionSource = interactionSource" in overflowButtonBody &&
+                "indication = ripple()" in overflowButtonBody &&
+                "role = Role.Button" in overflowButtonBody,
+        )
+        assertTrue(
+            "AdaptiveRailOverflowButton must resolve chevron tint via resolveAdaptiveNavOverflowChevronTint",
+            "resolveAdaptiveNavOverflowChevronTint(" in overflowButtonBody &&
+                "fadeColor = resolvedFadeBase" in overflowButtonBody,
+        )
+        assertFalse(
+            "AdaptiveRailOverflowButton must not hardcode raw cs.primary.copy(alpha = 0.88f)",
+            "cs.primary.copy(alpha = 0.88f)" in overflowButtonBody,
+        )
+        assertTrue(
+            "AdaptiveRailOverflowButton must preserve 48dp minimum touch target",
+            "minimumInteractiveComponentSize()" in overflowButtonBody &&
+                "defaultMinSize(minHeight = 48.dp)" in overflowButtonBody,
+        )
+
+        val scrollableRailBody = sliceFunction(primitivesSrc, "internal fun ScrollableShellRail(")
+        assertTrue(
+            "ScrollableShellRail scrollable Column must attach focusGroup() alongside verticalScroll and selectableGroup",
+            ".focusGroup()" in scrollableRailBody &&
+                ".verticalScroll(scrollState)" in scrollableRailBody &&
+                ".selectableGroup()" in scrollableRailBody,
+        )
+
+        val cyberpunkBody = sliceFunction(canonicalPackSrc, "internal fun CyberpunkShell(")
+        assertTrue(
+            "CyberpunkShell 3dp top rail accent bar must use cyberpunkChrome.railDivider",
+            "CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT" in cyberpunkBody &&
+                ".background(cyberpunkChrome.railDivider)" in cyberpunkBody,
+        )
+        assertFalse(
+            "CyberpunkShell must not paint top rail accent bar with raw cs.primary",
+            ".background(cs.primary)" in cyberpunkBody,
+        )
+
+        // Behavioral verification across all 64 palettes for opaque and frosted rail overflow chevrons.
+        assertEquals(64, Palettes.ALL.size)
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.CYBERPUNK)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.CYBERPUNK)
+            val look = LookResolver.resolve(LayoutPacks.CYBERPUNK, cs, extra)
+            val opaqueTint = resolveAdaptiveNavOverflowChevronTint(
+                colorScheme = cs,
+                look = look,
+                surfaceTreatment = SurfaceTreatment.STANDARD,
+                fadeColor = cs.surfaceContainerLowest,
+                glassEnabled = true,
+            )
+            assertTrue(
+                "${palette.key}: opaque rail overflow chevron must satisfy WCAG_AA_CHROME",
+                ColorContrast.contrastRatio(opaqueTint, cs.surfaceContainerLowest) >= ColorContrast.WCAG_AA_CHROME,
+            )
+
+            val frostedCs = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS)
+            val frostedExtra = buildLinkpointExtraColors(palette, LayoutPacks.LIQUID_GLASS)
+            val frostedLook = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, frostedCs, frostedExtra)
+            assertEquals(
+                "${palette.key}: frosted rail overflow chevron must use liquidGlassForeground when glass is enabled",
+                frostedLook.liquidGlassForeground,
+                resolveAdaptiveNavOverflowChevronTint(
+                    colorScheme = frostedCs,
+                    look = frostedLook,
+                    surfaceTreatment = SurfaceTreatment.FROSTED,
+                    fadeColor = frostedCs.surfaceContainerHigh,
+                    glassEnabled = true,
+                ),
+            )
+        }
     }
 }

@@ -1,13 +1,18 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.MatFileParser
+import app.linkpoint.core.scene.ParticleSpriteBuffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 class ParticleHdrAndLightingTest {
@@ -33,6 +38,127 @@ class ParticleHdrAndLightingTest {
         assertEquals(0x7BFF.toShort(), floatToHalfBits(100_000.0f))
         assertEquals(0xFBFF.toShort(), floatToHalfBits(Float.NEGATIVE_INFINITY))
         assertEquals(-65504.0f, halfBitsToFloat(floatToHalfBits(Float.NEGATIVE_INFINITY)), 0f)
+    }
+
+    @Test
+    fun srgbToLinearChannelMatchesExactIecCurveWithinOneMicroUnitAndClampsBoundaries() {
+        fun exactSrgbToLinear(c: Float): Float = if (c <= 0.04045f) {
+            c / 12.92f
+        } else {
+            ((c + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
+        }
+
+        // Exact boundary and out-of-range clamping.
+        assertEquals(0f, srgbToLinearChannel(0f), 0f)
+        assertEquals(0f, srgbToLinearChannel(-0f), 0f)
+        assertEquals(0f, srgbToLinearChannel(-0.25f), 0f)
+        assertEquals(0f, srgbToLinearChannel(-Float.MAX_VALUE), 0f)
+        assertEquals(1f, srgbToLinearChannel(1f), 0f)
+        assertEquals(1f, srgbToLinearChannel(1.25f), 0f)
+        assertEquals(1f, srgbToLinearChannel(Float.MAX_VALUE), 0f)
+        assertEquals(1f, srgbToLinearChannel(Math.nextDown(1f)), 1e-6f)
+
+        // Non-finite inputs must clamp to 0f.
+        assertEquals(0f, srgbToLinearChannel(Float.NaN), 0f)
+        assertEquals(0f, srgbToLinearChannel(Float.POSITIVE_INFINITY), 0f)
+        assertEquals(0f, srgbToLinearChannel(Float.NEGATIVE_INFINITY), 0f)
+
+        // Dense sweep across [0f, 1f] including sub-LUT midpoints and the 0.04045f piecewise knot.
+        var maxError = 0f
+        val samples = 10_000
+        for (i in 0..samples) {
+            val c = i.toFloat() / samples.toFloat()
+            val err = abs(srgbToLinearChannel(c) - exactSrgbToLinear(c))
+            if (err > maxError) maxError = err
+        }
+        for (knotSample in floatArrayOf(0.04044f, 0.04045f, 0.04046f, 0.5f / 1024f, 1023.5f / 1024f)) {
+            val err = abs(srgbToLinearChannel(knotSample) - exactSrgbToLinear(knotSample))
+            if (err > maxError) maxError = err
+        }
+        assertTrue("Expected srgbToLinearChannel max error < 1e-6f, got $maxError", maxError < 1e-6f)
+    }
+
+    @Test
+    fun packFilamentParticleBatchRibbonColorReuseMatchesDirectEncodingWithAlphaCullingAndChainResets() {
+        val sprites = ParticleSpriteBuffer(12)
+        val startFlags = ParticleSpriteBuffer.packFlags(emissive = false, followVelocity = false, ribbon = true, ribbonStart = true)
+        val contFlags = ParticleSpriteBuffer.packFlags(emissive = false, followVelocity = false, ribbon = true, ribbonStart = false)
+        val contEmissiveFlags = ParticleSpriteBuffer.packFlags(emissive = true, followVelocity = false, ribbon = true, ribbonStart = false)
+        val startEmissiveFlags = ParticleSpriteBuffer.packFlags(emissive = true, followVelocity = false, ribbon = true, ribbonStart = true)
+
+        // Chain 1: 6 nodes (indices 0..5).
+        // Segments: (0->1) visible, (1->2) visible (reuses node 1), (2->3) visible (node 3 alpha=0, reuses node 2),
+        //           (3->4) alpha-culled (both alpha <= 0.004), (4->5) visible (node 4 alpha=0, must recompute after cull).
+        sprites.addWithPackedFlags(0f, 10f, 2f, 0.9f, 0.2f, 0.1f, 0.8f, 0.5f, 0.5f, 0.1f, startFlags, 0f, 0f, 0f)
+        sprites.addWithPackedFlags(1f, 10f, 2f, 0.3f, 0.8f, 0.4f, 0.7f, 0.5f, 0.5f, 0.5f, contEmissiveFlags, 0f, 0f, 0f)
+        sprites.addWithPackedFlags(2f, 10f, 2f, 0.2f, 0.4f, 0.95f, 0.6f, 0.5f, 0.5f, 0.0f, contFlags, 0f, 0f, 0f)
+        sprites.addWithPackedFlags(3f, 10f, 2f, 0.7f, 0.7f, 0.1f, 0.0f, 0.5f, 0.5f, 0.2f, contFlags, 0f, 0f, 0f)
+        sprites.addWithPackedFlags(4f, 10f, 2f, 0.6f, 0.1f, 0.8f, 0.0f, 0.5f, 0.5f, 0.4f, contEmissiveFlags, 0f, 0f, 0f)
+        sprites.addWithPackedFlags(5f, 10f, 2f, 0.1f, 0.9f, 0.85f, 0.9f, 0.5f, 0.5f, 0.3f, contFlags, 0f, 0f, 0f)
+
+        // Chain 2 immediately following (indices 6..7): starts a fresh ribbon chain.
+        sprites.addWithPackedFlags(10f, 12f, 3f, 0.5f, 0.5f, 0.5f, 0.85f, 0.6f, 0.6f, 0.8f, startEmissiveFlags, 0f, 0f, 0f)
+        sprites.addWithPackedFlags(11f, 12f, 3f, 0.8f, 0.3f, 0.2f, 0.65f, 0.6f, 0.6f, 0.0f, contFlags, 0f, 0f, 0f)
+
+        val irrR = 0.72f
+        val irrG = 0.81f
+        val irrB = 0.64f
+        val outData = ByteBuffer.allocateDirect(
+            12 * ParticleBatch.VERTICES_PER_QUAD * ParticleBatch.VERTEX_STRIDE_BYTES,
+        ).order(ByteOrder.nativeOrder())
+
+        val written = packFilamentParticleBatch(
+            sprites = sprites,
+            outData = outData,
+            capacity = 12,
+            rx = 1f,
+            ry = 0f,
+            rz = 0f,
+            ux = 0f,
+            uy = 0f,
+            uz = 1f,
+            camX = 0f,
+            camY = 0f,
+            camZ = 0f,
+            irradianceR = irrR,
+            irradianceG = irrG,
+            irradianceB = irrB,
+        )
+
+        // Expected visible segments: (0,1), (1,2), (2,3), (4,5), (6,7) -> 5 quads.
+        val expectedSegments = listOf(0 to 1, 1 to 2, 2 to 3, 4 to 5, 6 to 7)
+        assertEquals(expectedSegments.size, written)
+
+        fun expectedHalfRgba(idx: Int): ShortArray {
+            val sx = sprites.x(idx)
+            val sy = sprites.y(idx)
+            val sz = sprites.z(idx)
+            val nearFade = FilamentRenderPolicy.particleNearCameraAlphaFactor(sqrt(sx * sx + sy * sy + sz * sz))
+            val alpha = sprites.a(idx).coerceIn(0f, 1f) * nearFade
+            val emissive = ParticleSpriteBuffer.isEmissiveFlag(sprites.flags(idx))
+            val glow = sprites.glow(idx)
+            return shortArrayOf(
+                floatToHalfBits(computeParticleHdrChannel(sprites.r(idx), emissive, irrR, glow)),
+                floatToHalfBits(computeParticleHdrChannel(sprites.g(idx), emissive, irrG, glow)),
+                floatToHalfBits(computeParticleHdrChannel(sprites.b(idx), emissive, irrB, glow)),
+                floatToHalfBits(alpha),
+            )
+        }
+
+        val vertexStride = ParticleBatch.VERTEX_STRIDE_BYTES
+        for ((quadIdx, seg) in expectedSegments.withIndex()) {
+            val (startIdx, endIdx) = seg
+            val expectedStart = expectedHalfRgba(startIdx)
+            val expectedEnd = expectedHalfRgba(endIdx)
+            for (v in 0 until 4) {
+                val baseOffset = (quadIdx * 4 + v) * vertexStride + 12 // skip FLOAT3 position
+                val expected = if (v < 2) expectedStart else expectedEnd
+                assertEquals("quad=$quadIdx v=$v R", expected[0], outData.getShort(baseOffset))
+                assertEquals("quad=$quadIdx v=$v G", expected[1], outData.getShort(baseOffset + 2))
+                assertEquals("quad=$quadIdx v=$v B", expected[2], outData.getShort(baseOffset + 4))
+                assertEquals("quad=$quadIdx v=$v A", expected[3], outData.getShort(baseOffset + 6))
+            }
+        }
     }
 
     @Test

@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -17,7 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +34,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -43,6 +43,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.DrawStyle
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -77,7 +79,6 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -99,6 +100,7 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSlider
+import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.consumeModalSurfaceTaps
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroCanvasGloss
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
@@ -783,8 +785,8 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
             listOf(fill.copy(alpha = 1f))
         } else {
             listOf(
-                ColorContrast.compositeOver(fill, Color.Black),
-                ColorContrast.compositeOver(fill, Color.White),
+                ColorContrast.compositeOver(fill, ColorContrast.BLACK),
+                ColorContrast.compositeOver(fill, ColorContrast.WHITE),
             )
         }
         recentBorderBase = colorScheme.outline
@@ -1046,7 +1048,7 @@ internal fun SoundRadarOverlayContent(
         )
     }
     val aeroGlossColors = remember(cs, lp) { resolveFrutigerAeroGlossColors(cs, lp) }
-    val aeroRingBase = remember(cs) { cs.surfaceContainerHigh.copy(alpha = 0.86f) }
+    val aeroRingBase = remember(cs, look, glassEnabled) { cs.hudOverlaySurface(look, glassEnabled = glassEnabled) }
     val pillColors = remember(cs, lp, look, glassEnabled) {
         resolveSoundRadarCaptionPillContrastColors(cs, lp, look, glassEnabled = glassEnabled)
     }
@@ -1113,8 +1115,10 @@ internal fun SoundRadarOverlayContent(
         } ?: snapshot
     }
 
-    val startPad = LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH
-    val endPad = maxOf(LocalLinkpointDensity.current.textButtonHorizontalPadding + extraHudPadH, trailingDrawerClearance)
+    // Fixed outer inset (pack-invariant footprint): do not derive from the
+    // density-varying textButtonHorizontalPadding button-interior token.
+    val startPad = 8.dp + extraHudPadH
+    val endPad = maxOf(8.dp + extraHudPadH, trailingDrawerClearance)
     BoxWithConstraints(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -1215,12 +1219,12 @@ internal fun SoundRadarOverlayContent(
                                     }
                                     .linkpointFocusRing(
                                         interactionSource = blipInteractionSource,
-                                        shape = CircleShape,
+                                        shape = LocalLinkpointLook.current.badgeShape,
                                     )
-                                    .clickable(
-                                        role = Role.Button,
+                                    .audioClickable(
                                         interactionSource = blipInteractionSource,
                                         indication = null,
+                                        role = Role.Button,
                                     ) {
                                         restoreBlipFocusRequester = blipFocusRequester
                                         selectedBlipSnapshot = blip
@@ -1248,15 +1252,24 @@ internal fun SoundRadarOverlayContent(
                 val laneBorder = colors.guideRingActive.copy(alpha = 0.72f)
                 val cornerPx = previewLaneStyle.cornerRadius.toPx()
                 val corner = CornerRadius(cornerPx, cornerPx)
-                if (obstacleLayout.leftEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
-                    val wPx = obstacleLayout.leftEdgeMaxPillWidthDp.dp.toPx()
-                    for (interval in obstacleLayout.leftEdgeSafeIntervals) {
-                        val hPx = interval.heightDp.dp.toPx()
-                        if (hPx < 24.dp.toPx()) continue
-                        val topLeft = Offset(edgeMarginPx, interval.topDp.dp.toPx())
+                val chamferCutPx = pillFrameStyle.cornerSizeDp.toPx()
+                val drawPreviewLane: (Float, Float, Float, Float) -> Unit = { leftPx, topPx, wPx, hPx ->
+                    if (pillFrameStyle.cornerStyle == HudOverlayCornerStyle.CHAMFER) {
+                        buildChamferedRectPath(
+                            path = pillPath,
+                            left = leftPx,
+                            top = topPx,
+                            width = wPx,
+                            height = hPx,
+                            cutPx = chamferCutPx,
+                        )
+                        drawPath(path = pillPath, color = laneFill)
+                        drawPath(path = pillPath, color = laneBorder, style = laneStroke)
+                    } else {
+                        val topLeft = Offset(leftPx, topPx)
                         val rectSize = Size(wPx, hPx)
-                        drawRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
-                        drawRoundRect(
+                        drawLaneRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
+                        drawLaneRoundRect(
                             color = laneBorder,
                             topLeft = topLeft,
                             size = rectSize,
@@ -1265,22 +1278,21 @@ internal fun SoundRadarOverlayContent(
                         )
                     }
                 }
+                if (obstacleLayout.leftEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
+                    val wPx = obstacleLayout.leftEdgeMaxPillWidthDp.dp.toPx()
+                    for (interval in obstacleLayout.leftEdgeSafeIntervals) {
+                        val hPx = interval.heightDp.dp.toPx()
+                        if (hPx < 24.dp.toPx()) continue
+                        drawPreviewLane(edgeMarginPx, interval.topDp.dp.toPx(), wPx, hPx)
+                    }
+                }
                 if (obstacleLayout.rightEdgeMaxPillWidthDp >= SOUND_RADAR_PILL_MIN_READABLE_WIDTH_DP) {
                     val wPx = obstacleLayout.rightEdgeMaxPillWidthDp.dp.toPx()
                     val leftPx = (size.width - edgeMarginPx - wPx).coerceAtLeast(edgeMarginPx)
                     for (interval in obstacleLayout.rightEdgeSafeIntervals) {
                         val hPx = interval.heightDp.dp.toPx()
                         if (hPx < 24.dp.toPx()) continue
-                        val topLeft = Offset(leftPx, interval.topDp.dp.toPx())
-                        val rectSize = Size(wPx, hPx)
-                        drawRoundRect(color = laneFill, topLeft = topLeft, size = rectSize, cornerRadius = corner)
-                        drawRoundRect(
-                            color = laneBorder,
-                            topLeft = topLeft,
-                            size = rectSize,
-                            cornerRadius = corner,
-                            style = laneStroke,
-                        )
+                        drawPreviewLane(leftPx, interval.topDp.dp.toPx(), wPx, hPx)
                     }
                 }
             }
@@ -1442,7 +1454,7 @@ private fun SoundRadarQuickMutePopover(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1506,12 +1518,20 @@ private fun SoundRadarQuickMutePopover(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
+                val muteStateDescription = stringResource(
+                    if (isMuted) {
+                        R.string.world_sound_live_mixer_unmute_session
+                    } else {
+                        R.string.world_sound_live_mixer_mute_session
+                    },
+                )
                 ThemedButton(
                     onClick = onToggleSessionMute,
                     variant = if (isMuted) ThemedButtonVariant.PRIMARY else ThemedButtonVariant.TONAL,
                     modifier = Modifier
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
+                        .semantics { stateDescription = muteStateDescription }
                         .testTag(SOUND_RADAR_QUICK_MUTE_BUTTON_TEST_TAG),
                 ) {
                     Icon(
@@ -1554,6 +1574,19 @@ private fun SoundRadarQuickMutePopover(
             )
         }
     }
+}
+
+private fun DrawScope.drawLaneRoundRect(
+    color: Color,
+    topLeft: Offset,
+    size: Size,
+    cornerRadius: CornerRadius,
+    style: DrawStyle = Fill,
+) {
+    val path = Path().apply {
+        addRoundRect(RoundRect(rect = Rect(topLeft, size), cornerRadius = cornerRadius))
+    }
+    drawPath(path = path, color = color, style = style)
 }
 
 private fun DrawScope.drawOffScreenVoiceCaptionPills(

@@ -471,7 +471,7 @@
     <string name="hud_layout_padding_top_label">Верхний отступ</string>
     <string name="hud_layout_panel_subtitle">Масштаб %1$d%% · Отступ Г %2$d%% · В %3$d%% · Н %4$d%%</string>
     <string name="hud_layout_panel_summary">Глобально изменяйте размер надетых HUD и настраивайте отступы от краёв экрана, чтобы наложения не перекрывались вырезами, изогнутыми рамками и нижними элементами управления.</string>
-    <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD (%1$s, видимых %2$d/6): масштаб %3$d%%, горизонтальный отступ %4$d%%, верхний %5$d%%, нижний %6$d%%</string>
+    <string name="hud_layout_preview_cd">Предпросмотр макета наложений HUD (%1$s, видимых %2$d/%7$d): масштаб %3$d%%, горизонтальный отступ %4$d%%, верхний %5$d%%, нижний %6$d%%</string>
     <string name="hud_layout_reset_button">Сбросить все масштабы, отступы и позиции</string>
     <string name="hud_layout_reset_undo">Все масштабы, отступы и позиции HUD в книжной и альбомной ориентации сброшены к значениям по умолчанию</string>
     <string name="hud_layout_section_title">Наложения HUD и отступы</string>
@@ -746,11 +746,16 @@
     <string name="roleplay_export_ic_log_cd">Экспортировать IC-журнал чата</string>
     <string name="roleplay_ooc_placeholder">OOC-сообщение…</string>
     <string name="roleplay_persona_active_badge">Активен</string>
+    <string name="roleplay_persona_ao_picker_title">Выбрать набор AO</string>
     <string name="roleplay_persona_ao_section">Набор AO</string>
     <string name="roleplay_persona_cancel_action">Отмена</string>
     <string name="roleplay_persona_chip_ao">Набор AO: %1$s</string>
     <string name="roleplay_persona_chip_outfit">Образ: %1$s</string>
     <string name="roleplay_persona_chip_titler_range">/%1$d · %2$s</string>
+    <string name="roleplay_persona_clear_selection_cd">Сбросить выбор: %1$s</string>
+    <string name="roleplay_persona_confirm_delete_active_message">Удалить активного персонажа «%1$s» безвозвратно? Активный персонаж будет сброшен.</string>
+    <string name="roleplay_persona_confirm_delete_message">Удалить персонажа «%1$s» безвозвратно?</string>
+    <string name="roleplay_persona_confirm_delete_title">Удалить персонажа?</string>
     <string name="roleplay_persona_delete_cd">Удалить персонажа %1$s</string>
     <string name="roleplay_persona_edit_cd">Изменить персонажа %1$s</string>
     <string name="roleplay_persona_empty_summary">Создайте персонажа, чтобы одним касанием переключать образ, набор AO, команду титлера и дальность чата.</string>
@@ -762,7 +767,10 @@
     <string name="roleplay_persona_new_action">Создать</string>
     <string name="roleplay_persona_none_option">Нет</string>
     <string name="roleplay_persona_ooc_style_section">Стиль скобок OOC</string>
+    <string name="roleplay_persona_outfit_picker_title">Выбрать папку образа</string>
     <string name="roleplay_persona_outfit_section">Папка образа</string>
+    <string name="roleplay_persona_picker_empty_search">Совпадений не найдено.</string>
+    <string name="roleplay_persona_picker_search_hint">Поиск по имени…</string>
     <string name="roleplay_persona_pill_cd">Активный персонаж: %1$s. Открыть Студию персонажей</string>
     <string name="roleplay_persona_range_section">Дальность чата по умолчанию</string>
     <string name="roleplay_persona_save_action">Сохранить персонажа</string>
@@ -771,7 +779,7 @@
     <string name="roleplay_persona_switch_done">Переключено на персонажа %1$s</string>
     <string name="roleplay_persona_switch_partial">Переключено на %1$s с предупреждениями: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Канал титлера</string>
-    <string name="roleplay_persona_titler_command_hint">напр. title Captain Lyra</string>
+    <string name="roleplay_persona_titler_command_hint">напр. title Капитан Лира</string>
     <string name="roleplay_persona_titler_command_label">Команда титлера</string>
     <string name="roleplay_strip_toggle_cd">Показать или скрыть инструменты ролевой игры</string>
     <string name="sketchpad_brush_size_label">Размер кисти</string>
@@ -1714,6 +1722,24 @@
         <item quantity="many">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
         <item quantity="other">У %1$d примов есть всплывающий текст, который нельзя синхронизировать по протоколу; он будет пропущен.</item>
     </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
+        <item quantity="one">У %1$d прима используются устаревшие материалы, но регион не поддерживает RenderMaterials; они будут пропущены.</item>
+        <item quantity="few">У %1$d примов используются устаревшие материалы, но регион не поддерживает RenderMaterials; они будут пропущены.</item>
+        <item quantity="many">У %1$d примов используются устаревшие материалы, но регион не поддерживает RenderMaterials; они будут пропущены.</item>
+        <item quantity="other">У %1$d примов используются устаревшие материалы, но регион не поддерживает RenderMaterials; они будут пропущены.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
+        <item quantity="one">У %1$d прима есть медиа на гранях, но регион не поддерживает ObjectMedia; медиа будут пропущены.</item>
+        <item quantity="few">У %1$d примов есть медиа на гранях, но регион не поддерживает ObjectMedia; медиа будут пропущены.</item>
+        <item quantity="many">У %1$d примов есть медиа на гранях, но регион не поддерживает ObjectMedia; медиа будут пропущены.</item>
+        <item quantity="other">У %1$d примов есть медиа на гранях, но регион не поддерживает ObjectMedia; медиа будут пропущены.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
+        <item quantity="one">У %1$d прима есть PBR-материалы или переопределения, но регион не поддерживает ModifyMaterialParams; они будут пропущены.</item>
+        <item quantity="few">У %1$d примов есть PBR-материалы или переопределения, но регион не поддерживает ModifyMaterialParams; они будут пропущены.</item>
+        <item quantity="many">У %1$d примов есть PBR-материалы или переопределения, но регион не поддерживает ModifyMaterialParams; они будут пропущены.</item>
+        <item quantity="other">У %1$d примов есть PBR-материалы или переопределения, но регион не поддерживает ModifyMaterialParams; они будут пропущены.</item>
+    </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="one">У %1$d прима есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="few">У %1$d примов есть система частиц, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
@@ -1725,6 +1751,12 @@
         <item quantity="few">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="many">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
         <item quantity="other">У %1$d примов используется скульпт-геометрия, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
+    </plurals>
+    <plurals name="world_build_rez_studio_plan_compat_staged_contents">
+        <item quantity="one">У %1$d прима есть подготовленное содержимое (скрипты или заметки), которое нельзя загрузить напрямую при синхронизации; оно будет пропущено.</item>
+        <item quantity="few">У %1$d примов есть подготовленное содержимое (скрипты или заметки), которое нельзя загрузить напрямую при синхронизации; оно будет пропущено.</item>
+        <item quantity="many">У %1$d примов есть подготовленное содержимое (скрипты или заметки), которое нельзя загрузить напрямую при синхронизации; оно будет пропущено.</item>
+        <item quantity="other">У %1$d примов есть подготовленное содержимое (скрипты или заметки), которое нельзя загрузить напрямую при синхронизации; оно будет пропущено.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_texture_anim">
         <item quantity="one">У %1$d прима есть анимация текстур, которую нельзя синхронизировать по протоколу; она будет пропущена.</item>
@@ -1822,6 +1854,7 @@
         <item quantity="many">Используется %1$d локальных текстур</item>
         <item quantity="other">Используется %1$d локальных текстур</item>
     </plurals>
+    <string name="world_build_rez_studio_plan_memory_trimmed_notice">Загруженный план студии очищен для освобождения памяти. Выберите файл .pfs снова, чтобы продолжить.</string>
     <string name="world_build_rez_studio_plan_parcel_label">Участок: %1$s</string>
     <string name="world_build_rez_studio_plan_parse_empty_file">Файл плана студии пуст.</string>
     <string name="world_build_rez_studio_plan_parse_invalid_archive">Недопустимый или нечитаемый архив проекта студии .pfs.</string>
@@ -1979,6 +2012,7 @@
     <string name="world_build_studio_copy_face">Копировать грань</string>
     <string name="world_build_studio_copy_position_cd">Копировать позицию</string>
     <string name="world_build_studio_copy_rotation_cd">Копировать вращение</string>
+    <string name="world_build_studio_copy_shape">Копировать форму</string>
     <string name="world_build_studio_copy_size_cd">Копировать размер</string>
     <string name="world_build_studio_copy_to_inventory_failed">Не удалось скопировать %1$s в инвентарь.</string>
     <string name="world_build_studio_copying_and_moving_items">Копирование %1$s и перемещение %2$s в инвентарь…</string>
@@ -2242,10 +2276,10 @@
     <string name="world_build_studio_move_no_copy_confirm">Переместить в объект</string>
     <string name="world_build_studio_move_no_copy_title">Переместить некопируемый предмет?</string>
     <plurals name="world_build_studio_moving_items">
-        <item quantity="one">Перемещение %1$d объекта в инвентарь…</item>
-        <item quantity="few">Перемещение %1$d объектов в инвентарь…</item>
-        <item quantity="many">Перемещение %1$d объектов в инвентарь…</item>
-        <item quantity="other">Перемещение %1$d объектов в инвентарь…</item>
+        <item quantity="one">Перемещаем %1$d объект в инвентарь…</item>
+        <item quantity="few">Перемещаем %1$d объекта в инвентарь…</item>
+        <item quantity="many">Перемещаем %1$d объектов в инвентарь…</item>
+        <item quantity="other">Перемещаем %1$d объекта в инвентарь…</item>
     </plurals>
     <plurals name="world_build_studio_moving_wearing_items">
         <item quantity="one">Перемещение и надевание %1$d объекта…</item>
@@ -2274,6 +2308,7 @@
     <string name="world_build_studio_paste_face">Вставить грань</string>
     <string name="world_build_studio_paste_position_cd">Вставить позицию</string>
     <string name="world_build_studio_paste_rotation_cd">Вставить вращение</string>
+    <string name="world_build_studio_paste_shape">Вставить форму</string>
     <string name="world_build_studio_paste_size_cd">Вставить размер</string>
     <string name="world_build_studio_path_cut_begin">Начало среза пути</string>
     <string name="world_build_studio_path_cut_end">Конец среза пути</string>
@@ -2364,6 +2399,47 @@
     <string name="world_build_studio_position_local_section">Позиция (Локальная)</string>
     <string name="world_build_studio_position_pasted">Позиция вставлена</string>
     <string name="world_build_studio_position_reference_section">Позиция (Опорная)</string>
+    <string name="world_build_studio_preflight_collapse_cd">Свернуть проверку прав</string>
+    <string name="world_build_studio_preflight_expand_cd">Развернуть проверку прав</string>
+    <string name="world_build_studio_preflight_fix_all">Исправить все доступные</string>
+    <plurals name="world_build_studio_preflight_fix_all_confirm_message">
+        <item quantity="one">Обновить права следующего владельца для %1$d доступного элемента в \"%2$s\" на %3$s?</item>
+        <item quantity="few">Обновить права следующего владельца для %1$d доступных элементов в \"%2$s\" на %3$s?</item>
+        <item quantity="many">Обновить права следующего владельца для %1$d доступных элементов в \"%2$s\" на %3$s?</item>
+        <item quantity="other">Обновить права следующего владельца для %1$d доступных элементов в \"%2$s\" на %3$s?</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_all_confirm_title">Исправить права доступных элементов?</string>
+    <plurals name="world_build_studio_preflight_fix_all_status">
+        <item quantity="one">Обновлены права следующего владельца для %1$d элемента в %2$s</item>
+        <item quantity="few">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
+        <item quantity="many">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
+        <item quantity="other">Обновлены права следующего владельца для %1$d элементов в %2$s</item>
+    </plurals>
+    <string name="world_build_studio_preflight_fix_item">Исправить</string>
+    <string name="world_build_studio_preflight_fix_item_status">Обновлены права следующего владельца для %1$s</string>
+    <string name="world_build_studio_preflight_item_leak_tag">Утечка Копир.+Передача</string>
+    <string name="world_build_studio_preflight_item_mismatch_tag">Не совпадает с профилем</string>
+    <string name="world_build_studio_preflight_item_read_only_tag">Только чтение</string>
+    <plurals name="world_build_studio_preflight_leak_alert">
+        <item quantity="one">Обнаружена утечка Копир.+Передача в %1$d элементе. Покупатели смогут копировать и перепродавать его.</item>
+        <item quantity="few">Обнаружены утечки Копир.+Передача в %1$d элементах. Покупатели смогут копировать и перепродавать их.</item>
+        <item quantity="many">Обнаружены утечки Копир.+Передача в %1$d элементах. Покупатели смогут копировать и перепродавать их.</item>
+        <item quantity="other">Обнаружены утечки Копир.+Передача в %1$d элементах. Покупатели смогут копировать и перепродавать их.</item>
+    </plurals>
+    <string name="world_build_studio_preflight_next_owner_cd">Права следующего владельца: %1$s</string>
+    <string name="world_build_studio_preflight_preset_copy_no_trans">Копир. / Без передачи</string>
+    <string name="world_build_studio_preflight_preset_full_perm">Полные права</string>
+    <string name="world_build_studio_preflight_preset_label">Профиль политики создателя</string>
+    <string name="world_build_studio_preflight_preset_mod_copy_no_trans">Изм. / Копир. / Без передачи</string>
+    <string name="world_build_studio_preflight_preset_mod_no_copy_trans">Изм. / Без копир. / Передача</string>
+    <string name="world_build_studio_preflight_preset_no_copy_trans">Без копир. / Передача</string>
+    <string name="world_build_studio_preflight_status_attention">Требует проверки</string>
+    <string name="world_build_studio_preflight_status_ready">Готово</string>
+    <string name="world_build_studio_preflight_title">Проверка прав перед выпуском</string>
+    <string name="world_build_studio_preflight_warning_default_name">Контейнер использует пустое имя или имя по умолчанию \"Object\".</string>
+    <string name="world_build_studio_preflight_warning_missing_landmark">В содержимом нет закладки.</string>
+    <string name="world_build_studio_preflight_warning_missing_notecard">В содержимом нет заметки с инструкцией.</string>
+    <string name="world_build_studio_preflight_warning_missing_script">В содержимом нет скрипта распаковки.</string>
     <string name="world_build_studio_prev_part">Предыдущая часть</string>
     <string name="world_build_studio_price_l">Цена (L$)</string>
     <string name="world_build_studio_prim_number">Прим #%1$d</string>
@@ -2497,7 +2573,11 @@
         <item quantity="other">Выбрано %1$d прима · Корень #%2$d</item>
     </plurals>
     <string name="world_build_studio_set_sale">Настроить продажу</string>
+    <string name="world_build_studio_shape_copied_status">Параметры формы скопированы</string>
+    <string name="world_build_studio_shape_copy_invalid_sculpt">Введите корректный UUID карты скульпта перед копированием формы скульпта</string>
+    <string name="world_build_studio_shape_copy_mesh_unsupported">Нельзя копировать параметры формы из загруженных меш-объектов</string>
     <string name="world_build_studio_shape_mesh_read_only">Геометрия загруженных меш-объектов доступна только для чтения и не может быть изменена здесь.</string>
+    <string name="world_build_studio_shape_pasted_status">Параметры формы вставлены</string>
     <string name="world_build_studio_shininess">Блеск</string>
     <string name="world_build_studio_shininess_high">Высокий</string>
     <string name="world_build_studio_shininess_low">Низкий</string>
@@ -2678,6 +2758,7 @@
     <string name="world_command_palette_category_routines">Сценарии</string>
     <string name="world_command_palette_category_settings">Настройки</string>
     <string name="world_command_palette_category_social">Общение</string>
+    <string name="world_command_palette_chip_cd">Открыть палитру команд</string>
     <string name="world_command_palette_chip_label">Команды</string>
     <string name="world_command_palette_clear_cd">Очистить поиск</string>
     <string name="world_command_palette_confirm_title">Требуется подтверждение: %1$s</string>
@@ -3186,6 +3267,7 @@
     <string name="world_inspector_card_ownership">Владение и создание</string>
     <string name="world_inspector_card_permissions">Матрица прав</string>
     <string name="world_inspector_card_scripts">Скрипты и выполнение</string>
+    <string name="world_inspector_copy_uuid_cd">Скопировать UUID объекта %1$s</string>
     <string name="world_inspector_linkset_created_value">Создано: %1$s</string>
     <string name="world_inspector_linkset_creator_value">Создатель: %1$s</string>
     <string name="world_inspector_linkset_empty">В связке нет дочерних примов</string>
@@ -3216,6 +3298,7 @@
         <item quantity="many">Сброшено %1$d скриптов</item>
         <item quantity="other">Сброшено %1$d скрипта</item>
     </plurals>
+    <string name="world_inspector_status_uuid_copied">UUID объекта %1$s скопирован</string>
     <string name="world_inspector_uuid_label">UUID объекта</string>
     <string name="world_inventory_restore_no_copy_blocked">Восстановление некопируемого объекта \"%1$s\" на прежнее место заблокировано в Second Life для предотвращения безвозвратной потери. Используйте «Поставить в мире».</string>
     <plurals name="world_inventory_restore_no_copy_dialog_body_bulk">
@@ -3810,6 +3893,7 @@
     <string name="world_mouselook_click_to_recapture">Нажмите на окно просмотра, чтобы снова захватить мышь</string>
     <string name="world_movement_hide_cd">Скрыть джойстик движения</string>
     <string name="world_movement_reveal_cd">Показать джойстик движения</string>
+    <string name="world_nameplate_distance_typing">%1$s · печатает…</string>
     <string name="world_nearby_resident">Резидент поблизости</string>
     <string name="world_notecard_tp_chip">Телепорт: %1$s</string>
     <plurals name="world_object_buy_contents_header">
@@ -3836,6 +3920,7 @@
     <string name="world_object_detail_not_for_sale">Не продаётся</string>
     <string name="world_object_detail_owner">Владелец</string>
     <string name="world_object_detail_position">Позиция</string>
+    <string name="world_object_detail_rotation">Поворот</string>
     <string name="world_object_detail_sale">Продажа</string>
     <string name="world_object_detail_traits">Черты</string>
     <string name="world_object_detail_your_perms">Ваши права</string>
@@ -3870,6 +3955,8 @@
     <string name="world_one_handed_swap_to_right_cd">Переключить дугу под правую руку</string>
     <string name="world_outfit_lookbook_add">Добавить</string>
     <string name="world_outfit_lookbook_close_cd">Закрыть каталог нарядов</string>
+    <string name="world_outfit_lookbook_current">Текущий</string>
+    <string name="world_outfit_lookbook_current_cd">Текущий наряд, %1$s</string>
     <string name="world_outfit_lookbook_empty_all">Сохранённых нарядов пока нет.</string>
     <string name="world_outfit_lookbook_empty_pinned">Закреплённых нарядов пока нет. Нажмите значок булавки на карточке, чтобы закрепить.</string>
     <string name="world_outfit_lookbook_filter_all">Все (%1$d)</string>
@@ -3880,6 +3967,7 @@
         <item quantity="many">%1$d предметов</item>
         <item quantity="other">%1$d предмета</item>
     </plurals>
+    <string name="world_outfit_lookbook_metadata_with_summary">%1$s · %2$s</string>
     <string name="world_outfit_lookbook_pin_action">Закрепить наряд</string>
     <string name="world_outfit_lookbook_remove">Снять</string>
     <string name="world_outfit_lookbook_search_cd">Поиск нарядов</string>
@@ -4991,7 +5079,7 @@
     <string name="world_tp_history_teleport_to_cd">Телепортироваться в %1$s</string>
     <string name="world_unit_meters_format">%1$s m</string>
     <string name="world_unnamed_object">Безымянный объект</string>
-    <string name="world_upload_convert_z_up_summary">Поворачивает координаты Collada Z-Up в правостороннее пространство glTF 2.0 Y-Up</string>
+    <string name="world_upload_convert_z_up_summary">Поворачивает Collada Z-Up / X-Up в glTF 2.0 Y-Up для экспортируемого .glb; загружаемый LLMesh остаётся в Z-Up</string>
     <string name="world_upload_convert_z_up_title">Преобразовать Z-Up / X-Up → glTF Y-Up</string>
     <string name="world_upload_loop_animation_summary">Непрерывно повторяет воспроизведение от начала до конца</string>
     <string name="world_upload_loop_animation_title">Зациклить анимацию</string>

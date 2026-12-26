@@ -10,11 +10,7 @@ import app.linkpoint.viewer.data.FakeWebViewProfileBackend
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
 import app.linkpoint.viewer.data.SavedAccountProfile
 import com.sun.net.httpserver.HttpServer
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -35,12 +31,9 @@ import java.util.UUID
 class GroupNoticeDigestCacheLifecycleRobolectricTest {
 
     private fun awaitGridCacheIdleBlocking(host: ViewerHost) {
-        val done = CompletableDeferred<Unit>()
-        val _ = CoroutineScope(Dispatchers.IO).launch {
-            host.awaitGridCacheIdle()
-            done.complete(Unit)
-        }
-        runBlocking { withTimeout(10_000L) { done.await() } }
+        // awaitGridCacheIdle() only joins host-scope jobs and takes the grid-cache
+        // mutex, so awaiting it directly is a suspending gate; no real IO dispatcher.
+        runBlocking { withTimeout(10_000L) { host.awaitGridCacheIdle() } }
     }
 
     private fun awaitCacheOperationIdleBlocking(host: ViewerHost) {

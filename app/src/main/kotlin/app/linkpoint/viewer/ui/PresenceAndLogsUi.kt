@@ -42,7 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -213,7 +212,10 @@ fun PresenceStatusChip(
             ).testTag("presence_status_chip"),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+            modifier = Modifier.padding(
+                horizontal = LocalLinkpointDensity.current.screenPadding,
+                vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
+            ),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         ) {
@@ -457,10 +459,6 @@ fun PresenceSettingsDialog(
         }
     }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     ThemedDialog(
         title = stringResource(R.string.social_presence_and_logs_presence_auto_response),
         onDismissRequest = onDismiss,
@@ -553,7 +551,10 @@ fun PresenceSettingsDialog(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                        .padding(
+                            horizontal = LocalLinkpointDensity.current.screenPadding,
+                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                        ),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
@@ -916,14 +917,11 @@ fun ChatLogHistorySheet(
             }
         }
 
-    DisposableEffect(host.worldInput) {
-        onDispose { host.worldInput.textInputFocused = false }
-    }
-
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(R.string.social_presence_and_logs_chat_im_logs),
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("chat_log_history_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -1061,14 +1059,16 @@ fun ChatLogHistorySheet(
                 )
             },
             body = { listModifier ->
+                val headerExtraBottomSpace = (look.densityTokens.listSpacing - look.cardStackSpacing).coerceAtLeast(0.dp)
                 ResponsiveLazyColumn(
                     modifier = listModifier.testTag("chat_logs_body_list"),
                     contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: parent ThemedBottomSheet already applies sheet padding
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     item(key = "chat_logs_controls") {
                         Column(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = headerExtraBottomSpace),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
                             ThemedSwitchRow(
@@ -1207,7 +1207,9 @@ fun ChatLogHistorySheet(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 24.dp),
+                                        .padding(
+                                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     LinkpointLoadingState(
@@ -1223,7 +1225,9 @@ fun ChatLogHistorySheet(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 24.dp),
+                                        .padding(
+                                            vertical = LocalLinkpointDensity.current.sectionSpacing + LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                                        ),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Text(
@@ -1264,7 +1268,6 @@ fun ChatLogHistorySheet(
                                     }
                                 val openLabel = stringResource(R.string.social_presence_and_logs_open_conversation)
                                 ThemedCard(
-                                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                                     modifier =
                                     Modifier
                                         .fillMaxWidth()

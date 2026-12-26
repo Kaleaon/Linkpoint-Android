@@ -90,6 +90,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -559,6 +560,7 @@ fun WorldRadialPieMenu(
     val session = host.session
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
+    val isSeated by session.isSeated.collectAsStateWithLifecycle()
     val propsMap by session.objectProperties.collectAsStateWithLifecycle()
     val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
@@ -581,7 +583,7 @@ fun WorldRadialPieMenu(
         )
     }
     val touchBlockedByRlva = touchReach.blockedByRlva
-    val sitReach = remember(rlvaEnabled, rlvaRestrictions, quantizedAgentPos, targetId) {
+    val sitReach = remember(rlvaEnabled, rlvaRestrictions, isSeated, quantizedAgentPos, targetId) {
         session.queryRlvaSitReach(
             targetId = targetId,
             rlvaEnabled = rlvaEnabled,
@@ -670,10 +672,16 @@ fun WorldRadialPieMenu(
                 stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
             } ?: stringResource(notice.resId)
         },
-        sitRlvaBlockedState = rlvaSitBlockedNotice(sitReach.maxDistanceMeters).let { notice ->
-            notice.maxDistanceMeters?.let { limit ->
-                stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
-            } ?: stringResource(notice.resId)
+        sitRlvaBlockedState = when {
+            sitReach.blockedByDistance -> rlvaSitBlockedNotice(sitReach.maxDistanceMeters).let { notice ->
+                notice.maxDistanceMeters?.let { limit ->
+                    stringResource(notice.resId, LocaleFormatters.formatMeters(limit))
+                } ?: stringResource(notice.resId)
+            }
+
+            sitReach.blockedByUnsitRestriction -> stringResource(R.string.world_action_stand_blocked_rlva)
+
+            else -> stringResource(R.string.world_action_sit_blocked_rlva)
         },
     )
 
@@ -1067,6 +1075,7 @@ internal fun WorldRadialPieMenuContent(
 
         val look = LocalLinkpointLook.current
         val glassEnabled = LocalGlassEffectsEnabled.current
+        val highContrast = LocalHighContrastEnabled.current
         val isPipBoy = isPipBoyRadialPieLook(look)
         val isFrostedSurface = look.surfaceTreatment == SurfaceTreatment.FROSTED
         val useFrostedGlass = isFrostedSurface && glassEnabled
@@ -1084,13 +1093,14 @@ internal fun WorldRadialPieMenuContent(
             }
         }
         val stateTokens = rememberThemedControlStateTokens()
-        val sliceColors = remember(cs, lp, look, glassEnabled, stateTokens) {
+        val sliceColors = remember(cs, lp, look, glassEnabled, highContrast, stateTokens) {
             resolveRadialPieSliceColors(
                 colorScheme = cs,
                 extra = lp,
                 look = look,
                 glassEnabled = glassEnabled,
                 stateTokens = stateTokens,
+                highContrast = highContrast,
             )
         }
         val activeSliceColor = sliceColors.activeFill
@@ -1675,15 +1685,27 @@ internal fun resolveRadialPieSliceColors(
     ),
 ): RadialPieSliceColors {
     val surfaceTreatment = look.surfaceTreatment
-    val textFloor = if (highContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
-    val chromeFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+    // Callers may pass pre-resolved high-contrast tokens without repeating the
+    // flag; the tokens carry it so contrast floors cannot silently drop.
+    val effectiveHighContrast = highContrast || stateTokens.highContrast
+    val textFloor = if (effectiveHighContrast) 7.0 else ColorContrast.WCAG_AA_TEXT
+    val chromeFloor = if (effectiveHighContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
     if (surfaceTreatment == SurfaceTreatment.GLOSS) {
         val aeroColors = resolveFrutigerAeroGlossColors(colorScheme, extra)
-        val activeFill = resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled)
-        val inactiveFill = resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled)
-        val disabledFill = resolveFrutigerAeroGlossBase(
-            stateTokens.hudDisabledContainerColor,
-            glassEnabled,
+        val activeFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(colorScheme.primaryContainer, glassEnabled),
+            effectiveHighContrast,
+        )
+        val inactiveFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(colorScheme.hudOverlaySurface(look), glassEnabled),
+            effectiveHighContrast,
+        )
+        val disabledFill = highContrastGlossFill(
+            resolveFrutigerAeroGlossBase(
+                stateTokens.hudDisabledContainerColor,
+                glassEnabled,
+            ),
+            effectiveHighContrast,
         )
         return RadialPieSliceColors(
             activeFill = activeFill,
@@ -1706,7 +1728,17 @@ internal fun resolveRadialPieSliceColors(
             ),
             disabledFill = disabledFill,
             disabledStroke = stateTokens.hudDisabledBorderColor,
-            disabledText = stateTokens.hudDisabledContentColor,
+            disabledText = if (effectiveHighContrast) {
+                ColorContrast.bestOnGlossedColor(
+                    base = disabledFill,
+                    highlight = aeroColors.highlight,
+                    preferred = stateTokens.hudDisabledContentColor,
+                    alternate = colorScheme.onSurface,
+                    minRatio = textFloor,
+                )
+            } else {
+                stateTokens.hudDisabledContentColor
+            },
         )
     }
     if (isPipBoyRadialPieLook(look)) {
@@ -1719,11 +1751,11 @@ internal fun resolveRadialPieSliceColors(
         val activeFill = colorScheme.primaryContainer
         val sliceBackdrops = listOf(
             inactiveFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(inactiveFill, Color.Black),
-            ColorContrast.compositeOver(inactiveFill, Color.White),
+            ColorContrast.compositeOver(inactiveFill, ColorContrast.BLACK),
+            ColorContrast.compositeOver(inactiveFill, ColorContrast.WHITE),
             activeFill.copy(alpha = 1f),
-            ColorContrast.compositeOver(activeFill, Color.Black),
-            ColorContrast.compositeOver(activeFill, Color.White),
+            ColorContrast.compositeOver(activeFill, ColorContrast.BLACK),
+            ColorContrast.compositeOver(activeFill, ColorContrast.WHITE),
         )
         val activeStroke = ColorContrast.ensureMinContrastAgainstAll(
             fg = pipBoyTokens.outgoingLiveRowBorder,
@@ -1820,4 +1852,28 @@ internal fun resolveRadialPieSliceColors(
         disabledStroke = stateTokens.hudDisabledBorderColor,
         disabledText = stateTokens.hudDisabledContentColor,
     )
+}
+
+/**
+ * In high contrast, a mid-luminance gloss fill cannot reach a 7:1 text ratio
+ * with any foreground (black needs fill luminance >= 0.30, white <= 0.10).
+ * Shift the fill away from whichever endpoint (black/white) already contrasts
+ * better, by the smallest blend that makes 7:1 reachable. No-op otherwise.
+ */
+private fun highContrastGlossFill(fill: Color, highContrast: Boolean): Color {
+    if (!highContrast) return fill
+    val opaque = fill.copy(alpha = 1f)
+    val whiteRatio = ColorContrast.contrastRatio(ColorContrast.WHITE, opaque)
+    val blackRatio = ColorContrast.contrastRatio(ColorContrast.BLACK, opaque)
+    if (maxOf(whiteRatio, blackRatio) >= 7.0) return fill
+    val endpoint = if (whiteRatio >= blackRatio) ColorContrast.WHITE else ColorContrast.BLACK
+    val away = if (endpoint == ColorContrast.WHITE) ColorContrast.BLACK else ColorContrast.WHITE
+    var lo = 0f
+    var hi = 1f
+    repeat(24) {
+        val mid = (lo + hi) / 2f
+        val candidate = ColorContrast.blend(opaque, away, mid)
+        if (ColorContrast.contrastRatio(endpoint, candidate) >= 7.0) hi = mid else lo = mid
+    }
+    return ColorContrast.blend(opaque, away, hi).copy(alpha = fill.alpha)
 }

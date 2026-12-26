@@ -630,7 +630,7 @@ class LiveSessionBuildBackend(
                 action()
                 succeeded = true
             } catch (e: IllegalArgumentException) {
-                onError(e.message?.takeIf { it.isNotBlank() } ?: DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
+                onError(DEFAULT_TASK_PERMISSION_ERROR_MESSAGE)
             }
         }
         return executed && succeeded
@@ -687,6 +687,16 @@ class LiveSessionBuildBackend(
         onError: (String) -> Unit,
     ): Boolean = runConnectedTaskAction(onError = onError) {
         session.copyInventoryToTask(localId, item)
+    }
+
+    override fun updateTaskInventoryItemPermissions(
+        localId: Long,
+        objectId: UUID,
+        item: TaskInventoryItem,
+        desiredNextOwnerMask: Long,
+        onError: (String) -> Unit,
+    ): Boolean = runConnectedTaskAction(onError = onError) {
+        session.updateTaskInventoryItemPermissions(localId, objectId, item, desiredNextOwnerMask)
     }
 
     companion object {

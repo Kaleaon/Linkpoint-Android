@@ -1756,8 +1756,9 @@ private fun ColumnScope.LoginStatusBanners(
         val canReconnect =
             bannerActions.showReconnect && !working && name.isNotBlank() &&
                 (password.isNotEmpty() || passwordOptional) && effectiveTosAccepted
-        val reconnectLabel = if (!notice.regionName.isNullOrBlank()) {
-            stringResource(R.string.login_reconnect_region, notice.regionName)
+        val noticeRegion = notice.regionName
+        val reconnectLabel = if (!noticeRegion.isNullOrBlank()) {
+            stringResource(R.string.login_reconnect_region, noticeRegion)
         } else {
             stringResource(R.string.login_reconnect_generic)
         }
@@ -3167,6 +3168,7 @@ private fun ColumnScope.LoginSubmitAndFooterSection(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .semantics(mergeDescendants = true) {}
                 .testTag("login_idle_status_footer"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -3533,6 +3535,7 @@ private fun LoginResponsiveLayout(
             val primaryScrollState = rememberScrollState()
             val secondaryScrollState = rememberScrollState()
             val isBookTwoPane = splitMode == SplitCockpitMode.BOOK && supportsGridSplash
+            val isBookFormOnly = splitMode == SplitCockpitMode.BOOK && !supportsGridSplash
             val isTabletopTwoPane = splitMode == SplitCockpitMode.TABLETOP && supportsGridSplash
             val isTabletopFormOnly = splitMode == SplitCockpitMode.TABLETOP && !supportsGridSplash
             val isCompactSplashSelection = !wideLayout && !isBookTwoPane && !isTabletopTwoPane
@@ -3693,11 +3696,11 @@ private fun LoginResponsiveLayout(
             }
 
             val scaffoldSplitMode = when {
-                isBookTwoPane -> SplitCockpitMode.BOOK
+                isBookTwoPane || isBookFormOnly -> SplitCockpitMode.BOOK
                 isTabletopTwoPane || isTabletopFormOnly -> SplitCockpitMode.TABLETOP
                 else -> SplitCockpitMode.NONE
             }
-            val scaffoldShowSecondary = isBookTwoPane || isTabletopTwoPane || isTabletopFormOnly
+            val scaffoldShowSecondary = isBookTwoPane || isBookFormOnly || isTabletopTwoPane || isTabletopFormOnly
 
             FoldableTwoPaneScaffold(
                 splitMode = scaffoldSplitMode,
@@ -3712,11 +3715,13 @@ private fun LoginResponsiveLayout(
                 bookFallbackSecondaryWeight = 1.05f,
                 swapPanesInTabletop = isTabletopTwoPane,
                 fallbackToSinglePaneInTabletopWithoutHinge = isTabletopFormOnly,
+                fallbackToSinglePaneInBookWithoutHinge = isBookFormOnly,
                 verticalHingeDividerColor = cs.outlineVariant,
                 primaryContent = { paneModifier ->
                     when {
-                        isBookTwoPane -> {
-                            val leadingPaneWidthDp = LocalFoldableLeadingPaneSpanDp.current ?: (maxWidth * 0.5f)
+                        isBookTwoPane || isBookFormOnly -> {
+                            val leadingPaneWidthDp =
+                                LocalFoldableLeadingPaneSpanDp.current ?: if (isBookFormOnly) maxWidth else (maxWidth * 0.5f)
                             val bookWrapTopBar = effectiveScale >= 1.3f || leadingPaneWidthDp < 480.dp
                             Column(
                                 modifier = paneModifier
@@ -4566,7 +4571,7 @@ private fun LoginHandoffBanner(
             stringResource(R.string.shell_login_handoff_banner_local)
 
         !active.regionName.isNullOrBlank() ->
-            stringResource(R.string.shell_login_handoff_banner_region, active.regionName, active.tab)
+            stringResource(R.string.shell_login_handoff_banner_region, active.regionName.orEmpty(), active.tab)
 
         else ->
             stringResource(R.string.shell_login_handoff_banner_tab, active.tab)
@@ -4641,7 +4646,8 @@ internal fun LoginCardShell(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
+                        // guardrail-allow-literal-padding: Mac OS Aqua porcelain login card specifies a 22dp body inset
+                        .padding(22.dp),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                     content = formContent,
                 )

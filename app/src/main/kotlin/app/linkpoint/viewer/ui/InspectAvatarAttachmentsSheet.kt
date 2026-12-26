@@ -575,6 +575,7 @@ internal fun InspectAvatarAttachmentsSheet(
         sheetState = sheetState,
         accentColor = MaterialTheme.colorScheme.primary,
         scrollableBody = false,
+        compactHeightScrollAdaptive = false,
         playTransitionSound = false,
         archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
         modifier = modifier.testTag("inspect_avatar_attachments_sheet"),
@@ -1052,8 +1053,8 @@ private fun InspectedAttachmentCard(
                     Modifier.defaultMinSize(minHeight = 48.dp)
                 }
                 ThemedFlowActionRow(
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
+                    horizontalSpacing = density.listSpacing,
+                    verticalSpacing = density.listSpacing,
                 ) {
                     ThemedButton(
                         onClick = {

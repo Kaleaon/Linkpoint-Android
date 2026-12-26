@@ -498,7 +498,7 @@ internal fun ContactsScreen(
                                                                     for (set in resolvedSet.sets.take(3)) {
                                                                         ContactSetBadge(
                                                                             set = set,
-                                                                            modifier = Modifier.testTag("contact_set_badge_${c.id}_${set.id}"),
+                                                                            modifier = Modifier.testTagForContactId("contact_set_badge", c.id, set.id),
                                                                         )
                                                                     }
                                                                 }
@@ -517,7 +517,7 @@ internal fun ContactsScreen(
                                                                     onClick = { host.imTarget.value = contactUuid to c.name },
                                                                     modifier = Modifier
                                                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                        .testTag("contact_im_${c.id}"),
+                                                                        .testTagForContactId("contact_im", c.id),
                                                                 ) {
                                                                     Icon(
                                                                         LinkpointIcons.Comms.Chat,
@@ -531,7 +531,7 @@ internal fun ContactsScreen(
                                                                     onClick = { host.openProfile(contactUuid, c.name) },
                                                                     modifier = Modifier
                                                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                        .testTag("contact_open_profile_${c.id}"),
+                                                                        .testTagForContactId("contact_open_profile", c.id),
                                                                 ) {
                                                                     Icon(
                                                                         LinkpointIcons.Avatar.Profile,
@@ -546,7 +546,7 @@ internal fun ContactsScreen(
                                                                 onClick = { editing = c },
                                                                 modifier = Modifier
                                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                    .testTag("contact_edit_${c.id}"),
+                                                                    .testTagForContactId("contact_edit", c.id),
                                                             ) {
                                                                 Icon(
                                                                     LinkpointIcons.Action.Edit,
@@ -573,7 +573,7 @@ internal fun ContactsScreen(
                                                                 },
                                                                 modifier = Modifier
                                                                     .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                    .testTag("contact_delete_${c.id}"),
+                                                                    .testTagForContactId("contact_delete", c.id),
                                                             ) {
                                                                 Icon(
                                                                     LinkpointIcons.Action.Trash,
@@ -835,7 +835,7 @@ private fun AddContactDialog(
                                     nameError = null
                                     uuidError = null
                                 }
-                                .testTag("add_contact_candidate_${candidate.id}"),
+                                .testTagForPersonId("add_contact_candidate", candidate.id),
                         ) {
                             Row(
                                 modifier = Modifier

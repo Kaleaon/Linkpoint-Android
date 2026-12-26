@@ -255,7 +255,8 @@ class BuildStudioAddItemDropEligibilityComposeRobolectricTest {
         // @rez=n displays rez restriction placeholder.
         val rezLock = composeRule.onNodeWithTag("contents_add_item_rlva_locked")
         val _ = rezLock.assertIsDisplayed()
-        val _ = rezLock.assertTextContains(app.getString(R.string.core_notice_rlva_rez_restricted), substring = true)
+        val _ = composeRule.onNodeWithText(app.getString(R.string.core_notice_rlva_rez_restricted))
+            .assertIsDisplayed()
 
         // Switch to @share=n: displays share restriction placeholder for third-party target.
         composeRule.runOnUiThread {
@@ -265,7 +266,8 @@ class BuildStudioAddItemDropEligibilityComposeRobolectricTest {
         composeRule.waitForIdle()
         val shareLock = composeRule.onNodeWithTag("contents_add_item_rlva_locked")
         val _ = shareLock.assertIsDisplayed()
-        val _ = shareLock.assertTextContains(app.getString(R.string.core_notice_rlva_share_restricted), substring = true)
+        val _ = composeRule.onNodeWithText(app.getString(R.string.core_notice_rlva_share_restricted))
+            .assertIsDisplayed()
 
         // Add @share:<otherOwnerId>=add exception: unlocks picker, still filters out no-transfer items.
         composeRule.runOnUiThread {

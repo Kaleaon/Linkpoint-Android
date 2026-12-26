@@ -141,8 +141,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
-            44,
+            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            45,
             registeredIds.size,
         )
 
@@ -165,8 +165,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
-            44,
+            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            45,
             registeredIds.size,
         )
         assertTrue(
@@ -402,8 +402,8 @@ class CatalogVisualSnapshotCompletenessTest {
         val snapshotsDir = resolveSnapshotsDirectory()
         val registeredIds = CatalogScreenRegistry.ALL_ENTRIES.map { it.id }
         assertEquals(
-            "Expected 44 catalog screens (23 canonical + 21 extended) in CatalogScreenRegistry.ALL_ENTRIES",
-            44,
+            "Expected 45 catalog screens (23 canonical + 22 extended) in CatalogScreenRegistry.ALL_ENTRIES",
+            45,
             registeredIds.size,
         )
 
@@ -594,8 +594,50 @@ class CatalogVisualSnapshotCompletenessTest {
     }
 
     @Test
-    fun phoneCatalogAll21NavChromePacksHaveCommittedGoldenPngs() {
+    fun phoneCatalogAll23ScreenBucketsHaveCommittedGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
+        val registeredIds = CatalogScreenRegistry.ENTRIES.map { it.id }
+        val fullBucketFiles = PhoneCatalogVisualSnapshotSpec.ALL_23_SCREEN_BUCKETS.flatMap { bucket ->
+            registeredIds.map { screenId ->
+                "screen=$screenId bucket=$bucket" to
+                    PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
+            }
+        }
+        val fontScale150Files = PhoneCatalogVisualSnapshotSpec.nonOverlappingFontScale150ScreenIds().map { screenId ->
+            val bucket = PhoneCatalogVisualSnapshotSpec.BUCKET_FONT_SCALE_150_PHONE_360DP
+            "screen=$screenId bucket=$bucket" to
+                PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
+        }
+        val missing = findMissingOrInvalidFiles(
+            snapshotsDir = snapshotsDir,
+            labeledFiles = fullBucketFiles + fontScale150Files,
+        )
+        assertTrue(
+            "Missing or invalid PhoneCatalogVisualSnapshotTest 23-screen golden PNGs (${missing.size}):\n" +
+                missing.joinToString("\n") +
+                "\nRecord missing goldens with: " +
+                "./gradlew :app:recordRoborazziDebug --tests \"*PhoneCatalogVisualSnapshotTest\" --dependency-verification=strict",
+            missing.isEmpty(),
+        )
+    }
+
+    @Test
+    fun phoneCatalogExpandedBucketsAndAll21NavChromePacksHaveCommittedGoldenPngs() {
+        val snapshotsDir = resolveSnapshotsDirectory()
+        val representativeIds = PhoneCatalogVisualSnapshotSpec.REPRESENTATIVE_PHONE_SCREEN_IDS
+        for (id in representativeIds) {
+            assertTrue(
+                "Representative phone screen '$id' must exist in CatalogScreenRegistry.BY_ID",
+                id in CatalogScreenRegistry.BY_ID,
+            )
+        }
+
+        val expandedFiles = PhoneCatalogVisualSnapshotSpec.EXPANDED_REPRESENTATIVE_BUCKETS.flatMap { bucket ->
+            PhoneCatalogVisualSnapshotSpec.expectedScreenIdsForBucket(bucket).map { screenId ->
+                "screen=$screenId bucket=$bucket" to
+                    PhoneCatalogVisualSnapshotSpec.snapshotFileName(bucket = bucket, screenId = screenId)
+            }
+        }
         val navChromeFiles = LayoutPacks.ALL.map { pack ->
             "pack=${pack.key} (${pack.navChrome})" to
                 PhoneCatalogVisualSnapshotSpec.navChromePackSnapshotFileName(pack)
@@ -603,10 +645,10 @@ class CatalogVisualSnapshotCompletenessTest {
 
         val missing = findMissingOrInvalidFiles(
             snapshotsDir = snapshotsDir,
-            labeledFiles = navChromeFiles,
+            labeledFiles = expandedFiles + navChromeFiles,
         )
         assertTrue(
-            "Missing or invalid NavChrome Roborazzi golden PNGs (${missing.size}):\n" +
+            "Missing or invalid expanded phone/NavChrome Roborazzi golden PNGs (${missing.size}):\n" +
                 missing.joinToString("\n") +
                 "\nRecord missing goldens with: " +
                 "./gradlew :app:recordRoborazziDebug --tests \"*PhoneCatalogVisualSnapshotTest\" --dependency-verification=strict",
@@ -912,7 +954,8 @@ class CatalogVisualSnapshotCompletenessTest {
          * Canonical cross-suite anchors where `LayoutPackMatrixVisualSnapshotTest`'s default
          * `m3_expressive` pack on `settings` (at `360dp` dark/light/RTL and `1024dp` tablet light)
          * intentionally matches `CatalogFormFactorVisualSnapshotTest`'s corresponding `settings`
-         * captures.
+         * captures, and `PhoneCatalogVisualSnapshotTest`'s `flipPhone320dp_login` intentionally
+         * matches `CatalogFormFactorVisualSnapshotTest`'s `catalog_login_flip_phone_320dp` capture.
          */
         val ALLOWED_CROSS_SUITE_CANONICAL_ANCHORS: Set<Set<String>> = setOf(
             setOf(
@@ -930,6 +973,14 @@ class CatalogVisualSnapshotCompletenessTest {
             setOf(
                 "catalog_settings_tablet_1024dp_light.png",
                 "layout_pack_m3_expressive_tablet_1024dp_light.png",
+            ),
+            setOf(
+                "app.linkpoint.viewer.ui.PhoneCatalogVisualSnapshotTest.flipPhone320dp_login.png",
+                "catalog_login_flip_phone_320dp.png",
+            ),
+            setOf(
+                "catalog_settings_font_scale_2.0x.png",
+                "layout_pack_m3_expressive_font_scale_2.0x.png",
             ),
         )
 

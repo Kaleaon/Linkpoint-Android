@@ -721,9 +721,11 @@
     <string name="settings_cache_shared_offline_outbox_label">离线发件箱队列</string>
     <string name="settings_cache_shared_offline_studio_project_label">离线工作室项目</string>
     <string name="settings_cache_shared_outfit_lookbook_label">服装图鉴缩略图</string>
+    <string name="settings_cache_shared_performance_deck_label">演出控制台</string>
     <string name="settings_cache_shared_rent_leases_label">租赁合约</string>
     <string name="settings_cache_shared_snapshot_journal_index_label">旅行日志索引</string>
     <string name="settings_cache_shared_snapshot_journal_thumbnails_label">旅行日志缩略图</string>
+    <string name="settings_cache_shared_spatial_pins_label">空间标记</string>
     <string name="settings_cache_shared_storage_subtitle">跨所有网格共享 %1$s</string>
     <string name="settings_cache_shared_storage_title">共享应用存储</string>
     <string name="settings_cache_shared_studio_build_sync_label">构建工作室同步清单</string>
@@ -1712,6 +1714,8 @@
     <string name="settings_lsl_preproc_lazy_lists_summary">将 list[index] 读取和赋值转换为标准 LSL 列表调用。</string>
     <string name="settings_lsl_preproc_lazy_lists_title">惰性列表</string>
     <string name="settings_lsl_preproc_local_folder_not_set">未设置（仅从物品栏解析）</string>
+    <string name="settings_lsl_preproc_local_folder_permission_revoked">此文件夹的访问权限已被撤销。请重新选择该文件夹或将其清除。</string>
+    <string name="settings_lsl_preproc_local_folder_persist_failed">无法保留所选文件夹的访问权限。已保留先前的文件夹设置。</string>
     <string name="settings_lsl_preproc_local_folder_title">本地 #include 文件夹</string>
     <string name="settings_lsl_preproc_optimizer_summary">上传前移除未使用的全局变量和用户函数。</string>
     <string name="settings_lsl_preproc_optimizer_title">死代码优化器</string>
@@ -2124,6 +2128,7 @@
     <string name="settings_parcel_admin_auto_return_confirmed">已更新地块自动退回计时器（模拟器已确认）。</string>
     <string name="settings_parcel_admin_auto_return_invalid">请输入 0 或正整数分钟。</string>
     <string name="settings_parcel_admin_auto_return_label">自动退回分钟数（0 = 关闭）</string>
+    <string name="settings_parcel_admin_avatar_privacy_title">虚拟形象隐私</string>
     <string name="settings_parcel_admin_ban_duration_always">永久</string>
     <string name="settings_parcel_admin_ban_duration_always_summary">永久封禁，直至手动解除</string>
     <string name="settings_parcel_admin_ban_duration_expired">已过期</string>
@@ -2238,6 +2243,10 @@
     <string name="settings_parcel_admin_search_show_directory">在搜索中显示地点</string>
     <string name="settings_parcel_admin_search_snapshot">地点快照</string>
     <string name="settings_parcel_admin_search_snapshot_picker_title">选择地点快照</string>
+    <string name="settings_parcel_admin_see_avatars_private_caption">私密地块：对相邻地块隐藏</string>
+    <string name="settings_parcel_admin_see_avatars_summary">关闭后可向相邻地块隐藏虚拟形象和本地聊天</string>
+    <string name="settings_parcel_admin_see_avatars_title">其他地块上的虚拟形象可以查看此地块上的虚拟形象并与其聊天</string>
+    <string name="settings_parcel_admin_see_avatars_unsupported">此区域不支持地块虚拟形象隐私设置。</string>
     <string name="settings_parcel_admin_selected_resident">选中: %1$s</string>
     <string name="settings_parcel_admin_sound_local_summary">将手势和物体声音限制在地块边界内</string>
     <string name="settings_parcel_admin_sound_local_title">将声音限制在此地块</string>
@@ -2418,6 +2427,9 @@
     <string name="settings_theme_combo_metro_zune_hd_label">Zune 磁贴</string>
     <string name="settings_theme_combo_mojave_amber_label">莫哈韦琥珀</string>
     <string name="settings_theme_combo_pipboy_3000_label">Pip-Boy 3000</string>
+    <string name="settings_theme_combo_pipboy_field_manual_label">野战手册</string>
+    <string name="settings_theme_combo_pipboy_monochrome_label">单色</string>
+    <string name="settings_theme_combo_pipboy_vault_blue_label">避难所蓝</string>
     <string name="settings_theme_combo_psp_xmb_wave_label">PSP XMB</string>
     <string name="settings_theme_combo_skeuomorph_cassette_label">拟物化</string>
     <string name="settings_theme_combo_stargate_atlantis_label">亚特兰蒂斯</string>

@@ -116,6 +116,8 @@ data class ThemedControlStateTokens(
     val draggedBorderColor: Color,
     val dragElevationDelta: Dp = DRAG_ELEVATION_DELTA,
     val disabledAlpha: Float = DISABLED_ALPHA,
+    /** True when these tokens were resolved under system high contrast. */
+    val highContrast: Boolean = false,
 ) {
     companion object {
         /**
@@ -621,6 +623,7 @@ data class ThemedControlStateTokens(
                 draggedBorderColor = draggedBorderColor,
                 dragElevationDelta = DRAG_ELEVATION_DELTA,
                 disabledAlpha = resolvedDisabledAlpha,
+                highContrast = highContrast,
             )
         }
     }
@@ -805,6 +808,21 @@ fun Modifier.themedInteractiveState(
             drawBorder = drawBorder,
         )
 }
+
+/**
+ * Returns whether a tab or segmented selector item should stroke a 4-sided interactive hover/press
+ * border. Borderless editorial/text/pivot styles ([SegStyle.TEXT], [SegStyle.PIVOT]) and beveled
+ * chrome themes rely on fill-only state overlays so pointer interaction never paints a box border
+ * around hairline or beveled tabs.
+ */
+internal fun shouldDrawInteractiveBorderForTabStyle(
+    segStyle: SegStyle,
+    isRetroBevel: Boolean,
+    isSkeuomorphBevel: Boolean,
+): Boolean = segStyle != SegStyle.TEXT &&
+    segStyle != SegStyle.PIVOT &&
+    !isRetroBevel &&
+    !isSkeuomorphBevel
 
 /**
  * Polarity for retro 3D chiseled bevel frames rendered under [NavChrome.WINAMP_CLASSIC]
@@ -1420,7 +1438,7 @@ private fun resolveContainerAwareCallerBorder(
                 containerColor = resolvedContainerColor,
                 clampOpaque = true,
             )
-            if (clampedColor == solidColor) border else BorderStroke(border.width, clampedColor)
+            if (clampedColor == solidColor) border else LookResolver.borderStroke(color = clampedColor, width = border.width)
         } else {
             border
         }
@@ -1585,7 +1603,7 @@ internal fun resolveThemedSurfacePolicy(
         glassEnabled = glassEnabled && allowSurfaceTreatment,
         resolvedContainerColor = style.containerColor,
         defaultBorder = defaultBorder,
-        callerBorder = effectiveBorder,
+        callerBorder = if (effectiveBorder != null) style.border else null,
         useDefaultBorder = useDefaultBorder,
         tonalElevation = resolvedTonalElevation,
         shadowElevation = resolvedShadowElevation,

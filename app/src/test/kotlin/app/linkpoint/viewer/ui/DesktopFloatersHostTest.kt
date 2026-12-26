@@ -1222,7 +1222,10 @@ class DesktopFloatersHostTest {
                 host.worldInput.worldActive = true
                 host.worldInput.viewportFocused = true
                 host.worldInput.overlayOpen = false
-                host.worldInput.textInputFocused = false
+                assertFalse(host.worldInput.textInputFocused)
+            }
+            composeRule.waitForIdle()
+            composeRule.runOnIdle {
                 val handled = host.worldInput.onKeyEvent(
                     KeyEvent(
                         0L,
@@ -1653,7 +1656,7 @@ class DesktopFloatersHostTest {
             host.worldInput.worldActive = true
             host.worldInput.viewportFocused = true
             host.worldInput.overlayOpen = false
-            host.worldInput.textInputFocused = false
+            assertFalse(host.worldInput.textInputFocused)
             assertTrue(
                 host.worldInput.dispatchKeyDirect(
                     keyCode = KeyEvent.KEYCODE_BUTTON_START,

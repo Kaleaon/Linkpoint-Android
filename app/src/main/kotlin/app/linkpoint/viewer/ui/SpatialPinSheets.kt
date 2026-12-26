@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,8 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -54,8 +53,10 @@ import app.linkpoint.core.scene.SpatialPinLimits
 import app.linkpoint.viewer.PendingSpatialPinImport
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -68,9 +69,56 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+
+internal const val SPATIAL_PIN_BADGE_FILL_ALPHA: Float = 0.18f
+
+/**
+ * Pure-JVM WCAG 2.1 AA non-text contrast (`3.0:1`) calibration for spatial pin category badges.
+ *
+ * Calibrates [pinColor] against [containerSurface] (falling back to [colorScheme]'s `surface`
+ * when transparent), the peak Frutiger Aero gloss-composited surface when [isGloss] is `true`,
+ * and the 18% tinted badge fill composited over each surface. Preserves dark-surface presets
+ * unchanged whenever the raw [SpatialPinColor] already meets [ColorContrast.WCAG_AA_CHROME].
+ */
+internal fun resolveSpatialPinBadgeAccentColor(
+    pinColor: SpatialPinColor,
+    containerSurface: Color,
+    colorScheme: ColorScheme,
+    isGloss: Boolean,
+): Color {
+    val baseSurface = if (containerSurface == Color.Transparent || containerSurface.alpha <= 0f) {
+        colorScheme.surface.copy(alpha = 1f)
+    } else {
+        containerSurface.copy(alpha = 1f)
+    }
+    val containerSurfaces = if (isGloss) {
+        val highlight = ColorContrast.specularHighlightFor(colorScheme)
+        listOf(baseSurface, ColorContrast.aeroGlossCompositedSurface(baseSurface, highlight))
+    } else {
+        listOf(baseSurface)
+    }
+    val rawAccent = Color(pinColor.argb).copy(alpha = 1f)
+    var resolved = rawAccent
+    repeat(4) {
+        val tintedFills = containerSurfaces.map { surface ->
+            ColorContrast.blend(surface, resolved, SPATIAL_PIN_BADGE_FILL_ALPHA)
+        }
+        val candidate = ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawAccent,
+            backgrounds = containerSurfaces + tintedFills,
+            minRatio = ColorContrast.WCAG_AA_CHROME,
+        )
+        if (candidate == resolved) {
+            return resolved
+        }
+        resolved = candidate
+    }
+    return resolved
+}
 
 internal fun spatialPinCategoryIcon(category: SpatialPinCategory): ImageVector = when (category) {
     SpatialPinCategory.PHOTO_SPOT -> LinkpointIcons.Media.Camera
@@ -107,7 +155,14 @@ internal fun SpatialPinDetailSheet(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val accent = Color(pin.color.argb)
+    val accent = remember(pin.color, cs, look.surfaceTreatment) {
+        resolveSpatialPinBadgeAccentColor(
+            pinColor = pin.color,
+            containerSurface = cs.surfaceContainerHigh,
+            colorScheme = cs,
+            isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+        )
+    }
     var confirmDelete by remember(pin.id) { mutableStateOf(false) }
 
     ThemedBottomSheet(
@@ -119,20 +174,23 @@ internal fun SpatialPinDetailSheet(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = look.densityTokens.screenPadding + look.densityTokens.textButtonHorizontalPadding,
+                    vertical = look.densityTokens.cardPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 Box(
                     modifier = Modifier
                         .size(36.dp)
-                        .clip(CircleShape)
-                        .background(accent.copy(alpha = 0.18f))
-                        .border(1.5.dp, accent, CircleShape),
+                        .clip(look.badgeShape)
+                        .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
+                        .themedBorder(width = 1.5.dp, color = accent, shape = look.badgeShape),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
@@ -183,16 +241,15 @@ internal fun SpatialPinDetailSheet(
                 modifier = Modifier.testTag("spatial_pin_detail_note"),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            ThemedFlowActionRow(
+                horizontalSpacing = look.densityTokens.textButtonHorizontalPadding,
+                verticalSpacing = look.densityTokens.textButtonHorizontalPadding,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedButton(
                     onClick = { onSetWaypoint(pin) },
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("spatial_pin_set_waypoint_button"),
                 ) {
@@ -201,14 +258,13 @@ internal fun SpatialPinDetailSheet(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.spatial_pin_set_waypoint), maxLines = 1)
+                    Spacer(Modifier.width(look.densityTokens.compactSpacing))
+                    Text(stringResource(R.string.spatial_pin_set_waypoint), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ThemedButton(
                     onClick = { onSharePin(pin) },
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("spatial_pin_share_button"),
                 ) {
@@ -217,8 +273,8 @@ internal fun SpatialPinDetailSheet(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
-                    Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1)
+                    Spacer(Modifier.width(look.densityTokens.compactSpacing))
+                    Text(stringResource(R.string.spatial_pin_share_pin), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ThemedIconButton(
                     onClick = { onEdit(pin) },
@@ -259,7 +315,7 @@ internal fun SpatialPinDetailSheet(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(look.densityTokens.compactSpacing))
                     Text(stringResource(R.string.spatial_pin_export_pack))
                 }
             }
@@ -317,7 +373,10 @@ internal fun SpatialPinEditorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = look.densityTokens.screenPadding + look.densityTokens.textButtonHorizontalPadding,
+                    vertical = look.densityTokens.cardPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Text(
@@ -385,7 +444,7 @@ internal fun SpatialPinEditorSheet(
                 color = cs.onSurfaceVariant,
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.cardPadding),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 for (swatch in SpatialPinColor.entries) {
@@ -405,12 +464,12 @@ internal fun SpatialPinEditorSheet(
                         Box(
                             modifier = Modifier
                                 .size(if (isSelected) 30.dp else 24.dp)
-                                .clip(CircleShape)
+                                .clip(look.badgeShape)
                                 .background(Color(swatch.argb))
-                                .border(
+                                .themedBorder(
                                     width = if (isSelected) 2.5.dp else 1.dp,
                                     color = if (isSelected) cs.onSurface else cs.outlineVariant,
-                                    shape = CircleShape,
+                                    shape = look.badgeShape,
                                 ),
                         )
                     }
@@ -419,7 +478,7 @@ internal fun SpatialPinEditorSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onDismiss,
@@ -531,7 +590,10 @@ internal fun UriSpatialPinImportSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(
+                    horizontal = look.densityTokens.screenPadding + look.densityTokens.textButtonHorizontalPadding,
+                    vertical = look.densityTokens.cardPadding,
+                ),
             verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Text(
@@ -548,13 +610,18 @@ internal fun UriSpatialPinImportSheet(
                 )
             }
 
-            for (entry in pending.pins) {
-                SpatialPinImportPreviewRow(entry = entry)
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+            ) {
+                for (entry in pending.pins) {
+                    SpatialPinImportPreviewRow(entry = entry)
+                }
             }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
             ) {
                 ThemedButton(
                     onClick = onDismiss,
@@ -584,21 +651,28 @@ internal fun UriSpatialPinImportSheet(
 @Composable
 private fun SpatialPinImportPreviewRow(entry: SharedSpatialPinEntry) {
     val cs = MaterialTheme.colorScheme
-    val accent = Color(entry.color.argb)
+    val look = LocalLinkpointLook.current
+    val cardSurface = if (look.cardSurface == Color.Transparent) cs.surface else look.cardSurface
+    val accent = remember(entry.color, cardSurface, cs, look.surfaceTreatment) {
+        resolveSpatialPinBadgeAccentColor(
+            pinColor = entry.color,
+            containerSurface = cardSurface,
+            colorScheme = cs,
+            isGloss = look.surfaceTreatment == SurfaceTreatment.GLOSS,
+        )
+    }
     ThemedCard(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
         ) {
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(CircleShape)
-                    .background(accent.copy(alpha = 0.18f))
-                    .border(1.5.dp, accent, CircleShape),
+                    .clip(look.badgeShape)
+                    .background(accent.copy(alpha = SPATIAL_PIN_BADGE_FILL_ALPHA))
+                    .themedBorder(width = 1.5.dp, color = accent, shape = look.badgeShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(

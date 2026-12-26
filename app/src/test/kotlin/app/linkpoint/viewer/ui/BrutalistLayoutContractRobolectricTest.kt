@@ -36,6 +36,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.Dp
@@ -60,6 +61,9 @@ import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopStopStatus
 import app.linkpoint.core.voice.VoiceController
 import app.linkpoint.core.voice.VoiceSessionState
+import app.linkpoint.viewer.KeywordAlertConfig
+import app.linkpoint.viewer.KeywordAlertMatcher
+import app.linkpoint.viewer.KeywordAlertScope
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.OutfitColorPalette
@@ -99,10 +103,13 @@ import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.mapCartographicPalette
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
+import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.SkinRadioIndicator
 import app.linkpoint.viewer.ui.components.SkinSwitchIndicator
 import app.linkpoint.viewer.ui.components.ThemedHudChip
+import app.linkpoint.viewer.ui.components.TranscriptSearchField
+import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.hudChipBackgroundColor
 import app.linkpoint.viewer.ui.components.hudChipBorder
 import app.linkpoint.viewer.world.HudStableKey
@@ -1427,6 +1434,64 @@ class BrutalistLayoutContractRobolectricTest {
                 isActiveSearchMessage = true,
             )
             assertEquals("${pack.key} active search row border width", 1.dp, activeSearch.border?.width)
+
+            val keywordMatch = resolveChatTranscriptRowSurfaceStyle(
+                look = look,
+                colorScheme = cs,
+                bubbleBg = alertStyle.bubbleSurface,
+                bubbleBorder = alertStyle.bubbleBorder,
+                resolvedAlertStyle = alertStyle,
+                isKeywordMatch = true,
+                isHistorical = false,
+                isActiveSearchMessage = false,
+            )
+            assertEquals("${pack.key} keyword row border width", 1.dp, keywordMatch.border?.width)
+
+            val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
+            val hcExtra = buildLinkpointExtraColors(palette, pack)
+            val hcLook = LookResolver.resolve(pack, hcCs, hcExtra, highContrast = true)
+            val hcAlertStyle = KeywordAlertStyleResolver.resolveFromAccent(
+                rawAccent = hcExtra.warn,
+                baseSurface = hcCs.surfaceContainer,
+                onSurface = hcCs.onSurface,
+            )
+            val hcActiveSearch = resolveChatTranscriptRowVisuals(
+                look = hcLook,
+                colorScheme = hcCs,
+                resolvedAlertStyle = hcAlertStyle,
+                isKeywordMatch = false,
+                isHistorical = false,
+                isOutgoing = false,
+                isActiveSearchMessage = true,
+            )
+            val hcActiveSearchBorder = requireNotNull(hcActiveSearch.surfaceStyle.border)
+            assertEquals("${pack.key} high-contrast active search row border width", 2.dp, hcActiveSearchBorder.width)
+            assertTrue(
+                "${pack.key} high-contrast active search border contrast < 4.5",
+                ColorContrast.compositedContrastRatio(
+                    (hcActiveSearchBorder.brush as SolidColor).value,
+                    hcCs.background.copy(alpha = 1f),
+                ) >= LookResolver.HIGH_CONTRAST_CHROME_FLOOR,
+            )
+
+            val hcKeywordMatch = resolveChatTranscriptRowVisuals(
+                look = hcLook,
+                colorScheme = hcCs,
+                resolvedAlertStyle = hcAlertStyle,
+                isKeywordMatch = true,
+                isHistorical = false,
+                isOutgoing = false,
+                isActiveSearchMessage = false,
+            )
+            val hcKeywordBorder = requireNotNull(hcKeywordMatch.surfaceStyle.border)
+            assertEquals("${pack.key} high-contrast keyword row border width", 2.dp, hcKeywordBorder.width)
+            assertTrue(
+                "${pack.key} high-contrast keyword border contrast < 4.5",
+                ColorContrast.compositedContrastRatio(
+                    (hcKeywordBorder.brush as SolidColor).value,
+                    hcCs.background.copy(alpha = 1f),
+                ) >= LookResolver.HIGH_CONTRAST_CHROME_FLOOR,
+            )
         }
 
         val nonWireframePacks = listOf(LayoutPacks.COMPACT, LayoutPacks.LIQUID_GLASS, LayoutPacks.PIP_BOY)
@@ -1464,6 +1529,125 @@ class BrutalistLayoutContractRobolectricTest {
                 assertEquals("${pack.key} command-prompt keyword row border width", 2.dp, keywordMatch.border?.width)
             }
         }
+
+        val messages = listOf(
+            TranscriptMessage(
+                id = 501L,
+                senderId = null,
+                senderHeader = "Operator",
+                actionSenderName = "Operator",
+                bodyText = "Uplink alert in sector seven.",
+                outgoing = false,
+                timestampMs = 1_700_000_000_000L,
+                isObject = false,
+                isHistorical = false,
+            ),
+        )
+        val matcher = KeywordAlertMatcher.compile(
+            config = KeywordAlertConfig(
+                enabled = true,
+                rawKeywords = "uplink",
+                watchLocalChat = true,
+            ),
+        )
+        var renderedPack by mutableStateOf(LayoutPacks.TERMINAL)
+        var renderedHighContrast by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = renderedPack,
+                highContrastOverride = renderedHighContrast,
+            ) {
+                Column(Modifier.fillMaxSize()) {
+                    TranscriptList(
+                        messages = messages,
+                        emptyMessage = "Empty",
+                        clipboardLabel = "Chat",
+                        rowTestTagPrefix = "contract_chat_row_",
+                        keywordMatcher = matcher,
+                        keywordScope = KeywordAlertScope.LOCAL_CHAT,
+                        searchQuery = "sector",
+                        activeSearchMatch = TranscriptSearchMatch(
+                            messageIndex = 0,
+                            messageId = 501L,
+                            field = TranscriptSearchField.BODY,
+                            occurrenceIndex = 0,
+                            start = 16,
+                            end = 22,
+                        ),
+                        modifier = Modifier.weight(1f),
+                    )
+                    PipBoyTerminalLogRow(
+                        formattedTime = "12:00",
+                        highlightedSender = AnnotatedString("Direct"),
+                        senderColor = MaterialTheme.colorScheme.primary,
+                        isOutgoing = false,
+                        isHistorical = false,
+                        isKeywordMatch = true,
+                        isActiveSearchMessage = false,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                        borderColor = MaterialTheme.colorScheme.secondary,
+                        keywordAlertStateA11y = "Alert",
+                        messageActionLabel = "Actions",
+                        rowTestTag = "contract_direct_log_row",
+                        actionsRowTestTag = "contract_direct_log_row_actions",
+                        onOpenActions = {},
+                    ) {
+                        Text("Direct row")
+                    }
+                }
+            }
+        }
+
+        assertEquals(
+            "Rendered TERMINAL TranscriptList row border width",
+            1.dp,
+            extractSubtreeBorderWidthsDp(
+                composeRule.onNodeWithTag("contract_chat_row_501").fetchSemanticsNode().layoutInfo,
+            ).first(),
+        )
+        assertEquals(
+            "Rendered TERMINAL PipBoyTerminalLogRow border width",
+            1.dp,
+            extractSubtreeBorderWidthsDp(
+                composeRule.onNodeWithTag("contract_direct_log_row").fetchSemanticsNode().layoutInfo,
+            ).first(),
+        )
+
+        renderedHighContrast = true
+        composeRule.waitForIdle()
+        assertEquals(
+            "Rendered high-contrast TERMINAL TranscriptList row border width",
+            2.dp,
+            extractSubtreeBorderWidthsDp(
+                composeRule.onNodeWithTag("contract_chat_row_501").fetchSemanticsNode().layoutInfo,
+            ).first(),
+        )
+        assertEquals(
+            "Rendered high-contrast TERMINAL PipBoyTerminalLogRow border width",
+            2.dp,
+            extractSubtreeBorderWidthsDp(
+                composeRule.onNodeWithTag("contract_direct_log_row").fetchSemanticsNode().layoutInfo,
+            ).first(),
+        )
+
+        renderedHighContrast = false
+        renderedPack = LayoutPacks.PIP_BOY
+        composeRule.waitForIdle()
+        assertEquals(
+            "Rendered standard PIP_BOY TranscriptList row border width",
+            2.dp,
+            extractSubtreeBorderWidthsDp(
+                composeRule.onNodeWithTag("contract_chat_row_501").fetchSemanticsNode().layoutInfo,
+            ).first(),
+        )
+        assertEquals(
+            "Rendered standard PIP_BOY PipBoyTerminalLogRow border width",
+            2.dp,
+            extractSubtreeBorderWidthsDp(
+                composeRule.onNodeWithTag("contract_direct_log_row").fetchSemanticsNode().layoutInfo,
+            ).first(),
+        )
     }
 
     @Test
@@ -1599,6 +1783,7 @@ class BrutalistLayoutContractRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w360dp-h800dp")
     fun roleplayActivePersonaCard_locksTo1dpInBrutalistAndPreserves15dpInLiquidGlass() {
         val host = testHost()
         val persona = RoleplayPersona(

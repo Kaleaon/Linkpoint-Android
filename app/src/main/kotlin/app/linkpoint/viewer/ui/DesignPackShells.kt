@@ -70,6 +70,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.tools.PresenceStatus
@@ -106,6 +107,8 @@ import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedLiquidGlass
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.util.Locale
 import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
@@ -248,15 +251,14 @@ internal fun PipBoyConsoleShell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val pipBoyContrastTokens = resolvePipBoyRuntimeContrastTokens(
-        colorScheme = cs,
-        isLight = lp.isLight,
-        trackOutline = lp.trackOutline,
-    )
+    val pipBoyContrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
     val crtEnabled = LocalCrtEffectsEnabled.current
-    val presence by state.host.session.presenceConfig.collectAsStateWithLifecycle()
-    val agentPosition by state.host.session.agentPosition.collectAsStateWithLifecycle()
-    val simTelemetry by state.host.session.simTelemetry.collectAsStateWithLifecycle()
     val navShape = state.look.navIndicatorShape
     val spacingUnit = state.layout.spacingUnit
     val listSpacing = state.look.listSpacing
@@ -273,7 +275,6 @@ internal fun PipBoyConsoleShell(
     )
     val collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine || isCompactWorldMode
     val dockTelemetryInRail = compactPolicy.useStartRail
-    val linkStatusLabel = presence.status.localizedShortLabel().uppercase(Locale.getDefault())
     val formattedBalance = formatPipBoyBalanceValue(state.balance)
     val crtStateLabel = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
     var worldTelemetryExpanded by rememberSaveable { mutableStateOf(false) }
@@ -373,10 +374,7 @@ internal fun PipBoyConsoleShell(
                             color = cs.primary.copy(alpha = 0.7f),
                         )
                         PipBoyRailTelemetryBlock(
-                            positionValue = formatPipBoyCoordinates(agentPosition),
-                            status = presence.status,
-                            statusLabel = linkStatusLabel,
-                            simTelemetry = simTelemetry,
+                            session = state.host.session,
                             balanceValue = formattedBalance,
                             crtStateLabel = crtStateLabel,
                             borderWidth = chromeRuleWidth,
@@ -409,10 +407,7 @@ internal fun PipBoyConsoleShell(
                                 // Compact mode relocates read-only telemetry beneath the header so primary tabs stay in the bottom thumb dock.
                                 if (!compactPolicy.useStartRail && !collapseHeaderToSingleLine) {
                                     PipBoyTelemetryStrip(
-                                        agentPosition = agentPosition,
-                                        presenceStatus = presence.status,
-                                        presenceStatusLabel = linkStatusLabel,
-                                        simTelemetry = simTelemetry,
+                                        session = state.host.session,
                                         balance = state.balance,
                                         crtEnabled = crtEnabled,
                                         borderWidth = chromeRuleWidth,
@@ -476,10 +471,7 @@ internal fun PipBoyConsoleShell(
                         ) {
                             ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.primary.copy(alpha = 0.8f))
                             PipBoyTelemetryStrip(
-                                agentPosition = agentPosition,
-                                presenceStatus = presence.status,
-                                presenceStatusLabel = linkStatusLabel,
-                                simTelemetry = simTelemetry,
+                                session = state.host.session,
                                 balance = state.balance,
                                 crtEnabled = crtEnabled,
                                 borderWidth = chromeRuleWidth,
@@ -676,10 +668,7 @@ internal fun PipBoyConsoleShell(
                                         .background(cs.hudOverlaySurface(state.look)),
                                 ) {
                                     PipBoyTelemetryStrip(
-                                        agentPosition = agentPosition,
-                                        presenceStatus = presence.status,
-                                        presenceStatusLabel = linkStatusLabel,
-                                        simTelemetry = simTelemetry,
+                                        session = state.host.session,
                                         balance = state.balance,
                                         crtEnabled = crtEnabled,
                                         borderWidth = chromeRuleWidth,
@@ -749,12 +738,17 @@ private fun PipBoyWorldTelemetryToggleButton(
                 .themedBorder(color = cs.primary, width = borderWidth, shape = buttonShape),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = LinkpointIcons.Status.Activity,
-                contentDescription = null,
-                tint = if (expanded) activeColors.content else cs.primary,
-                modifier = Modifier.size(18.dp),
-            )
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Status.Activity,
+                    contentDescription = null,
+                    tint = if (expanded) activeColors.content else cs.primary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
         }
     }
 }
@@ -787,20 +781,34 @@ internal fun shouldUsePipBoyTwoRowTelemetryGrid(
     maxWidth < PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD
 
 @Composable
+private fun collectPipBoyCoordinates(session: ViewerSession): String {
+    val coordinatesFlow = remember(session) {
+        session.agentPosition
+            .map(::formatPipBoyCoordinates)
+            .distinctUntilChanged()
+    }
+    val coordinates by coordinatesFlow.collectAsStateWithLifecycle(
+        initialValue = formatPipBoyCoordinates(session.agentPosition.value),
+    )
+    return coordinates
+}
+
+@Composable
 private fun PipBoyTelemetryStrip(
-    agentPosition: Vec3?,
-    presenceStatus: PresenceStatus,
-    presenceStatusLabel: String,
-    simTelemetry: SimTelemetry,
+    session: ViewerSession,
     balance: String,
     crtEnabled: Boolean,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
+    val presence by session.presenceConfig.collectAsStateWithLifecycle()
+    val simTelemetry by session.simTelemetry.collectAsStateWithLifecycle()
+    val presenceStatus = presence.status
+    val presenceStatusLabel = presenceStatus.localizedShortLabel().uppercase(Locale.getDefault())
     val scale = currentEffectiveFontScale()
     val posLabel = stringResource(R.string.shell_pipboy_telemetry_pos)
-    val posValue = formatPipBoyCoordinates(agentPosition)
+    val posValue = collectPipBoyCoordinates(session)
     val balanceValue = formatPipBoyBalanceValue(balance)
     val crtLabel = stringResource(R.string.shell_pipboy_telemetry_crt)
     val crtValue = stringResource(if (crtEnabled) R.string.shell_state_on else R.string.shell_state_off)
@@ -930,15 +938,17 @@ internal fun resolvePipBoyLinkGaugeBars(
 
 @Composable
 private fun PipBoyRailTelemetryBlock(
-    positionValue: String,
-    status: PresenceStatus,
-    statusLabel: String,
-    simTelemetry: SimTelemetry,
+    session: ViewerSession,
     balanceValue: String,
     crtStateLabel: String,
     borderWidth: Dp,
     modifier: Modifier = Modifier,
 ) {
+    val presence by session.presenceConfig.collectAsStateWithLifecycle()
+    val simTelemetry by session.simTelemetry.collectAsStateWithLifecycle()
+    val positionValue = collectPipBoyCoordinates(session)
+    val status = presence.status
+    val statusLabel = status.localizedShortLabel().uppercase(Locale.getDefault())
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
@@ -990,8 +1000,9 @@ private fun PipBoyTelemetryCell(
         value
     }
     val cellDescription = stringResource(R.string.shell_pipboy_telemetry_cell_cd, label, spokenValue)
+    val cellBackground = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
     val cellModifier = modifier
-        .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
+        .background(cellBackground, cellShape)
         .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
         .semantics(mergeDescendants = true) {
             contentDescription = cellDescription
@@ -1062,11 +1073,14 @@ private fun PipBoyLinkGaugeCell(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val contrastTokens = resolvePipBoyRuntimeContrastTokens(
-        colorScheme = cs,
-        isLight = lp.isLight,
-        trackOutline = lp.trackOutline,
-    )
+    val contrastTokens = remember(cs, lp.isLight, lp.trackOutline) {
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = cs,
+            isLight = lp.isLight,
+            trackOutline = lp.trackOutline,
+        )
+    }
+    val cellBackground = remember(cs) { cs.subtleContainerTint(ContainerTone.PRIMARY) }
     val cellShape = RoundedCornerShape(LocalLinkpointLayout.current.cornerSmall)
     val linkLabel = stringResource(R.string.shell_design_pack_link)
     val filledBars = resolvePipBoyLinkGaugeBars(status, simTelemetry)
@@ -1079,7 +1093,7 @@ private fun PipBoyLinkGaugeCell(
     )
     Column(
         modifier = modifier
-            .background(cs.subtleContainerTint(ContainerTone.PRIMARY), cellShape)
+            .background(cellBackground, cellShape)
             .themedBorder(color = cs.outlineVariant, width = borderWidth, shape = cellShape)
             .semantics(mergeDescendants = true) {
                 contentDescription = linkDescription
@@ -1306,73 +1320,31 @@ internal fun StargateCommandShell(
                             .shellChatDropTarget(state, dest, navShape)
                             .testTag("nav_tab_${dest.testTagKey}"),
                     ) {
-                        if (isCompressed) {
-                            Column(
-                                modifier = Modifier.padding(vertical = 2.dp, horizontal = 2.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                            ) {
+                        ShellVerticalRailItemContent(
+                            destination = dest,
+                            badgeCount = state.badgeCount(dest),
+                            active = active,
+                            isCompressed = isCompressed,
+                            iconTint = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
+                            labelText = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    vertical = if (isCompressed) 2.dp else 6.dp,
+                                    horizontal = if (isCompressed) 2.dp else 4.dp,
+                                ),
+                            iconSize = if (isCompressed) 15.dp else 18.dp,
+                            labelColor = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
+                            labelFontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                            leadingChrome = {
                                 StargateChevronLockBar(
                                     active = active,
                                     activeColor = railTabChromeColors.activeContent,
                                     inactiveColor = railTabChromeColors.inactiveLockBar,
                                     modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
                                 )
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing, Alignment.CenterHorizontally),
-                                ) {
-                                    ShellBadgedTabIcon(
-                                        destination = dest,
-                                        badgeCount = state.badgeCount(dest),
-                                        tint = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
-                                        iconSize = 15.dp,
-                                        active = active,
-                                    )
-                                    Text(
-                                        text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                        color = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                        softWrap = true,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false),
-                                    )
-                                }
-                            }
-                        } else {
-                            Column(
-                                modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                            ) {
-                                StargateChevronLockBar(
-                                    active = active,
-                                    activeColor = railTabChromeColors.activeContent,
-                                    inactiveColor = railTabChromeColors.inactiveLockBar,
-                                    modifier = Modifier.testTag("stargate_chevron_lock_${dest.testTagKey}"),
-                                )
-                                ShellBadgedTabIcon(
-                                    destination = dest,
-                                    badgeCount = state.badgeCount(dest),
-                                    tint = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
-                                    iconSize = 18.dp,
-                                    active = active,
-                                )
-                                Text(
-                                    text = localizedTabLabel(dest, ShellTabLabelCasing.UPPERCASE, useRailLabel = true),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) railTabChromeColors.activeContent else cs.onSurfaceVariant,
-                                    textAlign = TextAlign.Center,
-                                    softWrap = true,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
+                            },
+                        )
                     }
                 }
             }
@@ -1880,6 +1852,12 @@ internal fun LiquidGlassShell(
     val dockPillShape = RoundedCornerShape(dockPillRadius)
     val showBottomDock = !compactPolicy.hideBottomBar && !imeVisible
     val isWorldDestination = state.selectedDestination == NavDestination.WORLD
+    val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(state.viewportWidthDp)
+    val bookDockWidthDp = if (!compactPolicy.useStartRail) bookLeadingPaneWidthDp else null
+    val forceScrollBookDock = bookDockWidthDp != null && shouldScrollCompactNavBar(
+        windowWidthDp = bookDockWidthDp,
+        fontScale = currentEffectiveFontScale(),
+    )
 
     val mergedHeaderErrorBannerActive = if (compactPolicy.mergeHeaderIntoRail) {
         rememberErrorRecoveryBannerActive(state.host)
@@ -1974,7 +1952,10 @@ internal fun LiquidGlassShell(
                     },
                 ),
         ) {
-            CompositionLocalProvider(LocalShellOverlayInsets provides overlayInsets) {
+            CompositionLocalProvider(
+                LocalShellOverlayInsets provides overlayInsets,
+                LocalShellLeadingPaneBottomDock provides (showBottomDock && bookDockWidthDp != null),
+            ) {
                 content()
             }
         }
@@ -2109,19 +2090,46 @@ internal fun LiquidGlassShell(
         if (compactPolicy.mergeHeaderIntoRail) {
             ShellTopBarFrame(
                 host = state.host,
-                applyStatusBarsPadding = mergedHeaderErrorBannerActive,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .padding(start = startOverlayInsetDp)
-                    .onSizeChanged { mergedErrorBannerHeightPx = it.height },
-            ) {}
-        } else {
-            ShellTopBarFrame(
-                host = state.host,
+                applyStatusBarsPadding = !compactPolicy.useStartRail && mergedHeaderErrorBannerActive,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .then(if (compactPolicy.useStartRail) Modifier.padding(start = startOverlayInsetDp) else Modifier)
-                    .onSizeChanged { topBarHeightPx = it.height },
+                    .onSizeChanged { mergedErrorBannerHeightPx = it.height }
+                    .then(
+                        if (compactPolicy.useStartRail && mergedHeaderErrorBannerActive) {
+                            Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                        } else {
+                            Modifier
+                        },
+                    ),
+            ) {}
+        } else {
+            val useBookLeadingTopChrome = bookLeadingPaneWidthDp != null
+            val bookRailCanopyMaxWidth = if (useBookLeadingTopChrome && compactPolicy.useStartRail) {
+                (bookLeadingPaneWidthDp - startOverlayInsetDp - panelGap * 2).coerceAtLeast(0.dp)
+            } else {
+                null
+            }
+            ShellTopBarFrame(
+                host = state.host,
+                applyStatusBarsPadding = !compactPolicy.useStartRail && !useBookLeadingTopChrome,
+                modifier = Modifier
+                    .align(if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter)
+                    .then(
+                        when {
+                            compactPolicy.useStartRail -> Modifier.padding(start = startOverlayInsetDp)
+                            bookLeadingPaneWidthDp != null -> Modifier.widthIn(max = bookLeadingPaneWidthDp)
+                            else -> Modifier
+                        },
+                    )
+                    .onSizeChanged { topBarHeightPx = it.height }
+                    .then(
+                        when {
+                            compactPolicy.useStartRail -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.End)
+                            useBookLeadingTopChrome -> Modifier.safeAreaChromePadding(WindowInsetsSides.Top + WindowInsetsSides.Start)
+                            else -> Modifier
+                        },
+                    ),
             ) {
                 Box(
                     modifier = Modifier
@@ -2130,12 +2138,21 @@ internal fun LiquidGlassShell(
                             horizontal = panelGap,
                             vertical = if (collapseHeader) 0.dp else 4.dp,
                         ),
-                    contentAlignment = Alignment.TopCenter,
+                    contentAlignment = if (useBookLeadingTopChrome) Alignment.TopStart else Alignment.TopCenter,
                 ) {
                     Box(
                         modifier = Modifier
                             .then(
                                 when {
+                                    bookRailCanopyMaxWidth != null -> {
+                                        val maxCanopyWidth = if (state.isWide) {
+                                            minOf(400.dp, bookRailCanopyMaxWidth)
+                                        } else {
+                                            bookRailCanopyMaxWidth
+                                        }
+                                        Modifier.widthIn(max = maxCanopyWidth).fillMaxWidth()
+                                    }
+
                                     state.isWide -> Modifier.widthIn(max = 400.dp).fillMaxWidth()
 
                                     state.isUltraCompactWidth && isWorldDestination -> {
@@ -2216,10 +2233,23 @@ internal fun LiquidGlassShell(
             }
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
+                    .align(if (bookDockWidthDp != null) Alignment.BottomStart else Alignment.BottomCenter)
+                    .then(
+                        if (bookDockWidthDp != null) {
+                            Modifier.widthIn(max = bookDockWidthDp)
+                        } else {
+                            Modifier
+                        },
+                    )
                     .fillMaxWidth()
                     .onSizeChanged { bottomDockHeightPx = it.height }
-                    .safeBottomBarPadding()
+                    .then(
+                        if (bookDockWidthDp != null) {
+                            Modifier.safeAreaChromePadding(WindowInsetsSides.Bottom + WindowInsetsSides.Start)
+                        } else {
+                            Modifier.safeBottomBarPadding()
+                        },
+                    )
                     .padding(horizontal = panelGap, vertical = dockOuterVerticalPadding),
             ) {
                 Box(
@@ -2253,6 +2283,7 @@ internal fun LiquidGlassShell(
                             ),
                             horizontalArrangement = Arrangement.spacedBy((listSpacing * 0.25f).coerceIn(2.dp, 4.dp)),
                             scrollHorizontalArrangement = Arrangement.spacedBy((listSpacing * 0.4f).coerceIn(2.dp, 6.dp)),
+                            forceScroll = forceScrollBookDock,
                             overflowFadeColor = cs.surfaceContainerHigh,
                             surfaceTreatment = look.surfaceTreatment,
                             overflowChevronInset = LIQUID_GLASS_DOCK_OVERFLOW_CHEVRON_INSET,
@@ -2457,7 +2488,8 @@ internal fun M3ExpressiveShell(
                                 destination = dest,
                                 badgeCount = state.badgeCount(dest),
                                 tint = if (active) cs.onPrimaryContainer else cs.onSurfaceVariant,
-                                iconSize = if (isCompressed) 20.dp else 24.dp,
+                                modifier = Modifier.testTag("nav_tab_icon_${dest.testTagKey}"),
+                                iconSize = if (isCompressed) 18.dp else 24.dp,
                                 active = active,
                             )
                         },
@@ -2469,6 +2501,7 @@ internal fun M3ExpressiveShell(
                                 softWrap = true,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("nav_tab_label_${dest.testTagKey}"),
                             )
                         },
                         colors = NavigationRailItemDefaults.colors(

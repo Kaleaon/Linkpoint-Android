@@ -583,7 +583,7 @@ internal fun DesktopDropdownMenuItemRow(
                 pointerIcon = PointerIcon.Hand,
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
-            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
@@ -683,7 +683,7 @@ internal fun DesktopInlineChatInput(
     value: String,
     onValueChange: (String) -> Unit,
     onSubmit: () -> Unit,
-    onFocusChanged: (Boolean) -> Unit,
+    onFocusChanged: (Boolean) -> Unit = {},
     minWidth: Dp,
     maxWidth: Dp,
     height: Dp,
@@ -839,6 +839,7 @@ internal fun DesktopInlineChatInput(
                     .semantics {
                         contentDescription = chatInputLabel
                     }
+                    .autoWorldTextInputFocus()
                     .onFocusChanged { focusState ->
                         onFocusChanged(focusState.isFocused)
                     }

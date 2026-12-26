@@ -441,7 +441,7 @@ class BoxUnpackCoordinatorTest {
                 name = "Group No-Copy Box",
                 ownerId = null,
                 groupId = groupId,
-                groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+                ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
             )
             gateway.taskStates[rezzedFullId] = TaskInventoryLoadState.Loaded(noCopyItems)
             Vec3(128f, 128f, 30f)
@@ -1535,7 +1535,7 @@ class BoxUnpackCoordinatorTest {
             objectId = groupObjId,
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
         val noCopyItem = sampleTaskItems(count = 1, noCopyIndex = 0).single().copy(name = "Group Trophy", ownerId = null)
 
@@ -2107,6 +2107,14 @@ class BoxUnpackCoordinatorTest {
             name = "Group Outfit Box",
             ownerId = null,
             groupId = groupId,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
+        )
+        val groupMaskOnlyProps = ObjectPropertiesInfo(
+            objectId = objFullId,
+            name = "Group Outfit Box",
+            ownerId = null,
+            groupId = groupId,
+            ownerMask = ObjectPermissionsLogic.PERM_COPY,
             groupMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
 
@@ -2133,7 +2141,7 @@ class BoxUnpackCoordinatorTest {
             )
         }
 
-        // Matching active group with modify permission -> succeeds
+        // Matching active group with ownerMask PERM_MODIFY (including item.ownerId == groupId) -> succeeds
         run {
             val gateway = FakeBoxUnpackGateway(
                 selfUuid = selfId,
@@ -2141,7 +2149,9 @@ class BoxUnpackCoordinatorTest {
                 receivedFolder = receivedFolderId,
             )
             gateway.props[objFullId] = groupModProps
-            gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 1))
+            gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(
+                sampleTaskItems(count = 1).map { it.copy(ownerId = groupId, groupId = groupId) },
+            )
             gateway.onCreateFolder = { _, _ -> destFolderId }
             gateway.onFetchFolder = { folderId, _ ->
                 val _ = gateway.addFolderItem(folderId)
@@ -2155,6 +2165,25 @@ class BoxUnpackCoordinatorTest {
             assertEquals(1, gateway.copyCalls.size)
             assertTrue(gateway.removeFolderCalls.isEmpty())
             assertTrue("Expected Done for group-owned modifiable prim, got ${coordinator.unpackProgress.value}", coordinator.unpackProgress.value is UnpackProgressState.Done)
+        }
+
+        // Matching active group with only groupMask PERM_MODIFY (ownerMask lacks PERM_MODIFY) -> rejected
+        run {
+            val gateway = FakeBoxUnpackGateway(
+                selfUuid = selfId,
+                activeGroupUuid = groupId,
+                receivedFolder = receivedFolderId,
+            )
+            gateway.props[objFullId] = groupMaskOnlyProps
+            gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(sampleTaskItems(count = 1))
+            val coordinator = BoxUnpackCoordinator(scope = this, gateway = gateway, timing = testTiming())
+
+            coordinator.unpackRezzedObject(obj, displayName = "Group Outfit Box")
+            advanceUntilIdle()
+
+            assertTrue(gateway.createFolderCalls.isEmpty())
+            val state = coordinator.unpackProgress.value
+            assertTrue("Expected Error when group-owned prim lacks ownerMask PERM_MODIFY, got $state", state is UnpackProgressState.Error)
         }
     }
 
@@ -2234,7 +2263,7 @@ class BoxUnpackCoordinatorTest {
             name = "Group No-Copy Box",
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
         gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(noCopyItems)
 
@@ -2317,7 +2346,7 @@ class BoxUnpackCoordinatorTest {
             name = "Group Mixed Box",
             ownerId = null,
             groupId = groupId,
-            groupMask = ObjectPermissionsLogic.PERM_MODIFY,
+            ownerMask = ObjectPermissionsLogic.PERM_MODIFY,
         )
         gateway.taskStates[objFullId] = TaskInventoryLoadState.Loaded(mixedItems)
         gateway.onCreateFolder = { _, _ -> destFolderId }

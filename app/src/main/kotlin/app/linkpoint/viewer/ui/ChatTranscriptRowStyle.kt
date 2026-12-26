@@ -35,7 +35,10 @@ internal fun resolveChatTranscriptRowVisuals(
     isActiveSearchMessage: Boolean,
 ): ChatTranscriptRowVisuals {
     val pipBoyTokens = if (look.isCommandPromptChrome) {
-        resolvePipBoyRuntimeContrastTokens(colorScheme = colorScheme)
+        resolvePipBoyRuntimeContrastTokens(
+            colorScheme = colorScheme,
+            highContrast = look.highContrast,
+        )
     } else {
         null
     }
@@ -58,6 +61,7 @@ internal fun resolveChatTranscriptRowVisuals(
         isHistorical = isHistorical,
         isOutgoing = isOutgoing,
         isCommandPromptChrome = look.isCommandPromptChrome,
+        highContrast = look.highContrast,
     )
     return ChatTranscriptRowVisuals(
         surfaceStyle = resolveChatTranscriptRowSurfaceStyle(
@@ -214,16 +218,27 @@ internal fun resolveChatTranscriptRowSurfaceStyle(
         )
     }
 
+    val borderWidth = if (isActiveSearchMessage || (look.isCommandPromptChrome && isKeywordMatch)) {
+        look.emphasisBorderWidth()
+    } else {
+        look.controlBorderWidth.coerceAtLeast(1.dp)
+    }
+    val borderColor = if (isActiveSearchMessage) colorScheme.secondary else bubbleBorder
     return ChatTranscriptRowSurfaceStyle(
         containerColor = bubbleBg,
-        border = look.borderStroke(
-            color = if (isActiveSearchMessage) colorScheme.secondary else bubbleBorder,
-            width = if (isActiveSearchMessage || (look.isCommandPromptChrome && isKeywordMatch)) {
-                look.emphasisBorderWidth(look.controlBorderWidth.coerceAtLeast(2.dp))
-            } else {
-                look.controlBorderWidth.coerceAtLeast(1.dp)
-            },
-        ),
+        border = if (look.isCommandPromptChrome && !isActiveSearchMessage && !look.highContrast) {
+            // Preserve the exact PipBoy runtime token color: enforceContrast = false
+            // returns it unclamped instead of contrast-clamping its alpha away
+            // from the pinned token value.
+            look.borderStroke(color = borderColor, width = borderWidth, enforceContrast = false)
+        } else {
+            look.borderStroke(
+                color = borderColor,
+                width = borderWidth,
+                containerColor = if (look.highContrast) bubbleBg else null,
+                extraBackgrounds = if (look.highContrast) listOf(colorScheme.background) else emptyList(),
+            )
+        },
         bottomRuleWidth = 0.dp,
         bottomRuleColor = Color.Transparent,
         startAccentBarWidth = 0.dp,
@@ -238,13 +253,17 @@ internal fun resolveTranscriptBubbleBorder(
     isHistorical: Boolean,
     isOutgoing: Boolean,
     isCommandPromptChrome: Boolean = false,
+    highContrast: Boolean = false,
 ): Color = when {
     isKeywordMatch && isHistorical -> resolvedAlertStyle.historicalBubbleBorder
 
     isKeywordMatch -> resolvedAlertStyle.bubbleBorder
 
     isCommandPromptChrome -> {
-        val tokens = resolvePipBoyRuntimeContrastTokens(colorScheme = colorScheme)
+        val tokens = resolvePipBoyRuntimeContrastTokens(
+            colorScheme = colorScheme,
+            highContrast = highContrast,
+        )
         when {
             isOutgoing && isHistorical -> tokens.outgoingHistoricalRowBorder
             isOutgoing -> tokens.outgoingLiveRowBorder
@@ -258,7 +277,7 @@ internal fun resolveTranscriptBubbleBorder(
 
     isOutgoing -> colorScheme.primary.copy(alpha = 0.35f)
 
-    else -> colorScheme.outlineVariant.copy(alpha = 0.45f)
+    else -> colorScheme.outlineVariant
 }
 
 internal fun resolveEffectiveTranscriptBodyColor(

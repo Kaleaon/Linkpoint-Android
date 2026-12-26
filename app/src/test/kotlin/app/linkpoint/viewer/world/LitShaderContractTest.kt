@@ -1004,6 +1004,16 @@ class LitShaderContractTest {
 
         for (spec in litShaders) {
             val src = mat(spec.fileName)
+            if (spec.fileName == "prim_lit_refract.mat") {
+                // Refractive material omits the local box probe (and its SH
+                // uniforms) via PBR_LIT_SKIP_LOCAL_BOX_PROBE to stay within the
+                // 9-sampler budget; pin that opt-out instead.
+                assertTrue(
+                    "prim_lit_refract.mat: must skip local box probe via PBR_LIT_SKIP_LOCAL_BOX_PROBE",
+                    src.contains("#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1"),
+                )
+                continue
+            }
             assertTrue(
                 "${spec.fileName}: must declare 2-band diffuse SH irradiance uniforms uIblDiffuseSh0..3",
                 src.contains("name : uIblDiffuseSh0") &&
@@ -1084,9 +1094,10 @@ class LitShaderContractTest {
                         src.contains("name : uThickness") &&
                         src.contains("name : uAbsorption") &&
                         src.contains("#define PBR_LIT_REFRACTIVE 1") &&
-                        src.contains("material.ior = clampedIor;") &&
-                        src.contains("material.transmission = clamp(materialParams.uTransmission, 0.0, 1.0);") &&
-                        src.contains("material.thickness = max(materialParams.uThickness, 0.0);") &&
+                        src.contains("float transmission = clamp(materialParams.uTransmission, 0.0, 1.0);") &&
+                        src.contains("float thickness = max(materialParams.uThickness, 0.0);") &&
+                        src.contains("material.transmission = clamp(transmission, 0.0, 1.0);") &&
+                        src.contains("material.thickness = max(thickness, 0.0);") &&
                         src.contains("material.absorption = max(materialParams.uAbsorption, vec3(0.0));"),
                 )
             } else {
@@ -1148,12 +1159,41 @@ class LitShaderContractTest {
                 qualityHighPattern.containsMatchIn(header),
             )
             val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals(
+                "$name.mat must keep default material quality",
+                "default",
+                parsed.quality,
+            )
             val paramsByName = parsed.parameters.associateBy { it.name }
             for (paramName in highpProjectorParams) {
                 assertEquals(
                     "$name.mat must parse precision : high on $paramName",
                     "high",
                     paramsByName[paramName]?.precision,
+                )
+            }
+        }
+
+        for (name in listOf("prim_lit_low", "prim_lit_mask_low", "terrain_low")) {
+            val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertEquals(
+                "$name.mat must declare quality : low for DeviceTier.CONSTRAINED",
+                "low",
+                parsed.quality,
+            )
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            for (paramName in highpProjectorParams) {
+                assertEquals(
+                    "$name.mat must preserve precision : high on $paramName under quality : low",
+                    "high",
+                    paramsByName[paramName]?.precision,
+                )
+            }
+            if (name == "terrain_low") {
+                assertEquals(
+                    "terrain_low.mat must preserve precision : high on uComposition under quality : low",
+                    "high",
+                    paramsByName["uComposition"]?.precision,
                 )
             }
         }

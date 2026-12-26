@@ -89,6 +89,7 @@ internal fun InventoryActionBottomSheet(
     onRestoreToLastPosition: (InventoryItem) -> Unit = {},
     onAddAnimationToAo: (InventoryItem) -> Unit,
     onCreateSubfolder: (UUID) -> Unit,
+    onUngroupFolder: (InventoryFolder) -> Unit = {},
     onRename: (InventoryTarget) -> Unit,
     onMove: (InventoryTarget) -> Unit,
     onCopy: (InventoryItem) -> Unit,
@@ -263,6 +264,7 @@ internal fun InventoryActionBottomSheet(
         paneTitleText = target.name,
         sheetState = sheetState,
         delegateHeaderFocus = true,
+        compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("inventory_action_bottom_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -1287,6 +1289,19 @@ internal fun InventoryActionBottomSheet(
                         headlineContent = { Text(stringResource(R.string.social_info_move_to_folder)) },
                         leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
                         modifier = Modifier.audioClickable(role = Role.Button) { onMove(target) },
+                    )
+                }
+
+                if (target is InventoryTarget.Folder && caps.canUngroup) {
+                    SafeListItem(
+                        headlineContent = { Text(stringResource(R.string.inventory_ungroup_folder)) },
+                        leadingContent = { Icon(LinkpointIcons.Inventory.FolderOpen, contentDescription = null) },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .audioClickable(enabled = !mutationBusy && isConnected, role = Role.Button) {
+                                onUngroupFolder(target.folder)
+                            }
+                            .testTag("inventory_sheet_ungroup_folder"),
                     )
                 }
 
