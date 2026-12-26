@@ -340,6 +340,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                                 scene = session.scene,
                                 isRigged = false,
                                 isAnimesh = true,
+                                nowNanos = now,
                             )
                             if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
                                 d.appliedAttachmentTransformSignature != attachSig
@@ -354,6 +355,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                                         isRigged = false,
                                         out = attachmentTransformScratch,
                                         isAnimesh = true,
+                                        nowNanos = now,
                                     )
                                 ) {
                                     continue
@@ -497,6 +499,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                             member = o,
                             scene = session.scene,
                             isRigged = d.isRiggedAttachment,
+                            nowNanos = now,
                         )
                         if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
                             d.appliedAttachmentTransformSignature != attachSig
@@ -510,6 +513,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                                     scene = session.scene,
                                     isRigged = d.isRiggedAttachment,
                                     out = attachmentTransformScratch,
+                                    nowNanos = now,
                                 )
                             ) {
                                 continue
@@ -723,6 +727,7 @@ internal class WorldRendererAvatarEffectsDelegate(
     fun stepDynamicEffects(nowNanos: Long) {
         with(host) {
             hudRenderer.stepTextureAnims(elapsedSeconds, rm, nowNanos = nowNanos)
+            hudRenderer.stepAngularKinematics(nowNanos)
             if (flexDrawnIds.isEmpty() && texAnimDrawnIds.isEmpty()) return
             if (flexDrawnIds.isNotEmpty()) {
                 val effectsBudget = resolveEffectsBudget()

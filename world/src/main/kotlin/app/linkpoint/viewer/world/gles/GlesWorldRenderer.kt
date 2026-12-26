@@ -10297,6 +10297,7 @@ internal fun updateGlesObjectTransform(
                     isRigged = d.isRiggedAttachment,
                     out = scratch,
                     isAnimesh = d.isAnimesh && d.riggedSkin != null,
+                    nowNanos = nowNanos ?: scene.currentTimeNanos(),
                 )
             if (!ok) return
             px = scratch.px

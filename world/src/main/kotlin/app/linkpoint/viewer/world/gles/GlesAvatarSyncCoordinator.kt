@@ -282,6 +282,7 @@ internal object GlesAvatarSyncCoordinator {
                             scene = scene,
                             isRigged = false,
                             isAnimesh = true,
+                            nowNanos = nowNanos,
                         )
                         if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
                             d.appliedAttachmentTransformSignature != attachSig
@@ -317,6 +318,7 @@ internal object GlesAvatarSyncCoordinator {
                         member = o,
                         scene = scene,
                         isRigged = d.isRiggedAttachment,
+                        nowNanos = nowNanos,
                     )
                     if (attachSig == SharedAvatarPoseCoordinator.INVALID_ATTACHMENT_TRANSFORM_SIGNATURE ||
                         d.appliedAttachmentTransformSignature != attachSig

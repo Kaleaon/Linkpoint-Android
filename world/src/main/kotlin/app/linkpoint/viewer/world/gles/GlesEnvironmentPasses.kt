@@ -3756,6 +3756,7 @@ internal class GlesHudPass(
     private class GlesHudSlot(
         val hudId: Long,
         val members: ArrayList<HudMember> = ArrayList(),
+        val spinningMembers: ArrayList<HudMember> = ArrayList(),
         val layoutState: HudSlotLayoutState = HudSlotLayoutState(),
         var placements: List<HudPrimPlacement> = emptyList(),
         var extents: HudExtents? = null,
@@ -3794,12 +3795,17 @@ internal class GlesHudPass(
     private val scratchDrawSlotRebuilt = ArrayList<Boolean>()
     private val scratchCandidates = ArrayList<GlesHudFaceCandidate<GlesMeshBuffer>>()
     private val scratchSyntheticMediaIds = HashSet<UUID>()
+    private val angularTransformScratch = FloatArray(7)
 
     internal var planBuildCount: Int = 0
         private set
     internal var planReuseCount: Int = 0
         private set
     internal var textureAnimRefreshCount: Int = 0
+        private set
+    internal var angularStepCount: Int = 0
+        private set
+    internal var slotRebuildCount: Int = 0
         private set
     internal var resolvePbrCallCount: Int = 0
         private set
@@ -3950,12 +3956,14 @@ internal class GlesHudPass(
             anyMotionHit = anyMotionHit,
         )
         val existingPlan = cachedPlan
+        val effectiveNowNanos = if (nowNanos > 0L) nowNanos else session.scene.currentTimeNanos()
         if (!shouldRun && existingPlan != null) {
             if (program != null) {
                 if (existingPlan.hasTextureAnim) {
                     GlesHudDrawPlanner.refreshAnimatedUvs(existingPlan, elapsedSeconds, nowNanos = nowNanos)
                     textureAnimRefreshCount++
                 }
+                stepSpinningSlots(effectiveNowNanos)
                 planReuseCount++
                 if (existingPlan.opaque.isNotEmpty() || existingPlan.blended.isNotEmpty()) {
                     executeDrawPlan(program, existingPlan, drawOps, counters)
@@ -4075,12 +4083,15 @@ internal class GlesHudPass(
             val fit = slot.layoutState.fitMatrixScratch
             val needMatrixUpdate = updatedFit != null || slotRebuilt
             var slotHasPending = slot.incomplete
+            if (slot.spinningMembers.isNotEmpty()) {
+                stepSpinningSlotMembers(slot, rootObj, effectiveNowNanos)
+            }
 
             for (mIdx in slot.members.indices) {
                 val m = slot.members[mIdx]
                 val liveObj = session.scene.get(m.obj.localId) ?: m.obj
                 if (needMatrixUpdate) {
-                    Matrix.multiplyMM(m.modelMatrix, 0, fit, 0, m.localMatrix, 0)
+                    multiplyMat4Into(m.modelMatrix, fit, m.localMatrix)
                 }
                 val viewZ = m.modelMatrix[14]
                 for (fIdx in m.faces.indices) {
@@ -4321,8 +4332,69 @@ internal class GlesHudPass(
         viewHeight = viewHeight,
     )
 
+    private fun stepSpinningSlots(nowNanos: Long) {
+        for (slot in slots.values) {
+            if (slot.spinningMembers.isEmpty() || slot.extents == null) continue
+            val rootObj = session.scene.get(slot.hudId) ?: continue
+            stepSpinningSlotMembers(slot, rootObj, nowNanos)
+        }
+    }
+
+    private fun stepSpinningSlotMembers(slot: GlesHudSlot, rootObj: SimObject, nowNanos: Long) {
+        val fit = slot.layoutState.fitMatrixScratch
+        val spinning = slot.spinningMembers
+        var updatedAny = false
+        for (i in spinning.indices) {
+            val m = spinning[i]
+            val liveObj = session.scene.get(m.obj.localId) ?: m.obj
+            if (!session.scene.interpolatedRelativeTransformInto(
+                    o = liveObj,
+                    root = rootObj,
+                    out = angularTransformScratch,
+                    offset = 0,
+                    nowNanos = nowNanos,
+                )
+            ) {
+                continue
+            }
+            val _ = Geometry.transform(
+                angularTransformScratch[0],
+                angularTransformScratch[1],
+                angularTransformScratch[2],
+                angularTransformScratch[3],
+                angularTransformScratch[4],
+                angularTransformScratch[5],
+                angularTransformScratch[6],
+                kotlin.math.abs(liveObj.scale.x),
+                kotlin.math.abs(liveObj.scale.y),
+                kotlin.math.abs(liveObj.scale.z),
+                out = m.localMatrix,
+            )
+            multiplyMat4Into(m.modelMatrix, fit, m.localMatrix)
+            updatedAny = true
+        }
+        if (updatedAny) {
+            angularStepCount++
+        }
+    }
+
+    private fun multiplyMat4Into(out: FloatArray, lhs: FloatArray, rhs: FloatArray) {
+        for (col in 0 until 4) {
+            val c4 = col * 4
+            val r0 = rhs[c4]
+            val r1 = rhs[c4 + 1]
+            val r2 = rhs[c4 + 2]
+            val r3 = rhs[c4 + 3]
+            out[c4] = lhs[0] * r0 + lhs[4] * r1 + lhs[8] * r2 + lhs[12] * r3
+            out[c4 + 1] = lhs[1] * r0 + lhs[5] * r1 + lhs[9] * r2 + lhs[13] * r3
+            out[c4 + 2] = lhs[2] * r0 + lhs[6] * r1 + lhs[10] * r2 + lhs[14] * r3
+            out[c4 + 3] = lhs[3] * r0 + lhs[7] * r1 + lhs[11] * r2 + lhs[15] * r3
+        }
+    }
+
     private fun rebuildSlot(slot: GlesHudSlot, rootObj: SimObject, ms: List<SimObject>, fp: Int) {
         destroySlotMembers(slot)
+        slotRebuildCount++
         slot.fingerprint = fp
         slot.incomplete = false
         val pls = ms.mapNotNull { o ->
@@ -4343,13 +4415,17 @@ internal class GlesHudPass(
                 p.rotation.x, p.rotation.y, p.rotation.z, p.rotation.w,
                 kotlin.math.abs(p.obj.scale.x), kotlin.math.abs(p.obj.scale.y), kotlin.math.abs(p.obj.scale.z),
             )
-            slot.members += HudMember(
+            val member = HudMember(
                 obj = p.obj,
                 placement = p,
                 faces = uploaded,
                 apps = uploaded.map { p.obj.textures?.face(it.faceIndex) },
                 localMatrix = m,
             )
+            val _ = slot.members.add(member)
+            if (session.scene.hasActiveRelativeKinematics(p.obj, rootObj)) {
+                val _ = slot.spinningMembers.add(member)
+            }
             for (f in uploaded) {
                 estimatedGeometryBytes += f.estimatedGpuBytes()
             }
@@ -4371,6 +4447,7 @@ internal class GlesHudPass(
             }
         }
         slot.members.clear()
+        slot.spinningMembers.clear()
         slot.placements = emptyList()
         slot.extents = null
         slot.incomplete = false

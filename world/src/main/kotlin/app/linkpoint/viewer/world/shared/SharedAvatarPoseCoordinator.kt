@@ -2138,6 +2138,7 @@ class SharedAvatarPoseCoordinator(
         var sy: Float = 1f
         var sz: Float = 1f
         internal val boneScratch = FloatArray(7)
+        internal val relScratch = FloatArray(7)
     }
 
     /**
@@ -2223,14 +2224,16 @@ class SharedAvatarPoseCoordinator(
         scene: SceneStore,
         isRigged: Boolean,
         isAnimesh: Boolean = false,
+        nowNanos: Long = scene.currentTimeNanos(),
     ): Triple<Vec3, Quat, Vec3>? {
         if (isRigged && !isAnimesh) return Triple(avatarWorldPos, avatarWorldRot, UNIT_SCALE)
         val pose = states[avatar.localId]?.pose ?: AvatarRig.computePose(avatar.scale.z)
         val (bonePos, boneRot) = pose.attachmentTransform(attachRoot.attachmentPoint)
         val (relPos, relRot) = if (isAnimesh || member.localId == attachRoot.localId) {
-            attachRoot.position to attachRoot.rotation
+            scene.interpolatedRelativeTransform(attachRoot, attachRoot, nowNanos)
+                ?: (attachRoot.position to attachRoot.rotation)
         } else {
-            scene.relativeTransform(member, attachRoot) ?: return null
+            scene.interpolatedRelativeTransform(member, attachRoot, nowNanos) ?: return null
         }
         val finalLocalPos = bonePos + boneRot.rotate(relPos)
         val finalLocalRot = boneRot * relRot
@@ -2259,6 +2262,7 @@ class SharedAvatarPoseCoordinator(
         isRigged: Boolean,
         out: AttachmentWorldTransformScratch,
         isAnimesh: Boolean = false,
+        nowNanos: Long = scene.currentTimeNanos(),
     ): Boolean {
         if (isRigged && !isAnimesh) {
             out.px = avatarWorldPos.x
@@ -2284,58 +2288,20 @@ class SharedAvatarPoseCoordinator(
         val boneQz = bone[5]
         val boneQw = bone[6]
 
-        var relPx: Float
-        var relPy: Float
-        var relPz: Float
-        var relQx: Float
-        var relQy: Float
-        var relQz: Float
-        var relQw: Float
-        if (isAnimesh || member.localId == attachRoot.localId) {
-            relPx = attachRoot.position.x
-            relPy = attachRoot.position.y
-            relPz = attachRoot.position.z
-            relQx = attachRoot.rotation.x
-            relQy = attachRoot.rotation.y
-            relQz = attachRoot.rotation.z
-            relQw = attachRoot.rotation.w
+        val rel = out.relScratch
+        val ok = if (isAnimesh || member.localId == attachRoot.localId) {
+            scene.interpolatedRelativeTransformInto(attachRoot, attachRoot, rel, 0, nowNanos)
         } else {
-            relPx = member.position.x
-            relPy = member.position.y
-            relPz = member.position.z
-            relQx = member.rotation.x
-            relQy = member.rotation.y
-            relQz = member.rotation.z
-            relQw = member.rotation.w
-            var cur = member
-            var depth = 0
-            while (cur.localId != attachRoot.localId) {
-                val p = scene.get(cur.parentId) ?: return false
-                val pqx = p.rotation.x
-                val pqy = p.rotation.y
-                val pqz = p.rotation.z
-                val pqw = p.rotation.w
-                val tx = 2f * (pqy * relPz - pqz * relPy)
-                val ty = 2f * (pqz * relPx - pqx * relPz)
-                val tz = 2f * (pqx * relPy - pqy * relPx)
-                val nextPx = p.position.x + relPx + pqw * tx + (pqy * tz - pqz * ty)
-                val nextPy = p.position.y + relPy + pqw * ty + (pqz * tx - pqx * tz)
-                val nextPz = p.position.z + relPz + pqw * tz + (pqx * ty - pqy * tx)
-                val nextQx = pqw * relQx + pqx * relQw + pqy * relQz - pqz * relQy
-                val nextQy = pqw * relQy - pqx * relQz + pqy * relQw + pqz * relQx
-                val nextQz = pqw * relQz + pqx * relQy - pqy * relQx + pqz * relQw
-                val nextQw = pqw * relQw - pqx * relQx - pqy * relQy - pqz * relQz
-                relPx = nextPx
-                relPy = nextPy
-                relPz = nextPz
-                relQx = nextQx
-                relQy = nextQy
-                relQz = nextQz
-                relQw = nextQw
-                cur = p
-                if (++depth > 8) return false
-            }
+            scene.interpolatedRelativeTransformInto(member, attachRoot, rel, 0, nowNanos)
         }
+        if (!ok) return false
+        val relPx = rel[0]
+        val relPy = rel[1]
+        val relPz = rel[2]
+        val relQx = rel[3]
+        val relQy = rel[4]
+        val relQz = rel[5]
+        val relQw = rel[6]
 
         val btx = 2f * (boneQy * relPz - boneQz * relPy)
         val bty = 2f * (boneQz * relPx - boneQx * relPz)
@@ -2544,6 +2510,7 @@ class SharedAvatarPoseCoordinator(
             scene: SceneStore,
             isRigged: Boolean,
             isAnimesh: Boolean = false,
+            nowNanos: Long = scene.currentTimeNanos(),
         ): Long {
             var h = FNV_OFFSET_BASIS
             h = mixInt(h, (if (isRigged) 1 else 0) or (if (isAnimesh) 2 else 0))
@@ -2563,9 +2530,15 @@ class SharedAvatarPoseCoordinator(
             }
             h = mixLong(h, attachRoot.localId)
             h = mixInt(h, attachRoot.attachmentPoint)
+            var hasActiveKinematics = false
             if (isAnimesh || member.localId == attachRoot.localId) {
                 h = mixVec3(h, attachRoot.position)
                 h = mixQuat(h, attachRoot.rotation)
+                h = mixVec3(h, attachRoot.angularVelocity)
+                if (scene.hasActiveRelativeKinematics(attachRoot, attachRoot)) {
+                    h = mixLong(h, attachRoot.motionTimestampNanos)
+                    hasActiveKinematics = true
+                }
             } else {
                 var cur = member
                 var depth = 0
@@ -2573,11 +2546,19 @@ class SharedAvatarPoseCoordinator(
                     h = mixLong(h, cur.localId)
                     h = mixVec3(h, cur.position)
                     h = mixQuat(h, cur.rotation)
+                    h = mixVec3(h, cur.angularVelocity)
+                    if (scene.hasActiveRelativeKinematics(cur, cur)) {
+                        h = mixLong(h, cur.motionTimestampNanos)
+                        hasActiveKinematics = true
+                    }
                     if (cur.localId == attachRoot.localId) break
                     val p = scene.get(cur.parentId) ?: return INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
                     cur = p
                     if (++depth > 8) return INVALID_ATTACHMENT_TRANSFORM_SIGNATURE
                 }
+            }
+            if (hasActiveKinematics) {
+                h = mixLong(h, nowNanos)
             }
             if (!isAnimesh) {
                 h = mixVec3(h, member.scale)
