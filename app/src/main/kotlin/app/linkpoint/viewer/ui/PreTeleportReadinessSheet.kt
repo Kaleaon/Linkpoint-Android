@@ -17,6 +17,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -30,6 +33,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.viewer.CrowdDietPlan
+import app.linkpoint.viewer.CrowdDietPreset
+import app.linkpoint.viewer.CrowdDietSessionState
 import app.linkpoint.viewer.CrowdReadinessLevel
 import app.linkpoint.viewer.PreTeleportReadinessPrompt
 import app.linkpoint.viewer.R
@@ -43,9 +49,13 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 
 @StringRes
 private fun readinessRatingLabelRes(rating: RegionRatingKind): Int = when (rating) {
@@ -65,6 +75,16 @@ private fun readinessRatingLabelRes(rating: RegionRatingKind): Int = when (ratin
 internal fun PreTeleportReadinessSheet(host: ViewerHost) {
     val prompt by host.preTeleportReadinessPrompt.collectAsStateWithLifecycle()
     val active = prompt ?: return
+    val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
+    val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
+    val isTryOnActive = tryOnSession != null
+    val crowdDietPlan = remember(active.regionName, rendererSelfComplexity) {
+        host.computeCrowdDietPlan(
+            preset = CrowdDietPreset.UNDER_80K_ARC,
+            complexityReport = host.resolveSelfAvatarComplexity(rendererSelfComplexity),
+        )
+    }
+    var crowdDietEnabled by remember(active.regionName, active.agentCount) { mutableStateOf(false) }
 
     val paneTitle = stringResource(
         if (active.crowdLevel == CrowdReadinessLevel.CROWDED) {
@@ -83,10 +103,16 @@ internal fun PreTeleportReadinessSheet(host: ViewerHost) {
     ) {
         PreTeleportReadinessSheetContent(
             prompt = active,
-            onSafeArrival = host::confirmPreTeleportSafeArrival,
+            onSafeArrival = {
+                host.confirmPreTeleportSafeArrival(enableCrowdDiet = crowdDietEnabled && !isTryOnActive)
+            },
             onTeleportNormally = host::confirmPreTeleportNormal,
             onSkipAndRetryLater = host::skipAndRetryLaterPreTeleport,
             onCancel = host::cancelPreTeleportReadiness,
+            crowdDietPlan = crowdDietPlan,
+            crowdDietEnabled = crowdDietEnabled,
+            onCrowdDietEnabledChange = { crowdDietEnabled = it },
+            isTryOnSessionActive = isTryOnActive,
             modifier = Modifier.verticalScroll(rememberScrollState()),
         )
     }
@@ -104,6 +130,10 @@ internal fun PreTeleportReadinessSheetContent(
     onSkipAndRetryLater: () -> Unit,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier,
+    crowdDietPlan: CrowdDietPlan? = null,
+    crowdDietEnabled: Boolean = false,
+    onCrowdDietEnabledChange: (Boolean) -> Unit = {},
+    isTryOnSessionActive: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -248,6 +278,31 @@ internal fun PreTeleportReadinessSheetContent(
                 SafeArrivalProtectionBullet(
                     text = stringResource(R.string.teleport_readiness_protections_particles),
                 )
+                val eligibleCrowdDietPlan = crowdDietPlan?.takeIf {
+                    it.exceedsCrowdThreshold && it.candidatesToShed.isNotEmpty()
+                }
+                if (eligibleCrowdDietPlan != null) {
+                    ThemedHorizontalDivider()
+                    val shedCount = eligibleCrowdDietPlan.candidatesToShed.size
+                    val toggleSummary = if (isTryOnSessionActive) {
+                        stringResource(R.string.crowd_diet_notice_try_on_active)
+                    } else {
+                        pluralStringResource(
+                            R.plurals.teleport_readiness_crowd_diet_toggle_summary,
+                            shedCount,
+                            shedCount,
+                            formatArcInteger(eligibleCrowdDietPlan.estimatedArcSaved),
+                        )
+                    }
+                    ThemedSwitchRow(
+                        title = stringResource(R.string.teleport_readiness_crowd_diet_toggle_title),
+                        summary = toggleSummary,
+                        checked = crowdDietEnabled && !isTryOnSessionActive,
+                        onCheckedChange = onCrowdDietEnabledChange,
+                        enabled = !isTryOnSessionActive,
+                        modifier = Modifier.testTag("pre_teleport_crowd_diet_toggle"),
+                    )
+                }
             }
         }
 
@@ -340,18 +395,33 @@ private fun SafeArrivalProtectionBullet(text: String) {
 
 /**
  * Compact world HUD banner displayed while [SafeArrivalOverrideState.active] is true,
- * allowing one-tap restoration of the resident's saved visual settings.
+ * allowing one-tap restoration of the resident's saved visual settings (and shed Crowd Diet
+ * attachments when both modes are active).
  */
 @Composable
 internal fun SafeArrivalHudBanner(
     safeArrivalState: SafeArrivalOverrideState,
     onRestoreNormalVisuals: () -> Unit,
     modifier: Modifier = Modifier,
+    crowdDietState: CrowdDietSessionState = CrowdDietSessionState(),
+    onRestoreCrowdDietOutfit: () -> Unit = {},
 ) {
     if (!safeArrivalState.active) return
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val crowdDietActive = crowdDietState.active
+    val bodyText = if (crowdDietActive) {
+        val dietSummary = pluralStringResource(
+            R.plurals.crowd_diet_banner_summary,
+            crowdDietState.shedCount,
+            crowdDietState.shedCount,
+            formatArcInteger(crowdDietState.estimatedArcSaved),
+        )
+        stringResource(R.string.teleport_safe_arrival_banner_body_with_crowd_diet, dietSummary)
+    } else {
+        stringResource(R.string.teleport_safe_arrival_banner_body)
+    }
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
@@ -393,7 +463,7 @@ internal fun SafeArrivalHudBanner(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = stringResource(R.string.teleport_safe_arrival_banner_body),
+                        text = bodyText,
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSecondaryContainer,
                         maxLines = 2,
@@ -404,6 +474,22 @@ internal fun SafeArrivalHudBanner(
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),
             ) {
+                if (crowdDietActive) {
+                    ThemedButton(
+                        onClick = onRestoreCrowdDietOutfit,
+                        enabled = !crowdDietState.isBusy,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_safe_arrival_restore_outfit_button"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.crowd_diet_banner_restore_action),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
                 ThemedButton(
                     onClick = onRestoreNormalVisuals,
                     variant = ThemedButtonVariant.PRIMARY,
@@ -417,6 +503,88 @@ internal fun SafeArrivalHudBanner(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+            }
+        }
+    }
+}
+
+/**
+ * Compact top-center world HUD banner displayed while [CrowdDietSessionState.active] is true
+ * without Safe Arrival, showing shed item count, ARC saved, and a one-tap Restore Outfit action.
+ */
+@Composable
+internal fun CrowdDietHudBanner(
+    crowdDietState: CrowdDietSessionState,
+    onRestoreOutfit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (!crowdDietState.active) return
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+
+    ThemedCard(
+        containerColor = cs.surfaceContainer,
+        contentColor = cs.onSurface,
+        accentBarColor = cs.primary,
+        contentPadding = PaddingValues(
+            horizontal = if (look.look.card == CardStyle.RULE) 2.dp else density.cardPadding,
+            vertical = density.listSpacing,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .testTag("world_crowd_diet_banner"),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.System.PermissionsShield,
+                contentDescription = null,
+                tint = cs.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.crowd_diet_banner_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.crowd_diet_banner_summary,
+                        crowdDietState.shedCount,
+                        crowdDietState.shedCount,
+                        formatArcInteger(crowdDietState.estimatedArcSaved),
+                    ),
+                    style = MaterialTheme.typography.labelSmall.withTelemetryTabularMono(),
+                    color = cs.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            ThemedButton(
+                onClick = onRestoreOutfit,
+                enabled = !crowdDietState.isBusy,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("world_crowd_diet_restore_button"),
+            ) {
+                Text(
+                    text = stringResource(R.string.crowd_diet_banner_restore_action),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }

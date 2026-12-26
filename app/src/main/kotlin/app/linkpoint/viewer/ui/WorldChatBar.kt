@@ -137,7 +137,6 @@ import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.bevel3DFrame
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.cyberpunkTacticalFrameForSurface
@@ -147,6 +146,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.macAquaGel
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.rememberHighContrastEnabled
 import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.resolveAccessibleTimeoutMs
@@ -1526,6 +1526,7 @@ fun WorldChatBar(
     val performHaptic = rememberHapticPerformer()
     val focusManager = LocalFocusManager.current
     val reducedMotion = rememberReducedMotionEnabled()
+    val highContrast = rememberHighContrastEnabled()
 
     val allChat by host.session.chat.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
@@ -1735,6 +1736,8 @@ fun WorldChatBar(
         glassEnabled = glassEnabled,
         colorScheme = cs,
         recessed = recessed,
+        extra = lp,
+        highContrast = highContrast,
     )
     val chatBarContentColors = resolveWorldChatBarContentColors(
         colorScheme = cs,
@@ -1742,6 +1745,7 @@ fun WorldChatBar(
         extra = lp,
         glassEnabled = glassEnabled,
         recessed = recessed,
+        highContrast = highContrast,
     )
 
     val scope = rememberCoroutineScope()
@@ -3331,11 +3335,13 @@ private fun NearbyChatOverlayStrip(
     val look = LocalLinkpointLook.current
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
+    val highContrast = rememberHighContrastEnabled()
     val toastColors = resolveNearbyChatToastColors(
         colorScheme = cs,
         look = look,
         extra = lp,
         glassEnabled = glassEnabled,
+        highContrast = highContrast,
     )
     val chatAnnounceLabels = chatAnnouncementLabels()
     val openHistoryActionLabel = stringResource(R.string.world_chat_toast_open_history_action)
@@ -3384,6 +3390,7 @@ private fun NearbyChatOverlayStrip(
                     containerColor = look.panelSurface.copy(alpha = basePillContainerAlpha),
                     colorScheme = cs,
                     extra = lp,
+                    highContrast = highContrast,
                 )
             } else {
                 look.panelSurface.copy(alpha = basePillContainerAlpha)
@@ -3401,8 +3408,8 @@ private fun NearbyChatOverlayStrip(
                 Modifier
             } else {
                 when (look.worldChatChrome.toastChromeStyle) {
-                    NearbyChatToastChromeStyle.BEVEL_3D ->
-                        Modifier.bevel3DFrame(raised = true, thickness = 1.dp)
+                    // ThemedSurface(applySurfaceTreatment = true) renders the canonical retro bevel frame.
+                    NearbyChatToastChromeStyle.BEVEL_3D -> Modifier
 
                     NearbyChatToastChromeStyle.SKEUOMORPH_BEVEL ->
                         Modifier.roundedTactileBevel(
@@ -3500,7 +3507,7 @@ private fun NearbyChatOverlayStrip(
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 shape = shape,
-                containerColor = if (isMacAquaGel) Color.Transparent else pillContainerColor,
+                containerColor = if (isMacAquaGel || isPspXmbFrostedToast) Color.Transparent else pillContainerColor,
                 contentColor = toastColors.body,
                 border = pillBorder,
                 useDefaultBorder = false,
@@ -3509,6 +3516,7 @@ private fun NearbyChatOverlayStrip(
                 applySurfaceTreatment = resolveNearbyChatToastApplySurfaceTreatment(
                     navChrome = pack.navChrome,
                     toastChromeStyle = look.worldChatChrome.toastChromeStyle,
+                    glassEnabled = glassEnabled,
                 ),
                 modifier = Modifier
                     .padding(end = LocalLinkpointDensity.current.controlHorizontalPadding)

@@ -129,6 +129,15 @@ object LauncherShortcutPlanner {
     private const val MAX_SHORT_LABEL_CHARS = 24
     private const val MAX_LONG_LABEL_CHARS = 48
 
+    /** Nil UUID is no identity: it must never name a landmark, outfit or resident. */
+    private fun UUID.isNilIdentity(): Boolean =
+        mostSignificantBits == 0L && leastSignificantBits == 0L
+
+    private fun parseIdentityUuid(raw: String?): UUID? =
+        raw?.trim()?.takeIf { it.isNotEmpty() }?.let { clean ->
+            runCatching { UUID.fromString(clean) }.getOrNull()
+        }?.takeUnless { it.isNilIdentity() }
+
     fun planDynamicShortcuts(
         savedAccounts: List<SavedAccountProfile>,
         favoriteLandmarks: List<InventoryItem>,
@@ -170,7 +179,7 @@ object LauncherShortcutPlanner {
 
         val topLandmark =
             favoriteLandmarks.firstOrNull { item ->
-                item.name.isNotBlank() && item.assetId != null
+                item.name.isNotBlank() && item.assetId?.isNilIdentity() == false
             }
         if (topLandmark != null && planned.size < dynamicBudget) {
             val landmarkName = topLandmark.name.trim()
@@ -233,9 +242,7 @@ object LauncherShortcutPlanner {
         }
 
         LauncherShortcutActions.ACTION_TELEPORT_LANDMARK -> {
-            val parsedUuid = landmarkAssetId?.trim()?.takeIf { it.isNotEmpty() }?.let { raw ->
-                runCatching { UUID.fromString(raw) }.getOrNull()
-            }
+            val parsedUuid = parseIdentityUuid(landmarkAssetId)
             if (parsedUuid != null) {
                 LauncherShortcutAction.TeleportLandmark(
                     assetId = parsedUuid,
@@ -258,9 +265,7 @@ object LauncherShortcutPlanner {
         }
 
         LauncherShortcutActions.ACTION_EQUIP_OUTFIT -> {
-            val parsedFolderId = outfitFolderId?.trim()?.let { raw ->
-                runCatching { UUID.fromString(raw) }.getOrNull()
-            }
+            val parsedFolderId = parseIdentityUuid(outfitFolderId)
             if (parsedFolderId != null) {
                 LauncherShortcutAction.EquipOutfit(
                     folderId = parsedFolderId,
@@ -272,9 +277,7 @@ object LauncherShortcutPlanner {
         }
 
         LauncherShortcutActions.ACTION_OPEN_FRIEND_IM -> {
-            val parsedAgentId = friendAgentId?.trim()?.let { raw ->
-                runCatching { UUID.fromString(raw) }.getOrNull()
-            }
+            val parsedAgentId = parseIdentityUuid(friendAgentId)
             if (parsedAgentId != null) {
                 LauncherShortcutAction.OpenFriendIm(
                     agentId = parsedAgentId,
@@ -286,9 +289,7 @@ object LauncherShortcutPlanner {
         }
 
         LauncherShortcutActions.ACTION_OPEN_FRIEND_PROFILE -> {
-            val parsedAgentId = friendAgentId?.trim()?.let { raw ->
-                runCatching { UUID.fromString(raw) }.getOrNull()
-            }
+            val parsedAgentId = parseIdentityUuid(friendAgentId)
             if (parsedAgentId != null) {
                 LauncherShortcutAction.OpenFriendProfile(
                     agentId = parsedAgentId,

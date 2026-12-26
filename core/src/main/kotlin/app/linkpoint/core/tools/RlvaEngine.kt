@@ -28,12 +28,136 @@ enum class RlvaOwnerVerificationMode {
     }
 }
 
+/** Functional category for an RLVa `@command` used by [RlvaTrustPolicy] and the Safety Hub audit log. */
+enum class RlvaCommandCategory {
+    MOVEMENT_AND_SIT,
+    TELEPORT_AND_MAP,
+    OUTFIT_AND_INVENTORY,
+    CHAT_AND_IM,
+    CAMERA_AND_VISION,
+    WORLD_AND_ENVIRONMENT,
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): RlvaCommandCategory? = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+    }
+}
+
+/** Named trust policy presets for the RLVa Safety Hub. */
+enum class RlvaTrustPreset {
+    STRICT_OWNER_ONLY,
+    FURNITURE_SAFE,
+    ROLEPLAY_RELAY,
+    CUSTOM,
+    ;
+
+    companion object {
+        fun fromKey(raw: String?): RlvaTrustPreset = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: STRICT_OWNER_ONLY
+    }
+}
+
+/**
+ * Granular RLVa command policy controlling which [RlvaCommandCategory] buckets may execute
+ * and whether non-owner objects (such as public furniture) may invoke allowed safe categories.
+ */
+data class RlvaTrustPolicy(
+    val preset: RlvaTrustPreset = RlvaTrustPreset.STRICT_OWNER_ONLY,
+    val allowedCategories: Set<RlvaCommandCategory> = RlvaCommandCategory.entries.toSet(),
+    val allowNonOwnerSafeCategories: Boolean = false,
+) {
+    fun isCategoryAllowed(category: RlvaCommandCategory): Boolean = category in allowedCategories
+
+    fun withCategoryAllowed(category: RlvaCommandCategory, allowed: Boolean): RlvaTrustPolicy {
+        val next = if (allowed) allowedCategories + category else allowedCategories - category
+        return copy(
+            preset = RlvaTrustPreset.CUSTOM,
+            allowedCategories = next,
+        )
+    }
+
+    companion object {
+        val FURNITURE_SAFE_CATEGORIES: Set<RlvaCommandCategory> = setOf(
+            RlvaCommandCategory.MOVEMENT_AND_SIT,
+        )
+
+        val ROLEPLAY_RELAY_CATEGORIES: Set<RlvaCommandCategory> = setOf(
+            RlvaCommandCategory.MOVEMENT_AND_SIT,
+            RlvaCommandCategory.TELEPORT_AND_MAP,
+            RlvaCommandCategory.CHAT_AND_IM,
+            RlvaCommandCategory.CAMERA_AND_VISION,
+            RlvaCommandCategory.WORLD_AND_ENVIRONMENT,
+        )
+
+        fun forPreset(preset: RlvaTrustPreset): RlvaTrustPolicy = when (preset) {
+            RlvaTrustPreset.STRICT_OWNER_ONLY -> RlvaTrustPolicy(
+                preset = RlvaTrustPreset.STRICT_OWNER_ONLY,
+                allowedCategories = RlvaCommandCategory.entries.toSet(),
+                allowNonOwnerSafeCategories = false,
+            )
+
+            RlvaTrustPreset.FURNITURE_SAFE -> RlvaTrustPolicy(
+                preset = RlvaTrustPreset.FURNITURE_SAFE,
+                allowedCategories = FURNITURE_SAFE_CATEGORIES,
+                allowNonOwnerSafeCategories = true,
+            )
+
+            RlvaTrustPreset.ROLEPLAY_RELAY -> RlvaTrustPolicy(
+                preset = RlvaTrustPreset.ROLEPLAY_RELAY,
+                allowedCategories = ROLEPLAY_RELAY_CATEGORIES,
+                allowNonOwnerSafeCategories = false,
+            )
+
+            RlvaTrustPreset.CUSTOM -> RlvaTrustPolicy(
+                preset = RlvaTrustPreset.CUSTOM,
+                allowedCategories = RlvaCommandCategory.entries.toSet(),
+                allowNonOwnerSafeCategories = false,
+            )
+        }
+
+        /** Migrate a legacy [RlvaOwnerVerificationMode] into an initial [RlvaTrustPolicy] with no data loss. */
+        fun fromLegacyOwnerMode(mode: RlvaOwnerVerificationMode): RlvaTrustPolicy = when (mode) {
+            RlvaOwnerVerificationMode.OWNER_ONLY -> forPreset(RlvaTrustPreset.STRICT_OWNER_ONLY)
+
+            RlvaOwnerVerificationMode.TRUSTED_OWNERS -> RlvaTrustPolicy(
+                preset = RlvaTrustPreset.CUSTOM,
+                allowedCategories = RlvaCommandCategory.entries.toSet(),
+                allowNonOwnerSafeCategories = false,
+            )
+
+            RlvaOwnerVerificationMode.ALLOW_ALL -> RlvaTrustPolicy(
+                preset = RlvaTrustPreset.CUSTOM,
+                allowedCategories = RlvaCommandCategory.entries.toSet(),
+                allowNonOwnerSafeCategories = false,
+            )
+        }
+    }
+}
+
+/** Evaluation outcome recorded for every incoming RLVa command token. */
+enum class RlvaAuditOutcome {
+    APPLIED,
+    BLOCKED_BY_POLICY,
+    REJECTED_OWNER,
+}
+
+/** One bounded in-memory audit log record for an incoming RLVa `@command` token. */
+data class RlvaAuditEntry(
+    val timestampMs: Long,
+    val objectId: UUID,
+    val objectName: String,
+    val ownerId: UUID,
+    val rawCommand: String,
+    val category: RlvaCommandCategory,
+    val outcome: RlvaAuditOutcome,
+)
+
 /** One active RLVa restriction entry owned by an in-world object. */
 data class RlvaRestriction(
     val objectId: UUID,
     val objectName: String,
     val behaviour: String,
     val option: String = "",
+    val ownerId: UUID = RlvaEngine.NULL_UUID,
 )
 
 /** Pre-sit world position captured for RLVa `@standtp=n` return teleports. */
@@ -118,12 +242,16 @@ sealed class RlvaEffect {
 class RlvaEngine(
     @Volatile var enabled: Boolean = false,
     @Volatile var ownerVerificationMode: RlvaOwnerVerificationMode = RlvaOwnerVerificationMode.OWNER_ONLY,
+    @Volatile var trustPolicy: RlvaTrustPolicy = RlvaTrustPolicy.forPreset(RlvaTrustPreset.STRICT_OWNER_ONLY),
 ) {
     /** Map of issuing object UUID -> set of active `"behaviour"` or `"behaviour:option"` keys. */
     private val byObject = ConcurrentHashMap<UUID, MutableSet<String>>()
     private val objectNames = ConcurrentHashMap<UUID, String>()
+    private val objectOwners = ConcurrentHashMap<UUID, UUID>()
     private val sphereParamsByObject = ConcurrentHashMap<UUID, RlvaVisionSphereState>()
     private val standOrigin = AtomicReference<RlvaStandOrigin?>(null)
+    private val auditLogLock = Any()
+    private val auditLogBuffer = ArrayDeque<RlvaAuditEntry>(MAX_AUDIT_LOG_ENTRIES)
 
     @Volatile private var trustedOwnerIds: Set<UUID> = emptySet()
 
@@ -133,6 +261,63 @@ class RlvaEngine(
     /** Replace the allowlist of trusted foreign owner UUIDs, discarding the null UUID. */
     fun setTrustedOwners(owners: Set<UUID>) {
         trustedOwnerIds = owners.filterTo(LinkedHashSet()) { it != NULL_UUID }
+    }
+
+    /** Newest-first immutable snapshot of the bounded in-memory command audit log (max [MAX_AUDIT_LOG_ENTRIES] entries). */
+    fun auditLog(): List<RlvaAuditEntry> = synchronized(auditLogLock) {
+        if (auditLogBuffer.isEmpty()) return emptyList()
+        auditLogBuffer.toList().asReversed()
+    }
+
+    /** Clear all entries from the in-memory command audit log. */
+    fun clearAuditLog() {
+        synchronized(auditLogLock) {
+            auditLogBuffer.clear()
+        }
+    }
+
+    private fun appendAuditEntry(entry: RlvaAuditEntry) {
+        synchronized(auditLogLock) {
+            while (auditLogBuffer.size >= MAX_AUDIT_LOG_ENTRIES) {
+                val _ = auditLogBuffer.removeFirst()
+            }
+            auditLogBuffer.addLast(entry)
+        }
+    }
+
+    /**
+     * Record an unauthorized owner-say RLVa `@command` as [RlvaAuditOutcome.REJECTED_OWNER]
+     * in the bounded audit log without applying any restrictions or effects.
+     */
+    fun recordRejectedOwnerCommand(
+        objectId: UUID,
+        objectName: String,
+        ownerId: UUID,
+        rawMessage: String,
+        timestampMs: Long = System.currentTimeMillis(),
+    ) {
+        if (!enabled || !isRlvaCommand(rawMessage)) return
+        val resolvedName = objectName.ifBlank { objectNames[objectId] ?: objectId.toString().take(8) }
+        val tokens = rawMessage.substring(1).split(',')
+        for (rawToken in tokens) {
+            val token = rawToken.trim()
+            if (token.isEmpty()) continue
+            val eqIdx = token.indexOf('=')
+            val lhs = if (eqIdx >= 0) token.substring(0, eqIdx).trim() else token
+            val colonIdx = lhs.indexOf(':')
+            val behaviour = (if (colonIdx >= 0) lhs.substring(0, colonIdx) else lhs).lowercase()
+            appendAuditEntry(
+                RlvaAuditEntry(
+                    timestampMs = timestampMs,
+                    objectId = objectId,
+                    objectName = resolvedName,
+                    ownerId = ownerId,
+                    rawCommand = "@$token",
+                    category = classifyCommand(behaviour),
+                    outcome = RlvaAuditOutcome.REJECTED_OWNER,
+                ),
+            )
+        }
     }
 
     /**
@@ -154,15 +339,22 @@ class RlvaEngine(
 
     /**
      * Parse and apply one incoming RLVa command string (e.g. `@sit=n,tplm=n` or `@version=2222`).
-     * Returns any side effects the session should dispatch (such as channel replies or force-sit).
+     * Evaluates [trustPolicy] per command token, records each token in the bounded audit log,
+     * and returns any side effects the session should dispatch (such as channel replies or force-sit).
      */
     fun processCommand(
         objectId: UUID,
         objectName: String,
         rawMessage: String,
+        ownerId: UUID = NULL_UUID,
+        timestampMs: Long = System.currentTimeMillis(),
     ): List<RlvaEffect> {
         if (!enabled || !isRlvaCommand(rawMessage)) return emptyList()
         if (objectName.isNotBlank()) objectNames[objectId] = objectName
+        if (ownerId != NULL_UUID) objectOwners[objectId] = ownerId
+        val resolvedName = objectName.ifBlank { objectNames[objectId] ?: objectId.toString().take(8) }
+        val resolvedOwner = if (ownerId != NULL_UUID) ownerId else (objectOwners[objectId] ?: NULL_UUID)
+        val policy = trustPolicy
 
         val effects = ArrayList<RlvaEffect>()
         val tokens = rawMessage.substring(1).split(',')
@@ -176,6 +368,23 @@ class RlvaEngine(
             val colonIdx = lhs.indexOf(':')
             val behaviour = (if (colonIdx >= 0) lhs.substring(0, colonIdx) else lhs).lowercase()
             val option = if (colonIdx >= 0) lhs.substring(colonIdx + 1).trim() else ""
+            val category = classifyCommand(behaviour)
+            val exempt = isPolicyExemptCommand(behaviour, param)
+
+            if (!exempt && !policy.isCategoryAllowed(category)) {
+                appendAuditEntry(
+                    RlvaAuditEntry(
+                        timestampMs = timestampMs,
+                        objectId = objectId,
+                        objectName = resolvedName,
+                        ownerId = resolvedOwner,
+                        rawCommand = "@$token",
+                        category = category,
+                        outcome = RlvaAuditOutcome.BLOCKED_BY_POLICY,
+                    ),
+                )
+                continue
+            }
 
             when (behaviour) {
                 "clear" -> {
@@ -412,6 +621,18 @@ class RlvaEngine(
 
                 else -> applyRestriction(objectId, behaviour, option, param)
             }
+
+            appendAuditEntry(
+                RlvaAuditEntry(
+                    timestampMs = timestampMs,
+                    objectId = objectId,
+                    objectName = resolvedName,
+                    ownerId = resolvedOwner,
+                    rawCommand = "@$token",
+                    category = category,
+                    outcome = RlvaAuditOutcome.APPLIED,
+                ),
+            )
         }
         return effects
     }
@@ -501,6 +722,7 @@ class RlvaEngine(
     fun releaseObject(objectId: UUID) {
         byObject.remove(objectId)
         objectNames.remove(objectId)
+        objectOwners.remove(objectId)
         sphereParamsByObject.remove(objectId)
     }
 
@@ -513,14 +735,16 @@ class RlvaEngine(
     fun retainObjects(keepIds: Set<UUID>): Boolean {
         val removedByObject = byObject.keys.removeIf { it !in keepIds }
         val removedObjectNames = objectNames.keys.removeIf { it !in keepIds }
+        val removedObjectOwners = objectOwners.keys.removeIf { it !in keepIds }
         val removedSpheres = sphereParamsByObject.keys.removeIf { it !in keepIds }
-        return removedByObject || removedObjectNames || removedSpheres
+        return removedByObject || removedObjectNames || removedObjectOwners || removedSpheres
     }
 
     /** Clear every restriction (e.g. on logout or when user disables RLVa). */
     fun clearAll() {
         byObject.clear()
         objectNames.clear()
+        objectOwners.clear()
         sphereParamsByObject.clear()
         standOrigin.set(null)
     }
@@ -1126,6 +1350,7 @@ class RlvaEngine(
         val out = ArrayList<RlvaRestriction>()
         for ((objId, set) in byObject) {
             val name = objectNames[objId] ?: objId.toString().take(8)
+            val ownerId = objectOwners[objId] ?: NULL_UUID
             for (k in set.sorted()) {
                 val parts = k.split(':', limit = 2)
                 out += RlvaRestriction(
@@ -1133,6 +1358,7 @@ class RlvaEngine(
                     objectName = name,
                     behaviour = parts[0],
                     option = parts.getOrElse(1) { "" },
+                    ownerId = ownerId,
                 )
             }
         }
@@ -1143,11 +1369,113 @@ class RlvaEngine(
 
     companion object {
         val NULL_UUID: UUID = UUID(0L, 0L)
+        const val MAX_AUDIT_LOG_ENTRIES = 100
         const val SHARED_ROOT_NAME = "#RLV"
         const val RLV_VERSION_STRING = "RestrainedLove viewer v2.9.28 (Linkpoint RLVa 2.4.2)"
         const val RLVA_VERSION_NEW_STRING = "RestrainedLove viewer v2.9.28 (Linkpoint RLVa 2.4.2.0)"
         const val RLVA_VERSION_NUM = "2092800"
         const val MAX_ATTACHMENT_POINT_ID = 55
+
+        /** Classify an RLVa behaviour token into its [RlvaCommandCategory]. */
+        fun classifyCommand(behaviour: String): RlvaCommandCategory = when (behaviour.trim().lowercase()) {
+            "sit",
+            "sitground",
+            "unsit",
+            "sittp",
+            "standtp",
+            "fly",
+            "alwaysrun",
+            "temprun",
+            "setrot",
+            -> RlvaCommandCategory.MOVEMENT_AND_SIT
+
+            "tpto",
+            "tplm",
+            "tploc",
+            "tplure",
+            "accepttp",
+            "showworldmap",
+            "showminimap",
+            "showloc",
+            -> RlvaCommandCategory.TELEPORT_AND_MAP
+
+            "showinv",
+            "attach",
+            "attachover",
+            "attachall",
+            "attachallover",
+            "detach",
+            "detachall",
+            "remattach",
+            "addattach",
+            "remoutfit",
+            "addoutfit",
+            "detachme",
+            "defaultwear",
+            "sharedwear",
+            "sharedunwear",
+            "getinv",
+            "getinvworn",
+            "findfolder",
+            "getattach",
+            "getoutfit",
+            "share",
+            -> RlvaCommandCategory.OUTFIT_AND_INVENTORY
+
+            "sendchat",
+            "recvchat",
+            "sendim",
+            "recvim",
+            "chatshout",
+            "chatnormal",
+            "chatwhisper",
+            "redirchat",
+            "rediremote",
+            "sendchannel",
+            "sendgesture",
+            "shownames",
+            "shownametags",
+            -> RlvaCommandCategory.CHAT_AND_IM
+
+            "camunlock",
+            "camdistmin",
+            "camdistmax",
+            "camzoommin",
+            "camzoommax",
+            "camdrawmin",
+            "camdrawmax",
+            "camdrawalphamin",
+            "camdrawalphamax",
+            "camdrawcolor",
+            "camavdist",
+            "camtextures",
+            "setcam",
+            "setsphere",
+            "setsphere_distmin",
+            "setsphere_distmax",
+            "setsphere_valuemin",
+            "setsphere_valuemax",
+            "setsphere_tint",
+            "setsphere_mode",
+            -> RlvaCommandCategory.CAMERA_AND_VISION
+
+            else -> RlvaCommandCategory.WORLD_AND_ENVIRONMENT
+        }
+
+        /**
+         * True if a command token is always allowed regardless of category policy:
+         * - `@clear` (releases locks)
+         * - `@version`, `@versionnew`, `@versionnum`, `@getstatus`, `@getstatusall` (read-only protocol probes)
+         * - `=y` / `=rem` (releases an active restriction so disabling a category cannot trap locks)
+         */
+        internal fun isPolicyExemptCommand(behaviour: String, param: String): Boolean {
+            val b = behaviour.trim().lowercase()
+            if (b == "clear" || b == "version" || b == "versionnew" || b == "versionnum" || b == "getstatus" || b == "getstatusall") {
+                return true
+            }
+            val p = param.trim().lowercase()
+            return p == "y" || p == "rem"
+        }
 
         /**
          * Canonical RLVa `@getoutfit` wearable order (RLV 2.9.28 / RLVa 2.4.2):

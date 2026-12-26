@@ -1271,7 +1271,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                             end = hopItineraryEndPadding,
                         ),
                     ) {
-                        if (showHopItineraryHud && activeHopItinerary != null) {
+                        if (showHopItineraryContent) {
                             HopItineraryHudPill(
                                 itinerary = activeHopItinerary,
                                 paused = hopItineraryState.activePaused,
