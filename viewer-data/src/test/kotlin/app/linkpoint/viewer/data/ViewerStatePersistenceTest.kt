@@ -251,6 +251,33 @@ class ViewerStatePersistenceTest {
     }
 
     @Test
+    fun avatarOverrideCodecDropsNilUuidButKeepsPartialZero() {
+        val nil = UUID(0L, 0L)
+        val partialZero = UUID.fromString("00000000-0000-0000-0000-000000000001")
+        val json = """{"v":1,"entries":[{"id":"$nil","override":"ALWAYS_RENDER"},""" +
+            """{"id":"$partialZero","override":"ALWAYS_JELLYDOLL"}]}"""
+        assertEquals(
+            mapOf(partialZero to AvatarRenderOverride.ALWAYS_JELLYDOLL),
+            AvatarOverrideCodec.decode(json),
+        )
+        assertTrue(
+            AvatarOverrideCodec.applyLruUpdate(
+                mapOf(nil to AvatarRenderOverride.ALWAYS_RENDER),
+                nil,
+                AvatarRenderOverride.ALWAYS_JELLYDOLL,
+            ).isEmpty(),
+        )
+        assertFalse(
+            AvatarOverrideCodec.encode(
+                mapOf(
+                    nil to AvatarRenderOverride.ALWAYS_RENDER,
+                    partialZero to AvatarRenderOverride.ALWAYS_RENDER,
+                ),
+            ).contains(nil.toString()),
+        )
+    }
+
+    @Test
     fun avatarOverrideRecordsRoundTripWithNamesLegacyV1DecodeAndLruCap() {
         val sp = TestSharedPreferences()
         val prefs = Prefs(sp)

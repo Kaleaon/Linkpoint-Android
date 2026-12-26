@@ -1,6 +1,8 @@
 package app.linkpoint.viewer
 
 import android.content.Context
+import app.linkpoint.core.model.PaymentDirection
+import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
@@ -35,6 +37,13 @@ data class BackgroundNotificationStrings(
     val offerInventory: (assetType: String, fromName: String, text: String) -> String = { type, from, text -> "$type from $from: $text" },
     val offerGroupInvite: (groupName: String, fromName: String) -> String = { group, from -> "Group invite to $group from $from" },
     val offerConferenceInvite: (sessionName: String, fromName: String) -> String = { session, from -> "Conference invite to $session from $from" },
+    val paymentReceived: (amount: String, counterparty: String) -> String = { amount, counterparty -> "$amount received from $counterparty" },
+    val paymentReceivedWithDetail: (amount: String, counterparty: String, detail: String) -> String = { amount, counterparty, detail -> "$amount received from $counterparty — $detail" },
+    val paymentPaid: (amount: String, counterparty: String) -> String = { amount, counterparty -> "$amount paid to $counterparty" },
+    val paymentPaidWithDetail: (amount: String, counterparty: String, detail: String) -> String = { amount, counterparty, detail -> "$amount paid to $counterparty — $detail" },
+    val paymentSystem: (amount: String) -> String = { amount -> "Payment update ($amount)" },
+    val paymentSystemWithDetail: (amount: String, detail: String) -> String = { amount, detail -> "Payment update ($amount) — $detail" },
+    val paymentSystemFallback: String = "Payment update",
     val dialogMessageFallback: String = "Script menu awaiting response",
     val permissionFallback: String = "Script permission",
     val permissionDebit: (objectName: String, perms: String) -> String = { obj, perms -> "L\$ Debit warning ($obj): $perms" },
@@ -112,6 +121,50 @@ data class BackgroundNotificationStrings(
                         LocaleFormatters.isolateBidi(from),
                     )
                 },
+                paymentReceived = { amount, counterparty ->
+                    localized.getString(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_RECEIVED),
+                        amount,
+                        LocaleFormatters.isolateBidi(counterparty),
+                    )
+                },
+                paymentReceivedWithDetail = { amount, counterparty, detail ->
+                    localized.getString(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_RECEIVED_DETAIL),
+                        amount,
+                        LocaleFormatters.isolateBidi(counterparty),
+                        LocaleFormatters.isolateBidi(detail),
+                    )
+                },
+                paymentPaid = { amount, counterparty ->
+                    localized.getString(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_PAID),
+                        amount,
+                        LocaleFormatters.isolateBidi(counterparty),
+                    )
+                },
+                paymentPaidWithDetail = { amount, counterparty, detail ->
+                    localized.getString(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_PAID_DETAIL),
+                        amount,
+                        LocaleFormatters.isolateBidi(counterparty),
+                        LocaleFormatters.isolateBidi(detail),
+                    )
+                },
+                paymentSystem = { amount ->
+                    localized.getString(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM),
+                        amount,
+                    )
+                },
+                paymentSystemWithDetail = { amount, detail ->
+                    localized.getString(
+                        ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM_DETAIL),
+                        amount,
+                        LocaleFormatters.isolateBidi(detail),
+                    )
+                },
+                paymentSystemFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PAYMENT_SYSTEM_FALLBACK)),
                 dialogMessageFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIALOG_MESSAGE_FALLBACK)),
                 permissionFallback = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_PERMISSION_FALLBACK)),
                 permissionDebit = { obj, perms ->
@@ -130,6 +183,93 @@ data class BackgroundNotificationStrings(
                 redactedChatSender = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_SENDER)),
                 redactedChatBody = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.PRIVACY_SHIELD_REDACTED_CHAT_BODY)),
             )
+        }
+    }
+}
+
+internal fun formatBackgroundOfferLine(
+    offer: PendingOffer,
+    strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+    canShowNames: Boolean = true,
+): String {
+    fun senderLabel(raw: String): String = if (canShowNames) {
+        raw.ifBlank { strings.fallbackResident }
+    } else {
+        strings.fallbackResident
+    }
+    return when (offer) {
+        is PendingOffer.Lure ->
+            strings.offerLure(
+                senderLabel(offer.fromName),
+                offer.text.ifBlank { strings.offerLureFallback },
+            )
+
+        is PendingOffer.TeleportRequest ->
+            strings.offerTeleportRequest(
+                senderLabel(offer.fromName),
+                offer.text.ifBlank { strings.offerTeleportRequestFallback },
+            )
+
+        is PendingOffer.Friend ->
+            strings.offerFriend(senderLabel(offer.fromName))
+
+        is PendingOffer.InventoryOffer ->
+            strings.offerInventory(
+                strings.offerInventoryAssetType(offer.assetType),
+                senderLabel(offer.fromName),
+                offer.text.ifBlank { strings.offerInventoryItemFallback },
+            )
+
+        is PendingOffer.GroupInvitation ->
+            strings.offerGroupInvite(
+                offer.groupName.ifBlank { strings.fallbackGroup },
+                senderLabel(offer.fromName),
+            )
+
+        is PendingOffer.ConferenceInvitation ->
+            strings.offerConferenceInvite(
+                offer.sessionName.ifBlank { strings.fallbackConference },
+                senderLabel(offer.fromName),
+            )
+    }
+}
+
+internal fun formatBackgroundPaymentNoticeLine(
+    notice: PaymentNotice,
+    strings: BackgroundNotificationStrings = BackgroundNotificationStrings(),
+    canShowNames: Boolean = true,
+): String {
+    val formattedAmount = "L$${notice.amount}"
+    val counterparty = if (canShowNames) {
+        notice.targetName.trim().takeIf { it.isNotEmpty() && it != "—" } ?: strings.fallbackResident
+    } else {
+        strings.fallbackResident
+    }
+    val detail = notice.description
+        .trim()
+        .ifBlank { notice.simulatorMessage.trim() }
+        .replace('\n', ' ')
+    return when (notice.direction) {
+        PaymentDirection.INCOMING -> if (detail.isNotEmpty()) {
+            strings.paymentReceivedWithDetail(formattedAmount, counterparty, detail)
+        } else {
+            strings.paymentReceived(formattedAmount, counterparty)
+        }
+
+        PaymentDirection.OUTGOING -> if (detail.isNotEmpty()) {
+            strings.paymentPaidWithDetail(formattedAmount, counterparty, detail)
+        } else {
+            strings.paymentPaid(formattedAmount, counterparty)
+        }
+
+        PaymentDirection.SYSTEM -> if (notice.amount > 0) {
+            if (detail.isNotEmpty()) {
+                strings.paymentSystemWithDetail(formattedAmount, detail)
+            } else {
+                strings.paymentSystem(formattedAmount)
+            }
+        } else {
+            detail.ifEmpty { strings.paymentSystemFallback }
         }
     }
 }

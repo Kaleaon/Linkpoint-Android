@@ -236,11 +236,13 @@ private fun OutfitsAndWornTab(
     val detachAllFallbackMsg = stringResource(R.string.outfits_detach_all_fallback_success)
 
     LaunchedEffect(
+        isConnected,
         cofId,
         myOutfitsId,
         outfitsSnapshot.cofLoaded,
         outfitsSnapshot.myOutfitsLoaded,
     ) {
+        if (!isConnected) return@LaunchedEffect
         loading = true
         try {
             val fetchError =
@@ -950,7 +952,7 @@ private fun OutfitsSavedSubView(
                     } else {
                         onExpandedOutfitIdsChange { it + folder.id }
                         onFailedOutfitIdsChange { it - folder.id }
-                        if (folder.id !in outfitsSnapshot.loadedOutfitFolderIds && folder.id !in loadingOutfitIds) {
+                        if (isConnected && folder.id !in outfitsSnapshot.loadedOutfitFolderIds && folder.id !in loadingOutfitIds) {
                             onLoadingOutfitIdsChange { it + folder.id }
                             actionScope.launch {
                                 try {
@@ -1291,6 +1293,8 @@ private fun OutfitsWornSubView(
     val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
     val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
     val selfAttachmentRevision by host.session.scene.selfAttachmentRevision.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rendererSelfComplexity by host.selfAvatarComplexity.collectAsStateWithLifecycle()
     val maxAvatarComplexity by host.maxAvatarComplexity.collectAsStateWithLifecycle()
     val tryOnSession by host.tryOnSession.collectAsStateWithLifecycle()
@@ -1867,6 +1871,10 @@ private fun OutfitsWornSubView(
                 ownerLocalId = meObj?.localId,
             )
         }
+        // Attach-to entry is not detach-gated: same-point
+        // re-attach is allowed, and the picker below gates
+        // each destination point individually.
+        val attachToBlockReason: String? = null
         WornAttachmentActionSheet(
             entry = activeSheetAttachment,
             slotLabel = sheetSlotLabel,
@@ -1874,6 +1882,7 @@ private fun OutfitsWornSubView(
             liveLocalId = liveLocalId,
             isConnected = isConnected,
             isOutfitMutationBusy = isOutfitMutationBusy,
+            attachToBlockReason = attachToBlockReason,
             onDismiss = { actionSheetAttachmentKey = null },
             onTouch = { localId ->
                 actionSheetAttachmentKey = null
@@ -1920,9 +1929,26 @@ private fun OutfitsWornSubView(
     }
 
     attachPickerItem?.let { pendingAttach ->
+        val pointBlockReason = remember(
+            pendingAttach,
+            rlvaEnabled,
+            rlvaRestrictions,
+            wornAttachmentIds,
+            selfAttachmentRevision,
+            activeLocaleTags,
+        ) {
+            { ptId: Int, add: Boolean ->
+                host.session.queryRlvaAttachInventoryItemBlockReason(
+                    item = pendingAttach,
+                    attachmentPt = ptId,
+                    add = add,
+                )?.formatLocalized(ctx)
+            }
+        }
         AttachmentPointPickerDialog(
             itemName = pendingAttach.name,
             onDismiss = { attachPickerItem = null },
+            pointBlockReason = pointBlockReason,
             onSelect = { encodedPt, ptName, add ->
                 val invNow = host.session.inventory.value
                 val isLibraryItem = invNow.isLibraryItem(invNow.resolveItem(pendingAttach))
