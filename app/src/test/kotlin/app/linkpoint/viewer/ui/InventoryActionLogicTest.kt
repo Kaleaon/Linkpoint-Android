@@ -2693,9 +2693,15 @@ class InventoryActionLogicTest {
             .substringBefore("InventoryPrimaryTapDecision.OPEN_SCRIPT_EDITOR")
         assertTrue("OPEN_LINKED_FOLDER must clear active filters", openLinkedBlock.contains("clearSearchAndFilters()"))
         assertTrue(
-            "OPEN_LINKED_FOLDER must route tab+path jump through host.inventoryNavigation.navigateToLocation",
-            openLinkedBlock.contains("host.inventoryNavigation.navigateToLocation(") &&
+            "OPEN_LINKED_FOLDER must route tab+path jump through onNavigateToLocation",
+            openLinkedBlock.contains("onNavigateToLocation(") &&
+                openLinkedBlock.contains("InventoryNavigationLocation(") &&
                 openLinkedBlock.contains("InventoryTab.ALL"),
+        )
+        assertTrue(
+            "InventoryScreen must bind primary-pane navigateToLocation to host.inventoryNavigation.navigateToLocation",
+            infoSrc.contains("onNavigateToLocation = ::navigateToLocation") &&
+                infoSrc.contains("host.inventoryNavigation.navigateToLocation("),
         )
         val sheetFolderLinkBlock = infoSrc.substringAfter("InventoryActionLogic.ASSET_LINK_FOLDER -> {")
             .substringBefore("InventoryActionLogic.ASSET_ANIMATION -> {")

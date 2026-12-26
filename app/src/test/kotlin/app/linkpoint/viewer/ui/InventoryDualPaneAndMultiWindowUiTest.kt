@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -802,6 +803,12 @@ class InventoryDualPaneAndMultiWindowUiTest {
             host.inventoryPaneCoordinator.paneState(InventoryMultiPaneCoordinator.DUAL_PANE_SECONDARY_ID).activeSubView,
         )
 
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("Inbox Delivery Pack", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("Inbox Delivery Pack", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
 
@@ -877,6 +884,12 @@ class InventoryDualPaneAndMultiWindowUiTest {
         assertEquals(initialPrimaryHistory, host.inventoryNavigation.history.value)
 
         // Open the inbox folder from the secondary Pip-Boy pane.
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodesWithText("PipBoy Inbox Pack", useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isNotEmpty()
+        }
+        composeRule.waitForIdle()
         composeRule.onNodeWithText("PipBoy Inbox Pack", useUnmergedTree = true).performClick()
         composeRule.waitForIdle()
 

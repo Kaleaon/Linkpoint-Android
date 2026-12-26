@@ -1109,6 +1109,7 @@ class OxpBackupAndImportComposeRobolectricTest {
                     ownerMask = ObjectPermissionsLogic.PERM_FULL_MOD_COPY_TRANS,
                 ),
             ),
+            taskInventories = mapOf(rootFullId to emptyList()),
         )
 
         var attempt = 0
