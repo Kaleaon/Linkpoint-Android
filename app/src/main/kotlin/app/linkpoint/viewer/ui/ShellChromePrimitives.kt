@@ -2245,6 +2245,7 @@ private fun DecoratedChromeSurface(
         shadowElevation = surfaceStyle.shadowElevation,
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
+        allowNeutralCardFillNormalization = false,
         modifier = decoratedModifier,
     ) {
         FrostedBackdropScope(
