@@ -3057,6 +3057,7 @@
     <string name="world_lag_meter_hidden_state">Lag Meter hidden</string>
     <string name="world_lag_meter_network_chip">Network %1$s</string>
     <string name="world_lag_meter_network_chip_simple">Connection %1$s</string>
+    <string name="world_lag_meter_network_simple_summary">Connection: %1$s</string>
     <string name="world_lag_meter_network_summary">Ping RTT %1$s · Packet Loss %2$s</string>
     <string name="world_lag_meter_region_fallback">this region</string>
     <string name="world_lag_meter_section_causes">Lag Cause</string>
@@ -3070,6 +3071,8 @@
     <string name="world_lag_meter_severity_unknown">Unknown</string>
     <string name="world_lag_meter_severity_warning">Warning</string>
     <string name="world_lag_meter_sim_counts">Agents %1$s · Scripts %2$s</string>
+    <string name="world_lag_meter_sim_simple_bottleneck">Main slowdown: %1$s</string>
+    <string name="world_lag_meter_sim_simple_summary">Region health: %1$s</string>
     <string name="world_lag_meter_sim_summary">Sim FPS %1$s · Dilation %2$s · Physics %3$s</string>
     <string name="world_lag_meter_status_healthy">All systems normal.</string>
     <string name="world_lag_meter_status_live_label">Live (%1$s)</string>
