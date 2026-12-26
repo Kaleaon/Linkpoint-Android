@@ -378,7 +378,16 @@ class CompileMaterialsScriptTest(unittest.TestCase):
                          "prim_instanced", "prim_mask_instanced", "prim_blend_instanced",
                          "prim_blend_2pass_instanced"):
                 expanded = (out_dir / f"{name}.filamat").read_text(encoding="utf-8")
-                self.assertIn("float D = pow(0.98, l * kd);", expanded, name)
+                self.assertIn("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));", expanded, name)
+                self.assertNotIn("material.baseColor.rgb *= spectralTint;", expanded, name)
+                if name == "particle_multiply":
+                    self.assertIn("transmittance = mix(vec3(1.0), transmittance, beerTrans);", expanded, name)
+                elif name in ("particle_add", "particle_screen"):
+                    self.assertIn("c.rgb *= beerTrans;", expanded, name)
+                elif name == "particle":
+                    self.assertIn("c.rgb = c.rgb * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;", expanded, name)
+                else:
+                    self.assertIn("finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;", expanded, name)
                 for forbidden in ("materialParams.uAmblitLightDir", "material.emissive", "postAdd"):
                     self.assertNotIn(forbidden, expanded, name)
             lit = (out_dir / "prim_lit.filamat").read_text(encoding="utf-8")

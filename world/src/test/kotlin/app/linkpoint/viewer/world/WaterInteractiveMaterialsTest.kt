@@ -128,10 +128,9 @@ class WaterInteractiveMaterialsTest {
             "pbr_water_fog computes Beer-Lambert RGB transmittance with R > G > B absorption",
             fogSrc.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"),
         )
-        assertTrue(
-            "pbr_water_fog retains scalar transmittance only for unlit consumers",
-            fogSrc.contains("//!ifdef PBR_WATER_FOG_UNLIT") &&
-                fogSrc.contains("float D = pow(0.98, l * kd);"),
+        assertFalse(
+            "pbr_water_fog no longer uses scalar pow(0.98, l * kd)",
+            fogSrc.contains("float D = pow(0.98, l * kd);"),
         )
         assertTrue(
             "pbr_water_fog gates caustics on uUnderwaterCausticsStrength > 0.001",
@@ -185,7 +184,6 @@ class WaterInteractiveMaterialsTest {
                 "${file.name} must inherit Beer-Lambert RGB transmittance",
                 expanded.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"),
             )
-            assertFalse("${file.name} must not use scalar unlit transmittance", expanded.contains("float D = pow(0.98, l * kd);"))
             val vfMatch = variantFilterRegex.find(expanded)
             val filteredTokens = vfMatch?.groupValues?.get(1)
                 ?.split(",")
@@ -209,11 +207,17 @@ class WaterInteractiveMaterialsTest {
                 samplerCount <= 9,
             )
             assertTrue(
-                "${file.name} must retain legacy scalar transmittance",
-                expanded.contains("float D = pow(0.98, l * kd);"),
+                "${file.name} must inherit Beer-Lambert RGB transmittance",
+                expanded.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"),
             )
-            assertFalse("${file.name} must omit lit-only spectral absorption", expanded.contains("vec3 beerTrans"))
-            assertFalse("${file.name} must omit lit-only spectral tint", expanded.contains("vec3 spectralTint") || expanded.contains("*= spectralTint"))
+            val rgbFog = when (file.name) {
+                "particle.mat" -> "c.rgb = c.rgb * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;"
+                "particle_add.mat", "particle_screen.mat" -> "c.rgb *= beerTrans;"
+                "particle_multiply.mat" -> "transmittance = mix(vec3(1.0), transmittance, beerTrans);"
+                else -> "finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;"
+            }
+            assertTrue("${file.name} must tint the actual output color path", expanded.contains(rgbFog))
+            assertFalse("${file.name} must not write an intermediate baseColor tint", expanded.contains("material.baseColor.rgb *= spectralTint;"))
             assertFalse("${file.name} must omit uAmblitLightDir after include expansion", expanded.contains("uAmblitLightDir"))
             assertFalse("${file.name} must omit getWorldNormalVector() after include expansion", expanded.contains("getWorldNormalVector()"))
             assertFalse("${file.name} must omit postAdd after include expansion", expanded.contains("postAdd"))

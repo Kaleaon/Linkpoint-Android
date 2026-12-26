@@ -101,7 +101,8 @@ class ParticleAndUnlitPrimFogTest {
             )
 
             val fragment = parsed.fragmentCode
-            assertTrue("$name must keep scalar water transmittance", fragment.contains("float D = pow(0.98, l * kd);"))
+            assertTrue("$name must compute spectral water transmittance", fragment.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
+            assertFalse("$name must not tint an intermediate baseColor", fragment.contains("material.baseColor.rgb *= spectralTint;"))
             assertFalse("$name must not read lit-only amblit uniforms", fragment.contains("materialParams.uAmblitLightDir"))
             assertFalse("$name must not write lit-only emissive", fragment.contains("material.emissive"))
             assertFalse("$name must not modify lit-only postAdd", fragment.contains("postAdd"))
@@ -115,7 +116,7 @@ class ParticleAndUnlitPrimFogTest {
             when (name) {
                 "particle.mat" -> {
                     val aerialMixIdx = fragment.indexOf("c.rgb = mix(c.rgb, fogColor, fogFactor);")
-                    val waterMixIdx = fragment.indexOf("c.rgb = c.rgb * D + srgbToLinear(materialParams.uWaterFogColor) * L;")
+                    val waterMixIdx = fragment.indexOf("c.rgb = c.rgb * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;")
                     val exposureIdx = fragment.indexOf("getExposure()")
                     assertTrue("$name must mix aerial fog color above water", aerialMixIdx > worldPosIdx)
                     assertTrue("$name must apply water fog in-scattering below water", waterMixIdx > aerialMixIdx)
@@ -124,10 +125,10 @@ class ParticleAndUnlitPrimFogTest {
 
                 "particle_add.mat", "particle_screen.mat" -> {
                     val aerialAttenIdx = fragment.indexOf("c.rgb *= (1.0 - fogFactor);")
-                    val waterAttenIdx = fragment.indexOf("c.rgb *= D;")
+                    val waterAttenIdx = fragment.indexOf("c.rgb *= beerTrans;")
                     val exposureIdx = fragment.indexOf("getExposure()")
                     assertTrue("$name must attenuate by (1.0 - fogFactor) above water", aerialAttenIdx > worldPosIdx)
-                    assertTrue("$name must attenuate by D below water", waterAttenIdx > aerialAttenIdx)
+                    assertTrue("$name must attenuate spectrally below water", waterAttenIdx > aerialAttenIdx)
                     assertFalse("$name must not add water fog color", fragment.contains("srgbToLinear(materialParams.uWaterFogColor)"))
                     assertTrue("$name must apply fog attenuation before getExposure()", exposureIdx > waterAttenIdx)
                 }
@@ -139,7 +140,7 @@ class ParticleAndUnlitPrimFogTest {
                     )
                     assertTrue(
                         "$name must attenuate transmittance toward white below water",
-                        fragment.contains("transmittance = mix(transmittance, vec3(1.0), clamp(1.0 - D, 0.0, 1.0));"),
+                        fragment.contains("transmittance = mix(vec3(1.0), transmittance, beerTrans);"),
                     )
                     assertFalse("$name must omit getExposure()", fragment.contains("getExposure()"))
                 }
@@ -173,13 +174,14 @@ class ParticleAndUnlitPrimFogTest {
             )
 
             val fragment = parsed.fragmentCode
-            assertTrue("$name must keep scalar water transmittance", fragment.contains("float D = pow(0.98, l * kd);"))
+            assertTrue("$name must compute spectral water transmittance", fragment.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
+            assertFalse("$name must not tint an intermediate baseColor", fragment.contains("material.baseColor.rgb *= spectralTint;"))
             assertFalse("$name must not read lit-only amblit uniforms", fragment.contains("materialParams.uAmblitLightDir"))
             assertFalse("$name must not write lit-only emissive", fragment.contains("material.emissive"))
             assertFalse("$name must not modify lit-only postAdd", fragment.contains("postAdd"))
             val finalColorIdx = fragment.indexOf("vec3 finalColor = c.rgb * light + c.rgb * materialParams.uGlow + emissive;")
             val aerialIdx = fragment.indexOf("finalColor = mix(finalColor, fogColor, fogFactor);")
-            val waterIdx = fragment.indexOf("finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;")
+            val waterIdx = fragment.indexOf("finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;")
             val outputLinearIdx = fragment.indexOf("vec3 outColor = materialParams.uOutputLinear > 0.5 ?")
             assertTrue("$name must compute finalColor", finalColorIdx >= 0)
             assertTrue("$name must evaluate aerial fog on finalColor", aerialIdx > finalColorIdx)
@@ -232,14 +234,15 @@ class ParticleAndUnlitPrimFogTest {
         val eyeBelow = floatArrayOf(0f, 0f, 15f)
         val fragBelow = floatArrayOf(30f, 0f, 12f)
         val waterFogSrgb = floatArrayOf(0.05f, 0.25f, 0.4f)
-        val (d, l) = evalWaterFog(
+        val (beerTrans, l) = evalWaterFog(
             eye = eyeBelow,
             frag = fragBelow,
             waterHeight = waterHeight,
             density = 4f,
             ks = 1.2f,
         )
-        assertTrue("Underwater transmittance D should attenuate", d in 0f..0.5f)
+        assertTrue("Underwater absorption must be strongest in red, then green, then blue", beerTrans[0] < beerTrans[1] && beerTrans[1] < beerTrans[2])
+        assertTrue("All underwater channels should attenuate", beerTrans.all { it in 0f..0.5f })
         assertTrue("Underwater inscatter L should be positive", l > 0f)
 
         val waterLinear = floatArrayOf(
@@ -248,17 +251,33 @@ class ParticleAndUnlitPrimFogTest {
             srgbToLinear(waterFogSrgb[2]),
         )
         val stdUnderwater = floatArrayOf(
-            baseColor[0] * d + waterLinear[0] * l,
-            baseColor[1] * d + waterLinear[1] * l,
-            baseColor[2] * d + waterLinear[2] * l,
+            baseColor[0] * beerTrans[0] + waterLinear[0] * l,
+            baseColor[1] * beerTrans[1] + waterLinear[1] * l,
+            baseColor[2] * beerTrans[2] + waterLinear[2] * l,
         )
         assertTrue("Underwater standard fogging attenuates red and adds water fog", stdUnderwater[0] < baseColor[0])
 
-        val addUnderwater = scaleRgb(baseColor, d)
-        assertEquals(baseColor[0] * d, addUnderwater[0], 1e-6f)
+        val addUnderwater = FloatArray(3) { baseColor[it] * beerTrans[it] }
+        assertTrue("Additive/screen attenuation must not add fog blue", addUnderwater[2] < baseColor[2])
+        assertTrue("Equal-energy channels fade red before blue", beerTrans[0] < beerTrans[2])
 
-        val mulUnderwater = mixRgb(baseColor, floatArrayOf(1f, 1f, 1f), (1f - d).coerceIn(0f, 1f))
-        assertTrue("Underwater multiply transmittance attenuates toward white", mulUnderwater[1] > baseColor[1])
+        val mulUnderwater = FloatArray(3) { 1f + (baseColor[it] - 1f) * beerTrans[it] }
+        assertTrue("Underwater multiply transmittance attenuates toward white", mulUnderwater.indices.all { mulUnderwater[it] in baseColor[it]..1f })
+
+        val (neutralTrans, neutralInscatter) = evalWaterFog(
+            eye = eyeBelow,
+            frag = fragBelow,
+            waterHeight = waterHeight,
+            density = 0f,
+            ks = 1.2f,
+        )
+        assertTrue("Zero density must give unit transmittance in all channels", neutralTrans.all { it == 1f })
+        assertEquals("Zero density must produce no in-scattering", 0f, neutralInscatter, 0f)
+        for (channel in baseColor.indices) {
+            assertEquals(baseColor[channel], baseColor[channel] * neutralTrans[channel], 0f)
+            assertEquals(baseColor[channel], 1f + (baseColor[channel] - 1f) * neutralTrans[channel], 1e-6f)
+            assertEquals(1f, 1f + (baseColor[channel] - 1f) * 0f, 0f)
+        }
 
         // Neutral HUD fog uniforms leave color completely unchanged.
         val hudFrag = floatArrayOf(0f, 0f, 0f)
@@ -493,7 +512,7 @@ class ParticleAndUnlitPrimFogTest {
         waterHeight: Float,
         density: Float,
         ks: Float,
-    ): Pair<Float, Float> {
+    ): Pair<FloatArray, Float> {
         val dx = frag[0] - eye[0]
         val dy = frag[1] - eye[1]
         val dz = frag[2] - eye[2]
@@ -517,8 +536,8 @@ class ParticleAndUnlitPrimFogTest {
         val t3 = 0.98f.pow(t2 * l) - 1f
         val inscatter = if (abs(t2) < 1e-4f) t1 * l * ln(0.98f) else t1 / t2 * t3
         val scatterL = inscatter.coerceIn(0f, 1f).pow(1f / 1.7f)
-        val transmitD = 0.98f.pow(l * density)
-        return transmitD to scatterL
+        val beerTrans = floatArrayOf(0.045f, 0.0202f, 0.014f).map { exp(-l * density * it) }.toFloatArray()
+        return beerTrans to scatterL
     }
 
     private fun srgbToLinear(c: Float): Float = if (c <= 0.04045f) c / 12.92f else ((c + 0.055f) / 1.055f).pow(2.4f)

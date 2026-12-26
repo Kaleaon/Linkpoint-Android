@@ -17,15 +17,10 @@
             float t3 = pow(0.98, t2 * l) - 1.0;
             float inscatter = abs(t2) < 1e-4 ? t1 * l * log(0.98) : t1 / t2 * t3;
             float L = pow(clamp(inscatter, 0.0, 1.0), 1.0 / 1.7);
-//!ifdef PBR_WATER_FOG_UNLIT
-            // Legacy scalar transmittance for unlit prims and particles; these blend paths
-            // apply D directly and do not multiply by spectralTint.
-            float D = pow(0.98, l * kd);
-//!endif
-//!ifndef PBR_WATER_FOG_UNLIT
             // Beer-Lambert RGB spectral absorption: red attenuates faster than green,
             // and green faster than blue (green matches legacy -log(0.98) ~= 0.0202).
             vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));
+//!ifndef PBR_WATER_FOG_UNLIT
             float D = max(beerTrans.r, max(beerTrans.g, beerTrans.b));
             vec3 spectralTint = beerTrans / max(D, 1e-4);
             if (materialParams.uUnderwaterCausticsStrength > 0.001) {
@@ -51,7 +46,7 @@
                     postAdd += materialParams.uUnderwaterCausticsColor * material.baseColor.rgb * causticIntensity;
                 }
             }
-            material.baseColor.rgb *= spectralTint;
             material.emissive.rgb *= spectralTint;
             postAdd *= spectralTint;
+            material.baseColor.rgb *= spectralTint;
 //!endif

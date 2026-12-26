@@ -19,8 +19,8 @@ import kotlin.math.pow
  * Filament disables view fog underwater and has no fullscreen underwater
  * fog pass, the trunk applies per-material world-space water fog across
  * `prim_blend.mat`, `prim_lit.mat`, `prim_lit_mask.mat`, `prim_lit_blend.mat`,
- * `terrain.mat`, and opaque/masked unlit prims. Unlit materials retain scalar
- * transmittance, lit materials use spectral absorption, and HUD fog is
+ * `terrain.mat`, and opaque/masked unlit prims. Both lit and unlit materials use spectral
+ * absorption along their respective color paths, and HUD fog is
  * neutralized by the runtime binding policy rather than removing shader uniforms.
  *
  * The materials dir is passed as `-Dlinkpoint.materials.dir=<repo>/materials`
@@ -60,7 +60,7 @@ class WaterFogMaterialTest {
     private val opaqueUnlit get() = mat("prim.mat")
     private val maskedUnlit get() = mat("prim_mask.mat")
 
-    private val scalarFoggedMaterials get() = listOf(
+    private val unlitFoggedMaterials get() = listOf(
         "prim.mat" to opaqueUnlit,
         "prim_mask.mat" to maskedUnlit,
         "prim_blend.mat" to blend,
@@ -75,10 +75,10 @@ class WaterFogMaterialTest {
         "terrain.mat" to terrain,
     )
 
-    private val foggedMaterials get() = scalarFoggedMaterials + spectralFoggedMaterials
+    private val foggedMaterials get() = unlitFoggedMaterials + spectralFoggedMaterials
 
     // The NoClip inscatter core (waterFogF.glsl:40-73) is shared across
-    // scalar unlit and spectral lit materials; transmittance is asserted separately.
+    // both unlit and lit materials; spectral application is asserted separately.
     private val noClipLines = listOf(
         "float t1 = -kd * pow(0.98, ks * e0);",
         "float t2 = kd + ks * es;",
@@ -104,9 +104,9 @@ class WaterFogMaterialTest {
                 assertTrue("$name: $line", src.contains(line))
             }
         }
-        for ((name, src) in scalarFoggedMaterials) {
-            assertTrue("$name: scalar transmittance", src.contains("float D = pow(0.98, l * kd);"))
-            assertFalse("$name: must not run lit-only spectral tint", src.contains("material.baseColor.rgb *= spectralTint;"))
+        for ((name, src) in unlitFoggedMaterials) {
+            assertTrue("$name: Beer-Lambert transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
+            assertFalse("$name: must not write an intermediate baseColor tint", src.contains("material.baseColor.rgb *= spectralTint;"))
         }
         for ((name, src) in spectralFoggedMaterials) {
             assertTrue("$name: Beer-Lambert transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
@@ -203,7 +203,7 @@ class WaterFogMaterialTest {
         assertTrue(blend.contains("depthWrite : false"))
         assertFalse(blend.contains("vec3(1.0 / 2.2)"))
         assertFalse(blend.contains("vec3 waterFog("))
-        val fogIndex = blend.indexOf("finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;")
+        val fogIndex = blend.indexOf("finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;")
         val outputIndex = blend.indexOf("vec3 outColor = materialParams.uOutputLinear > 0.5 ? finalColor : linearToSrgb(finalColor);")
         val premultiplyIndex = blend.indexOf("material.baseColor = vec4(outColor * c.a, c.a);")
         assertTrue("Unlit underwater fog precedes output conversion and premultiplication", fogIndex >= 0 && outputIndex > fogIndex && premultiplyIndex > outputIndex)
@@ -302,12 +302,12 @@ class WaterFogMaterialTest {
         }
     }
 
-    @Test fun opaqueUnlitMaterialsUseSharedScalarFogWithoutLitOnlyFields() {
+    @Test fun opaqueUnlitMaterialsUseSharedSpectralFogWithoutLitOnlyFields() {
         // World opaque and masked unlit prims receive shared fog; HUDs using those shaders
         // receive neutral uniforms at runtime (covered by ParticleAndUnlitPrimFogTest).
         for ((name, src) in listOf("prim.mat" to opaqueUnlit, "prim_mask.mat" to maskedUnlit)) {
-            assertTrue("$name: scalar fog transmittance", src.contains("float D = pow(0.98, l * kd);"))
-            assertTrue("$name: underwater fog applied before output", src.contains("finalColor = finalColor * D + srgbToLinear(materialParams.uWaterFogColor) * L;"))
+            assertTrue("$name: spectral fog transmittance", src.contains("vec3 beerTrans = exp(-l * kd * vec3(0.045, 0.0202, 0.014));"))
+            assertTrue("$name: underwater fog applied before output", src.contains("finalColor = finalColor * beerTrans + srgbToLinear(materialParams.uWaterFogColor) * L;"))
             assertFalse("$name: no duplicated inline waterFog", src.contains("vec3 waterFog("))
             assertFalse("$name: no lit-only amblit field", src.contains("materialParams.uAmblitLightDir"))
             assertFalse("$name: no lit-only emissive field", src.contains("material.emissive"))
