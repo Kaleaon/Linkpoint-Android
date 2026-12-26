@@ -1851,6 +1851,7 @@
     <string name="core_recovery_hide_technical_details">隐藏技术详情</string>
     <string name="core_recovery_retries_exhausted">达到重试上限 (%1$d) 后操作失败</string>
     <string name="core_recovery_show_technical_details">显示技术详情</string>
+    <string name="crowd_diet_rlva_detach_restricted">RLVa 限制了卸下附件</string>
     <string name="custom_grid_accounts_intact_note">已保存的账号和缓存将保持不变。</string>
     <string name="custom_grid_allow_cleartext_detail">OpenSim 网格通常通过明文 http:// 提供登录和功能 URL。仅为你信任的网格启用；Second Life 始终保持 HTTPS。</string>
     <string name="custom_grid_allow_cleartext_title">允许此网格使用明文 http://</string>
@@ -5891,6 +5892,12 @@
     <string name="roleplay_persona_studio_title">角色工作室</string>
     <string name="roleplay_persona_switch_action">切换</string>
     <string name="roleplay_persona_switch_done">已切换至角色 %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">未找到 AO 组合“%1$s”</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">穿戴服装失败</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">未连接，无法穿戴服装</string>
+    <string name="roleplay_persona_switch_error_titler_failed">头衔命令失败</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">未连接，无法发送头衔命令</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">头衔命令必须使用非零频道</string>
     <string name="roleplay_persona_switch_partial">已切换至 %1$s，但有警告：%2$s</string>
     <string name="roleplay_persona_titler_channel_label">称号器频道</string>
     <string name="roleplay_persona_titler_command_hint">例如 title 船长莉拉</string>
@@ -13098,6 +13105,8 @@
     <plurals name="world_build_studio_swatch_count_format">
         <item quantity="other">%1$d / %2$d 个样本</item>
     </plurals>
+    <string name="world_build_studio_swatch_no_channels_selected">请至少选择一个要应用的材质通道</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">对象 UUID 不可用</string>
     <string name="world_build_studio_sync_with_diffuse_uv">同步漫反射 UV</string>
     <string name="world_build_studio_tab_align">对齐</string>
     <string name="world_build_studio_tab_contents">目录</string>

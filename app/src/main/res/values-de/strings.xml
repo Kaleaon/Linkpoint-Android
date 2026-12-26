@@ -1907,6 +1907,7 @@
     <string name="core_recovery_hide_technical_details">Technische Details ausblenden</string>
     <string name="core_recovery_retries_exhausted">Vorgang fehlgeschlagen nach Erreichen des Wiederholungslimits (%1$d)</string>
     <string name="core_recovery_show_technical_details">Technische Details anzeigen</string>
+    <string name="crowd_diet_rlva_detach_restricted">Das Ablegen wird durch RLVa eingeschränkt</string>
     <string name="custom_grid_accounts_intact_note">Gespeicherte Konten und Caches bleiben erhalten.</string>
     <string name="custom_grid_allow_cleartext_detail">OpenSim-Grids liefern Login- und Capability-URLs oft über einfaches http://. Nur für ein Grid aktivieren, dem du vertraust; Second Life bleibt immer HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Klartext-http:// für dieses Grid erlauben</string>
@@ -6071,6 +6072,12 @@
     <string name="roleplay_persona_studio_title">Persona-Studio</string>
     <string name="roleplay_persona_switch_action">Wechseln</string>
     <string name="roleplay_persona_switch_done">Zu Persona %1$s gewechselt</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">AO-Set \"%1$s\" nicht gefunden</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Outfit konnte nicht angelegt werden</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Nicht verbunden, um das Outfit anzulegen</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Titler-Befehl fehlgeschlagen</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Nicht verbunden, um den Titler-Befehl zu senden</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">Der Titler-Befehl muss einen Kanal ungleich Null verwenden</string>
     <string name="roleplay_persona_switch_partial">Zu %1$s gewechselt mit Hinweisen: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Titler-Kanal</string>
     <string name="roleplay_persona_titler_command_hint">z. B. title Kapitänin Lyra</string>
@@ -13547,6 +13554,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="one">%1$d / %2$d Farbfeld</item>
         <item quantity="other">%1$d / %2$d Farbfelder</item>
     </plurals>
+    <string name="world_build_studio_swatch_no_channels_selected">Mindestens einen Materialkanal zum Anwenden auswählen</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">Objekt-UUID nicht verfügbar</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Mit Diffus-UV synchronisieren</string>
     <string name="world_build_studio_tab_align">Ausrichten</string>
     <string name="world_build_studio_tab_contents">Inhalt</string>

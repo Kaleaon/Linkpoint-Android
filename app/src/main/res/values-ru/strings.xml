@@ -2019,6 +2019,7 @@
     <string name="core_recovery_hide_technical_details">Скрыть технические подробности</string>
     <string name="core_recovery_retries_exhausted">Операция не выполнена после достижения лимита попыток (%1$d)</string>
     <string name="core_recovery_show_technical_details">Показать технические подробности</string>
+    <string name="crowd_diet_rlva_detach_restricted">Снятие ограничено правилами RLVa</string>
     <string name="custom_grid_accounts_intact_note">Сохранённые аккаунты и кэш останутся без изменений.</string>
     <string name="custom_grid_allow_cleartext_detail">Сети OpenSim часто отдают URL входа и возможностей по обычному http://. Включайте только для сети, которой доверяете; Second Life всегда остаётся на HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Разрешить открытый http:// для этой сети</string>
@@ -6431,6 +6432,12 @@
     <string name="roleplay_persona_studio_title">Студия персонажей</string>
     <string name="roleplay_persona_switch_action">Выбрать</string>
     <string name="roleplay_persona_switch_done">Переключено на персонажа %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">Набор AO «%1$s» не найден</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Не удалось надеть наряд</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Нет подключения для смены наряда</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Ошибка команды титлера</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Нет подключения для отправки команды титлера</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">Команда титлера должна использовать ненулевой канал</string>
     <string name="roleplay_persona_switch_partial">Переключено на %1$s с предупреждениями: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Канал титлера</string>
     <string name="roleplay_persona_titler_command_hint">напр. title Капитан Лира</string>
@@ -14445,6 +14452,8 @@
         <item quantity="many">%1$d / %2$d образцов</item>
         <item quantity="other">%1$d / %2$d образца</item>
     </plurals>
+    <string name="world_build_studio_swatch_no_channels_selected">Выберите хотя бы один канал материала для применения</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID объекта недоступен</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Синхр. с диффузным UV</string>
     <string name="world_build_studio_tab_align">Выровнять</string>
     <string name="world_build_studio_tab_contents">Содержимое</string>

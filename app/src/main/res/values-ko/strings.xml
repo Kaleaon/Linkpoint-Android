@@ -1851,6 +1851,7 @@
     <string name="core_recovery_hide_technical_details">기술 세부 정보 숨기기</string>
     <string name="core_recovery_retries_exhausted">재시도 한도(%1$d)에 도달하여 작업에 실패했습니다</string>
     <string name="core_recovery_show_technical_details">기술 세부 정보 표시</string>
+    <string name="crowd_diet_rlva_detach_restricted">RLVa에 의해 분리가 제한되어 있습니다</string>
     <string name="custom_grid_accounts_intact_note">저장된 계정과 캐시는 그대로 유지됩니다.</string>
     <string name="custom_grid_allow_cleartext_detail">OpenSim 그리드는 로그인 및 기능 URL을 평문 http://로 제공하는 경우가 많습니다. 신뢰하는 그리드에서만 켜세요. Second Life는 항상 HTTPS를 유지합니다.</string>
     <string name="custom_grid_allow_cleartext_title">이 그리드에 평문 http:// 허용</string>
@@ -5891,6 +5892,12 @@
     <string name="roleplay_persona_studio_title">페르소나 스튜디오</string>
     <string name="roleplay_persona_switch_action">전환</string>
     <string name="roleplay_persona_switch_done">페르소나 %1$s(으)로 전환됨</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">AO 세트 \"%1$s\"을(를) 찾을 수 없습니다</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">의상을 착용하지 못했습니다</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">연결되지 않아 의상을 착용할 수 없습니다</string>
+    <string name="roleplay_persona_switch_error_titler_failed">타이틀러 명령에 실패했습니다</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">연결되지 않아 타이틀러 명령을 보낼 수 없습니다</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">타이틀러 명령은 0이 아닌 채널을 사용해야 합니다</string>
     <string name="roleplay_persona_switch_partial">%1$s(으)로 전환됨(경고: %2$s)</string>
     <string name="roleplay_persona_titler_channel_label">타이틀러 채널</string>
     <string name="roleplay_persona_titler_command_hint">예: title 캡틴 리라</string>
@@ -13098,6 +13105,8 @@
     <plurals name="world_build_studio_swatch_count_format">
         <item quantity="other">%1$d / %2$d 견본</item>
     </plurals>
+    <string name="world_build_studio_swatch_no_channels_selected">적용할 머티리얼 채널을 하나 이상 선택하세요</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">오브젝트 UUID를 사용할 수 없습니다</string>
     <string name="world_build_studio_sync_with_diffuse_uv">디퓨즈 UV와 동기화</string>
     <string name="world_build_studio_tab_align">정렬</string>
     <string name="world_build_studio_tab_contents">의논하기</string>

@@ -1851,6 +1851,7 @@
     <string name="core_recovery_hide_technical_details">技術詳細を隠す</string>
     <string name="core_recovery_retries_exhausted">再試行上限 (%1$d) に達したため操作に失敗しました</string>
     <string name="core_recovery_show_technical_details">技術詳細を表示</string>
+    <string name="crowd_diet_rlva_detach_restricted">RLVaにより取り外しが制限されています</string>
     <string name="custom_grid_accounts_intact_note">保存済みのアカウントとキャッシュは保持されます。</string>
     <string name="custom_grid_allow_cleartext_detail">OpenSim グリッドではログインやケイパビリティの URL が平文 http:// で提供されることがよくあります。信頼できるグリッドでのみ有効にしてください。Second Life は常に HTTPS のままです。</string>
     <string name="custom_grid_allow_cleartext_title">このグリッドで平文 http:// を許可</string>
@@ -5891,6 +5892,12 @@
     <string name="roleplay_persona_studio_title">ペルソナスタジオ</string>
     <string name="roleplay_persona_switch_action">切替</string>
     <string name="roleplay_persona_switch_done">ペルソナ「%1$s」に切り替えました</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">AOセット「%1$s」が見つかりません</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">アウトフィットの着用に失敗しました</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">未接続のためアウトフィットを着用できません</string>
+    <string name="roleplay_persona_switch_error_titler_failed">タイトルコマンドの送信に失敗しました</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">未接続のためタイトルコマンドを送信できません</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">タイトルコマンドには0以外のチャンネルを指定してください</string>
     <string name="roleplay_persona_switch_partial">「%1$s」に切り替えました（警告: %2$s）</string>
     <string name="roleplay_persona_titler_channel_label">タイトラーチャンネル</string>
     <string name="roleplay_persona_titler_command_hint">例: title キャプテン・リラ</string>
@@ -13098,6 +13105,8 @@
     <plurals name="world_build_studio_swatch_count_format">
         <item quantity="other">%1$d / %2$d スウォッチ</item>
     </plurals>
+    <string name="world_build_studio_swatch_no_channels_selected">適用するマテリアルチャンネルを1つ以上選択してください</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">オブジェクトUUIDが利用できません</string>
     <string name="world_build_studio_sync_with_diffuse_uv">ディフューズ UV と同期</string>
     <string name="world_build_studio_tab_align">整列</string>
     <string name="world_build_studio_tab_contents">コンテンツ</string>

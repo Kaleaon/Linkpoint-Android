@@ -1963,6 +1963,7 @@
     <string name="core_recovery_hide_technical_details">Nascondi dettagli tecnici</string>
     <string name="core_recovery_retries_exhausted">Operazione non riuscita dopo aver raggiunto il limite di tentativi (%1$d)</string>
     <string name="core_recovery_show_technical_details">Mostra dettagli tecnici</string>
+    <string name="crowd_diet_rlva_detach_restricted">La rimozione è limitata da RLVa</string>
     <string name="custom_grid_accounts_intact_note">Gli account salvati e le cache rimangono intatti.</string>
     <string name="custom_grid_allow_cleartext_detail">Le grid OpenSim spesso forniscono URL di login e capacità tramite semplice http://. Attiva solo per una grid di cui ti fidi; Second Life resta sempre HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Consenti http:// in chiaro per questa grid</string>
@@ -6251,6 +6252,12 @@
     <string name="roleplay_persona_studio_title">Studio Persona</string>
     <string name="roleplay_persona_switch_action">Attiva</string>
     <string name="roleplay_persona_switch_done">Passato alla persona %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">Set AO \"%1$s\" non trovato</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Impossibile indossare l\'outfit</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Non connesso per indossare l\'outfit</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Comando titler non riuscito</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Non connesso per inviare il comando titler</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">Il comando titler deve usare un canale diverso da zero</string>
     <string name="roleplay_persona_switch_partial">Passato a %1$s con avvisi: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Canale titler</string>
     <string name="roleplay_persona_titler_command_hint">es. title Capitana Lyra</string>
@@ -13996,6 +14003,8 @@ Scala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d / %2$d campioni</item>
         <item quantity="other">%1$d / %2$d campioni</item>
     </plurals>
+    <string name="world_build_studio_swatch_no_channels_selected">Seleziona almeno un canale materiale da applicare</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID dell\'oggetto non disponibile</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sincronizza con UV diffuso</string>
     <string name="world_build_studio_tab_align">Allinea</string>
     <string name="world_build_studio_tab_contents">Contenuti</string>

@@ -1963,6 +1963,7 @@
     <string name="core_recovery_hide_technical_details">Ocultar detalles técnicos</string>
     <string name="core_recovery_retries_exhausted">La operación falló tras alcanzar el límite de reintentos (%1$d)</string>
     <string name="core_recovery_show_technical_details">Mostrar detalles técnicos</string>
+    <string name="crowd_diet_rlva_detach_restricted">Desacoplar está restringido por RLVa</string>
     <string name="custom_grid_accounts_intact_note">Las cuentas guardadas y las cachés permanecen intactas.</string>
     <string name="custom_grid_allow_cleartext_detail">Las redes OpenSim suelen servir las URL de inicio de sesión y capacidades por http:// simple. Actívalo solo para una red de confianza; Second Life siempre usa HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Permitir http:// sin cifrar para esta red</string>
@@ -6251,6 +6252,12 @@
     <string name="roleplay_persona_studio_title">Estudio de personajes</string>
     <string name="roleplay_persona_switch_action">Cambiar</string>
     <string name="roleplay_persona_switch_done">Cambiado al personaje %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">No se encontró el conjunto de AO \"%1$s\"</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">No se pudo vestir el atuendo</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Sin conexión para vestir el atuendo</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Error al enviar el comando de título</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Sin conexión para enviar el comando de título</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">El comando de título debe usar un canal distinto de cero</string>
     <string name="roleplay_persona_switch_partial">Cambiado a %1$s con avisos: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Canal del título</string>
     <string name="roleplay_persona_titler_command_hint">ej. title Capitana Lyra</string>
@@ -13996,6 +14003,8 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
         <item quantity="many">%1$d / %2$d muestras</item>
         <item quantity="other">%1$d / %2$d muestras</item>
     </plurals>
+    <string name="world_build_studio_swatch_no_channels_selected">Selecciona al menos un canal de material para aplicar</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID del objeto no disponible</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Sincronizar con UV difuso</string>
     <string name="world_build_studio_tab_align">Alinear</string>
     <string name="world_build_studio_tab_contents">Índice</string>

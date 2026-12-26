@@ -2131,6 +2131,7 @@
     <string name="core_recovery_hide_technical_details">إخفاء التفاصيل التقنية</string>
     <string name="core_recovery_retries_exhausted">فشلت العملية بعد الوصول إلى حد المحاولات (%1$d)</string>
     <string name="core_recovery_show_technical_details">إظهار التفاصيل التقنية</string>
+    <string name="crowd_diet_rlva_detach_restricted">الفصل مقيّد بواسطة RLVa</string>
     <string name="custom_grid_accounts_intact_note">تبقى الحسابات المحفوظة وذاكرة التخزين المؤقت سليمة.</string>
     <string name="custom_grid_allow_cleartext_detail">غالبًا ما تقدّم شبكات OpenSim عناوين تسجيل الدخول والقدرات عبر http:// عادي. فعّل هذا فقط لشبكة تثق بها؛ تبقى Second Life دائمًا على HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">السماح بـ http:// غير المشفر لهذه الشبكة</string>
@@ -6791,6 +6792,12 @@
     <string name="roleplay_persona_studio_title">استوديو الشخصيات</string>
     <string name="roleplay_persona_switch_action">تبديل</string>
     <string name="roleplay_persona_switch_done">تم التبديل إلى الشخصية %1$s</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">لم يتم العثور على مجموعة AO \"%1$s\"</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">تعذر ارتداء الزي</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">غير متصل لارتداء الزي</string>
+    <string name="roleplay_persona_switch_error_titler_failed">فشل أمر العنوان</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">غير متصل لإرسال أمر العنوان</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">يجب أن يستخدم أمر العنوان قناة غير صفرية</string>
     <string name="roleplay_persona_switch_partial">تم التبديل إلى %1$s مع تحذيرات: %2$s</string>
     <string name="roleplay_persona_titler_channel_label">قناة اللقب</string>
     <string name="roleplay_persona_titler_command_hint">مثال: title الكابتن ليرا</string>
@@ -15343,6 +15350,8 @@
         <item quantity="many">%1$d / %2$d عينة</item>
         <item quantity="other">%1$d / %2$d عينة</item>
     </plurals>
+    <string name="world_build_studio_swatch_no_channels_selected">اختر قناة مادة واحدة على الأقل للتطبيق</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">معرّف UUID للكائن غير متاح</string>
     <string name="world_build_studio_sync_with_diffuse_uv">مزامنة مع UV المنتشر</string>
     <string name="world_build_studio_tab_align">محاذاة</string>
     <string name="world_build_studio_tab_contents">المحتويات</string>

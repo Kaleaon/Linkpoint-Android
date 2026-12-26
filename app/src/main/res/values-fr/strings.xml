@@ -1963,6 +1963,7 @@
     <string name="core_recovery_hide_technical_details">Masquer les détails techniques</string>
     <string name="core_recovery_retries_exhausted">L\'opération a échoué après avoir atteint la limite de tentatives (%1$d)</string>
     <string name="core_recovery_show_technical_details">Afficher les détails techniques</string>
+    <string name="crowd_diet_rlva_detach_restricted">Le détachement est restreint par RLVa</string>
     <string name="custom_grid_accounts_intact_note">Les comptes enregistrés et les caches restent intacts.</string>
     <string name="custom_grid_allow_cleartext_detail">Les grilles OpenSim servent souvent les URL de connexion et de capacités en http:// simple. À activer uniquement pour une grille de confiance ; Second Life reste toujours en HTTPS.</string>
     <string name="custom_grid_allow_cleartext_title">Autoriser http:// en clair pour cette grille</string>
@@ -6251,6 +6252,12 @@
     <string name="roleplay_persona_studio_title">Studio de personas</string>
     <string name="roleplay_persona_switch_action">Activer</string>
     <string name="roleplay_persona_switch_done">Passage au persona %1$s effectué</string>
+    <string name="roleplay_persona_switch_error_ao_not_found">Ensemble AO \"%1$s\" introuvable</string>
+    <string name="roleplay_persona_switch_error_outfit_failed">Impossible de porter la tenue</string>
+    <string name="roleplay_persona_switch_error_outfit_not_connected">Non connecté pour porter la tenue</string>
+    <string name="roleplay_persona_switch_error_titler_failed">Échec de la commande de titre</string>
+    <string name="roleplay_persona_switch_error_titler_not_connected">Non connecté pour envoyer la commande de titre</string>
+    <string name="roleplay_persona_switch_error_titler_zero_channel">La commande de titre doit utiliser un canal différent de zéro</string>
     <string name="roleplay_persona_switch_partial">Passage à %1$s avec avertissements : %2$s</string>
     <string name="roleplay_persona_titler_channel_label">Canal du titreur</string>
     <string name="roleplay_persona_titler_command_hint">ex. title Capitaine Lyra</string>
@@ -13996,6 +14003,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
         <item quantity="many">%1$d / %2$d échantillons</item>
         <item quantity="other">%1$d / %2$d échantillons</item>
     </plurals>
+    <string name="world_build_studio_swatch_no_channels_selected">Sélectionnez au moins un canal de matériau à appliquer</string>
+    <string name="world_build_studio_swatch_object_uuid_unavailable">UUID de l\'objet indisponible</string>
     <string name="world_build_studio_sync_with_diffuse_uv">Synchroniser avec UV diffus</string>
     <string name="world_build_studio_tab_align">Aligner</string>
     <string name="world_build_studio_tab_contents">Table des matières</string>
