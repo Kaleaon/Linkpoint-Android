@@ -62,6 +62,7 @@ class SharedFramePacingCoordinator(
         val adpfCpuDurationNanos: Long = 0L,
         val adpfGpuDurationNanos: Long = 0L,
         val adpfTotalDurationNanos: Long = 0L,
+        val measuredGpuDurationNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
         val deadlineMissed: Boolean,
         val vsyncDirty: Boolean,
         val renderScaleDirty: Boolean,
@@ -69,7 +70,6 @@ class SharedFramePacingCoordinator(
         val postProcessingDirty: Boolean,
         val budgetTierChanged: Boolean,
         val budget: AdaptiveFrameGovernor.BudgetSnapshot,
-        val measuredGpuDurationNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
     )
 
     @Volatile var currentVSyncDecision: VSyncDecision = vsyncController.resolve(
@@ -321,7 +321,8 @@ class SharedFramePacingCoordinator(
         swapInterval: Int = 1,
         gpuExecutionNanos: Long = UNMEASURED_GPU_EXECUTION_NANOS,
         swapWaitNanos: Long = gpuWaitNanos,
-        freshGpuExecutionNanos: Long = gpuExecutionNanos,
+        telemetryGpuExecutionNanos: Long = gpuExecutionNanos,
+        freshGpuExecutionNanos: Long = telemetryGpuExecutionNanos,
         isSoftwareGlRenderer: Boolean = false,
         gpuTimingMode: GpuTimingMode = GpuTimingMode.ACTIVE_GPU_EXECUTION,
     ): FrameCompletionResult {
@@ -446,6 +447,7 @@ class SharedFramePacingCoordinator(
             adpfCpuDurationNanos = adpfCpuDurationNanos,
             adpfGpuDurationNanos = adpfGpuDurationNanos,
             adpfTotalDurationNanos = adpfTotalDurationNanos,
+            measuredGpuDurationNanos = measuredGpuDurationNanos,
             deadlineMissed = deadlineMissed,
             vsyncDirty = vsyncTransitioned,
             renderScaleDirty = budgetTierChanged,
@@ -453,7 +455,6 @@ class SharedFramePacingCoordinator(
             postProcessingDirty = vsyncTransitioned || budgetTierChanged,
             budgetTierChanged = budgetTierChanged,
             budget = nextBudget,
-            measuredGpuDurationNanos = measuredGpuDurationNanos,
         )
     }
 
