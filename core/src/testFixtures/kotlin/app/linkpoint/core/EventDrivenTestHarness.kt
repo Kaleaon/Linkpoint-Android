@@ -6,8 +6,10 @@ import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +25,16 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Scope for live loopback integration tests (MockGrid / LocalGridServer) whose
+ * [app.linkpoint.core.ViewerSession] performs blocking socket IO and therefore
+ * cannot run on a virtual-time test dispatcher. This is the single sanctioned
+ * real-IO scope factory: non-live unit tests must use runTest virtual time or
+ * the event-driven awaiters below instead of creating Dispatchers.IO scopes
+ * inline (see NoWallClockPollingGuardrailTest). Callers must cancel the scope.
+ */
+fun liveIoTestScope(): CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
 /** Default deadlock-guard timeout for event-driven test awaiters. */
 const val DEFAULT_AWAIT_TIMEOUT_MS: Long = 10_000L
