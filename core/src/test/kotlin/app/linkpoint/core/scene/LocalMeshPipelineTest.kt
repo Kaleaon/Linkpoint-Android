@@ -474,8 +474,9 @@ class LocalMeshPipelineTest {
     }
 
     @Test
-    fun viewerSessionApplyReloadClearAndPlaceholderStayClientOnly() = runTest {
-        val session = createTestViewerSession(http = fakeHttp(), scope = backgroundScope)
+    fun viewerSessionApplyReloadClearAndPlaceholderStayClientOnly() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        val session = createTestViewerSession(http = fakeHttp(), scope = scope)
         val originalSculpt = SculptInfo(UUID.randomUUID(), LocalMeshRegistry.SCULPT_TYPE_MESH)
         val prim = SimObject(
             localId = 42L,
