@@ -1,8 +1,9 @@
 {
   "branch": "tests-only",
-  "import_build_file_count": 1494,
+  "import_build_file_count": 1520,
   "included_exact_files": [
     "tools/ci/benchmark_baseline.json",
+    "tools/ci/canonical_workloads.json",
     "tools/ci/collect_as_state_allowlist.txt",
     "tools/ci/device_baseline_ratchet.json",
     "tools/ci/macrobenchmark_baseline.json",
@@ -11,7 +12,9 @@
     "tools/ci/opensim_workload_baseline.json",
     "tools/ci/pss_soak_baseline.json",
     "tools/ci/real_dispatcher_test_baseline.txt",
+    "tools/ci/report_junit.py",
     "tools/ci/source_scraping_test_allowlist.txt",
+    "tools/ci/strict_json.py",
     "tools/ci/thermal_stability_baseline.json",
     "tools/ci/wall_clock_polling_baseline.txt"
   ],
@@ -35,6 +38,7 @@
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
+    "viewer-host/src/test/",
     "macrobenchmark/",
     "mockgrid/",
     "test-vectors/",
@@ -44,7 +48,7 @@
   ],
   "schema_version": 1,
   "source_ref": "refs/heads/main",
-  "source_sha": "e2b93f2c64776b7e50b5b9091d599ed4d7f06771",
-  "tests_only_file_count": 3899,
-  "tests_only_total_files": 3900
+  "source_sha": "3faae38d5706f68a326f434f0843cd6b856055e5",
+  "tests_only_file_count": 3910,
+  "tests_only_total_files": 3911
 }
