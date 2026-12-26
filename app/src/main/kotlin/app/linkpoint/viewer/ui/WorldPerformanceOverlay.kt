@@ -21,6 +21,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -210,14 +211,16 @@ internal fun WorldPerformanceMonitorOverlay(
     } else {
         null
     }
-    val pipBoyColors = if (isPipBoy) {
-        pipBoyTelemetryColors(
-            colorScheme = cs,
-            accentColor = fpsColor,
-            surfaceBackground = look.viewportOverlaySurface,
-        )
-    } else {
-        null
+    val pipBoyColors = remember(isPipBoy, cs, fpsColor, look.viewportOverlaySurface) {
+        if (isPipBoy) {
+            pipBoyTelemetryColors(
+                colorScheme = cs,
+                accentColor = fpsColor,
+                surfaceBackground = look.viewportOverlaySurface,
+            )
+        } else {
+            null
+        }
     }
     val cyberpunkColors = if (isCyberpunk) {
         cyberpunkTacticalColors(
