@@ -950,33 +950,20 @@ private fun AdaptiveNavBarOverflowGutter(
         glassEnabled = glassEnabled,
         explicitTint = chevronTint,
     )
-    val startColors = listOf(
-        fadeColor.copy(alpha = 0.96f),
-        fadeColor.copy(alpha = 0.72f),
-        Color.Transparent,
-    )
-    val endColors = listOf(
-        Color.Transparent,
-        fadeColor.copy(alpha = 0.72f),
-        fadeColor.copy(alpha = 0.96f),
-    )
-
-    val gradientColors = if (isStart) {
-        if (isRtl) endColors else startColors
-    } else {
-        if (isRtl) startColors else endColors
-    }
+    val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
 
     Box(
         modifier = Modifier
             .fillMaxHeight()
             .width(gutterWidth)
-            .then(
-                if (useFrostedMask) {
-                    Modifier
-                } else {
-                    Modifier.background(Brush.horizontalGradient(gradientColors))
-                },
+            .adaptiveNavBarOverflowGutterDecoration(
+                isStart = isStart,
+                fadeColor = fadeColor,
+                useFrostedMask = useFrostedMask,
+                useFlatWireframeChrome = useFlatWireframeChrome,
+                isRtl = isRtl,
+                dividerColor = cs.outline,
+                dividerWidth = look.controlBorderWidth,
             )
             .testTag(if (isStart) "adaptive_nav_overflow_start" else "adaptive_nav_overflow_end"),
         contentAlignment = if (isStart) Alignment.CenterStart else Alignment.CenterEnd,
@@ -2754,30 +2741,8 @@ private fun AdaptiveRailOverflowButton(
         fadeColor = resolvedFadeBase,
         glassEnabled = glassEnabled,
     )
-    val edgeAlpha = when {
-        !isFrosted -> 0.94f
-        glassEnabled -> 0.32f
-        else -> 0.72f
-    }
-    val midAlpha = when {
-        !isFrosted -> 0.58f
-        glassEnabled -> 0.14f
-        else -> 0.38f
-    }
+    val useFlatWireframeChrome = look.usesFlatWireframeOverflowChrome()
     val label = stringResource(if (isTop) R.string.shell_rail_scroll_up else R.string.shell_rail_scroll_down)
-    val colors = if (isTop) {
-        listOf(
-            resolvedFadeBase.copy(alpha = edgeAlpha),
-            resolvedFadeBase.copy(alpha = midAlpha),
-            Color.Transparent,
-        )
-    } else {
-        listOf(
-            Color.Transparent,
-            resolvedFadeBase.copy(alpha = midAlpha),
-            resolvedFadeBase.copy(alpha = edgeAlpha),
-        )
-    }
     val alignment = if (isTop) Alignment.TopCenter else Alignment.BottomCenter
     val tag = if (isTop) "adaptive_rail_overflow_top" else "adaptive_rail_overflow_bottom"
     val scrollDelta = if (isTop) -stepPx else stepPx
@@ -2805,7 +2770,15 @@ private fun AdaptiveRailOverflowButton(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = SHELL_RAIL_OVERFLOW_CONTROL_HEIGHT)
-                .background(Brush.verticalGradient(colors)),
+                .adaptiveRailOverflowButtonDecoration(
+                    isTop = isTop,
+                    resolvedFadeBase = resolvedFadeBase,
+                    isFrosted = isFrosted,
+                    glassEnabled = glassEnabled,
+                    useFlatWireframeChrome = useFlatWireframeChrome,
+                    dividerColor = cs.outline,
+                    dividerWidth = look.controlBorderWidth,
+                ),
             contentAlignment = alignment,
         ) {
             Icon(

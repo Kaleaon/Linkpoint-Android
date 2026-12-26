@@ -31,6 +31,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -79,6 +80,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.height
@@ -6014,6 +6016,114 @@ class DesktopChromeComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_start").assertIsDisplayed()
+    }
+
+    @Test
+    fun brutalistDesktopTaskbar_skipsOffscreenDockFadeMaskAndRendersHardEdgeDividersInLtrAndRtl() {
+        val openFloaters = defaultDesktopFloaters().map { floater ->
+            when (floater.id) {
+                "radar" -> floater.copy(isOpen = true, isFocused = true)
+                "chat" -> floater.copy(isOpen = true, isFocused = false)
+                else -> floater.copy(isOpen = false)
+            }
+        }
+        var activePack by mutableStateOf(LayoutPacks.BRUTALIST)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.ALL.first(),
+                    layout = activePack,
+                ) {
+                    Box(modifier = Modifier.size(width = 720.dp, height = 160.dp)) {
+                        DesktopTaskbar(
+                            state = makeDesktopState(
+                                desktopChrome = DesktopChromeState(
+                                    enabled = true,
+                                    clockText = "14:25",
+                                    floaters = openFloaters,
+                                    dockButtons = defaultDesktopDockButtons(),
+                                ),
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Brutalist LTR: end overflow cue appears, offscreen graphicsLayer fade mask is skipped,
+        // and parent dock Box carries the 1dp vertical edge divider DrawWithContent modifier.
+        val endBoundsLtr = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_start").assertDoesNotExist()
+        val dockRowLtr = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").fetchSemanticsNode()
+        val dockBoundsLtr = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").getUnclippedBoundsInRoot()
+        val dockRowModifiersLtr = dockRowLtr.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Brutalist desktop dock strip must skip offscreen fade mask (BlockGraphicsLayer + DrawWithContent), got ${dockRowModifiersLtr.map { it.javaClass.simpleName }}",
+            dockRowModifiersLtr.none {
+                it.javaClass.name.contains("BlockGraphicsLayer") || it.javaClass.name.contains("DrawWithContent")
+            },
+        )
+        val dockContainerModifiersLtr = dockRowLtr.layoutInfo.parentInfo?.getModifierInfo()?.map { it.modifier }.orEmpty()
+        assertTrue(
+            "Brutalist desktop dock container must attach 1dp vertical edge divider DrawWithContent modifier",
+            dockContainerModifiersLtr.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+        val endMidX = (endBoundsLtr.left + endBoundsLtr.right) / 2
+        val dockMidX = (dockBoundsLtr.left + dockBoundsLtr.right) / 2
+        assertTrue(
+            "In LTR, end overflow chevron ($endMidX) must sit on the right half of the dock strip (mid=$dockMidX)",
+            endMidX > dockMidX,
+        )
+
+        // Brutalist RTL: end overflow chevron flips to the left edge and still skips offscreen fade mask.
+        layoutDirection = LayoutDirection.Rtl
+        composeRule.waitForIdle()
+        val endBoundsRtl = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val dockRowRtl = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").fetchSemanticsNode()
+        val dockBoundsRtl = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").getUnclippedBoundsInRoot()
+        val dockRowModifiersRtl = dockRowRtl.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Brutalist RTL desktop dock strip must skip offscreen fade mask (BlockGraphicsLayer + DrawWithContent)",
+            dockRowModifiersRtl.none {
+                it.javaClass.name.contains("BlockGraphicsLayer") || it.javaClass.name.contains("DrawWithContent")
+            },
+        )
+        val dockContainerModifiersRtl = dockRowRtl.layoutInfo.parentInfo?.getModifierInfo()?.map { it.modifier }.orEmpty()
+        assertTrue(
+            "Brutalist RTL desktop dock container must attach 1dp vertical edge divider DrawWithContent modifier",
+            dockContainerModifiersRtl.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+        val endMidXRtl = (endBoundsRtl.left + endBoundsRtl.right) / 2
+        val dockMidXRtl = (dockBoundsRtl.left + dockBoundsRtl.right) / 2
+        assertTrue(
+            "In RTL, end overflow chevron ($endMidXRtl) must sit on the left half of the dock strip (mid=$dockMidXRtl)",
+            endMidXRtl < dockMidXRtl,
+        )
+
+        // Frosted Liquid Glass pack preserves CompositingStrategy.Offscreen fade mask on dock buttons.
+        layoutDirection = LayoutDirection.Ltr
+        activePack = LayoutPacks.LIQUID_GLASS
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("desktop_taskbar_dock_overflow_end").assertIsDisplayed()
+        val lgDockRow = composeRule.onNodeWithTag("desktop_taskbar_dock_buttons").fetchSemanticsNode()
+        val lgDockRowModifiers = lgDockRow.layoutInfo.getModifierInfo().map { it.modifier }
+        assertTrue(
+            "Liquid Glass desktop dock strip must preserve offscreen fade mask (BlockGraphicsLayer + DrawWithContent), got ${lgDockRowModifiers.map { it.javaClass.simpleName }}",
+            lgDockRowModifiers.any { it.javaClass.name.contains("BlockGraphicsLayer") } &&
+                lgDockRowModifiers.any { it.javaClass.name.contains("DrawWithContent") },
+        )
+        val lgDockContainerModifiers = lgDockRow.layoutInfo.parentInfo?.getModifierInfo()?.map { it.modifier }.orEmpty()
+        assertTrue(
+            "Liquid Glass desktop dock container must not attach Brutalist flat edge divider DrawWithContent modifier",
+            lgDockContainerModifiers.none { it.javaClass.name.contains("DrawWithContent") },
+        )
     }
 
     @Test
