@@ -2246,13 +2246,15 @@ internal fun RootSplitCockpitContent(
             }
             val primaryCoveredSafeAreaInsets = primaryCoveredSafeAreaSides?.let { safeAreaChromeInsets().only(it) }
             Box(
-                paneModifier.then(
-                    if (primaryCoveredSafeAreaInsets != null) {
-                        Modifier.consumeWindowInsets(primaryCoveredSafeAreaInsets)
-                    } else {
-                        Modifier
-                    },
-                ),
+                paneModifier
+                    .testTag("world_split_primary_pane")
+                    .then(
+                        if (primaryCoveredSafeAreaInsets != null) {
+                            Modifier.consumeWindowInsets(primaryCoveredSafeAreaInsets)
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
                 if (mountWorldViewport) {
                     worldViewport(true, false, toggleZen) {
@@ -2265,6 +2267,7 @@ internal fun RootSplitCockpitContent(
             val secondaryOverlayPadding = LocalShellOverlayInsets.current
             Box(
                 modifier = paneModifier
+                    .testTag("world_split_secondary_pane")
                     .padding(secondaryOverlayPadding)
                     .safeAreaChromePadding(secondarySafeAreaEdges),
             ) {
@@ -2871,7 +2874,6 @@ internal fun HeaderActionIcons(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val performUiAudio = rememberUiAudioPerformer()
     val coroutineScope = rememberCoroutineScope()
     val resolvedSnack = snack ?: LocalSnackbarHostState.current
     val windowClass = currentLinkpointWindowClass()
@@ -2952,7 +2954,6 @@ internal fun HeaderActionIcons(
                 PocketModeHeaderPill(
                     compact = false,
                     onClick = {
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
                         host.setPocketModeEnabled(false)
                     },
                     modifier = Modifier.padding(end = 2.dp),
@@ -2965,7 +2966,6 @@ internal fun HeaderActionIcons(
                     privacyShield = privacyShield,
                     compact = collapseSecondary,
                     onClick = {
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
                         when (
                             PrivacyShieldPolicy.handleHeaderPillTap(privacyShield) {
                                 host.setPrivacyShieldManualEnabled(false)
