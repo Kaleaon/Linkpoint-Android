@@ -179,6 +179,55 @@ class ResponsiveModifierOrderContractTest {
     }
 
     @Test
+    fun responsiveScreenContainerPolicyDefaultsResolveWideGridToUnspecified() {
+        val pressMeasure = LayoutPacks.PRESS.look.measure
+        assertEquals(DEFAULT_RESPONSIVE_SCREEN_MAX_WIDTH, PanelContentWidthPolicy.READING.defaultMaxWidth)
+        assertEquals(Dp.Unspecified, PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth)
+        assertEquals(Dp.Unspecified, PanelContentWidthPolicy.FULL_WORKSPACE.defaultMaxWidth)
+
+        assertEquals(
+            520.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.READING.defaultMaxWidth,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.READING,
+            ),
+        )
+        assertEquals(
+            760.dp,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.READING.defaultMaxWidth,
+                lookMeasure = null,
+                widthPolicy = PanelContentWidthPolicy.READING,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.WIDE_GRID.defaultMaxWidth,
+                lookMeasure = null,
+                widthPolicy = PanelContentWidthPolicy.WIDE_GRID,
+            ),
+        )
+        assertEquals(
+            Dp.Unspecified,
+            effectiveResponsiveMaxWidth(
+                maxWidth = PanelContentWidthPolicy.FULL_WORKSPACE.defaultMaxWidth,
+                lookMeasure = pressMeasure,
+                widthPolicy = PanelContentWidthPolicy.FULL_WORKSPACE,
+            ),
+        )
+    }
+
+    @Test
     fun placesPanelWidthPolicyAppliesFullWorkspaceAndWideGridOnlyOnWideViewports() {
         assertEquals(
             PanelContentWidthPolicy.FULL_WORKSPACE,

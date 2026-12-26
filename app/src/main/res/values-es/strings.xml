@@ -2389,6 +2389,16 @@
     <string name="render_fallback_dismiss_cd">Rechazo de la notificación de caída</string>
     <string name="render_fallback_settings_action">Ajustes gráficos</string>
     <string name="render_fallback_title">Se cambió a OpenGL ES</string>
+    <plurals name="script_dialog_macro_completed">
+        <item quantity="one">Macro %1$s finalizada (%2$d paso).</item>
+        <item quantity="many">Macro %1$s finalizada (%2$d pasos).</item>
+        <item quantity="other">Macro %1$s finalizada (%2$d pasos).</item>
+    </plurals>
+    <plurals name="script_dialog_recording_banner">
+        <item quantity="one">Grabando macro: %1$d / %2$d paso</item>
+        <item quantity="many">Grabando macro: %1$d / %2$d pasos</item>
+        <item quantity="other">Grabando macro: %1$d / %2$d pasos</item>
+    </plurals>
     <string name="service_action_disconnect">Desconectar</string>
     <string name="service_action_mute_readout">Silenciar lectura</string>
     <string name="service_action_return">Volver</string>
