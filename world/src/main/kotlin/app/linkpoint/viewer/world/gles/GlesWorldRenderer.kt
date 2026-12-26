@@ -1898,7 +1898,10 @@ class GlesWorldRenderer(
                 it.setViewport(viewportWidth, viewportHeight)
             }
         val post = GlesPostBloomPass(isEs3 = es3Pipeline).also { it.initGpuResources() }
-        val waterRefl = GlesWaterPlanarReflectionPass(isEs3 = es3Pipeline)
+        val waterRefl = GlesWaterPlanarReflectionPass(
+            isEs3 = es3Pipeline,
+            gpuMipmapsSupported = softwareRendererCaps.allowGpuMipmapGeneration,
+        )
         val localProbePass = GlesLocalProbeCapturePass(isEs3 = es3Pipeline)
         val mirrorPass = GlesPlanarMirrorPass(
             isEs3 = es3Pipeline,
@@ -5799,6 +5802,18 @@ class GlesWorldRenderer(
                 GLES20.glEnable(GLES20.GL_CULL_FACE)
                 GLES20.glCullFace(GLES20.GL_BACK)
                 val reflOpaque = reflectionCulling.filterReflectionOpaque(buckets.opaque)
+                val reflTransparent =
+                    if (GlesWaterPlanarReflectionPass.shouldRenderTransparentReflections(
+                            deviceTier = deviceTier,
+                            gpuOverloaded = framePacing.isGpuOverloaded,
+                            thermalThrottling = isThermalThrottling,
+                            budgetTier = currentBudget.tier,
+                        )
+                    ) {
+                        reflectionCulling.filterReflectionTransparent(buckets.transparent)
+                    } else {
+                        emptyList()
+                    }
                 offscreenReflectionPassActive = true
                 try {
                     drawBucket(
@@ -5814,6 +5829,33 @@ class GlesWorldRenderer(
                         batches = if (reflOpaque === buckets.opaque) buckets.opaqueBatches else emptyList(),
                         counters = frameCounters,
                     )
+                    if (reflTransparent.isNotEmpty()) {
+                        GLES20.glEnable(GLES20.GL_BLEND)
+                        GLES20.glBlendFunc(GLES20.GL_ONE, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                        GLES20.glDepthMask(false)
+                        GLES20.glEnable(GLES20.GL_CULL_FACE)
+                        GLES20.glCullFace(GLES20.GL_BACK)
+                        try {
+                            drawBucket(
+                                reflTransparent,
+                                lib,
+                                tex,
+                                env,
+                                aurora,
+                                directToneMap,
+                                isTransparentPass = true,
+                                cameraPos = reflCamPos,
+                                viewProj = reflectionCulling.reflViewProjMat,
+                                counters = frameCounters,
+                            )
+                        } finally {
+                            GLES20.glDepthMask(true)
+                            GLES20.glDisable(GLES20.GL_BLEND)
+                            GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+                            GLES20.glEnable(GLES20.GL_CULL_FACE)
+                            GLES20.glCullFace(GLES20.GL_BACK)
+                        }
+                    }
                 } finally {
                     offscreenReflectionPassActive = false
                 }
@@ -6375,6 +6417,8 @@ class GlesWorldRenderer(
                 refractColorTexId = if (refractCaptured) post?.waterRefractionColorTexId ?: 0 else 0,
                 refractDepthTexId = if (refractCaptured) post?.waterRefractionDepthTexId ?: 0 else 0,
                 planarReflectionTexId = if (canRunPlanarReflection) waterReflectionPass?.reflectionTextureId ?: 0 else 0,
+                planarReflectionMatrix = if (canRunPlanarReflection) reflectionCulling.reflViewProjMat else null,
+                planarReflectionMaxLod = if (canRunPlanarReflection) waterReflectionPass?.maxLod ?: 0f else 0f,
                 regionDisplacers = waterPrimRenderer.regionDisplacerCuts(lighting.waterHeight),
                 counters = frameCounters,
             )

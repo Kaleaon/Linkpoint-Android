@@ -515,11 +515,48 @@ internal fun <T> filterOpaqueDrawItemsForReflectionPass(
     reflectionOnlyLocalIds: Set<Long>,
     out: MutableList<GlesDrawItem<T>>,
     allReflectionOnlyLocalIds: Set<Long> = reflectionOnlyLocalIds,
+): List<GlesDrawItem<T>> = filterDrawItemsForReflectionPass(
+    items = opaqueItems,
+    reflectionCuller = reflectionCuller,
+    reflectionOnlyLocalIds = reflectionOnlyLocalIds,
+    out = out,
+    allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+)
+
+/**
+ * Populates reusable [out] with transparent draw items eligible for the mirrored planar water
+ * reflection pass while preserving back-to-front draw order:
+ * - Always keeps items in [reflectionOnlyLocalIds] (already matched against the mirrored frustum).
+ * - Excludes items in [allReflectionOnlyLocalIds] that are not in [reflectionOnlyLocalIds]
+ *   (e.g. planar-mirror-only or local-probe-only off-frustum items).
+ * - Keeps remaining main-pass rigged/unbounded transparent items conservatively and tests static
+ *   transparent items against [reflectionCuller] when provided.
+ */
+internal fun <T> filterTransparentDrawItemsForReflectionPass(
+    transparentItems: List<GlesDrawItem<T>>,
+    reflectionCuller: FrustumCuller?,
+    reflectionOnlyLocalIds: Set<Long>,
+    out: MutableList<GlesDrawItem<T>>,
+    allReflectionOnlyLocalIds: Set<Long> = reflectionOnlyLocalIds,
+): List<GlesDrawItem<T>> = filterDrawItemsForReflectionPass(
+    items = transparentItems,
+    reflectionCuller = reflectionCuller,
+    reflectionOnlyLocalIds = reflectionOnlyLocalIds,
+    out = out,
+    allReflectionOnlyLocalIds = allReflectionOnlyLocalIds,
+)
+
+private fun <T> filterDrawItemsForReflectionPass(
+    items: List<GlesDrawItem<T>>,
+    reflectionCuller: FrustumCuller?,
+    reflectionOnlyLocalIds: Set<Long>,
+    out: MutableList<GlesDrawItem<T>>,
+    allReflectionOnlyLocalIds: Set<Long>,
 ): List<GlesDrawItem<T>> {
-    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) return opaqueItems
+    if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) return items
     out.clear()
-    for (i in opaqueItems.indices) {
-        val item = opaqueItems[i]
+    for (i in items.indices) {
+        val item = items[i]
         if (allReflectionOnlyLocalIds.isNotEmpty() && item.localId in allReflectionOnlyLocalIds) {
             if (reflectionOnlyLocalIds.isNotEmpty() && item.localId in reflectionOnlyLocalIds) {
                 out += item
