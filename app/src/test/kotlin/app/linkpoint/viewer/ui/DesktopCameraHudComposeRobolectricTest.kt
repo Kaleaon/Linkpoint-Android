@@ -30,6 +30,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,10 +44,13 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
@@ -54,9 +61,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
-import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Density
@@ -109,6 +116,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import android.view.KeyEvent as AndroidKeyEvent
 
 @RunWith(RobolectricTestRunner::class)
 class DesktopCameraHudComposeRobolectricTest {
@@ -1779,24 +1787,87 @@ class DesktopCameraHudComposeRobolectricTest {
     @OptIn(ExperimentalTestApi::class)
     @Test
     @Config(qualifiers = "w1024dp-h768dp-land")
-    fun desktopCameraHud_exposesOverlayPaneSemanticsAndDismissesOnEscape() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val expectedTitle = app.getString(R.string.desktop_camera_hud_title)
+    fun desktopCameraHudExposesOverlayPaneTraversalAndDismissesOnEscape() {
+        val context = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val expectedTitle = context.getString(R.string.desktop_camera_hud_title)
         val capturedSounds = mutableListOf<UiInteractionSound>()
         var hudVisible by mutableStateOf(true)
         var closeCount = 0
+        var parentEscapeCount = 0
 
         composeRule.setContent {
-            CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
-                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
-                    if (hudVisible) {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .onKeyEvent { event ->
+                                if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                                    parentEscapeCount++
+                                    true
+                                } else {
+                                    false
+                                }
+                            },
+                    ) {
+                        if (hudVisible) {
+                            DesktopCameraHud(
+                                camMode = CameraMode.ORBIT,
+                                onAction = {},
+                                onClose = {
+                                    closeCount++
+                                    hudVisible = false
+                                },
+                                modifier = Modifier.align(Alignment.BottomEnd),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud")
+            .assertIsDisplayed()
+            .assert(
+                SemanticsMatcher("paneTitle == '$expectedTitle' and isTraversalGroup == true") { node ->
+                    node.config.getOrNull(SemanticsProperties.PaneTitle) == expectedTitle &&
+                        node.config.getOrNull(SemanticsProperties.IsTraversalGroup) == true
+                },
+            )
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused()
+            .performKeyInput {
+                pressKey(Key.Escape)
+            }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
+        assertEquals(1, closeCount)
+        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
+        assertEquals(0, parentEscapeCount)
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun desktopCameraHudIgnoresNonEscapeKeysAndEscapeKeyUp() {
+        val capturedSounds = mutableListOf<UiInteractionSound>()
+        var closeCount = 0
+        var hostView: View? = null
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
+                    Box(Modifier.fillMaxSize()) {
                         DesktopCameraHud(
                             camMode = CameraMode.ORBIT,
                             onAction = {},
-                            onClose = {
-                                closeCount++
-                                hudVisible = false
-                            },
+                            onClose = { closeCount++ },
+                            modifier = Modifier.align(Alignment.BottomEnd),
                         )
                     }
                 }
@@ -1804,70 +1875,30 @@ class DesktopCameraHudComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
-        val hudNode = composeRule.onNodeWithTag("desktop_camera_hud")
-            .assertIsDisplayed()
-            .fetchSemanticsNode()
-        assertEquals(expectedTitle, hudNode.config.getOrNull(SemanticsProperties.PaneTitle))
-        assertEquals(true, hudNode.config.getOrNull(SemanticsProperties.IsTraversalGroup))
-
         val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
-            .requestFocus()
+            .performSemanticsAction(SemanticsActions.RequestFocus)
+            .assertIsFocused()
             .performKeyInput {
-                pressKey(Key.Escape)
+                pressKey(Key.DirectionRight)
+                pressKey(Key.Tab)
+                pressKey(Key.Back)
             }
-        composeRule.waitForIdle()
-
-        assertEquals(1, closeCount)
-        assertFalse(hudVisible)
-        composeRule.onNodeWithTag("desktop_camera_hud").assertDoesNotExist()
-        assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), capturedSounds)
-    }
-
-    @OptIn(ExperimentalTestApi::class)
-    @Test
-    @Config(qualifiers = "w1024dp-h768dp-land")
-    fun desktopCameraHud_ignoresNonEscapeKeysAndEscapeKeyUp() {
-        val capturedSounds = mutableListOf<UiInteractionSound>()
-        var closeCount = 0
-        lateinit var hostView: View
-
-        composeRule.setContent {
-            hostView = LocalView.current
-            CompositionLocalProvider(LocalUiAudioFeedback provides { capturedSounds += it }) {
-                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
-                    DesktopCameraHud(
-                        camMode = CameraMode.ORBIT,
-                        onAction = {},
-                        onClose = { closeCount++ },
-                    )
-                }
-            }
-        }
-        composeRule.waitForIdle()
-
-        val focusedControl = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up").requestFocus()
-        val _ = focusedControl.performKeyInput {
-            pressKey(Key.DirectionRight)
-            pressKey(Key.A)
-        }
         composeRule.runOnIdle {
-            val _ = hostView.dispatchKeyEvent(
-                android.view.KeyEvent(
-                    android.view.KeyEvent.ACTION_UP,
-                    android.view.KeyEvent.KEYCODE_ESCAPE,
-                ),
+            val _ = requireNotNull(hostView).dispatchKeyEvent(
+                AndroidKeyEvent(AndroidKeyEvent.ACTION_UP, AndroidKeyEvent.KEYCODE_ESCAPE),
             )
         }
         composeRule.waitForIdle()
 
-        assertEquals(0, closeCount)
-        assertTrue(capturedSounds.isEmpty())
         val _ = composeRule.onNodeWithTag("desktop_camera_hud").assertIsDisplayed()
+        assertEquals(0, closeCount)
+        assertTrue("Expected no audio feedback for non-Escape keys or Escape KeyUp, got $capturedSounds", capturedSounds.isEmpty())
 
-        val _ = focusedControl.performKeyInput {
-            keyDown(Key.Escape)
-            keyUp(Key.Escape)
-        }
+        // Verify a full Escape KeyDown + KeyUp press while still mounted only fires onClose once (ignoring KeyUp).
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_up")
+            .performKeyInput {
+                pressKey(Key.Escape)
+            }
         composeRule.waitForIdle()
 
         assertEquals(1, closeCount)

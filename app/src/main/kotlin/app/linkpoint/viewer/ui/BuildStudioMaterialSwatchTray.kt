@@ -45,7 +45,6 @@ import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -96,25 +95,18 @@ internal fun BuildStudioMaterialSwatchTray(
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             // Card Header: Title + Pick Face + Save
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.world_build_studio_swatch_tray_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                ThemedFlowActionRow(
-                    horizontalSpacing = densityTokens.itemSpacing,
-                    verticalSpacing = densityTokens.itemSpacing,
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                    fillMaxWidth = false,
-                ) {
+            AdaptiveCompactEntityHeader(
+                trailingSpacing = densityTokens.itemSpacing,
+                title = {
+                    Text(
+                        text = stringResource(R.string.world_build_studio_swatch_tray_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                trailing = {
                     if (canPickFace) {
                         ThemedButton(
                             onClick = onPickFace,
@@ -143,8 +135,8 @@ internal fun BuildStudioMaterialSwatchTray(
                     ) {
                         Text(text = stringResource(R.string.world_build_studio_swatch_save))
                     }
-                }
-            }
+                },
+            )
 
             // Horizontal Swatch Strip (or empty state hint)
             if (swatches.isEmpty()) {
@@ -176,26 +168,22 @@ internal fun BuildStudioMaterialSwatchTray(
                 // Active swatch management row (Pin, Delete, Clear unpinned) with 48dp touch targets
                 if (activeSwatch != null) {
                     val hasUnpinned = swatches.any { !it.pinned }
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = pluralStringResource(
-                                R.plurals.world_build_studio_swatch_count_format,
-                                swatches.size,
-                                swatches.size,
-                                BuildStudioMaterialSwatchLogic.MAX_SWATCHES,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = cs.onSurfaceVariant,
-                            modifier = Modifier.testTag("build_swatch_count"),
-                        )
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
+                    AdaptiveCompactEntityHeader(
+                        trailingSpacing = densityTokens.microSpacing,
+                        title = {
+                            Text(
+                                text = pluralStringResource(
+                                    R.plurals.world_build_studio_swatch_count_format,
+                                    swatches.size,
+                                    swatches.size,
+                                    BuildStudioMaterialSwatchLogic.MAX_SWATCHES,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.testTag("build_swatch_count"),
+                            )
+                        },
+                        trailing = {
                             ThemedIconButton(
                                 onClick = { onTogglePin(activeSwatch.id) },
                                 checked = activeSwatch.pinned,
@@ -238,8 +226,8 @@ internal fun BuildStudioMaterialSwatchTray(
                                     Text(text = stringResource(R.string.world_build_studio_swatch_clear))
                                 }
                             }
-                        }
-                    }
+                        },
+                    )
                 }
             }
 
@@ -538,6 +526,7 @@ internal fun BuildStudioFaceDropperBar(
                 color = cs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
             )
             ThemedIconButton(
                 onClick = onCancel,
